@@ -52,11 +52,11 @@ export function sampleTimingPresentation(input: TimingPresentationInput, now: nu
   const totals = projectSessionTiming(timing, now);
   const output = input.measurement?.modelOutput;
   const decode = output?.decode;
-  // Both scalars belong to the same validated native snapshot, independent of timing/history.
+  const valid = Boolean(input.measurement && validResponseMeasurement(input.measurement));
+  // Both scalars share a validated source basis, independent of donut/history clocks.
   const outputRate =
-    input.measurement &&
-    validResponseMeasurement(input.measurement) &&
-    output?.rateBasis === "nativeDelivery" &&
+    valid &&
+    (output?.rateBasis === "nativeDelivery" || output?.rateBasis === "upstreamStream") &&
     decode
       ? decode.tokens / (decode.elapsedMs / 1000)
       : null;
@@ -80,9 +80,8 @@ export function sampleTimingPresentation(input: TimingPresentationInput, now: nu
     key: timingPresentationKey(input),
     totals,
     outputRate: outputRate !== null && Number.isFinite(outputRate) ? outputRate : null,
-    generationUnavailable:
-      Boolean(input.measurement && validResponseMeasurement(input.measurement)) &&
-      output?.rateBasis === "generationUnavailable",
+    generationUnavailable: valid && output?.rateBasis === "generationUnavailable",
+    upstreamStream: valid && output?.rateBasis === "upstreamStream",
     elapsed: input.elapsed,
     comparison: {
       available: comparable,

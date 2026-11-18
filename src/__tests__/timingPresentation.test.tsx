@@ -140,6 +140,40 @@ describe("matched non-thinking Output sample", () => {
     ).toBe(0);
   });
 
+  it("shows the qualified upstream aggregate independently of donut and native delivery timing", () => {
+    const base = model(90);
+    const measurement = {
+      ...base,
+      modelOutput: {
+        ...base.modelOutput!,
+        rateBasis: "upstreamStream" as const,
+        decode: { basis: "upstreamChunks" as const, tokens: 100, elapsedMs: 4000 },
+      },
+    };
+    const sampled = sampleTimingPresentation({ measurement, timing: matched() }, 100000);
+    expect(sampled.outputRate).toBe(25); // (60 text + 40 arguments) / (3s + 1s), not latest40 or mean30.
+    expect(sampled.upstreamStream).toBe(true);
+    expect(sampled.generationUnavailable).toBe(false);
+    render(<CockpitCallStatistics timing={matched()} timingPresentation={{ measurement }} />);
+    expect(value("Output")).toBe("25 tok/s");
+    expect(value("Model stream")).toBe("10s");
+    expect(screen.getByText("Output").parentElement?.title).toContain(
+      "Approximate average upstream",
+    );
+    expect(screen.queryByText(/Last/)).toBeNull();
+    expect(
+      sampleTimingPresentation(
+        {
+          measurement: {
+            ...measurement,
+            modelOutput: { ...measurement.modelOutput, decode: base.modelOutput!.decode },
+          },
+        },
+        100000,
+      ).outputRate,
+    ).toBeNull();
+  });
+
   it.each([0, 120, 99999])(
     "keeps Claude Code delivery %i unavailable without erasing timing or adjacent metrics",
     (tokens) => {
@@ -169,7 +203,7 @@ describe("matched non-thinking Output sample", () => {
       );
       expect(value("Output")).toBe("—");
       expect(screen.getByText("Output").parentElement?.title).toContain(
-        "generation speed unavailable",
+        "streaming speed unavailable",
       );
       expect(value("Model stream")).toBe("10s");
       expect(value("Cost")).toBe("$0.00");

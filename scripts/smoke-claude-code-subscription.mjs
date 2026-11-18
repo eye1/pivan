@@ -73,6 +73,93 @@ assert.deepEqual(
   { effort: "high" },
 );
 
+// Source receipts are per upstream chunk, not per translated frame or finish.
+// This controlled clock proves grouping only, not real provider generation time.
+const { AnthropicCapture } = await jiti.import(
+  join(bundle, "node_modules/@earendil-works/pi-claude-code/src/turn-relay.ts"),
+);
+const observed = [];
+const capture = new AnthropicCapture((event, receivedMs) => observed.push({ event, receivedMs }));
+const frame = (event) => `data: ${JSON.stringify(event)}\n\n`;
+const descriptor = Object.getOwnPropertyDescriptor(globalThis, "performance");
+let sourceClock = 1000.9,
+  clockReads = 0;
+Object.defineProperty(globalThis, "performance", {
+  configurable: true,
+  value: {
+    now: () => {
+      clockReads++;
+      return sourceClock;
+    },
+  },
+});
+try {
+  capture.feed(
+    Buffer.from(
+      [
+        {
+          type: "message_start",
+          message: { id: "timing", role: "assistant", content: [], usage: {} },
+        },
+        { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+        { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "first" } },
+      ]
+        .map(frame)
+        .join(""),
+    ),
+  );
+  sourceClock = 4000.2;
+  capture.feed(
+    Buffer.from(
+      [
+        { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: " second" } },
+        { type: "content_block_stop", index: 0 },
+        { type: "message_delta", delta: { stop_reason: "end_turn" } },
+        { type: "message_stop" },
+      ]
+        .map(frame)
+        .join(""),
+    ),
+  );
+  capture.finish();
+} finally {
+  Object.defineProperty(globalThis, "performance", descriptor);
+}
+assert.equal(clockReads, 2, "Parser frames/finish must not fabricate source receipt intervals");
+assert.deepEqual(
+  observed.map((row) => row.receivedMs),
+  [1000, 1000, 1000, 4000, 4000, 4000, 4000],
+);
+assert.equal(capture.complete, true);
+const patchedFiles = ["src/turn-relay.ts", "src/claude-cli.ts", "src/stream.ts"];
+const patcher = join(repo, "scripts/patch-bundled-claude-code.mjs");
+const beforeWarm = patchedFiles.map((file) =>
+  readFileSync(join(bundle, "node_modules/@earendil-works/pi-claude-code", file), "utf8"),
+);
+const warm = spawnSync(process.execPath, [patcher, bundle], { encoding: "utf8" });
+assert.equal(warm.status, 0, warm.stderr);
+assert.deepEqual(
+  patchedFiles.map((file) =>
+    readFileSync(join(bundle, "node_modules/@earendil-works/pi-claude-code", file), "utf8"),
+  ),
+  beforeWarm,
+);
+const badBundle = join(root, "bad-patch-input");
+mkdirSync(join(badBundle, "node_modules/@earendil-works/pi-claude-code/src"), { recursive: true });
+writeFileSync(
+  join(badBundle, "claude-code-resource.json"),
+  readFileSync(join(bundle, "claude-code-resource.json")),
+);
+for (const [index, file] of patchedFiles.entries()) {
+  writeFileSync(
+    join(badBundle, "node_modules/@earendil-works/pi-claude-code", file),
+    index === 2 ? "unexpected upstream input" : beforeWarm[index],
+  );
+}
+const refused = spawnSync(process.execPath, [patcher, badBundle], { encoding: "utf8" });
+assert.notEqual(refused.status, 0);
+assert.match(refused.stderr, /Unexpected Claude Code patch input/);
+
 const env = {
   PATH: process.env.PATH,
   HOME: home,
@@ -426,8 +513,14 @@ try {
       .slice(start)
       .some((record) => JSON.stringify(record).includes("FIXTURE_RECOVERED")),
   );
+  assert(
+    active.records
+      .filter((row) => row.type === "message_update")
+      .every((row) => row.assistantMessageEvent.streamTiming === undefined),
+    "CLI events must never masquerade as upstream SSE receipts",
+  );
   console.log(
-    "PASS: actual pinned bundle loader/catalog/auth, Off exclusion/no discovery generation, Pi-owned guarded tool, abort/recovery and transcript-preserving Resume. Provider-free fixture, not subscription/service/billing proof.",
+    "PASS: actual pinned bundle loader/catalog/auth, checked source patch/warm/input refusal, upstream receipt grouping, CLI provenance exclusion, Off exclusion/no discovery generation, Pi-owned guarded tool, abort/recovery and transcript-preserving Resume. Provider-free fixture, not subscription/service/billing proof.",
   );
 } finally {
   await active.stop();

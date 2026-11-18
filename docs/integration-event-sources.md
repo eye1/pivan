@@ -85,11 +85,17 @@ stdout reads, not later per-line JSON/tokenizer processing; buffered records fro
 one read share a clock cut. Standard JSONL framing and event order are unchanged. Session Redux and the sibling
 measurement selector supply the same shared General/Session indicators without
 changing run liveness, wait projection or settlement. T1789 adds native runtime-only
-`modelOutput.rateBasis` from identified authoritative provider facts: Claude Code is
-`generationUnavailable`, other identified providers retain `nativeDelivery`, and
-missing/foreign identity is `unknown`. Internal nativeChunks pairs remain delivery
-observations; the frontend cannot promote them into Claude generation speed. Meaning
-switches discard mixed decode epochs, not independent counters or Session liveness.
+`modelOutput.rateBasis` from identified authoritative provider facts: Claude Code
+admits `upstreamStream` only when existing events carry strictly validated
+`streamTiming: { basis: anthropicSse, receivedMs }` from the pinned upstream-chunk
+observer; CLI/final replay never carries it. Matched `upstreamChunks` token/time sums
+remain valid across native batching and successive Claude calls. Missing/legacy
+source facts stay `generationUnavailable`; other identified providers retain
+`nativeDelivery`/`nativeChunks`, and missing/foreign identity is `unknown`.
+The frontend validates the basis pair rather than promoting native receipt timing
+into upstream evidence. Meaning switches discard mixed decode epochs, not
+independent counters or Session liveness. Source timing is approximate observed
+streaming, not exact remote compute; phase clocks remain independent.
 Final output usage is
 correlated independently of transcript projection; incremental usage is not a
 live token count. See [measurement definitions and limits](response-measurements.md).

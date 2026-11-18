@@ -188,14 +188,17 @@ measurements, subject to the eligibility/reset rules below—not the entire save
 transcript after Resume. Missing or unmeasurable output is not silently counted as
 zero.
 
-For **Claude Code**, Output requires model-generation evidence. The current supported
-wire supplies no matching generation interval, so it shows `—` with a concise
-accessible reason, even for genuinely incremental delivery or an internally measured
-zero. Delivery receipts and final provider usage are not generation clocks (T1789).
+For **Claude Code**, the pinned producer preserves a monotonic receipt once per
+upstream SSE chunk, before frame translation and downstream CLI/Pi/native buffering. Existing
+events carry `streamTiming: { basis: anthropicSse, receivedMs }`; CLI events and
+complete-content replay do not. Identified, correlated text/tool streams with these
+facts can supply numeric Output using `upstreamChunks`. This is an **approximate
+upstream-stream rate**, not exact remote compute speed or model-token accounting.
+Missing/legacy, malformed, replayed or unmeasurable evidence remains `—` (T1789).
 
-For **other identified providers**, Output retains its estimated delivery speed of
-measurable non-thinking text **plus raw streamed tool arguments**, using native chunk
-receipts, not the timing donut. The internal decode observation remains defined as follows:
+For **other identified providers**, Output retains its existing estimated delivery
+speed using native chunk receipts (`nativeChunks`), not the timing donut. For either
+eligible basis, the matched population is defined as follows:
 For each supported content block, exclude all tokens present at its first nonempty
 receipt timestamp (including other chunks at that same timestamp). Divide the
 subsequent bounded cl100k token estimate by the matching first-to-last receipt
@@ -206,28 +209,31 @@ ratio of matching sums, never mean(call rates).
 
 Single-chunk/same-timestamp blocks contribute neither side; no eligible interval
 shows `—`, not an extreme rate or fabricated zero. This includes multiple serialized
-Claude Code deltas already available in one native read: processing each JSONL line
-cannot manufacture a positive interval. Final-response replay with one delta is
-also unmeasurable. A genuine incremental path across distinct reads can retain an
-internal decode pair; only explicitly eligible non-Claude-Code delivery observations
-may supply numeric Output. Valid unmeasurable blocks do not
-poison later measurable output. Thinking, initial wait, inter-block gaps, end-tail,
+deltas from one upstream chunk, even if later native reads/parser work spread them
+out: that work cannot manufacture a source interval. Conversely, source-tagged
+chunks retain their real source interval even when a later pipe read batches them.
+Final replay without source facts never supplies Claude numeric Output. Valid
+unmeasurable blocks contribute neither numerator nor denominator and do not poison
+other measurable output. Thinking, initial wait, inter-block gaps, end-tail,
 metadata, cumulative tool previews, tool execution/results and provider usage are
 excluded. Distinct closely spaced receipts can still yield high rates due to upstream
 buffering; there is no cap, padding, smoothing or minimum-duration threshold. This
-is approximate delivery throughput, not exact model tokens or provider compute speed.
-The pinned Claude Code/Pi update shape carries no upstream delivery-provenance flag;
-invisible upstream buffering across distinct reads cannot be reliably classified from
-these observations. The native clock correction does not reconstruct generation time
-or imply that a high rate alone proves buffering. T1789 therefore fails closed for
-Claude Code generation speed rather than guessing whether each burst was buffered.
+is approximate observed streaming throughput, not exact model tokens or provider
+compute speed. Even upstream SSE receipts cannot rule out buffering inside the remote
+service. Provenance excludes local CLI/final replay; it does not claim remote compute
+clocks or infer buffering from a number. Model wait/stream retain their independent
+frontend-observed phase clock, not this rate denominator.
 
 The runtime-only measurement owner keeps scalar per-block baselines and disjoint
 sealed/current contributions, reusing existing tokenizer results without another
 pass, timer, transcript or IO. Reliably observed failed/cancelled/interrupted output
 can participate. Repeated ends/finals/late usage cannot recount. Missing/malformed
-boundaries or identity, backwards time, incomplete population and declining
-cumulative BPE estimates invalidate the affected decode epoch. Previously accumulated
+boundaries or identity, backwards time and incomplete population invalidate the
+affected decode epoch. For qualified upstream streams, normal cumulative BPE
+refinement does not discard earlier valid streams: match the final estimate against
+the first-chunk baseline, and exclude a currently negative net estimate's tokens and
+time together rather than clamp it to zero. It can recover within the same block.
+Other providers retain their existing declining-estimate invalidation. Previously accumulated
 pairs are discarded; a later independently matched block may begin a fresh epoch.
 Recovered pairs carry an explicit partial-coverage marker and never claim the whole
 connection was measured. Supported Pi RPC updates omit their message envelope; they
@@ -237,9 +243,12 @@ over a positive interval is known zero and can render `0 tok/s`. Billing, First,
 text-only Live and legacy successful text counters remain independent.
 
 An identified native assistant start classifies the authoritative provider into
-runtime-only `modelOutput.rateBasis`: `generationUnavailable` for exact `claude-code`,
-`nativeDelivery` for other nonempty bounded provider IDs, and `unknown` for missing or
-uncorrelated identity/provider. Labels and rate plausibility are never used. A changed
+runtime-only `modelOutput.rateBasis`: exact `claude-code` begins conservatively
+`generationUnavailable` and admits `upstreamStream` only from valid source-tagged
+text/tool events; other nonempty bounded provider IDs retain `nativeDelivery`;
+missing or uncorrelated identity/provider is `unknown`. Qualified sums survive
+successive Claude calls. The validator requires `upstreamStream`/`upstreamChunks`
+together; native delivery pairs cannot be relabeled as upstream observations. Labels and rate plausibility are never used. A changed
 meaning discards prior decode pairs into a fresh explicitly partial epoch, avoiding
 mixed populations across provider switches without resetting Calls, First or Live.
 Foreign identity removes eligibility. Same-native attachments retain this native fact;
@@ -247,8 +256,8 @@ legacy snapshots without it cannot manufacture numeric Output. Malformed values 
 typed validation. No field is added to persisted statistics or historical data.
 
 The existing visibility/disclosure-aware 10-second sampler and semantic boundaries
-sample the native pair and explicit meaning together. Only `nativeDelivery` admits a
-numeric rate; a meaning change is an immediate presentation boundary. Render batching, time since the last chunk,
+sample the pair and explicit meaning together. Only validated `nativeDelivery` or
+`upstreamStream` pairs admit a numeric rate; a meaning change is an immediate presentation boundary. Render batching, time since the last chunk,
 frontend phase clocks, partial timing and rounded legend durations do not alter it.
 DEV-only `data-output-tokens`, `data-output-receipt-ms` and
 `data-output-sampled-at` expose the same sampled pair, not new telemetry.

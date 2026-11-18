@@ -62,6 +62,7 @@ pub(super) struct ReceiptMeasurements {
     retries_without_ordinal: HashSet<String>,
     identity: Option<String>,
     identified_start: bool,
+    claude_code: bool,
     tools: HashSet<String>,
     compacting: bool,
     tools_overflowed: bool,
@@ -84,6 +85,17 @@ fn identity(message: &Value) -> Option<String> {
         })
 }
 
+/// Only the pinned upstream producer can supply this additive event fact.
+fn upstream_receipt(update: &Value) -> Option<u64> {
+    let source = &update["streamTiming"];
+    if source.as_object()?.len() != 2 || source["basis"] != "anthropicSse" {
+        return None;
+    }
+    source["receivedMs"]
+        .as_u64()
+        .filter(|ms| *ms <= 9_007_199_254_740_991)
+}
+
 impl ReceiptMeasurements {
     pub(super) fn new(generation: u64) -> Self {
         let mut result = Self::default();
@@ -99,6 +111,7 @@ impl ReceiptMeasurements {
         self.retries_without_ordinal.clear();
         self.identity = None;
         self.identified_start = false;
+        self.claude_code = false;
         self.tools.clear();
         self.tools_overflowed = false;
         self.compacting = false;
@@ -141,10 +154,17 @@ impl ReceiptMeasurements {
                         self.identity = id;
                     }
                 }
+                self.claude_code =
+                    self.identified_start && value["message"]["provider"] == "claude-code";
                 let basis = match value["message"]["provider"].as_str() {
-                    // No supported wire fact supplies a matching generation interval.
+                    // Keep previous qualified sums while the next call is still waiting.
                     Some("claude-code") if self.identified_start => {
-                        OutputRateBasis::GenerationUnavailable
+                        if self.measurements.output_rate_basis() == OutputRateBasis::UpstreamStream
+                        {
+                            OutputRateBasis::UpstreamStream
+                        } else {
+                            OutputRateBasis::GenerationUnavailable
+                        }
                     }
                     Some(provider)
                         if self.identified_start
@@ -187,6 +207,31 @@ impl ReceiptMeasurements {
                     self.identity = id;
                 }
                 let update = &value["assistantMessageEvent"];
+                let source_ms = if self.claude_code
+                    && self.identified_start
+                    && correlated
+                    && matches!(
+                        update["type"].as_str(),
+                        Some(
+                            "text_start"
+                                | "text_delta"
+                                | "text_end"
+                                | "toolcall_start"
+                                | "toolcall_delta"
+                                | "toolcall_end"
+                        )
+                    ) {
+                    let source = upstream_receipt(update);
+                    self.measurements
+                        .set_output_rate_basis(if source.is_some() {
+                            OutputRateBasis::UpstreamStream
+                        } else {
+                            OutputRateBasis::GenerationUnavailable
+                        });
+                    source
+                } else {
+                    None
+                };
                 match update["type"].as_str()? {
                     kind @ ("text_start" | "text_delta" | "text_end") => {
                         if update["type"] == "text_delta"
@@ -224,8 +269,9 @@ impl ReceiptMeasurements {
                                 };
                                 if let Some(tokenizer) = TOKENIZER.as_ref() {
                                     if correlated {
-                                        self.measurements.model_delta(
+                                        self.measurements.model_delta_at(
                                             now,
+                                            source_ms.unwrap_or(now),
                                             OutputSubtype::Text,
                                             index,
                                             delta,
@@ -279,8 +325,9 @@ impl ReceiptMeasurements {
                             _ => match (update["delta"].as_str(), TOKENIZER.as_ref()) {
                                 (Some(delta), Some(tokenizer)) => {
                                     if correlated {
-                                        self.measurements.model_delta(
+                                        self.measurements.model_delta_at(
                                             now,
+                                            source_ms.unwrap_or(now),
                                             OutputSubtype::Arguments,
                                             index,
                                             delta,
@@ -515,6 +562,157 @@ mod tests {
                     .rate_basis,
                 OutputRateBasis::Unknown
             );
+        }
+    }
+
+    #[test]
+    fn qualified_upstream_text_and_arguments_accumulate_across_calls_not_native_reads() {
+        let mut m = ReceiptMeasurements::new(72);
+        let event = |kind: &str, index: u64, delta: &str, source: u64| {
+            json!({
+                "type":"message_update", "assistantMessageEvent":{
+                    "type":kind,"contentIndex":index,"delta":delta,
+                    "streamTiming":{"basis":"anthropicSse","receivedMs":source}
+                }
+            })
+        };
+        for (id, at) in [(42, 0), (43, 10)] {
+            m.observe(&json!({"type":"turn_start"}), at);
+            m.observe(&json!({"type":"message_start","message":{"role":"assistant","timestamp":id,"provider":"claude-code"}}), at + 1);
+            for (kind, delta, source) in [
+                ("text_start", "", 1000),
+                ("text_delta", "one", 1000),
+                ("text_delta", " two three", 4000),
+                ("text_end", "", 4000),
+            ] {
+                m.observe(&event(kind, 0, delta, source), at + 2);
+            }
+            if id == 42 {
+                for (kind, delta, source) in [
+                    ("toolcall_start", "", 8000),
+                    ("toolcall_delta", "{\"path\":", 8000),
+                    ("toolcall_delta", "\"safe.txt\"}", 9000),
+                    ("toolcall_end", "", 9000),
+                ] {
+                    m.observe(&event(kind, 1, delta, source), at + 2);
+                }
+            }
+            m.observe(&json!({"type":"message_end","message":{"role":"assistant","timestamp":id,"stopReason":"stop","usage":{"output":9999}}}), at + 3);
+        }
+        let s = m.measurements.current_snapshot(20);
+        let d = s.model_output.decode.unwrap();
+        let estimate = |text: &str| TOKENIZER.as_ref().unwrap().encode_ordinary(text).len();
+        let text = estimate("one two three") - estimate("one");
+        let args = estimate("{\"path\":\"safe.txt\"}") - estimate("{\"path\":");
+        assert_eq!(d.basis, "upstreamChunks");
+        assert_eq!((d.tokens, d.elapsed_ms), (text * 2 + args, 7000));
+        assert_eq!(s.model_output.rate_basis, OutputRateBasis::UpstreamStream);
+        assert_eq!(s.call_statistics.summary.calls, 2);
+        assert_eq!(s.call_statistics.summary.answer.first_ms_sum, 4.0);
+        // A late final cannot relabel or add its usage to the measured population.
+        m.observe(&json!({"type":"message_end","message":{"role":"assistant","timestamp":42,"usage":{"output":123456}}}), 21);
+        assert_eq!(
+            m.measurements
+                .current_snapshot(21)
+                .model_output
+                .decode
+                .unwrap()
+                .tokens,
+            text * 2 + args
+        );
+    }
+
+    #[test]
+    fn proven_stream_bpe_refinement_keeps_prior_pairs_and_recovers_the_same_block() {
+        let mut m = ReceiptMeasurements::new(75);
+        m.observe(&json!({"type":"turn_start"}), 0);
+        m.observe(&json!({"type":"message_start","message":{"role":"assistant","timestamp":42,"provider":"claude-code"}}), 1);
+        let event = |kind: &str, index: u64, delta: &str, at: u64| {
+            json!({"type":"message_update","assistantMessageEvent":{
+                "type":kind,"contentIndex":index,"delta":delta,"streamTiming":{"basis":"anthropicSse","receivedMs":at}
+            }})
+        };
+        for (kind, delta, at) in [
+            ("text_start", "", 1000),
+            ("text_delta", "one", 1000),
+            ("text_delta", " two", 2000),
+            ("text_end", "", 2000),
+        ] {
+            m.observe(&event(kind, 0, delta, at), 2);
+        }
+        for (kind, delta, at) in [
+            ("text_start", "", 3000),
+            ("text_delta", "establis", 3000),
+            ("text_delta", "h", 4000),
+        ] {
+            m.observe(&event(kind, 1, delta, at), 2);
+        }
+        let during = m.measurements.current_snapshot(2).model_output;
+        assert!(during.complete);
+        let d = during.decode.unwrap();
+        assert_eq!((d.tokens, d.elapsed_ms), (1, 1000)); // Negative current net is excluded, not zero-filled.
+        m.observe(&event("text_delta", 1, " one two three", 5000), 2);
+        m.observe(&event("text_end", 1, "", 5000), 2);
+        let final_output = m.measurements.current_snapshot(2).model_output;
+        assert!(final_output.complete);
+        let d = final_output.decode.unwrap();
+        let tokenizer = TOKENIZER.as_ref().unwrap();
+        let gain = tokenizer.encode_ordinary("establish one two three").len()
+            - tokenizer.encode_ordinary("establis").len();
+        assert_eq!((d.tokens, d.elapsed_ms), (1 + gain, 3000));
+    }
+
+    #[test]
+    fn malformed_or_absent_upstream_facts_cannot_promote_claude_delivery() {
+        for source in [
+            Value::Null,
+            json!({"basis":"cli","receivedMs":1}),
+            json!({"basis":"anthropicSse","receivedMs":-1}),
+            json!({"basis":"anthropicSse","receivedMs":1.5}),
+            json!({"basis":"anthropicSse","receivedMs":9007199254740992_u64}),
+            json!({"basis":"anthropicSse","receivedMs":1,"extra":true}),
+        ] {
+            let mut m = ReceiptMeasurements::new(73);
+            m.observe(&json!({"type":"turn_start"}), 0);
+            m.observe(&json!({"type":"message_start","message":{"role":"assistant","timestamp":42,"provider":"claude-code"}}), 1);
+            for (kind, delta, now) in [
+                ("text_start", "", 2),
+                ("text_delta", "one", 3),
+                ("text_delta", " two three", 1000),
+            ] {
+                m.observe(&json!({"type":"message_update","assistantMessageEvent":{"type":kind,"contentIndex":0,"delta":delta,"streamTiming":source}}), now);
+            }
+            let s = m.measurements.current_snapshot(1000);
+            assert_eq!(
+                s.model_output.rate_basis,
+                OutputRateBasis::GenerationUnavailable
+            );
+            assert_eq!(s.model_output.decode.unwrap().basis, "nativeChunks");
+            assert_eq!(s.call_statistics.summary.calls, 1);
+        }
+    }
+
+    #[test]
+    fn upstream_tag_does_not_change_unrelated_provider_or_unknown_identity_semantics() {
+        for (provider, expected) in [
+            (json!("anthropic"), OutputRateBasis::NativeDelivery),
+            (Value::Null, OutputRateBasis::Unknown),
+        ] {
+            let mut m = ReceiptMeasurements::new(74);
+            m.observe(&json!({"type":"turn_start"}), 0);
+            m.observe(&json!({"type":"message_start","message":{"role":"assistant","timestamp":42,"provider":provider}}), 1);
+            for (kind, delta, at, source) in [
+                ("text_start", "", 2, 1000),
+                ("text_delta", "one", 10, 1000),
+                ("text_delta", " two three", 20, 5000),
+            ] {
+                m.observe(&json!({"type":"message_update","assistantMessageEvent":{"type":kind,"contentIndex":0,"delta":delta,"streamTiming":{"basis":"anthropicSse","receivedMs":source}}}), at);
+            }
+            let s = m.measurements.current_snapshot(20);
+            assert_eq!(s.model_output.rate_basis, expected);
+            let d = s.model_output.decode.unwrap();
+            assert_eq!(d.basis, "nativeChunks");
+            assert_eq!(d.elapsed_ms, 10);
         }
     }
 

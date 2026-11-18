@@ -98,8 +98,10 @@ export function CockpitCallStatistics({
     {
       label: "Output",
       hint: sample.generationUnavailable
-        ? "Claude Code generation speed unavailable; delivery timing is not generation timing."
-        : "Estimated speed of measurable streamed text and tool arguments; some excluded; — when unavailable.",
+        ? "Claude Code streaming speed unavailable; upstream timing missing or unmeasurable."
+        : sample.upstreamStream
+          ? "Approximate average upstream text and tool-argument streaming speed; excludes thinking and replay."
+          : "Estimated speed of measurable streamed text and tool arguments; some excluded; — when unavailable.",
       value: sample.outputRate !== null ? `${Math.round(sample.outputRate)} tok/s` : "—",
     },
     {
