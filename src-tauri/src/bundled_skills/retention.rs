@@ -124,7 +124,7 @@ fn owned(path: &Path, name: &str) -> Result<(), String> {
         || manifest["pi"]["themes"] != serde_json::json!([])
         || !ASSETS
             .iter()
-            // Historical eight/nine-skill generations predate these additions.
+            // Historical inventories predate these additions (including retired fleet).
             // Current-generation completeness remains enforced by validate().
             .filter(|(p, _)| {
                 p.ends_with("SKILL.md")
@@ -132,14 +132,17 @@ fn owned(path: &Path, name: &str) -> Result<(), String> {
                         *p,
                         ".agents/skills/smoke-testing/SKILL.md"
                             | ".agents/skills/pragmatic-engineering/SKILL.md"
+                            | ".agents/skills/ci-design/SKILL.md"
                     )
             })
             .all(|(p, _)| inventory.contains(*p))
     {
         return Err("missing native resource-package ownership evidence".into());
     }
-    if inventory.contains(".agents/skills/pragmatic-engineering/SKILL.md")
-        && !inventory.contains(".agents/skills/smoke-testing/SKILL.md")
+    if (inventory.contains(".agents/skills/pragmatic-engineering/SKILL.md")
+        && !inventory.contains(".agents/skills/smoke-testing/SKILL.md"))
+        || (inventory.contains(".agents/skills/ci-design/SKILL.md")
+            && !inventory.contains(".agents/skills/pragmatic-engineering/SKILL.md"))
     {
         return Err("unknown additive skill inventory".into());
     }

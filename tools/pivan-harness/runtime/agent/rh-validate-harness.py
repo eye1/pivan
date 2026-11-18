@@ -32,7 +32,7 @@ EPICS = ROOT / "epics"
 AGENTS = ROOT / "AGENTS.md"
 # Complete app-owned identity set, verified against packaged assets by tests.
 BUNDLED_SKILL_NAMES = frozenset({
-    "bash-cli", "clean-code", "delivery-engineering", "pragmatic-engineering", "rh-epic",
+    "bash-cli", "ci-design", "clean-code", "delivery-engineering", "pragmatic-engineering", "rh-epic",
     "rh-gh-git", "rh-resolve-conflicts", "rh-task", "smoke-testing",
 })
 PLUGIN_REGISTRY = Path("plugins.json")

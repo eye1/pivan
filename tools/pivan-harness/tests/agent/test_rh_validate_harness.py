@@ -186,25 +186,26 @@ class TestPluginRegistry(unittest.TestCase):
             self.assertEqual(mod.validate_plugin_registry(root), [])
             self.assertEqual(registry.read_bytes(), before)
 
-    def test_judgment_base_is_extendable_but_its_name_is_reserved(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            write_minimal_core(root)
-            skills = root / ".agents/skills"
-            path = skills / "local-judgment/SKILL.md"
-            path.parent.mkdir()
-            path.write_text("---\nname: local-judgment\ndescription: Local judgment examples\n---\n")
-            entry = {"name": "local-judgment", "path": "local-judgment/SKILL.md",
-                     "extends": ["pragmatic-engineering"], "enabled": True}
-            registry = skills / "plugins.json"
-            registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
-            self.assertEqual(mod.validate_plugin_registry(root), [])
-            before = path.read_bytes()
-            entry["name"] = "pragmatic-engineering"
-            registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
-            self.assertTrue(any("must not collide with scaffold skill pragmatic-engineering" in v
-                                for v in mod.validate_plugin_registry(root)))
-            self.assertEqual(path.read_bytes(), before)
+    def test_additive_bases_are_extendable_but_their_names_are_reserved(self):
+        for base in ("pragmatic-engineering", "ci-design"):
+            with self.subTest(base=base), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                write_minimal_core(root)
+                skills = root / ".agents/skills"
+                path = skills / "local-guidance/SKILL.md"
+                path.parent.mkdir()
+                path.write_text("---\nname: local-guidance\ndescription: Local examples\n---\n")
+                entry = {"name": "local-guidance", "path": "local-guidance/SKILL.md",
+                         "extends": [base], "enabled": True}
+                registry = skills / "plugins.json"
+                registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
+                self.assertEqual(mod.validate_plugin_registry(root), [])
+                before = path.read_bytes()
+                entry["name"] = base
+                registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
+                self.assertTrue(any(f"must not collide with scaffold skill {base}" in v
+                                    for v in mod.validate_plugin_registry(root)))
+                self.assertEqual(path.read_bytes(), before)
 
     def test_rejects_same_custom_name_at_another_path_and_registry_escape(self):
         with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:

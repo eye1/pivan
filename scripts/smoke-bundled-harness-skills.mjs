@@ -33,6 +33,7 @@ const { DefaultResourceLoader, SettingsManager } = await import(
 );
 const names = [
   "bash-cli",
+  "ci-design",
   "clean-code",
   "delivery-engineering",
   "pragmatic-engineering",
@@ -139,6 +140,17 @@ for (const name of names) {
     "materialized package must match current source bytes",
   );
 }
+const ciSkill = result.skills.find((skill) => skill.name === "ci-design");
+assert(ciSkill.description.length > 0 && ciSkill.description.length <= 1024);
+assert.match(ciSkill.description, /establishing/);
+assert.match(ciSkill.description, /materially changing CI/);
+assert.match(ciSkill.description, /Ordinary execution/);
+assert(
+  result.diagnostics.some(
+    (diagnostic) => diagnostic.type === "collision" && diagnostic.message.includes("ci-design"),
+  ),
+  "ci-design collision must be visible while the bundled asset wins",
+);
 const judgmentSkill = result.skills.find((skill) => skill.name === "pragmatic-engineering");
 assert(judgmentSkill.description.length > 0 && judgmentSkill.description.length <= 1024);
 const smokeSkill = result.skills.find((skill) => skill.name === "smoke-testing");
@@ -209,6 +221,7 @@ console.log(
       packageRoot,
       fixture,
       bundledNames: names,
+      ciDesignTrigger: ciSkill.description,
       smokeDesignTrigger: smokeSkill.description,
       engineeringJudgmentTrigger: judgmentSkill.description,
       selected: result.skills.map((s) => ({ name: s.name, path: s.filePath })),

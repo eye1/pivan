@@ -54,7 +54,9 @@ Before a new epic sets its validation/smoke approach, or when smoke coverage, to
 
 ## Treat CI capacity as a development bottleneck
 
-Heavy suites, build contention and queues multiply across parallel worktrees. Weigh runtime × frequency × concurrency against regression value, and prefer cheaper fixtures only when they prove the same behavior. There is no universal budget, and speed never justifies weakening or skipping tests.
+Heavy suites, build contention and queues multiply across parallel worktrees. Weigh runtime × frequency × concurrency against regression value, and prefer cheaper fixtures only when they prove the same behavior. Use repository-specific recorded targets, not a universal budget; speed never justifies weakening or skipping tests.
+
+Before establishing or materially changing CI, including Optimize CI work or new-epic CI design, read [ci-design](../ci-design/SKILL.md) for budget-first design and the risk-selected job catalogue. Ordinary execution uses its established repository recipe, without a full-design reread or new targets questionnaire.
 
 Choose evidence for the whole branch and incoming base, not just the latest commit or a diagnostic pass. Say what was tested, why it is sufficient and what risk remains. Keep mutable build state isolated per worktree. A base sync calls for impact review, not an automatic full rerun; never reuse another session's or an old head's pass. A full local run needs a stated reason or an explicit saved obligation. Linux cannot prove macOS behavior.
 
@@ -63,9 +65,7 @@ Choose evidence for the whole branch and incoming base, not just the latest comm
 ## Integrate continuously and grow pipeline confidence
 
 - Integrate frequently and keep the shared mainline releasable. Resolve integration failures quickly rather than accumulating branch divergence.
-- Arrange pipeline stages to add confidence from cheap focused checks toward broader build, integration, security, compatibility, and smoke evidence where applicable.
-- Build an artifact once and preserve its identity through environments when repository tooling supports that model. Avoid silently rebuilding different inputs for promotion.
-- Keep pipeline behavior understandable, deterministic where practical, and diagnosable. Exact commands, required checks, merge rules, and release authority belong to repository and Pivan workflow guidance.
+- Keep integration feedback understandable and diagnosable; CI layer selection and artifact-promotion design belong to [ci-design](../ci-design/SKILL.md). Exact commands, required checks, merge rules and release authority remain with repository and Pivan workflow guidance.
 
 ## Automate repeatably and make systems reproducible
 

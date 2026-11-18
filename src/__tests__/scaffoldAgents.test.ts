@@ -13,6 +13,7 @@ describe("app-owned harness skill packaging", () => {
     const names = readdirSync(resolve(bundleRoot, ".agents/skills"));
     expect(names.sort()).toEqual([
       "bash-cli",
+      "ci-design",
       "clean-code",
       "delivery-engineering",
       "pragmatic-engineering",
@@ -91,6 +92,35 @@ describe("app-owned harness skill packaging", () => {
     const native = readFileSync(resolve(bundleRoot, "../src/bundled_skills.rs"), "utf8");
     const context = native.slice(native.indexOf("fn context("), native.indexOf("fn asset_paths"));
     expect(context).not.toContain("pragmatic-engineering");
+  });
+
+  it("routes CI design conditionally through its owners without a startup preload", () => {
+    for (const name of ["delivery-engineering", "rh-epic", "rh-task"]) {
+      const text = readFileSync(resolve(bundleRoot, `.agents/skills/${name}/SKILL.md`), "utf8");
+      expect(text).toContain("(../ci-design/SKILL.md)");
+      expect(text).toMatch(/establishing or materially changing CI/);
+      expect(text).toMatch(/[Oo]rdinary (execution|runs)/);
+    }
+    const ci = readFileSync(resolve(bundleRoot, ".agents/skills/ci-design/SKILL.md"), "utf8");
+    expect(ci).not.toMatch(/\/Users\/|epics\/E\d{4}|repos\.(md|json)/);
+    for (const match of ci.matchAll(/\]\((\.\.\/[^)#]+)(?:#([^)]*))?\)/g)) {
+      const target = readFileSync(
+        resolve(bundleRoot, ".agents/skills/ci-design", match[1]),
+        "utf8",
+      );
+      if (match[2]) {
+        const anchors = [...target.matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) =>
+          heading
+            .toLowerCase()
+            .replace(/[^a-z0-9 -]/g, "")
+            .replace(/ /g, "-"),
+        );
+        expect(anchors, match[1]).toContain(match[2]);
+      }
+    }
+    const native = readFileSync(resolve(bundleRoot, "../src/bundled_skills.rs"), "utf8");
+    const context = native.slice(native.indexOf("fn context("), native.indexOf("fn asset_paths"));
+    expect(context).not.toContain("ci-design");
   });
 
   it("places intent assessment before stub publication and reconciliation before finalized state", () => {

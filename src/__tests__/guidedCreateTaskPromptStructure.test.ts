@@ -152,6 +152,22 @@ for (const path of ["direct", "compiled asset"] as const) {
       },
     );
 
+    it.each([
+      "Establish CI for a small new repository",
+      "Materially change push CI against recorded targets",
+      "Run the established repository validation recipe",
+    ])("keeps CI design routing conditional for %s", (idea) => {
+      const prompt = render({ idea, category: "general", target: { mode: "new" } });
+      const prereads = sections(prompt).find(({ title }) => title === "Before drafting")!;
+      expect(prereads.body).toContain("Before establishing or materially changing CI");
+      expect(prereads.body).toContain("including Optimize CI work and new-epic CI design");
+      expect(prereads.body).toContain("read `ci-design`");
+      expect(prereads.body).toContain("ordinary execution uses its established repository recipe");
+      expect(prereads.body).toContain("not a full-design reread or new targets questionnaire");
+      expect(prompt).not.toContain("# ci-design —");
+      expect(prompt).not.toContain("## Risk-selected job catalogue");
+    });
+
     for (const category of [
       "general",
       ...GUIDED_CREATE_TASK_CATEGORIES.map(({ id }) => id),
