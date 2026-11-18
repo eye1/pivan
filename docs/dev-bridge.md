@@ -92,8 +92,8 @@ Use `wait-health` immediately after launch. It waits for `/health` and for the f
 
 ### Disposable development smoke (recommended for task fixtures)
 
-Port/app labels alone do **not** isolate HOME or override persisted workspace selection.
-Use the explicit disposable launcher when smoke must never select the operator workspace:
+Port/app labels alone do **not** isolate HOME or the persisted workspace selection.
+Use the disposable launcher when smoke must never select the operator workspace:
 
 ```bash
 # Prepare dependencies in the source worktree first; no host tool installation is automatic.
@@ -119,182 +119,48 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
   --run-dir "$SCRATCH/t0123smoke"
 ```
 
-The scratch root is explicit existing input, not necessarily Pivan task scratch.
-For managed sessions resolve canonical root and both [categories](task-scratch.md#explicit-recovery-and-disposable-categories) with compatible tooling; put the fixture inside the resolved disposable category. Add `--task-path "$PIVAN_TASK_PATH"` and pass the canonical root as `--scratch`. The launcher verifies that exact identity and resolves category paths itself: runtime/HOME/temporary copies go to disposable, compact logs/receipt/about/state logs directly to evidence. New managed runs explicitly use the exact registered task source worktree's ordinary `src-tauri/target`, shared with validation/build rather than another scratch compiler tree. The source must match its exclusive task owner, Git registration and current repository/alias; primary/foreign/redirected targets and foreign inherited `CARGO_TARGET_DIR` overrides refuse before launch. Its v1 receipt reports both scratch roots, the actual build path/ownership and source/native/target inode binding. Failure does not change the disposable allocation's six-hour post-closure lifetime or write recovery holds. Compact logs/receipts remain evidence; deliberately preserve necessary reproduction inputs with their purpose before closure rather than copying a whole runtime/cache. Original launch/cleanup errors and uncertain process settlement remain failed/unknown. Old recoveryHold/recoveryHoldError receipt fields stay readable historical observations, not retention controls or proof of evidence preservation. No closure clock is renewed. Standalone explicit-scratch mode and fixture independence remain unchanged.
-If the fixture is inside a repository (including canonical task scratch), initialize
-its own disposable Git repository and local bare origin before app launch, and verify
-`git -C <fixture> rev-parse --show-toplevel` equals that fixture. Otherwise native Git
-inspection can discover the enclosing live repository; an isolated HOME alone does
-not prevent Git ancestor discovery.
-The fixture must resolve strictly inside the declared existing scratch root. It must
-contain no symlinks; a symlink alias **to** a scratch/fixture root is canonicalized.
-The alphanumeric instance name selects a **fresh** scratch child, separate from the
-fixture. Reusing a run directory or any of the three occupied/duplicate ports fails
-rather than killing occupants or silently selecting another port. Use different
-instance names, fixtures and ports for independent runs.
+**Managed sessions.** Resolve canonical task scratch and both [categories](task-scratch.md#explicit-recovery-and-disposable-categories), put the fixture inside the disposable category, and pass `--task-path "$PIVAN_TASK_PATH"` with the canonical root as `--scratch`. The launcher verifies that identity and places runtime/HOME/temp copies in disposable and compact logs/receipt/about/state logs in evidence. It builds in the registered task source worktree's own `src-tauri/target`; primary, foreign or redirected targets and foreign `CARGO_TARGET_DIR` refuse. Preserve needed reproduction inputs deliberately before closure. Launch/cleanup errors and uncertain process settlement stay failed/unknown. Standalone explicit-scratch mode is unchanged.
 
-For an explicitly authorized visible smoke run, add `--present-window` to `start`
-(T1515). This opt-in sets only the generated **development** window's startup
-`visible` and `focus` properties and disables its background throttling, without
-making it always-on-top. It can still bring the owned dev window over other apps
-and take focus; omit it for ordinary
-launch behavior and stop the instance through its supervisor when finished. The
-receipt records `presentWindow`; inherited `PIVAN_DEV_PRESENT_WINDOW` is scrubbed
-by the disposable launcher. No production config, frontend show/focus capability,
-TCC setting or installed operator app is changed. Readiness still does not prove
-visibility or live behavior: use the read-only [rendering observation](#bounded-rendering-observation-development-only)
-against the verified identity, then execute the original scenario assertions and inspect captures.
-`scroll-selector` is not a read-only substitute: it emits a synthetic scroll even without offsets.
+**Fixture rules.** A fixture inside any repository (including task scratch) needs its own disposable Git repository and local bare origin, and `git -C <fixture> rev-parse --show-toplevel` must equal the fixture; otherwise native Git can discover the enclosing live repository. The fixture must resolve strictly inside the scratch root and contain no symlinks. The instance name selects a **fresh** scratch child; a reused run directory or an occupied/duplicate port fails rather than killing occupants. Use distinct instances, fixtures and ports for independent runs.
 
-The launcher creates a fresh HOME, persisted `workspace.json`, config, temp files,
-state logs, repository/worktree roots and a `receipt.json` under that instance.
-No operator settings, Pi sessions or credentials are copied. Child environment is
-allowlisted: executable PATH, locale and selected Apple SDK settings are retained;
-Cargo/Rustup roots are resolved before HOME changes, and a python3-only adapter
-retains the interpreter selected by `python_runtime.sh`. The explicit Cargo/Rustup toolchain roots remain prerequisites. Managed Cargo outputs stay source-worktree-owned; standalone mode preserves checkout defaults and explicit scratch routing. Checkout-local npm/bundled-Pi dependencies remain concrete package-resolution exceptions, not blanket permission for all build/smoke bulk; [resource placement](task-scratch.md#explicit-recovery-and-disposable-categories) owns exception/reuse limits. Missing tools
-fail with diagnostics; prepare dependencies first. This is routing/state isolation,
-**not a security sandbox** for arbitrary fixture code, toolchain config or executables.
-Never supply live task content for execution or interact with the operator app.
+**`--present-window`** (explicitly authorized visible runs, T1515) makes only the development window visible and focused without background throttling; it may take focus. The receipt records `presentWindow`. Readiness still does not prove visibility: use the read-only [rendering observation](#bounded-rendering-observation-development-only), then the scenario assertions and captures. `scroll-selector` emits a synthetic scroll and is not a read-only substitute.
 
-Inherited shell hooks, stale `TAURI_CONFIG`, task/epic/source/GUI routing and provider
-credentials are not forwarded. The `env -u` entry prevents BASH_ENV/ENV hooks before
-the wrapper starts; no launcher can undo a hook already run by the calling shell.
-Ordinary `launch-dev.sh` defaults, bundled-Pi preparation and production selection
-are unchanged. A failed bundled-Pi preparation retains its exit code and launch log.
+**Isolation.** Each instance gets a fresh HOME, persisted `workspace.json`, config, temp files, state logs, repository/worktree roots and `receipt.json`. No operator settings, Pi sessions or credentials are copied, and the child environment is allowlisted (PATH, locale, Apple SDK settings, pre-resolved Cargo/Rustup roots, a `python3`-only adapter for the `python_runtime.sh` interpreter). Shell hooks, stale `TAURI_CONFIG`, task/epic/source/GUI routing and provider credentials are not forwarded; `env -u` prevents BASH_ENV/ENV hooks, but a hook already run by the calling shell cannot be undone. This is routing/state isolation, **not a security sandbox**: never run live task content or touch the operator app. Checkout-local npm/bundled-Pi dependencies follow [resource placement](task-scratch.md#explicit-recovery-and-disposable-categories). Missing tools fail with diagnostics; prepare dependencies first.
 
-Every launch invokes Tauri/Cargo to validate/rebuild current source (including dirty inputs), locks, configuration/features/profile/toolchain/flags and resources. There is no skip-build or existence-only binary reuse. Warm dependencies may be fresh while per-instance Tauri configuration or strict validation flags legitimately recompile the app. `buildDir` is not a run-owned cleanup path; stopping/failing a run retains shared compiler state. Old scratch-location v1 receipts remain readable/stoppable without migration.
+**Build and admission.** Every launch runs Tauri/Cargo against current source, including dirty inputs; there is no skip-build or binary reuse. Preparation, non-focused local CI, production assembly and dev launch hold an exclusive nonblocking lease on the checkout's `src-tauri` inode; the smoke supervisor keeps it through process settlement. A competing supported writer or same-worktree run refuses (it does not wait or kill), so use separate worktrees for simultaneous runs. Raw Cargo/npm commands outside this scheme must not overlap a supported run. Compiler-writing diagnostics use the admission adapter in [development/testing](development-testing.md#validation).
 
-Supported preparation, non-focused local CI, production assembly and development launch hold an exclusive nonblocking lease on the physical checkout's `src-tauri` directory inode. The live smoke supervisor retains it through readiness, runtime and process settlement; nested commands reuse the inherited descriptor. A competing supported writer or same-worktree run refuses, not waits or kills. Use separate source worktrees for independent simultaneous runs. An already-active raw Cargo output writer also refuses; arbitrary later raw Cargo/npm/source mutations do not participate and must not overlap a supported run. This is cooperative coordination, not a sandbox/global scheduler. Focused diagnostics are read/fixture-only by default; compiler-writing diagnostics must explicitly use the admission adapter described in [development/testing](development-testing.md#validation).
+**Receipt, readiness and stop.** `receipt.json` records `starting`, `ready`, `stopped` or `failed`, paths, instance, ports and supervisor/launch/app PIDs. Readiness uses `wait-health`, then checks `get-about-info` for the exact workspace, development mode, instance/ports and an app PID in the supervisor's process group; it does not verify visibility, focus or animation frames. `launch.log`, `readiness.log`, `supervisor.log` and `about.json` remain on failure; a timeout is not success. `stop` asks the live supervisor to signal its own process group; stored PIDs never authorize kills. If the supervisor was killed externally, inspect the receipt and process ownership manually. Do not start Pi/provider workers in this launch-isolation smoke.
 
-`receipt.json` distinguishes `starting`, `ready`, `stopped` and `failed`, recording
-absolute workspace/HOME/log paths, instance, ports and supervisor/launch/app PIDs.
-Readiness reuses `wait-health`, then checks `get-about-info.result.about` for the
-exact workspace, development mode, instance/ports and an app PID in the supervisor's
-owned process group. It does not verify document visibility, focus or animation-frame progress.
-Logs (`launch.log`, `readiness.log`, `supervisor.log`) and
-`about.json` remain in the run directory on failure. A bounded timeout is not success.
+**Captures.** When capturing a fixture task, remove inherited `BASH_ENV`/`ENV` from the capture client before overriding `PIVAN_TASK_PATH` and `PIVAN_WORKSPACE_ROOT`, and verify the capture landed in the fixture's screenshot folder. DOM capture proves fixture UI, not native keyboard/Accessibility/TCC behavior. `paste-test-image` accepts optional `clipboardText` with synthetic image bytes and reports `defaultPrevented` and the textarea `value`: it tests the real paste owner, not an OS clipboard keystroke. Inspect captured PNGs and record them with `pivan-harness smoke-evidence`; never commit new images.
 
-`stop` requests shutdown via a run-owned file. Only the live supervisor signals its
-own process group (including Vite); stored PIDs never authorize process kills. It
-retains evidence and reports incomplete cleanup/remaining PIDs rather than using a
-broad kill or force-deleting directories. If the supervisor is externally killed,
-inspect the receipt and process ownership manually; a stale receipt is not safe
-kill authority. Do not start Pi/provider workers in this launch-isolation smoke.
-When testing default canonical captures against a fixture task, remove inherited
-`BASH_ENV`/`ENV` from the capture client before overriding `PIVAN_TASK_PATH` and
-`PIVAN_WORKSPACE_ROOT`; otherwise the normal session bootstrap can re-export the
-live session's task context. Verify the returned capture parent is the fixture's
-canonical screenshot folder before claiming live arrival.
-DOM capture proves the targeted fixture UI, not native keyboard/Accessibility/TCC
-certification. The `paste-test-image` raw command accepts optional `clipboardText`
-with synthetic image bytes and reports `defaultPrevented` plus the current textarea
-`value`; this tests the real paste owner, not an OS clipboard keystroke or browser
-native default insertion. Combine with input/default-insertion regressions and native
-send/source-lifetime fixtures; launch isolation alone proves no Pi/provider behavior. Inspect captured PNGs and retain local textual evidence with the
-`pivan-harness smoke-evidence` command; never promote new images into Git.
-
-The existing `pi-fidelity` fixture also accepts `widget-evidence` (T1728): twelve
-ordinary file reads, twelve distinct-generation context reads, twelve large successful
-non-read results and twelve failed calls, all persisted as raw Pi input/result records with synthetic timing.
-Click each actual Indicators header wrench and inspect its destination's persisted
-user prompt and exact source-file pointers. `widget-evidence-live` emits the same
-persisted calls but remains active, allowing click-time live-without-hydrated-lines
-coverage before settlement/history refresh. The fixture captures widget-analysis
-prompts without executing tools, publishing tickets or contacting providers. Resume
-the source to exercise physical-line history, and Resume a destination to verify
-source-task inference isolation. This is raw-wire/native-admission fixture evidence,
-not real provider timing, trusted native input or installed adoption.
+**`pi-fidelity` widget evidence (T1728).** The `widget-evidence` scenario persists twelve file reads, twelve distinct-generation context reads, twelve large non-read results and twelve failed calls with synthetic timing. Click each Indicators wrench and inspect its destination prompt and source-file pointers. `widget-evidence-live` keeps the session active for click-time checks before history refresh. The fixture runs no tools, publishes nothing and contacts no provider. Resume the source to exercise physical-line history, and a destination to check source-task inference isolation.
 
 #### Text-stream measurement smoke (T1626)
 
 Use `--source-harness --rpc-fixture pi-measurement` with fixture AGENTS.md exactly
-`# Disposable Pi error smoke workspace\n`. This whitelisted source-only driver
-emits raw JSONL through native receipt/domain/progress and the actual frontend
-validator, not injected measurements or provider requests. Initialize the fixture's
-own Git/origin as above. The fixture root is workspace.parent.
+`# Disposable Pi error smoke workspace\n` and the fixture's own Git/origin (fixture
+root is `workspace.parent`). The driver emits raw JSONL through the real native and
+frontend paths, not injected measurements or provider requests. Gates are files named
+`release-measurement-<gate>`; gate delays are controlled receipt evidence, not
+provider timing. Never insert sleeps or minimums to make rates look better.
 
-- Send `measurement-text`: text_start waits for `release-measurement-text-first`,
-  then a text delta waits for `release-measurement-text-end`. Assert active timing
-  before First, numeric Live after the delta, then retained completed native text
-  facts after closure. Assert Last is absent in
-  every phase and no empty measurements group remains without execution/current
-  labels. Live remains text-only; corrected Indicators Output uses text plus
-  arguments using matched native chunk-receipt intervals, not Model stream time.
-  Gate delays are controlled receipt evidence, not provider timing.
-- Send `measurement-short`: same-burst start/delta/end; inspect actual positive-ms
-  or zero-ms eligibility, never impose a minimum or insert sleeps to beautify rates.
-- Send `measurement-interrupt`, then normal Stop: the unfinished text block must
-  not replace completed text facts or add a successful text-rate contribution.
-  Reliable observed cancelled output does contribute to the runtime Output population;
-  First/usage and authoritative settlement remain independent.
-- Send `measurement-output` (T1656): release `output-first`, `output-text`,
-  `output-text-end`, `output-thinking`, `output-arguments`, `output-arguments-end`,
-  `output-second`, `output-second-end` beneath the `release-measurement-` prefix.
-  The first gate delays initial output; text/arguments/second gates release real
-  second nonempty chunks; end gates demonstrate excluded tail time. Hold unequal
-  text/argument receipt intervals, with sparse thinking and one unmeasurable block.
-  Provider usage is deliberately unrelated and repeated finals cannot add output.
-  Inspect accepted native `modelOutput.decode` facts and DEV-only
-  `data-output-tokens`, `data-output-receipt-ms`, `data-output-sampled-at` on
-  `.cockpit-call-statistics`. Recompute whole-number Output from the same sampled
-  pair, not rounded legend seconds. The pair must stay stable between receipts,
-  including thinking/end-tail holds; normal sampler/disclosure deferral is unchanged.
-  Run `measurement-short` in a fresh session: a single burst is always unavailable
-  regardless of end delay, with no inserted sleeps. For `measurement-interrupt`,
-  release `interrupt-second` before normal Stop to exercise reliable partial output.
-  Same-native attachment may use complete native decode facts independently of
-  timing recovery; old/malformed/foreign facts cannot create a pair. These numeric
-  inspection attributes are absent in production.
+| Send                                                         | Gates (in order)                                                                                                                                      | Expect                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `measurement-text`                                           | `text-first`, `text-end`                                                                                                                              | Active timing before First, numeric Live after the delta, retained text facts after close; no Last and no empty measurements group. Live is text-only; Indicators Output uses text plus arguments from matched receipt intervals.                                                                                                                                              |
+| `measurement-short` (fresh session)                          | none                                                                                                                                                  | Same-burst start/delta/end: a single burst is always unavailable, regardless of end delay.                                                                                                                                                                                                                                                                                     |
+| `measurement-interrupt`, then Stop                           | optionally `interrupt-second` first                                                                                                                   | The unfinished block never replaces completed text facts or adds a successful text rate; reliable cancelled output does count toward Output.                                                                                                                                                                                                                                   |
+| `measurement-output` (T1656)                                 | `output-first`, `output-text`, `output-text-end`, `output-thinking`, `output-arguments`, `output-arguments-end`, `output-second`, `output-second-end` | Unequal text/argument intervals, sparse thinking, one unmeasurable block; end gates show excluded tail time; unrelated provider usage and repeated finals add nothing. Recompute Output from the DEV-only `data-output-tokens`/`data-output-receipt-ms`/`data-output-sampled-at` on `.cockpit-call-statistics` (absent in production); the pair stays stable between receipts. |
+| `measurement-recovery` (T1664)                               | `recovery-decrease` (Output unavailable), `recovery-next`, `recovery-arguments`, `recovery-end`, `recovery-text`, `recovery-text-end`                 | A new bounded partial epoch on the same connection; the synthetic token estimate drops from three (`establis`) to one (`establish`). Never count the discarded span.                                                                                                                                                                                                           |
+| `measurement-claude-incremental` (T1755)                     | `claude-first`, `claude-second`, `claude-end`, `claude-tool`                                                                                          | Text-only Live/First, a real stream interval, confirmed tool precedence. **Without upstream source facts, Output stays `—`** (`rateBasis: generationUnavailable`, T1789).                                                                                                                                                                                                      |
+| `measurement-claude-burst` (fresh session)                   | none                                                                                                                                                  | One stdout write: Calls increments, Output stays `—`, no decode pair; a sub-two-second stream has no legend row.                                                                                                                                                                                                                                                               |
+| `measurement-claude-unknown`                                 | `claude-first`, `claude-second`, `claude-end`                                                                                                         | Provider identity omitted: `rateBasis: unknown`, Output unavailable, no guess from the model label.                                                                                                                                                                                                                                                                            |
+| `measurement-zero`                                           | `zero-second`                                                                                                                                         | Non-Claude `a` then `b` (one token each): known `0 tok/s`, distinct from unavailability.                                                                                                                                                                                                                                                                                       |
+| `measurement-claude-source-replay` / `-source-batch` (T1789) | none                                                                                                                                                  | Replays (or batches) synthetic/sanitized `workspace.parent/upstream-observations.jsonl` records (`nativeReceivedMs`, `event`); native source pairs and Output must match independently computed sums in both modes. Never copy operator sessions or credentials.                                                                                                               |
 
-- Send `measurement-recovery` (T1664). Release `recovery-decrease`, confirm
-  unavailable Output, then `recovery-next` and `recovery-arguments` to deliver a
-  separately bounded valid argument pair on the same connection. Release
-  `recovery-end`, then `recovery-text` to observe a second text pair, and
-  `recovery-text-end` after inspecting the sampled pair. The synthetic cl100k text
-  changes from three tokens (`establis`) to one (`establish`); update envelopes
-  omit `message`, matching the selected Pi RPC serializer. Recompute Output from
-  the accepted partial-epoch pair; never count the discarded span or pad receipts.
-
-- Send `measurement-claude-incremental` (T1755): release `claude-first`,
-  `claude-second`, `claude-end`, then `claude-tool` under `release-measurement-`.
-  The exact extension-shaped updates omit `message`/`partial`, with identity supplied
-  at assistant start. Inspect text-only Live/First, hold a real stream interval above
-  the legend threshold, inspect the internal final delivery pair, and verify confirmed
-  tool precedence/settlement. **Without upstream source facts, Output must remain `—`
-  even with that positive native pair** (`rateBasis: generationUnavailable`, T1789).
-  Controlled gate time is delivery evidence, not generation.
-- In a fresh session send `measurement-claude-burst`: a single bounded stdout write
-  supplies start, three text deltas and end together. Verify Calls increments while
-  Output stays `—` with no sampled decode pair. A sub-two-second stream legitimately
-  has no legend row; do not force one. Final provider usage is deliberately unrelated.
-  These cases replay observed exact-pin host shapes; they do not distinguish invisible
-  upstream buffering across separate native reads or reconstruct an operator incident.
-
-- Send `measurement-claude-unknown`: the same gated raw update shape omits provider
-  identity. Expect `rateBasis: unknown` and unavailable Output, without guessing from
-  the model label. Release `claude-first`, `claude-second`, `claude-end` as above.
-- Send `measurement-zero`: the identified non-Claude fixture emits `a`, waits for
-  `release-measurement-zero-second`, then emits `b`. Both cumulative cl100k estimates
-  are one token; a positive matching receipt interval yields known `0 tok/s`, distinct
-  from Claude/unknown unavailability. This is other-provider delivery fixture proof,
-  not a synthetic generation-rate claim.
-
-- For source-qualified T1789 coverage, put explicitly synthetic or sanitized
-  synthetic-service observations in `workspace.parent/upstream-observations.jsonl`
-  (`nativeReceivedMs`, `event`). Send `measurement-claude-source-replay` to replay
-  original receipt spacing, or `measurement-claude-source-batch` to batch the same
-  records. The driver substitutes only its already-emitted first turn boundary;
-  source timestamps/provenance and subsequent turns are preserved. Native source
-  pairs and numeric Output must match independently computed token-prefix/time sums
-  in both modes, even when downstream timing differs. Normal replay also exercises
-  text/arguments/thinking/tool phase attribution. Exclude credentials, unrelated
-  context and CLI diagnostics; never copy operator sessions. These are fixture
-  observations, not a live provider inside the isolated app; actual Haiku evidence
-  is collected separately through the real producer/native receipt path.
-
-Read native and accepted Redux numeric facts, inspect normal/constrained-width
-Session/Indicators captures including activity Model wait, and record source and
-receipt identity plus limits. No live app-data, provider calls or installed-app effects.
+Read native and accepted Redux numeric facts, inspect normal and constrained-width
+Session/Indicators captures (including activity Model wait), and record source and
+receipt identity plus limits. No live app data, provider calls or installed-app
+effects; real Haiku evidence is collected separately through the real producer path.
 
 #### Saved operator-message indicator smoke (T1487)
 
