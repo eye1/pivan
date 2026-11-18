@@ -891,110 +891,35 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   failed helper validation is failed. No PR checks is unknown, never passed. Native
   GitHub executable selection/argv/error formatting and existing unbounded direct
   `gh` wait remain unchanged; this structural task does not invent a timeout.
-- **Remote (T1625):** `RemoteEffects` exposes only `observe`; `observe_only`
-  validates versioned protected-branch facts without an executor port. Deprecated
-  task-count envelope slots stay zero, never branch totals. Python's Git-private
-  branch-health store/provider/latest reducer own canonical enrollment, bounded
-  definition/ref latest execution reporting and unchanged legacy/frozen facts.
-  Normal polling produces no automatic finite certification or separate external
-  check/status audit; result-null Task Details is Unassessed. Existing single-revision
-  contexts plus empty protection anchors keep strict producer/native/frontend
-  summaries aligned without a public root-version migration. Latest workflow green
-  is not current-HEAD, job-coverage or delivered-revision proof. Routine observation
-  does not mutate/scan historical task alarms after read-only archival seeding.
-  Empty/incompatible/contradictory positive proof is unavailable, not forged green.
-  Task-history notification candidate/executor/storage and its scheduler callback
-  are removed; disk receipts/uncertain effects remain untouched. No snapshot starts
-  workers, repairs, merges or changes lifecycle. Legacy inspect/authorized revoke
-  and strict inert v1/v2 readers remain; grant/handoff refuse. Checked foreground
-  merge/`task-ci-wait`, saved setup and explicit hosted coverage retain independent
-  fresh proof gates. Main monitoring is asynchronous. See [monitoring ownership](monitoring-workflows.md).
-- **Publication:** local `SnapshotDelivery` checks cancellation once before history
-  and emission; history failures remain diagnostic-only and emit failure records the
-  original orchestration error. Remote `ObservationDelivery` independently checks
-  cancellation and either emits a snapshot or logs suppressed contention. Native
-  atomic generation replacement and frontend workspace rejection remain unchanged.
-  This is not a new atomic publish/stop guarantee: cancellation after the existing
-  check can still race delivery. Neither delivery port can authorize a merge/start.
-- **History:** application `record` holds the caller's native recovery lock across
-  event creation and `HistoryAppend`. Sequence is consumed before append; failed
-  storage neither arms nor clears the per-workspace, per-session latch. Each error
-  occurrence is retained; one successful recovery clears it. Restart never infers
-  recovery from disk. Canonical identity, app session PID/time, mutex/flock, append
-  newline/flush and 30-day filesystem pruning remain native and unchanged. Malformed
-  records are classified, not rewritten or deleted.
-- **Retention:** the independent `Maintenance` use case receives clock, cancellation,
-  stop, wait and sweep collaborators. First open/resume sweep is immediate; subsequent
-  sweeps run one hour after completion, independently of Pi and Remote CI. CI/lifecycle
-  events, helper deadlines, skips and failures cannot accelerate cleanup. The helper
-  owns current canonical status/`Closed at` eligibility and reads one immutable
-  installation-wide cleanup policy at sweep admission. Defaults remain six hours for
-  physical worktrees/registrations and positively registered disposable scratch;
-  seven days for evidence/default/unclassified scratch and associated origin refs.
-  `task_cleanup_preferences` owns native validated atomic configuration get/save,
-  not scheduler lifecycle. Python inspection uses the same saved configuration.
-  Reversed periods expire pinned due siblings without removing an unexpired proven
-  disposable allocation/root/registration. Invalid saved policy blocks effects;
-  invalid category proof retains ambiguous data. Historical recovery markers remain
-  non-authoritative under the category contract, without changing closure age.
-  T1459 replaces scheduled Git lifecycle/history/committedness, board corroboration,
-  first-observed grace and origin committer-tip clocks with that one owner-written
-  instant. Missing/duplicate/malformed/future essential state retains; no automatic
-  migration or legacy recovery. Closure ID is optional correlation. The one
-  sweep-local current repository/base/feature/physical/alias view protects exact
-  current cross-task conflicts, grouped by verified repository identity. No
-  committed dirty/deleted/historical claimant or repeated final-state scan remains.
-  Late reopen/new claimant after observation is an explicitly accepted race.
-  Scheduled worktree/scratch effects remain activity/content independent, including
-  CI, sessions/processes, locks, open files and participant/shared leases. Shared
-  workspace admission and exclusive maintenance single-flight remain. Receipt,
-  primary/common-Git/admin, ancestor/inode/mount and no-follow checks protect the
-  actual target at the effect boundary. T1475 isolates scheduled inode/type/birth
-  identity from OS device observations, with additive scoped new-receipt binding,
-  non-mutating complete-legacy interpretation and exact original-key recovery for
-  started physical/orphan proofs. Missing birth/scope evidence and multiple journals
-  retain for exact-target reconciliation. Current mount/open-descriptor checks and
-  native coordination remain contemporaneous, not durable device identity. See
+- **Remote:** `RemoteEffects` exposes only `observe`; `observe_only` validates
+  versioned protected-branch facts and has no executor port, so no snapshot can start
+  workers, repairs or merges or change lifecycle. Deprecated task-count envelope slots
+  stay zero. Python's branch-health store/provider/latest reducer owns monitoring
+  behavior: see [monitoring ownership](monitoring-workflows.md). Checked merge,
+  `task-ci-wait`, saved setup and explicit hosted coverage keep their own fresh proof gates.
+- **Publication:** local `SnapshotDelivery` and remote `ObservationDelivery` each check
+  cancellation once before emitting (history failures stay diagnostic-only; suppressed
+  remote contention is logged). This is not an atomic publish/stop guarantee:
+  cancellation after the check can still race delivery. Neither port can authorize a
+  merge or start.
+- **History:** application `record` holds the caller's native recovery lock across event
+  creation and `HistoryAppend`. Sequence is consumed before append; failed storage
+  neither arms nor clears the per-workspace, per-session latch; one successful recovery
+  clears it and restart never infers recovery from disk. Identity, app session PID/time,
+  locking, append/flush and 30-day pruning are native. Malformed records are classified,
+  never rewritten or deleted.
+- **Retention:** the `Maintenance` use case receives clock, cancellation, stop, wait and
+  sweep collaborators: first sweep immediately at open/resume, then one hour after each
+  completion, never accelerated by CI, lifecycle events, deadlines or failures. Clock
+  rollback waits a full interval, missed opportunities never stack, waits are capped at
+  60 seconds, and pure `SystemTime`/`Duration` values are allowed while clock reads stay
+  forbidden in the core. `task_cleanup_preferences` owns validated atomic configuration
+  get/save. `RetentionSweep` keeps parent-stream cancellation and the 1,800-second
+  native deadline; the Python helper keeps all eligibility, deletion and origin-ref
+  authority, and no deletion policy moves inward. The retention policy itself (periods,
+  `Closed at` eligibility, safety checks, origin refs, budgets, journals, diagnostics) is
+  owned by [task scratch retention](task-scratch.md#automatic-terminal-task-retention) and
   [scheduled compatibility](task-scratch.md#device-independent-scheduled-ownership-t1475).
-  Manual removal/legacy activity/content and
-  explicit lifecycle resolution remain independent. Started physical/residual and
-  absent-registration guard journals retain exact original-target authority; an
-  unjournaled absent target without current exact association is retained, never
-  reconstructed from history. Physical removal never deletes refs.
-  Origin discovery uses bounded live-head inventory and exact current feature
-  association or unambiguous delimited task-ID name plus current repository binding.
-  Default/base/shared refs, current conflicts and ambiguous identities retain. One
-  repository/default provider observation is required, not protection/rules/PR,
-  delivery/ancestry/local-work or repeated provider permission proofs. Open PRs,
-  checked-out source and undelivered/remote-only contents do not veto this explicitly
-  disposable policy. Only exact observed-SHA compare-delete to the pinned origin is
-  allowed; server protection/refusal remains binding. Isolated command-only push
-  transport preserves local heads/tracking/config/history. Confirm actual results,
-  retain uncertain effects and reconcile original presence/absence at a subsequent
-  hourly opportunity without same-sweep replay. Cancellation prevents subsequent
-  effects, not rollback. Recovery may require a new task/recreated source and cannot
-  guarantee discarded content recovery.
-  T1397's registration-only reserved-name/no-follow transaction and narrowing-only
-  source-native smoke scope remain; scope cannot hide competing claims or grant
-  authority. Budgets stay 30-second local planning, rotating 64-live-ref window,
-  240-second origin phase, cumulative 60-second candidate and 15-second transport;
-  native scheduler/deadline ownership does not move inward. Legacy schema-v1 clock
-  fields remain readable but cannot authorize age. Independent manual/lifecycle
-  immutable-object/history consumers remain in their existing helpers.
-  Helper progress stays latest-only/32 KiB with 32 stages/16 effect samples and
-  disjoint fixed-key stage totals; native outcome stays separate/atomic/8 KiB and
-  correlated by run ID. Started/uncertain/residual journals survive report eviction;
-  a contender cannot overwrite active progress. Abrupt native death can leave an
-  incomplete checkpoint, not presumed rollback or success. Existing persistence
-  cadence, cancellation and 1800-second native deadline remain unchanged.
-  [Policy, diagnostics and compatibility](task-scratch.md#automatic-terminal-task-retention)
-  own details. Source delivery does not install the new policy or restart the app.
-  Clock rollback waits a full interval, completion
-  resets the cadence and missed opportunities never stack.
-  Wait remains capped at 60 seconds; scheduling uses the existing thread and atomic token. Selected-workspace/run identity admission and old-stop
-  rejection remain native. `RetentionSweep` retains its parent-stream cancellation,
-  1,800-second deadline and external eligibility authority; no deletion policy moves
-  inward. Pure `SystemTime`/`Duration` values are allowed, clock reads remain forbidden.
 
 ### Evidence, local reasoning and coexistence
 
