@@ -751,7 +751,7 @@ describe("ActivityFeed", () => {
     expect(container.querySelectorAll("details.pi-tool-entry")).toHaveLength(1);
   });
 
-  it("renders the latest 12 completed assistant messages as markdown", () => {
+  it("renders the latest ten completed assistant messages as markdown", () => {
     const log: PiRpcActivityEntry[] = Array.from({ length: 25 }, (_, i) => ({
       type: "text" as const,
       delta: `reply ${i + 1}`,
@@ -760,7 +760,7 @@ describe("ActivityFeed", () => {
 
     const { container } = renderFeed(log, false);
 
-    expect(container.querySelectorAll(".pi-entry-markdown")).toHaveLength(12);
+    expect(container.querySelectorAll(".pi-entry-markdown")).toHaveLength(10);
   });
 
   it("keeps current-turn text/thinking in pre mode while a turn is running", () => {
@@ -1765,7 +1765,7 @@ describe("ActivityFeed", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "user-input", text: "second", ts: 3 },
       { type: "thinking", delta: "**done thinking**", ts: 5, complete: true },
-      { type: "text", delta: "streaming text", ts: 6 },
+      { type: "thinking", delta: "streaming thinking", ts: 6 },
     ];
 
     const { container } = renderFeed(log, true);
@@ -1790,7 +1790,7 @@ describe("ActivityFeed", () => {
     expect(container.textContent).toContain("<!-- —>");
   });
 
-  it("collapses thinking entries older than the latest three", () => {
+  it("expands only the latest completed thinking slot", () => {
     const log: PiRpcActivityEntry[] = Array.from({ length: 5 }, (_, i) => ({
       type: "thinking" as const,
       delta: `thinking ${i + 1}`,
@@ -1807,8 +1807,8 @@ describe("ActivityFeed", () => {
     expect(thinkingEntries.map((entry) => entry.hasAttribute("open"))).toEqual([
       false,
       false,
-      true,
-      true,
+      false,
+      false,
       true,
     ]);
     expect(container.textContent).not.toContain("thinking 1");
@@ -1844,7 +1844,7 @@ describe("ActivityFeed", () => {
     );
   });
 
-  it("renders markdown only for the latest twelve completed assistant/thinking messages", () => {
+  it("renders markdown only for the latest ten completed assistant messages", () => {
     const log: PiRpcActivityEntry[] = Array.from({ length: 22 }, (_, i) => ({
       type: "text" as const,
       ts: i + 1,
@@ -1854,10 +1854,10 @@ describe("ActivityFeed", () => {
     const { container } = renderFeed(log, false);
     const markdownBodies = Array.from(container.querySelectorAll(".pi-entry-markdown"));
 
-    expect(markdownBodies).toHaveLength(12);
+    expect(markdownBodies).toHaveLength(10);
     expect(container.querySelectorAll(".pi-entry-pre")).toHaveLength(0);
-    expect(markdownBodies[0].textContent).toBe("message 11 bold link");
-    expect(markdownBodies[11].textContent).toBe("message 22 bold link");
+    expect(markdownBodies[0].textContent).toBe("message 13 bold link");
+    expect(markdownBodies[9].textContent).toBe("message 22 bold link");
 
     fireEvent.click(container.querySelector("summary.pi-entry-summary")!);
     expect(container.querySelector(".pi-entry-pre")?.textContent).toContain("message 1 **bold**");

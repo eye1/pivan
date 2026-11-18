@@ -1,4 +1,6 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import { isReadEquivalentTool } from "../../../shared/pi";
+import { parsePivanQuestionnaireMessageParts } from "./questionnaire";
 
 export interface ActivityFeedRenderPlan {
   latestUserInputIdx: number;
@@ -6,6 +8,79 @@ export interface ActivityFeedRenderPlan {
   pairedResultIndexes: Set<number>;
   hiddenStreamingToolIndexes: Set<number>;
   hiddenStatusIndexes: Set<number>;
+}
+
+const COMPLETED_ASSISTANT_WINDOW = 10;
+const RECENT_VISIBLE_NON_USER_WINDOW = 40;
+
+type QuestionnaireMessageParts = NonNullable<
+  ReturnType<typeof parsePivanQuestionnaireMessageParts>
+>;
+
+/** Session defaults only; native/manual disclosure remains owned by the rendered row. */
+export function buildActivityFeedExpansionPlan(
+  activityLog: PiRpcActivityEntry[],
+  renderPlan: ActivityFeedRenderPlan,
+  isRunning: boolean,
+  hideThinking = false,
+) {
+  const visibleNonUserIndexes: number[] = [];
+  const streamingIndexes = new Set<number>();
+  const completedAssistantIndexes: number[] = [];
+  const protocolPartsByIndex = new Map<number, QuestionnaireMessageParts>();
+  const toolUseIndexByResultIndex = new Map(
+    Array.from(renderPlan.pairedResultIndexByToolUseIndex, ([use, result]) => [result, use]),
+  );
+  const currentTurnStart = Math.max(0, renderPlan.latestUserInputIdx);
+  let completedActivityIndex = -1;
+
+  for (let i = 0; i < activityLog.length; i++) {
+    const entry = activityLog[i];
+    const isStreaming =
+      isRunning &&
+      i >= currentTurnStart &&
+      (entry.type === "text" || (entry.type === "thinking" && !entry.complete));
+    if (isStreaming) streamingIndexes.add(i);
+
+    // Result arrival, not the paired display position, ages the shared slot.
+    // Excluded/unpaired completions deliberately leave it empty.
+    if (entry.type === "tool-result") {
+      const useIndex = toolUseIndexByResultIndex.get(i);
+      const use = useIndex === undefined ? undefined : activityLog[useIndex];
+      completedActivityIndex =
+        use?.type === "tool-use" && !isReadEquivalentTool(use.name) && use.name !== "questionnaire"
+          ? i
+          : -1;
+    }
+    if (entry.type === "thinking" && !hideThinking && !isStreaming) {
+      completedActivityIndex = i;
+    }
+    if (entry.type === "text") {
+      const parts = parsePivanQuestionnaireMessageParts(entry.delta);
+      if (parts) protocolPartsByIndex.set(i, parts);
+      else if (entry.delta.length > 0) {
+        completedActivityIndex = -1;
+        if (!isStreaming) completedAssistantIndexes.push(i);
+      }
+    }
+    if (renderPlan.pairedResultIndexes.has(i) || renderPlan.hiddenStatusIndexes.has(i)) continue;
+    if (entry.type === "thinking" && hideThinking) continue;
+    if (
+      entry.type !== "user-input" &&
+      !(entry.type === "compact" && entry.originalType === "user-input")
+    ) {
+      visibleNonUserIndexes.push(i);
+    }
+  }
+  return {
+    completedActivityIndex,
+    streamingIndexes,
+    protocolPartsByIndex,
+    recentAssistantIndexes: new Set(completedAssistantIndexes.slice(-COMPLETED_ASSISTANT_WINDOW)),
+    recentVisibleNonUserIndexes: new Set(
+      visibleNonUserIndexes.slice(-RECENT_VISIBLE_NON_USER_WINDOW),
+    ),
+  };
 }
 
 const ACTIONABLE_STATUS_PATTERN =

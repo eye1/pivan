@@ -23,7 +23,6 @@ import {
   createEmptyQuestionnaireDraft,
   isConfirmationQuestionnaire,
   parseQuestionnairePayload,
-  parsePivanQuestionnaireMessageParts,
   type QuestionnaireDraft,
   type QuestionnaireDraftsByInstance,
   type QuestionnairePayload,
@@ -35,7 +34,10 @@ import {
   isReadEquivalentTool,
   truncateJson,
 } from "../../../shared/pi";
-import { buildActivityFeedRenderPlan } from "../domain/piRpcActivityFeedPlan";
+import {
+  buildActivityFeedExpansionPlan,
+  buildActivityFeedRenderPlan,
+} from "../domain/piRpcActivityFeedPlan";
 
 interface ActivityFeedProps {
   activityLog: PiRpcActivityEntry[];
@@ -57,10 +59,6 @@ interface ActivityFeedProps {
 function toolInspectionHandler(toolId: string, onInspectTool?: (toolId: string) => void) {
   return onInspectTool ? () => onInspectTool(toolId) : undefined;
 }
-
-const COMPLETED_MARKDOWN_RENDER_WINDOW = 12;
-const RECENT_VISIBLE_NON_USER_WINDOW = 40;
-const EXPANDED_THINKING_ENTRY_WINDOW = 3;
 
 function questionnaireProtocolSummary(payload: QuestionnairePayload) {
   const isConfirmation = isConfirmationQuestionnaire(payload);
@@ -186,24 +184,13 @@ export function ActivityFeed({
   const currentTurnStartIdx =
     renderPlan.latestUserInputIdx === -1 ? 0 : renderPlan.latestUserInputIdx;
 
-  const visibleNonUserIndexes: number[] = [];
-  let newestCompletionIndex = -1;
-  for (let i = 0; i < activityLog.length; i++) {
-    // Every completion ages the previous result, including excluded/unpaired tools.
-    if (activityLog[i].type === "tool-result") newestCompletionIndex = i;
-    if (renderPlan.pairedResultIndexes.has(i) || renderPlan.hiddenStatusIndexes.has(i)) continue;
-    const entry = activityLog[i];
-    if (entry.type === "thinking" && hideThinking) continue;
-    if (
-      entry.type !== "user-input" &&
-      !(entry.type === "compact" && entry.originalType === "user-input")
-    ) {
-      visibleNonUserIndexes.push(i);
-    }
-  }
-  const recentVisibleNonUserIndexes = new Set(
-    visibleNonUserIndexes.slice(-RECENT_VISIBLE_NON_USER_WINDOW),
-  );
+  const {
+    completedActivityIndex,
+    streamingIndexes,
+    protocolPartsByIndex,
+    recentAssistantIndexes,
+    recentVisibleNonUserIndexes,
+  } = buildActivityFeedExpansionPlan(activityLog, renderPlan, isRunning, hideThinking);
   const collapsedQuestionnaireKeys: string[] = [];
   for (let i = 0; i < activityLog.length; i++) {
     if (renderPlan.pairedResultIndexes.has(i) || renderPlan.hiddenStatusIndexes.has(i)) continue;
@@ -214,7 +201,7 @@ export function ActivityFeed({
       continue;
     }
     if (entry.type === "text") {
-      const protocolParts = parsePivanQuestionnaireMessageParts(entry.delta);
+      const protocolParts = protocolPartsByIndex.get(i);
       protocolParts?.forEach((part, partIndex) => {
         if (part.type === "questionnaire") {
           collapsedQuestionnaireKeys.push(questionnaireProtocolInstanceKey(entry, i, partIndex));
@@ -239,30 +226,6 @@ export function ActivityFeed({
   }, [collapsedQuestionnaireKeySignature, onClearQuestionnaireDraft]);
 
   if (activityLog.length === 0) return null;
-
-  const markdownIndexes: number[] = [];
-  for (let i = activityLog.length - 1; i >= 0; i--) {
-    const entry = activityLog[i];
-    if (entry.type === "thinking" && hideThinking) continue;
-    if (entry.type !== "text" && entry.type !== "thinking") continue;
-    const isInLatestTurn = i >= currentTurnStartIdx;
-    const isStreaming =
-      isRunning &&
-      isInLatestTurn &&
-      (entry.type === "text" || (entry.type === "thinking" && !entry.complete));
-    if (isStreaming) continue;
-    markdownIndexes.push(i);
-    if (markdownIndexes.length >= COMPLETED_MARKDOWN_RENDER_WINDOW) break;
-  }
-  const recentMarkdownIndexes = new Set(markdownIndexes);
-  const visibleThinkingIndexes: number[] = [];
-  for (let i = 0; i < activityLog.length; i++) {
-    const entry = activityLog[i];
-    if (entry.type === "thinking" && !hideThinking) visibleThinkingIndexes.push(i);
-  }
-  const expandedThinkingIndexes = new Set(
-    visibleThinkingIndexes.slice(-EXPANDED_THINKING_ENTRY_WINDOW),
-  );
 
   for (let i = 0; i < activityLog.length; i++) {
     if (skip.has(i) || renderPlan.hiddenStatusIndexes.has(i)) continue;
@@ -371,7 +334,7 @@ export function ActivityFeed({
           continue;
         }
         const expandCompletedResult =
-          !isReadTool && resultIdx === newestCompletionIndex && recentVisibleNonUserIndexes.has(i);
+          !isReadTool && resultIdx === completedActivityIndex && recentVisibleNonUserIndexes.has(i);
         rendered.push(
           <LazyActivityDetails
             // Like thinking's open-to-lazy transition, aging remounts closed and detaches
@@ -449,7 +412,7 @@ export function ActivityFeed({
     }
 
     if (entry.type === "text") {
-      const protocolParts = parsePivanQuestionnaireMessageParts(entry.delta);
+      const protocolParts = protocolPartsByIndex.get(i);
       if (protocolParts) {
         const hasNonProtocolText = protocolParts.some(
           (part) => part.type === "text" && part.text.trim().length > 0,
@@ -511,7 +474,7 @@ export function ActivityFeed({
                   <PiTextBody
                     key={`text-${partIndex}`}
                     text={visibleText}
-                    renderMarkdown={recentMarkdownIndexes.has(i)}
+                    renderMarkdown={!collapseQuestionnaire}
                     onOpenMarkdownLink={onOpenMarkdownLink}
                     resolveFileReference={resolveFileReference}
                   />
@@ -545,20 +508,16 @@ export function ActivityFeed({
     const isInLatestTurn = i >= currentTurnStartIdx;
 
     // Keep current-turn text/thinking in raw <pre> mode for the whole turn.
-    const isStreaming =
-      isRunning &&
-      isInLatestTurn &&
-      (entry.type === "text" || (entry.type === "thinking" && !entry.complete));
+    const isStreaming = streamingIndexes.has(i);
 
-    // Keep only the latest completed assistant/thinking messages open as
-    // markdown. Older transcript bodies stay collapsed/lazy so history remains
-    // available without mounting every large message into the WebView DOM.
+    // Completed activity shares one slot, independently of the ten-answer budget.
+    // Aged rows switch to lazy details, detaching bodies without losing manual access.
     const isCompletedTextOrThinking =
       (entry.type === "text" || entry.type === "thinking") && !isStreaming;
     const collapse = isCompletedTextOrThinking
       ? entry.type === "thinking"
-        ? !expandedThinkingIndexes.has(i)
-        : !recentMarkdownIndexes.has(i)
+        ? i !== completedActivityIndex
+        : !recentAssistantIndexes.has(i)
       : isInitialPrompt || entry.type === "compact"
         ? !recentVisibleNonUserIndexes.has(i)
         : !isUser && !isInLatestTurn && !recentVisibleNonUserIndexes.has(i) && !isStreaming;
@@ -581,7 +540,9 @@ export function ActivityFeed({
         collapsed={collapse}
         isPendingTool={isPendingTool}
         isRunning={isRunning}
-        renderMarkdown={recentMarkdownIndexes.has(i)}
+        renderMarkdown={
+          entry.type === "thinking" ? i === completedActivityIndex : recentAssistantIndexes.has(i)
+        }
         onOpenMarkdownLink={onOpenMarkdownLink}
         resolveFileReference={resolveFileReference}
         onHydrateCompactEntry={onHydrateCompactEntry}
