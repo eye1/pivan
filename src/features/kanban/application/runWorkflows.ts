@@ -463,7 +463,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           } catch (error) {
             if (strictSelection) {
               selectionFailure = `Requested model ${overrideLabel} could not be confirmed; no task input was sent. Preserve the session for recovery.`;
-              throw new Error(selectionFailure, { cause: error });
+              throw Object.assign(new Error(selectionFailure), { cause: error });
             }
             const warning = `Model override could not be applied for ${overrideLabel} (${formatError(
               error,
@@ -496,7 +496,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
             await sessions.setExplicitThinking(rpcSessionId, sessionOverrides.thinkingLevel);
           } catch (error) {
             selectionFailure = `Requested thinking level ${sessionOverrides.thinkingLevel} could not be confirmed; no task input was sent. Preserve the session for recovery.`;
-            throw new Error(selectionFailure, { cause: error });
+            throw Object.assign(new Error(selectionFailure), { cause: error });
           }
         } else if (sessionOverrides?.thinkingLevel) {
           try {
