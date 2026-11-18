@@ -366,7 +366,26 @@ describe("session statistics scalar projection", () => {
         }),
       ),
     ).toBe(true);
+    expect(
+      validResponseMeasurement(
+        measurementFixture({
+          generation: 3,
+          modelOutput: {
+            ...output,
+            rateBasis: "upstreamStream",
+            decode: { ...output.decode, basis: "upstreamChunks" },
+          },
+        }),
+      ),
+    ).toBe(true);
     for (const modelOutput of [
+      { ...output, rateBasis: "upstreamStream" }, // Native milliseconds cannot become upstream provenance.
+      {
+        ...output,
+        rateBasis: "nativeDelivery",
+        decode: { ...output.decode, basis: "upstreamChunks" },
+      },
+      { ...output, decode: { ...output.decode, basis: "upstreamChunks" } },
       { ...output, complete: true, decode: { ...output.decode, coverage: "partial" } },
       { ...output, complete: false, decode: { ...output.decode, coverage: "unknown" } },
       { ...output, rateBasis: "guessedGeneration" },

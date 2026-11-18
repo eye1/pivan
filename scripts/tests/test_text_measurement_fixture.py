@@ -13,6 +13,32 @@ fixture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixture)
 
 
+def test_source_replay_preserves_provenance_and_outer_turn_without_provider_work(tmp_path):
+    rows = []
+    for identity in (42, 43):
+        message = {"role": "assistant", "timestamp": identity, "provider": "claude-code", "stopReason": "stop"}
+        events = [{"type": "turn_start"}, {"type": "message_start", "message": message}]
+        for kind, delta, source in (("text_start", "", 1000), ("text_delta", "one", 1000), ("text_delta", " two", 2000), ("text_end", "", 2000)):
+            events.append({"type": "message_update", "assistantMessageEvent": {
+                "type": kind, "contentIndex": 0, "delta": delta,
+                "streamTiming": {"basis": "anthropicSse", "receivedMs": source},
+            }})
+        events.append({"type": "message_end", "message": message})
+        rows.extend({"nativeReceivedMs": 0, "event": event} for event in events)
+    (tmp_path / "upstream-observations.jsonl").write_text("\n".join(map(json.dumps, rows)))
+    for mode in ("replay", "batch"):
+        emitted, saved, batches = [], [], []
+        def batch(events):
+            batches.append(events)
+            emitted.extend(events)
+        fixture.run_measurement(f"measurement-claude-source-{mode}", tmp_path, emitted.append, saved.append, threading.Event(), batch)
+        assert sum(e["type"] == "turn_start" for e in emitted) == 1
+        assert len(saved) == 2
+        assert len(batches) == (1 if mode == "batch" else 0)
+        updates = [e["assistantMessageEvent"] for e in emitted if e["type"] == "message_update"]
+        assert [u["streamTiming"]["receivedMs"] for u in updates] == [1000, 1000, 2000, 2000] * 2
+
+
 def test_repeated_blocks_have_typed_boundaries_and_tools_settle(tmp_path):
     for name in ("text-first", "text-end"):
         (tmp_path / f"release-measurement-{name}").touch()
@@ -129,6 +155,11 @@ def test_rpc_fixture_persists_a_real_parent_chain_and_restores_saved_model(tmp_p
                                "message": {"role": "assistant", "provider": "claude-code", "model": "claude-haiku-5-5"}}) + "\n")
     restored = state("--session", str(session))
     assert (restored["model"]["provider"], restored["model"]["id"]) == ("claude-code", "claude-haiku-5-5")
+    with session.open("a") as file:
+        file.write(json.dumps({"type": "model_change", "id": "actual-fixture-selection", "parentId": "saved-assistant",
+                               "provider": "fixture", "modelId": "smoke"}) + "\n")
+    restored = state("--session", str(session))
+    assert (restored["model"]["provider"], restored["model"]["id"]) == ("fixture", "smoke")
 
 
 def test_cancelled_block_never_emits_end_or_success(tmp_path):

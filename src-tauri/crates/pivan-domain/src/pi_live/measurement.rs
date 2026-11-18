@@ -71,6 +71,7 @@ pub enum OutputRateBasis {
     #[default]
     Unknown,
     NativeDelivery,
+    UpstreamStream,
     GenerationUnavailable,
 }
 
@@ -87,7 +88,8 @@ pub struct ModelOutput {
     pub decode: Option<Decode>,
 }
 
-/// Matching post-initial-receipt tokens and native first-to-last milliseconds.
+/// Matching post-initial-receipt tokens and first-to-last source milliseconds.
+/// The basis distinguishes upstream chunk observations from native delivery.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Decode {
@@ -207,6 +209,10 @@ pub struct Measurements {
 }
 
 impl Measurements {
+    pub fn output_rate_basis(&self) -> OutputRateBasis {
+        self.model_output.rate_basis
+    }
+
     /// A changed meaning starts a fresh decode epoch; never mix provider populations.
     /// Delivery estimates remain available internally even when generation is unavailable.
     pub fn set_output_rate_basis(&mut self, basis: OutputRateBasis) {
@@ -252,6 +258,19 @@ impl Measurements {
         delta: &str,
         tokenize: impl Fn(&str) -> usize,
     ) {
+        self.model_delta_at(now, now, kind, index, delta, tokenize);
+    }
+
+    /// The adapter supplies a separately validated source clock; liveness stays native.
+    pub fn model_delta_at(
+        &mut self,
+        now: u64,
+        observed_ms: u64,
+        kind: OutputSubtype,
+        index: u64,
+        delta: &str,
+        tokenize: impl Fn(&str) -> usize,
+    ) {
         if delta.is_empty() {
             return;
         }
@@ -275,20 +294,24 @@ impl Measurements {
             return;
         }
         if let Some(span) = &mut self.decode_span {
-            if tokens < span.tokens {
-                // Cumulative BPE estimates can shrink. Never clamp uncertainty into zero.
+            if observed_ms < span.last_ms
+                || (tokens < span.tokens
+                    && self.model_output.rate_basis != OutputRateBasis::UpstreamStream)
+            {
+                // Source-clock rollback is invalid. A proven stream may refine its
+                // cumulative BPE estimate; it is not a negative generated population.
                 self.invalidate_model_output();
                 return;
             }
             span.tokens = tokens;
-            span.last_ms = now;
-            if now == span.first_ms {
+            span.last_ms = observed_ms;
+            if observed_ms == span.first_ms {
                 span.baseline = tokens;
             }
         } else {
             self.decode_span = Some(DecodeSpan {
-                first_ms: now,
-                last_ms: now,
+                first_ms: observed_ms,
+                last_ms: observed_ms,
                 baseline: tokens,
                 tokens,
             });
@@ -299,8 +322,19 @@ impl Measurements {
     fn seal_decode(&mut self) {
         if let Some(span) = self.decode_span.take() {
             if span.last_ms > span.first_ms {
-                self.decode_tokens += span.tokens - span.baseline;
-                self.decode_ms += span.last_ms - span.first_ms;
+                let Some(contribution) = span.tokens.checked_sub(span.baseline) else {
+                    return; // Unmeasurable net estimate: exclude its tokens AND interval.
+                };
+                match (
+                    self.decode_tokens.checked_add(contribution),
+                    self.decode_ms.checked_add(span.last_ms - span.first_ms),
+                ) {
+                    (Some(tokens), Some(ms)) => {
+                        self.decode_tokens = tokens;
+                        self.decode_ms = ms;
+                    }
+                    _ => self.invalidate_model_output(),
+                }
             }
         }
     }
@@ -310,12 +344,19 @@ impl Measurements {
         let mut elapsed_ms = self.decode_ms;
         if let Some(span) = &self.decode_span {
             if span.last_ms > span.first_ms {
-                tokens += span.tokens - span.baseline;
-                elapsed_ms += span.last_ms - span.first_ms;
+                if let Some(contribution) = span.tokens.checked_sub(span.baseline) {
+                    tokens = tokens.checked_add(contribution)?;
+                    elapsed_ms = elapsed_ms.checked_add(span.last_ms - span.first_ms)?;
+                }
             }
         }
         (elapsed_ms > 0).then(|| Decode {
-            basis: "nativeChunks".into(),
+            basis: if self.model_output.rate_basis == OutputRateBasis::UpstreamStream {
+                "upstreamChunks"
+            } else {
+                "nativeChunks"
+            }
+            .into(),
             tokens,
             elapsed_ms,
             coverage: (!self.model_output.complete).then(|| "partial".into()),
@@ -752,6 +793,50 @@ mod tests {
             m.current_snapshot(200).model_output.rate_basis,
             OutputRateBasis::Unknown
         );
+    }
+
+    #[test]
+    fn upstream_pairs_use_source_receipts_not_pipe_spacing_and_exclude_thinking() {
+        let mut m = Measurements::default();
+        m.start(0);
+        m.set_output_rate_basis(OutputRateBasis::UpstreamStream);
+        m.first_output(1);
+        for (kind, index, first, last, initial, delta) in [
+            (OutputSubtype::Text, 0, 1000, 4000, "abc", "123456"),
+            (OutputSubtype::Arguments, 1, 8000, 9000, "{", "1234"),
+        ] {
+            m.model_start(1, kind, index);
+            m.model_delta_at(1, first, kind, index, initial, str::len);
+            m.model_delta_at(1, last, kind, index, delta, str::len);
+            m.model_end(1, kind, index);
+            m.model_thinking(1, true);
+        }
+        let s = m.current_snapshot(1);
+        let d = s.model_output.decode.unwrap();
+        assert_eq!(d.basis, "upstreamChunks");
+        assert_eq!((d.tokens, d.elapsed_ms), (10, 4000));
+        assert_eq!(s.first_ms, Some(1));
+        assert_eq!(s.elapsed_ms, 1); // A buffered native receipt must not compress the source interval.
+    }
+
+    #[test]
+    fn same_source_chunk_never_gains_time_from_native_processing_and_rollback_fails_closed() {
+        let mut m = Measurements::default();
+        m.start(0);
+        m.set_output_rate_basis(OutputRateBasis::UpstreamStream);
+        m.first_output(1);
+        m.model_start(1, OutputSubtype::Text, 0);
+        m.model_delta_at(10, 1000, OutputSubtype::Text, 0, "abc", str::len);
+        m.model_delta_at(5000, 1000, OutputSubtype::Text, 0, "def", str::len);
+        assert!(m.current_snapshot(5000).model_output.decode.is_none());
+        m.model_delta_at(6000, 2000, OutputSubtype::Text, 0, "ghi", str::len);
+        let d = m.current_snapshot(6000).model_output.decode.unwrap();
+        assert_eq!((d.tokens, d.elapsed_ms), (3, 1000)); // All first-chunk tokens were excluded.
+        m.model_delta_at(7000, 1999, OutputSubtype::Text, 0, "bad", str::len);
+        let s = m.current_snapshot(7000);
+        assert!(s.model_output.decode.is_none());
+        assert!(!s.model_output.complete);
+        assert_eq!(s.call_statistics.summary.calls, 1);
     }
 
     #[test]

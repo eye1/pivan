@@ -48,6 +48,16 @@ def prepare(root):
     print(workspace)
 
 
+def restore_fixture_model(model, entries):
+    """Honor the latest explicit selection, with legacy assistant fallback in order."""
+    for entry in entries:
+        if entry.get("type") == "model_change" and entry.get("provider") and entry.get("modelId"):
+            model.update(provider=entry["provider"], id=entry["modelId"])
+        message = entry.get("message", {})
+        if message.get("role") == "assistant" and message.get("provider") and message.get("model"):
+            model.update(provider=message["provider"], id=message["model"])
+
+
 def rpc():
     workspace = Path(os.environ["PIVAN_WORKSPACE_ROOT"]).resolve()
     assert (workspace / "AGENTS.md").read_text().startswith("# Disposable Pi error smoke"), workspace
@@ -82,16 +92,12 @@ def rpc():
         persist({"type": "thinking_level_change", "thinkingLevel": "medium"})
     retained = [json.loads(line) for line in session.read_text().splitlines() if line]
     session_id = retained[0]["id"]
+    restore_fixture_model(model, retained)
     for entry in retained:
         if entry.get("type") != "session":
             leaf = entry["id"]
         if entry.get("type") == "session_info":
             state["name"] = entry["name"]
-        message = entry.get("message", {})
-        if message.get("role") == "assistant" and message.get("provider") and message.get("model"):
-            # A resumed fake process faithfully restores its saved selected model.
-            # No provider/auth operation occurs; native auth refusals remain unchanged.
-            model.update(provider=message["provider"], id=message["model"])
     (root / "last-session-path").write_text(str(session))
     with (root / "processes.jsonl").open("a") as capture:
         guard_path = os.environ.get("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG")
@@ -161,11 +167,15 @@ def rpc():
             state["active"] = False
             emit({"type": "agent_settled"})
             return
-        if message in {"measurement", "measurement-missing", "measurement-text", "measurement-short", "measurement-interrupt", "measurement-output", "measurement-recovery", "measurement-claude-incremental", "measurement-claude-burst", "measurement-claude-unknown", "measurement-zero"}:
+        if message in {"measurement", "measurement-missing", "measurement-text", "measurement-short", "measurement-interrupt", "measurement-output", "measurement-recovery", "measurement-claude-incremental", "measurement-claude-burst", "measurement-claude-unknown", "measurement-claude-source-replay", "measurement-claude-source-batch", "measurement-zero"}:
             # Imported fixture helpers must not create __pycache__ under Tauri's watch root.
             sys.dont_write_bytecode = True
             from pi_measurement_rpc_fixture import run_measurement
             run_measurement(message, root, emit, persist, cancelled, emit_batch)
+            if message in {"measurement-claude-source-replay", "measurement-claude-source-batch"}:
+                # Replayed observations are not a selection of a real provider in this fake worker.
+                # Persist its actual selected fixture model for normal Resume/auth validation.
+                persist({"type": "model_change", "provider": model["provider"], "modelId": model["id"]})
             state["active"] = False
             emit({"type": "agent_settled", "aborted": cancelled.is_set()})
             return
@@ -282,6 +292,7 @@ def rpc():
                 persist({"type": "session", "version": 3, "cwd": str(workspace)})
             retained = [json.loads(line) for line in session.read_text().splitlines() if line]
             session_id = retained[0]["id"]
+            restore_fixture_model(model, retained)
             state["name"] = "Pi error fixture"
             state["contextPct"] = 72
             for entry in retained:

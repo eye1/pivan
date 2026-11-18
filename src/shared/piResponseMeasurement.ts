@@ -49,7 +49,7 @@ export interface PiCallStatistics {
 
 interface PiModelOutput {
   /** Explicit native meaning; absent legacy identity never implies generation evidence. */
-  rateBasis?: "nativeDelivery" | "generationUnavailable" | "unknown";
+  rateBasis?: "nativeDelivery" | "upstreamStream" | "generationUnavailable" | "unknown";
   finalizedTokens: number;
   activeTokens: number;
   finalizedAttempts: number;
@@ -57,7 +57,7 @@ interface PiModelOutput {
   subtype: "text" | "arguments" | "thinking" | null;
   /** Absent on older native clients; partial identifies a fresh measured epoch. */
   decode?: {
-    basis: "nativeChunks";
+    basis: "nativeChunks" | "upstreamChunks";
     tokens: number;
     elapsedMs: number;
     coverage?: "partial";
@@ -193,7 +193,9 @@ function validModelOutput(m: PiResponseMeasurement): boolean {
       ].includes(key),
     ) &&
     (output.rateBasis === undefined ||
-      ["nativeDelivery", "generationUnavailable", "unknown"].includes(output.rateBasis)) &&
+      ["nativeDelivery", "upstreamStream", "generationUnavailable", "unknown"].includes(
+        output.rateBasis,
+      )) &&
     (output.decode == null ||
       (Object.keys(output.decode).every((key) =>
         ["basis", "tokens", "elapsedMs", "coverage"].includes(key),
@@ -201,7 +203,8 @@ function validModelOutput(m: PiResponseMeasurement): boolean {
         (output.complete === true
           ? output.decode.coverage === undefined
           : output.decode.coverage === "partial") &&
-        output.decode.basis === "nativeChunks" &&
+        output.decode.basis ===
+          (output.rateBasis === "upstreamStream" ? "upstreamChunks" : "nativeChunks") &&
         Number.isSafeInteger(output.decode.tokens) &&
         output.decode.tokens >= 0 &&
         output.decode.tokens <= output.finalizedTokens + output.activeTokens &&

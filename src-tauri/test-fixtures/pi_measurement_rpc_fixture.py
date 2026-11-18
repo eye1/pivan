@@ -4,6 +4,7 @@ Used by pi_error_rpc_driver.py: prompt measurement, release the task-scratch
 release-measurement-{wait,stream,tools,retry} files in order. Each wait is bounded.
 Prompt measurement-missing for final missing-usage evidence.
 """
+import json
 import time
 
 
@@ -37,6 +38,37 @@ def run_measurement(prompt, root, emit, persist, cancelled, emit_batch=None):
         emit({"type": "message_end", "message": message})
         emit({"type": "turn_end", "message": message})
         persist({"type": "message", "message": message})
+
+    if prompt in {"measurement-claude-source-replay", "measurement-claude-source-batch"}:
+        # Explicit synthetic/service-recorded input, never credentials or a live worker.
+        rows = [json.loads(line) for line in (root / "upstream-observations.jsonl").read_text().splitlines()]
+        assert rows and len(rows) <= 20000
+        base, began = rows[0]["nativeReceivedMs"], time.monotonic()
+        events = []
+        first_turn = True
+        allowed = {"turn_start", "turn_end", "message_start", "message_update", "message_end", "tool_execution_start", "tool_execution_end"}
+        for row in rows:
+            event = row["event"]
+            if event["type"] not in allowed:
+                continue
+            if event["type"] == "turn_start" and first_turn:
+                first_turn = False  # The ordinary driver already emitted this boundary.
+                continue
+            if cancelled.is_set():
+                return
+            if prompt == "measurement-claude-source-replay":
+                delay = (row["nativeReceivedMs"] - base) / 1000 - (time.monotonic() - began)
+                if delay > 0 and cancelled.wait(delay):
+                    return
+                emit(event)
+            else:
+                events.append(event)
+            if event["type"] == "message_end":
+                persist({"type": "message", "message": event["message"]})
+        if events:
+            assert emit_batch is not None
+            emit_batch(events)
+        return
 
     if prompt.startswith("measurement-claude-"):
         # Exact-pin host observations: message_start identifies the assistant;

@@ -4,6 +4,7 @@
     "scripts/smoke-bundled-harness-skills.mjs!",
     "scripts/smoke-bundled-pi-compatibility.mjs!",
     "scripts/smoke-claude-code-subscription.mjs!",
+    "scripts/patch-bundled-claude-code.mjs!",
     "src-tauri/test-fixtures/claude-code-subscription.mjs!",
     "scripts/test-tool-log-origin.mjs!",
     "scripts/replay-tool-boundary.mjs!",
