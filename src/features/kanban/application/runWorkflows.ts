@@ -237,12 +237,16 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   }
 
   async function verifyAutomaticStart(task: TaskSummary, origin: TaskStartClaim | string) {
-    const ready =
-      typeof origin === "string"
-        ? await taskSuccessorOperation(origin, "verify")
-        : await taskStartOperation(origin, "verify");
+    if (typeof origin === "string") {
+      const ready = await taskSuccessorOperation(origin, "verify");
+      if (ready.status !== "claimed" || ready.taskPath !== task.path)
+        throw new Error(ready.message ?? "Requested task no longer authorized or ready.");
+      return undefined;
+    }
+    const ready = await taskStartOperation(origin, "verify");
     if (ready.status !== "claimed" || ready.taskPath !== task.path)
       throw new Error(ready.message ?? "Requested task no longer authorized or ready.");
+    return ready.selection;
   }
 
   async function recordPreSpawnRejection(input: {
@@ -309,6 +313,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   }: KanbanStartRequest) {
     let claimToken: string | undefined;
     let launchAttempted = false;
+    let selectionFailure: string | undefined;
     try {
       claimToken = await kanbanStartClaim(task.path);
       // Transactional eligibility cannot use the coalesced UI refresh result: a
@@ -339,10 +344,11 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         sessionOverrides = ready.implementationOverrides;
       }
       const automaticOrigin = taskStartClaim ?? successorRequestId;
+      let strictSelection = false;
       if (automaticOrigin) {
-        await verifyAutomaticStart(task, automaticOrigin);
+        sessionOverrides = await verifyAutomaticStart(task, automaticOrigin);
+        strictSelection = Boolean(taskStartClaim && sessionOverrides);
         hitlGates = task.kanban?.hitlGates ?? hitlGates;
-        sessionOverrides = undefined;
         navigation = { stayInKanban: true };
       }
       const kanbanPath = taskFilePath(task, "kanban.json");
@@ -444,64 +450,81 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       );
       await facts.refreshWorkspace();
       await sessions.setSessionName(rpcSessionId, sessionName);
-      const overrideWarnings: string[] = [];
-      let executionModel: string;
-      if (sessionOverrides?.model) {
-        const overrideLabel = formatPiModelLabel(sessionOverrides.model);
-        try {
-          await sessions.setModel(rpcSessionId, sessionOverrides.model);
-          executionModel = `${overrideLabel} (explicit Start override)`;
-        } catch (error) {
-          const warning = `Model override could not be applied for ${overrideLabel} (${formatError(
-            error,
-            "apply model override",
-          )}).`;
-          overrideWarnings.push(warning);
-          executionModel = await resolveCurrentPiExecutionModel(
-            rpcSessionId,
-            `${warning} using Pi default`,
-          );
-        }
-      } else {
-        const defaultModel = preferences.defaultModel();
-        const defaultModelResult = await applyDefaultPiModelPreference({
-          sessionId: rpcSessionId,
-          defaultModel,
-        });
-        if (defaultModelResult.warning) overrideWarnings.push(defaultModelResult.warning);
-        if (defaultModelResult.applied && defaultModelResult.modelLabel) {
-          executionModel = `${defaultModelResult.modelLabel} (App Settings default)`;
+      async function applyStartSettings() {
+        const overrideWarnings: string[] = [];
+        let executionModel: string;
+        if (sessionOverrides?.model) {
+          const overrideLabel = formatPiModelLabel(sessionOverrides.model);
+          try {
+            if (strictSelection)
+              await sessions.setExplicitModel(rpcSessionId, sessionOverrides.model);
+            else await sessions.setModel(rpcSessionId, sessionOverrides.model);
+            executionModel = `${overrideLabel} (explicit Start override)`;
+          } catch (error) {
+            if (strictSelection) {
+              selectionFailure = `Requested model ${overrideLabel} could not be confirmed; no task input was sent. Preserve the session for recovery.`;
+              throw Object.assign(new Error(selectionFailure), { cause: error });
+            }
+            const warning = `Model override could not be applied for ${overrideLabel} (${formatError(
+              error,
+              "apply model override",
+            )}).`;
+            overrideWarnings.push(warning);
+            executionModel = await resolveCurrentPiExecutionModel(
+              rpcSessionId,
+              `${warning} using Pi default`,
+            );
+          }
         } else {
-          const fallbackReason = defaultModelResult.warning
-            ? defaultModelResult.warning
-            : "no explicit or App Settings default model was applied";
-          executionModel = await resolveCurrentPiExecutionModel(rpcSessionId, fallbackReason);
-        }
-      }
-      if (sessionOverrides?.thinkingLevel) {
-        try {
-          const thinkingResult = await applyPiThinkingLevelForActiveModel({
+          const defaultModel = preferences.defaultModel();
+          const defaultModelResult = await applyDefaultPiModelPreference({
             sessionId: rpcSessionId,
-            requestedLevel: sessionOverrides.thinkingLevel,
-            requestLabel: "Pi thinking override",
-            modelLabel: sessionOverrides.model
-              ? formatPiModelLabel(sessionOverrides.model)
-              : executionModel,
+            defaultModel,
           });
-          if (thinkingResult.warning) overrideWarnings.push(thinkingResult.warning);
-        } catch (error) {
-          overrideWarnings.push(
-            `Thinking override could not be applied (${formatError(error, "apply thinking override")}).`,
-          );
+          if (defaultModelResult.warning) overrideWarnings.push(defaultModelResult.warning);
+          if (defaultModelResult.applied && defaultModelResult.modelLabel) {
+            executionModel = `${defaultModelResult.modelLabel} (App Settings default)`;
+          } else {
+            const fallbackReason = defaultModelResult.warning
+              ? defaultModelResult.warning
+              : "no explicit or App Settings default model was applied";
+            executionModel = await resolveCurrentPiExecutionModel(rpcSessionId, fallbackReason);
+          }
         }
-      } else {
-        const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
-          sessionId: rpcSessionId,
-          defaultLevel: preferences.defaultThinking(),
-          modelLabel: executionModel,
-        });
-        if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
+        if (sessionOverrides?.thinkingLevel && strictSelection) {
+          try {
+            await sessions.setExplicitThinking(rpcSessionId, sessionOverrides.thinkingLevel);
+          } catch (error) {
+            selectionFailure = `Requested thinking level ${sessionOverrides.thinkingLevel} could not be confirmed; no task input was sent. Preserve the session for recovery.`;
+            throw Object.assign(new Error(selectionFailure), { cause: error });
+          }
+        } else if (sessionOverrides?.thinkingLevel) {
+          try {
+            const thinkingResult = await applyPiThinkingLevelForActiveModel({
+              sessionId: rpcSessionId,
+              requestedLevel: sessionOverrides.thinkingLevel,
+              requestLabel: "Pi thinking override",
+              modelLabel: sessionOverrides.model
+                ? formatPiModelLabel(sessionOverrides.model)
+                : executionModel,
+            });
+            if (thinkingResult.warning) overrideWarnings.push(thinkingResult.warning);
+          } catch (error) {
+            overrideWarnings.push(
+              `Thinking override could not be applied (${formatError(error, "apply thinking override")}).`,
+            );
+          }
+        } else {
+          const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
+            sessionId: rpcSessionId,
+            defaultLevel: preferences.defaultThinking(),
+            modelLabel: executionModel,
+          });
+          if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
+        }
+        return { executionModel, overrideWarnings };
       }
+      const { executionModel, overrideWarnings } = await applyStartSettings();
       facts.registerSession({ rpcSessionId, cockpitSessionId, label: sessionLabel, task, runId });
       await facts.activateTask(cockpitSessionId, task.path);
       const beforeInput = await currentRun(
@@ -605,7 +628,22 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       claimToken = undefined;
       facts.error(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null);
     } catch (error) {
-      const message = formatError(error, "start Kanban task run");
+      let message = selectionFailure ?? formatError(error, "start Kanban task run");
+      if (selectionFailure) {
+        try {
+          const tracePath = taskFilePath(task, "trace.md");
+          const trace = await readWorkspaceFile(tracePath);
+          await writeWorkspaceFile(
+            tracePath,
+            `${trace.trimEnd()}\n\n### ${clock.timestamp()} — Task start selection\n\n- ${selectionFailure}\n`,
+            trace,
+          );
+          await facts.refreshWorkspace();
+        } catch {
+          message +=
+            " The no-input failure could not be recorded in the task trace; inspect the preserved session and request.";
+        }
+      }
       if (taskStartClaim && !launchAttempted)
         await taskStartOperation(taskStartClaim, "finish", "skipped").catch(() => {});
       if (guidedReady)

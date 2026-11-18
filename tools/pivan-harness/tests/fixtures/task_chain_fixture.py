@@ -12,7 +12,7 @@ from task_successor_rpc_driver import setup as setup_legacy, append, REPO
 from task_ready_fixture import finalize as ready_fixture
 from task_ready_rpc_driver import persist_fixture
 
-HOLD = {"T0016", "T0019", "T0020", "T0022"}
+HOLD = {"T0016", "T0019", "T0020", "T0022", "T0024", "T0025", "T0026", "T0027"}
 
 
 def cli(workspace, root, task, *arguments, allow_rejection=False):
@@ -55,6 +55,22 @@ def setup(root):
     (root / "chain-v2").touch()
     for task in tasks:
         cli(workspace, root, task, "sync-progress", task.parent.name, task.name[:5])
+    persist_fixture(workspace)
+
+
+def setup_selection(root):
+    setup(root)
+    workspace = root / "scenario/ws"
+    tasks = [Path(p) for p in json.loads((root / "tasks.json").read_text())]
+    template = json.loads((tasks[18] / "kanban.json").read_text())
+    for index, slug in enumerate(("both", "model-only", "thinking-only", "defaults", "missing-model", "unsupported-thinking"), 24):
+        task = tasks[0].parent / f"T{index:04d}-selection-{slug}"
+        task_packet(task)
+        (task / "kanban.json").write_text(json.dumps(template))
+        tasks.append(task)
+        cli(workspace, root, task, "sync-progress", task.parent.name, task.name[:5])
+    (root / "tasks.json").write_text(json.dumps([str(task) for task in tasks]))
+    (root / "selection-smoke").touch()
     persist_fixture(workspace)
 
 
@@ -143,7 +159,14 @@ def execute(workspace, root, session, message):
         finish(workspace, root, task)
         return
     task = Path(json.loads(session_record.read_text())["task"])
-    if message.startswith("Please start "):
+    if message.startswith("Please select-start ") and (root / "selection-smoke").exists():
+        data = json.loads(message.removeprefix("Please select-start "))
+        target = data["target"]
+        arguments = ["task-start", target, "--operator-message", "latest", *data.get("options", [])]
+        result = cli(workspace, root, task, *arguments, allow_rejection=True)
+        replay = cli(workspace, root, task, *arguments, allow_rejection=True)
+        append(root / "selection-results.jsonl", {"target": target, "result": json.loads(result.stdout), "replay": json.loads(replay.stdout)})
+    elif message.startswith("Please start "):
         target = message.removeprefix("Please start ").removesuffix(" and keep working here.")
         result = cli(workspace, root, task, "task-start", target, "--operator-message", "latest", allow_rejection=True)
         append(root / "caller-continued.jsonl", {"caller": str(task), "result": json.loads(result.stdout), "stillWorking": True})
@@ -163,4 +186,4 @@ def execute(workspace, root, session, message):
 
 
 if __name__ == "__main__":
-    setup(Path(sys.argv[2]).resolve())
+    (setup_selection if sys.argv[1] == "--prepare-selection" else setup)(Path(sys.argv[2]).resolve())

@@ -11,6 +11,11 @@ import sys
 import time
 
 AGENT = Path(__file__).resolve().parent
+THINKING_LEVELS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
+
+
+class SelectionCapabilityUnavailable(ValueError):
+    pass
 
 
 def load(name):
@@ -61,8 +66,10 @@ def snapshot(task, workspace):
         task = successor
 
 
-def request(task, operator_message, action, wait=15):
+def request(task, operator_message, action, wait=15, selection=None):
     channel, binding = context()
+    if selection is not None and (type(binding.get("startSelection")) is not int or binding["startSelection"] != 1):
+        raise SelectionCapabilityUnavailable("Task-start choices require a coordinated app/runtime upgrade")
     successor = load("task-successor")
     workspace = Path(binding["workspaceRoot"])
     task = canonical(task, workspace)
@@ -73,6 +80,8 @@ def request(task, operator_message, action, wait=15):
     payload = {"taskStart": 1, "operatorMessageId": message, "target": str(task),
                "targetIdentity": f"{identity.st_dev}:{identity.st_ino}", "action": action,
                "snapshot": snapshot(task, workspace) if action == "approve-chain" else []}
+    if selection is not None:
+        payload["selection"] = selection
     payload["id"] = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     successor.publish(channel / f"request-{payload['id']}.json", payload, limit=successor.START_REQUEST_LIMIT)
     outcome = channel / f"outcome-{payload['id']}.json"
@@ -112,9 +121,10 @@ Modes:
   pivan-harness task-start <task>
       Creator handoff: a guided Create session hands its finished ticket to implementation.
       An already-started worker must never run this on itself.
-  pivan-harness task-start <task> --operator-message latest
+  pivan-harness task-start <task> --operator-message latest [--model provider/model] [--thinking-level level]
       Start that task in a separate background session, only when the operator's chat
-      explicitly named it. A specific native message ID may replace latest.
+      explicitly named it. A specific native message ID may replace latest. Omitted
+      choices use defaults; rejected explicit choices stop before task input.
   pivan-harness task-start <predecessor> --approve-chain --operator-message latest
   pivan-harness task-start <predecessor> --revoke --operator-message latest
       Approve or revoke the successor chain declared in the predecessor's kanban.json.
@@ -128,15 +138,32 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("task", type=Path, help="Absolute canonical task directory (epics/E000N-*/TNNNN-*)")
     parser.add_argument("--operator-message", help="Native message ID or latest; you attest that this explicit operator message names this action and target")
+    parser.add_argument("--model", help="Explicit provider/model identity for this start")
+    parser.add_argument("--thinking-level", help="Explicit Pi thinking level: " + ", ".join(THINKING_LEVELS))
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--approve-chain", action="store_true",
                          help="Approve the successor chain currently declared in this task's kanban.json")
     actions.add_argument("--revoke", action="store_true", help="Revoke this task's approved successor chain")
     args = parser.parse_args()
     try:
+        selection = {}
+        if args.model is not None:
+            provider, separator, model = args.model.partition("/")
+            if not separator or not re.fullmatch(r"[A-Za-z0-9._:@+-]{1,128}", provider) or not re.fullmatch(r"[A-Za-z0-9._/:@+-]{1,256}", model):
+                print(json.dumps({"status": "rejected", "message": "Use a nonempty provider/model identity with no whitespace."}))
+                return 1
+            selection["model"] = {"provider": provider, "id": model}
+        if args.thinking_level is not None:
+            if args.thinking_level not in THINKING_LEVELS:
+                print(json.dumps({"status": "rejected", "message": "Choose a Pi thinking level: " + ", ".join(THINKING_LEVELS) + "."}))
+                return 1
+            selection["thinkingLevel"] = args.thinking_level
+        if selection and (not args.operator_message or args.approve_chain or args.revoke):
+            print(json.dumps({"status": "rejected", "message": "Model and thinking choices require an operator-message immediate start."}))
+            return 1
         if args.operator_message:
             action = "approve-chain" if args.approve_chain else "revoke" if args.revoke else "start"
-            result = request(args.task, args.operator_message, action)
+            result = request(args.task, args.operator_message, action, selection=selection) if selection else request(args.task, args.operator_message, action)
         elif args.approve_chain or args.revoke:
             raise ValueError("Link approval/revocation requires explicit operator-message consent")
         else:
@@ -147,6 +174,9 @@ def main():
                 result = ready.rejection(error)
         print(json.dumps(result))
         return 1 if result.get("status") == "rejected" else 0
+    except SelectionCapabilityUnavailable:
+        print(json.dumps({"status": "rejected", "message": "Task-start choices require a coordinated app/runtime upgrade; no request was published."}))
+        return 1
     except (OSError, ValueError, KeyError, TypeError):
         print(json.dumps({"status": "rejected", "message": "No compatible session/operator consent or canonical target. Inspect task-start capability and task metadata; do not fabricate consent or use another launch API."}))
         return 1

@@ -3,7 +3,21 @@ import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../../..
 import {
   piRpcSendRawAndWaitForResponse,
   piRpcSendRawAndWaitForResponsePayload,
+  piRpcGetAvailableThinkingLevels,
 } from "../../../services/piRpc";
+
+async function confirmedResponse(sessionId: string, type: string, fields: object = {}) {
+  const response = await piRpcSendRawAndWaitForResponsePayload(
+    sessionId,
+    JSON.stringify({ id: crypto.randomUUID(), type, ...fields }),
+    [type],
+  );
+  if (response.success !== true) throw new Error(`Pi did not confirm ${type}.`);
+  return response.data as {
+    model?: { provider?: string; id?: string; modelId?: string };
+    thinkingLevel?: string;
+  } | null;
+}
 
 /** Wire compatibility only: no workflow policy, state, retries or admission authority. */
 export const kanbanSessionOperations: KanbanSessionOperations = {
@@ -43,6 +57,27 @@ export const kanbanSessionOperations: KanbanSessionOperations = {
       JSON.stringify({ type: "set_model", provider: model.provider, modelId: model.id }),
       ["set_model"],
     );
+  },
+  async setExplicitModel(sessionId, model) {
+    await confirmedResponse(sessionId, "set_model", {
+      provider: model.provider,
+      modelId: model.id,
+    });
+    const state = await confirmedResponse(sessionId, "get_state");
+    if (
+      state?.model?.provider !== model.provider ||
+      (state.model.id ?? state.model.modelId) !== model.id
+    )
+      throw new Error("Pi did not confirm the requested model as active.");
+  },
+  async setExplicitThinking(sessionId, level) {
+    const { levels } = await piRpcGetAvailableThinkingLevels(sessionId);
+    if (!levels.includes(level))
+      throw new Error("The requested thinking level is unavailable for the active model.");
+    await confirmedResponse(sessionId, "set_thinking_level", { level });
+    const state = await confirmedResponse(sessionId, "get_state");
+    if (state?.thinkingLevel !== level)
+      throw new Error("Pi did not confirm the requested thinking level.");
   },
   setSessionName(sessionId, name) {
     return piRpcSendRawAndWaitForResponse(

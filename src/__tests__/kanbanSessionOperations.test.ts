@@ -42,6 +42,136 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("Kanban session wire compatibility", () => {
+  it.each([true, false, undefined])(
+    "strict model requires positive acknowledgement and effective state: %s",
+    async (success) => {
+      const pending = sessions.setExplicitModel("sid", { provider: "p", id: "family/model" });
+      const rejected =
+        success !== true ? expect(pending).rejects.toThrow("did not confirm set_model") : null;
+      await vi.advanceTimersByTimeAsync(0);
+      const set = JSON.parse(invoke.mock.calls[0][1].json);
+      deliver({
+        payload: {
+          sessionId: "sid",
+          command: "set_model",
+          responseId: set.id,
+          success,
+          data: null,
+        },
+      });
+      if (rejected) {
+        await rejected;
+        return;
+      }
+      await vi.advanceTimersByTimeAsync(0);
+      const state = JSON.parse(invoke.mock.calls[1][1].json);
+      deliver({
+        payload: {
+          sessionId: "sid",
+          command: "get_state",
+          responseId: state.id,
+          success: true,
+          data: { model: { provider: "p", id: "family/model" } },
+        },
+      });
+      await expect(pending).resolves.toBeUndefined();
+    },
+  );
+  it("refuses strict model state mismatch after acknowledgement", async () => {
+    const pending = sessions.setExplicitModel("sid", { provider: "p", id: "m" });
+    const rejected = expect(pending).rejects.toThrow("requested model as active");
+    await vi.advanceTimersByTimeAsync(0);
+    let command = JSON.parse(invoke.mock.calls[0][1].json);
+    deliver({
+      payload: {
+        sessionId: "sid",
+        command: command.type,
+        responseId: command.id,
+        success: true,
+        data: {},
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    command = JSON.parse(invoke.mock.calls[1][1].json);
+    deliver({
+      payload: {
+        sessionId: "sid",
+        command: command.type,
+        responseId: command.id,
+        success: true,
+        data: { model: { provider: "p", id: "other" } },
+      },
+    });
+    await rejected;
+  });
+  it("refuses an unconfirmed strict settings response", async () => {
+    const pending = sessions.setExplicitModel("sid", { provider: "p", id: "m" });
+    const rejected = expect(pending).rejects.toThrow("Timed out");
+    await vi.advanceTimersByTimeAsync(10_000);
+    await rejected;
+  });
+  it.each(["high", "low"])(
+    "confirms strict thinking effective state and rejects clamping to %s",
+    async (effective) => {
+      const pending = sessions.setExplicitThinking("sid", "high");
+      const result =
+        effective === "high"
+          ? expect(pending).resolves.toBeUndefined()
+          : expect(pending).rejects.toThrow("did not confirm the requested thinking");
+      await vi.advanceTimersByTimeAsync(0);
+      let command = JSON.parse(invoke.mock.calls[0][1].json);
+      deliver({
+        payload: {
+          sessionId: "sid",
+          command: command.type,
+          responseId: command.id,
+          success: true,
+          data: { levels: ["off", "high"] },
+        },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      command = JSON.parse(invoke.mock.calls[1][1].json);
+      expect(command).toMatchObject({ type: "set_thinking_level", level: "high" });
+      deliver({
+        payload: {
+          sessionId: "sid",
+          command: command.type,
+          responseId: command.id,
+          success: true,
+          data: {},
+        },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      command = JSON.parse(invoke.mock.calls[2][1].json);
+      deliver({
+        payload: {
+          sessionId: "sid",
+          command: command.type,
+          responseId: command.id,
+          success: true,
+          data: { thinkingLevel: effective },
+        },
+      });
+      await result;
+    },
+  );
+  it("rejects unavailable strict thinking before setting it", async () => {
+    const pending = sessions.setExplicitThinking("sid", "high");
+    const rejected = expect(pending).rejects.toThrow("unavailable");
+    await vi.advanceTimersByTimeAsync(0);
+    const command = JSON.parse(invoke.mock.calls[0][1].json);
+    deliver({
+      payload: {
+        sessionId: "sid",
+        command: command.type,
+        responseId: command.id,
+        success: true,
+        data: { levels: ["off"] },
+      },
+    });
+    await rejected;
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
   it("waits for this exact session/prompt/id positive acceptance after submission", async () => {
     const pending = sessions.startInput("sid", "idle model");
     const settled = vi.fn();

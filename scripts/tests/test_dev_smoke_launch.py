@@ -823,6 +823,7 @@ if __name__ == "__main__":'''))
             ('guided-prompt-capture', 'guided_prompt_capture_rpc_driver.py', '# Disposable guided-prompt capture workspace\n'),
             ('task-created', 'task_created_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
             ('task-ready', 'task_ready_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
+            ('task-start-selection', 'task_successor_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
             ('task-create-session', 'task_create_session_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
         ):
             driver_root = 'src-tauri/test-fixtures' if kind == 'pi-measurement' else 'tools/pivan-harness/tests/fixtures'

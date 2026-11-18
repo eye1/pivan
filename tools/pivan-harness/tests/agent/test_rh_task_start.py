@@ -64,6 +64,41 @@ def test_request_is_not_start_and_identical_replay_is_immutable(fixture):
     assert not list(channel.glob("outcome-*"))
 
 
+@pytest.mark.parametrize("selection", [
+    {"model": {"provider": "openai", "id": "family/model+v1"}},
+    {"thinkingLevel": "high"},
+    {"model": {"provider": "openai", "id": "family/model"}, "thinkingLevel": "max"},
+])
+def test_selection_is_bound_and_requires_native_capability(fixture, selection):
+    _, _, target, channel, binding = fixture
+    with pytest.raises(start.SelectionCapabilityUnavailable):
+        start.request(target, "latest", "start", wait=0, selection=selection)
+    assert not list(channel.glob("request-*"))
+    binding["startSelection"] = 1
+    (channel / "start-context.json").write_text(json.dumps(binding))
+    result = start.request(target, "latest", "start", wait=0, selection=selection)
+    payload = json.loads((channel / f"request-{result['requestId']}.json").read_text())
+    assert payload["selection"] == selection
+    default = start.request(target, "latest", "start", wait=0)
+    assert default["requestId"] != result["requestId"]
+    assert "selection" not in json.loads((channel / f"request-{default['requestId']}.json").read_text())
+
+
+@pytest.mark.parametrize("arguments", [
+    ["--model", "missing"], ["--model", "/model"], ["--model", "provider/"],
+    ["--model", "bad space/model"], ["--model", "provider/model"],
+    ["--operator-message", "latest", "--revoke", "--thinking-level", "high"],
+    ["--operator-message", "latest", "--thinking-level", "MARKER-SECRET"],
+])
+def test_invalid_or_wrong_mode_choices_never_publish(monkeypatch, capsys, arguments):
+    monkeypatch.setattr(sys, "argv", ["task-start", "/target", *arguments])
+    monkeypatch.setattr(start, "request", lambda *args, **kwargs: pytest.fail("must not publish"))
+    assert start.main() == 1
+    output = capsys.readouterr()
+    assert json.loads(output.out)["status"] == "rejected"
+    assert "MARKER-SECRET" not in output.out + output.err
+
+
 def test_approval_snapshot_and_cycle_rejection(fixture):
     root, a, b, channel, _ = fixture
     metadata = json.loads((a / "kanban.json").read_text())
