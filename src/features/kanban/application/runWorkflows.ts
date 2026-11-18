@@ -237,12 +237,16 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   }
 
   async function verifyAutomaticStart(task: TaskSummary, origin: TaskStartClaim | string) {
-    const ready =
-      typeof origin === "string"
-        ? await taskSuccessorOperation(origin, "verify")
-        : await taskStartOperation(origin, "verify");
+    if (typeof origin === "string") {
+      const ready = await taskSuccessorOperation(origin, "verify");
+      if (ready.status !== "claimed" || ready.taskPath !== task.path)
+        throw new Error(ready.message ?? "Requested task no longer authorized or ready.");
+      return undefined;
+    }
+    const ready = await taskStartOperation(origin, "verify");
     if (ready.status !== "claimed" || ready.taskPath !== task.path)
       throw new Error(ready.message ?? "Requested task no longer authorized or ready.");
+    return ready.selection;
   }
 
   async function recordPreSpawnRejection(input: {
@@ -309,6 +313,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   }: KanbanStartRequest) {
     let claimToken: string | undefined;
     let launchAttempted = false;
+    let selectionFailure: string | undefined;
     try {
       claimToken = await kanbanStartClaim(task.path);
       // Transactional eligibility cannot use the coalesced UI refresh result: a
@@ -339,10 +344,11 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         sessionOverrides = ready.implementationOverrides;
       }
       const automaticOrigin = taskStartClaim ?? successorRequestId;
+      let strictSelection = false;
       if (automaticOrigin) {
-        await verifyAutomaticStart(task, automaticOrigin);
+        sessionOverrides = await verifyAutomaticStart(task, automaticOrigin);
+        strictSelection = Boolean(taskStartClaim && sessionOverrides);
         hitlGates = task.kanban?.hitlGates ?? hitlGates;
-        sessionOverrides = undefined;
         navigation = { stayInKanban: true };
       }
       const kanbanPath = taskFilePath(task, "kanban.json");
@@ -449,9 +455,15 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       if (sessionOverrides?.model) {
         const overrideLabel = formatPiModelLabel(sessionOverrides.model);
         try {
-          await sessions.setModel(rpcSessionId, sessionOverrides.model);
+          if (strictSelection)
+            await sessions.setExplicitModel(rpcSessionId, sessionOverrides.model);
+          else await sessions.setModel(rpcSessionId, sessionOverrides.model);
           executionModel = `${overrideLabel} (explicit Start override)`;
         } catch (error) {
+          if (strictSelection) {
+            selectionFailure = `Requested model ${overrideLabel} could not be confirmed; no task input was sent. Preserve the session for recovery.`;
+            throw new Error(selectionFailure);
+          }
           const warning = `Model override could not be applied for ${overrideLabel} (${formatError(
             error,
             "apply model override",
@@ -478,7 +490,14 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           executionModel = await resolveCurrentPiExecutionModel(rpcSessionId, fallbackReason);
         }
       }
-      if (sessionOverrides?.thinkingLevel) {
+      if (sessionOverrides?.thinkingLevel && strictSelection) {
+        try {
+          await sessions.setExplicitThinking(rpcSessionId, sessionOverrides.thinkingLevel);
+        } catch {
+          selectionFailure = `Requested thinking level ${sessionOverrides.thinkingLevel} could not be confirmed; no task input was sent. Preserve the session for recovery.`;
+          throw new Error(selectionFailure);
+        }
+      } else if (sessionOverrides?.thinkingLevel) {
         try {
           const thinkingResult = await applyPiThinkingLevelForActiveModel({
             sessionId: rpcSessionId,
@@ -605,7 +624,22 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       claimToken = undefined;
       facts.error(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null);
     } catch (error) {
-      const message = formatError(error, "start Kanban task run");
+      let message = formatError(error, "start Kanban task run");
+      if (selectionFailure) {
+        try {
+          const tracePath = taskFilePath(task, "trace.md");
+          const trace = await readWorkspaceFile(tracePath);
+          await writeWorkspaceFile(
+            tracePath,
+            `${trace.trimEnd()}\n\n### ${clock.timestamp()} — Task start selection\n\n- ${selectionFailure}\n`,
+            trace,
+          );
+          await facts.refreshWorkspace();
+        } catch {
+          message +=
+            " The no-input failure could not be recorded in the task trace; inspect the preserved session and request.";
+        }
+      }
       if (taskStartClaim && !launchAttempted)
         await taskStartOperation(taskStartClaim, "finish", "skipped").catch(() => {});
       if (guidedReady)

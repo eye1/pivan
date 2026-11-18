@@ -31,6 +31,29 @@ pub fn validate_request(
     {
         return Err("No native operator message for this request; generated input and foreign sessions grant no authority".into());
     }
+    if let Some(selection) = &request.selection {
+        let identifier = |value: &str, limit: usize, slash: bool| {
+            !value.is_empty()
+                && value.len() <= limit
+                && value.bytes().all(|c| {
+                    c.is_ascii_alphanumeric() || b"._:@+-".contains(&c) || (slash && c == b'/')
+                })
+        };
+        if request.action != "start"
+            || (selection.model.is_none() && selection.thinking_level.is_none())
+            || selection.model.as_ref().is_some_and(|model| {
+                !identifier(&model.provider, 128, false) || !identifier(&model.id, 256, true)
+            })
+            || selection.thinking_level.as_deref().is_some_and(|level| {
+                !matches!(
+                    level,
+                    "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
+                )
+            })
+        {
+            return Err("Invalid task-start selection or action".into());
+        }
+    }
     evidence.canonical_target(&request.target)?;
     if evidence.directory_identity(&request.target)? != request.target_identity {
         return Err("Task directory replaced since request consent".into());

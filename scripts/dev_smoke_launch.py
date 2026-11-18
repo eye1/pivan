@@ -483,6 +483,7 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
             "guided-prompt-capture": ("guided_prompt_capture_rpc_driver.py", "# Disposable guided-prompt capture workspace\n"),
             "task-created": ("task_created_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
             "task-ready": ("task_ready_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
+            "task-start-selection": ("task_successor_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
             "remote-ci-repair": ("task_ready_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
             "task-create-session": ("task_create_session_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
         }
@@ -584,7 +585,7 @@ def main() -> int:
     launch.add_argument("--git-comparison-fixture", action="store_true", help="explicit disposable-only synthetic GitHub PR facts; no credentials/network or Pi worker")
     launch.add_argument("--branch-health-fixture", action="store_true", help="explicit protected-branch provider fixture; requires marked workspace/source harness and starts no Pi worker")
     launch.add_argument("--present-window", action="store_true", help="opt in to visible/focused dev startup without always-on-top; readiness is not a live-smoke pass")
-    launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "pi-measurement", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session", "remote-ci-repair"), help="explicit disposable provider-free fixture; never inherited")
+    launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "pi-measurement", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session", "remote-ci-repair", "task-start-selection"), help="explicit disposable provider-free fixture; never inherited")
     launch.add_argument("--port", type=int, required=True)
     launch.add_argument("--hmr-port", type=int)
     launch.add_argument("--bridge-port", type=int, required=True)

@@ -184,6 +184,7 @@ mod contract {
                 target: target.to_string_lossy().into_owned(),
                 target_identity: crate::task_successor::directory_identity(target).unwrap(),
                 action: action.into(),
+                selection: None,
                 snapshot: if action == "approve-chain" {
                     crate::task_successor::chain_snapshot(
                         &self.workspace(),
@@ -226,6 +227,73 @@ mod contract {
                 .operation(&self.workspace(), operation, Some(id), None)
                 .unwrap()
         }
+    }
+
+    #[test]
+    fn selections_are_live_bound_tamper_checked_and_cannot_duplicate_a_message() {
+        let mut f = Fixture::new();
+        let id = f.request("start");
+        let path = f.channel.directory.join(format!("request-{id}.json"));
+        let mut raw = read(&path).unwrap();
+        raw["selection"] =
+            json!({"model":{"provider":"fixture","id":"family/model"},"thinkingLevel":"high"});
+        write(&path, &raw).unwrap();
+        assert_eq!(f.op("claim", &id)["selection"], raw["selection"]);
+        assert_eq!(f.op("verify", &id)["selection"], raw["selection"]);
+        let other = "c".repeat(64);
+        raw["id"] = json!(other);
+        raw["selection"]["thinkingLevel"] = json!("low");
+        write(
+            &f.channel.directory.join(format!("request-{other}.json")),
+            &raw,
+        )
+        .unwrap();
+        assert_eq!(f.op("claim", &other)["status"], "rejected");
+        raw["id"] = json!(id);
+        write(&path, &raw).unwrap();
+        assert!(f
+            .channel
+            .operation(&f.workspace(), "verify", Some(&id), None)
+            .is_err());
+    }
+
+    #[test]
+    fn independent_live_attempts_keep_their_own_selections() {
+        let mut f = Fixture::new();
+        let first = f.request("start");
+        let path = f.channel.directory.join(format!("request-{first}.json"));
+        let mut first_request = read(&path).unwrap();
+        first_request["selection"] = json!({"thinkingLevel":"high"});
+        write(&path, &first_request).unwrap();
+        assert_eq!(f.op("claim", &first)["status"], "claimed");
+        f.channel
+            .operator_input("Start the third task with a model")
+            .unwrap();
+        let second = "d".repeat(64);
+        let mut second_request = first_request;
+        second_request["id"] = json!(second);
+        second_request["operatorMessageId"] = json!(f.channel.messages.last().unwrap());
+        second_request["target"] = json!(f.c);
+        second_request["targetIdentity"] =
+            json!(crate::task_successor::directory_identity(&f.c).unwrap());
+        second_request["selection"] = json!({"model":{"provider":"fixture","id":"other"}});
+        write(
+            &f.channel.directory.join(format!("request-{second}.json")),
+            &second_request,
+        )
+        .unwrap();
+        assert_eq!(
+            f.op("claim", &second)["selection"],
+            second_request["selection"]
+        );
+        assert_eq!(
+            f.op("verify", &first)["selection"],
+            json!({"thinkingLevel":"high"})
+        );
+        assert_eq!(
+            f.op("verify", &second)["selection"],
+            second_request["selection"]
+        );
     }
 
     #[test]

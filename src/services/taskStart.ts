@@ -2,7 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type ChainNode = { taskPath: string; identity: string; successor: string | null };
 export type TaskStartClaim = { sessionId: string; requestId: string };
-export type TaskStartResult = { status: string; taskPath?: string; message?: string };
+export type TaskStartResult = {
+  status: string;
+  taskPath?: string;
+  message?: string;
+  selection?: { model?: { provider: string; id: string }; thinkingLevel?: string };
+};
 export function taskChainSnapshot(taskPath: string): Promise<ChainNode[]> {
   return invoke("task_chain_snapshot", { taskPath });
 }

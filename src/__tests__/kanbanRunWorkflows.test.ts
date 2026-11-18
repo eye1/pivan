@@ -122,6 +122,12 @@ function fixture(failure?: string) {
       setModel: async () => {
         step("setModel");
       },
+      setExplicitModel: async () => {
+        step("setExplicitModel");
+      },
+      setExplicitThinking: async () => {
+        step("setExplicitThinking");
+      },
       readCurrentModel: async () => {
         step("readModel");
         return { provider: "fixture", id: "model" };
@@ -198,6 +204,54 @@ function fixture(failure?: string) {
   };
 }
 describe("Kanban Start/Resume application contracts", () => {
+  it.each([
+    { model: { provider: "fixture", id: "model" }, thinkingLevel: "high" },
+    { model: { provider: "fixture", id: "model" } },
+    { thinkingLevel: "high" },
+  ])("uses only fresh native operator choices before input: %j", async (selection) => {
+    const f = fixture();
+    f.ports.admission.start = async () => ({ status: "claimed", taskPath: f.task.path, selection });
+    await createKanbanRunWorkflows(f.ports).start({
+      task: f.task,
+      taskStartClaim: { sessionId: "origin", requestId: "id" },
+      sessionOverrides: { model: { provider: "foreign", id: "wrong" } },
+    });
+    if (selection.model)
+      expect(f.events.indexOf("setExplicitModel")).toBeLessThan(f.events.indexOf("input"));
+    else expect(f.events).not.toContain("setExplicitModel");
+    if (selection.thinkingLevel)
+      expect(f.events.indexOf("setExplicitThinking")).toBeLessThan(f.events.indexOf("input"));
+    else expect(f.events).not.toContain("setExplicitThinking");
+    if (selection.model && selection.thinkingLevel)
+      expect(f.events.indexOf("setExplicitModel")).toBeLessThan(
+        f.events.indexOf("setExplicitThinking"),
+      );
+    expect(f.events).not.toContain("setModel");
+  });
+
+  it.each(["setExplicitModel:1", "setExplicitThinking:1"])(
+    "retains post-launch ownership without input when %s fails",
+    async (failure) => {
+      const f = fixture(failure);
+      f.ports.admission.start = async () => ({
+        status: "claimed",
+        taskPath: f.task.path,
+        selection: { model: { provider: "fixture", id: "model" }, thinkingLevel: "high" },
+      });
+      await expect(
+        createKanbanRunWorkflows(f.ports).start({
+          task: f.task,
+          taskStartClaim: { sessionId: "origin", requestId: "id" },
+        }),
+      ).rejects.toContain("no task input was sent");
+      expect(f.events).not.toContain("input");
+      expect(f.events).not.toContain("release");
+      expect(f.metadata().scheduler.piSession).toContain("cockpit:12");
+      expect(f.files.get(`${f.task.path}/trace.md`)).toContain("no task input was sent");
+      expect(f.files.get(`${f.task.path}/checklist.md`)).toContain("🟡 Not started");
+    },
+  );
+
   it("captures first confirmed version and preserves it across newer Start and Resume", async () => {
     const f = fixture();
     await f.workflow.start({ task: f.task });

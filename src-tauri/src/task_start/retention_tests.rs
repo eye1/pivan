@@ -50,6 +50,7 @@ fn confirmed_fixture(channel: &mut Channel) {
         target: "/private/disposable/target".into(),
         target_identity: "fixture".into(),
         action: "start".into(),
+        selection: None,
         snapshot: vec![],
     };
     write(
