@@ -111,6 +111,15 @@ describe("ActivityFeed", () => {
       expect(container.querySelector(".pi-entry-image-count")).toBeNull();
     },
   );
+  it("renders completed quotations in Session but preserves streaming source", () => {
+    const text = "> **Quote**\n> - item";
+    const completed = renderFeed([{ type: "text", delta: text, ts: 1 }]);
+    expect(completed.container.querySelector("blockquote li")).toHaveTextContent("item");
+    completed.unmount();
+    const running = renderFeed([{ type: "text", delta: text, ts: 1 }], true);
+    expect(running.container.querySelector("blockquote")).toBeNull();
+    expect(running.container.querySelector("pre")?.textContent).toBe(text);
+  });
   it("renders completed table messages through the real Session body but leaves running text literal", () => {
     const completed = renderFeed([{ type: "text", delta: piMarkdownTables, ts: 1 }]);
     expect(screen.getAllByRole("table")).toHaveLength(2);

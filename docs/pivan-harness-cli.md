@@ -440,7 +440,67 @@ pivan-harness task-source-setup "$PIVAN_TASK_PATH" --repo pivan-workspace --repo
 
 `--repo-path` requires explicit nonempty `--repo`; it does not infer identity from the path or consult catalog declarations. The canonical worktree helper validates the primary and retains all safety refusals, without falling back to a same-named application clone. Setup retains existing ownership, aliases and repository metadata behavior; a conflicting named alias is never repointed. Missing/non-Git primaries and empty/relative paths fail. Explicit selection and delegated worktree safety remain unchanged. A compatible installed helper is required; source delivery alone is not adoption.
 
-New default branches use verified canonical epic/task identity: `epics/E0001-tools/T0208-example` produces `e0001-t0208-example`, independent of selected epic or repository name. Source setup passes the full task path to allocation and ownership binding. Explicit branches and prefixes retain their supported semantics; established current feature records, exclusively owned registered worktrees and repository-verified source aliases are reused unchanged. Contradictory branches/worktrees, missing PR-associated branch identity, ambiguous selectors and unknown/nonexclusive reuse refuse rather than allocating a competing source or adopting ownership. Repeat source setup also preserves the saved repository base unless `--base` is supplied; PR/CI metadata and aliases are not renamed or repointed. Use a full task path when the same short selector exists across epics.
+New default branches use verified canonical epic/task identity: `epics/E0001-tools/T0208-example` produces `e0001-t0208-example`, independent of selected epic or repository name. Source setup passes the full task path to allocation and ownership binding. Explicit branches and prefixes retain their supported semantics; established current feature records, exclusively owned registered worktrees and repository-verified source aliases are reused unchanged. Missing PR-associated branch identity, duplicate same-branch allocations, ambiguous defaults and unknown/nonexclusive reuse refuse rather than adopting ownership. Multiple distinct branches for the same task/repository are supported with explicit selection below. Repeat source setup also preserves the saved repository base unless `--base` is supplied; PR/CI metadata and aliases are not renamed or repointed. Use a full task path when the same short selector exists across epics.
+
+### Recovering and selecting allocations (T1791)
+
+Use the same supported command after managed worktree disposal:
+
+```bash
+pivan-harness task-source-setup "$PIVAN_TASK_PATH" --repo pivan
+# Explicitly create or reuse another allocation; this does not switch the default:
+pivan-harness task-source-setup "$PIVAN_TASK_PATH" --repo pivan --branch repair/alternative
+```
+
+The literal `--branch` identifies one allocation. Each branch has its own canonical
+physical path, exclusive receipt and ordinary `repositories[]` row keyed by
+`(name, featureBranch)`, including its own base and PR history. Existing rows and
+opaque data survive setup; a secondary allocation never renames a repository or
+replaces another branch's PRs. The returned concrete **Worktree** and branch-qualified
+`source-allocations/<repo>/<collision-safe-branch>` alias select the secondary.
+The original `source-worktrees/<repo>` and root alias remain unchanged. Default and
+indexed `PIVAN_SOURCE_*` exports describe each logical repository's corroborated
+**default**, not the most recently selected allocation. Multiple allocations do not
+create extra indexed repository exports or a new GUI allocation-selection workflow.
+
+No-selector calls reuse the existing repository default or a sole established
+identity. If scratch aliases have expired and several allocations remain, setup
+refuses to guess: select a literal branch and use its returned path. Selection in
+this ambiguous case does not promote it to default. Normal legacy single-allocation
+and multiple-logical-repository behavior is unchanged.
+
+Recovery leaves exact dangling aliases in place and recreates only the recorded
+branch's configured canonical target after safe ancestor/identity checks. A surviving
+local feature head is reused without reset. If only origin retains the feature,
+setup verifies its singular matching fetch/push identity, obtains the exact observed
+feature commit with bounded transport and restores that history—not main. Unknown
+transport/authentication and ambiguous evidence are not missing refs; an established
+branch absent both locally and remotely refuses rather than substituting the base.
+Divergent local/origin heads refuse non-destructively; differing ancestor-related
+heads preserve the local head with a diagnostic, leaving integration separate.
+
+An absent target with a surviving Git registration requires exact supported-owner
+reconciliation; setup reports it and does not prune registrations, remove aliases,
+adopt old receipts or force a duplicate checkout. Foreign/replaced/redirected targets
+and conflicting ownership remain refusals. Partial failures print retained allocation
+facts: inspect those facts and retry the same selection, never blindly allocate another.
+Task-inode transactions serialize compatible setup/scratch effects; ordinary Git and
+owner checks still bind. Scheduled retention discovers every receipt-owned allocation
+independently and includes branch-qualified aliases in exact competing claims, with
+unchanged closure clocks/proofs. No live cleanup is part of setup.
+
+For branch-specific PR bookkeeping use `kanban-transition --repo <name>
+--feature-branch <literal-branch>` with the PR flags. Full `--repository-json` selects
+by name/featureBranch; `--pull-request-json` additionally supplies `featureBranch`
+when a name has several allocations. Unselected scalar/PR patches refuse ambiguity.
+`task-pr --repo <concrete-worktree>` continues selecting the actual repository/head;
+merged predecessors still permit normal follow-up PRs.
+
+Matching app/runtime adoption is required: older allocators reject multiplicity and
+older source-context readers do not understand repeated repository identities.
+Source delivery neither upgrades installed participants nor authorizes live recovery,
+cleanup, restart or installation. Preserve metadata/receipts and use a coordinated
+upgrade rather than mixing writers or manually removing safety evidence.
 
 Without canonical context, bare-selector compatibility may still create an unbound worktree; names alone cannot claim a task. Explicit `--branch-prefix` remains a caller choice (prefix plus task basename), not a second inferred epic. Existing branches, worktree paths and receipts are never migrated automatically.
 
@@ -1780,35 +1840,35 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 
 `cli.py::COMMANDS` is the dispatch truth; this table maps each named command to its runtime path and any former workspace script.
 
-| Previous workspace path                        | Pivan runtime path                                                         | Named command              |
-| ---------------------------------------------- | -------------------------------------------------------------------------- | -------------------------- |
-| `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`                             | `bootstrap`                |
-| `scripts/agent/rh-checklist.py`                | `runtime/agent/rh-checklist.py`                                            | `checklist`                |
-| New canonical epic creation helper             | `runtime/agent/rh-create-epic.py`                                          | `create-epic`              |
-| `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                                     | `create-task-stub`         |
-| `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                  | `dev-process-audit`        |
-| Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                 | `kanban-json-validate`     |
-| Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`                                   | `kanban-pr-disposition`    |
-| Shared advisory (T1751), no command of its own | `runtime/agent/checklist_reminder.py`                                      | used by `kanban-transition`, `trace`, `task-pr`, `task-finalize` |
-| Former source compatibility entry point        | `runtime/agent/kanban_transition.py`                                       | `kanban-transition`        |
-| `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                                 | `lock`                     |
-| `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                             | `pi-session-friction-scan` |
-| `scripts/agent/rh-plan-checklist-lint.py`      | `runtime/agent/rh-plan-checklist-lint.py`                                  | `plan-checklist-lint`      |
-| Former source compatibility wrapper            | `runtime/agent/rh-pr-smoke-assets.py`                                      | `smoke-evidence`           |
-| `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                                        | `sync-progress`            |
-| Pivan-native command                           | `runtime/agent/rh-task-ci-wait.py`                                         | `task-ci-wait`             |
-| Pivan-native command                           | `runtime/agent/rh-task-create-session.py`                                  | `task-create-session`      |
-| `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                                        | `task-finalize`            |
-| Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                                        | `task-pr-merge`            |
-| `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                              | `task-pr`                  |
-| Pivan-native command                           | `runtime/agent/rh-task-retention.py`                                       | `task-retention`           |
-| Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                                         | `task-scratch`             |
-| New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                    | `task-source-setup`        |
-| Pivan-native command                           | `runtime/agent/rh-task-start.py`                                           | `task-start`               |
-| Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                | `trace`                    |
-| `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                           | `validate-harness`         |
-| Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/workspace_mutation.py` | `workspace-publish`       |
-| `scripts/hygiene/rh-worktree-audit.py`         | `runtime/hygiene/rh-worktree-audit.py`                                     | `worktree-audit`           |
+| Previous workspace path                        | Pivan runtime path                                                              | Named command                                                    |
+| ---------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`                                  | `bootstrap`                                                      |
+| `scripts/agent/rh-checklist.py`                | `runtime/agent/rh-checklist.py`                                                 | `checklist`                                                      |
+| New canonical epic creation helper             | `runtime/agent/rh-create-epic.py`                                               | `create-epic`                                                    |
+| `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                                          | `create-task-stub`                                               |
+| `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                       | `dev-process-audit`                                              |
+| Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                      | `kanban-json-validate`                                           |
+| Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`                                        | `kanban-pr-disposition`                                          |
+| Shared advisory (T1751), no command of its own | `runtime/agent/checklist_reminder.py`                                           | used by `kanban-transition`, `trace`, `task-pr`, `task-finalize` |
+| Former source compatibility entry point        | `runtime/agent/kanban_transition.py`                                            | `kanban-transition`                                              |
+| `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                                      | `lock`                                                           |
+| `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                                  | `pi-session-friction-scan`                                       |
+| `scripts/agent/rh-plan-checklist-lint.py`      | `runtime/agent/rh-plan-checklist-lint.py`                                       | `plan-checklist-lint`                                            |
+| Former source compatibility wrapper            | `runtime/agent/rh-pr-smoke-assets.py`                                           | `smoke-evidence`                                                 |
+| `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                                             | `sync-progress`                                                  |
+| Pivan-native command                           | `runtime/agent/rh-task-ci-wait.py`                                              | `task-ci-wait`                                                   |
+| Pivan-native command                           | `runtime/agent/rh-task-create-session.py`                                       | `task-create-session`                                            |
+| `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                                             | `task-finalize`                                                  |
+| Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                                             | `task-pr-merge`                                                  |
+| `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                                   | `task-pr`                                                        |
+| Pivan-native command                           | `runtime/agent/rh-task-retention.py`                                            | `task-retention`                                                 |
+| Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                                              | `task-scratch`                                                   |
+| New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                         | `task-source-setup`                                              |
+| Pivan-native command                           | `runtime/agent/rh-task-start.py`                                                | `task-start`                                                     |
+| Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                     | `trace`                                                          |
+| `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                                | `validate-harness`                                               |
+| Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/workspace_mutation.py` | `workspace-publish`                                              |
+| `scripts/hygiene/rh-worktree-audit.py`         | `runtime/hygiene/rh-worktree-audit.py`                                          | `worktree-audit`                                                 |
 
 ## Test and fixture manifest (25 files)
 

@@ -220,3 +220,29 @@ def test_missing_repository_context_does_not_guess(installed, invoke_pr, reposit
     assert result.returncode != 0
     assert "--repo" in result.stderr
     assert snapshot(installed) == before
+
+
+@pytest.mark.parametrize("entrypoint", ["scalar", "pr-json", "repository-json"])
+def test_branch_specific_allocation_pr_update_preserves_other_history(installed, invoke_pr, entrypoint):
+    first = repository()
+    second = {**repository(prs=[pr(960, opaque="second")]), "featureBranch": "second"}
+    seed(installed, [first, second])
+    if entrypoint == "scalar":
+        flags = ["--repo", "sample", "--feature-branch", "second", "--pr-number", "960", "--pr-ci", "success"]
+    elif entrypoint == "pr-json":
+        flags = ["--pull-request-json", json.dumps({"repository": "sample", "featureBranch": "second", **pr(960, ci="success")})]
+    else:
+        flags = ["--repository-json", json.dumps({**second, "pullRequests": [pr(960, ci="success")]})]
+    result = invoke_pr(*flags)
+    assert result.returncode == 0, result.stderr
+    saved = json.loads((installed[2] / "kanban.json").read_text())["repositories"]
+    assert saved[0] == first
+    assert saved[1] == {**second, "pullRequests": [pr(960, ci="success", opaque="second")]}
+
+
+def test_unselected_multiple_allocations_pr_patch_refuses_atomically(installed, invoke_pr):
+    seed(installed, [repository(), {**repository(prs=[]), "featureBranch": "second"}])
+    before = snapshot(installed)
+    result = invoke_pr("--repo", "sample", "--pr-number", "959", "--pr-ci", "success")
+    assert result.returncode != 0 and "--feature-branch" in result.stderr
+    assert snapshot(installed) == before

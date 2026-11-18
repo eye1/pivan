@@ -309,7 +309,7 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
     write_kanban(task, repositories=[{
         "name": "pivan",
         "baseBranch": "old",
-        "featureBranch": "old",
+        "featureBranch": "custom-branch",
         "deployTarget": "local",
         "pullRequests": [
             {"number": 7, "url": "https://github.com/eye1/pivan/pull/7", "state": "OPEN", "ci": None, "taskLink": None}
@@ -428,7 +428,7 @@ def test_explicit_primary_delegates_exact_argv_and_preserves_controls(tmp_path, 
     (scratch / "source-worktree").symlink_to(first, target_is_directory=True)
     write_kanban(task, autonomyLevel="A3", hitlGates={"reviewPr": True},
                  scheduler={"runId": "retained"}, transitions=[{"reason": "retained"}],
-                 repositories=[{"name": "selected", "baseBranch": "old", "featureBranch": "old",
+                 repositories=[{"name": "selected", "baseBranch": "old", "featureBranch": "task/explicit",
                                 "deployTarget": "local", "pullRequests": [{"number": 7}]}])
     before = json.loads((task / "kanban.json").read_text())
     args_path = tmp_path / "args"
@@ -552,8 +552,12 @@ def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp
             assert preserved_entry_metadata(alias) == alias_identity
     retained = (task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes(), os.readlink(alias)
     conflict = run_setup(ws, task, env, *args, "--branch", "competing-source")
-    assert conflict.returncode != 0 and "contradicts established" in conflict.stderr
-    assert ((task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes(), os.readlink(alias)) == retained
+    assert conflict.returncode == 0, conflict.stderr
+    records = json.loads((task / "kanban.json").read_text())["repositories"]
+    assert [row["featureBranch"] for row in records] == [expected_branch, "competing-source"]
+    assert records[0]["pullRequests"][0]["number"] == 7
+    assert os.readlink(alias) == retained[2]
+    retained = (task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes(), os.readlink(alias)
     non_git = tmp_path / "not a repository"
     non_git.mkdir()
     for primary in (tmp_path / "missing", non_git):

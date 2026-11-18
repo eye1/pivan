@@ -335,14 +335,19 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def ensure_repository(metadata: dict[str, Any], name: str) -> dict[str, Any]:
-    for repository in metadata["repositories"]:
-        if repository["name"] == name:
-            return repository
+def ensure_repository(metadata: dict[str, Any], name: str, branch: str | None = None) -> dict[str, Any]:
+    rows = [row for row in metadata["repositories"] if row["name"] == name]
+    matches = [row for row in rows if branch is None or row.get("featureBranch") == branch]
+    if not matches and len(rows) == 1 and rows[0].get("featureBranch") is None:
+        matches = rows
+    if branch is not None and len(matches) > 1:
+        raise SystemExit("ambiguous repository allocation; reconcile duplicate name/branch rows")
+    if matches:
+        return matches[0]
     repository = {
         "name": name,
         "baseBranch": None,
-        "featureBranch": None,
+        "featureBranch": branch,
         "deployTarget": None,
         "pullRequests": [],
     }
@@ -521,7 +526,10 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
         ensure_repository(metadata, name)
     for raw in args.repository_json:
         repository = normalize_repository(parse_json_option(raw, "--repository-json"), new_values=True)
-        current = ensure_repository(metadata, repository["name"])
+        if (repository.get("featureBranch") is None
+                and sum(row["name"] == repository["name"] for row in metadata["repositories"]) > 1):
+            raise SystemExit("multiple repository allocations; repository JSON requires featureBranch")
+        current = ensure_repository(metadata, repository["name"], repository.get("featureBranch"))
         # The supplied list explicitly replaces PR membership, but retained
         # identities keep their opaque fields, independent of list order.
         retained = {"pullRequests": list(current["pullRequests"])}
@@ -547,7 +555,9 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
     if scalar_repo_fields or scalar_pr_fields:
         if target_name is None:
             raise SystemExit("scalar branch/PR flags require exactly one --repo target")
-        target = ensure_repository(metadata, target_name)
+        if not args.feature_branch and sum(row["name"] == target_name for row in metadata["repositories"]) > 1:
+            raise SystemExit("multiple repository allocations; scalar branch/PR updates require --feature-branch <literal-branch>")
+        target = ensure_repository(metadata, target_name, args.feature_branch)
         if args.base_branch:
             target["baseBranch"] = args.base_branch
         if args.feature_branch:
@@ -570,7 +580,12 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
         repository_name = value.pop("repository")
         if not isinstance(repository_name, str) or not repository_name:
             raise SystemExit("pull-request repository must be non-empty")
-        upsert_pull_request(ensure_repository(metadata, repository_name), normalize_pull_request(value))
+        branch = value.pop("featureBranch", None)
+        if branch is None and sum(row["name"] == repository_name for row in metadata["repositories"]) > 1:
+            raise SystemExit("multiple repository allocations; pull-request JSON requires featureBranch")
+        if branch is not None:
+            repository_machine_value(branch, "featureBranch")
+        upsert_pull_request(ensure_repository(metadata, repository_name, branch), normalize_pull_request(value))
 
     if not args.bookkeeping and transition.substate == "Runner merge pending":
         mark_runner_merge_pending_requests(metadata)

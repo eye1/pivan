@@ -146,6 +146,28 @@ function SimplePiMarkdown({
       continue;
     }
 
+    const quote = /^ {0,3}> ?(.*)$/.exec(line);
+    if (quote) {
+      flushList();
+      const quotedLines = [quote[1]];
+      while (index + 1 < lines.length) {
+        const next = /^ {0,3}> ?(.*)$/.exec(lines[index + 1]);
+        if (!next) break;
+        quotedLines.push(next[1]);
+        index += 1;
+      }
+      blocks.push(
+        <blockquote key={`quote:${index}`}>
+          <SimplePiMarkdown
+            text={quotedLines.join("\n")}
+            onOpenMarkdownLink={onOpenMarkdownLink}
+            resolveFileReference={resolveFileReference}
+          />
+        </blockquote>,
+      );
+      continue;
+    }
+
     const heading = /^(#{1,3})\s+(.+)$/.exec(line);
     const bullet = /^\s*[-*+]\s+(.+)$/.exec(line);
     if (bullet) {
