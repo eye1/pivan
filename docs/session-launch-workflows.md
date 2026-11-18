@@ -156,40 +156,9 @@ command. No-model and unset choices retain App Settings/Pi default behavior.
 
 Resume has no model/thinking override controls and rejects old override effects at the launch boundary. Pi restores current-branch last-effective values; the existing history reply's `savedSettings` companion distinguishes saved settings from runtime fallback before startup can append defaults. `session-interaction/application/resumePreferences.ts` retains valid choices (including `off`) and applies App defaults only where restoration is absent/unusable, model before capability-verified thinking. Its typed adapter confirms effective state and uses independent non-refreshing provider auth plus file-only catalog discovery for model fallback, without opening a picker or writing global preferences. Real file/state/transport failures and absence of any usable model remain failures. Transient per-session Redux restoration state blocks input until preferences/history finish; late disposed replies cannot unblock another session.
 
-New AI Session Resume browses 100 histories at a time. **Load more** advances the
-100-row window; **Previous** returns to earlier pages. The visible range and end/more
-status describe that window, not a recent-only search cap. Search covers all local
-labels/paths/header IDs and filename run IDs independently of browse pages. Changed
-catalog continuations refuse with Retry to refresh. Failed page loads keep the valid
-visible rows and allow Load more retry; query changes discard rows/cursors/selection.
-The dialog-local `useResumePicker` owns paging/loading/error state and an imperative
-one-active/one-replaceable-pending request lifetime. Debounce and stale-publication
-checks accompany immediate scoped native cancellation on query/Retry/exit/close;
-live session availability updates do not trigger catalog reads. Picker metadata comes
-from the [durable session catalog](backend-architecture.md#persisted-pi-history-settings-attachments-and-diffs-t0984),
-not a transcript-summary cache. Actual history files govern availability. Only an
-absent record triggers full extraction of that session's late name, explicit clear
-and unnamed fallback; atomic durable repair is reused on subsequent requests and
-process restarts. Intact entries read only small records and filesystem facts, even
-after large appends. Old live writers' later missing records receive the same repair,
-independent of any obsolete completion marker; no startup/bulk migration runs. Displayed times/order are
-filesystem modification recency, not transcript event timestamps. Pi's separately
-loaded lifecycle/name extension owns production; missed writes can leave a stale name
-until a later successful rename, without periodic reconciliation. Invalid existing records and genuine extraction/storage failures are reported
-rather than hidden or treated as durable success. No
-automatic selection or transcript writes are introduced by discovery.
+**Resume picker paging.** New AI Session Resume browses 100 histories per page (**Load more** / **Previous**); the range describes the window, not a search cap. Search covers all local labels, paths, header IDs and filename run IDs independently of pages. A changed catalog continuation refuses with Retry; a failed page keeps visible rows; a query change resets rows, cursors and selection. The dialog-local `useResumePicker` owns paging and one active plus one replaceable pending request, with debounce, stale-publication checks and immediate native cancellation on query/Retry/exit/close; live session updates trigger no catalog reads. Metadata comes from the [durable session catalog](backend-architecture.md#persisted-pi-history-settings-attachments-and-diffs-t0984): only a missing record triggers full extraction and durable repair, and times/order are filesystem modification recency. A missed rename write can leave a stale name until the next successful rename. Invalid records and extraction/storage failures are reported. Discovery never selects automatically or writes transcripts.
 
-New AI Session Resume retains already-open histories as disabled rows with a visible,
-accessible **Already open** reason. Actual Sidebar/Cockpit tab membership joined to
-current `activeSessionPath` owns availability, regardless of connection/selection or
-Cockpit visibility. A local selected-resume tab retains its known target until RPC
-history identity is available; current RPC identity supersedes that launch target.
-Stale non-tab facts and labels never reserve files. Final-tab close restores
-eligibility without refetch or automatic selection. Selection/Start and the
-post-resolver handoff share exact-path eligibility; the latter rereads current
-registered membership and RPC identity rather than its render snapshot. This is
-frontend duplicate prevention, not an atomic cross-window/native file lock. Other
-Resume surfaces and launch preference/cancellation sampling are unchanged.
+**Already open.** Histories open in a Sidebar/Cockpit tab (current `activeSessionPath`, or a selected-resume tab's launch target until RPC identity is known) are disabled rows with a visible, accessible **Already open** reason. Closing the last tab restores eligibility without refetch. Selection/Start and the post-resolver handoff both recheck current membership. This is frontend duplicate prevention, not a cross-window or native file lock.
 
 Ordinary preference values are render-captured. Guided defaults are sampled at their
 original await boundaries. Guided thinking warning labels use only explicit model
@@ -198,17 +167,7 @@ intentional compatibility, not a generic all-purpose launcher abstraction.
 
 ### Approved cancellation correction
 
-The pre-extraction connected test proved late successful startup could resurrect a
-closed tab, re-register/select its cockpit and send configuration RPCs. The operator
-approved the bounded correction: close/provider disposal cancels the frontend
-lifetime; checks after awaited start/name/preferences/readiness/history suppress later
-requests and publication. Preference transport also checks the lifetime after model
-or thinking capability reads. Listener readiness cannot revive a cancelled lifetime.
-
-This is suppression of frontend follow-ups, **not** cancellation/rollback of already
-admitted native work, process-leak proof or a native cleanup redesign. Ordinary prompt
-transport failure propagation, resumed-name initialization and unrelated behavior are
-not silently repaired by this extraction.
+Closing a tab or disposing the provider cancels the frontend launch lifetime (operator-approved): checks after each awaited start, name, preference, readiness and history step suppress later requests and publication, so a late successful startup cannot resurrect a closed tab, re-register its cockpit or send configuration RPCs. Listener readiness cannot revive a cancelled lifetime. This suppresses frontend follow-ups only; it does not cancel or roll back admitted native work.
 
 ## Improvement intake and historical review (T1381)
 
