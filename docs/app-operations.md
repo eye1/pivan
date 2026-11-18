@@ -105,8 +105,8 @@ source-test-only `RetentionSmoke` adapter exercises this same operation; no prod
 UI, new cleanup settings or general arbitrary-path API is added. A manifest is not
 live-effect authority. See [registration reconciliation and scope](task-scratch.md#automatic-terminal-task-retention).
 
-T1602 removes `remote-ci.execute-delegation` and `remote-ci.merge-handoff` from
-native operations and portable capabilities. Old requests refuse with no effects,
+Native operations and portable capabilities have no `remote-ci.execute-delegation`
+or `remote-ci.merge-handoff` (removed by T1602). Old requests refuse with no effects,
 including direct helper attempts. Native/application observation has no executor
 port, ignores old helper identities, and never merges or starts a session.
 Ordinary foreground delivery uses bounded `task-ci-wait` and the independently
@@ -122,7 +122,7 @@ The result names the task/request/repository/PR/head/base, generation, current
 state, control history, `inFlight` and acknowledgment message. History is bounded
 at 128 events; retained histories are never rewritten to make new effect capacity. Capacity never authorizes deleting history or replaying a merge.
 
-Task Details no longer exposes merge-delegation controls (T1425). Legacy controls
+Task Details exposes no merge-delegation controls (T1425). Legacy controls
 and v2 handoffs remain inspectable/revocable through genuine chat, which reuses live
 native operator-message membership, not editable message files:
 the native `remote-ci.merge-control` operation; the former `pivan-harness task-merge`
@@ -141,8 +141,9 @@ See [compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t12
 
 ## Deterministic owning Remote CI Repair (T1545)
 
-T1663 prospectively moves explicit repair to each failed protected-run link in Remote
-CI, with operator-chosen owning epic (T1688 includes canonical Done owners). Historical Task Details/feature repair is retired;
+Explicit repair starts from a failed protected-run link in Remote CI (T1663), with
+an operator-chosen owning epic, canonical Done owners included (T1688). There is no
+Task Details/feature repair;
 observation never calls the action. `remote-ci.repair-inspect` accepts only string
 `runLocator` (serialized `protected-run-v2` repository/numeric repository ID,
 workflow ID/path/name, event/ref/head/run/positive attempt). It has no effects and

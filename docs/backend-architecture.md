@@ -54,9 +54,9 @@ Selected-root authorization, source/worktree exclusion, missing-path handling,
 rename parsing, orphan-lock filesystem checks and status-only Git diff inspection
 remain outer responsibilities. New decisions are not serialized or durable
 mutation permits. There is no cached authorization, shortened lease, moved
-subprocess mutation, new recovery attempt or protocol. T1402 adds diagnostic-only
-history reads and cause-first error copy, not eligibility or retry authority.
-T0982 moves retry/recovery sequencing into the application capability below;
+subprocess mutation, new recovery attempt or protocol. History reads and
+cause-first error copy are diagnostic-only (T1402), not eligibility or retry authority.
+Retry/recovery sequencing lives in the application capability below (T0982);
 concrete Git operations and summary-helper execution remain native.
 
 ### Behavioral evidence and local reasoning
@@ -82,15 +82,11 @@ real Git. Core table tests supplement, never replace, them:
   and Git effect sequence are unchanged; these tests do not claim protection
   against arbitrary external mutations between every Git command.
 
-Representative maintenance question: “Why does unsafe local-ahead sync refuse?”
-Before the pilot, answering required tracing `lib.rs` into the large `git_ops.rs`,
-reading pull branching, local-ahead classification, lexical helpers and the
-status-only Git diff adapter, then running the Tauri-linked Git tests. Afterward,
-the decision and allowlist can be read and tested in the two `git_sync` capability
-modules with no Tauri/process setup. Command wiring remains in the same outer
-entrypoint. Two-tip observation semantics and exact warning/recovery effects
-still require reading the adapter; that indirection is real, not a claimed speed
-metric. T0982 completes the execution boundary described below.
+“Why does unsafe local-ahead sync refuse?” The decision and allowlist are read and
+tested in the two `git_sync` capability modules with no Tauri/process setup; command
+wiring is the outer entrypoint. Two-tip observation semantics and exact
+warning/recovery effects need the adapter. The execution boundary is described below
+(T0982).
 
 ## Task metadata and workspace scanning (T0978)
 
@@ -166,15 +162,11 @@ Existing 29 metadata and workspace/identity adapter regressions remain, includin
 shared frontend/harness serde fixtures. Added association tests protect oversized
 and symlink refusals plus first-error precedence. Core tests supplement these with
 content-only parser cases, full serialized task-summary parity, fake-catalog
-refusals/rescans and lazy-read checks. No existing expectation was weakened.
+refusals/rescans and lazy-read checks.
 
-Maintenance question: “Why is this task creating?” Previously this required
-following the native command into workspace scanning and filesystem-bound
-`task_metadata.rs`, then setting up native temp-directory tests. Now the answer
-is in domain marker/stub rules and application `read_task_creation_state`, with
-core-only tests for the precedence and scan result. Root selection, real read
-failure and filesystem alias diagnosis still require the native adapter; the
-port adds real indirection, but not another policy copy or service locator.
+“Why is this task creating?” is answered by domain marker/stub rules and application
+`read_task_creation_state`, with core-only tests for precedence and scan result. Root
+selection, real read failure and filesystem alias diagnosis need the native adapter.
 
 ## Workspace lifecycle and bounded files (T0979)
 
@@ -241,19 +233,15 @@ persist-before-scan failure, every scaffold byte and retained collision artifact
 compiled prompt inventory/provenance and ignored hostile legacy bytes/symlinks, and real Git clone with a local-only URL
 rewrite (including unchanged selection on clone failure). Core lifecycle tests
 prove failed storage/process outcomes and partial effects; core file tests prove
-prompt and search results. These supplement rather than replace native fixtures.
+prompt and search results; they supplement the native fixtures.
 
-Maintenance question: “Why was a workspace file write rejected?” Before, one had
-to follow `lib.rs` through workspace_ops global selection, admission, canonical
-checks, content policy and concrete I/O in one large function. Now command wiring
-still starts there, but application `files::write_file` shows the decision/error
-order and lease lifetime without process/storage details. Native `FileRead::resolve`
-selects the exact path authority and the unchanged canonical helpers prove symlink
-rejection. The connected story runs through that same wiring. Diagnosis of OS
-errors, race windows or retention sidecars still requires those adapters; this
-indirection is explicit, not a claim of universal speed improvement.
+“Why was a workspace file write rejected?” Command wiring starts at `lib.rs`;
+application `files::write_file` shows the decision/error order and lease lifetime.
+Native `FileRead::resolve` selects the exact path authority and the canonical
+helpers prove symlink rejection. OS errors, race windows and retention sidecars
+need those adapters.
 
-T0979 added inventory (paths relative to src-tauri/src):
+Inventory (paths relative to src-tauri/src; introduced by T0979):
 
 - `workspace_ops/adapters.rs`, `workspace_ops/lifecycle_tests.rs`.
 - `../crates/pivan-domain/src/workspace/files.rs`, `../crates/pivan-domain/src/workspace/lifecycle.rs`.
@@ -302,7 +290,7 @@ unavailable state into the unchanged event name/kind; unavailable means no event
 The native delivery closure emits the existing `{path, kind}` payload and logs
 failures. Scope classification cannot register watchers or write files.
 
-T1694 adds explicit shallow physical `tmp` directory interests, defaulting to empty
+Explicit shallow physical `tmp` directory interests (T1694) default to empty
 on the existing typed control boundary. Parent-first admission refuses aliases,
 non-directories and foreign/traversal paths; missing targets contribute only surviving
 lexical ancestor inodes for recreation. `collect_plan` shares exact directory/ancestor
@@ -359,18 +347,15 @@ actual notify subscriptions with workspace/Git delivery, external/noisy suppress
 replacement/stop/failure lifetime and exact native payload assertions. Pure route
 tests assert non-events before observation, deleted metadata and old-root rejection.
 Frontend Sources and watcher tests still own the independent explicit-refresh and
-clean/dirty-tab lifecycle; no frontend policy moved into Rust.
+clean/dirty-tab lifecycle; no frontend policy lives in Rust.
 
-Question: “Why does external source churn emit no workspace event?” Before, one
-followed the native callback into scope/ignore/stat and Tauri delivery in one file.
-Now `watching::route` and domain scope answer that question with core-only tests,
-without notify/Tauri/filesystem setup. Native subscription discovery and callback
-shutdown still require the adapter and real subscription test; this indirection is
-explicit and no speed metric is claimed. No obsolete policy copies remain, and
-no temporary production forwarding stack was added. Test-only catalog/admission
-bindings preserve existing connected fixtures rather than changing their meaning.
+“Why does external source churn emit no workspace event?” `watching::route` and
+domain scope answer it with core-only tests. Native subscription discovery and
+callback shutdown need the adapter and real subscription test. There are no
+policy copies or production forwarders; test-only catalog/admission bindings serve
+existing connected fixtures.
 
-T0980 added inventory (paths relative to src-tauri/src):
+Inventory (paths relative to src-tauri/src; introduced by T0980):
 
 - `file_watcher/integration_tests.rs`.
 - `../crates/pivan-domain/src/source_browser.rs`, `../crates/pivan-domain/src/watching.rs`.
@@ -394,8 +379,8 @@ must be re-admitted, and write/lease failure preserves valid memory/older disk d
 Optional bounded `cacheError` stage/cause codes distinguish binding, lease contention,
 serialization/payload/allocation, eviction and filesystem stages without raw paths or OS logs.
 Root diagnostics may include process-local failure stage/resource limit; historical hydrated
-errors retain their cause but may lack those details. T1595 replaced the bounded
-whole-map JSON checkpoint with a count-derived binary disk boundary; old namespaces
+errors retain their cause but may lack those details. The disk boundary is
+count-derived binary (T1595; formerly a whole-map JSON checkpoint); old namespaces
 cold-rebuild, while failed replacement preserves old bytes. One payload at a time,
 cumulative preallocation bounds and cancellable scalar/vector work avoid compression
 expansion and two-slot buffer amplification. Accounting/admission caps, diagnostics,
@@ -417,8 +402,8 @@ only copies facts. Native start/clear/exit compose its lifetime independently of
 existing jobs. Exact cross-owner edges and tests are enrolled in the backend
 inventory; there is no new domain/application layer solely for effectful traversal.
 
-T1645 additionally compares each scratch sample's persisted root mutable stamp
-with fresh catalog admission. Cleanup advances the canonical scratch root stamp
+Each scratch sample's persisted root mutable stamp is also compared with fresh
+catalog admission (T1645). Cleanup advances the canonical scratch root stamp
 before recursive effects under the existing task-inode exclusive transaction;
 short nonblocking shared observations at native sample start/commit exclude that
 transaction without holding a lease across a walk or delaying ordinary cleanup
@@ -427,7 +412,7 @@ pre-change interval stays dirty; old-slot recovery must compare the sample stamp
 not just physical containment identity or the latest descriptor. This adds no
 journal, cache/wire format, cross-owner event bus or frontend refresh authority.
 
-T1650 adds a sample-bound fixed-size immediate-entry fingerprint for the four
+A sample-bound fixed-size immediate-entry fingerprint (T1650) covers the four
 non-scratch recursive categories and one bounded resumable worker-local shallow
 observer. The v3 derived namespace persists it; incompatible v1/v2 data cold-rebuilds
 without live migration. Failed replacement preserves the newest present prior-format
@@ -435,7 +420,7 @@ namespace within the unchanged slot cap; older superseded derived scopes remain
 subject to normal bounded eviction. Shared/directory accounting
 still replaces transactionally. A known invalidation during a finite walk remains
 dirty after commit, and each root refreshes at most once per opportunity.
-Previously sampled source residuals without physical `.git` retain historical
+Source residuals sampled before that change without physical `.git` retain historical
 unsafe coverage until physical disappearance or fresh admission, never fresh zero.
 
 `workspace_ops/storage_change.rs` owns the native pre-effect metadata notification,
@@ -465,7 +450,7 @@ Scratch display recognizes only opened physical `tmp/Edddd/Tdddd/disposable`
 directories within the admitted tmp traversal, independently of registrations,
 recovery holds or deletion eligibility. Other scratches is the complement;
 shared blocks prefer Disposable over Other after earlier non-scratch categories.
-The worker no longer calls Python's category proof. The legacy read-only
+The worker does not call Python's category proof. The legacy read-only
 [proof operation](app-operations.md#storage-proof-observation-t1512) retains its
 unchanged deletion-proof meaning for compatibility, not display membership.
 [Scope, limits and UI ownership](workspace-browsing.md#files-storage-estimates-t1512)
@@ -515,26 +500,21 @@ fields, modified/deleted/missing/binary/oversized results and before/after refs,
 HEAD, staged entries and authored bytes. Raster fixtures preserve HEAD/index bytes
 across deleted-image reads. Core tests supplement them with absent upstream,
 unavailable Git, admission refusal, detached URL and exact serialized image/status
-outcomes. Existing expectations were not weakened or replaced by mocks.
+outcomes.
 
-Question: “Why is HEAD content missing for a deleted file?” Before, this required
-following the command into mixed admission/root/process/text code in `git_ops`.
-Now `git_inspection::read_head` shows the missing-root/unsuccessful-show/UTF8
-outcomes, and the core exceptional-flow test runs without Tauri or real Git.
-The connected story proves a tracked deletion still returns its committed content;
-only an absent blob returns `None`. Exact OS/Git stderr and canonical admission
-still require `NativeDiff` plus the existing path helpers. The catalog's native
-parallel callback is an explicit indirection cost, not a claim of faster execution.
+“Why is HEAD content missing for a deleted file?” `git_inspection::read_head` shows
+the missing-root/unsuccessful-show/UTF8 outcomes (core test without Tauri or Git).
+A tracked deletion returns its committed content; only an absent blob returns `None`.
+Exact OS/Git stderr and canonical admission need `NativeDiff` and the path helpers.
 
-Removed native status assembly/filtering, text policy, parser, URL-normalizer and
-sort-key copies after command/caller checks. `collect_git_changes` remains only
-for the manual commit adapter's change count and uses the single domain parser;
-it remains a real observation helper, not a duplicate use case. Shared `current_branch`, `run_git`, root admission
-and discovery helpers stay native; their real sync/inspection callers prevent
-blind deletion. The workspace scanner's current-user Git config reader is
-outer-only (no inner policy worth extracting), not an unfinished inspection API.
+Status assembly/filtering, text policy, parsing, URL normalization and sort keys
+exist only in the domain. `collect_git_changes` serves only the manual commit
+adapter's change count, through the domain parser. Shared `current_branch`, `run_git`,
+root admission and discovery helpers are native with real sync/inspection callers.
+The workspace scanner's current-user Git config reader is outer-only, not an
+unfinished inspection API.
 
-T0981 added inventory (paths relative to src-tauri/src):
+Inventory (paths relative to src-tauri/src; introduced by T0981):
 
 - `git_ops/inspection.rs`.
 - `../crates/pivan-domain/src/git_inspection.rs`.
@@ -543,7 +523,7 @@ T0981 added inventory (paths relative to src-tauri/src):
 
 ## Git synchronization execution (T0982)
 
-T1264 adds the outer Git-local `src/git_background.rs` selected-workspace owner:
+The outer Git-local `src/git_background.rs` (T1264) is the selected-workspace owner:
 one condition-variable worker, bounded hint/deadline state, and read-only
 `get_workspace_git_background` / `workspace-git-background` snapshots. Native
 workspace startup/selection/clear/reset and preference get/set reconcile the owner;
@@ -562,7 +542,7 @@ application `git_sync::{execution, manual}` → `git_ops/sync.rs::NativeSync`.
 Native sync retains `GIT_SYNC_LOCK`, selected-root lookup and the resource lease
 around the **entire** synchronous use case. Manual commits share that same app-local
 mutex through their mutation interval, releasing it before pinned response reads.
-T1533 adds the helper-shared Git-common-directory creation-mutation flock around
+A helper-shared Git-common-directory creation-mutation flock (T1533) surrounds
 native managed mutations, with root/preference/generation revalidation after waiting.
 Background work skips a busy owner; manual/interactive acquisition stays bounded.
 The pending-publication child acquires the flock itself under the native mutex, so
@@ -615,27 +595,20 @@ marker failures and unsafe-ahead refusals remain connected adapter evidence.
 Core ordered-effect tests inject fetch, push, pull, abort, generation, marker and
 continuation failures. They prove bounded retries, refusal before destructive
 recovery, re-observation before stage and permitted partial effects without Tauri
-or Git. These are safety ordering tests, not replacements for native fixtures.
+or Git. These are safety-ordering tests alongside the native fixtures.
 
-Question: “Why cannot mixed authored/generated conflicts auto-resolve?” Before,
-one followed the native entrypoint through retry, conflict classification,
-regeneration and marker/staging functions amid process/filesystem details. Now
+“Why cannot mixed authored/generated conflicts auto-resolve?”
 `execution::resolve_generated_summary_conflict_set` and its caller show the
-classification/refusal/abort sequence with core-only failure tests. Domain
-eligibility remains the single policy source. Exact OS/Git errors, status-only
-conflict parsing, lease admission and helper behavior still require the native
-adapter and connected tests. The three port roles add explicit indirection; no
-speed metric or atomicity improvement is claimed.
+classification/refusal/abort sequence (core-only failure tests); domain eligibility
+is the single policy source. Exact OS/Git errors, status-only conflict parsing,
+lease admission and helper behavior need the native adapter and connected tests.
 
-Removed production copies of retry/recovery/selection/alignment and the
-`is_harness_path` forwarding function after native registration and caller checks.
-The seven `sync_test_bindings` functions and test-only allowlist import preserve
-existing real fixtures, not a production forwarding stack. Existing command
-composition wrappers retain leases; T0990 reconciles final composition. Shared
-Git/root/status/diff helpers have real inspection or mutation callers and remain
-native. No temporary production adapter requires a future migration.
+Retry/recovery/selection/alignment have no production copies outside the
+application. The seven `sync_test_bindings` functions and test-only allowlist import
+serve existing real fixtures only. Command composition wrappers retain leases;
+shared Git/root/status/diff helpers have real inspection or mutation callers.
 
-T0982 added inventory (paths relative to src-tauri/src):
+Inventory (paths relative to src-tauri/src; introduced by T0982):
 
 - `git_ops/sync.rs`.
 - `../crates/pivan-application/src/git_sync/execution.rs`.
@@ -645,7 +618,7 @@ T0982 added inventory (paths relative to src-tauri/src):
 
 ### Consumer bounds without new ports (T1021)
 
-T1021 narrows existing bounds, **not** the native adapter or Git policy. The
+Consumers take narrowed existing bounds (T1021), **not** a changed native adapter or Git policy. The
 consumer audit found 21 effect-taking functions in `execution.rs`, all requiring
 `SyncEffects` (35 methods: 25 Git, 7 summary, 3 workspace-path operations).
 The following matrix includes transitive requirements; pure formatting/path
@@ -671,7 +644,7 @@ helpers take no port. `G` = `GitMutation`, `S` = `SummaryWorkspace`,
 | `resolve_generated_summary_rebase_conflicts`                                                                                        | Rebase/unmerged observations, conflict-set recovery, continue/skip                                                                                    | G + S                  |
 | `resolve_generated_summary_conflict_set`                                                                                            | S classification/targets/regeneration/existence/markers, G checkout-ours/stage/unmerged observations                                                  | G + S                  |
 
-Fifteen consumers no longer require the complete bundle: three require 7 summary
+Fifteen consumers do not require the complete bundle: three require 7 summary
 methods rather than 35, four require 25 Git methods, two require 28 Git/path
 methods, and six require 32 Git/summary methods. Six outer orchestration functions
 legitimately retain all roles. No methods, traits, forwarding adapters, associated
@@ -749,28 +722,22 @@ transport tests additionally protect oversized output and nonzero evaluation ver
 successful transport, alongside retained timeout/cancellation/parent-stream tests.
 Core-only tests exercise missing/version/RPC/auth failures, lazy target selection,
 probe/report order, serialization fields/nulls, compatibility and bounded failure
-text. These supplement real native wiring rather than replacing it with mocks.
+text, supplementing real native wiring.
 
-Question: “Why does an invalid managed tool not silently fall back?” Before, one
-had to follow readiness/About into the command-domain Python predicate, executable
-selection and managed launcher. Now Python compatibility is readable/testable in
-`readiness::evaluate_managed_python` and the same predicate is consumed directly by
-About and readiness. Native exact selection and `managed_python::owned_command`
-still explain execution refusal; Git/gh fallback still requires the Python-owned
-selector and existing adapter tests. This is intentionally not a new Rust policy
-copy. Application probes make aggregation and early exits locally testable, but
-OS errors, runtime selection and generated wrappers still require adapter reading;
-no artificial timing improvement is claimed.
+“Why does an invalid managed tool not silently fall back?” Python compatibility is
+`readiness::evaluate_managed_python`, consumed directly by About and readiness.
+Native exact selection and `managed_python::owned_command` explain execution
+refusal; Git/gh fallback is the Python-owned selector with its adapter tests (no
+Rust policy copy). OS errors, runtime selection and generated wrappers need adapter
+reading.
 
-Removed native compatibility/readiness/aggregation copies and the unused native
-Python version constant after caller checks. Report/diagnostic re-exports preserve
-existing composition imports without duplicate types; T0990 reconciles those
-imports. Existing discovery and helper adapters are permanent outer owners, not
-unfinished temporary layers. Auth/RPC JSON decoding remains native. The remaining
+Compatibility/readiness/aggregation policy has no native copy. Report/diagnostic
+re-exports keep composition imports without duplicate types. Discovery and helper
+adapters are permanent outer owners. Auth/RPC JSON decoding is native. The remaining
 explicit setup-git confirmation/mutation stays in its native command and is not
 reachable through either read-only probe contract.
 
-T0983 added inventory (paths relative to src-tauri/src):
+Inventory (paths relative to src-tauri/src; introduced by T0983):
 
 - `prerequisite_ops/readiness_tests.rs`.
 - `../crates/pivan-domain/src/readiness.rs`, `../crates/pivan-domain/src/readiness/validation.rs`.
@@ -914,28 +881,22 @@ unknown settings, and proves image create/delete cannot remove foreign files.
 Non-object/malformed settings and failed writes preserve baseline semantics.
 Core use-case tests supplement these with read/write errors, hydration identity,
 zero/tail bounds, lazy catalog metadata and opaque-image rejection/size limits.
-No existing behavioral expectation was weakened to accommodate the extraction.
-
-Question: “Why does a recovered historical failure not become a current failure?”
-Before, command tracing entered the mixed live/history `pi_rpc_ops` module and
-required distinguishing its event emitter from transcript reconstruction. Now
-`lib.rs` → `pi_history` → application `load_session_activity` exposes only retained
-entries through a read-only cursor; no settlement or sync port exists. Native
+“Why does a recovered historical failure not become a current failure?” `lib.rs` →
+`pi_history` → application `load_session_activity` exposes only retained entries
+through a read-only cursor; no settlement or sync port exists. Native
 `append_assistant_activity` produces a retained status entry, not a live error.
-Core tests prove the orchestration; connected fixtures retain real parsing and
-filesystem evidence. Exact raw-provider decoding still needs `pi_protocol`, and
-frontend current-failure reconciliation remains frontend-owned. The cursor adds
-indirection but separates effect authority; no timing improvement is claimed.
+Core tests prove the orchestration; connected fixtures hold real parsing and
+filesystem evidence. Raw-provider decoding is `pi_protocol`; current-failure
+reconciliation is frontend-owned.
 
-No temporary production adapters were added. Native type re-exports preserve
-composition imports without duplicate models; T0990 reconciles final composition.
-T0985 owns the remaining live state machine and consumes shared protocol/image
+Native type re-exports keep composition imports without duplicate models. The live
+state machine (T0985) owns the rest and consumes shared protocol/image
 adapters rather than copying them. The ratchet rejects native copies of migrated
 policy and live/sync imports in persisted adapters. Core explicitly permits only
 qualified `serde_json::json!` value construction; bare/foreign macros and effects
 inside macro arguments remain rejected by fixtures.
 
-T0984 added inventory (paths relative to src-tauri/src):
+Inventory (paths relative to src-tauri/src; introduced by T0984):
 
 - `pi_history.rs`, `pi_attachments.rs`, `pi_protocol.rs`, `pi_history/tests.rs`, `pi_history/story_tests.rs`.
 - `../crates/pivan-domain/src/pi_history/mod.rs`, `../crates/pivan-domain/src/pi_history/settings.rs`, `../crates/pivan-domain/src/pi_history/attachments.rs`, `../crates/pivan-domain/src/pi_history/diff.rs`.
@@ -1044,18 +1005,14 @@ No new data schema, resource deletion, provider call or UI intent is authorized.
 
 ### Evidence and local reasoning
 
-Before extraction, answering “why does agent_end not settle?” required following
-raw mapping, the mixed EventLoopEmitter and stdout channel logic in one native
-module. Now domain facts and application `project`/`run` expose terminality and
-ordered effects without reading JSON, Tauri or child ownership. Core tests cover
-admission failure/transfer, missing pipes/registration failure, acceptance versus
-completion, cancellation, settlement failures and distinct EOF/read errors.
-The native adapter still must be read for exact framing, error text, scheduling,
-lock and file-diff semantics: indirection is explicit, not a claim of eliminating
-that complexity or a measured speed improvement.
+“Why does agent_end not settle?” Domain facts and application `project`/`run` expose
+terminality and ordered effects without JSON, Tauri or child ownership. Core tests
+cover admission failure/transfer, missing pipes/registration failure, acceptance
+versus completion, cancellation, settlement failures and distinct EOF/read errors.
+Exact framing, error text, scheduling, lock and file-diff semantics need the native
+adapter.
 
-Existing native protocol/shell/diff/command and `lib.rs` connected tests are
-preserved. Added native lifecycle characterization proves real duplicate-child
+Native protocol/shell/diff/command and `lib.rs` connected tests remain. Native lifecycle characterization proves real duplicate-child
 cleanup and EOF shell-context cleanup. The raw-driver story executes actual native
 start/send/abort/close commands through real admission, runtime selection, child
 JSONL, application and Tauri delivery: failed preparation releases admission;
@@ -1064,14 +1021,12 @@ abort each settle once; idle retains admission; close removes context/child and
 releases admission. Authored bytes and retained transcript reads remain unchanged.
 The external driver adds lifecycle/hold scenarios without contacting a provider.
 
-No temporary production forwarders were added. `handle_stdout_line` is retained
-only under cfg(test) for unchanged decoder/projection assertions; real production
-uses the stream adapter. Native type imports avoid duplicate models. Final
-composition reconciliation belongs to T0990. The ratchet rejects outer copies
+`handle_stdout_line` exists only under cfg(test) for decoder/projection assertions;
+production uses the stream adapter. Native type imports avoid duplicate models. The ratchet rejects outer copies
 of normalized event/accumulation policy, UI/channel authority in wire adapters and
 channel authority in Tauri projection; Cargo/source guards continue independently.
 
-T0985 added inventory (paths relative to src-tauri/src):
+Inventory (paths relative to src-tauri/src; introduced by T0985):
 
 - `pi_live/wire.rs`, `pi_live/commands.rs`, `pi_live/events.rs`, `pi_live/tests.rs`.
 - `../crates/pivan-domain/src/pi_live/mod.rs`.
@@ -1128,35 +1083,26 @@ unchanged config/environment/unrelated credentials. Adapter tests exercise real
 helper timeout/cancel and malformed child output, cleanup and batch error parity.
 Core-only tests protect result defaults, lazy ID generation, registry/write errors,
 remove-before-cancel, stream ordering, absent-result failure and lost event delivery.
-No existing assertions were weakened or replaced by mock-only evidence.
+In the frontend, exact prompt identity and live operation correlation prevent a late
+write acknowledgment/error from clearing a newer prompt or overwriting
+terminal/cancelled state (operator-approved; see
+[session interaction](session-interaction.md#auth-response-settlement-t0986)).
 
-Isolated app smoke additionally exposed an unchanged frontend response-acknowledgment
-race. The operator authorized its narrow correction in this slice: exact prompt
-identity and live operation correlation prevent a late write acknowledgment/error
-from clearing a newer prompt or overwriting terminal/cancelled state. See
-[session interaction](session-interaction.md#auth-response-settlement-t0986).
-Rust/helper behavior remains structural; this frontend correction is explicit.
+“Why cannot logout remove environment credentials?” Application `logout` exposes
+only the typed provider request and outcome; its transport has no arbitrary config
+deletion capability. The adapter helper explains Pi's precise storage/refresh
+behavior, and the connected story proves ambient status/config survive logout.
 
-Question: “Why cannot logout remove environment credentials?” Before, command
-tracing entered provider policy embedded among child/registry/Tauri coordination.
-Now application `logout` exposes only the typed provider request and outcome; its
-transport has no arbitrary config deletion capability. The adapter helper remains
-necessary to explain Pi's precise storage/refresh behavior, and the connected story
-proves ambient status/config survive logout. The extraction makes authority locally
-visible without copying SDK policy. Transport/registry/stream ports add explicit
-indirection; no faster-runtime or stronger transactionality claim is made.
-
-Native DTO and ID-policy copies are removed; `lib.rs` registrations remain unchanged.
-Native result re-exports preserve composition names (T0990 reconciles final imports),
-not duplicate models. Helper/process/Tauri adapters are permanent outer owners, not
-transitional forwarders. No temporary production adapter needs later removal.
+There are no native DTO or ID-policy copies; native result re-exports keep
+composition names without duplicate models. Helper/process/Tauri adapters are
+permanent outer owners.
 
 The two JavaScript resources are real Rust `include_str!` consumers, not unused
 frontend files. `.knip.json` explicitly declares them as native entrypoints alongside
 `src/main.tsx`; no broad ignore or disabled unused-file check is needed. Native tests
 execute the helper and copied fixture runtime, preserving their integration evidence.
 
-T0986 added inventory (paths relative to src-tauri/src):
+Inventory (paths relative to src-tauri/src; introduced by T0986):
 
 - `pi_auth_ops/tests.rs`, `pi_auth_ops/story_tests.rs`; adapter helper `pi_auth_ops/helper.js`.
 - `../crates/pivan-domain/src/pi_auth.rs`.
@@ -1221,23 +1167,18 @@ The pre-extraction and post-extraction native task filter both pass the same 87
 connected/adapter tests, including real Git publication objects, actual ready
 helper validation, strict shared fixtures, replaced directories, revoked claims,
 legacy records, failed finalizer tails, kernel exclusion and commitment-before-spawn.
-No original assertion changed. Ten new framework-free use-case tests supplement
-these with foreign provenance, declaration-versus-approval, digest/snapshot order,
+Ten framework-free use-case tests add foreign provenance, declaration-versus-approval, digest/snapshot order,
 failed persistence/spawn, exact confirmation, revoked continuation, immutable binding
-and replay invariants. They do not replace real provenance/storage adapters.
+and replay invariants, alongside the real provenance/storage adapters.
 
-Question: “Why is a ready task not authorized to launch?” Before, the answer was
-spread across receipt/channel I/O, task-start state, successor transaction logic and
-spawn checks. Now `ready::verify`, `start::{validate_request, apply_request, launch}`
-and `successor::{operation, launch}` expose distinct publication, consent, readiness,
-claim, commitment and confirmation stages, testable without Tauri or real helpers.
-Native registration, retained-record validation and OS lock/identity failures still
-require adapter inspection. Ports add explicit indirection; no speed or stronger
-security guarantee is claimed. There is no temporary forwarding stack: command
-wrappers and native evidence adapters remain necessary owners. Re-exports preserve
-existing composition imports; final import reconciliation belongs to T0990.
+“Why is a ready task not authorized to launch?” `ready::verify`,
+`start::{validate_request, apply_request, launch}` and `successor::{operation, launch}`
+expose distinct publication, consent, readiness, claim, commitment and confirmation
+stages, testable without Tauri or real helpers. Native registration, retained-record
+validation and OS lock/identity failures need adapter inspection. Command wrappers
+and native evidence adapters are necessary owners; re-exports keep composition imports.
 
-T0987 added inventory (paths relative to src-tauri/src):
+Inventory (paths relative to src-tauri/src; introduced by T0987):
 
 - `task_created/publication.rs`, `task_start/evidence.rs`, `task_successor/evidence.rs`.
 - `../crates/pivan-domain/src/task_authority.rs`, `../crates/pivan-domain/src/task_authority/successor.rs`.
@@ -1373,19 +1314,14 @@ unavailable/unknown outcomes, ordered repair, failed append/sequence/latch seman
 uncertain delegation, bounded contention, replacement observations, stale delivery,
 and fake-clock non-stacking/cancellation; they supplement real-adapter coverage.
 
-Question: “Why cannot remote observation itself authorize a merge?” Before, the
-answer required reading native query/process/retry and aggregation code together.
-Now `remote_ci::observe_only` exposes no execution capability at all, with core
-negative tests proving even old helper identities cannot request a merge. Native
-`NativeRemote` calls observation only; ordinary foreground delivery separately
-re-evaluates fresh provider requirements and declared coverage. The explicit port adds indirection, not stronger authority or a
-measured speed improvement. All callers/registrations use the migrated owners.
-Independent local/remote timer loops intentionally remain separate native mechanisms.
-No temporary production forwarding stack remains; the remote runner test binding
-preserves old fixtures only under cfg(test). Type re-exports keep composition stable;
-T0990 owns final import reconciliation, not deletion of necessary adapters.
+“Why cannot remote observation itself authorize a merge?” `remote_ci::observe_only`
+exposes no execution capability; core negative tests prove even old helper identities
+cannot request a merge. Native `NativeRemote` calls observation only; foreground
+delivery separately re-evaluates fresh provider requirements and declared coverage.
+Local and remote timer loops are deliberately separate native mechanisms. The remote
+runner test binding exists only under cfg(test); type re-exports keep composition stable.
 
-T0988 added inventory (paths relative to src-tauri/src):
+Inventory (paths relative to src-tauri/src; introduced by T0988):
 
 - `ci_monitor_ops/github.rs`, `ci_monitor_ops/scheduler.rs`, `ci_monitor_ops/delivery.rs`, `ci_monitor_ops/tests.rs`.
 - `remote_ci_ops/scheduler.rs`, `remote_ci_ops/delivery.rs`, `remote_ci_ops/tests.rs`.
@@ -1439,7 +1375,7 @@ Explicit outer-only owners (not incomplete inner migrations):
 | `dev_bridge.rs`              | Loopback HTTP, bounded request/result correlation, Tauri events and debug/full/capture-only exposure are transport mechanics. No additional command or production exposure.                                                                                                                   |
 | `dock_icon.m`, `../build.rs` | Objective-C/AppKit icon lifetime, native compilation and build resource wiring; no domain policy. `lib.rs` remains registration/composition (final reconciliation T0990).                                                                                                                     |
 
-T1239 adds two narrow native bridge routes to this outer composition:
+This outer composition has two narrow native bridge routes (T1239):
 `web-inspector-status` and disable-only `web-inspector-revoke`. The bridge obtains
 fresh app birth identity through `memory_ops::current_app_identity` (no cache or
 process discovery), validates a closed identity-bound request, and delegates only
@@ -1457,10 +1393,10 @@ one-winner admission, stable inode identity, exit/crash/restart and fail-safe st
 see [production admission](git-workflows.md#production-singleton-admission-t1471).
 Transport's connected diagnostic story samples memory and writes a fixture capture
 without modifying authored files. Dev bridge tests retain production allowlist and
-identity-bound Inspector refusal/revocation coverage. T1285 removes tests of the
-intentionally deleted cleanup/restart effects, not assertions for retained behavior.
+identity-bound Inspector refusal/revocation coverage. There are no cleanup/restart
+effects to test (removed by T1285).
 
-Question: “Does a memory sample authorize killing a process?” No: `memory_ops`
+“Does a memory sample authorize killing a process?” No: `memory_ops`
 only observes and assembles diagnostics; the domain values classify display facts.
 Normal explicit session close is a separate live Pi lifecycle owner. The retained
 inner inventory is `../crates/pivan-domain/src/native_diagnostics.rs`; no empty
@@ -1471,7 +1407,7 @@ application cleanup facade or replacement native command remains.
 `lib.rs` owns modules, managed-state registration, plugins, the invoke registry,
 window/menu/dock setup and selected-workspace runtime wiring. `main.rs` calls
 `run` only after production singleton admission (development omits that guard).
-T1471 replaces T1441 overlap-only coordination with minimal process-lifetime admission;
+Process-lifetime admission is minimal (T1471, replacing T1441's overlap-only coordination);
 normal release and dev-isolation process smoke remain required. `transport.rs` owns the unchanged
 Tauri command signatures, off-thread delegation, wire responses and static
 cross-capability wiring. Its About payload is deliberately outer: it contains
@@ -1497,8 +1433,8 @@ Existing command/event bodies, resource/lock lifetimes and managed-state setup
 are preserved; the original connected transport tests moved without changing
 assertions. This is not a protocol version, UI-intent or persistence change.
 
-T1663 subsequently adds only optional `run_locator` and `epic_path` arguments to
-the existing `remote_ci_repair_task` command. Its strict registration/argument
+The `remote_ci_repair_task` command takes optional `run_locator` and `epic_path`
+arguments (T1663). Its strict registration/argument
 snapshot is intentionally updated for that approved protected-run boundary;
 old task-bound inputs refuse new effects. All other command entries and the
 strict equality guard remain unchanged.
@@ -1508,7 +1444,7 @@ The final Git-sync investigation starts at `lib.rs` registration, then
 `git_sync::execution` and domain paths. Unsafe local-ahead refusal can be explained
 and tested in the core; the two-tip observation, exact diagnostic and retained
 partial effects still need the native adapter/real-Git story. Compared with the
-pilot, execution policy is no longer mixed with process mechanisms. Compared with
+pilot, execution policy is not mixed with process mechanisms. Compared with
 T0989, explicit transport adds one named file but removes root/type re-export
 indirection. The same trade-off holds for the other capability investigations
 above: OS errors, transaction/lock ownership and external helper policy still
@@ -1731,13 +1667,12 @@ is not permission to move native effects or external helper policy inward.
 - `workspace_ops` command wrappers resolve selected roots and delegate to the core;
   native storage/manifest/canonicalization helpers remain necessary effects, not
   temporary inner-policy copies. Its test-only finalize-clone wrapper preserves
-  existing connected fixtures. T0990 reconciles final command composition and the
-  cross-capability native edges. T0990 replaced the blanket exception with exact
-  reviewed dependency edges. No extra adapter is needed for type symmetry.
-- Workspace lexical policy copies are now rejected in outer Rust source. The core
+  existing connected fixtures. Final command composition and the cross-capability
+  native edges use exact reviewed dependency edges, not a blanket exception (T0990). No extra adapter is needed for type symmetry.
+- Workspace lexical policy copies are rejected in outer Rust source. The core
   standard-module allowlist includes pure Cell/RefCell values for deterministic
   in-memory effect fixtures, not synchronization or OS execution capabilities.
-- Extracted lexical functions and repository-facts struct no longer have outer
+- Extracted lexical functions and repository-facts struct have no outer
   copies. Core exports are limited to consumed capability functions/values.
 
 Rollback reverts the latest structural PR, or reverse dependency order once later

@@ -336,10 +336,8 @@ at a live workspace. The launcher pins the in-source driver and refuses source o
 marker aliases/incompatible mode. It starts no Pi worker and has no live-provider
 fallback.
 
-T1678 changes the normal fixture oracle prospectively: definition-led latest
-workflow/ref execution replaces tip/event/history debt, external checks and new
-automatic finite results. The older increment descriptions below retain provenance,
-not current normal-monitor expectations. Original packet/catalog/legacy history
+The normal fixture oracle is definition-led latest workflow/ref execution (T1678):
+no tip/event/history debt, external checks or new automatic finite results. Original packet/catalog/legacy history
 and frozen results must still hash identically. Result-null contexts show
 Unassessed, including the six pending contexts in `--incremental-monitor`.
 
@@ -375,26 +373,29 @@ from lifecycle/history. Inspect current captures and retain source/receipt/About
 store proof. This proves the controlled helper/native/dev-app path, not actual GitHub,
 trusted native input, installed adoption or live incident repair.
 
-T1639 adds `setup <fresh-root> --task-scoped` to that same driver, not a second
-fixture framework. It creates synthetic open/recent/expired references, an eligible
+##### Setup modes and selectors
+
+All modes extend this one driver; there is no second fixture framework.
+
+**`setup <fresh-root> --task-scoped` (T1639)** creates synthetic open/recent/expired references, an eligible
 404, exact committed primary/main no-CI setup, unknown/no-runs setup and independent
 schedule/manual/PR/PR-target scopes. Use `provider-state` failure/recovered to check
 independent recovery. An optional zoned `provider-time` file controls only the
 synthetic observation clock: advancing it beyond the original task's real Closed at
 plus 72h must retain unresolved links in storage, outside the current widget, and not poll/recover them.
-T1644 adds `setup <fresh-root> --correction` to the same source fixture. This
-combines 270 undated terminal references, archival404, exact no-CI with sentinel
+
+**`setup <fresh-root> --correction` (T1644)** combines 270 undated terminal references, archival404, exact no-CI with sentinel
 private provenance, seven persisted feature-push failures, empty-association PR
 rows and healthy protected main/release refs. Run enough native observations for
 bounded reconciliation to converge: zero current alarms/unavailable, one monitored
 repository, preserved legacy contexts and no excluded detail/recovery reads in
 `provider-reads.jsonl`. `provider-state` values `healthy`, `failure` and `coverage`
-provide the healthy, exactly-one-real-protected-failure and protected-detail-refusal
-contrasts; healthy proof beside refused detail remains partial, never a total outage.
+provide the healthy, exactly-one-real-protected-failure and protected-refusal
+contrasts; a refusal beside healthy rows remains partial (Unavailable), never a total outage.
 Inspect wide/constrained/scrolled captures, complete current rows and Copy, concise ARIA,
 keyboard/Close and independent local Check. No provider writes or worker launches.
 
-T1652 adds `setup <fresh-root> --current-report` to this driver: >256 rotating
+**`setup <fresh-root> --current-report` (T1652)** supplies >256 rotating
 references, canonical Cancelled plus nested historical Proposed metadata, a separate
 ambiguous canonical-status input, 196 excluded contexts/seven retained failures,
 zero-reference archival identity and five eligible repositories. Global incomplete
@@ -402,8 +403,7 @@ selection must remain truthful while unrelated archival repositories stay absent
 healthy protected main/release rows remain useful. Observe multiple batches/restart;
 assert historical/task bytes unchanged and no excluded detail/recovery reads. Failure
 and coverage scenarios contrast genuine protected adversity with useful healthy rows.
-T1658 extends this same fixture with ordered updated chronology, six named required
-jobs bound to each passing parent, and distinct named report workflows. A fresh
+It also has (T1658) ordered updated chronology and distinct named report workflows. A fresh
 healthy observation followed by unchanged observations/restart can compare actual
 provider reads in `provider-reads.jsonl` (one record per provider request, not internal
 fixture delegation). With `--current-report`, set `provider-main-state` to `rerun`
@@ -411,15 +411,15 @@ then `new-run` to exercise a higher attempt and same-SHA newer run; leave that f
 unchanged while testing independent protected release transitions. `provider-state`
 `failure` → `recovery-pending` → `unavailable` → `recovery-passed` retains the original
 failure through newer pending/provider refusal and proves ordered same-scope recovery.
-Inspect the named parent instead of six redundant passed job anchors, while keeping
-necessary adverse/pending links and the complete copied payload. These remain
+Inspect the named workflow links, adverse/pending links and the complete copied payload. These remain
 synthetic read-only provider scenarios, not real GitHub performance/input evidence.
-T1662 adds `provider-main-state` value `mixed-verdicts` to the same current-report
-fixture: passed push **CI** beside independently failed scheduled **Nightly macOS
+
+**`provider-main-state=mixed-verdicts` (T1662)** on the current-report fixture: passed push **CI** beside independently failed scheduled **Nightly macOS
 Validation** on the same main revision. The report must show exactly those two
 links, failed nightly first, with each own verdict also in complete Copy. Other
-selector modes retain the multi-link, six-job and release recovery scenarios.
-T1659 routes this same marked fixture through the provider's additive grouped-query
+selector modes retain the multi-link and release recovery scenarios.
+
+**Grouped provider queries (T1659):** the marked fixture uses the provider's additive grouped-query
 seam. `provider-batches.jsonl` records exact requested endpoint groups, while
 `provider-reads.jsonl` still counts each logical evidence read. Set
 `provider-batch-refusal` to `example/report-alpha` to refuse only its main effective
@@ -435,14 +435,13 @@ not curl process count or GitHub service latency. Separate source-pinned executa
 adapter measurements must count actual gh/curl/local Git processes and preserve
 identical successful discovery windows; never time a no-work refusal as a speedup.
 
-T1669 adds `setup <fresh-root> --incremental-monitor` to that same marked oracle:
-it includes the current report plus 2,340 packets, one malformed reference and six
+**`setup <fresh-root> --incremental-monitor` (T1669)** includes the current report plus 2,340 packets, one malformed reference and six
 finite requests. Use multiple actual helper processes over the same private store,
 not one reused Provider object. `provider-observations.jsonl` records owning helper
 PID/request/payload, loaded source hashes, phase times and its own logical endpoints
 (no cross-process log subtraction or network claim). With valid warm metadata,
-identity/protected-list/rules/canonical-name and unchanged terminal detail reads must
-be absent; required/scoped discovery stays fresh. Advance `provider-time` through
+warm observations request only latest workflow run manifests: no rules, protected-branch
+list, job, identity or canonical-name reads. Advance `provider-time` through
 30-minute expiry or use the actual app-operation boolean refresh intent to contrast
 full metadata acquisition. Existing higher-attempt/same-SHA/failure/pending/refusal/
 ordered-recovery selectors are unchanged. Verify all original packet/catalog/history
@@ -454,14 +453,17 @@ with deterministic injected monotonic scheduler tests and an actual unseeded Sch
 capture showing 180s start spacing; do not add needless live nine-minute sleeps.
 Synthetic executable gh/curl measurements remain separate from this injected native
 fixture and from real GitHub latency. No real repair publication/Start is exercised.
-T1675 adds `provider-main-state` values `historical` and `historical-rerun` to the
-same current-report/incremental fixture: earlier-revision failed run80 is recovered
+
+**`provider-main-state=historical` / `historical-rerun` (T1675)** on the
+current-report/incremental fixture: earlier-revision failed run80 is recovered
 by current CI while failed run81 belongs to an unresolved independent producer.
-Repeated fresh helpers must retain both original facts with zero unchanged historical
-detail reads; the rerun selector requires fresh attempt2 jobs. The native
+Repeated fresh helpers must retain both original facts with zero historical detail
+reads; the rerun selector moves run81 to attempt 2 without job reads. The native
 `native_historical_helpers_reuse_recovered_and_unresolved_details` test proves these
 helper/store boundaries, refresh and packet preservation. This is synthetic provider
 proof, not complete actual-HTTP observer measurement or a live latency claim.
+
+##### Report capture and observation hygiene
 
 After opening the report in the actual isolated development app, the full bridge's
 `protected-report-smoke` command with `expectedInstance` captures rendered rows,

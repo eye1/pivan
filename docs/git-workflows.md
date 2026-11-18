@@ -100,7 +100,7 @@ facts; UI commands in `state/explicitCleanup.ts` have no new cooldown.
 rejects stale root/revision/generation/sequence, and recovers facts on remount without
 mutating Git. Native retained outcomes preserve warning precedence, failure thresholds,
 network visibility, and quiet skipped results; explicit Pi path clearing is unchanged.
-T1407 adds optional read-only `lockObservation` facts through those same lifetimes
+Optional read-only `lockObservation` facts (T1407) flow through those same lifetimes
 and status completion, including Off. Native pre-IO sequence reservation and frontend
 root/revision/generation/sequence admission reject stale observations. Redux retains
 historical errors and operation-ID references; selectors reconcile only matching
@@ -470,17 +470,11 @@ compatibility. Direct tests supplement, not replace, connected stories. Native
 read-only disposable smoke separately checks HEAD/index/files and visible projections;
 fake sync/commit failures never prove native repository integrity.
 
-Probe (not a shipped policy change): change transient-failure threshold/copy.
-Before, maintainers needed the pure policy plus the mixed 461-line thunk, module
-histories, network fallback and scheduler state to understand reset and retry effects;
-workflow tests needed whole-store setup. After, start at the private pure policy and
-`syncRuntime.ts` capability contract; direct tests use explicit native results/facts
-and clock, with no unrelated UI/Redux edits. State/monitoring adapters need inspection
-only for changed outward diagnostic shape. Existing connected outcome tests still
-prove their wiring. Scheduling changes have a separate direct clock seam. This is
-reduced setup/coupling, not a claim of faster native scans or fewer policy edits.
+To change the transient-failure threshold/copy, start at the private pure policy and
+the `syncRuntime.ts` capability contract; direct tests use explicit native results/facts
+and clock. State/monitoring adapters matter only when the outward diagnostic shape
+changes; connected outcome tests prove wiring. Scheduling has a separate direct clock seam.
 
-Old implementation paths are removed after production/test callers migrate. Remaining
-T1003 edges enumerate RootState/hooks, monitoring/preference facts, formatting,
+Remaining T1003 edges enumerate RootState/hooks, monitoring/preference facts, formatting,
 performance instrumentation, parser facade and platform/native/process adapters.
 They are not inward dependencies and do not excuse new private feature imports.

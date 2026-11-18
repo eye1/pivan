@@ -234,9 +234,8 @@ Actual dev-app smoke is still required for delivery.
 
 ## Protected evidence
 
-Baseline `fefe537d`: six existing suites, 132 passing tests. Before extraction the new
-connected delayed-save story failed with **newer unsaved edit → first edit**. Its assertion
-was preserved; the approved correction makes it pass.
+The connected delayed-save story protects the operator-approved rule that a delayed
+save never replaces a **newer unsaved edit** with the first edit.
 
 | Boundary                                              | Real collaborators                                                                                                                                                                   | Replaced/limits                                                                                                                                         |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -252,22 +251,12 @@ inspected UI screenshots. Test doubles are never substituted for that gate.
 
 ## Change-impact probe (not a new feature)
 
-Probe: explain changing one document-routing decision without reading unrelated renderers
-or transport implementations.
+To change a document-routing decision, begin at `commands.ts`, then the
+`OpenDocumentRequest`/`documentRoute` contract. Routing and opened-tab decisions live in
+`domain/documents.ts`; the application contract states effects, rejection and refresh
+freshness. Direct scenarios need only capabilities and model literals. The Redux adapter
+matters only for changed state effects; transport/renderers need no edits. Connected tests
+are the integration anchors. Editor and Cockpit share presentation without an import exemption.
 
-Before: `store/thunks/tabsThunks.ts` mixed tab policy, routing, native calls, error display,
-root Redux and cockpit intent. Reasoning required the mixed root DTO/path barrel and both
-service wrappers; tests required a Redux store plus multiple service mocks.
-
-After: begin at `commands.ts`, then the `OpenDocumentRequest`/`documentRoute` contract.
-Routing and opened-tab decisions live together in `domain/documents.ts`; the application
-contract states effects, rejection and refresh freshness. Direct scenarios need only
-capabilities and model literals. The Redux adapter matters only for changed state effects;
-transport/renderers do not need edits or implementation reads. Existing connected tests
-remain the integration anchors. This adds one intentional state adapter seam, not a
-universal service framework. Shared presentation removed the prior editor↔Cockpit ownership
-pressure rather than hiding it in an import exemption.
-
-Old physical paths were removed after updating static/lazy/test imports and source-path
-fitness tests. Root type and Cockpit edit-window re-exports remain live, explicit
+Root type and Cockpit edit-window re-exports remain live, explicit
 compatibility contracts; they are not abandoned duplicate implementations.

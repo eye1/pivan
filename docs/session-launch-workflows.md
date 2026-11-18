@@ -73,9 +73,9 @@ rejects late history publication; activation keeps its own originating-session g
 and error propagation. Event listener readiness still comes from T0991's real event
 subscription through the panel callback.
 
-T1019 tightens cross-owner admission without changing these internal APIs. Application
+Cross-owner admission is tight (T1019) without changing these internal APIs. Application
 workflows, the preference-composition index, presentation parts, guided thunk and
-feature-local intake helpers have only owning-feature/test callers and are no longer
+feature-local intake helpers have only owning-feature/test callers and are not
 public imports. Existing naming/preference adapters, context/provider, shell status
 projection and shell-facing UI/hooks remain public for actual consumers. The
 [public contract inventory](frontend-public-contracts.md) records every retained
@@ -295,10 +295,7 @@ session temp files.
 
 ## Behavioral evidence and reasoning cost
 
-Before extraction at `afe1126b`, the six specified seed suites passed (147 tests).
-The approved startup-close regression failed before product edits. Existing expected
-outcomes were retained; mechanical imports and the valid shell-model boundary probe
-were updated to the new public location, not relaxed.
+An operator-approved startup-close regression test protects the corrected behavior.
 
 | Boundary              | Real                                                                                                                                                 | Replaced / limit                                                                          |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -308,14 +305,10 @@ were updated to the new public location, not relaxed.
 | RPC/adapter contracts | Existing typed wrapper serialization and preference/naming suites                                                                                    | Tauri invoke/listen and RPC responses; no disk authority inferred                         |
 | Dependency checks     | Real ESLint configuration, complete ownership, exact edges, inward rejection and valid controls                                                      | Synthetic import probes, including types/re-exports                                       |
 
-Probe: explain changing launch model/thinking precedence. Previously, read the large
-provider, separate guided thunk, service-coupled default helpers, context and Redux
-projection. Now start at `application/preferences.ts` and its two pure preference
-policies; request inputs make sampling and warning-label differences explicit. The
-ordinary/guided workflows show where preferences fit without reading portal/draft,
-Redux or native implementation. No consumer edit is needed for a policy-only change;
-direct cases need capability data, while connected stories still guard wiring. This
-is a smaller reasoning boundary, not a file-count or performance claim.
+To change launch model/thinking precedence, start at `application/preferences.ts` and
+its two pure preference policies; request inputs make sampling and warning-label
+differences explicit. The ordinary/guided workflows show where preferences fit. A
+policy-only change needs no consumer edit; connected stories guard wiring.
 
 ## Migration handoff
 

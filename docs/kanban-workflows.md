@@ -32,8 +32,8 @@ helpers may retain old preset semantics until separately authorized adoption.
 
 The tracked tree is restored from pre-T1045 commit
 `9b7dab05288c1bb819c70aba09e0dd95fd39e6f6`, with enumerated safety, declaration,
-release-history and test-tool exceptions. T1686 supersedes the former duplicated
-checklist declaration and warning: current operational lane, state and next action
+release-history and test-tool exceptions. The checklist carries no duplicated
+operational declaration or warning (T1686): current operational lane, state and next action
 belong in existing Kanban metadata, while trace retains historical events and the
 checklist retains lifecycle and task work. Missing Kanban creates no fallback.
 Same-run running updates preserve an explicit lane; checklist percentage is not phase authority.
@@ -66,8 +66,7 @@ probes/selects the checkout's source harness, and stops its owned process group.
 Pi transport is synthetic; real GitHub delivery, installation and live data adoption
 are not certified by this fixture. Inspect the captured PNGs separately.
 
-T1164 narrowly reconciles proven cancellation-only pending replacement in this
-schema1 flow; see [the exact observer/terminal contract](monitoring-workflows.md#proven-pending-replacement-t1164).
+This schema1 flow reconciles only proven cancellation-only pending replacement (T1164); see [the exact observer/terminal contract](monitoring-workflows.md#proven-pending-replacement-t1164).
 It retains cancelled history and asynchronous ownership, not synthetic success,
 new schema fields, a recovery subsystem or permission to reset failed schedulers.
 
@@ -254,7 +253,7 @@ revoked and in-flight/unknown facts without calling every registered PR queued.
 Raw errors remain visible. No Pivan acknowledgment means the authorized delivery
 session still owns the next action, not an invented operator approval step.
 
-T1602 retires unattended merge production/execution. The authorized delivery
+There is no unattended merge production or execution (retired by T1602). The authorized delivery
 session keeps ownership through useful bounded `task-ci-wait` observations,
 checked merge and provider confirmation, then normal completion. A progressing
 timeout is not a mandatory session end or operator gate; main CI stays asynchronous.
@@ -364,7 +363,7 @@ for consumer rationale and repeated protocol/editor probes.
 | Correlated positive initial prompt preflight → guarded checklist lifecycle write → workspace/artifact refresh | T1412: confirmed Start promotes the current root checklist to In progress before later bookkeeping, without a model edit/watcher. Rejected/unconfirmed input never promotes.                                                                                |
 | Latest metadata/trace read → running template/write → persistence assertion → refresh → release               | Startup is not reported complete without its existing persistence invariant. Release failure keeps the existing rejection behavior.                                                                                                                         |
 | Resume strict saved-record read → local path → interrupted prompt → exact-file launch/history/name            | Missing/unsupported metadata or missing local history fails before launching. Existing name is retained; legacy unnamed sessions persist Pi N.                                                                                                              |
-| Resume registration/activation → conditional minimal input → metadata/trace write                             | Assistant/question history suppresses auto-input. Otherwise exactly `Continue from where you left off.` follows exact-file launch. Saved gates are preserved (approved correction).                                                                                               |
+| Resume registration/activation → conditional minimal input → metadata/trace write                             | Assistant/question history suppresses auto-input. Otherwise exactly `Continue from where you left off.` follows exact-file launch. Saved gates are preserved (approved correction).                                                                         |
 
 Task Resume captures the existing history reply's read-only `savedSettings` before native exact-file startup. The shared Resume-only preference adapter retains Pi-restored current-branch model/thinking, silently applies configured App defaults only to absent/unusable values, and confirms effective settings before registration or the conditional `Continue from where you left off.`. This is not fresh Start override precedence: saved gates, controls, identity/name, observations and input suppression remain independent. Provider authentication is observed separately from the catalog; no global preferences or alternate session store are written. Startup, state and transport failures still reject continuation.
 
@@ -404,10 +403,6 @@ prove disk atomicity, consent validity or a live provider outcome.
 
 ## Behavioral evidence
 
-Baseline source: `70c1c115e298ee170baa1f02cca6ee7071c427e9`. The original seven required
-suites passed 179 tests before extraction. No existing behavioral expectation was
-weakened; moved imports and synthetic graph probe paths were adapted.
-
 | Evidence                                                  | Real boundary                                                                                                                                         | Replacements / limits                                                                                                                                                                                                                                                           |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `kanbanConnectedWorkflow.test.ts`                         | Start → saved metadata/activity/task assignment → explicit Resume; actual eligibility, serializers, session preferences, cockpit activation and Redux | Native/RPC/filesystem/template services only; simulated files, not disk proof. Original pre-extraction failing HITL assertion retained and now passes; all eight combinations cover stale UI projections. Refusal and uncertain startup preserve facts/identity/claim behavior. |
@@ -417,9 +412,8 @@ weakened; moved imports and synthetic graph probe paths were adapted.
 | `frontendFeatureBoundaries.test.ts` / architecture suites | Real ESLint config, all file ownership, exact public graph and rejected/valid controls                                                                | Static resolved imports, not whole-program effect proof. Migrated model React, event UI-intent, application outward imports and UI raw invoke probes are enforced.                                                                                                              |
 | Isolated dev smoke                                        | Native admission/scan/file writes, Redux/UI and persisted task/session state                                                                          | Only raw Pi transport/provider execution substituted; never operator tasks, credentials or chains. Actual run evidence is recorded in task state/PR.                                                                                                                            |
 
-The pre-extraction connected test discovered Resume clearing selected human gates.
-The operator explicitly approved preserving saved gates; this is not an expectation
-rewrite to accommodate refactoring. Native/durable evidence remains a separate gate.
+Resume preserves saved human gates (operator-approved); the connected test protects it.
+Native/durable evidence remains a separate gate.
 
 ## Unfinished-task Resume availability (T1025)
 
@@ -555,48 +549,33 @@ Its service/filesystem replacements still do not prove native admission or disk 
 
 ### Follow-up change-impact probes
 
-- **Response envelope field:** before, inspect/edit `runWorkflows.ts` for model/name
-  `.data` parsing and `runCapabilities.ts` for the transport DTO, then update direct
-  workflow wire fixtures in addition to service tests. Now the Kanban edit surface is
-  `adapters/sessionOperations.ts` plus `kanbanSessionOperations.test.ts` compatibility
-  fixtures. The application contract/workflow/direct fixtures need no envelope knowledge.
-  A global protocol change still requires the platform service and unrelated consumers;
-  this is isolation of Kanban's seam, not a universal RPC migration.
+- **Response envelope field:** the Kanban edit surface is `adapters/sessionOperations.ts`
+  plus `kanbanSessionOperations.test.ts` compatibility fixtures; the application
+  contract/workflow/direct fixtures need no envelope knowledge. A global protocol change
+  also needs the platform service and its other consumers.
 - **Start/Resume policy:** read `application/runWorkflows.ts`, its semantic capability
   signatures and `kanbanRunWorkflows.test.ts`. The new fallback/order/naming-confirmation
   fixtures require only model/name values and acknowledged/rejected operations, not
   serialization or accepted response names. Eligibility remains in domain; metadata
   JSON and existing diagnostic text remain legitimate workflow knowledge. Policy-only
-  changes do not edit the adapter. Connected Redux/UI and disposable native smoke
-  setup are unchanged costs. The added cost is one explicit stateless adapter binding
-  and a dedicated wire-compatibility suite, not another state owner or generic RPC bus.
+  changes do not edit the adapter.
 
 ## Change-impact probe and obsolete paths
 
-Probe: add an explanatory start-policy rejection without changing admission.
-Before, follow the mixed 700-line thunk through scheduler, metadata, prompt, session
-preferences and Redux navigation. Whole-store setup and an activation double obscured
-which failures were domain decisions versus transport uncertainty.
-After, inspect the domain eligibility contract and the Start sequence in the
-application module. The narrow task input and capability signatures expose effects,
-errors and the irreversible launch boundary; no Redux implementation is required.
-Direct workflow fixtures reuse production codecs/preferences with small external
-capabilities. UI connected tests remain necessary, not replaced by port assertions.
-A new input still needs an outer projection change, but unrelated session/store
-implementations need not be read or edited. Codecs retain their outer dependencies;
-this is explicit boundary isolation, not a claim that every projection became pure.
+To change start policy (for example an explanatory rejection), inspect the domain
+eligibility contract and the Start sequence in the application module. The narrow task
+input and capability signatures expose effects, errors and the irreversible launch
+boundary. Direct workflow fixtures reuse production codecs/preferences with small
+external capabilities; UI connected tests remain necessary. A new input needs an outer
+projection change. Codecs keep their outer dependencies.
 
-All consumers of moved files (including mocks, typed tests and literal enforcement
-routes) migrate in the same change. Inventory completeness/stale-edge tests, TypeScript,
-resolved-import scans and production knip verify old lib/UI/thunk paths and obsolete
-creation-state/type/label compatibility paths before removal. Existing prompt aliases
-still used by compatibility checks are retained at their feature-owned locations.
-Rollback is one source revert before successors integrate; afterward use reverse-order
-rollback or a compatible forward fix. There is no data migration.
+Inventory completeness/stale-edge tests, TypeScript, resolved-import scans and production
+knip guard against reintroducing removed lib/UI/thunk paths. Prompt aliases still used by
+compatibility checks live at their feature-owned locations.
 
 ## Kanban record operations and history
 
-Moved here from the bundled schema guide (T1743) so [`rh-task/kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md) stays the field contract. Content unchanged.
+[`rh-task/kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md) owns the field contract; this section owns record operations and history.
 
 ### Supported-only validation after T1182
 

@@ -13,7 +13,7 @@ admission, task creation, Git operations or UI navigation authority.
   adapters map facts to existing Redux actions, presentation outcomes to existing
   local callbacks, and outbound requests to existing typed services/thunks.
 - `src/hooks/usePiRpcEvents.ts` retains mount/cleanup, current readiness callback and
-  the existing deterministic command-source merge. It no longer owns reconciliation.
+  the existing deterministic command-source merge. It does not own reconciliation.
 - Application `workflow.ts` owns one subscription lifetime: buffering, quiet-state
   reconciliation, receipt backpressure, Git retry scheduling and disposal. `router.ts`
   owns event policy/turn state, and `response.ts` owns response projection. Neither
@@ -83,7 +83,7 @@ settlement, statistics and turn-done Git effects remain deduplicated. Disconnect
 disposal and authoritative settlement discard request correlation. This is frontend
 reconciliation, not an extra compact request, provider retry or installed-app proof.
 
-T1571 removes the receipt/readiness interval and its Scheduler producer. A private native
+There is no receipt/readiness interval or Scheduler producer (removed by T1571). A private native
 channel-directory owner emits `pi-rpc:publication-available` hints (session identity and
 availability only), never receipts or Start permission. The listener is installed before
 the initial drain; native installs its watcher before authoritative reconciliation. One
@@ -134,7 +134,7 @@ their identity/stale-read/admission checks.
 The exact inventory is `tooling/frontend-ownership.json`. Domain/application use only
 own inward modules and checked pure leaves. Existing reused DTOs/diagnostic/name helpers
 are explicitly pure-shared in place; the diff wire contract moved to
-`types/piRpcDiff.ts` so `types/piRpc.ts` no longer imports mixed `types.ts`.
+`types/piRpcDiff.ts` so `types/piRpc.ts` does not import mixed `types.ts`.
 `shared/piThinkingLevel.ts` is the leaf normalization contract. The root diff type
 re-export preserves existing callers; no obsolete event-router compatibility facade
 remains. Existing A14 event-only and transport restrictions cover every new event
@@ -159,13 +159,11 @@ cannot use that ledger to import legacy modules. No successor must recreate dele
 
 ## Behavioral evidence and change-impact probe
 
-Baseline at `883984c9`: five specified suites, 169 passing tests. Before extraction,
-a connected stream → final message → done/duplicate idle → switch/dispose story was
-added with real hook/router/Pi RPC/harness/selection/tabs reducers. It protects complete
-text/thinking, session isolation, nonterminal agent-end, one settlement and unchanged
-navigation. Two new real Git-reducer tests exposed late native completion overwriting
-newer diagnostics; the operator authorized their fix. The resulting 172-test baseline
-passed before extraction. No original assertion was weakened.
+A connected stream → final message → done/duplicate idle → switch/dispose story with
+real hook/router/Pi RPC/harness/selection/tabs reducers protects complete text/thinking,
+session isolation, nonterminal agent-end, one settlement and unchanged navigation. Two
+real Git-reducer tests protect the operator-approved rule that a late native completion
+never overwrites newer diagnostics.
 
 | Boundary             | Real                                                                                                    | Replaced / evidence limit                                                                    |
 | -------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -181,14 +179,10 @@ registration failure and timer cleanup. Existing hook/service suites complement 
 Test factories adapt old protected assertions through real production adapters; they
 do not mock internal policy to preserve green tests.
 
-Representative probe (not a new behavior): change the quiet-settlement decision.
-Before, understanding/testing it required React lifecycle refs, router Redux/thunk
-imports, response processing and whole-hook setup. After, begin at the public
-application contract and `workflow.ts` with its real router/response collaborators;
-use an explicit clock/event source and observe facts without React, store construction
-or native Git internals. No adapter edit is needed unless the outbound contract changes.
-The connected hook story remains necessary for wiring/state confidence. This is a
-smaller reasoning boundary, not a file-count or performance claim.
+To change the quiet-settlement decision, begin at the public application contract and
+`workflow.ts` with its real router/response collaborators; use an explicit clock/event
+source and observe facts without React, store construction or native Git internals.
+Adapters change only with the outbound contract; the connected hook story guards wiring.
 
 Final isolated dev-app smoke supplies actual transport/rendering evidence separately;
 deterministic frontend tests do not claim real provider behavior or durable native

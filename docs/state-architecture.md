@@ -128,7 +128,7 @@ anyway gate and workspace Redux integration remain unchanged; no persistence add
 outer cross-feature command APIs and erased RootState/AppDispatch contract. Shared
 Redux adapters retain existing state homes; inward feature layers cannot import them.
 Runtime module cycles and private cross-feature imports are checked without legacy
-exemptions. Shared preference/diagnostic projections no longer depend on feature policy.
+exemptions. Shared preference/diagnostic projections do not depend on feature policy.
 
 ## Preference and diagnostic boundary
 
@@ -206,7 +206,7 @@ and app composition owns Git/Cockpit/CI effects. Instance disposal cancels queue
 frontend refreshes and cannot stop a replacement; already-started native work is
 not cancelled. Retention stays an app selected-workspace lifetime adapter.
 
-T1512 adds `workspace.storageUsage` as the sole transient frontend projection of
+`workspace.storageUsage` (T1512) is the sole transient frontend projection of
 native measured-content-read-only storage snapshots and transport errors. The app-lifetime passive
 reader rejects disposed/foreign/old-generation IO; panes only render it. Native
 workspace lifetime, not React mounts or observation reads, owns scans and T1566's
@@ -430,7 +430,7 @@ before tab intent. Up to 64 bounded numeric timing observations recover only for
 matching live RPC/path/native-generation identities. Open clock boundaries never
 survive: uncaptured/reset gaps remain unmeasured and pending Idle is not completion.
 This same-native checkpoint adds no disk/localStorage state or measurement accumulator.
-T1527's separate numeric timing sidecar restores trustworthy saved-session coverage on
+A separate numeric timing sidecar (T1527) restores trustworthy saved-session coverage on
 explicit Resume, not navigation; Unknown remains a derived session-activity-Total remainder.
 No drafts or physical file tabs reopen, no replacement worker is
 started, and full native restart remains blank. Recovery also suppresses automatic

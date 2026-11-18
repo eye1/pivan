@@ -36,7 +36,6 @@ npm test
 `./build-prod.sh --bundles app` and needs the native toolchain. Neither installs
 Pivan. Follow [Prepare a checkout](#prepare-a-checkout) and [Validation](#validation) for preparation,
 Python test pins, change-aware final validation, diagnostics and the normal PR path.
-Use a feature branch/PR; never push directly to protected/base branches.
 
 ### Optional Pivan-managed source layout
 
