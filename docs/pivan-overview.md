@@ -96,15 +96,15 @@ Product contracts are separate: [source worktrees](pivan-harness-cli.md#source-s
 [foreground CI and retired-handoff compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
 [starts/chains](task-successors.md), [attributed completion](terminal-evidence.md#attributed-completion-t1229),
 and [scheduler retention](task-scratch.md#automatic-terminal-task-retention).
-For managed execution follow [rh-task's unified run contract](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#unified-run-contract):
-sufficient targeted local evidence permits publication with hosted CI pending;
-checked merge uses reviewed epic repos.md saved repository/base CI yes/no and trusted
-completion checks, refreshed only on operator request without recurring configuration
-discovery. CI=yes requires fresh exact-head/current-attempt/trusted-source success;
-explicit CI=no is hosted N/A, not tests passed or local validation certified. Missing
-or contradictory setup, live contradictions and real provider/review/protection
-refusals remain gates. Repository CI owns applicability; skipped required results refuse. Retain foreground bounded CI/checked merge/provider
-confirmation; no unattended fallback or timeout-only abandonment. Post-merge main stays asynchronous.
+For managed execution, [rh-task's unified run contract](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#unified-run-contract)
+owns publication, foreground CI waiting and checked merge; the
+[saved CI setup contract](pivan-harness-cli.md#saved-repository-ci-setup) owns how
+the reviewed epic catalog's CI yes/no and trusted checks are read. In short: targeted
+local evidence permits publication with hosted CI pending; merge needs fresh
+exact-head, current-attempt success of every required check from its trusted producer
+(skipped/pending is not success; CI=no is hosted N/A, not tests passed); missing or
+contradictory setup and real provider/review/protection refusals are gates; a wait
+timeout is not abandonment, there is no unattended fallback, and post-merge main stays asynchronous.
 
 [Agent completion policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion)
 requires every agreed PR merged and remaining work complete, unless the operator
@@ -117,6 +117,11 @@ install/restart authority; report old-participant refusals without patches or fa
 
 ## Behavior routes and code evidence
 
+**Docs-only changes** read the compact core above, [docs-only validation](development-testing.md#validation)
+(its docs-only paragraph), [proposing a change](development-testing.md#propose-a-change) and the
+fragment checklist, plus the owning guide for each touched passage. They omit the code
+routes below unless a link, anchor or source pointer they touch names code.
+
 Code changes first read codebase [Source map](agent-codebase-guide.md#source-map), [Frontend ownership](agent-codebase-guide.md#frontend-feature-ownership), [Ownership rules](agent-codebase-guide.md#ownership-rules). Pure docs/CI/release omit unrelated frontend reads. Then select below; inspect actual implementations and matching tests, not filenames alone.
 
 - **Presentation:** [UI design and copy](ui-design-and-copy.md#ui-design-and-copy) for planning, implementation and rendered review; matching [feature boundary](frontend-feature-boundaries.md) and linked specialist contract if behavior/lifetime changes. Inventory: `tooling/frontend-ownership.json`; component tests: `src/__tests__/`.
@@ -125,6 +130,8 @@ Code changes first read codebase [Source map](agent-codebase-guide.md#source-map
 - **Watcher/native sync:** state routes plus [Backpressure](state-architecture.md#side-effects-and-event-backpressure), [Watcher facts](state-architecture.md#file-watcher-facts), [Git](state-architecture.md#git-workflow-boundary)/[Workspace](state-architecture.md#workspace-browsing-boundary); event intro, unsupported paths, [Watcher refresh](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh), [Native sync](integration-event-sources.md#native-git-sync), [Sources](integration-event-sources.md#on-demand-sources-browser). `src/app/events/fileWatcher.ts`, `src/features/workspace/domain/fileWatcherRoutes.ts`, `src-tauri/src/file_watcher.rs`, `src-tauri/src/git_ops.rs`, `src/__tests__/fileWatcherListener.test.ts`.
 - **Pi/cockpit:** state routes + [Pi facts](state-architecture.md#pi-rpc-event-facts); [Pi events](integration-event-sources.md#pi-rpc-cockpit-events) including errors/conformance, [Assignment](integration-event-sources.md#task-assignment-and-activation), unsupported paths. `src/features/session-events/application/`, `src/services/piRpcEvents.ts`, `src-tauri/src/pi_rpc_ops.rs`, `src/__tests__/usePiRpcEvents.test.tsx`, `src/__tests__/harnessThunks.test.ts`.
 - **Guided Create/prompts/receipts/handoff/successor:** [Guided routing](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing), [Publication receipts](integration-event-sources.md#explicit-guided-task-publication-receipts) and touched handoff/successor children; [Task chains](task-successors.md) for start/continuation. `src/features/session-launch/prompts/`, `src/features/kanban/prompts/`, `src/__tests__/guidedTaskCreation.test.ts`, `src/__tests__/kanbanScheduler.test.ts`.
+- **Task/CLI/lifecycle helpers:** [CLI reference](pivan-harness-cli.md) for the touched command, plus [source worktrees](pivan-harness-cli.md#source-setup-and-worktree-contracts), [PR publication](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes), [checked merge](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync), [Kanban workflows](kanban-workflows.md), [task chains](task-successors.md), [completion](terminal-evidence.md) and [scratch retention](task-scratch.md) as applicable. `tools/pivan-harness/cli.py`, `tools/pivan-harness/runtime/agent/`, `tools/pivan-harness/tests/agent/test_rh_task_pr_merge.py`, `src/features/kanban/`.
+- **Remote CI monitoring:** [Monitoring workflows](monitoring-workflows.md) (contracts, protected-branch health), its [disposable fixture](dev-bridge.md#protected-branch-monitoring-t1625) and state [Monitoring boundary](state-architecture.md#monitoring-boundary). `tools/pivan-harness/runtime/agent/branch_health_latest.py`, `tools/pivan-harness/tests/agent/test_branch_health_latest.py`, `src/features/monitoring/`.
 - **CI:** [technical reference](development-testing.md#ci-infrastructure-reference), [diagnostics](development-testing.md#local-runtime-diagnostics), focused recovery and current hosted jobs; [Local CI history](local-ci-history.md) only for history changes. `scripts/local-full-ci.sh`, `scripts/ci_path_classifier.py`, `scripts/local_full_ci_applicability.py`, their tests in `scripts/tests/`, `.github/workflows/ci.yaml`.
 - **Backend/transport:** relevant [capability/dependency contract](backend-architecture.md), plus state/event routes when publishing frontend facts. `src-tauri/src/transport.rs`, `src-tauri/crates/`, capability-local tests.
 - **Release/build/sign/package/publish:** complete release route above; SETUP if tools unavailable. `scripts/release_full.py`, `scripts/collect_release_note_fragments.py`; fragment `--check` and runbook artifact assertions, no promised dedicated release-helper test.

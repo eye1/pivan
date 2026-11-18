@@ -585,7 +585,7 @@ known overruns still use the unchanged absolute/relative discrepancy thresholds.
 Zero/missing/invalid Total suppresses the percentage note, but valid
 positive known components may still show relative shares. Unsafe derived geometry/ratios
 fall back without changing measurements. Phase reconnect/reset and collection semantics remain unchanged; the timing-only presentation
-cadence and disclosure continuity follow T1604 above. Display retention no longer shortens Total.
+cadence and disclosure continuity follow T1604 above. Display retention does not shorten Total.
 
 ### Timing attribution and Indicators presentation (T1611, T1630)
 
@@ -662,8 +662,8 @@ partial. Provider conversion/formatting, opaque thinking and image normalization
 remain uncertain. Redux retains aggregate weights, freshness and compact reason
 codes only, never another message list, schema body or image payload.
 
-T1519 replaces the context donut with a deterministic squarified treemap of the
-existing rounded capacity shares and removes only its visible heading. Positive
+Context composition is a deterministic squarified treemap (T1519, which replaced a
+donut) of the existing rounded capacity shares, without a visible heading. Positive
 categories receive proportional rectangle areas with stable category colors and
 thin separators; zero categories receive no invented area. T1567 ranks positive
 projected shares, including Free, by descending value with canonical category ties.
@@ -680,21 +680,21 @@ unavailable data uses one dash row and a neutral nonnumeric placeholder rather t
 Tiny tiles rely on the legend instead of crowded in-tile labels. The region retains
 its accessible Context composition name; adjacent timing keeps its donut.
 
-T1539 removes the visible Used summary and its otherwise empty header. The region's
+There is no visible Used summary or header (T1539). The region's
 accessible description retains the concise estimated/partial qualifier, occupancy-scaling
 meaning and true over-capacity occupancy; unavailable warnings and
-overflow/loadout exceptions remain visible. T1593 removes the routine Updating row and its
-layout footprint without changing freshness state, retained samples or refresh cadence.
-T1557 removes only visible Stale wording,
-including the prefix on retained read failures; Read unavailable still communicates failure.
+overflow/loadout exceptions remain visible. There is no routine Updating row or its
+layout footprint (T1593); freshness state, retained samples and refresh cadence are unaffected.
+There is no visible Stale wording (T1557),
+including no prefix on retained read failures; Read unavailable still communicates failure.
 No replacement prominent caption is added.
 Each positive tile and surviving legend row retains T1526's category disclosure with
 the same one-decimal capacity share (or unknown dash). Surviving definition-list rows
 remain keyboard-focusable chart equivalents; descriptions remain available without
 hover, Escape dismisses the short tooltip, and changed samples dismiss old details,
 including when a formerly positive row becomes hidden zero.
-T1515's removed persistent heuristic paragraph stays removed; detailed heuristics
-remain here, not in a replacement tooltip. Timing's chart/legend uses intrinsic column sizing
+There is no persistent heuristic paragraph (removed by T1515); detailed heuristics
+live here, not in a replacement tooltip. Timing's chart/legend uses intrinsic column sizing
 beside context; constrained summaries reflow/stack without hiding values or changing
 timing/counter/Session usage-bar semantics.
 

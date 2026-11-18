@@ -100,7 +100,7 @@ facts; UI commands in `state/explicitCleanup.ts` have no new cooldown.
 rejects stale root/revision/generation/sequence, and recovers facts on remount without
 mutating Git. Native retained outcomes preserve warning precedence, failure thresholds,
 network visibility, and quiet skipped results; explicit Pi path clearing is unchanged.
-T1407 adds optional read-only `lockObservation` facts through those same lifetimes
+Optional read-only `lockObservation` facts (T1407) flow through those same lifetimes
 and status completion, including Off. Native pre-IO sequence reservation and frontend
 root/revision/generation/sequence admission reject stale observations. Redux retains
 historical errors and operation-ID references; selectors reconcile only matching

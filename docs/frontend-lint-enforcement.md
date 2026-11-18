@@ -30,54 +30,56 @@ see [feature boundaries](frontend-feature-boundaries.md) for APIs, inventory rat
 exact migration debt and connected behavioral evidence. The exact development-only
 `tooling/frontend-boundaries.mjs` is excluded from production knip, not source code.
 
-T0991 adds real-config session domain/application type/barrel rejection probes and
+Per-feature enforcement (task that introduced it in brackets):
+
+**Session (T0991):** real-config session domain/application type/barrel rejection probes and
 valid pure DTO/domain controls. Every session event adapter and application owner is
 covered by the event-only rule. Approved pure-shared leaves inherit ambient-effect
 and React/JSX restrictions directly from the checked inventory; no blanket exemption
 was added. The old response complexity hotspot was removed after separating state
 projection. See [session workflows](session-event-workflows.md) for exact ownership.
 
-T0993 adds interaction inward type/barrel and private-import rejection with valid
+**Interaction (T0993):** inward type/barrel and private-import rejection with valid
 shared/domain controls. Relocated UI/hooks/state keep A13–A15/transport/view-handle
 checks; image attachment preparation retains its old non-React helper restriction.
 ActivityFeed/PiActivityEntry retain the same exact-file complexity baseline at their
 new locations, with no threshold increase or directory-wide exception. Shared pure
 activity/model contracts inherit ambient-effect and React/JSX checks.
 
-T0995 adds real-config Kanban application outward/type-import rejection, event-only
+**Kanban (T0995):** real-config application outward/type-import rejection, event-only
 ready/start/successor reconciliation controls and relocated UI raw-transport probes.
 Feature model helpers retain their previous non-React/JSX restrictions without claiming
 ambient-effect purity. Shared schema contracts are pure leaves; native admission wrappers
 remain platform services. See [Kanban workflows](kanban-workflows.md).
 
-T0997 adds workspace domain/application type/barrel rejection and valid narrow
+**Workspace (T0997):** domain/application type/barrel rejection and valid narrow
 route/capability controls. Workspace UI/state/models retain previous transport,
 A13–A15, view-handle and non-React restrictions. The exact relocated
 `app/events/fileWatcher.ts` retains whole-file fact-only enforcement. Shared epic
 colours and task identity inherit pure-shared effect restrictions; no thresholds
 or directory exclusions were weakened. See [Workspace browsing](workspace-browsing.md).
 
-T0998 adds editor domain/application/private-IO rejection with valid command/model
+**Editor (T0998):** domain/application/private-IO rejection with valid command/model
 controls. Moved shared UI keeps component-export and raw-transport guards; shared
 rendering keeps non-React/JSX restrictions. Shared tab DTOs, document parsers and
 path/edit-window models inherit inward/ambient-effect checks. The editor public graph
 has no reverse dependency on its feature consumers. See [Editor documents](editor-documents.md).
 
-T1001 adds monitoring domain/application type/re-export/private-import rejection
+**Monitoring (T1001):** domain/application type/re-export/private-import rejection
 and valid shared-wire/pure-projection controls. Moved UI/hooks/state retain existing
 transport, A13–A15 and component-export checks; monitoring domain gains inward and
 ambient-effect checks rather than merely retaining the former non-React rule.
 Native services remain platform adapters. Exact T1003 shell/platform/shared edges
 are inventoried, not blanket exclusions. See [Monitoring workflows](monitoring-workflows.md).
 
-T1002 adds preference domain/application outward/type/re-export/browser rejection
+**Preferences (T1002):** domain/application outward/type/re-export/browser rejection
 and valid shared-diagnostic controls, plus private workflow and relocated UI transport
 probes. Pure memory/payload helpers gain inward enforcement; Settings/About/indicators
 retain existing UI rules. Browser sampling/instrumentation remains explicitly outer,
 not falsely classified pure. See [Preferences and diagnostics](preferences-diagnostics.md).
 
-T1019 removes unused public-entrypoint and owner-dependency permissions. The inventory
-suite now requires a foreign production consumer for every admitted public module and
+**Public entrypoints (T1019):** no unused public-entrypoint or owner-dependency permissions. The inventory
+suite requires a foreign production consumer for every admitted public module and
 exact equality between declared and resolved feature dependencies. Real-config probes
 reject each retired module through type/value imports, type/value re-exports, import
 types, lazy imports and normalized extension/index paths; positive direct view/provider

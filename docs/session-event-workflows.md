@@ -13,7 +13,7 @@ admission, task creation, Git operations or UI navigation authority.
   adapters map facts to existing Redux actions, presentation outcomes to existing
   local callbacks, and outbound requests to existing typed services/thunks.
 - `src/hooks/usePiRpcEvents.ts` retains mount/cleanup, current readiness callback and
-  the existing deterministic command-source merge. It no longer owns reconciliation.
+  the existing deterministic command-source merge. It does not own reconciliation.
 - Application `workflow.ts` owns one subscription lifetime: buffering, quiet-state
   reconciliation, receipt backpressure, Git retry scheduling and disposal. `router.ts`
   owns event policy/turn state, and `response.ts` owns response projection. Neither
@@ -83,7 +83,7 @@ settlement, statistics and turn-done Git effects remain deduplicated. Disconnect
 disposal and authoritative settlement discard request correlation. This is frontend
 reconciliation, not an extra compact request, provider retry or installed-app proof.
 
-T1571 removes the receipt/readiness interval and its Scheduler producer. A private native
+There is no receipt/readiness interval or Scheduler producer (removed by T1571). A private native
 channel-directory owner emits `pi-rpc:publication-available` hints (session identity and
 availability only), never receipts or Start permission. The listener is installed before
 the initial drain; native installs its watcher before authoritative reconciliation. One
@@ -134,7 +134,7 @@ their identity/stale-read/admission checks.
 The exact inventory is `tooling/frontend-ownership.json`. Domain/application use only
 own inward modules and checked pure leaves. Existing reused DTOs/diagnostic/name helpers
 are explicitly pure-shared in place; the diff wire contract moved to
-`types/piRpcDiff.ts` so `types/piRpc.ts` no longer imports mixed `types.ts`.
+`types/piRpcDiff.ts` so `types/piRpc.ts` does not import mixed `types.ts`.
 `shared/piThinkingLevel.ts` is the leaf normalization contract. The root diff type
 re-export preserves existing callers; no obsolete event-router compatibility facade
 remains. Existing A14 event-only and transport restrictions cover every new event

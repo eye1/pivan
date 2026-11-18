@@ -188,7 +188,7 @@ submitted images separate from smoke `screenshots/`.
 The visibly labeled **Tool-boundary guard** checkbox at the far right of the outer
 Cockpit header controls only the originating live string RPC identity, including
 taskless sessions. Its native label also activates the enabled checkbox exactly once.
-T1552 restores complete help and Copy on 1000 ms widget hover or immediate focus,
+Complete help and Copy open on 1000 ms widget hover or immediate focus (T1552),
 without a separate info button, native-title duplication, focus theft or checkbox
 writes. The disabled label remains a keyboard help target; the enabled checkbox is
 the label's only sequential keyboard stop. Copy/Close/Escape do not toggle it.
@@ -199,14 +199,13 @@ connection generation and originating cockpit mapping reject late results after
 close, reconnect or remapping. Selection/task changes never write configuration.
 
 Every native Start/Resume prepares a distinct enabled config before spawning Pi.
-No choice is saved; the former App Settings preference and hydration barrier are
-removed. Legacy storage bytes are inert. Same-native frontend attachment reads the
+No choice is saved; there is no App Settings preference or hydration barrier. Legacy storage bytes are inert. Same-native frontend attachment reads the
 surviving confirmed value without a write or replacement worker. Atomic config
 replacement and extension next-call reads retain fail-protected classification;
 disabling this guard does not authorize filesystem access or enable cache warming.
 
-T1518 adds internal, explicit per-live-session baseline/shadow/strict modes without
-changing this checkbox or the baseline default. The native-owned config and generated
+Internal, explicit per-live-session baseline/shadow/strict modes (T1518) do not
+change this checkbox or the baseline default. The native-owned config and generated
 startup contract bind the existing Bash delegate before execution; unknown/error
 strict decisions do not downgrade to baseline. [Support, replay, limits and rollback](tool-boundary-guard.md)
 own the finite parser envelope and nonvisual validation recipe.
@@ -278,7 +277,7 @@ settlement authority. This reduces the reasoning boundary, not runtime cost.
   mislabeled pure policy.
 - `shared/piActivity.ts`, `piRpcActivityLog.ts`, `pi.ts`, `piModel.ts`,
   `piSessionStatus.ts`, `pendingToolElapsed.ts`: actual event/launch/cockpit/interaction
-  shared contracts. Pure type-only consumers no longer import the Redux slice.
+  shared contracts. Pure type-only consumers do not import the Redux slice.
   Launch preference decisions remain in launch; only model labels/filter values are shared.
 - `session-launch/ui/PiSessionShellPresentation.tsx`: provider presentation stays with
   launch, retaining the single draft owner and using interaction public UI contracts.
