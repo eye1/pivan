@@ -174,6 +174,20 @@ duration to add. Total response time includes reliably observed finalized attemp
 regardless of success, stopping before tools, backoff, questions or compaction.
 It is not whole-session elapsed time.
 
+**Output is the aggregate average tok/s across all measured non-thinking output
+streams—text plus raw tool-call arguments—not just the latest message or tool call.**
+It divides the sum of eligible estimated tokens by the sum of their matching
+streaming seconds, rather than averaging individual call rates. For example, measured
+text contributing 60 tokens over 3s plus tool arguments contributing 40 tokens over
+1s gives `(60 + 40) / (3 + 1) = 25 tok/s`, not the latest rate of 40 or the unweighted
+average of 30.
+
+Thinking, model wait and tool execution are excluded; whole-session elapsed time
+and the timing donut are not the denominator. This average covers accumulated live
+measurements, subject to the eligibility/reset rules below—not the entire saved
+transcript after Resume. Missing or unmeasurable output is not silently counted as
+zero.
+
 For **Claude Code**, Output requires model-generation evidence. The current supported
 wire supplies no matching generation interval, so it shows `—` with a concise
 accessible reason, even for genuinely incremental delivery or an internally measured
