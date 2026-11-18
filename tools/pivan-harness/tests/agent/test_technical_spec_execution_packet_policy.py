@@ -74,6 +74,17 @@ class TechnicalSpecExecutionPacketPolicyTests(unittest.TestCase):
             with self.subTest(owner=owner):
                 self.assertIn(owner, authoring)
 
+    def test_skill_entry_owns_documented_rule_changes(self) -> None:
+        # The owner sits in the entry that implementation sessions read; the
+        # on-demand lifecycle helper links to it instead of restating it.
+        owner = section(self.rh_task, "## Changing a documented rule")
+        self.assertIn("`repos.md`", owner)
+        self.assertIn("task-lifecycle.md#nonredundant-packet-authoring", owner)
+        self.assertIn(
+            "SKILL.md#changing-a-documented-rule",
+            section(self.lifecycle, "### Nonredundant packet authoring"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
