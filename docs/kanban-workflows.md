@@ -403,10 +403,6 @@ prove disk atomicity, consent validity or a live provider outcome.
 
 ## Behavioral evidence
 
-Baseline source: `70c1c115e298ee170baa1f02cca6ee7071c427e9`. The original seven required
-suites passed 179 tests before extraction. No existing behavioral expectation was
-weakened; moved imports and synthetic graph probe paths were adapted.
-
 | Evidence                                                  | Real boundary                                                                                                                                         | Replacements / limits                                                                                                                                                                                                                                                           |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `kanbanConnectedWorkflow.test.ts`                         | Start → saved metadata/activity/task assignment → explicit Resume; actual eligibility, serializers, session preferences, cockpit activation and Redux | Native/RPC/filesystem/template services only; simulated files, not disk proof. Original pre-extraction failing HITL assertion retained and now passes; all eight combinations cover stale UI projections. Refusal and uncertain startup preserve facts/identity/claim behavior. |
@@ -416,9 +412,8 @@ weakened; moved imports and synthetic graph probe paths were adapted.
 | `frontendFeatureBoundaries.test.ts` / architecture suites | Real ESLint config, all file ownership, exact public graph and rejected/valid controls                                                                | Static resolved imports, not whole-program effect proof. Migrated model React, event UI-intent, application outward imports and UI raw invoke probes are enforced.                                                                                                              |
 | Isolated dev smoke                                        | Native admission/scan/file writes, Redux/UI and persisted task/session state                                                                          | Only raw Pi transport/provider execution substituted; never operator tasks, credentials or chains. Actual run evidence is recorded in task state/PR.                                                                                                                            |
 
-The pre-extraction connected test discovered Resume clearing selected human gates.
-The operator explicitly approved preserving saved gates; this is not an expectation
-rewrite to accommodate refactoring. Native/durable evidence remains a separate gate.
+Resume preserves saved human gates (operator-approved); the connected test protects it.
+Native/durable evidence remains a separate gate.
 
 ## Unfinished-task Resume availability (T1025)
 
@@ -554,48 +549,33 @@ Its service/filesystem replacements still do not prove native admission or disk 
 
 ### Follow-up change-impact probes
 
-- **Response envelope field:** before, inspect/edit `runWorkflows.ts` for model/name
-  `.data` parsing and `runCapabilities.ts` for the transport DTO, then update direct
-  workflow wire fixtures in addition to service tests. Now the Kanban edit surface is
-  `adapters/sessionOperations.ts` plus `kanbanSessionOperations.test.ts` compatibility
-  fixtures. The application contract/workflow/direct fixtures need no envelope knowledge.
-  A global protocol change still requires the platform service and unrelated consumers;
-  this is isolation of Kanban's seam, not a universal RPC migration.
+- **Response envelope field:** the Kanban edit surface is `adapters/sessionOperations.ts`
+  plus `kanbanSessionOperations.test.ts` compatibility fixtures; the application
+  contract/workflow/direct fixtures need no envelope knowledge. A global protocol change
+  also needs the platform service and its other consumers.
 - **Start/Resume policy:** read `application/runWorkflows.ts`, its semantic capability
   signatures and `kanbanRunWorkflows.test.ts`. The new fallback/order/naming-confirmation
   fixtures require only model/name values and acknowledged/rejected operations, not
   serialization or accepted response names. Eligibility remains in domain; metadata
   JSON and existing diagnostic text remain legitimate workflow knowledge. Policy-only
-  changes do not edit the adapter. Connected Redux/UI and disposable native smoke
-  setup are unchanged costs. The added cost is one explicit stateless adapter binding
-  and a dedicated wire-compatibility suite, not another state owner or generic RPC bus.
+  changes do not edit the adapter.
 
 ## Change-impact probe and obsolete paths
 
-Probe: add an explanatory start-policy rejection without changing admission.
-Before, follow the mixed 700-line thunk through scheduler, metadata, prompt, session
-preferences and Redux navigation. Whole-store setup and an activation double obscured
-which failures were domain decisions versus transport uncertainty.
-After, inspect the domain eligibility contract and the Start sequence in the
-application module. The narrow task input and capability signatures expose effects,
-errors and the irreversible launch boundary; no Redux implementation is required.
-Direct workflow fixtures reuse production codecs/preferences with small external
-capabilities. UI connected tests remain necessary, not replaced by port assertions.
-A new input still needs an outer projection change, but unrelated session/store
-implementations need not be read or edited. Codecs retain their outer dependencies;
-this is explicit boundary isolation, not a claim that every projection became pure.
+To change start policy (for example an explanatory rejection), inspect the domain
+eligibility contract and the Start sequence in the application module. The narrow task
+input and capability signatures expose effects, errors and the irreversible launch
+boundary. Direct workflow fixtures reuse production codecs/preferences with small
+external capabilities; UI connected tests remain necessary. A new input needs an outer
+projection change. Codecs keep their outer dependencies.
 
-All consumers of moved files (including mocks, typed tests and literal enforcement
-routes) migrate in the same change. Inventory completeness/stale-edge tests, TypeScript,
-resolved-import scans and production knip verify old lib/UI/thunk paths and obsolete
-creation-state/type/label compatibility paths before removal. Existing prompt aliases
-still used by compatibility checks are retained at their feature-owned locations.
-Rollback is one source revert before successors integrate; afterward use reverse-order
-rollback or a compatible forward fix. There is no data migration.
+Inventory completeness/stale-edge tests, TypeScript, resolved-import scans and production
+knip guard against reintroducing removed lib/UI/thunk paths. Prompt aliases still used by
+compatibility checks live at their feature-owned locations.
 
 ## Kanban record operations and history
 
-Moved here from the bundled schema guide (T1743) so [`rh-task/kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md) stays the field contract. Content unchanged.
+[`rh-task/kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md) owns the field contract; this section owns record operations and history.
 
 ### Supported-only validation after T1182
 
