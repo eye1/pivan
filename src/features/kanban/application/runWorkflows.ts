@@ -628,7 +628,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       claimToken = undefined;
       facts.error(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null);
     } catch (error) {
-      let message = formatError(error, "start Kanban task run");
+      let message = selectionFailure ?? formatError(error, "start Kanban task run");
       if (selectionFailure) {
         try {
           const tracePath = taskFilePath(task, "trace.md");

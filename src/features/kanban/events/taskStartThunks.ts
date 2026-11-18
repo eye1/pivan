@@ -50,7 +50,11 @@ export const reconcileTaskStarts = createAsyncThunk<boolean, { workspaceRoot: st
           result = await taskStartOperation(claim, "finish", "uncertain").catch(() => ({
             status: "uncertain",
           }));
-          result = { ...result, message: formatError(error, "requested task start") };
+          // The dispatcher rejects with display-ready text. Do not wrap it again.
+          result = {
+            ...result,
+            message: typeof error === "string" ? error : formatError(error, "start requested task"),
+          };
         }
       }
       if (result.status !== "started") {

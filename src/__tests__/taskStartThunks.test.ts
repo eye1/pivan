@@ -79,6 +79,18 @@ it("never claims foreign workspace requests", async () => {
   await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/other" })).unwrap();
   expect(taskStartOperation).not.toHaveBeenCalled();
 });
+it("shows the dispatcher refusal without nested failure prefixes", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(workspace));
+  const message = "Requested thinking level high could not be confirmed; no task input was sent.";
+  launch.mockRejectedValue(message);
+  await expect(
+    store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap(),
+  ).resolves.toBe(false);
+  expect(store.getState().uiPrefs.notifications).toEqual([
+    expect.objectContaining({ message: `Task start uncertain. ${message}` }),
+  ]);
+});
 it("records unknown startup without replay or affecting the calling worker", async () => {
   const store = createTestStore();
   store.dispatch(workspaceLoaded(workspace));
