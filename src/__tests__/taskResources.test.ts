@@ -142,11 +142,16 @@ describe("conservative task resources", () => {
   it("rejects conflicting branch/catalog/Git evidence rather than choosing first", () => {
     const checkout = resourceCheckout();
     const status = resourceGit(checkout);
+    // T1793: distinct literal branches are independent allocations, not conflicts.
+    // The recorded allocation without an exact checkout stays unavailable.
     expect(
-      project([resourceRepo(), resourceRepo("app", "other")], [checkout], [status]).every((row) =>
-        Boolean(row.reason),
-      ),
-    ).toBe(true);
+      project([resourceRepo(), resourceRepo("app", "other")], [checkout], [status])
+        .filter((row) => row.role === "Worktree")
+        .map((row) => [row.branch, row.path, Boolean(row.reason)]),
+    ).toEqual([
+      ["other", null, true],
+      ["task/feature", checkout.path, false],
+    ]);
     for (const [catalog, statuses] of [
       [[checkout, { ...checkout, repository: "foreign" }], [status]],
       [[checkout, { ...checkout, name: "conflicting" }], [status]],
@@ -205,5 +210,92 @@ describe("conservative task resources", () => {
         "Catalog failed",
       ).every((row) => row.reason === "Catalog failed"),
     ).toBe(true);
+  });
+});
+
+describe("same-repository allocations (T1793)", () => {
+  const a = resourceCheckout("app", "worktree", "alloc-a");
+  const b = resourceCheckout("app", "worktree", "alloc-b");
+  const primary = resourceCheckout("app", "primary");
+  const repos = [
+    resourceRepo("app", "task/allocation-a"),
+    resourceRepo("app", "task/allocation-b"),
+  ];
+  const statuses = [
+    resourceGit(a, { branch: "task/allocation-a" }),
+    resourceGit(b, { branch: "task/allocation-b" }),
+  ];
+  const worktrees = (rows: ReturnType<typeof project>) =>
+    rows.filter((row) => row.role === "Worktree");
+
+  it("resolves each corroborated allocation independently with one primary clone", () => {
+    const rows = project(repos, [primary, a, b], statuses);
+    expect(rows.filter((row) => row.role === "Primary clone")).toEqual([
+      expect.objectContaining({ path: primary.path, reason: null, branch: null }),
+    ]);
+    expect(worktrees(rows).map((row) => [row.branch, row.path, row.reason])).toEqual([
+      ["task/allocation-a", a.path, null],
+      ["task/allocation-b", b.path, null],
+    ]);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
+    // Reorder of metadata, catalog and inventory keeps the same identities.
+    expect(project([...repos].reverse(), [b, primary, a], [...statuses].reverse())).toEqual(rows);
+  });
+
+  it("never pairs a missing allocation with its surviving sibling or the primary", () => {
+    const rows = project(repos, [primary, a], [statuses[0]]);
+    expect(worktrees(rows)).toEqual([
+      expect.objectContaining({ branch: "task/allocation-a", path: a.path, reason: null }),
+      expect.objectContaining({
+        branch: "task/allocation-b",
+        path: null,
+        reason: expect.stringContaining("No admitted worktree"),
+      }),
+    ]);
+  });
+
+  it("lists every exact candidate root for one allocation without borrowing the sibling's", () => {
+    const duplicate = resourceCheckout("app", "worktree", "alloc-a-copy");
+    const rows = project(
+      [...repos, repos[0]],
+      [primary, a, b, duplicate],
+      [...statuses, resourceGit(duplicate, { branch: "task/allocation-a" })],
+    );
+    // Identical metadata rows do not create a second allocation; each exact root is
+    // shown with its own path rather than choosing a first match.
+    expect(worktrees(rows).map((row) => [row.branch, row.path])).toEqual([
+      ["task/allocation-a", a.path],
+      ["task/allocation-a", duplicate.path],
+      ["task/allocation-b", b.path],
+    ]);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
+    const contradictory = project(
+      repos,
+      [primary, a, b],
+      [...statuses, resourceGit(a, { branch: "task/allocation-b" })],
+    );
+    expect(worktrees(contradictory).map((row) => [row.path, row.reason])).toEqual([
+      [a.path, "Conflicting checkout evidence; association uncertain."],
+      [a.path, "Conflicting checkout evidence; association uncertain."],
+      [b.path, null],
+    ]);
+  });
+
+  it("retains case-distinct literal branches and an empty branch as separate honest rows", () => {
+    const rows = project(
+      [
+        resourceRepo("app", "task/allocation-a"),
+        resourceRepo("app", "Task/Allocation-A"),
+        resourceRepo("app", null),
+      ],
+      [primary, a],
+      [statuses[0]],
+    );
+    expect(worktrees(rows).map((row) => [row.branch, row.path, row.reason])).toEqual([
+      [null, null, "No task feature branch recorded."],
+      ["Task/Allocation-A", null, expect.stringContaining("No admitted worktree")],
+      ["task/allocation-a", a.path, null],
+    ]);
+    expect(rows.filter((row) => row.role === "Primary clone")).toHaveLength(1);
   });
 });

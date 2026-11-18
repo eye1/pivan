@@ -95,46 +95,51 @@ export function projectTaskSources(
   const rows: TaskResource[] = [];
   const names = [...new Set(repositories.map((repo) => repo.name))].sort();
   for (const name of names) {
-    const records = repositories.filter((repo) => repo.name === name);
-    const branches = [...new Set(records.map((repo) => repo.featureBranch))];
-    const branch = branches.length === 1 ? branches[0] : null;
-    const base = { repository: name || null, branch };
-    const associationReason = !name.trim()
-      ? "Repository identity unavailable."
-      : branches.length > 1
-        ? "Conflicting task repository records."
-        : null;
+    // Distinct literal feature branches are independent allocations, not conflicts.
+    const branches = [
+      ...new Set(repositories.filter((repo) => repo.name === name).map((r) => r.featureBranch)),
+    ].sort((a, b) => (a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1));
+    const identityReason = !name.trim() ? "Repository identity unavailable." : null;
     const entries = catalog.filter((checkout) => checkout.repository === name);
-    for (const role of ["Primary clone", "Worktree"] as const) {
-      const prefix = `${name}:${role}`;
-      const reason =
-        associationReason ??
-        (role === "Worktree" && !branch ? "No task feature branch recorded." : null);
+    // One primary clone per logical repository, never decorated with an allocation branch.
+    rows.push(
+      ...resolveRole(name, null, "Primary clone", `${name}:Primary clone`, identityReason, false),
+    );
+    for (const branch of branches) {
+      const prefix =
+        branches.length > 1 ? `${name}:Worktree:${JSON.stringify(branch)}` : `${name}:Worktree`;
+      const reason = identityReason ?? (!branch ? "No task feature branch recorded." : null);
+      rows.push(...resolveRole(name, branch, "Worktree", prefix, reason, true));
+    }
+
+    function resolveRole(
+      name: string,
+      branch: string | null,
+      role: "Primary clone" | "Worktree",
+      prefix: string,
+      reason: string | null,
+      worktree: boolean,
+    ): TaskResource[] {
+      const base = { repository: name || null, branch };
       // A pending scan retains completed exact association facts. Unknown/failed
       // observations are not success; completed removal/conflict still wins.
       const freshnessReason =
         catalogReason ??
-        (role === "Worktree" &&
+        (worktree &&
         inventory.phase !== "ready" &&
         !(inventory.phase === "loading" && inventory.statuses !== null)
           ? (inventory.error ?? "Complete Git inventory unavailable or loading.")
           : null);
-      if (reason) {
-        rows.push({ ...base, id: prefix, role, path: null, reason });
-        continue;
-      }
-      const candidates = entries.filter(
-        (checkout) => checkout.kind === (role === "Worktree" ? "worktree" : "primary"),
-      );
+      if (reason) return [{ ...base, id: prefix, role, path: null, reason }];
+      const kind = worktree ? "worktree" : "primary";
+      const candidates = entries.filter((checkout) => checkout.kind === kind);
       const paths = [...new Set(candidates.map((checkout) => checkout.path))].sort();
-      let count = 0;
+      const resolved: TaskResource[] = [];
       for (const path of paths) {
         const evidence = catalog.filter((checkout) => checkout.path === path);
         const conflictingCatalog = evidence.some(
           (entry) =>
-            entry.repository !== name ||
-            entry.kind !== candidates[0]?.kind ||
-            entry.name !== evidence[0].name,
+            entry.repository !== name || entry.kind !== kind || entry.name !== evidence[0].name,
         );
         const git = inventory.statuses?.filter((status) => status.repoRoot === path) ?? [];
         const matchingGit = git.some(
@@ -143,41 +148,41 @@ export function projectTaskSources(
             status.branch === branch &&
             status.rootKind === "feature-worktree",
         );
-        if (role === "Worktree" && !matchingGit) continue;
+        if (worktree && !matchingGit) continue;
         const conflictingGit =
-          role === "Worktree" &&
+          worktree &&
           git.some(
             (status) =>
               status.repoName !== name ||
               status.branch !== branch ||
               status.rootKind !== "feature-worktree",
           );
-        const source = evidence[0];
-        rows.push({
+        resolved.push({
           ...base,
           id: `${prefix}:${path}`,
           role,
           path,
-          source,
+          source: evidence[0],
           reason:
             conflictingCatalog || conflictingGit
               ? "Conflicting checkout evidence; association uncertain."
               : freshnessReason,
         });
-        count += 1;
       }
-      if (!count)
-        rows.push({
+      if (resolved.length) return resolved;
+      return [
+        {
           ...base,
           id: prefix,
           role,
           path: null,
           reason:
             freshnessReason ??
-            (role === "Worktree"
+            (worktree
               ? "No admitted worktree matches this repository and feature branch."
               : "Primary clone unavailable or repository identity unconfirmed."),
-        });
+        },
+      ];
     }
   }
   return rows;

@@ -162,7 +162,13 @@ export function buildTaskGitStateView(
     return { status: "no-task-repos", changedFileCount: 0, repos: [] };
   }
 
-  const repoLabels = repositories.map((repo) => repo.name);
+  // One label per distinct allocation: identical rows are not extra expected roots,
+  // while same-name allocations with different feature branches each count.
+  const repoLabels = [
+    ...new Map(
+      repositories.map((repo) => [JSON.stringify([repo.name, repo.featureBranch]), repo.name]),
+    ).values(),
+  ];
   const matchedRepos = uniqueStatuses(
     repositories.flatMap((repo) => findSafeMatchesForRepo(repo, allReposGitStatus)),
   );

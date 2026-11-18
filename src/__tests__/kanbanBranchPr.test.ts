@@ -258,3 +258,114 @@ describe("kanban branch/PR snapshots", () => {
     expect(snapshot.targetConfidenceLabel).toContain("Live branch state unconfirmed");
   });
 });
+
+describe("same-repository allocations (T1793)", () => {
+  const allocation = (featureBranch: string, baseBranch: string, number: number | null) => ({
+    name: "pivan",
+    baseBranch,
+    featureBranch,
+    deployTarget: null,
+    pullRequests: [
+      {
+        number,
+        url: number ? `https://example.test/pivan/pull/${number}` : null,
+        state: "open",
+        ci: number ? "green" : null,
+        taskLink: null,
+      },
+    ],
+  });
+  const a = allocation("task/allocation-a", "main", 11);
+  const b = allocation("task/allocation-b", "release", null);
+  const root = (branch: string, files: number) =>
+    gitStatus({
+      repoRoot: `/wt/pivan/${branch.split("/").pop()}`,
+      displayName: `pivan / ${branch}`,
+      repoName: "pivan",
+      worktreeName: branch.split("/").pop()!,
+      branch,
+      files: Array.from({ length: files }, (_, index) => ({
+        path: `/f${index}`,
+        repoRelativePath: `f${index}`,
+        status: "M",
+      })),
+    });
+
+  it("gives each allocation a stable distinct identity and attributes its PRs", () => {
+    const snapshot = buildKanbanBranchPrSnapshot(makeKanbanMetadata({ repositories: [a, b] }), []);
+    const keys = snapshot.repositoryRecords.map((record) => record.allocationKey);
+    expect(new Set(keys).size).toBe(2);
+    expect(
+      snapshot.repositoryRecords.map((record) => [
+        record.allocationLabel,
+        record.baseBranch,
+        record.pullRequests.map((pr) => pr.correlationLabel),
+      ]),
+    ).toEqual([
+      ["pivan · task/allocation-a", "main", ["#11"]],
+      ["pivan · task/allocation-b", "release", ["PR 1"]],
+    ]);
+    const reordered = buildKanbanBranchPrSnapshot(makeKanbanMetadata({ repositories: [b, a] }), []);
+    expect(reordered.repositoryRecords.map((record) => record.allocationKey)).toEqual(
+      [...keys].reverse(),
+    );
+    expect(snapshot.baseBranch).toBe(
+      "pivan · task/allocation-a: main; pivan · task/allocation-b: release",
+    );
+    // Unique repository names keep their familiar repository-only qualification.
+    const single = buildKanbanBranchPrSnapshot(makeKanbanMetadata({ repositories: [a] }), []);
+    expect(single.repositoryRecords[0].allocationLabel).toBe("pivan");
+  });
+
+  it("summarizes allocations versus repositories without a first-root or all-clean claim", () => {
+    const metadata = makeKanbanMetadata({ repositories: [a, b] });
+    const complete = buildKanbanBranchPrSnapshot(metadata, [
+      root("task/allocation-a", 0),
+      root("task/allocation-b", 2),
+    ]);
+    expect(complete.allocationSummaryLabel).toBe("1 repository · 2 allocations · 2 of 2 observed");
+    expect(complete.dirtyTone).toBe("dirty");
+    expect(complete.dirtyStateLabel).toBe("2 dirty files in 1 of 2 worktrees");
+    expect(complete.matchedRootLabel).toBeNull();
+    expect(complete.allocationObservations.map((item) => item.stateLabel)).toEqual([
+      "Working tree clean",
+      "2 dirty files",
+    ]);
+
+    const clean = buildKanbanBranchPrSnapshot(metadata, [
+      root("task/allocation-a", 0),
+      root("task/allocation-b", 0),
+    ]);
+    expect(clean.dirtyTone).toBe("clean");
+    expect(clean.dirtyStateLabel).toBe("All 2 worktrees clean");
+
+    const partial = buildKanbanBranchPrSnapshot(metadata, [root("task/allocation-a", 0)]);
+    expect(partial.allocationSummaryLabel).toBe("1 repository · 2 allocations · 1 of 2 observed");
+    expect(partial.dirtyTone).toBe("unknown");
+    expect(partial.dirtyStateLabel).not.toMatch(/clean|^0/i);
+    expect(partial.allocationObservations[1].stateLabel).toBe("Task worktree unavailable");
+
+    const failed = buildKanbanBranchPrSnapshot(
+      metadata,
+      [root("task/allocation-a", 0), root("task/allocation-b", 0)],
+      { phase: "failed", error: "denied", retainObserved: true },
+    );
+    expect(failed.dirtyTone).toBe("unknown");
+    expect(
+      failed.allocationObservations.every((item) => item.stateLabel.startsWith("Last known")),
+    ).toBe(true);
+  });
+
+  it("keeps the multiple-logical-repository summary distinct from allocations", () => {
+    const multi = buildKanbanBranchPrSnapshot(
+      makeKanbanMetadata({ repositories: [a, { ...b, name: "other" }] }),
+      [root("task/allocation-a", 0)],
+    );
+    expect(multi.allocationSummaryLabel).toBe("2 repositories · 1 of 2 observed");
+    expect(multi.dirtyTone).toBe("unknown");
+    expect(multi.repositoryRecords.map((record) => record.allocationLabel)).toEqual([
+      "pivan",
+      "other",
+    ]);
+  });
+});

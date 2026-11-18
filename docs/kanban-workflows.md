@@ -126,6 +126,16 @@ state display, preserving scheduler facts, costs, execution time and controls.
 Resource rows use local compact spacing; each repository branch record uses the
 shared Details box treatment without duplicating detailed PR/CI evidence.
 
+Same-repository allocations (T1793) are ordinary metadata rows with one name and
+distinct literal feature branches. Details derive a presentation-only allocation
+identity from that pair (never persisted): branch records and PR/CI evidence keep
+their own base and PRs, qualified by branch only when a name repeats. Task resources
+shows one primary clone per repository and each exactly corroborated worktree with
+a visible branch line; a missing allocation stays unavailable rather than borrowing
+a sibling or primary path. Workspace context replaces the singular root/confidence
+fields with allocation coverage and a per-allocation list; a task-wide clean/dirty
+state requires a complete same-repository observation, never a partial or failed one.
+
 Both Kanban and Cockpit use the shared Details renderer: **General info** retains the former Operator next step contents and adds **Created with Pivan** and **Implemented with Pivan**. The unchanged Task resources section now immediately precedes Workspace context. Missing version evidence displays Unknown; there is no read-time mutation or historical backfill.
 
 The [schema contract](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md#pivan-version-provenance-t1502) owns both optional nullable root strings. Creation captures the creating harness distribution once; confirmed Start and successful explicit exact-session Resume obtain the running app's native About.version through the existing outer service composition. First known values survive later runs and ordinary writers. A newly observed legacy Resume is prospective provenance, not proof of its original historical implementation. These facts grant no lifecycle/start/merge authority; existing ownership, controls, expected-content and partial-write semantics remain unchanged.
