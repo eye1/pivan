@@ -535,20 +535,7 @@ or starts sessions; only separately admitted explicit gestures may act.
 
 ## Compatibility, rollout and evidence
 
-Ship producer/store/native/frontend/guidance together. Old unversioned/count-only
-participants are unavailable, not adapters that reinterpret branch totals as tasks.
-No source/test/dev proof establishes installed behavior. Adoption/release/install/
-operator-app restart, live incident observation and historical mutation remain
-separate authority. Rollback must not revive old notification/unattended executors
-or reset unreadable new facts; prefer a compatible forward repair where needed.
-
-Core regressions: `test_branch_health.py`, `test_branch_health_contract.py`,
-`test_branch_health_aliases.py`, retained proof/required-hosted-check/repair tests,
-native domain/application/remote operations and frontend branch projection/component/
-lifetime/Task Details suites. Deterministic source-bound disposable app fixtures
-exercise real helper/store/native/UI with synthetic provider data. Inspected captures
-and source/instance-bound records are required for GUI changes; mocked UI or callback
-assertions do not prove native assembly, actual provider service or installed adoption.
+Moved to [evidence](evidence/monitoring-workflows.md#compatibility-rollout-and-evidence).
 
 ## Retired historical orchestration anchors
 
@@ -577,8 +564,7 @@ retained adverse facts are owned by the new reducer, not task metadata updates.
 
 ### Superseded CI evidence parity (T1225)
 
-Structural lifecycle inspection never certifies hosted proof. Legacy histories stay
-readable; branch observation neither settles old requests nor rewrites worker facts.
+Moved to [evidence](evidence/monitoring-workflows.md#retired-historical-orchestration-anchors--superseded-ci-evidence-parity-t1225).
 
 ### Stranded feature reconciliation (T1245)
 
@@ -609,11 +595,8 @@ successful replacement and every applicable obligation; unsupported retries refu
 
 ### Behavioral evidence and protected expectations
 
-Historical sample timings/totals do not certify current source. Use current qualified
-suite/smoke evidence and independent provider results for the actual delivery head.
+Moved to [evidence](evidence/monitoring-workflows.md#retired-historical-orchestration-anchors--behavioral-evidence-and-protected-expectations).
 
 ### Change-impact probe and successor routing
 
-Local/remote owners remain cohesive and independently testable. Feature ownership
-rules still govern inward dependencies; this change creates no automatic successor,
-repair/task intake, generic monitor or operator workflow.
+Moved to [evidence](evidence/monitoring-workflows.md#retired-historical-orchestration-anchors--change-impact-probe-and-successor-routing).
