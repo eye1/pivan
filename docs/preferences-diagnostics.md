@@ -150,193 +150,28 @@ protect copy/ARIA, independent freshness, hidden/unmount behavior and primary ex
 
 ## Scheduler execution visibility (T1247)
 
-The toolbar Scheduler dialog is observation-only. Ten fixed logical definitions include
-inactive/never-run native and frontend jobs. It reads `get_scheduler_observations` plus
-process-memory frontend facts every two seconds **only while open**, using a completion-delayed
-read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
-merge or worker capability. It never mounts Git's effectful background projection.
+The toolbar Scheduler dialog is **observation-only**. While open (and only then) it reads `get_scheduler_observations` plus process-memory frontend facts every two seconds in a completion-delayed loop. Opening, reading, Close and Escape never request a poll, scan, sync, cleanup, merge, worker or preference change, and it never mounts Git's effectful background projection.
 
-Remote CI's current native cadence is **Immediate; 180s minimum between starts**.
-This means 57s of work leaves 123s until the next start, not another 180s after
-completion; longer requested intervals remain longer, lower values clamp to 180s.
-Overruns get one post-completion/control opportunity without overlap/catch-up.
-Opening/refreshing this dialog never requests a poll or metadata refresh.
+**Rows**, in fixed order (activity never reorders or hides them): Workspace state validation → automatic workspace Git → Remote CI → task worktree/scratch cleanup → stale dev-process cleanup → storage estimates → native lifecycle heartbeat → memory sampling → **Task launch queue**, then **Quiet-turn status checks**. There is no Network recovery job (T1573). Grouping is presentation, not eligibility, cadence or priority. What each row means:
 
-Rows use a fixed interest order: workspace state validation → automatic workspace Git →
-Remote CI → task worktree/scratch cleanup → stale dev-process cleanup →
-read-only storage estimates → native lifecycle heartbeat → memory sampling → **Task launch queue**.
-Conditional quiet-turn checks appear inside **Quiet-turn status checks**, with no Network
-recovery job (T1573). Current activity, latest result and timestamps never move or hide rows:
-even a Running conditional job stays in the bottom group across refresh/reopen. These groups
-describe presentation, not changed eligibility, cadence or execution priority.
+- **Workspace state validation** (`local-check`): validates local harness/task state and repairs generated summaries; no worktree deletion or hosted CI.
+- **Remote CI**: immediate, then at least 180 s between starts (57 s of work leaves 123 s); lower requested intervals clamp to 180 s; an overrun gets one opportunity without overlap or catch-up.
+- **Task worktree, scratch and origin cleanup** (`retention`): removes eligible terminal-task resources using App Settings periods from canonical `Closed at` (defaults: six hours for source worktrees and registered disposable scratch; seven days for evidence/default/unclassified scratch and eligible origin-only feature branches), under [retention safety rules](task-scratch.md#automatic-terminal-task-retention). Local branch refs and workspace folders are kept. Runs at open/resume, then hourly after each completed sweep; nothing accelerates it.
+- **Stale dev-process cleanup**: stops eligible leftover task-testing servers/apps (for example an orphaned Vite server), skipping active, protected or ambiguous groups. It stops processes, never files or worktrees.
+- **Storage usage estimates** (`storage-usage`): see below.
+- **Native lifecycle heartbeat**: writes a bounded diagnostic log entry; success means only the entry was written.
+- **Task launch queue** (`task-reconcile`): processes already-authorized task-start and successor requests through normal launch gates (immediate, then every 2 s, one in flight). Its result describes the loop check, not a launch, readiness or an empty queue; queue depth and per-request reasons are unavailable here, so inspect retained request/session evidence rather than retrying. It creates no requests.
+- **Quiet-turn status checks**: correlated state reads for an apparently running but silent Pi turn, not session health or task progress. Failures show type and session even when descriptions are collapsed, and a newer peer success never hides an earlier failure. A send acknowledgment is not completion; only a matching state response completes a check. Cancellation reasons and response deadlines are not recorded, so no overdue verdict is derived. Publication/handoff diagnostics stay in the originating Session (no readiness polling, T1571).
 
-**Task launch queue** (`task-reconcile`) processes already-authorized task-start and
-successor requests through normal launch gates. Its immediate/2s, one-in-flight loop is
-unchanged. Active reconciliation owners are not active tasks; Current queue check and
-Latest queue check describe loop attempts, not individual launches. Success means only
-that the check completed, not that a task launched, is ready, or the queue is empty.
-Queue depth and individual launch status are unavailable in these observations. Failure
-can include an uncertain launch, but request-specific reasons are unavailable here:
-inspect retained request/session evidence rather than blindly retrying. Latest outcome,
-start, duration and owner stay visible while running/inactive; retained non-success
-results from other owners remain visible even behind a newer peer success. Missing
-outcomes display unavailable. This is not a failure archive: normal per-instance latest
-replacement still applies, and earlier successful check times are not retained after a
-later failure. No completion observed is unknown history, not an empty or healthy queue.
-Scheduler does not create requests or invoke reconciliation.
+**Success is narrow.** For every row, Success means only that the execution completed without reported errors, not that anything was deleted, stopped, launched or healthy. Admitted cancellation or suppression is neutral; missing, malformed or unavailable data shows unavailable, never green; "no completion observed" is unknown history.
 
-Quiet-turn status checks explain why an apparently running but silent Pi turn needs a
-correlated state read. They are not general session monitoring, task progress or health.
-Executing checks and retained latest results are independent. Loading and an empty observation collection do not
-claim zero failures or health. Recorded failures and unavailable results show check type and
-session attribution even while check descriptions are collapsed.
-An inactive failure or a running check's prior failure cannot be hidden by a newer peer success.
-Check descriptions/cadence appear once per type. Routine inactive entries without exceptions
-are not presented, but remain in bounded observation storage; eligible cancelled/never-completed
-owners remain secondary check details. Per-entry diagnostic disclosures retain full RPC IDs, eligibility,
-current start and latest outcome/start/duration. Cancellation reasons are explicitly not recorded;
-no completed check recorded is not proof that monitoring never executed. Detailed reasons and
-response deadlines are unavailable, so no elapsed-time overdue verdict is derived. Success means
-only check completion, not task progress, responsiveness or overall health.
+**Classification** follows structured owner results: monitors fail on execution errors or missing prerequisites (an observed failed CI verdict alone does not; remote contention is neutral); maintenance fails on a failed sweep/helper or failed count (cancelled is neutral); Git skipped/partial follow-up is neutral and errors fail; frontend reconciliation reports uncertainty as explicit health facts; process cleanup with errors fails (disabled is neutral); memory needs a verified usable snapshot; heartbeat uses the actual log append result.
 
-Read-only memoized harness labels match exact RPC identity, rejecting stale/duplicate cockpit
-mappings. Existing task context/labels identify concurrent sessions with a session suffix;
-retired/unmatched identities show “Session context unavailable” and a compact distinguishing ID.
-Full IDs stay in diagnostics; fixture attribution remains visible. No disk/native label lookup,
-registry label history, navigation effect or execution control is added. A newer completion for
-the same instance replaces its old result under unchanged bounded registry semantics. Native
-collection errors remain separate and do not erase frontend evidence. Refresh preserves
-surviving disclosures; Close/reopen resets local mechanics only. Modal Tab/Shift+Tab includes
-visible disclosure controls, excludes hidden content and restores the opener on close. All
-these gestures remain observation-only.
+**Storage estimates detail.** Initial observation, then five minutes after completion. A budget-limited traversal is **incomplete**, not failure: valid best-effort attempts show **Success**, **Success with warnings** or **Completed with warnings**, keeping execution separate from coverage. Pending roots, retained errors, shared uncertainty and cache degradation stay visible; the raw outcome, stage, work, cursor and shared counts and opaque root causes (`cacheError`, root `stage`, `resourceLimit`) sit in the collapsed, keyboard-operable **Storage diagnostics**. IO/admission/resource/depth/numeric failures are Failure; cancellation is neutral. Reused cached roots are not proof of remeasurement. Cache write failure is separate from traversal failure. Root IDs expose no paths or task text. Absent historical fields mean unavailable, not "no failure". Do not inflate caps or erase a valid prior cache slot to make warnings disappear. See [Files storage estimates](workspace-browsing.md#files-storage-estimates-t1512).
 
-There is no publication/readiness polling or its observation producer (removed by T1571). Publication and
-handoff pending/unknown/rejected/exhausted diagnostics remain in the originating Session;
-private native availability hints and finite outstanding-work recovery replace the timer.
-Quiet checks keep their independent timing/correlation/exhaustion policy. Existing bounded
-observation storage is not bulk-cleared; current and prior quiet failures remain visible
-across peer successes, modal refresh and reopen. Full app restart still starts fresh memory.
-The dialog's separate open-only 2s snapshot read is unchanged.
+**Presentation details.** Latest execution shows outcome, localized start time, instance attribution and **executed in** duration (`7s 120ms`, `85ms`, `0s` below a minute; `1m 0s`, `60m 0s` above, no wrapping); missing timing or clock rollback shows `executed in —`. Running keeps the previous result. Session labels match exact RPC identity; retired identities show "Session context unavailable" with a compact ID, and full IDs stay in diagnostics. Refresh keeps open disclosures; modal Tab/Shift+Tab covers visible controls and focus returns to the opener.
 
-The **Workspace state validation** row (`local-check`) validates local harness/task state
-and repairs generated summaries. It does not delete task worktrees or run hosted GitHub CI.
-The separate **Task worktree, scratch and origin cleanup** row (`retention`) automatically
-removes eligible terminal-task resources using installation-wide cleanup periods saved in
-App Settings, measured from current canonical `Closed at`. Defaults are six hours for
-source worktrees and positively registered disposable scratch, seven days for evidence/default/
-unclassified scratch and independently eligible origin-only feature branches, under the existing
-[safety and independent eligibility rules](task-scratch.md#automatic-terminal-task-retention).
-Local branch refs and whole workspace folders are preserved. A successful cleanup execution
-may have nothing eligible to remove; **Success is not proof of a particular deletion**.
-These labels describe existing owners, not new controls or changed retention policy.
-
-The dialog starts with the job inventory, without an introductory paragraph or workspace
-Scope line; observation reads still filter by the selected workspace. **Stale dev-process
-cleanup** stops eligible leftover task-testing servers/app processes (for example, an
-orphaned Vite dev server) to free memory/resources. Existing safe-only task/ownership checks
-skip active, protected or ambiguous groups; this stops processes, not files or worktrees.
-**Success means no errors were reported, and may mean no process was stopped.**
-**Native lifecycle heartbeat** periodically writes a bounded diagnostic log entry to help
-troubleshoot native-app lifecycle gaps. Success means the entry was written, not UI
-responsiveness or task health; it does not restart or recover sessions or jobs. These
-explanations change presentation only, not either job's execution or safety rules.
-
-**Storage usage estimates** (`storage-usage`, T1512/T1566) is a distinct native
-measured-content-read-only job with owned derived-cache writes: initial observation, then five minutes after completion, with one cancellable
-bounded cycle across workspace generations. Raw budget-limited traversal outcome remains
-**incomplete**, not failure or a complete total. For best-effort v1 attempts with valid
-refresh facts and ordinary complete/no-work/coverage/budget causes, storage-only presentation
-says **Success** or **Success with warnings** for successful executions, and **Completed with warnings** for incomplete executions: execution is separate from coverage.
-Pending roots, retained root errors, shared uncertainty and persistence degradation remain
-visible outside the initially collapsed **Storage diagnostics**. The exact raw outcome,
-stage/work/cursor/shared counts and opaque root causes live inside that keyboard-operable
-disclosure, which survives polling; modal focus/Close/Escape remain unchanged.
-Raw success requires all six categories to finish estimated coverage; ordinary descendant
-churn does not invalidate it or require two equal sweeps. IO/admission/resource/depth/numeric
-failures remain Failure, unavailable remains Unavailable, and cancellation is neutral.
-Legacy or contradictory facts keep conservative raw wording. Compatible complete cached
-roots can be reused without traversal; Success is not proof of remeasurement or unchanged contents.
-Captured `storageUsage` detail belongs to the exact attempt/generation: collection
-stage, primary stopping cause, cycle/walk work counts, shared identities and unresolved
-ownership count. Optional `sampling: best-effort-v1` distinguishes current interval
-semantics; optional `churnObserved` reports positively observed metadata/shared changes
-or vanished descendants, never proof that all mutation was detected. Scheduler calls
-current completion estimated coverage and explains mixed-time/link-transition limits,
-not a verified equality or lower bound. Missing historical sampling keeps legacy
-verification/invalidation interpretation and never fabricates churn. It is never inferred from elapsed seconds or a later
-Files snapshot. Missing legacy detail stays explicitly unavailable; malformed detail
-is rejected by the typed transport. These storage-only facts do not reclassify
-heartbeat, validation, cleanup or any other job. Versioned `refresh` facts distinguish
-bootstrap/maintenance and exact-attempt refreshed/reused/removed/pending/deferred
-counts, opaque bounded root diagnostics, oldest observation and cache state.
-Only valid v1 best-effort bootstrap facts admit up to 10M steps; maintenance caps at
-500k and legacy detail retains its prior 2M bound. Cache write/lease degradation is
-separate from traversal failure: valid memory/previous disk samples remain usable,
-and the owner retries persistence without demanding a rescan. Root IDs expose no
-paths, task text, credentials or control authority. Optional `cacheError` distinguishes
-binding/lease, serialization, payload/allocation bounds, eviction and filesystem write/sync/
-rename/directory-sync stages. Optional root `stage` and `resourceLimit` identify start/walk/
-commit/catalog and the bounded resource surface. Absent historical fields mean detail is
-unavailable, not no failure. These process-local diagnostics remain independent of
-T1595's count-bounded binary v2 persistence: supported high-cardinality samples now
-persist/reload without discarding shared/directory facts; incompatible old caches
-cold-rebuild. Over-envelope data still reports payload-bound, not scan failure.
-A payload-bound or persistent resource-bound fixture can fail repeatedly until pressure
-changes; no universal convergence is promised. Root failures retain policy-age retry,
-while safe peers continue. Inspect cause/stage before changing scope; do not inflate caps
-or erase a valid prior slot. Files and Scheduler reads cannot request scans. See
-[Files storage estimates](workspace-browsing.md#files-storage-estimates-t1512).
-
-`shared/schedulerObservations.ts` owns the framework-free observation contract, bounded
-fact registry and pure inventory projection; `lib/schedulerObservations.ts` is the guarded
-frontend process-memory adapter. Native `scheduler_observations.rs` owns independent native
-facts; the Tauri command copies them without IO. This is diagnostic fact storage, not Redux
-UI intent, job authority, another scheduler or a persisted history. Each logical job/scope
-has one current attempt and latest completion; there are at most 32 retired scopes plus
-active instances (native has one live lifetime per job). Session IDs attribute grouped
-rows; prompts, tool inputs and raw helper/provider output are never retained. Workspace
-retirement and generation/attempt identity reject old A→B→A, replaced and disposed results;
-ordering does not depend on wall-clock monotonicity. Fresh process memory has no old results.
-
-Starts are recorded after owner eligibility/backpressure checks. Automatic Git additionally
-records only after mutex, preference, generation and resource admission, once for the whole
-cleanup/pull sequence; explicit Git activity and minute opportunities are not executions.
-Skipped opportunities leave completion evidence unchanged. Running retains the previous
-result; inactive retains its prior completion. Latest execution keeps outcome, localized
-started time and instance attribution, replacing finished time with **executed in** the
-same attempt's elapsed duration. Below a minute, nonzero seconds/milliseconds are compact
-(for example, `7s 120ms`, `85ms`, `1s`); zero is `0s`. At a minute or longer, total minutes
-and seconds omit milliseconds without rounding (`1m 0s`, `60m 0s`); hours/days never wrap.
-Missing/nonfinite timing or clock rollback displays `executed in —`, not a fabricated
-zero/success. Duration is stable across refresh/reopen and independent of Current run;
-this feature-local pure presentation does not change observations, clocks or ordering.
-Admitted cancellation/suppression is neutral,
-not success. Collection errors/malformed or missing transport show unavailable, never green.
-
-Classification follows structured owner results:
-
-- Local/remote monitors: execution errors or missing prerequisites fail; an observed failed
-  CI verdict alone does not. Local helper's explicit validation error remains a failed
-  operation. Remote contention suppression/cancellation is neutral.
-- Maintenance: failed sweep/helper or structured failed count fails; cancelled sweeps are
-  neutral. Cadence is immediate at open/resume, then hourly after each completed sweep; CI, lifecycle hints, eligibility deadlines and failures do not accelerate cleanup.
-- Git: returned skipped/partial cleanup-followup is neutral; errors fail; expected no-op or
-  warning results can complete successfully without claiming a commit or healthy remote.
-- Frontend reconciliation: caught task-start/successor uncertainty supplies additive boolean
-  health facts rather than treating a resolved void thunk as success. Quiet probe deadlines
-  and exhaustion/disposal preserve their existing lifetimes. A quiet
-  send acknowledgment is not completion; only a matching valid state response completes it.
-- Process cleanup: disabled result is neutral; a resolved report containing errors fails.
-  Memory requires a verified
-  usable snapshot; resolved-but-unavailable sampling is not success. Heartbeat uses the actual
-  bounded log append result, not timer firing.
-
-Guarded observations cannot change operation results, timer/backpressure counts, cancellation,
-notifications, or authority. Deterministic registry/modal/real session workflow fixtures,
-connected toolbar tests and native execution-versus-verdict/Git admission regressions protect
-these seams. Existing owner tests remain intact. Development/full bridge `scheduler-smoke`
-seeds visibly `[fixture]`-attributed frontend facts for presentation only; production rejects
-it. It never invokes a job and is only for disposable smoke, not native execution evidence.
+**Ownership.** `shared/schedulerObservations.ts` owns the framework-free contract, bounded registry and inventory projection; `lib/schedulerObservations.ts` is the frontend process-memory adapter; native `scheduler_observations.rs` owns native facts, copied by the Tauri command without IO. This is diagnostic memory, not Redux UI intent, job authority or persisted history: one current attempt and latest completion per job/scope, at most 32 retired scopes, no prompts, tool inputs or raw provider output. Generation/attempt identity rejects stale results. Starts are recorded after owner eligibility checks (automatic Git after mutex, preference, generation and resource admission). Observation can never change job results, timers, cancellation, notifications or authority. The development/full bridge `scheduler-smoke` seeds `[fixture]`-attributed presentation facts only; production rejects it.
 
 ## Scheduled cleanup settings (T1569)
 
@@ -423,30 +258,8 @@ DTO routing. Removed feature paths have no compatibility facades.
 
 ## Behavioral evidence
 
-- `AboutDialog.test.tsx` connects Settings toggle/remount/reset cancellation to
-  ordinary diagnostic copy and dismissal, preserving exact storage keys, unrelated
-  preferences and Redux state. Removal regressions cover absent actions/statuses,
-  dismissal/reopen, no memory collection, and copy/load failures. Same-store remount
-  is not process-restart proof.
-- `useDevBridgeMemoryExport.test.tsx` exercises the real bridge hook, store and v2
-  sampler with About closed. It samples current review roots after native collection,
-  excludes raw text and preserves state; native sampling failures stay explicit.
-- Shared memory export/ownership and Inspector suites protect schema/privacy bounds
-  and native opt-in truth. Settings, preference/storage, action-log and profiler tests
-  retain namespace, permissive defaults and disabled instrumentation coverage.
-- `preferencesWorkflows`, `serviceInvokeWrappers` and `aboutService` protect retained
-  clipboard, codec and typed native payload/error contracts.
-- `frontendFeatureBoundaries` enforces inward capability direction, private workflows
-  and UI transport guards. Native memory/singleton/bridge tests retain sampling,
-  process-lifetime admission safety and capture-only diagnostics. Production singleton
-  admission is independent of the diagnostic bridge opt-in. Ordinary Pi session
-  shutdown remains independently owned; memory sampling grants no termination authority.
+Moved to [evidence](evidence/preferences-diagnostics.md#behavioral-evidence).
 
 ## Change-impact probe
 
-To add a diagnostic export field, start at
-`shared/diagnostics/memoryDiagnosticExport.ts` for schema/redaction/bounds, then the
-explicit bridge input and relevant outer sampler. Direct projection tests need
-fixture values; the connected bridge test covers sampling order and current store
-reads without an About modal. About's ordinary diagnostic summary and Inspector
-control remain separate owners, not alternate memory-export paths.
+Moved to [evidence](evidence/preferences-diagnostics.md#change-impact-probe).
