@@ -69,13 +69,8 @@ Existing expectations remain unchanged except the two explicitly approved cases.
 | Adapter compatibility | Real workflow → `setupNative` → service wrapper                                                                                                                                                                | Tauri invoke/dialog only; exact prepare/confirm arguments and refresh order protected in `serviceInvokeWrappers.test.ts` |
 | Enforcement           | Real ESLint config and inventory                                                                                                                                                                               | Synthetic valid/rejected imports, type/re-export/private bypasses, ambient effects and raw UI invoke                     |
 
-Probe (not a product change): explain a setup validation/gating modification.
-Before, a reader traversed panels, a mixed React/native sequencing hook, startup
-policy and service contracts; workflow tests required mounting React. After, action
-policy and the capability workflow name the gate, reviewed input, refusal, errors,
-mutations and connected facts. A decision-only change touches its domain policy and
-small input tests; a sequencing change touches the application and direct capability
-story, not unrelated form setters. Panels remain ordinary consumers. Existing
-connected stories still prove the adapter wiring; adding interfaces has not replaced
-them with mocked internal collaborators. Native admission is deliberately outside
-this probe. Source reversion needs no data migration.
+To change setup validation/gating: action policy and the capability workflow name the
+gate, reviewed input, refusal, errors, mutations and connected facts. A decision-only
+change touches its domain policy and small input tests; a sequencing change touches
+the application and direct capability story, not form setters. Panels are ordinary
+consumers; connected stories prove the adapter wiring. Native admission is separate.

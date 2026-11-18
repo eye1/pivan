@@ -365,11 +365,10 @@ never subscribed to background source-file churn and never enqueues workspace
 native Git sync. Workspace search rejects stale UI publication, not native traversal.
 Tree view reconciliation remains a controlled projection, not navigation intent.
 
-Before extraction, unchanged source `1dd1e53` reproduced queued refresh/check work
-running after watcher stop and a stale disposer unsubscribing replacement listeners.
-The operator explicitly approved correcting those frontend disposal defects. Those
-are the only behavior corrections; existing route decisions, debounce limits,
-startup cleanup, error visibility and already-admitted native operations remain.
+Queued refresh/check work never runs after watcher stop, and a stale disposer never
+unsubscribes replacement listeners (operator-approved disposal corrections). Route
+decisions, debounce limits, startup cleanup, error visibility and already-admitted
+native operations are otherwise unchanged.
 
 ## Protected evidence
 
@@ -391,20 +390,9 @@ that evidence. Task state and the PR retain final commands, logs and actual outc
 
 ## Change-impact probe
 
-Probe: explain adding one refresh-route condition without implementing it.
-
-Before: callers traversed `store/fileWatcherRoutes.ts` (root OpenTab DTO), the mixed
-native subscription/scheduler/cross-feature listener, and thunk-mocked fixtures to
-understand policy versus effects. Sources path matching was repeated in UI, thunks
-and catalog reconciliation.
-
-After: start at the narrow pure route input/result; direct route tests need only
-those literals. Timing changes belong to the clock-injected queue and direct tests;
-new outbound effects belong to the app composition, not domain or transport. Existing
-refresh consumers use the public command API without knowing reducer/IO internals.
-Sources path matching has one policy used by UI, thunks and reducer pruning. The
-connected story remains real and unchanged in its original outcomes. There is one
-necessary transport seam and one timing seam, not a general bus/DI layer.
-
-Revert this source PR before a successor consumes the new APIs; afterward use a
-compatible forward fix or coordinated reverse-order rollback. No data migration.
+To add a refresh-route condition, start at the narrow pure route input/result; direct
+route tests need only those literals. Timing changes belong to the clock-injected queue
+and its direct tests; new outbound effects belong to the app composition, not domain or
+transport. Refresh consumers use the public command API. Sources path matching has one
+policy used by UI, thunks and reducer pruning. There is one transport seam and one
+timing seam, not a general bus/DI layer.

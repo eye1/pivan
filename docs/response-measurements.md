@@ -153,7 +153,7 @@ one another when panel width permits, then reflow as whole regions before squeez
 metric columns. Numeric values stay on one line; the intrinsic-width legend keeps
 labels and durations with normalized percentages together without stretching them across the panel (T1500).
 Very narrow panels reflow whole groups and use two metric columns.
-Operator wait is shown only in timing, not duplicated as a scalar. Total first and Response remain collected but are no longer
+Operator wait is shown only in timing, not duplicated as a scalar. Total first and Response remain collected but are not
 rendered. Short hints remain available by pointer/focus without explanatory disclosures;
 measurement-coverage counts are retained in the summary data but
 not displayed beside Avg first or Output. Metric entries wrap and provide pointer/focus
