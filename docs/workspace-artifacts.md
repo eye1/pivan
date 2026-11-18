@@ -38,6 +38,19 @@ lifecycle, scratch hygiene and real Git safety still bind. Operational sync neve
 stages task content or artifacts. Existing local-ahead commits remain subject to
 [explicit history reconciliation](git-workflows.md#retained-content-publication-and-primary-reconciliation).
 
+## Shared local resources
+
+Not everything retained belongs to one task. A workspace may keep shared local
+resources elsewhere under `artifacts/`, for example a tool environment in
+`artifacts/tools/` or stored skills in `artifacts/skills/`. They are Git-ignored and
+local-only like every artifact, and a skill stored there is not loaded by any session.
+
+`artifacts/README.md` is the optional index of those resources: what each one is, how
+to use it and how to recreate it. Pivan does not create, read or seed this file, and a
+new workspace's `artifacts/` folder is empty. The first session that adds a shared
+resource creates the file; later sessions keep it current. The workspace `AGENTS.md`
+tells sessions to check it before installing a tool or library.
+
 ## Deliberate migration
 
 For each explicitly selected file, record original relative path, destination,
