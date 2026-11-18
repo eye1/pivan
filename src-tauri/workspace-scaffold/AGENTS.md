@@ -27,6 +27,7 @@ Run the `rh-task/task-state.md` sweep before switching tasks, ending a session, 
 | `epics/*/repos.md`                                                                                | Epic repository router: repo roots, branches, commands, quirks, required docs           |
 | `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<repo>` | Canonical primary clones                                                                |
 | `artifacts/<epic-id>/<task-id>/`                                                                  | Ignored, local-only retained task inputs, attachments and outputs                       |
+| `artifacts/README.md`                                                                             | Optional local index of shared tools and stored skills; created when first needed       |
 | `tmp/<epic-id>/<task-id>/`                                                                        | Ignored task scratch                                                                    |
 | `pivan-harness`                                                                                   | Installed CLI for task state, validation, bootstrap, hygiene and PRs (not tracked here) |
 
@@ -35,6 +36,7 @@ Run the `rh-task/task-state.md` sweep before switching tasks, ending a session, 
 `epics/E000N-<epic>/TNNNN-slug/` holds one root `checklist.md` (current state), `plan.md` (approach) and `trace.md` (history), plus optional `tech-spec.md`, `friction.md` and `kanban.json`. Never create `vN/` versions. The epic `INDEX.md` links each task's checklist.
 
 - **Retained outputs** go in the primary workspace's `artifacts/<epic-id>/<task-id>/`, never only in a worktree. Legacy task `content/` folders stay readable but are not a destination. Artifacts are not protected by Git; back them up yourself if needed. Writing artifacts needs no commit or PR. See source `docs/workspace-artifacts.md`.
+- **Shared local resources** that belong to no task, such as a tool environment or stored skills, also live under `artifacts/` and are listed in `artifacts/README.md`. If that file exists, check it before installing a tool or library. When you add such a resource, record it there, creating the file if needed.
 - **Guided Create screenshots** are temporary evidence, not artifacts: each ticket's `task-scratch path <task> --category evidence --create` directory, `input-images/`, per `rh-task/task-lifecycle.md` → Create a new task. They expire with evidence retention; record their essential interpretation in text and never commit or upload them.
 - **Scratch** goes only in `tmp/<epic-id>/<task-id>/` (`pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create`; Pi Bash exports `PIVAN_TASK_SCRATCH`), never in the task folder. Never blanket-delete legacy task-local tmp folders.
 - **Worktrees** are app-owned; the scheduler owns their disposal.
