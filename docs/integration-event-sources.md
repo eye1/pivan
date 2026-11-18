@@ -477,60 +477,29 @@ when its behavior is affected.
 
 [Workspace browsing](workspace-browsing.md) owns the pure route snapshot and keyed
 queue. `services/fileWatcher.ts` supplies typed native subscriptions;
-`app/events/fileWatcher.ts` composes cross-feature fact refreshes. Disposal cancels
-queued frontend callbacks for that instance and cannot stop a replacement listener;
-already-started native operations remain unchanged.
+`app/events/fileWatcher.ts` composes cross-feature refreshes. Disposal cancels that
+instance's queued callbacks, not a replacement listener or already-started native work.
 
-Task artifact writes do not need explicit agent events. The Rust file watcher emits `file-changed` / `directory-changed`, and the frontend file-watcher listener uses keyed, bounded coalescing so sustained events cannot postpone selected-workspace work indefinitely. Loaded artifacts for the live Cockpit session and all path-matched registered sessions, plus clean open tabs, receive a final 250 ms quiet-window reread; shared per-artifact load/refresh tokens and task/RPC/registration checks reject stale async completions, while dirty editor buffers remain untouched. When the same artifact event requires a workspace-summary scan, that potentially blocking scan is deferred behind the artifact refresh window. Existing-file content writes do not reload Files directory listings; create/delete/unknown paths still refresh the affected expanded directory.
+**Artifact refresh.** Task artifact writes need no agent events. The Rust watcher emits `file-changed` / `directory-changed`; the frontend listener coalesces them (keyed, bounded, so sustained events cannot starve selected-workspace work) and refreshes:
 
-The listener refreshes:
+- clean open tabs whose files changed (dirty editor buffers are never touched);
+- workspace/task summary when task artifacts change (scanned after the artifact refresh window);
+- loaded Cockpit checklist/trace/friction/plan/tech-spec for every path-matched registered session and the live-session fallback, after a 250 ms quiet window, with load tokens rejecting stale completions;
+- Git status/diff views when relevant files change.
 
-- clean open tabs whose backing files changed;
-- workspace/task summary when task artifacts change;
-- loaded cockpit checklist/trace/friction/plan/tech-spec content for every registered path-matched session and the live-session fallback;
-- git status/diff views when relevant files change.
+Content writes to existing files do not reload Files listings; create/delete/unknown paths refresh the affected expanded directory. `artifacts/` has no backup subscription.
 
-Git commits, checkouts, resets, rebases, and branch changes may only touch `.git` metadata, not working-tree files. On macOS the watcher uses explicit kqueue vnode registrations, not an FSEvents ancestor stream: admitted Workspace files/directories, directory-only catalog topology, and live-consumer Git metadata. It never recursively subscribes scratch/generated trees, source checkouts or Git objects. Directory inode interest detects entry/topology changes without descendant content coverage. Discovery never follows scratch aliases; Git pointer/common-directory resolution is restricted to configured roots. Non-macOS keeps notify with the explicit plan; platform-native evidence remains platform-specific.
+**What is watched.** On macOS the watcher uses explicit kqueue vnode registrations (no FSEvents ancestor stream): admitted Workspace files/directories, directory-only catalog topology and live-consumer Git metadata. It never recursively subscribes scratch/generated trees, source checkouts or Git objects; directory interest sees entry changes, not descendant content. Discovery never follows scratch aliases, and Git pointer resolution is limited to configured roots. Non-macOS uses notify with the same explicit plan. Each admitted file/directory costs one descriptor: before registering, macOS budgets the plan plus headroom and may raise Pivan's own soft descriptor limit within its hard limit (handling Finder's inherited 256); impossible capacity fails explicitly rather than observing partially.
 
-`app/events/fileWatcher.ts::startFileWatcherScope` derives transient interest from the Diff sidebar, open git-diff tabs and active Cockpit Git comparison contexts (T1633). The selected task's badge keeps its existing bounded comparison metadata context active even when Git is closed; detached tasks remain quiet and the badge never requests selected file content. Details is a load-on-open/manual observation and does not activate ongoing Git interest. Sources alone activates no external Git metadata interest and no catalog/background browsing reads. Narrow selected-workspace Git metadata remains independent for workspace facts; it never wakes task cleanup, whose owner runs at open/resume and hourly after completion. The typed `set_file_watcher_interests` command accepts `{ workspaceRoot, interests: { gitLive, liveWorkspaceFiles, shallowWorkspaceDirectories? } }`; the additive directory list defaults to empty when omitted, and native rejects a stopped/different workspace. Scratch paths are checked parent-first so aliases are never traversed. Invalid scratch candidates are excluded while valid Workspace/Git interest is reconciled. The typed reply `{ previewOnlyFiles, rejectedWorkspaceFiles, rejectedWorkspaceDirectories }` names omitted candidates, not reusable permissions. Separate fresh bounded preview admission classifies existing regular external alias targets as preview-only, without watch registration or a misleading failure notice. Broken/missing/directory/escaping aliases remain rejected; genuine observer failures reject the command. The frontend reports current rejected candidates once per unchanged desired-scope episode, including after notice dismissal, and does not retry on unrelated store updates. Unique request identity rejects obsolete same-root/A/B/A failures; changed desired scope or scope lifecycle replacement re-arms admission. Native same-workspace re-selection remains the explicit stopped-observer recovery path. No alias-name permission, tab schema migration, timer retry or new write authority is introduced. Exact open Workspace scratch files can retain file/ancestor-inode freshness, never recursive scratch coverage. Interest changes reconcile descriptor deltas without rebuilding Workspace observation. Selecting another workspace invalidates publication and retires the old owner before startup; clear/stop does likewise. Frontend scope requests are serialized and obsolete requests/disposers are rejected.
+**Interest.** `startFileWatcherScope` derives transient interest from the Diff sidebar, open git-diff tabs and active Cockpit Git comparison contexts (T1633). The selected task's badge keeps its bounded comparison metadata active even with Git closed; Details, Sources and task cleanup add no ongoing Git interest. The typed `set_file_watcher_interests` command takes `{ workspaceRoot, interests: { gitLive, liveWorkspaceFiles, shallowWorkspaceDirectories? } }` (directories default empty; a stopped/different workspace refuses) and replies `{ previewOnlyFiles, rejectedWorkspaceFiles, rejectedWorkspaceDirectories }` naming omitted candidates. Scratch paths are checked parent-first; existing regular external alias targets become preview-only without registration; broken/escaping aliases are rejected; genuine observer failures reject the command. The frontend reports rejected candidates once per unchanged scope, serializes requests and rejects obsolete ones. Interest changes reconcile descriptor deltas only. Switching or clearing the workspace retires the old owner first; re-selecting the same workspace recovers a stopped observer.
 
-Shallow directory interest (T1694) applies only to visibly expanded selected-workspace
-`tmp` directories while Files → Workspace is browsed. Native admission checks lexical
-membership and each physical ancestor before child observation; missing targets
-retain only surviving lexical parent inodes, while aliases/non-directories/foreign
-paths are refused. Planning registers those exact inodes without enumerating their
-contents or relaxing recursive exclusions. Scratch topology emits directory facts,
-including removal/replacement, without event-time traversal through an alias.
-Portable notify child-path topology normalizes to an already planned shallow parent;
-unadmitted scratch children are not statted/delivered, and directory classification
-uses the admitted plan rather than raw-path filesystem inspection.
-Scratch-only reconciliation preserves independent Workspace/Git/open-file descriptors
-and does not rediscover recursive roots. The frontend rechecks visibility/lifetime,
-coalesces per affected directory and bounds slow IO to one active read plus a dirty
-follow-up. Registration is followed by a fresh visible-directory read; re-expansion
-and manual Refresh also reread physical listings. These hints never trigger summary,
-Git status or harness checks merely because scratch browsing emitted them. No polling,
-Sources background observation or native Git-sync eligibility is added. See
-[listing freshness](workspace-browsing.md#workspace-listing-freshness-t1694).
+**Shallow `tmp` directories (T1694).** Only visibly expanded selected-workspace `tmp` directories in Files → Workspace get shallow interest: exact admitted directory inodes, no content enumeration, no recursive coverage, aliases/foreign paths refused. Events trigger a fresh, coalesced visible-directory read (one active read plus a dirty follow-up), never summary, Git status or harness checks. See [listing freshness](workspace-browsing.md#workspace-listing-freshness-t1694).
 
-Retained `artifacts/` descendants have no backup subscription or event producer.
-Task Markdown artifacts above remain watched; their unrelated content refresh
-and Git routes are unchanged.
+**Git surfaces.** Live Diff source freshness is mount/focus/manual-refresh driven, not continuous source observation. Details keeps its last observation until explicit Refresh Git context or a new opening. Metadata/topology changes refresh all live Git surfaces and the selected diff through bounded queues. Partial registration is not success: a failed observation retires resources and emits `file-watcher-failed` (`path` = workspace root, `kind` = diagnostic), shown as an error for the current workspace only. Diagnostics report counts, never file contents.
 
-Canonical unstaged source freshness for live Diff remains mount/focus/manual-refresh-driven, not continuous arbitrary-source observation. Details keeps its last accepted observation until explicit Refresh Git context (or a new opening/task/workspace), independent of focus and live publications; Resources refresh does not advance it. Metadata/topology changes refresh all live Git surfaces and the selected diff through bounded queues; queued metadata refresh rechecks current interest. Dirty source buffers and manual Sources reads are unchanged. Native partial registration/discovery failures are not successful setup: per-path batch receipts are checked, failed observation retires resources and emits `file-watcher-failed` (`path` = workspace root, `kind` = diagnostic). Current-workspace failures become error notifications; stale/disposed callbacks do not. Re-selecting the same workspace recovers its last requested scope. Low-volume scalar scope/lifetime diagnostics report descriptor, registration-batch and raw-event counts, not file contents. Before initial registration and dynamic growth, macOS budgets the full plan and reserved headroom, raising only Pivan's own insufficient soft descriptor limit within its unchanged hard limit and the read-only kernel ceiling. This handles Finder's common inherited limit of 256 without changing system-wide limits or lowering adequate capacity. Close-on-exec vnode allocation reserves low descriptor numbers for child stdio where the ceilings allow it; impossible capacity is an explicit failure before partial additions, never successful degraded observation. The tradeoff is one descriptor per admitted file/directory, proportional to Workspace size, not proof of any earlier fseventsd incident cause.
+On macOS, access-time-only `NOTE_ATTRIB` hints are suppressed for admitted regular files and Git metadata, so reading comparison bytes cannot trigger a refresh loop; real writes, replacement, deletion, permission changes and unknown observations still count.
 
-On macOS, same-signature `NOTE_ATTRIB` hints caused only by access-time updates
-are suppressed at the existing vnode owner for already-admitted regular files and
-Git metadata/containers. This includes selected-workspace source files: reading
-comparison bytes must not manufacture another source-write hint. Read-only comparison
-and status acquisition must not trigger its own refresh loop. The bounded per-descriptor
-signature excludes access time but includes size, mode, ownership, links, modification
-and change stamps. Real writes, replacement/deletion/revocation, changed permissions
-and unknown observations remain hints; no new watcher or source-file coverage is added.
-Comparison invalidations retain the actual metadata path rather than fanning out to
-every task for unrelated workspace sync. Sidebar status keeps its existing queue.
-
-A narrow low-noise subset of `.git` paths in supported roots — `.git/index`, `.git/HEAD`, `.git/packed-refs`, `.git/refs/**`, `.git/logs/HEAD`, plus worktree metadata under `.git/worktrees/<name>/HEAD`, `.git/worktrees/<name>/index`, and `.git/worktrees/<name>/logs/HEAD` — emits `git-metadata-changed`. The frontend debounces those events for 1000ms, then refreshes multi-repo git status and the selected diff content. Other `.git` internals such as objects, hooks, config, worktree `gitdir` files, and canonical repository/worktree source-file churn remain ignored.
+These `.git` paths emit `git-metadata-changed`: `.git/index`, `.git/HEAD`, `.git/packed-refs`, `.git/refs/**`, `.git/logs/HEAD`, and `.git/worktrees/<name>/{HEAD,index,logs/HEAD}`. The frontend debounces them for 1000 ms, then refreshes multi-repo Git status and the selected diff. Other `.git` internals (objects, hooks, config, worktree `gitdir`) and source-file churn are ignored.
 
 ---
 
