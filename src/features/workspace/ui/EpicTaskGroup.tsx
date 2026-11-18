@@ -33,7 +33,7 @@ function formatOngoingEpicCounts(tasks: TaskSummary[]) {
   if (proposed > 0) {
     parts.push(`${proposed} proposed`);
   }
-  return parts.join(" · ");
+  return parts;
 }
 
 // EpicTaskGroup — renders epic rows with epic-level links only.
@@ -67,7 +67,7 @@ export function EpicTaskGroup({
         {epics.map((epic) => {
           const epicProgressPercent = computeEpicProgressPercent(epic.tasks);
           const ongoingEpic = isOngoingEpic(epic);
-          const ongoingCountsLabel = formatOngoingEpicCounts(epic.tasks);
+          const ongoingCounts = formatOngoingEpicCounts(epic.tasks);
 
           return (
             <li key={epic.path}>
@@ -87,9 +87,15 @@ export function EpicTaskGroup({
                   <span className="tree-meta epic-slug">{epic.slug}</span>
                 </span>
                 <span className="task-button-meta epic-button-meta">
-                  <span className="tree-meta">{epic.tasks.length} tasks</span>
+                  <span className="epic-count-tag">{epic.tasks.length} tasks</span>
                   {ongoingEpic ? (
-                    <span className="tree-meta epic-count-summary">{ongoingCountsLabel}</span>
+                    <span className="epic-count-summary">
+                      {ongoingCounts.map((label) => (
+                        <span className="epic-count-tag" key={label}>
+                          {label}
+                        </span>
+                      ))}
+                    </span>
                   ) : (
                     <>
                       <TaskProgressBar
