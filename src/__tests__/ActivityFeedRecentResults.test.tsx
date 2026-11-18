@@ -58,6 +58,89 @@ function toggle(row: HTMLDetailsElement, open: boolean) {
 }
 
 describe("Session recent completed results", () => {
+  it("alternates thinking and results, completing the same live thinking entry", () => {
+    const log = [use("a"), result("a")];
+    const live: PiRpcActivityEntry = { type: "thinking", delta: "new reasoning", ts: 3 };
+    const view = feed(log);
+    const thoughts = () =>
+      Array.from(view.container.querySelectorAll<HTMLDetailsElement>("details.pi-entry-thinking"));
+    view.update([...log, live]);
+    expect(view.rows()[0].open).toBe(true);
+    expect(thoughts()[0].open).toBe(true);
+    view.update([...log, { ...live, complete: true }]);
+    expect(view.rows()[0].open).toBe(false);
+    expect(view.rows()[0].querySelector(".pi-tool-body")).toBeNull();
+    expect(thoughts()[0].open).toBe(true);
+    const completed = [...log, { ...live, complete: true }, use("b"), result("b", true)];
+    view.update(completed);
+    expect(thoughts()[0].open).toBe(false);
+    expect(thoughts()[0].querySelector(".pi-entry-body")).toBeNull();
+    expect(view.rows()[1].open).toBe(true);
+    view.update([...completed, thinking(6)]);
+    expect(view.rows()[1].open).toBe(false);
+    expect(thoughts().map((row) => row.open)).toEqual([false, true]);
+    view.update([...completed, thinking(6), thinking(7)]);
+    expect(thoughts().map((row) => row.open)).toEqual([false, false, true]);
+  });
+
+  it.each(["tool", "thinking"])(
+    "empties the %s slot on first text, not every delta, and permits later completions",
+    (kind) => {
+      const log = kind === "tool" ? [use("a"), result("a")] : [thinking(1)];
+      const view = feed(log);
+      const row = () =>
+        view.container.querySelector<HTMLDetailsElement>(
+          kind === "tool" ? "details.pi-tool-entry" : "details.pi-entry-thinking",
+        )!;
+      const empty: PiRpcActivityEntry = { type: "text", delta: "", ts: 3 };
+      view.update([...log, empty]);
+      expect(row().open).toBe(true);
+      view.update([...log, { ...empty, delta: "First answer" }]);
+      expect(row().open).toBe(false);
+      expect(row().querySelector(".pi-entry-body")).toBeNull();
+      toggle(row(), true);
+      const answered = [...log, { ...empty, delta: "First answer, more tokens" }];
+      view.update(answered);
+      expect(row().open).toBe(true);
+      view.update(answered, false);
+      expect(row().open).toBe(true);
+      view.unmount();
+      const remount = feed(answered);
+      expect(
+        remount.container.querySelector<HTMLDetailsElement>(
+          kind === "tool" ? "details.pi-tool-entry" : "details.pi-entry-thinking",
+        )!.open,
+      ).toBe(false);
+      remount.update([...answered, use("later"), result("later")]);
+      expect(remount.rows().at(-1)!.open).toBe(true);
+    },
+  );
+
+  it("ignores hidden thinking but excluded/unpaired completions empty a thinking slot", () => {
+    const log = [use("a"), result("a"), thinking(3)];
+    const view = renderWithProviders(<ActivityFeed activityLog={log} isRunning hideThinking />);
+    expect(view.container.querySelector<HTMLDetailsElement>("details.pi-tool-entry")!.open).toBe(
+      true,
+    );
+    expect(view.container.querySelector(".pi-entry-thinking")).toBeNull();
+    view.rerender(<ActivityFeed activityLog={log} isRunning />);
+    expect(view.container.querySelector<HTMLDetailsElement>("details.pi-tool-entry")!.open).toBe(
+      false,
+    );
+    expect(
+      view.container.querySelector<HTMLDetailsElement>("details.pi-entry-thinking")!.open,
+    ).toBe(true);
+    for (const extra of [
+      [use("read", "READ"), result("read")],
+      [use("q", "questionnaire"), result("q")],
+      [result("unknown")],
+    ]) {
+      view.rerender(<ActivityFeed activityLog={[...log, ...extra]} isRunning />);
+      expect(
+        view.container.querySelector<HTMLDetailsElement>("details.pi-entry-thinking")!.open,
+      ).toBe(false);
+    }
+  });
   it("characterizes thinking native toggles, idle rerenders, aging and remount", () => {
     const log = [thinking(1)];
     const view = feed(log);
@@ -82,7 +165,7 @@ describe("Session recent completed results", () => {
   });
 
   it.each(["bash", "edit", "write"])(
-    "keeps %s output through thinking/text, start/stream and idle until completion",
+    "keeps %s output through live thinking, start/stream and idle until completion",
     (name) => {
       const view = feed([use("a", name)]);
       expect(view.rows()[0].open).toBe(name === "bash");
@@ -96,8 +179,7 @@ describe("Session recent completed results", () => {
       ).toHaveTextContent("output a");
       const streaming: PiRpcActivityEntry[] = [
         ...completed,
-        thinking(3),
-        { type: "text", delta: "Continuing without a completion", ts: 4 },
+        { type: "thinking", delta: "Live reasoning", ts: 3 },
         use("b", name),
         {
           type: "tool-output-streaming",
@@ -110,7 +192,8 @@ describe("Session recent completed results", () => {
       view.update(streaming);
       expect(view.rows()[0].open).toBe(true);
       view.update(streaming, false);
-      expect(view.rows()[0].open).toBe(true);
+      // Settled legacy thinking is now completed activity, even without complete metadata.
+      expect(view.rows()[0].open).toBe(false);
       view.update([...streaming, result("b", true, name)]);
       expect(view.rows().map((row) => row.open)).toEqual([false, true]);
       expect(view.rows()[0].querySelector(".pi-tool-body")).toBeNull();
