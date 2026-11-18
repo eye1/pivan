@@ -170,11 +170,6 @@ modules. CSS assets have owners; CSS import ownership is checked by inventory te
 
 ## Behavioral evidence and protected anchors
 
-Baseline source: `d56d4c404d4ab51f0d26cd35a156dad9fcb57d82`.
-Before extraction, six suites passed (357 tests): kanbanScheduler,
-eslintArchitectureRules, eslintArchitectureBoundaries, KanbanStartTaskDialog,
-KanbanBoardPane and kanbanThunks.
-
 | Boundary                 | Real collaborators                                                                                                                                                                                                                                         | Replacements / limit                                                                                                                                                                     |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Connected pilot story    | Board/card projection, eligibility, confirmation/cancel wiring, production Redux reducers and selectors                                                                                                                                                    | Model/settings/session lookup service edges; confirmed launch callback is an outbound observation, never invoked by this story. Not native or persisted-state proof.                     |

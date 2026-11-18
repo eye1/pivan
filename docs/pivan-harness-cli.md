@@ -2,6 +2,13 @@
 
 Pivan owns and distributes the operational harness implementation. Workspaces own task/epic state, `.agents/`, root policy, and repo catalogs; they do not carry a `scripts/` implementation tree.
 
+Changes to this source reach operators only through a separately authorized compatible
+app/CLI install; source delivery never updates, patches or restarts an installed runtime.
+Older installed participants keep their own behavior and may refuse newer options;
+report such refusals as real limitations, never patch installed bytes or fall back to
+a manual workaround. Sections below repeat this only where a command adds a specific
+compatibility rule.
+
 Task IDs use the strict **T0001–T9999** contract. See [four-digit identity](task-id-migration.md) for compatibility and retained evidence. The existing workspace conversion is a task-owned one-time operation, not a packaged CLI command.
 
 ## Commands
@@ -100,25 +107,11 @@ Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON in
 
 `task-pr` outcomes and `task-finalize` tails (through the internal remote-CI registration script; the public `kanban-remote-ci` command is retired in T1743) enroll a durable workspace-owned repository plus optional finite task/PR revision context. Their version-1 receipt names `monitoring: "protected-branches"`, repository, association ID, generation and whether registration changed state. It is not hosted coverage, merge approval or task success. Duplicate activity coalesces canonical provider identity; new task activity does not append an indefinite historical alarm.
 
-The internal observe entry (`rh-kanban-remote-ci.py observe`, used by the app's `remote-ci.observe`) accepts `--workspace`, not a task selector. Its explicit version-2 result contains task-reference eligibility, actual protection anchors and definition-led latest non-PR workflow/ref executions, retained frozen/pending finite contexts, scoped evidence/attempt times, summary and diagnostics. Legacy audit history remains unchanged in the Git-private store, not replayed into current rows. Registration receipts remain version 1. Routine provider reads require an open or canonically closed-within-72h task reference; missing/invalid/future Closed at does not qualify a closed task. Expiry preserves evidence and frozen results, not current archival-unavailable alarms. Exact trusted saved CI=no is omitted from normal monitoring rows/totals/copy, never a passed check or an inference from empty/API-refused results. Undated terminal packets are authoritative cached exclusions; feature/PR contexts stay historical and never trigger routine detail/recovery reads. Protected-ref scope is shared by provider scheduling and all current summaries. Empty enrollment/proof is not passed. State lives under the exact selected workspace Git directory at `pivan-branch-health/state.json`; validated v1 state is upgraded without resetting facts, while malformed/unsupported/unavailable identity refuses. Archival seed is read-only repository input, not retrospective task settlement. See [monitoring ownership](monitoring-workflows.md#protected-branch-health-t1625) for budgets, aliases, persistence and adoption limits.
+The internal observe entry (`rh-kanban-remote-ci.py observe`, used by the app's `remote-ci.observe`) accepts `--workspace`, not a task selector. Its explicit version-2 result contains task-reference eligibility, actual protection anchors and definition-led latest non-PR workflow/ref executions, retained frozen/pending finite contexts, scoped evidence/attempt times, summary and diagnostics. Registration receipts remain version 1. State lives under the exact selected workspace Git directory at `pivan-branch-health/state.json`; validated v1 state is upgraded without resetting facts, while malformed/unsupported/unavailable identity refuses. The app's observe operation with `refreshMetadata` (internally `observe --workspace <root> --refresh-metadata`) explicitly invalidates eligible metadata under the same single-flight and provider/time bounds; the native requested-run entry coalesces that intent at its next admitted start. No flag bypasses observation ownership or certifies a check.
 
-Normal monitoring uses bounded 30-minute private protected-scope/metadata reuse across
-helper processes, fresh latest workflow/ref manifests, without run-age/event/HEAD/job/ancestry or
-historical failure-debt auditing. Non-PR triggers replace each other within one
-workflow/ref; no execution is omitted. Separate external check/status reporting
-and new automatic finite certification are retired. Pending finite contexts stay
-Unassessed; stored frozen results and independent fresh merge/Repair/explicit
-hosted proof remain intact. Empirical newest-first API ordering is an explicitly
-accepted limitation, not a documented provider guarantee. This is not saved merge
-setup or finite delivery proof. The app's observe operation with `refreshMetadata`
-(internally `observe --workspace <root> --refresh-metadata`) explicitly invalidates eligible metadata under the same single-flight
-and provider/time bounds; deferred siblings refresh on their next fair opportunity.
-The existing native requested-run entry coalesces that intent at its next admitted
-start (default/minimum 180 seconds start-to-start), without another sweep/service/UI.
-No flag bypasses observation ownership or certifies a check. See the monitoring owner
-for expiry, identity, integrity, fairness, cold/finite costs and failure limits.
+[Monitoring workflows](monitoring-workflows.md#protected-branch-health-t1625) owns what observation does: 72-hour task-reference eligibility, latest-execution reporting, saved CI=no omission, metadata reuse and 180-second cadence, retained history and frozen results, budgets, aliases and limits. A monitoring result is never saved merge setup, finite delivery proof or a passed check.
 
-Explicit saved hosted-CI gates keep their independently provider-bound workflow/per-job requirements. A repository monitoring receipt cannot satisfy them; missing coverage contract refuses even if monitoring enrollment succeeded. Protection discovery never overwrites saved checked-merge setup below. No live migration, notification replay, worker start, install or release follows from source delivery.
+Explicit saved hosted-CI gates keep their independently provider-bound workflow/per-job requirements. A repository monitoring receipt cannot satisfy them; missing coverage contract refuses even if monitoring enrollment succeeded. Protection discovery never overwrites saved checked-merge setup below. No live migration, notification replay or worker start follows.
 
 ## Exact delayed merge handoff
 
@@ -279,7 +272,7 @@ restricted generated-summary repair followed by strict validation, and
 explicit scope, `CHANGED_EPICS`, then `CHANGED_DIRS`, then GitHub Actions change
 discovery may select touched epic audits; otherwise audits are workspace-wide.
 The core pass always validates the full workspace. The former standalone
-`validate-harness-core` command is retired (T1743); its checks run only as this core pass. Source delivery does not update an installed runtime.
+`validate-harness-core` command is retired (T1743); its checks run only as this core pass.
 
 Examples:
 
@@ -312,8 +305,7 @@ Do not combine this exact-task mode with workspace scope/noise flags. Both succe
 and refusal write nothing and grant no eligibility, consent, worker launch or
 installed-readiness certificate. Creators run it before verification success or
 handoff, leaving implementation unstarted through lifecycle/consent, not null
-configuration. Older installed tools require a compatible update; source delivery
-never patches installed participants.
+configuration.
 
 Scoped `kanban-json-validate <workspace> --scope <task-or-epic> [...]` still
 validates every discovered record and preserves all failures and exit codes. By
@@ -330,7 +322,7 @@ existing display limit. The named command, source/copied package and aggregate
 forwards it only to the Kanban validator. This is read-only reporting, not narrowed
 validation, severity changes, or historical task repair.
 
-`task-source-setup --repo-path <absolute-primary>` requires an explicit nonempty `--repo <name>`. The name remains the alias/metadata identity; the path overrides the default application clone and is passed as one argument to the canonical `task-worktree` helper. This works without catalog inference, including a selected-workspace primary with no application clone or a same-named decoy clone. Empty/relative paths and missing names fail; missing/non-Git or unsafe primaries retain the worktree helper's refusal diagnostics, with no fallback to another clone. Existing aliases are not repointed. Calls without the flag retain existing catalog/name-only behavior and worktree safeguards. Source delivery does not update installed helpers; older installations may reject the option until separately authorized compatible adoption.
+`task-source-setup --repo-path` is owned by [source setup](#source-setup-and-worktree-contracts).
 
 Named commands are the only dispatch route: the former `run <runtime-relative-path>` compatibility entry is retired (T1743) and refuses without executing anything. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, `PIVAN_HARNESS_PACKAGE_ROOT`, `PIVAN_HARNESS_VERSION`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
 
@@ -363,8 +355,7 @@ universal compare-and-swap guarantee. File/permission/conflict errors fail nonze
 inspect the current file/list before retrying. These operations retain dispatcher
 identity/admission gates and never write other task artifacts. Checking items does
 not mark Done, sync progress, append trace or declare lanes: callers still verify,
-maintain task state and run the canonical sweep. Source delivery requires a later
-approved compatible installer adoption; it does not upgrade the running harness.
+maintain task state and run the canonical sweep.
 
 Successful verification preserves `✅ valid` and reports canonical derived progress:
 
@@ -438,7 +429,7 @@ For an explicitly authorized primary outside the application clone catalog, pass
 pivan-harness task-source-setup "$PIVAN_TASK_PATH" --repo pivan-workspace --repo-path /authorized/selected/workspace
 ```
 
-`--repo-path` requires explicit nonempty `--repo`; it does not infer identity from the path or consult catalog declarations. The canonical worktree helper validates the primary and retains all safety refusals, without falling back to a same-named application clone. Setup retains existing ownership, aliases and repository metadata behavior; a conflicting named alias is never repointed. Missing/non-Git primaries and empty/relative paths fail. Explicit selection and delegated worktree safety remain unchanged. A compatible installed helper is required; source delivery alone is not adoption.
+`--repo-path <absolute-primary>` requires an explicit nonempty `--repo <name>`; the name stays the alias/metadata identity and the path, passed as one argument to the canonical worktree helper, overrides the default application clone. Identity is never inferred from the path or a catalog declaration, so it works for a selected-workspace primary with no application clone or a same-named decoy clone. The worktree helper validates the primary and keeps all safety refusals, never falling back to another clone. Existing ownership, aliases and repository metadata behavior are kept; a conflicting named alias is never repointed. Missing names, empty/relative paths and missing/non-Git/unsafe primaries fail. Calls without the flag keep catalog/name-only behavior.
 
 New default branches use verified canonical epic/task identity: `epics/E0001-tools/T0208-example` produces `e0001-t0208-example`, independent of selected epic or repository name. Source setup passes the full task path to allocation and ownership binding. Explicit branches and prefixes retain their supported semantics; established current feature records, exclusively owned registered worktrees and repository-verified source aliases are reused unchanged. Missing PR-associated branch identity, duplicate same-branch allocations, ambiguous defaults and unknown/nonexclusive reuse refuse rather than adopting ownership. Multiple distinct branches for the same task/repository are supported with explicit selection below. Repeat source setup also preserves the saved repository base unless `--base` is supplied; PR/CI metadata and aliases are not renamed or repointed. Use a full task path when the same short selector exists across epics.
 
@@ -514,7 +505,6 @@ See [checkout preparation](development-testing.md#prepare-a-checkout) for the se
 repository development step, [legacy task-content retirement](#explicit-local-task-content-commits)
 for narrowly scoped operational content, [starts/chains](task-successors.md) and
 [scheduler resource ownership](task-scratch.md#automatic-terminal-task-retention).
-Source delivery alone neither installs behavior nor authorizes app restart.
 
 ## Task PR selection and remote-CI outcomes
 
@@ -1127,8 +1117,7 @@ change an installed helper or running app.
 | Unsupported routing, absent context/start/boot/holder inspection, pruned/corrupt/full/unwritable store | Explicit uncertainty/unavailable; neither exhaustive tracing nor creator/release authority                             |
 
 This is identified managed coverage, not OS-wide interception or historical incident
-attribution. Source delivery does not install the producer/native reader/helper changes;
-compatible app/runtime adoption is separate. Rollback preserves readable records.
+attribution. Rollback preserves readable records.
 
 ### Atomicity, bounds and failure semantics
 
@@ -1210,7 +1199,7 @@ full/unwritable/unsafe storage or supervisor SIGKILL can leave an older intent o
 running snapshot. That is an incomplete observation, never current liveness or a
 synthetic exit. A post-replace sync failure may leave readable terminal bytes but
 still degraded durability/health. No repair populates historical missing outcomes. Rollback may disable producers but
-must preserve readable records. Source delivery does not install this behavior.
+must preserve readable records.
 
 #### Investigating unexplained lock leftovers (T1424)
 
@@ -1294,7 +1283,7 @@ index change or failed postcondition yields partial, with no second deletion. A
 recording-health failure is not an undo of the filesystem effect. Output/exit state
 is not Git synchronization: there is no automatic retry, sync, reset, stash, process
 termination or change to old records. Reinspect before a new independently confirmed
-attempt. Source delivery does not install/update the running app or CLI.
+attempt.
 
 ## Canonical package layout
 
@@ -1377,8 +1366,7 @@ approval requirements read from their own packets (the legacy `e0001-proposals.m
 helper was retired in T1736).
 There is no automatic conversion or historical rewrite. Older installed helpers
 may still offer the retired production mode; report that compatibility limit,
-never patch installed bytes or use a manual-writer fallback. Source delivery alone
-is not installed adoption.
+never patch installed bytes or use a manual-writer fallback.
 
 Before reservation or task/generated-file effects, task creation fetches current
 main and inspects every unpublished parent edge. Non-operational, mixed,
