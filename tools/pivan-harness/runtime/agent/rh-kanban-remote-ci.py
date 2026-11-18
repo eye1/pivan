@@ -655,15 +655,14 @@ def request_base_branch(metadata: dict[str, Any], request: dict[str, Any]) -> st
     label = (request.get("repository") or {}).get("label") if isinstance(request.get("repository"), dict) else None
     repo_name = (request.get("repository") or {}).get("name") if isinstance(request.get("repository"), dict) else None
     repositories = metadata.get("repositories") if isinstance(metadata, dict) else None
-    for repository in repositories if isinstance(repositories, list) else []:
-        if not isinstance(repository, dict):
-            continue
-        name = repository.get("name")
-        if label and name == label:
-            return first_nonempty(repository.get("baseBranch"))
-        if repo_name and name == repo_name:
-            return first_nonempty(repository.get("baseBranch"))
-    return None
+    matching = [row for row in repositories if isinstance(row, dict)
+                and row.get("name") in {label, repo_name}] if isinstance(repositories, list) else []
+    if len(matching) > 1:
+        branch = request.get("targetBranch") if request.get("kind") == "feature" else None
+        matching = [row for row in matching if branch and row.get("featureBranch") == branch]
+        if len(matching) != 1:
+            raise SystemExit("ambiguous PR allocation base; reconcile the exact repository/feature branch")
+    return first_nonempty(matching[0].get("baseBranch")) if matching else None
 
 
 def pr_record_merged(metadata: dict[str, Any], request: dict[str, Any]) -> bool:

@@ -122,6 +122,41 @@ def read_references(root, task):
         raise metadata_refusal(root, task, "repositories", "unreadable or malformed catalog") from exc
 
 
+class AliasInventoryIncomplete(ValueError):
+    """An incomplete alias inventory cannot prove absence of competing claims."""
+
+
+def source_aliases(root, scratch):
+    """Bounded current default and explicit-allocation claims, never follow parents."""
+    result = []
+    observed = 0
+    no_symlink_components(scratch, root)
+    for directory in (scratch / "source-worktrees", scratch / "source-allocations"):
+        no_symlink_components(directory, root)
+        if not directory.exists():
+            continue
+        if not directory.is_dir():
+            raise ValueError("source alias parent is not a directory")
+        for entry in directory.iterdir():
+            observed += 1
+            if observed > 4096:
+                raise AliasInventoryIncomplete("source alias inventory exceeds bound")
+            if directory.name == "source-allocations":
+                no_symlink_components(entry, root)
+                if not entry.is_dir():
+                    raise ValueError("source allocation alias parent is not a directory")
+                for alias in entry.iterdir():
+                    result.append(alias)
+                    observed += 1
+                    if observed > 4096:
+                        raise AliasInventoryIncomplete("source alias inventory exceeds bound")
+            else:
+                result.append(entry)
+    if os.path.lexists(scratch / "source-worktree"):
+        result.append(scratch / "source-worktree")
+    return result
+
+
 def associated(root, task, metadata, scratch, *, manual_target=None, allow_branch_drift=False, scheduled=False):
     resources, alias_targets = [], set()
     records = repository_records(root, task, metadata) if manual_target is not None else (metadata or {}).get("repositories", [])
@@ -154,17 +189,7 @@ def associated(root, task, metadata, scratch, *, manual_target=None, allow_branc
                 resources.append(recovered)
     if scheduled:
         return resources  # Task metadata plus exclusive receipt, not mutable scratch aliases.
-    aliases = []
-    if os.path.lexists(scratch):
-        no_symlink_components(scratch, root)
-        named = scratch / "source-worktrees"
-        no_symlink_components(named, root)
-        if named.exists():
-            if not named.is_dir():
-                raise ValueError("source alias parent is not a directory")
-            aliases.extend(named.iterdir())
-        if os.path.lexists(scratch / "source-worktree"):
-            aliases.append(scratch / "source-worktree")
+    aliases = source_aliases(root, scratch)
     targets = {str(item["path"]) for item in resources} | alias_targets
     for alias in aliases:
         if not alias.is_symlink():
@@ -284,6 +309,10 @@ def shared_reference(root, task, resource, tasks, *, manual=False, manual_legacy
         if manual:
             records = read_references(root, other)
             for index, repo in enumerate(records):
+                if (isinstance(repo, dict) and repo.get("name") == resource["metadata"]["name"]
+                        and isinstance(repo.get("baseBranch"), str)
+                        and repo["baseBranch"].removeprefix("origin/") == resource["branch"]):
+                    raise metadata_refusal(root, other, f"repositories[{index}].baseBranch", "worktree is referenced by another task")
                 try:
                     relevant = manual_reference(root, other, repo, index, resource["path"])
                 except ValueError:
@@ -305,15 +334,13 @@ def shared_reference(root, task, resource, tasks, *, manual=False, manual_legacy
                 for repo in metadata.get("repositories", []):
                     if not isinstance(repo, dict):
                         raise ValueError("malformed workspace repository reference")
-                    if repo.get("name") == resource["metadata"]["name"] and repo.get("featureBranch") == resource["branch"]:
+                    base = repo.get("baseBranch")
+                    base = base.removeprefix("origin/") if isinstance(base, str) else None
+                    if (repo.get("name") == resource["metadata"]["name"]
+                            and resource["branch"] in (repo.get("featureBranch"), base)):
                         raise ValueError("worktree is referenced by another task")
         scratch = task_scratch_path(other, root)
-        named = scratch / "source-worktrees"
-        no_symlink_components(named, root)
-        if historical and os.path.lexists(named) and not named.is_dir():
-            raise metadata_refusal(root, other, "source alias", "historical alias catalog is not a directory")
-        aliases = list(named.iterdir()) if named.is_dir() else []
-        aliases.append(scratch / "source-worktree")
+        aliases = source_aliases(root, scratch)
         if historical and any(os.path.lexists(alias) and not alias.is_symlink() for alias in aliases):
             raise metadata_refusal(root, other, "source alias", "historical alias ownership is uncertain")
         if any(alias.is_symlink() and (alias.resolve() == resource["path"] if manual
@@ -345,13 +372,15 @@ class PlanningClaims(list):
             for repo in records:
                 if not isinstance(repo, dict):
                     continue
-                name, branch = repo.get("name"), repo.get("featureBranch")
-                if isinstance(name, str) and isinstance(branch, str):
-                    try:
-                        self.targets.setdefault(str(worktree_path(name, branch)), set()).add(other)
-                        self.repositories.setdefault((str(repository_path(name)), normalize_segment(branch)), set()).add(other)
-                    except ValueError:
-                        pass
+                name, base = repo.get("name"), repo.get("baseBranch")
+                base = base.removeprefix("origin/") if isinstance(base, str) else None
+                for branch in (repo.get("featureBranch"), base):
+                    if isinstance(name, str) and name and isinstance(branch, str) and branch:
+                        try:
+                            self.targets.setdefault(str(worktree_path(name, branch)), set()).add(other)
+                            self.repositories.setdefault((str(repository_path(name)), normalize_segment(branch)), set()).add(other)
+                        except ValueError:
+                            pass
         from task_retention_progress import RUN
         for other in self:
             progress = RUN.get()
@@ -364,19 +393,12 @@ class PlanningClaims(list):
                 pass  # Unrelated malformed metadata does not defeat an exclusive receipt.
             try:
                 scratch = task_scratch_path(other, root)
-                named = scratch / "source-worktrees"
-                no_symlink_components(named, root)
-                aliases = []
-                if named.is_dir():
-                    for alias in named.iterdir():
-                        if len(aliases) >= 4096:
-                            self.incomplete = True
-                            break
-                        aliases.append(alias)
-                aliases.append(scratch / "source-worktree")
+                aliases = source_aliases(root, scratch)
                 for alias in aliases:
                     if alias.is_symlink():
                         self.targets.setdefault(os.readlink(alias), set()).add(other)
+            except AliasInventoryIncomplete:
+                self.incomplete = True
             except (OSError, ValueError):
                 pass
         if len(self) > 100000 or len(self.records) > 100000:

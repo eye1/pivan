@@ -463,6 +463,9 @@ existing_branch_path=$(git -C "$PRIMARY_REPO" worktree list --porcelain | awk -v
 ')
 
 if [ -n "$existing_branch_path" ]; then
+  if [ ! -e "$existing_branch_path" ]; then
+    fail "absent worktree registration remains for $BRANCH at $existing_branch_path; preserve it and reconcile through the exact absent-registration owner before retrying setup (no prune or force checkout)"
+  fi
   if [ "$existing_branch_path" != "$WORKTREE_PATH" ]; then
     fail "branch $BRANCH is already checked out at $existing_branch_path; reuse it or choose a different branch"
   fi
@@ -488,12 +491,13 @@ if [ -e "$WORKTREE_PATH" ]; then
 else
   [ "$CHECK_ONLY" -eq 0 ] || fail "worktree does not exist: $WORKTREE_PATH"
   mkdir -p "$WORKTREE_ROOT"
+  start_point=$(python3 "$SCRIPT_DIR/task_source_restore.py" "$PRIMARY_REPO" "$HARNESS_ROOT" "$owner_task" "$REPO_NAME" "$BRANCH" "$BASE_REF" "$NO_FETCH") || exit 1
   if git -C "$PRIMARY_REPO" show-ref --verify --quiet "refs/heads/$BRANCH"; then
     info "Adding existing local branch to canonical worktree path"
     git -C "$PRIMARY_REPO" worktree add "$WORKTREE_PATH" "$BRANCH"
   else
-    info "Creating task worktree from $BASE_REF ($base_sha)"
-    git -C "$PRIMARY_REPO" worktree add -b "$BRANCH" "$WORKTREE_PATH" "$BASE_REF"
+    info "Creating task worktree from verified start point $start_point (base: $BASE_REF)"
+    git -C "$PRIMARY_REPO" worktree add -b "$BRANCH" "$WORKTREE_PATH" "$start_point"
   fi
   worktree_created=yes
 fi

@@ -55,8 +55,9 @@ def test_saved_custom_feature_is_not_replaced_by_a_new_default_or_prefix(source)
     assert identity.resolve(workspace, str(task), "", "demo", primary, "", None) == (task, "legacy/custom-t9999")
     with pytest.raises(ValueError, match="prefix contradicts established"):
         identity.resolve(workspace, str(task), "", "demo", primary, "", "chosen-")
-    with pytest.raises(ValueError, match="contradicts established"):
-        identity.resolve(workspace, str(task), "", "demo", primary, "other", None)
+    # Explicit selection creates another allocation without replacing the default.
+    assert identity.resolve(workspace, str(task), "", "demo", primary, "other", None) == (task, "other")
+    assert identity.resolve(workspace, str(task), "", "demo", primary, "", None) == (task, "legacy/custom-t9999")
 
 
 def test_unbound_defaults_and_explicit_prefixes_remain_compatible(source, monkeypatch):
