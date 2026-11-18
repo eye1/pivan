@@ -212,6 +212,15 @@ No new schema, semantic classifier, questionnaire ceremony or Start gate is adde
 Scenario review assesses meaning separately from packaging tests. Native discovery
 proves availability, not future agent compliance or installed-app adoption.
 
+## Standing-document authoring
+
+[rh-task → Changing a documented rule](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#changing-a-documented-rule)
+owns how a task writes down a changed rule or contract in repository documentation,
+epic `repos.md` catalogs and maintained guidance. It sits in the skill entry so that
+implementation sessions meet it, not only task creation; the lifecycle helper's
+packet-authoring section links to it. It is authoring guidance with no checker, gate
+or required read of its own, and it does not ask for existing documents to be rewritten.
+
 ## Reads and optional plugins
 
 Use the advertised native Pi `SKILL.md` location; resolve helpers relative to its
