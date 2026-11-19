@@ -324,13 +324,13 @@ describe("KanbanBoardPane", () => {
     expect(css).toContain(".kanban-filter-group--assignee");
   });
 
-  it("keeps compact balanced outer gutters without changing vertical or internal spacing", () => {
+  it("keeps compact balanced outer gutters and a tight top inset without changing internal spacing", () => {
     const css = readFileSync(resolve(__dirname, "../styles/100-kanban.css"), "utf-8");
     const paneRule = css.match(/\.kanban-board-pane\s*\{[^}]*\}/)?.[0] ?? "";
     const lanesRule = css.match(/\.kanban-lanes\s*\{[^}]*\}/)?.[0] ?? "";
     const laneCardsRule = css.match(/\.kanban-lane-cards\s*\{[^}]*\}/)?.[0] ?? "";
 
-    expect(paneRule).toContain("padding: 8px 4px 12px;");
+    expect(paneRule).toContain("padding: 2px 4px 12px;");
     expect(lanesRule).toContain("gap: 10px;");
     expect(laneCardsRule).toContain("padding: 8px;");
   });
