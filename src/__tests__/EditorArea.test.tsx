@@ -6,6 +6,8 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { openIndicatorDetails, renderWithProviders } from "./test-utils";
+import { chartLatest, chartPoints, resetMemoryChartMock } from "./memoryChartMock";
+vi.mock("echarts/core", async () => (await import("./memoryChartMock")).echartsCoreMock);
 import { EditorArea } from "../surfaces/EditorArea";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import type { GitRepoStatus } from "../shared/git";
@@ -475,6 +477,7 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
 
 describe("EditorArea component", () => {
   beforeEach(() => {
+    resetMemoryChartMock();
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -567,9 +570,7 @@ describe("EditorArea component", () => {
     const trigger = container.querySelector(".memory-indicator")!;
     expect(trigger).toHaveTextContent("96M");
     openIndicatorDetails(trigger);
-    expect(
-      document.querySelector(".memory-sparkline polyline")!.getAttribute("points")!.split(" "),
-    ).toHaveLength(2);
+    expect(chartPoints()).toHaveLength(2);
     fireEvent.click(toggle);
     expect(container.querySelector(".memory-indicator")).toBeNull();
     expect(screen.queryByRole("dialog", { name: "Memory details" })).toBeNull();
@@ -595,7 +596,7 @@ describe("EditorArea component", () => {
     await act(async () => {});
     const trigger = container.querySelector(".memory-indicator")!;
     openIndicatorDetails(trigger);
-    expect(document.querySelector(".memory-sparkline circle")).not.toBeNull();
+    expect(chartLatest()).toBeDefined();
     fireEvent.keyDown(trigger, { key: "Escape" });
     fireEvent.click(screen.getByTitle("Open live cockpit (⌘5)"));
     await act(async () => {});
@@ -604,7 +605,7 @@ describe("EditorArea component", () => {
     act(() => store.dispatch(userTabActivated(file.id)));
     expect(container.querySelector(".memory-indicator")).toBe(trigger);
     openIndicatorDetails(trigger);
-    expect(document.querySelector(".memory-sparkline circle")).not.toBeNull();
+    expect(chartLatest()).toBeDefined();
     expect(
       mockTauriInvoke.mock.calls.filter(([command]) => command === "get_memory_snapshot"),
     ).toHaveLength(1);
