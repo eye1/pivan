@@ -10,6 +10,17 @@ import {
 import { MEMORY_TREND_CONSTANTS } from "../shared/diagnostics/memoryTrend";
 import type { MemorySnapshot } from "../services/workspace";
 import { footprintBucket, memorySnapshot as snapshot, piMemory } from "./factories/memorySnapshot";
+import {
+  chartInstances,
+  chartLatest,
+  chartPoints,
+  chartReloadLines,
+  liveChartCount,
+  resetMemoryChartMock,
+  setOptionCalls,
+} from "./factories/memoryChartMock";
+
+vi.mock("echarts/core", async () => (await import("./factories/memoryChartMock")).echartsCoreMock);
 
 const { mockGetMemorySnapshot } = vi.hoisted(() => ({ mockGetMemorySnapshot: vi.fn() }));
 vi.mock("../services/workspace", () => ({ getMemorySnapshot: mockGetMemorySnapshot }));
@@ -72,6 +83,7 @@ describe("MemoryIndicator", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-10T12:00:00Z"));
     mockGetMemorySnapshot.mockReset();
+    resetMemoryChartMock();
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
       configurable: true,
@@ -131,13 +143,13 @@ describe("MemoryIndicator", () => {
     expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
       "CLI processes320Mnot included in total",
     );
-    const firstY = details().querySelector("circle")!.getAttribute("cy");
+    const firstLatest = (details(), chartLatest()![1]);
     mockGetMemorySnapshot.mockImplementation(() =>
       Promise.resolve(snapshot({ piMemory: piMemory({ totalKb: 900 * 1024 }) })),
     );
     await advance();
     expect(indicator()).toHaveTextContent(/^96M$/);
-    expect(details().querySelector("circle")!.getAttribute("cy")).toBe(firstY);
+    expect(chartLatest()![1]).toBe(firstLatest);
     expect(details().querySelector(".memory-metric--cli")).toHaveTextContent("900M");
     await expectCompactDetails();
     fireEvent.keyDown(indicator(), { key: "Escape" });
@@ -166,13 +178,14 @@ describe("MemoryIndicator", () => {
     expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
       "640Mnot included in total",
     );
-    expect(details().querySelector("polyline")).toBeNull();
+    expect(chartPoints()).toHaveLength(1);
     await advance();
     expect(indicator()).toHaveTextContent("96Mstale");
     expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
       "960Mnot included in total",
     );
-    expect(details().querySelector("circle, polyline")).toBeNull();
+    expect(chartPoints()).toEqual([]);
+    expect(chartLatest()).toBeUndefined();
     await expectCompactDetails();
   });
 
@@ -299,7 +312,8 @@ describe("MemoryIndicator", () => {
     expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
     mounted.rerender(<MemoryIndicator visible />);
     expect(indicator()).toHaveTextContent(/^96M$/);
-    expect(details().querySelector("polyline")!.getAttribute("points")!.split(" ")).toHaveLength(2);
+    details();
+    expect(chartPoints()).toHaveLength(2);
     mounted.rerender(<MemoryIndicator visible={false} />);
     expect(mounted.container).toBeEmptyDOMElement();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -345,7 +359,8 @@ describe("MemoryIndicator", () => {
       });
       mounted.rerender(<MemoryIndicator visible />);
       expect(indicator()).toHaveTextContent(outcome === "success" ? /^128M$/ : /96Mstale/);
-      expect(details().querySelector("polyline") !== null).toBe(outcome === "success");
+      details();
+      expect(chartPoints().length > 1).toBe(outcome === "success");
       await advance(59_999);
       expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
       await advance(1);
@@ -491,7 +506,8 @@ describe("MemoryIndicator", () => {
     expect(tooltip).toHaveTextContent("Backend32MFrontend64M");
     expect(tooltip).toHaveTextContent("Physical footprint");
     expect(tooltip).toHaveTextContent("measured 0s ago");
-    expect(tooltip.querySelectorAll("circle")).toHaveLength(1);
+    expect(chartLatest()).toBeDefined();
+    expect(chartPoints()).toHaveLength(1);
     await expectCompactDetails();
   });
   it("keeps initial loading details compact across visual, copy and accessible text", async () => {
@@ -539,7 +555,7 @@ describe("MemoryIndicator", () => {
       expect(indicator()).toHaveTextContent("96Mstale 1m 0s");
       expect(indicator()).toHaveClass("memory-indicator--stale");
       expect(screen.getByRole("dialog")).toHaveTextContent("Backend32MFrontend64M");
-      expect(screen.getByRole("dialog").querySelector("circle, polyline")).toBeNull();
+      expect(chartPoints()).toEqual([]);
       expect(screen.getByRole("dialog")).toHaveTextContent("Stale physical footprint");
       await expectCompactDetails();
       await advance(65_000);
@@ -562,7 +578,8 @@ describe("MemoryIndicator", () => {
     await advance();
     expect(indicator()).toHaveTextContent("96Mstale 1m 0s");
     expect(details()).toHaveTextContent("measured 1m 0s ago; collection pending.");
-    expect(details().querySelector("circle, polyline")).toBeNull();
+    details();
+    expect(chartPoints()).toEqual([]);
     await expectCompactDetails();
   });
   it("clears retained measurement on app birth-identity change, including failed new app samples", async () => {
@@ -581,7 +598,7 @@ describe("MemoryIndicator", () => {
     await act(async () => {});
     details();
     await advance();
-    expect(document.querySelector(".memory-sparkline polyline")).toBeNull();
+    expect(chartPoints().length).toBeLessThan(2);
     expect(screen.getByRole("dialog")).toHaveTextContent("measured 1m 0s ago");
     await advance();
     expect(indicator()).toHaveClass("memory-indicator--stale");
@@ -603,8 +620,8 @@ describe("MemoryIndicator", () => {
     expect(indicator()).toHaveAttribute("data-memory-state", "neutral");
     expect(details()).toHaveTextContent("Backend32MFrontend64M");
     expect(details()).toHaveTextContent("measured 1m 0s ago");
-    expect(details().querySelectorAll("circle")).toHaveLength(1);
-    expect(details().querySelector("polyline")).toBeNull();
+    details();
+    expect(chartPoints()).toHaveLength(1);
   });
   it.each([
     { history: "stable", values: [500, 500, 500, 500, 500, 500] },
@@ -633,14 +650,10 @@ describe("MemoryIndicator", () => {
         expect(indicator()).toHaveAttribute("data-memory-state", "neutral");
         expect(indicator()).toHaveAttribute("class", "memory-indicator memory-indicator--neutral");
         expect(indicator()).toHaveTextContent(`${values[n]}M`);
-        const graph = details().querySelector(".memory-sparkline")!;
-        expect(graph).toHaveAttribute("class", "memory-sparkline");
-        expect(graph.querySelectorAll("circle")).toHaveLength(1);
-        if (n === 0) expect(graph.querySelector("polyline")).toBeNull();
-        else
-          expect(graph.querySelector("polyline")!.getAttribute("points")!.split(" ")).toHaveLength(
-            n + 1,
-          );
+        details();
+        expect(details().querySelector(".memory-history-chart")).not.toBeNull();
+        expect(chartLatest()![1]).toBe(values[n]);
+        expect(chartPoints()).toHaveLength(n + 1);
       }
       await expectCompactDetails();
     },
@@ -666,9 +679,9 @@ describe("MemoryIndicator", () => {
       const mounted = render(<MemoryIndicator visible={false} />);
       await act(async () => {});
       mounted.rerender(<MemoryIndicator />);
-      const graph = details();
-      expect(graph.querySelector("polyline")!.getAttribute("points")!.split(" ")).toHaveLength(3);
-      expect(graph.querySelectorAll(".memory-reload-marker")).toHaveLength(2);
+      details();
+      expect(chartPoints()).toHaveLength(3);
+      expect(chartReloadLines()).toHaveLength(2);
       expect(screen.getByRole("img")).toHaveAccessibleName(/UI reload/);
       mounted.unmount();
     }
@@ -680,7 +693,67 @@ describe("MemoryIndicator", () => {
     );
     render(<MemoryIndicator />);
     await act(async () => {});
-    expect(details().querySelector("polyline, .memory-reload-marker")).toBeNull();
+    details();
+    expect(chartPoints()).toHaveLength(1); // only the fresh run's own sample
+    expect(chartReloadLines()).toEqual([]);
+  });
+
+  it("creates one chart per open dialog, redraws only on new data or a new minute, and disposes it", async () => {
+    mockGetMemorySnapshot.mockImplementation(() =>
+      Promise.resolve(snapshot({ measuredAtMs: Date.now() })),
+    );
+    const mounted = render(<MemoryIndicator />);
+    await act(async () => {});
+    expect(chartInstances()).toHaveLength(0);
+    details();
+    expect(chartInstances()).toHaveLength(1);
+    expect(liveChartCount()).toBe(1);
+    const chartElement = screen.getByRole("img", { name: /Physical footprint history/ });
+    expect(chartElement).toHaveClass("memory-history-chart");
+    const initial = setOptionCalls();
+    expect(initial).toBeGreaterThan(0);
+    // The one-second clock alone must not redraw within the same minute.
+    await advance(5_000);
+    expect(setOptionCalls()).toBe(initial);
+    // The next minute's sample redraws once, without a second chart or extra polls.
+    await advance(60_000);
+    expect(chartInstances()).toHaveLength(1);
+    expect(chartPoints()).toHaveLength(2);
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Close memory details" }));
+    expect(liveChartCount()).toBe(0);
+    details();
+    expect(chartInstances()).toHaveLength(2);
+    expect(liveChartCount()).toBe(1);
+    mounted.rerender(<MemoryIndicator visible={false} />);
+    expect(liveChartCount()).toBe(0);
+    mounted.rerender(<MemoryIndicator />);
+    details();
+    expect(liveChartCount()).toBe(1);
+    mounted.unmount();
+    expect(liveChartCount()).toBe(0);
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it("names reload markers in the accessible description of the chart", async () => {
+    const now = Date.now();
+    mockGetMemorySnapshot.mockImplementation(() =>
+      Promise.resolve(
+        snapshot({
+          history: {
+            appIdentity: snapshot().appIdentity!,
+            revision: 1,
+            samples: [{ sampleId: "a", valueKb: 80 * 1024, collectedAtMs: now - 120_000 }],
+            reloads: [{ sequence: 7, atMs: now - 60_000 }],
+          },
+        }),
+      ),
+    );
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    details();
+    expect(screen.getByRole("img")).toHaveAccessibleName(/UI reload 7 — /);
+    expect(chartReloadLines()).toEqual([{ xAxis: now - 60_000 }]);
   });
 
   it("hydrates 361 six-hour samples and prunes samples and reloads just beyond the cutoff", () => {
@@ -787,9 +860,8 @@ describe("MemoryIndicator", () => {
     await act(async () => {});
     await advance();
     await advance();
-    const graph = details().querySelector("polyline")!;
-    expect(graph.getAttribute("points")!.split(" ")).toHaveLength(3);
-    expect(details()).toHaveTextContent("2m ago1m agonow");
+    details();
+    expect(chartPoints()).toHaveLength(3);
     mounted.rerender(<MemoryIndicator visible={false} />);
     let resolve!: (value: MemorySnapshot) => void;
     mockGetMemorySnapshot.mockReturnValueOnce(
@@ -802,15 +874,17 @@ describe("MemoryIndicator", () => {
     vi.setSystemTime(Date.now() + MEMORY_TREND_CONSTANTS.historyWindowMs + 1);
     await advance(1000);
     mounted.rerender(<MemoryIndicator visible />);
-    expect(details().querySelector("circle, polyline")).toBeNull();
+    details();
+    expect(chartPoints()).toEqual([]);
     await act(async () => resolve(snapshot()));
-    expect(details().querySelectorAll("circle")).toHaveLength(1);
-    expect(details().querySelector("polyline")).toBeNull();
+    details();
+    expect(chartPoints()).toHaveLength(1);
     mounted.unmount();
     mockGetMemorySnapshot.mockReturnValue(new Promise(() => {}));
     render(<MemoryIndicator />);
     expect(indicator()).toHaveAttribute("data-memory-state", "loading");
-    expect(details().querySelector("circle, polyline")).toBeNull();
+    details();
+    expect(chartPoints()).toEqual([]);
   });
 
   it("prunes on failed, replayed and out-of-order attempts and retains only in-window history on recovery", () => {

@@ -111,14 +111,26 @@ markers are written to disk/localStorage; only visibility persists. An additive
 bounded cut carries birth identity and revision, with malformed/foreign/older cuts
 rejected. Retained points seed only chart geometry, never last-good display or
 effect requests; there is no second collector or hydration timer.
-The chart uses actual available timestamps (6h/3h/now for a full window), preserving
-short-run scales and MB/GB values. Dashed vertical **UI reload** lines mark actual
-main-document starts after initial startup, with accessible names/times, on the same
-scale. Markers are retained for the inclusive six-hour window, capped at the newest 2,048
+The chart is an ECharts SVG line (Memory details only; a pure model in
+`domain/memorySparkline.ts`, option and lifecycle in `ui/`). It uses actual available
+timestamps on a time-ago x axis (`6h ago … now` hourly for a full window, finer ticks
+for short runs, never fewer than four labels), preserving short-run scales. The y axis
+uses 3–5 round, data-fitted ticks with gridlines and no forced zero baseline; labels
+keep the MB/GB conventions (GB with at most two decimals, trailing zeros trimmed) at a
+fixed 11px. The total is drawn as a 1.5px accent line with a soft area fill and a
+latest-point marker, in neutral, trend-independent colour. Pointing at the plot shows
+a crosshair and a one-line `HH:MM · value` tooltip; the metric cards keep every
+essential number, so hover is only an addition. Dashed vertical **UI reload** lines mark
+actual main-document starts after initial startup, on the same scale, with
+`UI reload <n> — <time>` in the hover text and the chart's accessible name. Markers are
+retained for the inclusive six-hour window, capped at the newest 2,048
 reload sequences; overflow/expiry never reduces About's cumulative count. An event
 can extend a short-run axis earlier but never fabricates measurements: empty or stale
 sample geometry remains suppressed. Native read/write and frontend age ticks prune
 both sets even when presentation is hidden or collection is failed/pending.
+
+The chart redraws only for a new sample, reload or minute, never for the one-second
+clock, and is disposed with the modal.
 
 Deterministic native/trend/chart/hydration tests prove six-hour boundaries, +1ms expiry and cap. Connected
 indicator/Settings/EditorArea tests prove hidden startup, pending success/failure,
