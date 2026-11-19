@@ -28,11 +28,7 @@ function clockTime(atMs: number): string {
 }
 
 /** Time of the latest sample plus the value, e.g. `14:32 · 1.21 GB`; reload lines follow when near. */
-export function memoryTooltipText(
-  model: MemoryHistoryChartModel,
-  atMs: number,
-  mb: number,
-): string {
+function memoryTooltipText(model: MemoryHistoryChartModel, atMs: number, mb: number): string {
   const tolerance = (model.end - model.start) / 60;
   const lines = [`${clockTime(atMs)} · ${formatMemoryMb(mb, model.unit)}`];
   for (const reload of model.reloads) {

@@ -18,9 +18,9 @@ import {
   liveChartCount,
   resetMemoryChartMock,
   setOptionCalls,
-} from "./memoryChartMock";
+} from "./factories/memoryChartMock";
 
-vi.mock("echarts/core", async () => (await import("./memoryChartMock")).echartsCoreMock);
+vi.mock("echarts/core", async () => (await import("./factories/memoryChartMock")).echartsCoreMock);
 
 const { mockGetMemorySnapshot } = vi.hoisted(() => ({ mockGetMemorySnapshot: vi.fn() }));
 vi.mock("../services/workspace", () => ({ getMemorySnapshot: mockGetMemorySnapshot }));

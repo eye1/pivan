@@ -3,7 +3,6 @@ import { memoryHistoryChartModel } from "../features/preferences/domain/memorySp
 import {
   buildMemoryHistoryChartOption,
   memoryHistoryAriaLabel,
-  memoryTooltipText,
 } from "../features/preferences/ui/memoryHistoryChartOption";
 
 const sample = (mb: number, seconds: number) => ({
@@ -11,15 +10,24 @@ const sample = (mb: number, seconds: number) => ({
   collectedAtMs: seconds * 1000,
 });
 
+const tooltipText = (
+  model: NonNullable<ReturnType<typeof memoryHistoryChartModel>>,
+  at: number,
+  mb: number,
+) =>
+  (buildMemoryHistoryChartOption(model) as Record<string, any>).tooltip.formatter([
+    { value: [at, mb] },
+  ]) as string;
+
 describe("memory history tooltip and aria text", () => {
   const model = memoryHistoryChartModel([sample(1200, 3_000), sample(1300, 3_540)], 3_600_000, [
     { sequence: 2, atMs: 3_540_000 },
   ])!;
 
   it("shows one time-and-value line, adding the reload only near a marker", () => {
-    const plain = memoryTooltipText(model, 3_000_000, 1200);
+    const plain = tooltipText(model, 3_000_000, 1200);
     expect(plain).toMatch(/^\d{1,2}:\d{2}(?:\s?[AP]M)? · 1\.17 GB$/);
-    const near = memoryTooltipText(model, 3_540_000, 1300).split("<br/>");
+    const near = tooltipText(model, 3_540_000, 1300).split("<br/>");
     expect(near[0]).toMatch(/ · 1\.27 GB$/);
     expect(near[1]).toMatch(/^UI reload 2 — /);
   });
