@@ -1,0 +1,76 @@
+# Dev bridge — Helpers and small recipes
+
+← [Dev bridge runbook](../dev-bridge.md)
+
+Read this page for a ready-made helper script or one of the small recipes below. The runbook's launch, isolation and [evidence](../dev-bridge.md#smoke-evidence-contract) rules apply. Raw commands here have no wrapper form; send them with `scripts/dev_bridge.sh raw` (see `scripts/dev_bridge.sh help raw`).
+
+## Minimal Pi bridge smoke
+
+`smoke_pi_bridge.sh` drives the bridge selected by `scripts/dev_bridge.sh`, then captures via the selected app's self-snapshot endpoint. It waits for health, opens the cockpit, opens a Pi session, sends a prompt, and captures the app DOM.
+
+```bash
+SCREENSHOT="tmp/screenshots/T0123-pi-bridge-smoke-$(date +%Y%m%d-%H%M%S).png"
+PIVAN_DEV_BRIDGE_PORT=18123 \
+PIVAN_CAPTURE_BRIDGE_PORT=17654 \
+PIVAN_SMOKE_WINDOW_OWNER="Pivan Dev t0123" \
+  scripts/smoke_pi_bridge.sh "$SCREENSHOT" \
+  "Smoke test: reply with exactly 'pivan smoke ok' and do not edit files."
+```
+
+For deterministic UI-only smoke that avoids model/API dependency, use a local slash command:
+
+```bash
+scripts/dev_bridge.sh wait-health
+scripts/dev_bridge.sh open-cockpit
+scripts/dev_bridge.sh open-pi-session
+sleep 3
+scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
+```
+
+Expected state: cockpit is open, a Pi tab exists, and the active tab label is `SmokeBridge`.
+
+## Wizard smoke helper
+
+To smoke first-run setup without mutating a real workspace or Pi global config, launch an isolated dev app with a missing workspace root and run:
+
+```bash
+PIVAN_DEV_INSTANCE_ID=t0270 PIVAN_DEV_PORT=15270 PIVAN_DEV_BRIDGE_PORT=18270 \
+  PIVAN_WORKSPACE_ROOT=/tmp/pivan-missing-t0270 ./launch-dev.sh
+PIVAN_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
+```
+
+The helper validates the wizard/prerequisite/Pi-readiness path, invalid-folder handling, and clone-confirmation surface without running `git clone`.
+
+## Tooltip focus and Escape smoke (full bridge only)
+
+```bash
+# Memory is a deliberate modal, unlike other hover/focus status-widget popovers (T1556).
+scripts/dev_bridge.sh focus-selector '.memory-indicator' 0
+scripts/dev_bridge.sh assert-selector 'button.memory-indicator[aria-expanded="false"]'
+scripts/dev_bridge.sh assert-selector 'body:not(:has(.status-details-toggle))'
+scripts/dev_bridge.sh click-selector '.memory-indicator' 0
+scripts/dev_bridge.sh wait-for-selector '.memory-details-dialog[role="dialog"][aria-modal="true"]' 5000
+scripts/dev_bridge.sh assert-selector '.memory-details-header .modal-close'
+scripts/dev_bridge.sh capture-self tmp/screenshots/memory-modal.png
+scripts/dev_bridge.sh press-escape-selector '.memory-details-dialog' 0
+scripts/dev_bridge.sh wait-for-selector 'body:not(:has(.memory-details-dialog))' 5000
+scripts/dev_bridge.sh assert-selector 'button.memory-indicator[aria-expanded="false"]'
+```
+
+In a hidden WebView, CSS `:focus` can be false even when `document.activeElement`
+is correct. The focus command verifies the latter; use connected tests or an
+isolated in-document fixture to verify initial modal focus and dismissal restoration,
+not a CSS pseudo-class alone. The modal's internal scrolling region remains between
+header close and Copy values in keyboard traversal.
+
+Both commands accept a nonempty CSS selector and optional nonnegative safe-integer index (default `0`). Invalid selectors/indexes, missing HTML targets, and failed focus return structured failures and nonzero CLI exits. Focus succeeds only when `document.activeElement` is the addressed light-DOM target; it does not alter tabindex or disabled state. Already-focused targets succeed.
+
+Escape dispatches a synthetic bubbling, cancelable `keydown` with `key`/`code` `Escape` to the addressed target without focusing it. `escapeDispatched`, `defaultPrevented`, and `isTrusted: false` describe delivery, not application handling; cancellation is successful delivery. Assert tooltip closure separately. This is not trusted/native input, Tab navigation, arbitrary keys, shadow-DOM traversal, or accessibility certification. Neither command is allowed in production capture-only mode.
+
+## Synthetic image paste
+
+The raw `paste-test-image` command dispatches a synthetic paste event carrying image bytes to the textarea at `selector`/`index`; `name`, `mimeType` and `dataBase64` are optional. It accepts optional `clipboardText` with synthetic image bytes and reports `defaultPrevented` and the textarea `value`: it tests the real paste owner, not an OS clipboard keystroke.
+
+## Fixed GUI prompt read
+
+For side-effect-free fixed GUI prompt authority smoke, the full development bridge accepts `raw '{"type":"get-bundled-prompt","id":"epic-assistant"}'`. It returns the normal typed/native compatibility DTO with compiled content and logical provenance. Native fixed-ID validation rejects unknown IDs; no workspace file, launch or state mutation is involved. This command is not available in the minimal production bridge.

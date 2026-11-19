@@ -46,11 +46,11 @@ real shared state, not a sandbox: edits, task state and catalog/watcher activity
 remain visible to both apps. Never execute the same task concurrently. Separate
 app identity, ports, profile/HOME and session history; do not copy credentials.
 
-| Target                      | Setup                                                                                                                                                                                                                                                                                                    |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Running production app      | Preserve the process and sessions. Resolve its exact PID/birth and owned loopback port; use the existing capture-only bridge. Do not enable full smoke control or restart merely to collect diagnostics.                                                                                                 |
-| Development build           | Prepare a feature checkout, then follow the [manual diagnostic instance recipe](dev-bridge.md#operator-driven-manual-diagnostic-instance). Use a distinct instance and Vite/HMR/bridge ports, fresh HOME/XDG/profile/history, explicit selection of the same workspace and that profile's auto-sync off. |
-| Production-like owned build | Use a reviewed release artifact and separate profile for an authorized sequential comparison. Do not install over or stop the operator app. Qualify workspace selection and capture-only bridge before observing.                                                                                        |
+| Target                      | Setup                                                                                                                                                                                                                                                                                                                |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Running production app      | Preserve the process and sessions. Resolve its exact PID/birth and owned loopback port; use the existing capture-only bridge. Do not enable full smoke control or restart merely to collect diagnostics.                                                                                                             |
+| Development build           | Prepare a feature checkout, then follow the [manual diagnostic instance recipe](dev-bridge/diagnostics.md#operator-driven-manual-diagnostic-instance). Use a distinct instance and Vite/HMR/bridge ports, fresh HOME/XDG/profile/history, explicit selection of the same workspace and that profile's auto-sync off. |
+| Production-like owned build | Use a reviewed release artifact and separate profile for an authorized sequential comparison. Do not install over or stop the operator app. Qualify workspace selection and capture-only bridge before observing.                                                                                                    |
 
 Current production builds enforce [one runtime per user](git-workflows.md#production-singleton-admission-t1471).
 Different HOME, bundle identity, ports or bridge flags do not bypass it. Use a
@@ -58,7 +58,7 @@ supported development build alongside production; release-artifact comparisons
 need a separately authorized sequential workflow. Older installed versions may
 differ—source behavior is not installed-adoption proof.
 
-The [manual launch recipe](dev-bridge.md#operator-driven-manual-diagnostic-instance)
+The [manual launch recipe](dev-bridge/diagnostics.md#operator-driven-manual-diagnostic-instance)
 owns the complete profile, toolchain, port and DEV-only job/cleanup environment;
 confirm persisted workspace selection before collection. Disabled jobs do not stop watchers,
 manual actions or work already admitted by another app. DEV React User Timing and
@@ -75,7 +75,7 @@ to point it at the real workspace; use the ordinary manual-diagnostic launch pat
 
 1. **Take a bounded baseline.** Resolve the target and port; do not assume the
    default port belongs to it. With a fresh private output directory and the
-   admitted port, use the [memory export](dev-bridge.md#production-memory-diagnostic-export):
+   admitted port, use the [memory export](dev-bridge/diagnostics.md#production-memory-diagnostic-export):
    ```bash
    PIVAN_DEV_BRIDGE_PORT="$PORT" scripts/dev_bridge.sh health
    PIVAN_DEV_BRIDGE_PORT="$PORT" scripts/dev_bridge.sh memory-diagnostic-export 15 > "$OUT/memory.json"
@@ -120,7 +120,7 @@ npm run session-lifecycle:profile -- \
   --out "$OUT/lifecycle.json" --cycles 3 --post-close-ms 30000,120000
 ```
 
-The [bridge recipes](dev-bridge.md#memory-retention-diagnostics-smoke) cover surface
+The [bridge recipes](dev-bridge/diagnostics.md#memory-retention-diagnostics-smoke) cover surface
 and lifecycle usage. These flags record explicit scope; they do not grant it.
 Custom prompts can invoke providers/tools; only the default `/name` is intended as
 a no-model control. Sequential post-close waits record actual elapsed time, not

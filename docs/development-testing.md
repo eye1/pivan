@@ -371,8 +371,8 @@ review changed invariants, incoming impact and source-qualified retained evidenc
 Prefer supported quiet assertions and inspected captures when they prove the required
 behavior; optional hidden/zero-frame/unavailable telemetry alone does not justify a
 blocker, broad repeat smoke, relaunch or presentation question. For a failed required
-invariant, use [hidden-WebView diagnosis and recovery](dev-bridge.md#hidden-webview-diagnosis-and-recovery).
-Run the [bounded development rendering observation](dev-bridge.md#bounded-rendering-observation-development-only)
+invariant, use [hidden-WebView diagnosis and recovery](dev-bridge/live-rendering.md#hidden-webview-diagnosis-and-recovery).
+Run the [bounded development rendering observation](dev-bridge/live-rendering.md#bounded-rendering-observation-development-only)
 against verified receipt/About identity without events only when real frame progress
 is required or scheduling is a useful failure hypothesis. Readiness/screenshots do
 not prove a live frame clock; nonzero callbacks do not prove scenario success.

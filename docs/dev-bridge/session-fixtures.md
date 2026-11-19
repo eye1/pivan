@@ -1,0 +1,65 @@
+# Dev bridge — Session and Cockpit fixtures
+
+← [Dev bridge runbook](../dev-bridge.md)
+
+Read this page when a task needs deterministic session content without a provider. Each fixture is an option of the [disposable launcher](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures); its fixture, isolation, readiness, stop and capture rules apply unchanged, and so does the [evidence contract](../dev-bridge.md#smoke-evidence-contract).
+
+## Text-stream measurement smoke (T1626)
+
+Use `--source-harness --rpc-fixture pi-measurement` with fixture AGENTS.md exactly
+`# Disposable Pi error smoke workspace\n` and the fixture's own Git/origin (fixture
+root is `workspace.parent`). The driver emits raw JSONL through the real native and
+frontend paths, not injected measurements or provider requests. Gates are files named
+`release-measurement-<gate>`; gate delays are controlled receipt evidence, not
+provider timing. Never insert sleeps or minimums to make rates look better.
+
+| Send                                                         | Gates (in order)                                                                                                                                      | Expect                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `measurement-text`                                           | `text-first`, `text-end`                                                                                                                              | Active timing before First, numeric Live after the delta, retained text facts after close; no Last and no empty measurements group. Live is text-only; Indicators Output uses text plus arguments from matched receipt intervals.                                                                                                                                              |
+| `measurement-short` (fresh session)                          | none                                                                                                                                                  | Same-burst start/delta/end: a single burst is always unavailable, regardless of end delay.                                                                                                                                                                                                                                                                                     |
+| `measurement-interrupt`, then Stop                           | optionally `interrupt-second` first                                                                                                                   | The unfinished block never replaces completed text facts or adds a successful text rate; reliable cancelled output does count toward Output.                                                                                                                                                                                                                                   |
+| `measurement-output` (T1656)                                 | `output-first`, `output-text`, `output-text-end`, `output-thinking`, `output-arguments`, `output-arguments-end`, `output-second`, `output-second-end` | Unequal text/argument intervals, sparse thinking, one unmeasurable block; end gates show excluded tail time; unrelated provider usage and repeated finals add nothing. Recompute Output from the DEV-only `data-output-tokens`/`data-output-receipt-ms`/`data-output-sampled-at` on `.cockpit-call-statistics` (absent in production); the pair stays stable between receipts. |
+| `measurement-recovery` (T1664)                               | `recovery-decrease` (Output unavailable), `recovery-next`, `recovery-arguments`, `recovery-end`, `recovery-text`, `recovery-text-end`                 | A new bounded partial epoch on the same connection; the synthetic token estimate drops from three (`establis`) to one (`establish`). Never count the discarded span.                                                                                                                                                                                                           |
+| `measurement-claude-incremental` (T1755)                     | `claude-first`, `claude-second`, `claude-end`, `claude-tool`                                                                                          | Text-only Live/First, a real stream interval, confirmed tool precedence. **Without upstream source facts, Output stays `—`** (`rateBasis: generationUnavailable`, T1789).                                                                                                                                                                                                      |
+| `measurement-claude-burst` (fresh session)                   | none                                                                                                                                                  | One stdout write: Calls increments, Output stays `—`, no decode pair; a sub-two-second stream has no legend row.                                                                                                                                                                                                                                                               |
+| `measurement-claude-unknown`                                 | `claude-first`, `claude-second`, `claude-end`                                                                                                         | Provider identity omitted: `rateBasis: unknown`, Output unavailable, no guess from the model label.                                                                                                                                                                                                                                                                            |
+| `measurement-zero`                                           | `zero-second`                                                                                                                                         | Non-Claude `a` then `b` (one token each): known `0 tok/s`, distinct from unavailability.                                                                                                                                                                                                                                                                                       |
+| `measurement-claude-source-replay` / `-source-batch` (T1789) | none                                                                                                                                                  | Replays (or batches) synthetic/sanitized `workspace.parent/upstream-observations.jsonl` records (`nativeReceivedMs`, `event`); native source pairs and Output must match independently computed sums in both modes. Never copy operator sessions or credentials.                                                                                                               |
+
+Read native and accepted Redux numeric facts, inspect normal and constrained-width
+Session/Indicators captures (including activity Model wait), and record source and
+receipt identity plus limits. No live app data, provider calls or installed-app
+effects; real Haiku evidence is collected separately through the real producer path.
+
+## Saved operator-message indicator smoke (T1487)
+
+Use `--source-harness --rpc-fixture operator-messages` with a disposable fixture
+whose `AGENTS.md` is exactly `# Disposable operator-message count smoke\n`.
+The source-only driver replaces Pi, not native statistics or frontend state.
+Initial stats include real fixture file/header identity and deliberately omit the
+new scalar, so the native whole-file reader must supply it. Send `initial`,
+`image-only`, and a serialized questionnaire answer through ordinary input:
+U=1 hides the pill, U=2 shows 1, U=3 shows 2. `/compact`, `/new` and the normal
+Resume picker exercise compaction, isolation and reopen without provider calls.
+The image-only payload is synthetic classification evidence, not image decoding
+or provider behavior. Inspect captures and unchanged saved bytes around read-only
+refreshes; stop only the owned supervisor. No live task or operator data is needed.
+For file-row identity smoke, `file-reads` emits and persists three distinct raw read
+calls: relative and absolute spellings of `docs/read rows.md` (3000 bytes each),
+plus `other/read rows.md` (6000 bytes). Assert one 2-read/6000-byte aggregate and
+one distinct 1-read/6000-byte row, then reopen to verify saved/live consistency.
+
+## Indicators widget evidence fixture
+
+**`pi-fidelity` widget evidence (T1728).** The `widget-evidence` scenario persists twelve file reads, twelve distinct-generation context reads, twelve large non-read results and twelve failed calls with synthetic timing. Click each Indicators wrench and inspect its destination prompt and source-file pointers. `widget-evidence-live` keeps the session active for click-time checks before history refresh. The fixture runs no tools, publishes nothing and contacts no provider. Resume the source to exercise physical-line history, and a destination to check source-task inference isolation.
+
+## Nonpublishing guided Create capture (T0202)
+
+Use the explicit source-only `--rpc-fixture guided-prompt-capture` for real
+compiled prompt/attachment dispatch without publication/provider execution.
+[Setup, bounded private capture schema and repeatable scenario](../integration-event-sources.md#nonpublishing-guided-prompt-dispatch-smoke)
+use the same [disposable launcher and owned shutdown](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures). Never repurpose the
+publishing `task-created` fixture or temporarily instrument it for capture-only
+checks. Use synthetic inputs only; captures remain local scratch, never uploads.
+This fixture proves dispatch/settlement and absence of operational effects, not
+creator behavior, image decoding or actual implementation autostart.

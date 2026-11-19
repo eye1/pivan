@@ -28,7 +28,7 @@ full-buffer subscriptions/caches. The pure `shared/diagnostics/memoryOwnership.t
 projection is fixed-key and length-only, with bounded index/hunk scans and explicit
 lower-bound truncation. Older callers have null ownership, not zero. Logical UTF-16
 slots can overlap/alias; intentionally open review snapshots may outlive sessions.
-Neither is a physical-memory or leak claim. See [memory export interpretation](dev-bridge.md#production-memory-diagnostic-export).
+Neither is a physical-memory or leak claim. See [memory export interpretation](dev-bridge/diagnostics.md#production-memory-diagnostic-export).
 
 ### Passive session-shell observations (T1239)
 
@@ -38,7 +38,7 @@ the two isolated callbacks without sharing provider lexical scopes. Only the
 existing explicit export samples its fixed windows; the shared v2 projection
 copies numeric fields and fixed roles. No extra About UI, Inspector, timer,
 finalizer, strong target history, snapshot, GC or native command is introduced.
-See [bounds and interpretation](dev-bridge.md#passive-session-shell-lifetime-observations-t1239):
+See [bounds and interpretation](dev-bridge/diagnostics.md#passive-session-shell-lifetime-observations-t1239):
 noncollection is inconclusive, evictions/resets are not reclamation, and counts
 are not bytes, reference paths or a leak/prevention verdict.
 
