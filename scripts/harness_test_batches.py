@@ -2,7 +2,7 @@
 
 Historical family phase sums guide scheduling, never cache results or omit new
 files. Assignment is deterministic and file-cohesive; every collected item goes
-to exactly one batch. Each CI job uses four workers, eight across both machines.
+to exactly one batch. Each CI job uses two workers, four across both machines.
 """
 from collections import Counter
 import math
@@ -52,7 +52,7 @@ def partition(nodeids, costs=COSTS):
 
 def pytest_addoption(parser):
     parser.addoption("--harness-batch", type=int, choices=(1, 2),
-                     help="CI-only complete-suite batch (two standard runners, four workers each)")
+                     help="CI-only complete-suite batch (two standard runners, two workers each)")
 
 
 def pytest_collection_modifyitems(config, items):

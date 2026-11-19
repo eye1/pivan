@@ -18,8 +18,8 @@ import remote_ci_attempts as attempts
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
-    ".github/workflows/ci.yaml": "e69f0af16f248a2d8d772a2386db17863243c60c",
-    "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    ".github/workflows/ci.yaml": "64ceeab06d0c8527ab1fa51fe1973c9a818cf471",
+    "scripts/harness_test_batches.py": "47e2ff9f473fe5f58f21f33e30aa1cee528eb5ff",
 }
 # T1734 restored the two-batch harness topology (same reviewed workflow blob as
 # the T1725 overlap version); its logical gate requires both static batch jobs
@@ -88,6 +88,12 @@ SUPPORTED_INPUT_VERSIONS = (
         ".github/workflows/ci.yaml": "644bc925d9a3c6de2a73d10441ce163efa4ea508",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
+    # T1801's two-worker Vitest workflow before the harness worker change.
+    {
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
+        ".github/workflows/ci.yaml": "e69f0af16f248a2d8d772a2386db17863243c60c",
+        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    },
     # T1795's cache-repaired workflow before T1801's hosted Vitest worker setting.
     {
         "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
@@ -130,6 +136,7 @@ CONDITIONAL_CHECKS = frozenset(("Scaffold ownership", "Release-note fragments", 
 LEGACY_FRONTEND = ("Frontend Tests (Vitest 1/2)", "Frontend Tests (Vitest 2/2)")
 FRONTEND = tuple(f"Frontend Tests (Vitest {index}/3)" for index in (1, 2, 3))
 CONSOLIDATED_WORKFLOWS = frozenset((SUPPORTED_INPUTS[".github/workflows/ci.yaml"],
+                                    "e69f0af16f248a2d8d772a2386db17863243c60c",
                                     "446ac8b28d45455ff4a66b6790479b73d3475886",
                                     "2f525fca06a45b1f917bfff26f495806fc745090",
                                     "8b55cea3fa7fcffbf99478279491b39f7d6e28bc"))

@@ -112,9 +112,13 @@ def test_cache_repair_keeps_prior_topology_without_carrying_forward_coverage():
         assert not coverage.unchanged_inputs(query, REPO, 'before', 'after', name)
 
 
-def test_hosted_vitest_worker_change_keeps_prior_topology_without_carrying_forward_coverage():
+@pytest.mark.parametrize("workflow", [
+    "446ac8b28d45455ff4a66b6790479b73d3475886",
+    "e69f0af16f248a2d8d772a2386db17863243c60c",
+])
+def test_hosted_worker_changes_keep_prior_topology_without_carrying_forward_coverage(workflow):
     previous = next(version for version in coverage.SUPPORTED_INPUT_VERSIONS
-                    if version['.github/workflows/ci.yaml'] == '446ac8b28d45455ff4a66b6790479b73d3475886')
+                    if version[".github/workflows/ci.yaml"] == workflow)
     assert coverage.matrix_groups(previous) == coverage.matrix_groups(coverage.SUPPORTED_INPUTS)
     assert coverage.frontend_checks(previous) == coverage.FRONTEND
     assert coverage.harness_checks(previous) == coverage.SPLIT_HARNESS_CHECKS

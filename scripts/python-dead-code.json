@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "entries": [
     {
-      "fingerprint": "28073e360fc31f887fbf35ff2326395ae95422cec8937d174052cb67ef193a1e",
+      "fingerprint": "4c9e36c0d453adb21c45ae73a860c489ccb67e4e6241711a941896d2c82d9e32",
       "kind": "function",
       "path": "scripts/harness_test_batches.py",
       "symbol": "pytest_addoption",
