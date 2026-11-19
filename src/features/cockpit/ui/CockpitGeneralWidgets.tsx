@@ -144,7 +144,7 @@ export function CockpitGeneralWidgets({
                 <p>
                   {longestToolCalls.eligibleDurationCount === 0
                     ? "Completed Pi RPC tool calls appear here once reliable duration data is available."
-                    : "Session-wide top 10 completed Pi RPC tool calls lasting 5s or longer, ranked by reliable elapsed time."}
+                    : "Top 10 completed Pi RPC tool calls lasting 5s or longer."}
                 </p>
               </div>
               <div className="cockpit-session-widget-count-group">
@@ -223,7 +223,7 @@ export function CockpitGeneralWidgets({
                 <p>
                   {largestToolResults.completedResultCount === 0
                     ? "Completed non-read Pi RPC tool results appear here once exact result sizes are available."
-                    : "Session-wide top 10 completed non-read Pi RPC tool results 2 KB or larger, ranked by exact bytes only."}
+                    : "Top 10 completed non-read Pi RPC tool results 2 KB or larger."}
                 </p>
               </div>
               <div className="cockpit-session-widget-count-group">
@@ -370,7 +370,7 @@ export function CockpitGeneralWidgets({
                 <p>
                   {largestFileReads.completedReadCount === 0
                     ? "Completed read-equivalent file results appear here once exact sizes are available."
-                    : "All session files 5 KB or larger, ranked by aggregate exact bytes returned from successful read-equivalent results."}
+                    : "Read files 5 KB or larger, ranked by aggregate exact bytes."}
                 </p>
               </div>
               <div className="cockpit-session-widget-count-group">
@@ -444,7 +444,7 @@ export function CockpitGeneralWidgets({
                 <p>
                   {contextLoads.length === 0
                     ? "No skill, command, or Pivan context files detected in read activity."
-                    : "Skills, slash-command docs, AGENTS.md, and Pivan task/epic files detected from read tool activity."}
+                    : "Skills and Pivan task/epic files detected from read tool activity."}
                 </p>
               </div>
               <div className="cockpit-session-widget-count-group">

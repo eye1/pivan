@@ -1734,16 +1734,18 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Longest lasting tool calls")).toBeTruthy();
     const longestToolWidget = document.querySelector(".task-cockpit-longest-tools-widget");
     expect(longestToolWidget?.textContent).toContain(
-      "Session-wide top 10 completed Pi RPC tool calls lasting 5s or longer",
+      "Top 10 completed Pi RPC tool calls lasting 5s or longer.",
     );
+    expect(longestToolWidget?.textContent).not.toContain("Session-wide top 10");
     expect(longestToolWidget?.textContent).toContain("read");
     expect(longestToolWidget?.textContent).toContain("bash");
     expect(longestToolWidget?.querySelector(".task-cockpit-duration-badge")).toBeTruthy();
     expect(screen.getByText("Largest tool results")).toBeTruthy();
     const toolCallList = document.querySelector(".task-cockpit-largest-results-widget");
     expect(toolCallList?.textContent).toContain(
-      "Session-wide top 10 completed non-read Pi RPC tool results",
+      "Top 10 completed non-read Pi RPC tool results 2 KB or larger.",
     );
+    expect(toolCallList?.textContent).not.toContain("Session-wide top 10");
     expect(toolCallList?.textContent).toContain("bash");
     expect(toolCallList?.textContent).toContain("shell");
     expect(toolCallList?.textContent).toContain("npm test");
@@ -1777,7 +1779,10 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-general-quadrant-markdown")).toBeTruthy();
     expect(screen.getByText("Largest files read")).toBeTruthy();
     const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
-    expect(largestFilesWidget?.textContent).toContain("All session files 5 KB or larger");
+    expect(largestFilesWidget?.textContent).toContain(
+      "Read files 5 KB or larger, ranked by aggregate exact bytes.",
+    );
+    expect(largestFilesWidget?.textContent).not.toContain("All session files 5 KB or larger");
     expect(largestFilesWidget?.textContent).toContain("App.tsx");
     expect(largestFilesWidget?.textContent).toContain("5.0 KB");
     expect(screen.queryByText("Markdown files read")).toBeNull();
