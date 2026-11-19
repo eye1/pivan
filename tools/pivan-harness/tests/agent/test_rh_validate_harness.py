@@ -75,6 +75,28 @@ def write_kanban(path: Path, *, lane: str = "Done") -> None:
     )
 
 
+class TestRepoCatalogIntegration(unittest.TestCase):
+    def test_absent_valid_and_prose_catalogs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_minimal_core(root)
+            epic = root / "epics" / "E0001-fixture"
+            epic.mkdir(parents=True)
+            (epic / "epic.md").write_text("**Status:** 🔵 Active — ongoing\n")
+            (epic / "INDEX.md").write_text("# Tasks\n")
+            (root / "README.md").write_text(
+                "## Ongoing\n\n| [E0001-fixture](epics/E0001-fixture/INDEX.md) | 0 done |\n")
+            with patch.object(mod, "ROOT", root), patch.object(mod, "EPICS", root / "epics"), \
+                    patch.object(mod, "README", root / "README.md"):
+                self.assertEqual([], mod.validate())
+                catalog = epic / "repos.md"
+                catalog.write_text("# Repo catalog — E0001 Fixture\n")
+                self.assertEqual([], mod.validate())
+                catalog.write_text("# Repo catalog — E0001 Fixture\nprose\n")
+                violations = mod.validate()
+                self.assertTrue(any(str(catalog) + ":2:" in item for item in violations), violations)
+
+
 class TestCommandHelp(unittest.TestCase):
     def test_help_never_validates_even_with_operational_arguments(self):
         for args in (["--help"], ["-h"], ["--repair-generated-progress", "--help"],

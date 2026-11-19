@@ -24,7 +24,7 @@ Run the `rh-task/task-state.md` sweep before switching tasks, ending a session, 
 | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `epics/`                                                                                          | Epics and their task folders                                                            |
 | `README.md`                                                                                       | Master epic index; update when an epic is added, completed or changes status            |
-| `epics/*/repos.md`                                                                                | Epic repository router: repo roots, branches, commands, quirks, required docs           |
+| `epics/*/repos.md`                                                                                | Schema-defined repo facts/docs router, saved CI setup and numbered CI targets           |
 | `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<repo>` | Canonical primary clones                                                                |
 | `artifacts/<epic-id>/<task-id>/`                                                                  | Ignored, local-only retained task inputs, attachments and outputs                       |
 | `artifacts/README.md`                                                                             | Optional local index of shared tools and stored skills; created when first needed       |

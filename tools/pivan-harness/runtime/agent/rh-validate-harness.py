@@ -12,6 +12,7 @@ Read-only guardrail for CI and local checks. It validates:
 - INDEX.md does not carry duplicate epic-level **Status:** metadata
 - initiative epics with all terminal tasks are marked ✅ Done in epic.md and README.md
 - perpetual epics remain 🔵 Active — ongoing in epic.md and README.md
+- every existing epic repos.md follows Repository Catalog Schema v1
 - every task checklist passes pivan-harness checklist verify rules
 """
 
@@ -25,6 +26,7 @@ import sys
 from pathlib import Path, PurePosixPath
 
 from task_ids import validate_workspace_ids
+from repo_catalog import verify_file as verify_repo_catalog
 
 ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = ROOT / "README.md"
@@ -312,6 +314,9 @@ def validate() -> list[str]:
         violations.append(f"README.md: row references missing epic directory {epic_name}")
 
     for epic_dir in epic_dirs:
+        catalog = epic_dir / "repos.md"
+        if catalog.exists():
+            violations.extend(verify_repo_catalog(catalog))
         epic_name = epic_dir.name
         section, readme_cells = readme_rows.get(epic_name, (None, []))
         epic_md = epic_dir / "epic.md"

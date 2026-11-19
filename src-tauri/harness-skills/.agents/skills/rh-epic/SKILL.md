@@ -51,14 +51,21 @@ Selecting an epic or creating an ordinary task in an existing epic does not need
 
 ## Repository catalog CI targets
 
-The epic's repository catalog owns free-text advisory CI targets per repository/base:
-push time-to-verdict target(s) per change profile and cost in runner-minutes per run
-and/or period. Record measurement boundaries, the selected percentile and observation
-window, when the targets were set and by whom. If absent during CI design or Optimize
-CI intake, ask the operator and save their answer; never invent or borrow targets.
-Keep this entry visibly separate from saved CI admission setup: targets are not
+Catalogs follow [Repository Catalog Schema v1](repo-catalog-schema.md): repository
+path, remote, base/protected branches and entry-doc links; optional read-only
+references, saved CI setup and a numbered CI-targets grid. No prose or commands:
+move living epic rules to `epic.md`/`content/`, and delete obsolete history.
+`repo-catalog verify` and `validate-harness` reject nonconforming catalogs;
+`create-epic` rejects supplied invalid catalogs before writing.
+
+The CI-targets grid records advisory push time-to-verdict targets per change
+profile and cost in runner-minutes per run and/or period. Include measurement
+boundaries, percentile/window, setter/date and a link to the owning observations
+and status; keep detailed measurements outside the catalog. If absent during CI
+design or Optimize CI intake, ask the operator and save their answer; never invent
+or borrow targets. Saved CI admission setup stays separate: targets are not
 required checks or merge/wait gates. Optimize CI tasks read them when the operator
-runs one; ordinary task execution does not require a new targets questionnaire.
+runs one; ordinary execution needs no new targets questionnaire.
 
 ## Cross-epic status summary
 

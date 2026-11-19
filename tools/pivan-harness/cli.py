@@ -22,6 +22,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parent
 
 COMMANDS = {
     "checklist": "agent/rh-checklist.py",
+    "repo-catalog": "agent/rh-repo-catalog.py",
     "create-epic": "agent/rh-create-epic.py",
     "create-task-stub": "agent/rh-create-task-stub.py",
     "task-start": "agent/rh-task-start.py",
@@ -62,6 +63,7 @@ HELP_GROUPS = (
     )),
     ("Task state and validation", (
         ("checklist", "Inspect, verify or complete selected task checkboxes."),
+        ("repo-catalog", "Verify minimal Markdown repository catalogs (read-only)."),
         ("trace", "Append a canonical entry to an existing task trace."),
         ("sync-progress", "Regenerate task and epic summaries from checklists."),
         ("plan-checklist-lint", "Check one task for duplicated plan/checklist action steps."),

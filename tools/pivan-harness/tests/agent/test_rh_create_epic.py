@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT_NAMES = [
     "rh-create-epic.py",
+    "repo_catalog.py",
+    "repo_ci_expectations.py",
     "rh-create-task-stub.py",
     "workspace_mutation.py",
     "rh-reserve-task-id.py",
@@ -108,7 +110,7 @@ def body_files(root: Path, *, repos: bool = False) -> dict[str, Path]:
     paths["scope"].write_text("- One\n- Two\n", encoding="utf-8")
     if repos:
         paths["repos"] = bodies / "repos.md"
-        paths["repos"].write_text("# Repo catalog\n\n- Primary clone: test\n", encoding="utf-8")
+        paths["repos"].write_text("# Repo catalog — E0001 New Epic\n", encoding="utf-8")
     return paths
 
 
@@ -147,6 +149,22 @@ def assert_no_epic_with_slug(testcase: unittest.TestCase, workspace: Path, slug:
 
 
 class TestCreateEpic(unittest.TestCase):
+    def test_invalid_catalog_refuses_before_any_write_or_commit(self):
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            ws, _remote = init_repo_with_remote(tmp)
+            paths = body_files(tmp, repos=True)
+            paths["repos"].write_text("# Repo catalog — E0001 New Epic\n\nprose\n")
+            before = git(ws, "rev-parse", "HEAD").stdout
+            readme = (ws / "README.md").read_bytes()
+            result = run(create_epic_cmd(paths), cwd=ws, env={"PYTHONDONTWRITEBYTECODE": "1"})
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn(str(paths["repos"]) + ":3:", result.stderr)
+            self.assertEqual(before, git(ws, "rev-parse", "HEAD").stdout)
+            self.assertEqual(readme, (ws / "README.md").read_bytes())
+            self.assertEqual([], list((ws / "epics").iterdir()))
+            self.assertEqual("", git(ws, "status", "--porcelain").stdout)
+
     def test_successfully_creates_initiative_epic_and_canonical_index(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             tmp = Path(tmp_name)
