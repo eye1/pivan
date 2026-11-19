@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import {
   PiSessionOverridesFieldset,
@@ -10,8 +11,7 @@ export function ManualPiSessionDialog({
   onCancel,
   onStart,
   title = "New AI Session",
-  description = "Choose optional model and thinking overrides for this session. Leave either field unset to use your App Settings default or Pi's own default.",
-  overridesHelp = "Overrides apply only to this session before your first prompt. No override is selected by default; App Settings defaults still apply when unset.",
+  description = "Choose optional model and thinking settings for this session.",
   startLabel = "Start session",
   startingLabel = "Starting…",
 }: {
@@ -19,7 +19,6 @@ export function ManualPiSessionDialog({
   onStart: (overrides?: PiSessionOverrides) => void | Promise<void>;
   title?: string;
   description?: string;
-  overridesHelp?: string;
   startLabel?: string;
   startingLabel?: string;
 }) {
@@ -30,18 +29,25 @@ export function ManualPiSessionDialog({
   const [pickerOpen, setPickerOpen] = useState(false);
   const submitting = useRef(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusRef = useRef(true);
   useEffect(() => {
     const opener = document.activeElement;
     cancelRef.current?.focus();
     return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      if (restoreFocusRef.current && opener instanceof HTMLElement && opener.isConnected)
+        opener.focus();
     };
   }, []);
-  useModalEscapeClose(onCancel, !pickerOpen);
+  const cancel = () => {
+    restoreFocusRef.current = true;
+    onCancel();
+  };
+  useModalEscapeClose(cancel, !pickerOpen);
 
   async function handleSubmit() {
     if (submitting.current) return;
     submitting.current = true;
+    restoreFocusRef.current = false;
     setStarting(true);
     setStartError(null);
     try {
@@ -49,11 +55,12 @@ export function ManualPiSessionDialog({
     } catch (error) {
       setStartError(error instanceof Error ? error.message : String(error));
       submitting.current = false;
+      restoreFocusRef.current = true;
       setStarting(false);
     }
   }
 
-  return (
+  return createPortal(
     <div className="modal-backdrop" role="presentation">
       <div
         className="modal-card manual-pi-session-dialog"
@@ -73,7 +80,6 @@ export function ManualPiSessionDialog({
           thinkingPickerTitle="Choose session thinking"
           className="manual-pi-session-overrides"
         />
-        <p className="modal-help-text manual-pi-session-overrides-help">{overridesHelp}</p>
         {startError ? (
           <div className="modal-error" role="alert">
             {startError}
@@ -81,7 +87,7 @@ export function ManualPiSessionDialog({
         ) : null}
 
         <div className="modal-actions">
-          <button ref={cancelRef} type="button" className="secondary-button" onClick={onCancel}>
+          <button ref={cancelRef} type="button" className="secondary-button" onClick={cancel}>
             Cancel
           </button>
           <button
@@ -94,6 +100,7 @@ export function ManualPiSessionDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

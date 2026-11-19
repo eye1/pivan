@@ -94,6 +94,7 @@ function setup(kind: "widget" | "friction") {
         >
           Analyze
         </button>
+        <button>Destination input</button>
         {action.confirmation && (
           <ManualPiSessionDialog key={action.confirmation.requestId} {...action.confirmation} />
         )}
@@ -109,6 +110,8 @@ describe.each(["widget", "friction"] as const)("%s connected prelaunch selection
     fireEvent.click(screen.getByText("Analyze"));
     expect(readWorkspacePromptTemplate).not.toHaveBeenCalled();
     expect(openPiSession).not.toHaveBeenCalled();
+    // The surface is scroll-clipped: confirmation must live outside it.
+    expect(screen.getByRole("dialog").parentElement?.parentElement).toBe(document.body);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Choose model override" })).toBeEnabled(),
     );
@@ -122,6 +125,18 @@ describe.each(["widget", "friction"] as const)("%s connected prelaunch selection
       shellContext: null,
       overrides: { model: { provider: "fixture", id: "chosen" }, thinkingLevel: "high" },
     });
+  });
+  it("does not steal destination focus when Start closes the confirmation", async () => {
+    const { openPiSession } = setup(kind);
+    openPiSession.mockImplementation(() => {
+      screen.getByText("Destination input").focus();
+      return "destination";
+    });
+    screen.getByText("Analyze").focus();
+    fireEvent.click(screen.getByText("Analyze"));
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Destination input")).toHaveFocus();
   });
   it("cancel/Escape has zero effects, restores focus and reopens with defaults", async () => {
     const { openPiSession } = setup(kind);
