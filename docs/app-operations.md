@@ -141,115 +141,24 @@ See [compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t12
 
 ## Deterministic owning Remote CI Repair (T1545)
 
-Explicit repair starts from a failed protected-run link in Remote CI (T1663), with
-an operator-chosen owning epic, canonical Done owners included (T1688). There is no
-Task Details/feature repair;
-observation never calls the action. `remote-ci.repair-inspect` accepts only string
-`runLocator` (serialized `protected-run-v2` repository/numeric repository ID,
-workflow ID/path/name, event/ref/head/run/positive attempt). It has no effects and
-returns current `runId`, `attempt`, `headSha`, `scope: protected-run-v2`, one literal
-serialized `selection`, identical verified-only `epics` and `availableEpics`, required
-`destinationDiagnostics: {epicPath, label, kind: "setup-required"|"unavailable", message}[]`,
-and bounded `failures[]` (`jobId`,
-authoritative `name`, `jobUrl`, `conclusion`). All repair-eligible failures, including
-aggregate jobs, are normalized by job ID; successful/skipped jobs are not failures. Catalog
-declared clone fetch/push identity, exact primary Git root and provider numeric
-repository/workflow/run/event/head/actually protected ref/complete attempt jobs must
-agree. Final current-attempt, repository and protected-tip rechecks follow pagination.
-PR-prefixed events and unprotected feature contexts refuse, including direct calls.
-At most 64 failed jobs and 16,000 serialized snapshot characters are exposed; excess
-refuses the whole snapshot, never truncates. Duplicate labels retain distinct IDs. Missing/nonfailed/unavailable/stale/ambiguous evidence refuses,
-except the explicit complete-zero-job case below. Provider reads reuse the
-bounded query/attempt owner and a 45-second task budget, with no network fallback.
+Repair starts only from a failed protected-run link in Remote CI (T1663), with an operator-chosen owning epic (canonical Done owners included, T1688); observation never calls these operations.
 
-T1682 admits a provider-complete `total_count=0, jobs=[]` on that freshly verified
-adverse run as `failures: []` plus exactly `runFailure: {kind: "no-jobs", status:
-"completed", conclusion: "failure"|"timed_out"|"action_required", runUrl: <canonical
-run URL>, cause: null}`. The same object is frozen in `selection`; native requires
-matching identity/evidence and rejects bare empty/contradictory unions. Ordinary
-nonempty job failures omit `runFailure`, retaining historical records/keys. Known
-run conclusion, exact workflow/head and run diagnostics guide investigation, but no
-exact cause is exposed by these provider reads. Startup/workflow-file defects remain
-possibilities, never an inferred diagnosis; no fictitious jobs or nonexistent job
-logs. A nonempty inventory without eligible failures still refuses. Missing counts,
-partial/mixed inventories, provider access and real limits remain distinct refusals.
-Read-only inspection errors give a no-task/no-worker refresh action, not mutation
-reconciliation; creation/Start uncertainty keeps exact retained-request reconciliation.
-A newer running/adverse/provider-success attempt is described without rebinding the
-selected attempt, issuing stale effects or transferring replacement-coverage proof.
+**`remote-ci.repair-inspect`** (no effects) takes only string `runLocator` (serialized `protected-run-v2`: repository and numeric ID, workflow ID/path/name, event/ref/head/run/positive attempt). It returns current `runId`, `attempt`, `headSha`, `scope: protected-run-v2`, one literal serialized `selection`, identical verified-only `epics` and `availableEpics`, required `destinationDiagnostics: {epicPath, label, kind: "setup-required"|"unavailable", message}[]` and `failures[]` (`jobId`, authoritative `name`, `jobUrl`, `conclusion`), normalized by job ID (successful/skipped jobs are not failures).
 
-`remote-ci.repair-create` accepts only string `epicPath`, exact bounded run-scoped
-`selection` (at most 16,000 characters) and `action` (`create-only|create-and-start`).
-The compact UI offers one final Create and start gesture after epic choice. Exactly
-one verified catalog candidate may preselect; zero/multiple require explicit choice.
-Only fully verified candidates are selectable: normal declared clone/provider and
-committed clean primary/main saved-CI setup must match the failed repository and
-exact branch/base. Done is eligible alongside supported nonterminal statuses; unrelated
-active epics are excluded. Positive repository declarations or exact catalog-declared
-clone origins identify setup-defective matches, not admission. Diagnostics are separate,
-limited to 100 with messages at most 512 characters; verified lists are unique-path,
-identical and limited to 100. Missing diagnostics, mismatched lists or unknown kinds
-refuse incompatible responses. Empty verified lists without diagnostics mean no match;
-setup-required and unavailable records explain nonselectable matches/uncertainty.
-No catalog writes/default epic or invented original receipt is allowed. The selection's
-separate `_destinations` map freezes each full verified directory/catalog/base/clone
-binding; allocation freshly compares it, including clone identity. CI=no contradicting
-that base's actual failed run refuses to the setup owner. Inspection/Cancel never
-reopen epics; later canonical publication owns any derived lifecycle change.
-The complete normalized snapshot must match fresh provider facts, including all
-failed job IDs/names/URLs/conclusions; changed failure sets or attempt/head/workflow
-refuse before allocation. No representative job is selected.
-Effect: `exact-task-publication`, never a worker. Native shares the existing Git
-mutex; the helper shares canonical creation exclusion/reservation/publication,
-complete packet validators and attempt/pending recovery. The maintained repair
-packet freezes complete verified run provenance while leaving diagnosis/remedy/validation
-unknown. Execution diagnoses across the inventory, correlates root causes and records
-a repair or causal disposition for every originally failed job; the explicit no-job
-packet instead diagnoses/disposes the run-level failure with honest unavailable cause.
-Neither an empty inventory nor one aggregate passing establishes whole-run repair. Focused-first sufficient validation remains the default.
-No generic template platform, ID allocator, guided origin or new agent CLI is added.
+- Catalog clone fetch/push identity, exact primary Git root and provider repository/workflow/run/event/head/actually-protected ref/complete attempt jobs must agree, with final attempt, repository and protected-tip rechecks after pagination. PR events and unprotected feature contexts refuse.
+- At most 64 failed jobs and 16,000 serialized characters; excess refuses the whole snapshot. Missing, non-failed, unavailable, stale or ambiguous evidence refuses. Provider reads share the bounded attempt owner and a 45-second budget, with no network fallback.
+- **No-job runs (T1682).** A provider-complete `total_count=0, jobs=[]` on a freshly verified adverse run returns `failures: []` plus exactly `runFailure: {kind: "no-jobs", status: "completed", conclusion: "failure"|"timed_out"|"action_required", runUrl: <canonical run URL>, cause: null}`, frozen in `selection` too; native rejects bare empty or contradictory unions. No cause is inferred and no jobs are invented. A nonempty inventory without eligible failures, missing counts and partial inventories still refuse.
+- Inspection errors offer a no-task/no-worker refresh. A newer running, adverse or successful attempt is described without rebinding the selected attempt.
 
-Git-private schema-v1 logical records use `protected-run-v2`: canonical workspace
-path/inode, provider repository/name/numeric ID and run/positive attempt/scope only.
-Chosen epic, routing snapshot, original task and job ordering are not key fields.
-Complete sorted failure facts are immutable; a changed same-key inventory refuses.
-Duplicate gestures/parent-job links/different epic choices return the retained owner.
-Historical job/run-v1 algorithms remain unchanged; cross-original/epic owners and
-all different-attempt overlaps conservatively refuse new allocation with retained
-request/task identity. Unknown/incompatible records cannot establish nonoverlap.
-Higher attempt never establishes worker settlement or renewed consent. Concurrent
-duplicates and restart preserve the same task/attempt/commit/owner and never replay
-allocation or unknown publication effects. Results expose `key`, `taskPath`/`taskId`, separate
-`publication.state` (`published|pending|uncertain`), `start.state`, `replayed` and an
-exact `nextAction`. Creation-only is Not started with null scheduler/owner and no
-source allocation; its next action is ordinary Kanban Start, not an inferred worker.
+**Epic choice.** Only fully verified candidates are selectable: declared clone/provider identity plus committed clean primary/main saved-CI setup must match the failed repository and exact branch/base. Exactly one candidate may preselect; zero or several need an explicit choice. Unrelated active epics are excluded, there is no default epic and no catalog write. Diagnostics (at most 100, messages up to 512 characters) explain nonselectable matches; verified lists are unique-path, identical and at most 100. Missing diagnostics, mismatched lists or unknown kinds refuse. CI=no contradicting the base's actual failed run refuses to the setup owner. Inspection and Cancel never reopen epics.
 
-Only an initial explicit create-and-start gesture may expose `start: authorized`.
-Native captures that exact gesture/key/target in bounded live-only memory; retained
-files cannot restore consent after app restart. That response is not startup: the
-normal dispatcher passes `repairStartKey` in the existing native startup envelope. `remote-ci.repair-start` accepts string `key`,
-`taskPath`, `rpcSessionId`, `sessionPath`; effect `repair-start-commitment` only. Under
-existing native worker/start/resource exclusion, native consumes its live gesture
-once (no retained-file fallback), and the helper freshly verifies protected failure,
-chosen eligible epic/catalog/exact-base/clone binding, published target-directory/readiness,
-actual new-owner controls and normal scheduler/session linkage. It fsyncs once,
-then normal native code may spawn. Recovery/change/cancellation after publication
-retains the task and refuses or reconciles Start, never deletes it or falls back.
-Legacy task-bound/feature inspect/create payloads and legacy Start keys refuse new effects. Its result is exact
-`status: committed` plus those three identities, never prompt confirmation. Mixed
-origins refuse; unknown response/spawn retains commitment and cannot replay. The
-existing normal prompt acknowledgment alone promotes lifecycle. No restart queue or
-pending-operation enumeration starts repairs. Old participants reject skew without
-ordinary-session, agent-command or guided-receipt fallback.
+**`remote-ci.repair-create`** takes only string `epicPath`, the exact `selection` (at most 16,000 characters) and `action` (`create-only|create-and-start`); the UI offers one final Create and start gesture. The selection's `_destinations` map freezes each verified directory/catalog/base/clone binding, compared again at allocation. The whole snapshot must match fresh provider facts (all failed job IDs, names, URLs, conclusions, attempt, head, workflow) or it refuses before allocation. Effect: `exact-task-publication`, never a worker. It shares the native Git mutex and the helper's creation exclusion, reservation, publication, packet validators and pending recovery. The repair packet freezes run provenance and leaves diagnosis, remedy and validation open: the worker must dispose every originally failed job (or, for a no-job run, the run-level failure), and one passing job or an empty inventory does not prove whole-run repair.
 
-No original task is required or synthesized; canonical new-task controls are retained
-rather than inherited from fictional provenance. Historical lifecycle/controls/failure
-history and old nonexclusive receipts remain unchanged; observations stay independent.
-New resource/PR/CI/finalization owners are the new task. This same-user local interface
-is not authentication against arbitrary same-user code, and grants no historical
-adoption, retention effect, install/restart or live repair solely for testing. The
-fixed source-only disposable `remote-ci-repair` fixture substitutes provider/Pi
-transport only; actual native/helper/Git/normal-Start owners remain exercised.
+**Records and identity.** Git-private schema-v1 records keyed by `protected-run-v2` (canonical workspace path/inode, provider repository/name/numeric ID, run/positive attempt/scope only) hold immutable sorted failure facts; a changed same-key inventory refuses. Duplicate gestures, parent/job links and different epic choices return the retained owner. Historical job/run-v1 records are unchanged; cross-original/epic and different-attempt overlaps, and unknown records, refuse new allocation. Concurrent duplicates and restart keep the same task/attempt/commit/owner and never replay. Results expose `key`, `taskPath`/`taskId`, `publication.state` (`published|pending|uncertain`), `start.state`, `replayed` and an exact `nextAction`. Create-only gives a Not started task (null scheduler/owner, no source allocation) whose next action is ordinary Kanban Start.
+
+**Start.** Only an initial explicit create-and-start gesture may return `start: authorized`; native keeps that gesture/key/target in bounded live-only memory (lost on restart). The dispatcher passes `repairStartKey` in the normal startup envelope. **`remote-ci.repair-start`** takes string `key`, `taskPath`, `rpcSessionId`, `sessionPath` (effect `repair-start-commitment`): under normal worker/start/resource exclusion, native consumes the live gesture once and the helper re-verifies the protected failure, epic/catalog/base/clone binding, published task readiness, owner controls and scheduler/session linkage, fsyncs once, and returns `status: committed` with those identities. Only the normal prompt acknowledgment promotes the lifecycle. Legacy task-bound/feature payloads and Start keys, and mixed origins, refuse. Unknown spawn keeps the commitment and cannot replay; recovery after publication keeps the task and never deletes it. Nothing re-starts repairs after restart.
+
+No original task is required or synthesized; the new task owns resources, PR, CI and finalization, and historical tasks are untouched. This same-user local interface is not authentication against same-user code. The disposable `remote-ci-repair` fixture substitutes only provider/Pi transport.
 
 ## Exact pending task publication
 

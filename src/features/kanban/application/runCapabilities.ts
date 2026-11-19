@@ -29,6 +29,8 @@ export type KanbanSessionOperations = {
   startInput(sessionId: string, input: string): Promise<void>;
   readCurrentModel(sessionId: string): Promise<Model | null>;
   setModel(sessionId: string, model: Model): Promise<void>;
+  setExplicitModel(sessionId: string, model: Model): Promise<void>;
+  setExplicitThinking(sessionId: string, level: string): Promise<void>;
   setSessionName(sessionId: string, name: string): Promise<void>;
   readSessionName(sessionId: string): Promise<string | null>;
 };
@@ -66,7 +68,7 @@ export type KanbanRunCapabilities = {
       claim: TaskStartClaim,
       operation: "verify" | "finish",
       outcome?: string,
-    ): Promise<AdmissionResult>;
+    ): Promise<AdmissionResult & { selection?: KanbanStartSessionOverrides }>;
   };
   sessions: KanbanSessionOperations & {
     buildPath(taskPath: string, runId: string, attempt: number): Promise<string>;

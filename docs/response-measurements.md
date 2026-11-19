@@ -141,176 +141,21 @@ smoke proves mapping/presentation, not real execution latency or installed adopt
 
 ## Numbers-only session statistics (T1223)
 
-Indicators (not the compact Session status bar) retains three native scalar metrics:
-Calls, Avg first and Output, beside Cost, Cache hit, Total and the recovered observed phase
-totals plus derived Unknown described below. The summary's metrics region retains Cost → Cache hit → Calls →
-Avg first → Output → Nohup calls reading order in compact three-column tracks:
-Cost/Cache hit/Calls, then Avg first/Output/Nohup calls (T1534). Optional
-Compactions and Operator replies follow, sharing a row when their complete pairs fit and wrapping when needed; no storage-status caption is rendered. Its coordinated
-timing region centers reported Total in a five-category donut, with Model wait →
-Model stream → Tool execute → Operator wait → Unknown duration legend (T1495/T1611). The regions sit alongside
-one another when panel width permits, then reflow as whole regions before squeezing
-metric columns. Numeric values stay on one line; the intrinsic-width legend keeps
-labels and durations with normalized percentages together without stretching them across the panel (T1500).
-Very narrow panels reflow whole groups and use two metric columns.
-Operator wait is shown only in timing, not duplicated as a scalar. Total first and Response remain collected but are not
-rendered. Short hints remain available by pointer/focus without explanatory disclosures;
-measurement-coverage counts are retained in the summary data but
-not displayed beside Avg first or Output. Metric entries wrap and provide pointer/focus
-access without per-tick live announcements. Calls are distinct observed
-response attempts, including pending work, without a pending suffix. Pending,
-retry, failure, cancelled, interrupted and incomplete counters remain collected,
-but pending annotations and Retries/Failures entries are not displayed in this row.
-First-output average is the sum of known request-preparation-to-first-text/tool-argument
-waits divided by their matching measured count, including preceding thinking. Old
-any-output samples remain separate and never enter corrected Avg first.
-Avg first alone rounds sub-hour seconds to the nearest tenth (positive ties upward),
-omits trailing `.0` and carries into minutes/hours before rendering, e.g. `37.6s`,
-`1m 08.4s`, `1h 00m`. At/above one hour the existing whole-minute format is unchanged.
-Measured zero renders `0s`; no measured first output renders `—`. Total and timing
-retain their existing whole-second/hour-minute formatting.
-Total first-output wait is a **subset** of total model-response time, not another
-duration to add. Total response time includes reliably observed finalized attempts
-regardless of success, stopping before tools, backoff, questions or compaction.
-It is not whole-session elapsed time.
+**Layout.** Indicators (not the compact Session status bar) shows metrics in compact three-column tracks: Cost/Cache hit/Calls, then Avg first/Output/Nohup calls (T1534), then optional Compactions and Operator replies (sharing a row when they fit). A coordinated timing region centers reported Total in a five-category donut with the legend Model wait → Model stream → Tool execute → Operator wait → Unknown (T1495/T1611). Regions sit side by side when wide and reflow as whole regions when narrow; values stay on one line. Operator wait appears only in timing. Total first, Response, measurement-coverage counts, pending annotations and Retries/Failures are collected but not rendered. Short hints are available on pointer/focus, without per-tick announcements or a storage-status caption.
 
-**Output is the aggregate average tok/s across all measured non-thinking output
-streams—text plus raw tool-call arguments—not just the latest message or tool call.**
-It divides the sum of eligible estimated tokens by the sum of their matching
-streaming seconds, rather than averaging individual call rates. For example, measured
-text contributing 60 tokens over 3s plus tool arguments contributing 40 tokens over
-1s gives `(60 + 40) / (3 + 1) = 25 tok/s`, not the latest rate of 40 or the unweighted
-average of 30.
+**Definitions.**
 
-Thinking, model wait and tool execution are excluded; whole-session elapsed time
-and the timing donut are not the denominator. This average covers accumulated live
-measurements, subject to the eligibility/reset rules below—not the entire saved
-transcript after Resume. Missing or unmeasurable output is not silently counted as
-zero.
+- **Calls**: distinct observed response attempts, including pending work.
+- **Avg first**: known request-preparation-to-first-text/tool-argument waits (including preceding thinking) divided by their count. Old any-output samples never enter it. Below an hour it shows tenths (`37.6s`, `1m 08.4s`), from an hour whole minutes (`1h 00m`); measured zero is `0s`, none measured is `—`. Total first-output wait is a subset of model-response time, which stops before tools, backoff, questions or compaction and is not session elapsed time.
+- **Output**: the aggregate tok/s of all measured non-thinking output (text plus raw tool-call arguments), as a ratio of sums, never a mean of call rates: 60 tokens over 3 s plus 40 over 1 s is `(60 + 40) / (3 + 1) = 25 tok/s`. Thinking, model wait and tool execution are excluded; it covers accumulated live measurements, not the whole saved transcript. Unmeasurable output is never counted as zero.
 
-For **Claude Code**, the pinned producer preserves a monotonic receipt once per
-upstream SSE chunk, before frame translation and downstream CLI/Pi/native buffering. Existing
-events carry `streamTiming: { basis: anthropicSse, receivedMs }`; CLI events and
-complete-content replay do not. Identified, correlated text/tool streams with these
-facts can supply numeric Output using `upstreamChunks`. This is an **approximate
-upstream-stream rate**, not exact remote compute speed or model-token accounting.
-Missing/legacy, malformed, replayed or unmeasurable evidence remains `—` (T1789).
+**Output basis.** For **Claude Code**, the pinned producer stamps each upstream SSE chunk on receipt (`streamTiming: { basis: anthropicSse, receivedMs }`), so identified text/tool streams can give an **approximate upstream-stream rate** (`upstreamChunks`); without these facts Output is `—` (T1789). **Other identified providers** use native chunk receipts (`nativeChunks`). Missing or uncorrelated provider identity is `unknown` and unavailable. The basis is `modelOutput.rateBasis` (`upstreamStream`, `nativeDelivery`, `generationUnavailable`, `unknown`), decided from the identified assistant start and validated source facts, never from labels or plausibility; a basis change starts a fresh, explicitly partial epoch without resetting Calls, First or Live.
 
-For **other identified providers**, Output retains its existing estimated delivery
-speed using native chunk receipts (`nativeChunks`), not the timing donut. For either
-eligible basis, the matched population is defined as follows:
-For each supported content block, exclude all tokens present at its first nonempty
-receipt timestamp (including other chunks at that same timestamp). Divide the
-subsequent bounded cl100k token estimate by the matching first-to-last receipt
-interval. For example, cumulative estimates 5 at 1000ms, 9 at 1500ms and 15 at
-2000ms contribute 10 tokens / 1s = 10 tok/s, even if the end arrives at 9000ms.
-A second block contributing 30 tokens / 3s gives combined 40 / 4s = 10 tok/s:
-ratio of matching sums, never mean(call rates).
+**Measured population.** Per content block, tokens present at the first nonempty receipt are excluded, and the remaining bounded cl100k estimate is divided by the first-to-last receipt interval (estimates 5 at 1000 ms, 9 at 1500 ms, 15 at 2000 ms give 10 tokens / 1 s). Single-chunk or same-timestamp blocks contribute nothing, so no eligible interval shows `—`; several deltas from one upstream chunk cannot manufacture an interval, while source-tagged chunks keep their real interval even when batched later. There is no cap, padding, smoothing or minimum duration, so closely spaced receipts can give high rates. Reliably observed failed/cancelled/interrupted output counts; repeated finals or late usage never recount. Broken boundaries, identity, backwards time or incomplete population invalidate the affected epoch; for qualified upstream streams a temporarily negative estimate is excluded (tokens and time together) rather than clamped. An unchanged trustworthy estimate over a positive interval is known `0 tok/s`.
 
-Single-chunk/same-timestamp blocks contribute neither side; no eligible interval
-shows `—`, not an extreme rate or fabricated zero. This includes multiple serialized
-deltas from one upstream chunk, even if later native reads/parser work spread them
-out: that work cannot manufacture a source interval. Conversely, source-tagged
-chunks retain their real source interval even when a later pipe read batches them.
-Final replay without source facts never supplies Claude numeric Output. Valid
-unmeasurable blocks contribute neither numerator nor denominator and do not poison
-other measurable output. Thinking, initial wait, inter-block gaps, end-tail,
-metadata, cumulative tool previews, tool execution/results and provider usage are
-excluded. Distinct closely spaced receipts can still yield high rates due to upstream
-buffering; there is no cap, padding, smoothing or minimum-duration threshold. This
-is approximate observed streaming throughput, not exact model tokens or provider
-compute speed. Even upstream SSE receipts cannot rule out buffering inside the remote
-service. Provenance excludes local CLI/final replay; it does not claim remote compute
-clocks or infer buffering from a number. Model wait/stream retain their independent
-frontend-observed phase clock, not this rate denominator.
+**Sampling and storage.** The existing 10-second visibility-aware sampler samples the token/time pair and its basis together; render batching and phase clocks do not change it. DEV builds expose `data-output-tokens`, `data-output-receipt-ms` and `data-output-sampled-at`. Output decode pairs are runtime-only: legacy/restored histories give `—`, never an old-arithmetic fallback, and same-native attachment can reuse a validated snapshot. Counters update at semantic boundaries without history scans; the latest 200 numeric records are kept in a FIFO, and eviction never subtracts lifetime totals. Retry ordinals deduplicate within a cycle.
 
-The runtime-only measurement owner keeps scalar per-block baselines and disjoint
-sealed/current contributions, reusing existing tokenizer results without another
-pass, timer, transcript or IO. Reliably observed failed/cancelled/interrupted output
-can participate. Repeated ends/finals/late usage cannot recount. Missing/malformed
-boundaries or identity, backwards time and incomplete population invalidate the
-affected decode epoch. For qualified upstream streams, normal cumulative BPE
-refinement does not discard earlier valid streams: match the final estimate against
-the first-chunk baseline, and exclude a currently negative net estimate's tokens and
-time together rather than clamp it to zero. It can recover within the same block.
-Other providers retain their existing declining-estimate invalidation. Previously accumulated
-pairs are discarded; a later independently matched block may begin a fresh epoch.
-Recovered pairs carry an explicit partial-coverage marker and never claim the whole
-connection was measured. Supported Pi RPC updates omit their message envelope; they
-are correlated only after an identified assistant message start. Missing correlation
-and explicit foreign identities remain unavailable. An unchanged trustworthy estimate
-over a positive interval is known zero and can render `0 tok/s`. Billing, First,
-text-only Live and legacy successful text counters remain independent.
-
-An identified native assistant start classifies the authoritative provider into
-runtime-only `modelOutput.rateBasis`: exact `claude-code` begins conservatively
-`generationUnavailable` and admits `upstreamStream` only from valid source-tagged
-text/tool events; other nonempty bounded provider IDs retain `nativeDelivery`;
-missing or uncorrelated identity/provider is `unknown`. Qualified sums survive
-successive Claude calls. The validator requires `upstreamStream`/`upstreamChunks`
-together; native delivery pairs cannot be relabeled as upstream observations. Labels and rate plausibility are never used. A changed
-meaning discards prior decode pairs into a fresh explicitly partial epoch, avoiding
-mixed populations across provider switches without resetting Calls, First or Live.
-Foreign identity removes eligibility. Same-native attachments retain this native fact;
-legacy snapshots without it cannot manufacture numeric Output. Malformed values fail
-typed validation. No field is added to persisted statistics or historical data.
-
-The existing visibility/disclosure-aware 10-second sampler and semantic boundaries
-sample the pair and explicit meaning together. Only validated `nativeDelivery` or
-`upstreamStream` pairs admit a numeric rate; a meaning change is an immediate presentation boundary. Render batching, time since the last chunk,
-frontend phase clocks, partial timing and rounded legend durations do not alter it.
-DEV-only `data-output-tokens`, `data-output-receipt-ms` and
-`data-output-sampled-at` expose the same sampled pair, not new telemetry.
-
-No new output fields are persisted. Legacy/restored text-v3/timing-v2 histories
-alone yield `—`, never an old-arithmetic fallback. A validated authoritative
-same-native snapshot can provide a complete or explicitly partial new-basis pair
-independently of a frontend timing checkpoint, including on attachment. No transcript rescan,
-historical reinterpretation, migration or promise of durable decode history occurs.
-
-The pure measurement owner updates counters/sums at start, terminal, retry and
-correlated late-usage boundaries. Raw deltas update only bounded current estimates;
-the new runtime output scalar totals are independent of persisted text-only rates.
-Streaming updates only existing live observations;
-summary selection copies scalars and causes no history scan or IO. The latest 200
-numeric records use a FIFO plus keyed lookup; eviction never subtracts lifetime
-aggregates. Native correlation metadata is also bounded. Late missing usage fills
-the retained matching record once, without recounting its call or duration; evicted
-and unrelated corrections fail closed. Retry ordinals deduplicate within a retry
-cycle (including reordered lower ordinals); successful completion/new idle calls
-start a fresh cycle. Repeated ordinal-free retry facts are conservatively one
-observed boundary until a reliable new cycle, rather than guessed extra retries.
-
-Native app-data `response-measurements/v1/` holds versioned atomic numeric snapshots
-(the directory name remains compatible). T1626 writes strict envelope v3 to
-`<identity-hash>.text.json`, leaving the legacy `<identity-hash>.json` bytes unchanged.
-It reads v3 first, or strict v1/v2 only when the prospective file is absent; corrupt or
-unsupported data never falls back or gets overwritten. Numeric `text` records/summary
-hold only the new text-only rates; `answer` retains independent corrected First and
-legacy combined rates, never used as a text-rate fallback. Legacy scalar totals beyond
-retained records survive. Older clients cannot misread the prospective filename;
-rollback does not transfer new text-only observations into legacy storage.
-Snapshots are keyed by a SHA-256 of canonical transcript path, workspace and bounded session-header
-ID. No transcript, UI preference or task-folder writes occur. Only explicit runtime
-saved-session associations trigger restore; paths/header/workspace, schema, byte and
-record bounds, numeric ranges and contribution consistency are validated. Invalid
-or unsupported storage remains unavailable and is never overwritten by delivery.
-Legacy/unsaved sessions have no invented historical timings. Summary data retains
-restored, ephemeral, saving/restoring and unavailable persistence provenance without
-a visible status caption or status-only tooltip/focus target. All counts are
-observations since collection began, not a claim to cover the whole transcript.
-
-One native worker serializes asynchronous restore and coalesced atomic replacement
-at semantic boundaries, without holding the receipt lock during IO. Epoch checks
-reject stale restores and status completions; a bounded departing snapshot drains
-before another identity is restored. Fresh runtime contributions merge once with
-saved lifetime scalars. Generation/attempt keys prevent restart collisions, and a
-persisted pending attempt becomes incomplete on reopen, never a wall-clock duration.
-Frontend path projection retains an already-associated restore that arrives before
-its get_state response. New/switch/fork identities remain isolated; clearing activity
-preserves statistics. Normal provider-session deletion leaves no reconstructed
-summary: explicit metadata writes revalidate the saved session, and no new destructive
-cleanup action is introduced.
+**Persistence.** Native `response-measurements/v1/` holds versioned atomic numeric snapshots keyed by a SHA-256 of transcript path, workspace and session-header ID. Text-only rates use envelope v3 in `<identity-hash>.text.json` (T1626); the legacy `<identity-hash>.json` is left unchanged and read only when the v3 file is absent. Corrupt or unsupported data stays unavailable and is never overwritten. Only explicit saved-session associations restore snapshots, after validating paths, schema, bounds and consistency; unsaved sessions get no invented history. One native worker serializes restore and coalesced writes; epoch checks reject stale restores, and a pending attempt saved at shutdown becomes incomplete on reopen. New/switch/fork identities stay isolated; clearing activity keeps statistics; deleting a provider session leaves no reconstructed summary. All counts are observations since collection began.
 
 ## Recorded Nohup calls (T1534)
 

@@ -34,6 +34,8 @@ struct Context {
     // Read old contexts without advertising a new handoff capability.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     merge_handoff: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    start_selection: Option<u8>,
     workspace_root: PathBuf,
     rpc_session_id: String,
     task_path: Option<String>,
@@ -191,6 +193,7 @@ impl Channel {
         let context = Context {
             schema_version: 1,
             merge_handoff: None,
+            start_selection: Some(1),
             workspace_root: workspace.to_path_buf(),
             rpc_session_id: rpc.into(),
             task_path: if fresh { task.map(str::to_owned) } else { None },
@@ -259,6 +262,7 @@ impl Channel {
         let context = Context {
             schema_version: 1,
             merge_handoff: None,
+            start_selection: None,
             workspace_root: self.context.workspace_root.clone(),
             rpc_session_id: self.context.rpc_session_id.clone(),
             task_path: self.context.task_path.clone(),
@@ -461,7 +465,10 @@ impl Channel {
             return Err("Unsupported task-start operation".into());
         }
         let attempt = self.attempts.get(id).ok_or("Unknown task-start attempt")?;
-        let result = json!({"status":attempt.status,"taskPath":attempt.request.target,"launchIdentity":attempt.launch_identity});
+        let mut result = json!({"status":attempt.status,"taskPath":attempt.request.target,"launchIdentity":attempt.launch_identity});
+        if let Some(selection) = &attempt.request.selection {
+            result["selection"] = serde_json::to_value(selection).map_err(|e| e.to_string())?;
+        }
         write(&self.directory.join(format!("outcome-{id}.json")), &result)?;
         Ok(result)
     }

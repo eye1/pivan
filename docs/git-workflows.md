@@ -132,172 +132,25 @@ service calls followed by current status/diff refresh, not wrapper-only use case
 
 ## Cockpit branch and local comparisons (T1633)
 
-Cockpit Git shows **Uncommitted** then **Committed** simultaneously inside each
-repository, independent of the Sidebar's path-only HEAD/disk preview. Complete inventory (including clean roots) matches
-recorded repository and exact case-sensitive feature branch; duplicate roots or
-contradictory targets are not chosen arbitrarily. Same-repository allocations with
-different feature branches are separate roots with their own base; a missing one is
-reported as an incomplete allocation (T1793). Each group counts
-unique paths within its repository (not scope rows); Uncommitted offers HEAD → index,
-index → disk and untracked content separately.
-Unsaved editor buffers are not disk observations. Reveal keeps existing read-only
-Files navigation; inspection does not open an editor diff tab or acquire mutation authority.
+**What it shows.** Cockpit Git shows **Uncommitted** then **Committed** inside each repository, independent of the Sidebar's path-only HEAD/disk preview. The inventory (clean roots included) matches the recorded repository and exact case-sensitive feature branch; duplicate roots or contradictory targets are never chosen arbitrarily. Same-repository allocations with different feature branches are separate roots, each with its own base; a missing one shows as an incomplete allocation (T1793). Counts are unique paths per repository. Uncommitted offers HEAD → index, index → disk and untracked content separately; unsaved editor buffers are not disk observations. Reveal uses read-only Files navigation and grants no edit or mutation authority.
 
-Activating a primary Git filename control focuses that row without scrolling,
-including nested-text clicks in macOS WebKit (T1782). Background refresh and separate
-row actions do not acquire primary-row focus. With a Git file row focused,
-unmodified ↑/↓ moves through the rendered rows in display
-order (expanded roots, Uncommitted then Committed, up to the current Show more limit),
-selecting by scope-specific comparison identity through the same `select` path as a
-click. Collapsed roots and unrendered rows are not traversed.
+**Keyboard.** Activating a filename focuses that row without scrolling (T1782); background refresh never takes focus. With a row focused, ↑/↓ moves through rendered rows in display order (expanded roots, Uncommitted then Committed, up to the current Show more limit) using the same selection path as a click.
 
-`useTaskComparisons` in the Git inventory hook owns acquisition lifetime. The selected
-Cockpit task keeps one bounded metadata context active even while Git is closed, so its
-tab retains its leaf icon and Git caption. Its badge shows the available positive sum
-of unique paths in both category headings across associated roots, including retained
-observations. Incomplete totals carry a compact `+`; detailed freshness, uncertainty
-and errors remain in the Git pane. A retained number is not guaranteed current, and
-`+` is not an exact total or estimate. Unknown/unavailable observations without a
-number and observed complete zero remain badge-free. Only a visible Git panel with a selected
-comparison requests file content. Opening or returning to Git still revalidates the
-comparison target. Other tasks' detached contexts remain quiet.
-`gitSlice` owns transient review contexts, semantic root/path/rename/scope selection,
-request/revision identities and accepted facts. Selection scope routes content and
-reconciliation; there is no exclusive display mode. T1646 retains the current
-Git panel across same-task tab switches. T1657 additionally retains four recent
-reviews across actual surface remount/task A-B-A, without retaining heavy panels.
-Opening promotes recency; eviction permits a cold reopening. Exact workspace root/
-generation, task and sorted checkout/base/feature association identify a review;
-root ordering is neutral, association replacement for that task and workspace reset
-invalidate incompatible facts/selection/viewport. Detached records acquire no IO or
-live metadata interest. Detach/reopen retires request IDs and selection revisions,
-so old metadata/content cannot publish into a new incarnation of the same review.
-Return revalidates while retaining accepted visible content with its own provenance.
-The context owns collapse/pagination and detached scroll snapshots; live DOM owns
-list and viewer vertical/horizontal scroll. A component-local imperative fallback
-remembers the last measurable viewport, including visible zeros, because hidden
-WebKit elements report zero offsets. Scroll events update only that fallback;
-layout detach transfers current measurable offsets or the fallback to the existing
-review. Semantic selection changes invalidate its viewer offsets, not list position.
-Populated measurable visible layout restores once, without scroll-to-Redux callbacks
-or delayed jumps.
-Selected reads remain serial; ABA scope/selection changes cannot publish old content.
-Pending metadata/content reads preserve the successful same-comparison viewer;
-partial-root failures preserve only that root's last-known observation. Content
-acquisition failure retains accepted bytes with their own observation provenance,
-not the newer metadata's revision label. Unsupported/binary notices remain actual
-service results. Authoritative disappearance is distinct from acquisition failure.
-Reselecting the same logical comparison is a no-op; Refresh Git retries explicitly.
+**Badge.** The selected Cockpit task keeps one bounded metadata context active even with Git closed, so its tab keeps the Git icon and caption. The badge shows the positive sum of unique paths across associated roots, with a compact `+` when incomplete (not an exact total or estimate). Unknown and observed-zero states show no badge. Only a visible Git panel with a selected comparison reads file content; other tasks' detached contexts stay quiet.
 
-Relevant inventory changes, accepted origin-bound Pi edit facts and exact watcher
-metadata hints invalidate comparisons; unchanged/unrelated inventory, task summaries,
-window focus and other checkouts' metadata do not. Observations expose `metadataPaths`
-for the checkout's own index/HEAD/log and shared feature/target refs/packed-refs;
-these routing strings confer no watch/read/write authority. Canonical file hints
-match comparison roots, so same-path byte changes remain relevant even when status
-is unchanged. Duplicate captured edit identities do not reacquire comparisons.
-Hints retain affected roots and, for source writes, paths in the existing transient
-Git context. Metadata scans only those roots and merges their observations/errors,
-leaving other roots unchanged. A selected local comparison rereads for its path/rename
-endpoint, whole-root metadata/inventory freshness, changed status or HEAD/branch;
-unchanged status alone never proves unchanged disk bytes. Committed content can retain
-its accepted provenance when root/branch/HEAD and target repository/ref/commit/merge-base
-remain pinned; unrelated root/path hints do not reacquire it. Opening, necessary return
-and explicit Refresh Git still revalidate all roots and selected content, including retry.
-A 50ms quiet window, with at most 250ms pre-read postponement, coalesces bursts;
-invalidation during IO retains one newest follow-up and selected content settles
-before that follow-up. Initial acquisition, actual inactive-return and explicit
-Refresh Git may query the target; ordinary edit/metadata hints reuse provider facts
-for the same head. No polling or retry timer is installed. Manual Details keeps its
-independent lifetime; arbitrary external unstaged source edits still need manual
-refresh when no admitted edit fact exists.
+**State and lifetime.** `useTaskComparisons` owns acquisition lifetime; `gitSlice` owns transient review contexts, semantic root/path/rename/scope selection, request/revision identities and accepted facts. The current panel survives same-task tab switches (T1646), and the four most recent reviews survive remount and task A-B-A (T1657) without keeping heavy panels; eviction means a cold reopen. A review is identified by workspace root/generation, task and sorted checkout/base/feature association; replacing the association or resetting the workspace invalidates it. Detach retires request IDs, so old metadata/content can never publish into a reopened review. Returning revalidates while keeping accepted content with its own provenance. List and viewer scroll positions are restored once from the last measurable viewport (hidden WebKit elements report zero), without scroll-to-Redux callbacks.
 
-Additive `observe_git_comparison` and `read_git_comparison_file` commands use fresh
-native admission and managed argument-array Git/gh reads on blocking jobs. GitHub
-commit-associated open-PR facts bind the origin repository and exact published
-feature branch/head, including fork-to-upstream PR targets. Only a complete
-matching-head lookup with no matching open PR permits the labeled no-PR recorded-base
-fallback. A successful complete provider envelope with an explicitly absent published
-ref instead admits **Recorded base · unpublished branch**: a local comparison, never
-provider-confirmed no-PR or remote currency. Missing repository/fields, partial errors,
-head mismatch, incomplete pagination and malformed facts remain unavailable. An unambiguous
-matching configured remote-tracking ref supplies target and merge-base commits;
-local branches/upstream/main are never substituted and Refresh never fetches.
-Cached provider facts are visibly last-known/unconfirmed. Provider/ref/detached/
-merge-base failures leave Uncommitted usable. Remote currency/fetch time and merge
-conflicts remain Unknown, independent of comparison success.
+**Freshness.** Selected reads are serial; stale A-B-A results never publish. Pending reads keep the previous viewer; a failed root keeps only its last-known observation; failed content keeps accepted bytes with their own provenance; authoritative disappearance is distinct from acquisition failure. Comparisons are invalidated by relevant inventory changes, accepted Pi edit facts and exact watcher metadata hints (`metadataPaths` are routing strings, not permissions), never by focus, unrelated inventory or other checkouts. Hints rescan only affected roots; a selected comparison rereads on path, metadata, status or HEAD/branch change, and unchanged status never proves unchanged bytes. Bursts coalesce in a 50 ms quiet window (at most 250 ms delay) with one follow-up during IO. Opening, return and explicit Refresh Git revalidate everything and may query the provider; ordinary hints reuse provider facts for the same head. There is no polling. Arbitrary external unstaged edits without an admitted edit fact need a manual refresh.
 
-Initial unknown/loading and unavailable observations never assert zero/group-empty
-results. A valid **Committed (0)** heading is sufficient; local rows remain visible
-without a mode switch or duplicate empty-state action. Refresh uses an accessible
-icon button and a reserved 14px activity slot beside Changes. Routine metadata/content
-activity changes only that slot's busy state, not a status row or live announcement;
-reduced-motion users get a static glyph. Consequential errors, initial unknown,
-incomplete/last-known facts and accepted-content provenance remain independent of
-activity. Removal of the decorative read-only chip grants no write authority. Per-root failures retain last-known counts
-and content honestly; branch failure leaves local inspection usable. Error detail is
-available through disclosure rather than repeating raw provider output in the list.
+**Branch target.** `observe_git_comparison` and `read_git_comparison_file` use fresh native admission and argument-array Git/gh reads. GitHub open-PR facts must bind the origin repository and the exact published feature branch/head (fork-to-upstream included). Only a complete matching-head lookup with no open PR allows the labeled recorded-base fallback; an explicitly absent published ref gives **Recorded base · unpublished branch** (a local comparison, never confirmed no-PR). Missing fields, partial errors, head mismatch or incomplete pagination stay unavailable. The target and merge-base come from an unambiguous configured remote-tracking ref; local branches, upstream or main are never substituted, and Refresh never fetches. Cached provider facts are labeled last-known/unconfirmed. Provider failures leave Uncommitted usable; remote currency and merge conflicts stay Unknown.
 
-Local and branch acquisition run as two bounded serial root chains. Native
-`observe_git_comparison` accepts additive `local` / `branch` parts (omitted is the
-compatible full observation). Local entries and selected disk/index reads can settle
-without awaiting the provider; branch completion has its own request identity and
-merges only matching HEAD/branch facts. Initial pending branch facts say Checking,
-never zero. Retained target facts stay unconfirmed until actual branch validation;
-provider errors and explicit retry remain independent of usable local content.
-Branch completion cannot obsolete an independently admitted local read. Detach
-retires both request identities; bursts retain one newest follow-up with selected-read fairness.
+**Local and branch acquisition** run as two independent bounded serial chains (`local` / `branch` parts; omitted means full). Local results settle without waiting for the provider; pending branch facts say Checking, never zero, and branch completion cannot obsolete an admitted local read.
 
-Selected A–B–A can immediately reuse last-accepted bytes with their original
-observation, never marking them current. The Redux data-only LRU holds at most
-8 entries / 2 MiB estimated globally, bypassing entries above 1 MiB. Accounting
-includes complete serialized observation/entry metadata, keys, UTF-16 content and
-conservative active/retained overlap (four bytes per serialized character plus
-1024 bytes per entry). Association replacement, review eviction and workspace reset
-remove incompatible results. The mounted consumer's memoized selector projects retained display data; it does
-not copy it into the current selection's accepted native facts or override an
-authoritative disappearance. Every selection still performs fresh native validation;
-local status, a hint or a timestamp is not byte proof. No DOM/viewer is retained by
-this LRU and a miss follows ordinary acquisition.
+**Presentation.** Unknown, loading and unavailable states never claim zero or empty; a valid **Committed (0)** heading is enough. Refresh is an accessible icon button with a reserved 14 px activity slot (static glyph under reduced motion); routine activity changes only that slot. Errors are shown via disclosure, not raw provider output in the list. Binary/images, symlinks and oversized content get an honest notice, never a fallback image.
 
-NUL-delimited paths retain rename endpoints. Limits are
-500 entries per repository (incomplete counts labeled), 100 initially rendered
-paths with Show more, 16 task repositories, 512 KiB per process/content side and
-15 seconds per subprocess with kill/wait. The native bounded provider/committed
-metadata caches retain at most 16 identities; the committed text cache retains at
-most 8 pairs / 2 MiB conservatively estimated, with a 1 MiB entry bypass
-(including key/content and transient overlap). Canonical root/branch/target
-repository/ref and all pinned commits key committed reuse, independently of provider
-confirmation labels. Only a previously native-validated pinned result reuses immutable
-merge-base proof; every hit still performs fresh root/path, HEAD/branch and before/after
-target-ref checks. Native batches related HEAD/branch/index/metadata-directory identities
-within an operation and remote URL observations (honoring Git insteadOf expansion),
-not permissions across operations. Selected local validation checks only the literal
-path and rename endpoint in its relevant scope, then rereads bytes with before/after
-index/feature identity checks. Same-status/same-length writes are not cached away. Binary/images, symlinks and oversized comparison
-content get an honest notice, not a mislabeled HEAD/disk image fallback. Existing
-Sidebar/editor/image APIs remain unchanged.
+**Limits and caches.** 500 entries per repository (incomplete counts labeled), 100 rows initially with Show more, 16 task repositories, 512 KiB per content side, 15 s per subprocess. Renderer and native caches (committed text, provider metadata, Redux content LRU, `shared/rendering/diffRowCache` for `ReadOnlyDiffViewer` rows) are bounded, reuse only exactly pinned results and never replace fresh validation, retain DOM or confer read permission; their sizes live in code. The opt-in `readOnlyDiffRows` timing point reports only scalar counters.
 
-Full-text `ReadOnlyDiffViewer` retains calculated context rows across remounts in
-one renderer-process-local `shared/rendering/diffRowCache` instance. Exact original
-and modified strings plus the context-line option identify pure results, not file
-or observation currency. Split/unified layout, syntax, callbacks and provenance
-render independently; safety limits are checked before lookup. Hunk and empty-side
-paths remain independent. Frozen rows cannot be mutated by a later consumer.
-The LRU holds at most 8 entries / 8 MiB estimated, bypasses entries over 4 MiB
-without evicting useful small results, and safely recalculates on misses/eviction.
-The conservative estimate includes full UTF-16 inputs, retained row text (counting
-duplicates), 160 bytes per row and 512 bytes per entry; it is not measured heap
-usage. Reload discards the cache. No DOM, native content, provider facts or read
-permission is retained by it: initial/return/manual native revalidation and accepted
-content provenance stay unchanged. The existing opt-in `readOnlyDiffRows` timing
-point reports only bounded scalar hit/miss/bypass, entries, estimated bytes,
-evictions and duration, never text, paths or tokens.
-
-Pure parsing/provider binding lives in
-application `git_comparison`; DTOs in domain; native process/filesystem effects in
-`git_ops/comparison.rs`. Native topology/staging/nonmutation and frontend context/
-lazy-read/limits tests complement the disposable app recipe.
+**Code.** Parsing and provider binding: application `git_comparison`; DTOs: domain; native effects: `git_ops/comparison.rs`.
 
 ## Production singleton admission (T1471)
 
@@ -450,31 +303,4 @@ a separately authorized compatible installation is required.
 
 ## Protected evidence and change-impact probe
 
-Baseline `a5b2a739`: seven required suites, 141 tests, passed before extraction.
-The added connected refresh → selected diff → burst → transient failure/recovery
-story passed against the original implementation before movement.
-
-| Boundary                                                 | Real collaborators                                                                                                       | Replaced boundary / evidence limit                                                            |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `gitThunks.test.ts`                                      | Redux reducers, status/sync runtime, real failure policy, selected diff, diagnostics, pending-path and UI-intent anchors | Native services and time; not actual repository mutation proof                                |
-| `taskGitInventory.test.tsx`                              | Both Details surfaces, production hook/thunk/store/inventory, workspace generation                                       | Native inventory IO; preserves clean/dirty/unavailable, PR and selection outcomes             |
-| `gitWorkflowRuntime.test.ts`                             | Runtime and pure policy, deterministic scheduling, failure histories and narrow facts                                    | Native IO and clock only; no Redux or component-tree setup                                    |
-| `fileWatcherListener.test.ts`, `usePiRpcEvents.test.tsx` | Existing event route/lifecycle and scheduler integration                                                                 | Existing outbound thunk/service seams retained; not relabelled as full native integration     |
-| `serviceInvokeWrappers.test.ts`                          | Actual typed native wrappers and serialized arguments/errors                                                             | Tauri invoke only; exact `includeClean`, image/text, sync path and native error compatibility |
-| `frontendFeatureBoundaries.test.ts`                      | Real ESLint config, ownership, dependency graph and accepted/rejected fixtures                                           | Synthetic imports, including type/re-export bypasses, no weakened rule                        |
-
-All prior behavioral expectations remain. Mock path changes track the same relocated
-thunk implementation rather than mocking only its new re-export facade. Outbound
-capability lookup stays deferred until invocation, preserving existing partial-double
-compatibility. Direct tests supplement, not replace, connected stories. Native
-read-only disposable smoke separately checks HEAD/index/files and visible projections;
-fake sync/commit failures never prove native repository integrity.
-
-To change the transient-failure threshold/copy, start at the private pure policy and
-the `syncRuntime.ts` capability contract; direct tests use explicit native results/facts
-and clock. State/monitoring adapters matter only when the outward diagnostic shape
-changes; connected outcome tests prove wiring. Scheduling has a separate direct clock seam.
-
-Remaining T1003 edges enumerate RootState/hooks, monitoring/preference facts, formatting,
-performance instrumentation, parser facade and platform/native/process adapters.
-They are not inward dependencies and do not excuse new private feature imports.
+Moved to [evidence](evidence/git-workflows.md#protected-evidence-and-change-impact-probe).

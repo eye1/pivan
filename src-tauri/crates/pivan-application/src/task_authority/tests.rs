@@ -74,6 +74,7 @@ fn request() -> StartRequest {
         target: "target".into(),
         target_identity: "inode".into(),
         action: "start".into(),
+        selection: None,
         snapshot: vec![],
     }
 }
@@ -83,6 +84,43 @@ fn attempt() -> StartAttempt {
         status: "claimed".into(),
         launch_identity: None,
     }
+}
+
+#[test]
+fn selection_schema_and_action_validation_fail_closed() {
+    let evidence = Evidence::default();
+    let original = serde_json::to_value(request()).unwrap();
+    for invalid in [
+        serde_json::json!(null),
+        serde_json::json!({"model":null}),
+        serde_json::json!({"thinkingLevel":null}),
+        serde_json::json!({"unexpected":true}),
+    ] {
+        let mut value = original.clone();
+        value["selection"] = invalid;
+        assert!(serde_json::from_value::<StartRequest>(value).is_err());
+    }
+    for selection in [
+        serde_json::json!({}),
+        serde_json::json!({"model":{"provider":"","id":"x"}}),
+        serde_json::json!({"thinkingLevel":"invented"}),
+    ] {
+        let mut value = original.clone();
+        value["selection"] = selection;
+        let decoded: StartRequest = serde_json::from_value(value).unwrap();
+        assert!(
+            start::validate_request(&evidence, &decoded, &decoded.id, &["message".into()]).is_err()
+        );
+    }
+    let mut value = original;
+    value["selection"] =
+        serde_json::json!({"model":{"provider":"p","id":"family/model"},"thinkingLevel":"max"});
+    let mut decoded: StartRequest = serde_json::from_value(value).unwrap();
+    assert!(start::validate_request(&evidence, &decoded, &decoded.id, &["message".into()]).is_ok());
+    decoded.action = "revoke".into();
+    assert!(
+        start::validate_request(&evidence, &decoded, &decoded.id, &["message".into()]).is_err()
+    );
 }
 
 #[test]

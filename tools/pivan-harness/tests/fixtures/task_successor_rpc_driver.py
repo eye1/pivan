@@ -66,6 +66,7 @@ def run():
     append(root / "sessions.jsonl", {"session":str(session),"pid":os.getpid()})
     model = {"id":"smoke", "provider":"fixture", "name":"No provider", "contextWindow":200000, "maxTokens":4096, "reasoning":True, "input":["text"], "cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0}}
     name = "Successor smoke"
+    thinking = "medium"
     output = threading.Lock()
     running = threading.Event()
     def emit(value):
@@ -120,14 +121,22 @@ def run():
             emit({"type":"agent_settled"})
     for line in sys.stdin:
         request = json.loads(line); kind = request.get("type"); data = {}
+        if (root / "selection-smoke").exists():
+            append(root / "rpc-order.jsonl", {"session": str(session), "command": kind, "provider": request.get("provider"), "modelId": request.get("modelId"), "level": request.get("level")})
         if kind == "set_session_name":
             if "T0011-ambiguous" in session.name:
                 emit({"type":"response","command":kind,"id":request.get("id"),"success":False,"error":"Injected uncertain RPC startup"}); continue
             name = request["name"]
             append(session, {"type":"session_info","id":str(uuid.uuid4()),"parentId":None,"timestamp":datetime.now(timezone.utc).isoformat(),"name":name})
-        if kind == "get_state": data = {"sessionName":name,"sessionFile":str(session),"sessionId":session.stem,"isStreaming":running.is_set(),"model":model,"thinkingLevel":"medium","messageCount":0}
+        if kind == "set_model" and (root / "selection-smoke").exists():
+            if request.get("modelId") == "missing":
+                emit({"type":"response", "command":kind, "id":request.get("id"), "success":False, "error":"synthetic unavailable model"}); continue
+            model = {**model, "id":request["modelId"], "provider":request["provider"]}
+        if kind == "set_thinking_level" and (root / "selection-smoke").exists():
+            thinking = request["level"]
+        if kind == "get_state": data = {"sessionName":name,"sessionFile":str(session),"sessionId":session.stem,"isStreaming":running.is_set(),"model":model,"thinkingLevel":thinking,"messageCount":0}
         elif kind == "get_available_models": data = {"models":[model]}
-        elif kind == "get_available_thinking_levels": data = {"levels":["off","medium","high"]}
+        elif kind == "get_available_thinking_levels": data = {"levels":["off","medium"] if model["id"] == "nohigh" else ["off","medium","high"]}
         elif kind == "get_messages": data = {"messages":[]}
         elif kind == "get_commands": data = {"commands":[]}
         elif kind == "get_session_stats": data = {"cost":0,"tokens":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}}
