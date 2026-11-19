@@ -55,6 +55,37 @@ afterEach(() => {
 });
 
 describe("full bridge keyboard commands", () => {
+  it("reads selector geometry and computed spacing without interaction or state effects", async () => {
+    const target = document.querySelector<HTMLElement>(".target")!;
+    target.style.cssText = "padding: 6px 12px; font-size: 13px; row-gap: 4px";
+    vi.spyOn(target, "getBoundingClientRect").mockReturnValue({
+      x: 10,
+      y: 20,
+      width: 300,
+      height: 140,
+    } as DOMRect);
+    const events = vi.spyOn(target, "dispatchEvent");
+    const focus = vi.spyOn(target, "focus");
+    bridge.dispatch.mockClear();
+    expect(await command({ type: "assert-selector", selector: ".target" })).toMatchObject({
+      ok: true,
+      bounds: { x: 10, y: 20, width: 300, height: 140 },
+      style: {
+        "padding-top": "6px",
+        "padding-bottom": "6px",
+        "padding-left": "12px",
+        "padding-right": "12px",
+        "font-size": "13px",
+        "row-gap": "4px",
+      },
+    });
+    expect(await command({ type: "assert-selector", selector: ".missing" })).toMatchObject({
+      ok: false,
+    });
+    expect(events).not.toHaveBeenCalled();
+    expect(focus).not.toHaveBeenCalled();
+    expect(bridge.dispatch).not.toHaveBeenCalled();
+  });
   it("captures the actual current-report Copy owner and DOM without touching native clipboard", async () => {
     const clipboard = { writeText: vi.fn(), readText: vi.fn() };
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });

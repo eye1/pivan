@@ -568,7 +568,7 @@ Core commands by category:
 - State/diagnostics: `get-state`, `get-memory`, `get-dom-stats`, `get-rendering-status` (development-only), `memory-diagnostic-export`, and `ui-profiler-*` production-safe responsiveness profiler commands.
 - Cockpit/Pi flow: `open-cockpit`, `toggle-cockpit`, `open-pi-session`, `send-pi-input` (`/name` avoids model/API dependency).
 - Diff/tab flow: `open-git-diff`, `close-active-tab`, `close-all-diff-tabs`.
-- DOM assertions: `assert-selector`, `wait-for-selector`, `assert-text`, `wait-for-text` (failures return HTTP `409`).
+- DOM assertions: `assert-selector`, `wait-for-selector`, `assert-text`, `wait-for-text` (failures return HTTP `409`). `assert-selector` also reads the target's fractional CSS-pixel bounds, client/scroll width and computed padding, gaps, font size, line height and minimum height without scrolling, focusing or dispatching events.
 - DOM interactions: `click-selector`, `contextmenu-selector`, `focus-selector`, `press-escape-selector`, `set-input-value`, `scroll-selector`.
 - `set-input-value` supports inputs/textareas and explicitly available options of enabled HTML selects (T1357). Disabled selects and disabled/unknown options refuse without dispatching change. It uses ordinary synthetic input/change delivery, never native keyboard or upload authority.
 - `scroll-selector` also accepts raw `wheelDeltaY` to dispatch a synthetic wheel before setting the offset, and returns viewport/content metrics plus document visibility. Omit offsets and wheel intent to inspect geometry (the existing synthetic scroll event still fires). This proves frontend gesture routing, not trusted/native wheel input.

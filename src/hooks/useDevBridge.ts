@@ -778,10 +778,36 @@ export function useDevBridge() {
             return fail("assert-selector requires selector");
           }
           const index = command.index ?? 0;
-          const found = Boolean(selectorTarget(command.selector, index));
-          return found
-            ? { ok: true, selector: command.selector, index }
-            : fail("selector not found", { selector: command.selector, index });
+          const target = selectorTarget(command.selector, index);
+          if (!target) return fail("selector not found", { selector: command.selector, index });
+          const bounds = target.getBoundingClientRect();
+          const style = window.getComputedStyle(target);
+          return {
+            ok: true,
+            selector: command.selector,
+            index,
+            bounds: {
+              x: bounds.x,
+              y: bounds.y,
+              width: bounds.width,
+              height: bounds.height,
+            },
+            clientWidth: target.clientWidth,
+            scrollWidth: target.scrollWidth,
+            style: Object.fromEntries(
+              [
+                "padding-top",
+                "padding-bottom",
+                "padding-left",
+                "padding-right",
+                "row-gap",
+                "column-gap",
+                "font-size",
+                "line-height",
+                "min-height",
+              ].map((property) => [property, style.getPropertyValue(property)]),
+            ),
+          };
         }
         case "assert-text": {
           if (!command.text) {
