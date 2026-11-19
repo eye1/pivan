@@ -202,7 +202,16 @@ describe("CockpitGeneralWidgets complete file list", () => {
         />,
       );
       const files = document.querySelector(".task-cockpit-largest-files-widget")!;
-      expect(files.textContent).toContain("All session files 5 KB or larger");
+      expect(
+        within(files as HTMLElement).getByText(
+          "Read files 5 KB or larger, ranked by aggregate exact bytes.",
+        ),
+      ).toBeTruthy();
+      expect(files.textContent).not.toContain("All session files 5 KB or larger");
+      expect(
+        screen.getByText("Skills and Pivan task/epic files detected from read tool activity."),
+      ).toBeTruthy();
+      expect(screen.queryByText(/Skills, slash-command docs, AGENTS.md/)).toBeNull();
       expect(files.textContent).not.toContain("below.ts");
       expect(files.textContent).not.toContain("decimal.ts");
       expect(files.textContent).not.toContain("AGENTS.md");
