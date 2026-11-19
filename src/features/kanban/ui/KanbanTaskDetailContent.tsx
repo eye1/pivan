@@ -244,23 +244,19 @@ export function KanbanTaskDetailContent({
             ciMonitorRecord={ciMonitorRecord}
           />
         </div>
-        <dl className="kanban-detail-grid kanban-detail-status-grid">
+        <dl className="kanban-detail-grid kanban-detail-summary-group">
           <DetailField label="Task status">{metadataText(task.statusText, "unknown")}</DetailField>
           <DetailField label="Checklist progress">{task.progressPercent ?? 0}%</DetailField>
           <DetailField label="Current lane">{currentLaneLabel(card)}</DetailField>
-        </dl>
-        <dl className="kanban-detail-grid kanban-detail-metadata-grid">
-          <div className="kanban-detail-indicator-group">
-            <DetailField label="Planning cost">
-              {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
-            </DetailField>
-            <DetailField label="Implementation cost">
-              {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
-            </DetailField>
-            <DetailField label="Execution time">
-              {formatTaskDetailsExecutionTime(deriveTaskExecutionTimeDurationMs(task))}
-            </DetailField>
-          </div>
+          <DetailField label="Planning cost">
+            {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
+          </DetailField>
+          <DetailField label="Implementation cost">
+            {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
+          </DetailField>
+          <DetailField label="Execution time">
+            {formatTaskDetailsExecutionTime(deriveTaskExecutionTimeDurationMs(task))}
+          </DetailField>
         </dl>
       </section>
 
@@ -489,17 +485,17 @@ export function KanbanTaskDetailContent({
         ) : null}
       </section>
 
-      <section className="kanban-detail-section">
+      <section className="kanban-detail-section kanban-detail-general-info">
         <h3>General info</h3>
         <p className="kanban-detail-field kanban-detail-value">{nextActionText}</p>
         <dl className="kanban-detail-grid kanban-detail-metadata-grid">
-          <DetailField label="Created with Pivan">
-            {metadata?.createdWithPivanVersion || "Unknown"}
-          </DetailField>
-          <DetailField label="Implemented with Pivan">
-            {metadata?.firstImplementationPivanVersion || "Unknown"}
-          </DetailField>
-          <div className="kanban-detail-model-pair">
+          <div className="kanban-detail-attribution-group">
+            <DetailField label="Created with Pivan">
+              {metadata?.createdWithPivanVersion || "Unknown"}
+            </DetailField>
+            <DetailField label="Implemented with Pivan">
+              {metadata?.firstImplementationPivanVersion || "Unknown"}
+            </DetailField>
             <DetailField label="Planner model">
               {formatTaskModel(metadata?.plannerModel)}
             </DetailField>
