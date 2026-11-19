@@ -46,9 +46,27 @@ Those policies are not universal contributor prerequisites. No router grants act
 
 ## How to select and read sections
 
-Union matching routes and adjacent affected boundaries. Locate headings and read
-through the next same-or-higher heading, including children unless intro-only.
-Fragments do not limit tool output. Expand uncertain/cross-cutting scope conservatively.
+Union matching routes and adjacent affected boundaries, then turn named sections
+into bounded tool reads:
+
+1. Discover current heading lines, for example with `rg -n '^#{1,6} ' -- "<file>"`.
+   Use current content, not stale packet line numbers. Locate and disambiguate
+   missing, renamed or repeated headings; never silently omit required material.
+2. For each selected heading, start at its heading line and end **before** the next
+   same-or-higher-level heading, including children unless explicitly intro-only.
+   The last section ends at EOF. Pass both a 1-based `offset` (start line) and a
+   positive `limit` (`end - start + 1`) to the read tool. Read disjoint ranges
+   separately rather than loading the unrelated sections between them.
+3. A fragment is a navigation hint, not a read-tool bound. A `limit` alone starts
+   at the file's beginning and can return unrelated content. For example, locate
+   release-notes' **Close-time checklist for agents**, then read from that heading
+   to the line before its next peer, not the file's first 100 lines. If a bounded
+   response truncates, continue from the next unread line within the selected range.
+4. Expand uncertain or cross-cutting scope conservatively, preferring additional
+   relevant ranges. Whole-file reads remain appropriate for explicit full-file
+   prerequisites, this intentionally compact core, or uncertainty that actually
+   requires the whole file. Bounded reads never waive binding prereads.
+
 Inspect current implementations/tests, not filenames alone. Existing explicit task
 prereads remain binding until their owner deliberately updates them; no historical rewrite.
 
