@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import {
   PiSessionOverridesFieldset,
@@ -27,16 +27,28 @@ export function ManualPiSessionDialog({
   const [startError, setStartError] = useState<string | null>(null);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
 
-  useModalEscapeClose(onCancel);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const submitting = useRef(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement;
+    cancelRef.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
+  useModalEscapeClose(onCancel, !pickerOpen);
 
   async function handleSubmit() {
-    if (starting) return;
+    if (submitting.current) return;
+    submitting.current = true;
     setStarting(true);
     setStartError(null);
     try {
       await onStart(overridesRef.current?.buildOverrides());
     } catch (error) {
       setStartError(error instanceof Error ? error.message : String(error));
+      submitting.current = false;
       setStarting(false);
     }
   }
@@ -54,6 +66,7 @@ export function ManualPiSessionDialog({
 
         <PiSessionOverridesFieldset
           ref={overridesRef}
+          onPickerOpenChange={setPickerOpen}
           disabled={starting}
           legend="Optional AI session overrides"
           modelPickerTitle="Choose session model"
@@ -68,7 +81,7 @@ export function ManualPiSessionDialog({
         ) : null}
 
         <div className="modal-actions">
-          <button type="button" className="secondary-button" onClick={onCancel} disabled={starting}>
+          <button ref={cancelRef} type="button" className="secondary-button" onClick={onCancel}>
             Cancel
           </button>
           <button

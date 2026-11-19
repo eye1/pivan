@@ -74,6 +74,20 @@ describe("protected repair composes with one ordinary Start owner", () => {
     });
     expect(outcome.start.state).toBe("confirmed");
   });
+  it("forwards only worker choices to normal Start, not the publication payload", async () => {
+    const { result } = hook();
+    const sessionOverrides = {
+      model: { provider: "fixture", id: "repair" },
+      thinkingLevel: "high",
+    };
+    await result.current(epicPath, "frozen-run", "create-and-start", () => true, sessionOverrides);
+    expect(started).toHaveBeenCalledWith(expect.objectContaining({ sessionOverrides }));
+    expect(createRemoteCiRepair).toHaveBeenCalledExactlyOnceWith(
+      epicPath,
+      "frozen-run",
+      "create-and-start",
+    );
+  });
   it.each(["pending", "uncertain"] as const)(
     "%s publication cannot trigger normal Start",
     async (state) => {

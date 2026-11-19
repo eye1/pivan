@@ -139,8 +139,19 @@ Returned bytes are not disk file size. Foreign reference paths remain foreign, n
 lines in the selected raw file. Analysis requests bounded lookup by exact file/tool ID
 or recorded line, never whole-history mining or eager hydration.
 
-Rendering only expresses the widget gesture; the feature-local hook owns current
-identity validation, coherent click-time derivation and ordinary launch/errors.
+Rendering only expresses the widget gesture; the feature-local hook retains narrow
+origin identity while a model/thinking confirmation is open. No prompt or session is
+created before confirmation. The hook revalidates workspace, registered source/RPC,
+task and raw path before and after prompt-template IO, then samples current eligible
+activity coherently, including normal same-source appends. It forwards optional
+choices to the existing ordinary opener with null shell context; unset uses existing
+defaults. Cancel/unmount suppresses late completion; stale context stays a visible
+error rather than selecting another source. Each fresh confirmation resets choices.
+
+The selected Friction entry action uses the same confirmation UI but keeps its own
+entry/role owner: ordinal, heading and body must still match at confirmation and
+after template IO. Launching its proposal session grants no ticket-publication or
+implementation approval. Existing conversational approval/delegation remains separate.
 No selected source hides the actions; each empty eligible list independently disables
 its own action, including when its count badge is absent. No summary-strip/per-row
 analysis action is added. File opening, AI Trace controls and Friction proposals keep

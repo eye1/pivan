@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 
 export type RemoteCiRepairAction = "create-only" | "create-and-start";
 import type { ProtectedRepairRun } from "../shared/monitoring";
@@ -49,6 +50,7 @@ export type RemoteCiRepairHandler = (
   selection: string,
   action: RemoteCiRepairAction,
   isCurrent?: () => boolean,
+  sessionOverrides?: PiSessionOverrides,
 ) => Promise<RemoteCiRepairResult>;
 
 export function inspectRemoteCiRepair(run: ProtectedRepairRun) {

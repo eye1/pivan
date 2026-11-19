@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithProviders as render, installScrollIntoViewMock } from "./test-utils";
+import { modelChoices } from "../features/session-interaction/adapters/modelChoices";
+import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
+vi.mock("../services/piRpc", () => ({ piRpcGetAvailableModelsSnapshot: vi.fn() }));
 import { RemoteCiRepairAction } from "../features/monitoring/ui/RemoteCiRepairAction";
 import {
   inspectRemoteCiRepair,
@@ -64,6 +68,11 @@ const result: RemoteCiRepairResult = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  installScrollIntoViewMock();
+  modelChoices.invalidate();
+  vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({
+    models: [{ provider: "fixture", id: "repair", thinkingLevels: ["high"] }],
+  });
   vi.mocked(inspectRemoteCiRepair).mockResolvedValue(snapshot);
 });
 async function inspect() {
@@ -88,12 +97,61 @@ describe("explicit protected whole-run repair", () => {
         snapshot.selection,
         "create-and-start",
         expect.any(Function),
+        undefined,
       ),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await screen.findByRole("status", { name: "Repair outcome" })).toHaveTextContent(
       "T0999 · published · confirmed: Normal Start confirmed",
     );
     expect(screen.queryByRole("button", { name: /only/ })).toBeNull();
+  });
+  it("discards pending inspection when the protected run changes", async () => {
+    let resolve!: (inspection: RemoteCiRepairInspection) => void;
+    vi.mocked(inspectRemoteCiRepair).mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const onRepair = vi.fn();
+    const { rerender } = render(<RemoteCiRepairAction run={run} onRepair={onRepair} />);
+    fireEvent.click(screen.getByRole("button", { name: "Repair Nightly" }));
+    rerender(<RemoteCiRepairAction run={{ ...run, attempt: 3 }} onRepair={onRepair} />);
+    await act(async () => {
+      resolve(snapshot);
+    });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(onRepair).not.toHaveBeenCalled();
+  });
+  it("selects worker model/thinking in the same final surface and resets after cancellation", async () => {
+    const onRepair = vi.fn().mockResolvedValue(result);
+    render(<RemoteCiRepairAction run={run} onRepair={onRepair} />);
+    await inspect();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Choose model override" })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
+    fireEvent.click(screen.getByText("fixture/repair"));
+    fireEvent.click(screen.getByRole("button", { name: "Choose thinking override" }));
+    fireEvent.click(screen.getByText("high"));
+    expect(onRepair).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
+    await waitFor(() =>
+      expect(onRepair).toHaveBeenCalledExactlyOnceWith(
+        epic.path,
+        snapshot.selection,
+        "create-and-start",
+        expect.any(Function),
+        { model: { provider: "fixture", id: "repair" }, thinkingLevel: "high" },
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close repair" }));
+    await inspect();
+    expect(screen.getByRole("button", { name: "Choose model override" })).toHaveTextContent(
+      /default/i,
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(onRepair).toHaveBeenCalledTimes(1);
   });
   it.each([{ epics: [epic, second] }])(
     "multiple verified candidates require an explicit choice: %j",
@@ -116,6 +174,7 @@ describe("explicit protected whole-run repair", () => {
           snapshot.selection,
           "create-and-start",
           expect.any(Function),
+          undefined,
         ),
       );
     },
@@ -259,7 +318,7 @@ describe("explicit protected whole-run repair", () => {
       render(<RemoteCiRepairAction run={run} onRepair={onRepair} />);
       await inspect();
       fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
-      const status = await screen.findByRole("status");
+      const status = await screen.findByRole("status", { name: "Repair outcome" });
       expect(status).toHaveTextContent(result.key);
       expect(status).toHaveTextContent(state);
       expect(status).toHaveTextContent("Reconcile exact request");
@@ -274,7 +333,11 @@ describe("explicit protected whole-run repair", () => {
     render(<RemoteCiRepairAction run={run} onRepair={onRepair} />);
     await inspect();
     fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("T0999");
-    expect(screen.getByRole("status")).toHaveTextContent("Inspect exact session; use Resume");
+    expect(await screen.findByRole("status", { name: "Repair outcome" })).toHaveTextContent(
+      "T0999",
+    );
+    expect(screen.getByRole("status", { name: "Repair outcome" })).toHaveTextContent(
+      "Inspect exact session; use Resume",
+    );
   });
 });

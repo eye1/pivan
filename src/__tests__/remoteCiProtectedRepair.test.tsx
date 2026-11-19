@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithProviders as render } from "./test-utils";
 import type { BranchHealthSnapshot } from "../shared/monitoring";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
 import { RemoteCiRepairAction } from "../features/monitoring/ui/RemoteCiRepairAction";
@@ -101,7 +102,7 @@ describe("explicit protected no-job repair", () => {
     render(<RemoteCiRepairAction run={selectedRun} onRepair={onRepair} />);
     fireEvent.click(screen.getByRole("button", { name: "Repair Nightly macOS Validation" }));
     await screen.findByRole("combobox");
-    expect(screen.getByRole("status").textContent).toMatch(
+    expect(screen.getByRole("status", { name: "Failed run diagnosis" }).textContent).toMatch(
       /Attempt 2 failed with no jobs. Cause unavailable/,
     );
     expect(screen.getByRole("link", { name: "run diagnostics" }).getAttribute("href")).toBe(
@@ -120,6 +121,7 @@ describe("explicit protected no-job repair", () => {
       "exact-no-jobs",
       "create-and-start",
       expect.any(Function),
+      undefined,
     );
     expect(screen.queryByRole("button", { name: "Create and start repair" })).toBeNull();
   });
@@ -247,6 +249,12 @@ describe("exact failed protected-link repair projection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Repair Nightly macOS Validation" }));
     await screen.findByRole("combobox");
     expect(inspectRemoteCiRepair).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
+    const filter = screen.getByRole("textbox", { name: "Filter Choose repair model" });
+    filter.focus();
+    fireEvent.keyDown(filter, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Choose repair model" })).toBeNull();
+    expect(screen.getByRole("combobox")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("combobox")).toBeNull();
     fireEvent.keyDown(document, { key: "Escape" });

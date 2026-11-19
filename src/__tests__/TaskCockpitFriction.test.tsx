@@ -120,6 +120,8 @@ describe("Cockpit Friction counter integration", () => {
       expect(shell.value.openPiSession).not.toHaveBeenCalled();
     }
     fireEvent.click(buttons[0]);
+    expect(shell.value.openPiSession).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
     await act(async () => {});
     const options = shell.value.openPiSession.mock.calls[0]?.[0];
     expect(options).toMatchObject({
@@ -154,6 +156,7 @@ describe("Cockpit Friction counter integration", () => {
     shell.value.openPiSession.mockReturnValue(null);
     button = screen.getByRole("button", { name: /Propose ticket for friction entry/ });
     fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Start session" }));
     await act(async () => {});
     expect(shell.value.openPiSession.mock.calls[0]?.[0]?.initialPrompt).toContain("REFRESHED");
     expect(store.getState().uiPrefs.workspaceError).toContain(
