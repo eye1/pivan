@@ -73,6 +73,19 @@ describe("app-owned prompt corpus", () => {
       allowOther: true,
     });
     expect(parsed?.confirmation).toBeUndefined();
+    expect(parsed?.questions[0].multiSelect).toBeUndefined();
+  });
+  it("documents the explicit multi-select example with the production parser", async () => {
+    const shared = await readWorkspacePromptTemplate("questionnaire-clarification");
+    expect(shared.content).toContain('"multiSelect": true');
+    const examples = [...shared.content.matchAll(/```json\n([\s\S]*?)\n```/g)].map((match) =>
+      JSON.parse(match[1]),
+    );
+    const multi = examples
+      .map((example) => parseQuestionnairePayload(example))
+      .find((payload) => payload?.questions[0].multiSelect);
+    expect(multi?.questions[0]).toMatchObject({ id: "improvements", multiSelect: true });
+    expect(multi?.confirmation).toBeUndefined();
   });
   it("routes Kanban planning, spec, execution, Resume and review to one readable stage owner", () => {
     const skills = "src-tauri/harness-skills/.agents/skills/rh-task";
