@@ -1,8 +1,10 @@
 import { useId, useMemo, useState } from "react";
 import {
+  collectQuestionnaireAnswers,
   createEmptyQuestionnaireDraft,
   formatQuestionnaireAnswers,
   isConfirmationQuestionnaire,
+  isQuestionnaireQuestionAnswered,
   parseQuestionnairePayload,
   type QuestionnaireAnswer,
   type QuestionnaireDraft,
@@ -34,6 +36,7 @@ export function QuestionnaireToolWidget({
   const isControlled = draft !== undefined && onDraftChange !== undefined;
   const activeDraft = isControlled ? draft : localDraft;
   const answers = activeDraft.answersByQuestionId;
+  const multiAnswers = activeDraft.multiAnswersByQuestionId ?? {};
   const submitted = activeDraft.submitted;
   const confirmationComment = activeDraft.confirmationComment;
 
@@ -49,10 +52,9 @@ export function QuestionnaireToolWidget({
 
   const parsedPayload = payload;
   const isConfirmation = isConfirmationQuestionnaire(parsedPayload);
-  const allAnswered = parsedPayload.questions.every((question) => {
-    const answer = answers[question.id];
-    return Boolean(answer && (!answer.wasCustom || answer.label.trim()));
-  });
+  const allAnswered = parsedPayload.questions.every((question) =>
+    isQuestionnaireQuestionAnswered(question, activeDraft),
+  );
   const canSubmit = Boolean(onSubmitAnswers) && allAnswered && !submitted && !disabled;
   const canSubmitConfirmation = Boolean(onSubmitAnswers) && !submitted && !disabled;
   const canSubmitComment = canSubmitConfirmation && Boolean(confirmationComment.trim());
@@ -60,7 +62,11 @@ export function QuestionnaireToolWidget({
   function submit() {
     if (!canSubmit) return;
     onSubmitAnswers?.(
-      formatQuestionnaireAnswers(parsedPayload, Object.values(answers), activeDraft.generalComment),
+      formatQuestionnaireAnswers(
+        parsedPayload,
+        collectQuestionnaireAnswers(activeDraft),
+        activeDraft.generalComment,
+      ),
     );
     updateDraft((current) => ({ ...current, submitted: true }));
   }
@@ -93,6 +99,25 @@ export function QuestionnaireToolWidget({
               [answer.id]: otherText,
             },
     }));
+  }
+
+  function updateMultiAnswers(
+    questionId: string,
+    selections: QuestionnaireAnswer[],
+    otherText?: string,
+  ) {
+    updateDraft((current) => {
+      const { [questionId]: _previous, ...others } = current.multiAnswersByQuestionId ?? {};
+      return {
+        ...current,
+        multiAnswersByQuestionId:
+          selections.length > 0 ? { ...others, [questionId]: selections } : others,
+        otherTextByQuestionId:
+          otherText === undefined
+            ? current.otherTextByQuestionId
+            : { ...current.otherTextByQuestionId, [questionId]: otherText },
+      };
+    });
   }
 
   function updateConfirmationComment(comment: string) {
@@ -129,9 +154,11 @@ export function QuestionnaireToolWidget({
           <QuestionnaireQuestionList
             payload={parsedPayload}
             answers={answers}
+            multiAnswers={multiAnswers}
             otherTextByQuestionId={activeDraft.otherTextByQuestionId}
             disabled={submitted || disabled}
             onAnswer={updateAnswer}
+            onMultiAnswers={updateMultiAnswers}
             namePrefix={`${widgetId}-inline`}
           />
           <label className="pi-questionnaire-comment-label">
@@ -238,32 +265,52 @@ function QuestionnaireConfirmationView({
 function QuestionnaireQuestionList({
   payload,
   answers,
+  multiAnswers,
   otherTextByQuestionId,
   disabled,
   onAnswer,
+  onMultiAnswers,
   namePrefix,
 }: {
   payload: QuestionnairePayload;
   answers: Record<string, QuestionnaireAnswer>;
+  multiAnswers: Record<string, QuestionnaireAnswer[]>;
   otherTextByQuestionId: Record<string, string>;
   disabled?: boolean;
   onAnswer: (answer: QuestionnaireAnswer, otherText?: string) => void;
+  onMultiAnswers: (
+    questionId: string,
+    selections: QuestionnaireAnswer[],
+    otherText?: string,
+  ) => void;
   namePrefix: string;
 }) {
   return (
     <div className="pi-questionnaire-questions">
-      {payload.questions.map((question, questionIndex) => (
-        <QuestionnaireQuestionView
-          key={question.id}
-          payload={payload}
-          questionIndex={questionIndex}
-          answer={answers[question.id]}
-          otherText={otherTextByQuestionId[question.id] ?? ""}
-          disabled={disabled}
-          onAnswer={onAnswer}
-          namePrefix={namePrefix}
-        />
-      ))}
+      {payload.questions.map((question, questionIndex) =>
+        question.multiSelect ? (
+          <QuestionnaireMultiQuestionView
+            key={question.id}
+            payload={payload}
+            questionIndex={questionIndex}
+            selections={multiAnswers[question.id] ?? []}
+            otherText={otherTextByQuestionId[question.id] ?? ""}
+            disabled={disabled}
+            onChange={onMultiAnswers}
+          />
+        ) : (
+          <QuestionnaireQuestionView
+            key={question.id}
+            payload={payload}
+            questionIndex={questionIndex}
+            answer={answers[question.id]}
+            otherText={otherTextByQuestionId[question.id] ?? ""}
+            disabled={disabled}
+            onAnswer={onAnswer}
+            namePrefix={namePrefix}
+          />
+        ),
+      )}
     </div>
   );
 }
@@ -372,6 +419,112 @@ function QuestionnaireQuestionView({
       {question.allowOther && isOtherSelected && !(answer?.label ?? "").trim() ? (
         <div className="pi-questionnaire-warning" id={otherId}>
           Type a custom answer or choose an option.
+        </div>
+      ) : null}
+    </fieldset>
+  );
+}
+
+function QuestionnaireMultiQuestionView({
+  payload,
+  questionIndex,
+  selections,
+  otherText,
+  disabled,
+  onChange,
+}: {
+  payload: QuestionnairePayload;
+  questionIndex: number;
+  selections: QuestionnaireAnswer[];
+  otherText: string;
+  disabled?: boolean;
+  onChange: (questionId: string, selections: QuestionnaireAnswer[], otherText?: string) => void;
+}) {
+  const question = payload.questions[questionIndex];
+  const otherId = `${question.id}::__other__`;
+  const otherSelection = selections.find((selection) => selection.wasCustom);
+  const isOtherSelected = Boolean(otherSelection);
+  const listedSelections = selections.filter((selection) => !selection.wasCustom);
+
+  function customSelection(text: string): QuestionnaireAnswer {
+    return { id: question.id, value: text, label: text, wasCustom: true };
+  }
+
+  function toggleListed(option: { value: string; label: string }, checked: boolean) {
+    const rest = selections.filter(
+      (selection) => selection.wasCustom || selection.value !== option.value,
+    );
+    onChange(
+      question.id,
+      checked
+        ? [...rest, { id: question.id, value: option.value, label: option.label, wasCustom: false }]
+        : rest,
+    );
+  }
+
+  function toggleOther(checked: boolean) {
+    onChange(
+      question.id,
+      checked ? [...listedSelections, customSelection(otherText)] : listedSelections,
+      otherText,
+    );
+  }
+
+  function editOther(text: string) {
+    onChange(question.id, [...listedSelections, customSelection(text)], text);
+  }
+
+  return (
+    <fieldset className="pi-questionnaire-question">
+      <legend>
+        <span className="pi-questionnaire-label">{question.label}</span>
+        <span className="pi-tool-meta">
+          {questionIndex + 1}/{payload.questions.length} · Select all that apply
+        </span>
+      </legend>
+      <div className="pi-questionnaire-prompt">{question.prompt}</div>
+      <div className="pi-questionnaire-options">
+        {question.options.map((option) => (
+          <label key={option.value} className="pi-questionnaire-option">
+            <input
+              type="checkbox"
+              value={option.value}
+              checked={listedSelections.some((selection) => selection.value === option.value)}
+              disabled={disabled}
+              onChange={(event) => toggleListed(option, event.target.checked)}
+            />
+            <span>
+              <strong>{option.label}</strong>
+              {option.description ? <small>{option.description}</small> : null}
+            </span>
+          </label>
+        ))}
+        {question.allowOther ? (
+          <label className="pi-questionnaire-option pi-questionnaire-other">
+            <input
+              type="checkbox"
+              value="__other__"
+              checked={isOtherSelected}
+              disabled={disabled}
+              onChange={(event) => toggleOther(event.target.checked)}
+            />
+            <span>
+              <strong>Other</strong>
+              <input
+                className="modal-input pi-questionnaire-other-input"
+                aria-label={`Other answer for ${question.label}`}
+                value={isOtherSelected ? (otherSelection?.label ?? "") : otherText}
+                disabled={disabled || !isOtherSelected}
+                onChange={(event) => editOther(event.target.value)}
+                placeholder="Type something…"
+              />
+            </span>
+          </label>
+        ) : null}
+      </div>
+      {question.allowOther && isOtherSelected && !(otherSelection?.label ?? "").trim() ? (
+        <div className="pi-questionnaire-warning" id={otherId}>
+          Type a custom answer or clear Other.
         </div>
       ) : null}
     </fieldset>

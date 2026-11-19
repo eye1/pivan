@@ -4,12 +4,14 @@ type QuestionnaireOption = {
   description?: string;
 };
 
-type QuestionnaireQuestion = {
+export type QuestionnaireQuestion = {
   id: string;
   label: string;
   prompt: string;
   options: QuestionnaireOption[];
   allowOther: boolean;
+  /** Present only when the producer explicitly opted in with `multiSelect: true`. */
+  multiSelect?: true;
 };
 
 export type QuestionnaireAnswer = {
@@ -21,6 +23,12 @@ export type QuestionnaireAnswer = {
 
 export type QuestionnaireDraft = {
   answersByQuestionId: Record<string, QuestionnaireAnswer>;
+  /**
+   * Active selections of explicit multi-select questions. Listed choices keep
+   * `wasCustom: false`; at most one custom entry represents an active Other.
+   * A question with no active selection has no key.
+   */
+  multiAnswersByQuestionId: Record<string, QuestionnaireAnswer[]>;
   otherTextByQuestionId: Record<string, string>;
   confirmationComment: string;
   generalComment: string;
@@ -32,6 +40,7 @@ export type QuestionnaireDraftsByInstance = Record<string, QuestionnaireDraft>;
 export function createEmptyQuestionnaireDraft(): QuestionnaireDraft {
   return {
     answersByQuestionId: {},
+    multiAnswersByQuestionId: {},
     otherTextByQuestionId: {},
     confirmationComment: "",
     generalComment: "",
@@ -42,6 +51,7 @@ export function createEmptyQuestionnaireDraft(): QuestionnaireDraft {
 export function isEmptyQuestionnaireDraft(draft: QuestionnaireDraft): boolean {
   return (
     Object.keys(draft.answersByQuestionId).length === 0 &&
+    Object.keys(draft.multiAnswersByQuestionId ?? {}).length === 0 &&
     Object.keys(draft.otherTextByQuestionId).length === 0 &&
     draft.confirmationComment === "" &&
     (draft.generalComment ?? "") === "" &&
@@ -113,6 +123,7 @@ function parseQuestion(value: unknown, index: number): QuestionnaireQuestion | n
     prompt,
     options,
     allowOther: raw.allowOther !== false,
+    ...(raw.multiSelect === true ? { multiSelect: true as const } : {}),
   };
 }
 
@@ -255,18 +266,70 @@ export function isConfirmationQuestionnaire(
   return Boolean(payload.confirmation);
 }
 
+/** True when a question's answer is complete enough to send. */
+export function isQuestionnaireQuestionAnswered(
+  question: QuestionnaireQuestion,
+  draft: Pick<QuestionnaireDraft, "answersByQuestionId" | "multiAnswersByQuestionId">,
+): boolean {
+  if (question.multiSelect) {
+    const selections = draft.multiAnswersByQuestionId?.[question.id] ?? [];
+    return (
+      selections.length > 0 &&
+      selections.every((selection) => !selection.wasCustom || selection.label.trim())
+    );
+  }
+  const answer = draft.answersByQuestionId[question.id];
+  return Boolean(answer && (!answer.wasCustom || answer.label.trim()));
+}
+
+/** Every submitted answer in a draft; multi-select questions contribute several entries. */
+export function collectQuestionnaireAnswers(draft: QuestionnaireDraft): QuestionnaireAnswer[] {
+  return [
+    ...Object.values(draft.answersByQuestionId),
+    ...Object.values(draft.multiAnswersByQuestionId ?? {}).flat(),
+  ];
+}
+
+function formatAnswerText(answer: QuestionnaireAnswer): string {
+  const prefix = answer.wasCustom ? "user wrote" : "user selected";
+  const valueSuffix = answer.label === answer.value ? "" : ` [${answer.value}]`;
+  return `${prefix}: ${answer.label}${valueSuffix}`;
+}
+
+function formatMultiSelectLines(
+  question: QuestionnaireQuestion,
+  selections: QuestionnaireAnswer[],
+): string[] {
+  // Payload order for listed choices, then the active Other; never click order.
+  const listed = question.options.flatMap((option) =>
+    selections.filter((selection) => !selection.wasCustom && selection.value === option.value),
+  );
+  const custom = selections.filter((selection) => selection.wasCustom && selection.label.trim());
+  const entries = [...listed, ...custom];
+  if (entries.length === 0) return [`- ${question.label} (${question.id}): unanswered`];
+  return [
+    `- ${question.label} (${question.id}):`,
+    // Indent continuation lines so multi-line custom text stays inside its bullet.
+    ...entries.map((entry) => `  - ${formatAnswerText(entry).replace(/\r?\n/g, "\n      ")}`),
+  ];
+}
+
 export function formatQuestionnaireAnswers(
   payload: QuestionnairePayload,
   answers: QuestionnaireAnswer[],
   generalComment = "",
 ): string {
   const answerById = new Map(answers.map((answer) => [answer.id, answer]));
-  const lines = payload.questions.map((question) => {
+  const lines = payload.questions.flatMap((question) => {
+    if (question.multiSelect) {
+      return formatMultiSelectLines(
+        question,
+        answers.filter((answer) => answer.id === question.id),
+      );
+    }
     const answer = answerById.get(question.id);
-    if (!answer) return `- ${question.label} (${question.id}): unanswered`;
-    const prefix = answer.wasCustom ? "user wrote" : "user selected";
-    const valueSuffix = answer.label === answer.value ? "" : ` [${answer.value}]`;
-    return `- ${question.label} (${question.id}): ${prefix}: ${answer.label}${valueSuffix}`;
+    if (!answer) return [`- ${question.label} (${question.id}): unanswered`];
+    return [`- ${question.label} (${question.id}): ${formatAnswerText(answer)}`];
   });
   const comment = generalComment.trim();
   const commentSection = comment ? `\n\nAdditional comments:\n${comment}` : "";

@@ -772,6 +772,71 @@ describe("PiSessionPanel", () => {
     expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue("");
   });
 
+  it("retains selections-only multi-select drafts across rails, isolates sessions and sends one message", async () => {
+    const { store } = renderPiSessionPanelWithDockToggle();
+    const delta = `~~~json\n${JSON.stringify({
+      type: "pivan-questionnaire",
+      questions: [
+        {
+          id: "improvements",
+          label: "Improvements",
+          prompt: "Which improvements?",
+          multiSelect: true,
+          options: [
+            { value: "axes", label: "Readable axes" },
+            { value: "hover", label: "Hover read-out" },
+          ],
+        },
+      ],
+    })}\n~~~`;
+    function register(sessionId: string, cockpitSessionId: number) {
+      act(() => {
+        store.dispatch(piRpcSlice.actions.sessionConnecting(sessionId));
+        store.dispatch(piRpcSlice.actions.sessionConnected(sessionId));
+        store.dispatch(
+          piRpcSlice.actions.activityLoaded({
+            sessionId,
+            entries: [{ type: "text", delta, ts: 1 }],
+          }),
+        );
+        store.dispatch(
+          harnessSlice.actions.piRpcSessionRegistered({
+            rpcSessionId: sessionId,
+            cockpitSessionId,
+            label: sessionId,
+          }),
+        );
+        store.dispatch(harnessSlice.actions.liveSessionChanged(cockpitSessionId));
+      });
+    }
+    register("multi-session-one", 51);
+    fireEvent.click(await screen.findByLabelText(/Readable axes/));
+    fireEvent.click(screen.getByLabelText(/Hover read-out/));
+    fireEvent.click(screen.getByText("General rail"));
+    fireEvent.click(screen.getByText("Session rail"));
+    expect(await screen.findByLabelText(/Readable axes/)).toBeChecked();
+    expect(screen.getByLabelText(/Hover read-out/)).toBeChecked();
+    register("multi-session-two", 52);
+    fireEvent.click(await screen.findByRole("tab", { name: /multi-session-two/ }));
+    expect(screen.getByLabelText(/Readable axes/)).not.toBeChecked();
+    fireEvent.click(screen.getByRole("tab", { name: /multi-session-one/ }));
+    expect(screen.getByLabelText(/Readable axes/)).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
+    expect(mockPiRpcSendInput).toHaveBeenCalledTimes(1);
+    expect(mockPiRpcSendInput).toHaveBeenLastCalledWith(
+      "multi-session-one",
+      "Questionnaire answers:\n- Improvements (improvements):\n  - user selected: Readable axes [axes]\n  - user selected: Hover read-out [hover]",
+      undefined,
+      true,
+      expect.any(String),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close multi-session-one" }));
+    await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalledWith("multi-session-one"));
+    register("multi-session-one", 51);
+    fireEvent.click(await screen.findByRole("tab", { name: /multi-session-one/ }));
+    expect(screen.getByLabelText(/Readable axes/)).not.toBeChecked();
+  });
+
   it("unmounts inactive session feed DOM while keeping session tabs mounted", async () => {
     mockPiRpcStartSession.mockResolvedValueOnce(7).mockResolvedValueOnce(8);
     renderPiSessionPanelWithDockToggle();
