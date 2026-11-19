@@ -32,7 +32,6 @@ export const nodeTestFiles = [
   "devProcessAuditScript",
   "devProcessCleanupService",
   "diffRows",
-  "disposableDevLauncher",
   "documentOperations",
   "documentationReadingRoutes",
   "epicAssistantPrompt",

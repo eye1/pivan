@@ -112,6 +112,24 @@ def test_cache_repair_keeps_prior_topology_without_carrying_forward_coverage():
         assert not coverage.unchanged_inputs(query, REPO, 'before', 'after', name)
 
 
+@pytest.mark.parametrize("workflow", [
+    "e69f0af16f248a2d8d772a2386db17863243c60c",
+    "64ceeab06d0c8527ab1fa51fe1973c9a818cf471",
+])
+def test_hosted_worker_changes_keep_prior_topology_without_carrying_forward_coverage(workflow):
+    previous = next(version for version in coverage.SUPPORTED_INPUT_VERSIONS
+                    if version[".github/workflows/ci.yaml"] == workflow)
+    assert coverage.matrix_groups(previous) == coverage.matrix_groups(coverage.SUPPORTED_INPUTS)
+    assert coverage.frontend_checks(previous) == coverage.FRONTEND
+    assert coverage.harness_checks(previous) == coverage.SPLIT_HARNESS_CHECKS
+    old = tree({**previous, 'src/App.tsx': 'same'})
+    new = tree({'src/App.tsx': 'same'})
+    def query(args):
+        return old if '/before?' in args[1] else new
+    for name in coverage.DOMAINS:
+        assert not coverage.unchanged_inputs(query, REPO, 'before', 'after', name)
+
+
 def test_reviewed_version_change_never_carries_forward_domain_coverage():
     old = tree({**coverage.SUPPORTED_INPUT_VERSIONS[1], "src/App.tsx": "same"})
     new = tree({"src/App.tsx": "same"})

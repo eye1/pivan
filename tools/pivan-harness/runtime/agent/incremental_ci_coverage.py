@@ -19,7 +19,7 @@ import remote_ci_attempts as attempts
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
     ".github/workflows/ci.yaml": "446ac8b28d45455ff4a66b6790479b73d3475886",
-    "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    "scripts/harness_test_batches.py": "2ad875edbf071cbd2a76c2bd2148df7bb89363cb",
 }
 # T1734 restored the two-batch harness topology (same reviewed workflow blob as
 # the T1725 overlap version); its logical gate requires both static batch jobs
@@ -88,6 +88,24 @@ SUPPORTED_INPUT_VERSIONS = (
         ".github/workflows/ci.yaml": "644bc925d9a3c6de2a73d10441ce163efa4ea508",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
+    # Original selector under the same restored-workflow topology.
+    {
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
+        ".github/workflows/ci.yaml": "446ac8b28d45455ff4a66b6790479b73d3475886",
+        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    },
+    # T1801's two-worker harness experiment remains readable after its revert.
+    {
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
+        ".github/workflows/ci.yaml": "64ceeab06d0c8527ab1fa51fe1973c9a818cf471",
+        "scripts/harness_test_batches.py": "47e2ff9f473fe5f58f21f33e30aa1cee528eb5ff",
+    },
+    # T1801's two-worker Vitest experiment remains readable after its revert.
+    {
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
+        ".github/workflows/ci.yaml": "e69f0af16f248a2d8d772a2386db17863243c60c",
+        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    },
     # T1744's pre-cache-repair consolidated workflow remains readable, never transferable.
     {
         "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
@@ -124,6 +142,8 @@ CONDITIONAL_CHECKS = frozenset(("Scaffold ownership", "Release-note fragments", 
 LEGACY_FRONTEND = ("Frontend Tests (Vitest 1/2)", "Frontend Tests (Vitest 2/2)")
 FRONTEND = tuple(f"Frontend Tests (Vitest {index}/3)" for index in (1, 2, 3))
 CONSOLIDATED_WORKFLOWS = frozenset((SUPPORTED_INPUTS[".github/workflows/ci.yaml"],
+                                    "64ceeab06d0c8527ab1fa51fe1973c9a818cf471",
+                                    "e69f0af16f248a2d8d772a2386db17863243c60c",
                                     "2f525fca06a45b1f917bfff26f495806fc745090",
                                     "8b55cea3fa7fcffbf99478279491b39f7d6e28bc"))
 

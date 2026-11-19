@@ -9,6 +9,8 @@ import sys
 
 import pytest
 
+from fixture_git import copy_repository_layout
+
 PACKAGE = Path(__file__).resolve().parents[2]
 
 
@@ -17,9 +19,8 @@ def git(root, *args, check=True):
     return result.stdout.strip()
 
 
-@pytest.fixture
-def repository(tmp_path):
-    root, remote = tmp_path / "selected workspace", tmp_path / "origin.git"
+def initialize_repository(directory):
+    root, remote = directory / "selected workspace", directory / "origin.git"
     root.mkdir()
     git(root, "init", "-b", "main")
     git(root, "init", "--bare", str(remote))
@@ -35,6 +36,17 @@ def repository(tmp_path):
     git(root, "commit", "-m", "initial")
     git(root, "remote", "add", "origin", str(remote))
     git(root, "push", "-u", "origin", "main")
+    return root, remote
+
+
+@pytest.fixture
+def repository(tmp_path):
+    if not copy_repository_layout(tmp_path, key="workspace-operational-publish", build=initialize_repository):
+        return initialize_repository(tmp_path)
+    root, remote = tmp_path / "selected workspace", tmp_path / "origin.git"
+    # Only the initial committed history is reused. Every tested publication
+    # still operates on separate local and bare repositories via the normal CLI.
+    git(root, "remote", "set-url", "origin", str(remote))
     return root, remote
 
 
