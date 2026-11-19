@@ -270,4 +270,81 @@ describe("questionnaire helpers", () => {
       "Questionnaire answers:\n- Shortcuts (shortcut_scope): user selected: Global app shortcuts only [global_only]",
     );
   });
+
+  describe("explicit multi-select", () => {
+    const multiPayload = (multiSelect: unknown) =>
+      parseQuestionnairePayload({
+        questions: [
+          {
+            id: "improvements",
+            label: "Improvements",
+            prompt: "Which?",
+            multiSelect,
+            options: [
+              { value: "axes", label: "Readable axes" },
+              { value: "hover", label: "Hover read-out" },
+              "Smoother",
+            ],
+          },
+          { id: "scope", label: "Scope", prompt: "One?", options: ["Minimal"] },
+        ],
+      })!;
+
+    it("opts in only for boolean true", () => {
+      expect(multiPayload(true).questions[0].multiSelect).toBe(true);
+      for (const value of [false, undefined, "true", 1, {}, null]) {
+        expect(multiPayload(value).questions[0]).not.toHaveProperty("multiSelect");
+      }
+      expect(multiPayload(true).questions[1]).not.toHaveProperty("multiSelect");
+    });
+
+    it("serializes every active selection once in payload order, then Other, mixed with single-choice", () => {
+      const payload = multiPayload(true);
+      const answer = (value: string, label: string, wasCustom = false) => ({
+        id: "improvements",
+        value,
+        label,
+        wasCustom,
+      });
+      const text = formatQuestionnaireAnswers(
+        payload,
+        [
+          answer("Add a legend\nsecond line", "Add a legend\nsecond line", true),
+          answer("Smoother", "Smoother"),
+          answer("axes", "Readable axes"),
+          { id: "scope", value: "Minimal", label: "Minimal", wasCustom: false },
+        ],
+        " Looks good ",
+      );
+      expect(text).toBe(
+        [
+          "Questionnaire answers:",
+          "- Improvements (improvements):",
+          "  - user selected: Readable axes [axes]",
+          "  - user selected: Smoother",
+          "  - user wrote: Add a legend",
+          "      second line",
+          "- Scope (scope): user selected: Minimal",
+          "",
+          "Additional comments:",
+          "Looks good",
+        ].join("\n"),
+      );
+    });
+
+    it("keeps empty multi-select drafts non-empty only when a selection exists", () => {
+      const draft = createEmptyQuestionnaireDraft();
+      expect(isEmptyQuestionnaireDraft(draft)).toBe(true);
+      expect(
+        isEmptyQuestionnaireDraft({
+          ...draft,
+          multiAnswersByQuestionId: {
+            improvements: [
+              { id: "improvements", value: "axes", label: "Readable axes", wasCustom: false },
+            ],
+          },
+        }),
+      ).toBe(false);
+    });
+  });
 });

@@ -369,4 +369,150 @@ describe("QuestionnaireToolWidget", () => {
     );
     expect(screen.getByRole("button", { name: "Response sent" })).toBeDisabled();
   });
+
+  describe("multi-select questions", () => {
+    const multiInput = {
+      questions: [
+        {
+          id: "improvements",
+          label: "Improvements",
+          prompt: "Which improvements?",
+          multiSelect: true,
+          options: [
+            { value: "axes", label: "Readable axes" },
+            { value: "hover", label: "Hover read-out" },
+            { value: "look", label: "Smoother look" },
+          ],
+          allowOther: true,
+        },
+        {
+          id: "scope",
+          label: "Scope",
+          prompt: "One scope?",
+          options: [
+            { value: "min", label: "Minimal" },
+            { value: "full", label: "Full" },
+          ],
+          allowOther: false,
+        },
+      ],
+    };
+
+    it("renders independent checkboxes beside radios and gates on at least one selection", () => {
+      const onSubmitAnswers = vi.fn();
+      render(<QuestionnaireToolWidget input={multiInput} onSubmitAnswers={onSubmitAnswers} />);
+
+      expect(screen.getByLabelText(/Readable axes/)).toHaveAttribute("type", "checkbox");
+      expect(screen.getByLabelText("Other")).toHaveAttribute("type", "checkbox");
+      expect(screen.getByLabelText(/Minimal/)).toHaveAttribute("type", "radio");
+      expect(screen.getByText(/Select all that apply/)).toBeInTheDocument();
+
+      const send = screen.getByRole("button", { name: "Send answers to Pi" });
+      fireEvent.click(screen.getByLabelText(/Minimal/));
+      expect(send).toBeDisabled();
+
+      fireEvent.click(screen.getByLabelText(/Readable axes/));
+      fireEvent.click(screen.getByLabelText(/Smoother look/));
+      expect(screen.getByLabelText(/Readable axes/)).toBeChecked();
+      expect(screen.getByLabelText(/Smoother look/)).toBeChecked();
+      expect(send).toBeEnabled();
+
+      fireEvent.click(screen.getByLabelText(/Readable axes/));
+      fireEvent.click(screen.getByLabelText(/Smoother look/));
+      expect(send).toBeDisabled();
+
+      fireEvent.click(screen.getByLabelText(/Smoother look/));
+      fireEvent.click(screen.getByLabelText(/Hover read-out/));
+      fireEvent.click(send);
+      expect(onSubmitAnswers).toHaveBeenCalledExactlyOnceWith(
+        [
+          "Questionnaire answers:",
+          "- Improvements (improvements):",
+          "  - user selected: Hover read-out [hover]",
+          "  - user selected: Smoother look [look]",
+          "- Scope (scope): user selected: Minimal [min]",
+        ].join("\n"),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Answers sent" }));
+      expect(onSubmitAnswers).toHaveBeenCalledTimes(1);
+    });
+
+    it("combines listed choices with Other, blocks blank Other and excludes deselected text", () => {
+      const onSubmitAnswers = vi.fn();
+      render(<QuestionnaireToolWidget input={multiInput} onSubmitAnswers={onSubmitAnswers} />);
+      const other = screen.getByLabelText("Other answer for Improvements");
+      const send = screen.getByRole("button", { name: "Send answers to Pi" });
+      fireEvent.click(screen.getByLabelText(/Minimal/));
+
+      expect(other).toBeDisabled();
+      fireEvent.click(screen.getByLabelText(/Readable axes/));
+      fireEvent.click(screen.getByLabelText("Other"));
+      expect(other).toBeEnabled();
+      expect(screen.getByText("Type a custom answer or clear Other.")).toBeVisible();
+      expect(send).toBeDisabled();
+
+      fireEvent.change(other, { target: { value: "   " } });
+      expect(send).toBeDisabled();
+      fireEvent.change(other, { target: { value: "Add a legend" } });
+      expect(send).toBeEnabled();
+
+      fireEvent.click(screen.getByLabelText("Other"));
+      expect(other).toBeDisabled();
+      expect(other).toHaveValue("Add a legend");
+      fireEvent.click(screen.getByLabelText("Other"));
+      expect(other).toHaveValue("Add a legend");
+      fireEvent.click(screen.getByLabelText("Other"));
+
+      fireEvent.click(send);
+      const message = onSubmitAnswers.mock.calls[0][0] as string;
+      expect(message).toContain("  - user selected: Readable axes [axes]");
+      expect(message).not.toContain("Add a legend");
+    });
+
+    it("allows Other alone and keeps selections across controlled remounts", () => {
+      function Controlled() {
+        const [draft, setDraft] = useState<QuestionnaireDraft>(() =>
+          createEmptyQuestionnaireDraft(),
+        );
+        return (
+          <QuestionnaireToolWidget
+            input={multiInput}
+            onSubmitAnswers={vi.fn()}
+            draft={draft}
+            onDraftChange={setDraft}
+          />
+        );
+      }
+      const first = render(<Controlled />);
+      fireEvent.click(screen.getByLabelText("Other"));
+      fireEvent.change(screen.getByLabelText("Other answer for Improvements"), {
+        target: { value: "Only mine" },
+      });
+      fireEvent.click(screen.getByLabelText(/Minimal/));
+      expect(screen.getByRole("button", { name: "Send answers to Pi" })).toBeEnabled();
+      first.rerender(<Controlled />);
+      expect(screen.getByLabelText("Other")).toBeChecked();
+      expect(screen.getByLabelText("Other answer for Improvements")).toHaveValue("Only mine");
+    });
+
+    it("keeps the draft state of a disabled widget untouched", () => {
+      render(<QuestionnaireToolWidget input={multiInput} onSubmitAnswers={vi.fn()} disabled />);
+      expect(screen.getByLabelText(/Readable axes/)).toBeDisabled();
+      expect(screen.getByLabelText("Other")).toBeDisabled();
+    });
+
+    it("does not turn confirmation questionnaires into multi-select", () => {
+      render(
+        <QuestionnaireToolWidget
+          input={{
+            ...confirmationInput,
+            questions: [{ ...confirmationInput.questions[0], multiSelect: true }],
+          }}
+          onSubmitAnswers={vi.fn()}
+        />,
+      );
+      expect(screen.getByRole("button", { name: "Confirm" })).toBeEnabled();
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    });
+  });
 });

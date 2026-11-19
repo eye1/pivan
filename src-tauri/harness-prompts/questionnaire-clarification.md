@@ -20,4 +20,26 @@ Keep each question to one direct decision. Use short, specific option labels; om
 }
 ```
 
+Questions are single-choice by default. When a question genuinely allows several independent answers, add `"multiSelect": true` to that question only; the operator then gets checkboxes, may combine listed choices with Other, and must pick at least one. Do not use it for exclusive decisions, do not rely on wording such as "pick all that apply" to switch it on, and do not add an "All of the above" option.
+
+```json
+{
+  "type": "pivan-questionnaire",
+  "title": "Clarify improvements",
+  "questions": [
+    {
+      "id": "improvements",
+      "label": "Improvements",
+      "prompt": "Which improvements should be included?",
+      "multiSelect": true,
+      "options": [
+        { "value": "axes", "label": "Readable axes" },
+        { "value": "hover", "label": "Hover read-out" }
+      ],
+      "allowOther": true
+    }
+  ]
+}
+```
+
 Wait for a `Questionnaire answers:` message; do not repeat the questions inline. Use another input path only if the operator asks for one.
