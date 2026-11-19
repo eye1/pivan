@@ -51,7 +51,7 @@ export function CockpitGeneralWidgets({
   onInspectTool,
   analysisAction,
 }: {
-  analysisAction?: CockpitWidgetAnalysisAction;
+  analysisAction?: Pick<CockpitWidgetAnalysisAction, "visible" | "disabledReason" | "onAnalyze">;
   piRpcActivityLog: PiRpcActivityEntry[];
   activityAvailable?: boolean;
   activityRange?: import("../../../shared/piActivity").PiSessionActivityRange | null;

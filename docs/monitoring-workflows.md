@@ -437,8 +437,14 @@ links get none; parent/job entries positively bound to one run lead to its whole
 owner. Preserve each link's verdict/order/href and complete report Copy; action/picker
 status never enters copied report data. No action occurs on hover, focus, polling,
 Copy or dismissal. The small picker names the workflow and repository/base, explicitly
-selects a verified owning epic and offers one final Create and start gesture, Cancel
-and honest local status. Canonical Done owners are admissible (T1688) without
+selects a verified owning epic and offers optional model/thinking controls for the
+repair worker, one final Create and start gesture, Cancel and honest local status.
+The shared picker keeps its existing default/auth/uncertainty semantics; choices
+reset on a fresh inspection and never change global settings. They remain live GUI
+intent, forwarded only to normal Kanban Start before its initial prompt, not part of
+the inspection token, publication payload or deterministic repair key. Nested picker
+Escape returns to repair selection without dismissing the report; cancelling repair
+before the final gesture publishes/starts nothing. Canonical Done owners are admissible (T1688) without
 reopening them during inspection; unrelated active epics are not options. Exact failed branch selects
 the saved base, including slash-containing branches, never a default-main fallback.
 Single verified catalog candidate may preselect; multiple/zero never default to an

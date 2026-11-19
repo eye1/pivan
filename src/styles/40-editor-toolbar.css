@@ -553,6 +553,21 @@ button.harness-divergence-indicator--repair:focus-visible {
   min-width: 0;
 }
 
+/* Fixed nested pickers must escape the report's two scroll containers. */
+.status-details-surface:has(.remote-ci-repair-picker .modal-backdrop),
+.status-details-text:has(.remote-ci-repair-picker .modal-backdrop) {
+  overflow: visible;
+}
+
+.remote-ci-repair-picker fieldset {
+  align-self: stretch;
+  min-width: 0;
+}
+
+.remote-ci-repair-picker .kanban-start-overrides small {
+  display: none;
+}
+
 .remote-ci-repair-picker select {
   max-width: 100%;
 }

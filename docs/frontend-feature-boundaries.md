@@ -104,8 +104,11 @@ confirmation, auth distinctions and single form-state ownership remain unchanged
 and remote subscription lifetimes, pure diagnostic/view projections and existing
 state/UI adapters. Remote lifetime follows selected workspace, not historical task requests; versioned branch health and finite checked results replace task alarm counts. Shared wire contracts preserve native transport with explicit incompatible-participant refusal; public repair
 builders feed session-launch without moving launch authority or creating a cycle.
-Connected snapshot/recovery/disposal stories and production-adapter fixtures retain
-behavior and distinguish frontend history callbacks from native persistence.
+Monitoring UI consumes the public session-interaction override fieldset for its
+final Remote CI repair confirmation; that acyclic UI dependency does not move
+publication or Start authority. Connected snapshot/recovery/disposal stories and
+production-adapter fixtures retain behavior and distinguish frontend history
+callbacks from native persistence.
 
 ## Preferences and diagnostics (T1002)
 

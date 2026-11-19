@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type ComponentProps } from "react";
 import { useCockpitDiffRoot } from "../hooks/useCockpitDiffRoot";
 import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
+import { ManualPiSessionDialog } from "../../../components/ManualPiSessionDialog";
 import { useCockpitWidgetAnalysisAction } from "../hooks/useCockpitWidgetAnalysisAction";
 import { useCockpitFrictionProposalAction } from "../hooks/useCockpitFrictionProposalAction";
 import { usePiSessionShell } from "../../session-launch/hooks/usePiSessionShell";
@@ -581,6 +582,18 @@ export function TaskCockpitPane() {
 
   return (
     <div className="task-cockpit-surface task-cockpit-pane">
+      {widgetAnalysisAction.confirmation && (
+        <ManualPiSessionDialog
+          key={widgetAnalysisAction.confirmation.requestId}
+          {...widgetAnalysisAction.confirmation}
+        />
+      )}
+      {frictionProposalAction.confirmation && (
+        <ManualPiSessionDialog
+          key={frictionProposalAction.confirmation.requestId}
+          {...frictionProposalAction.confirmation}
+        />
+      )}
       <TaskCockpitHeader
         epic={epic}
         task={task}

@@ -84,7 +84,11 @@ consumer class; no facade or new provider lifetime is introduced.
 Harness-sync and local Check direct/workspace builders share their diagnostic
 projection. The [repair diagnostic presentation contract](monitoring-workflows.md#repair-diagnostic-presentation-t1485)
 owns literal-data formatting, finite UTF-16 budgets and zero/invalid knob handling;
-launch confirmation, preferences, cancellation and each role's authority are unchanged.
+the existing single model/thinking confirmation forwards its choices unchanged.
+Cancel/unmount during prompt-template IO suppresses late badge launches, and changed
+workspace identity refuses with visible recovery. The dialog request/cancel and
+cleanup callbacks retain their isolated, catalog-free scopes; each role's authority
+and ordinary default precedence remain unchanged.
 
 ## Callback capture lifetime (T1239)
 
@@ -180,8 +184,10 @@ and never implements the remedy or adopts the source task. Indicators provides f
 list-header wrenches instead of a global General/Friction toolbar action. Each opens
 a fresh widget-named workspace-scoped ordinary session with null shell context and
 no source transcript resume. It snapshots complete threshold-qualified target evidence
-at click time after revalidating workspace, registered source/RPC, task and raw path;
-normal live appends are included without silently retargeting. Other widgets supply
+after model/thinking confirmation and template IO, revalidating workspace, registered
+source/RPC, task and raw path on both sides of that IO; normal live appends are
+included without silently retargeting. The initiating click opens only confirmation;
+Cancel/unmount discards that intent and a fresh dialog resets per-launch choices. Other widgets supply
 counts only, not a Friction backlog. Empty own lists disable their actions; taskless
 sources remain supported. On Resume, the exact initial widget-analysis role and
 historical optimization-analysis role (including compact initial prompts) exclude

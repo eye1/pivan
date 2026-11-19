@@ -6,6 +6,11 @@ import {
   type RemoteCiRepairResult,
 } from "../../../services/remoteCiRepair";
 import type { ProtectedRepairRun } from "../../../shared/monitoring";
+import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
+import {
+  PiSessionOverridesFieldset,
+  type PiSessionOverridesFieldsetHandle,
+} from "../../session-interaction/ui/PiSessionOverridesFieldset";
 
 /** Single-surface gesture state. Provider snapshots never invoke this action. */
 export function RemoteCiRepairAction({
@@ -16,6 +21,9 @@ export function RemoteCiRepairAction({
   onRepair: RemoteCiRepairHandler;
 }) {
   const generation = useRef(0);
+  const submitting = useRef(false);
+  const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLSpanElement>(null);
   const restoreFocus = useRef(false);
@@ -25,12 +33,17 @@ export function RemoteCiRepairAction({
   const [epic, setEpic] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RemoteCiRepairResult | null>(null);
-  useEffect(
-    () => () => {
+  const runIdentity = JSON.stringify(run);
+  useEffect(() => {
+    setOpen(false);
+    setBusy(null);
+    setInspection(null);
+    setError(null);
+    setResult(null);
+    return () => {
       generation.current += 1;
-    },
-    [],
-  );
+    };
+  }, [runIdentity]);
   useEffect(() => {
     if (!open && restoreFocus.current) {
       restoreFocus.current = false;
@@ -50,6 +63,7 @@ export function RemoteCiRepairAction({
     setInspection(null);
     setError(null);
   };
+  useModalEscapeClose(cancel, open && !pickerOpen && busy !== "create");
   const inspect = async () => {
     const current = ++generation.current;
     setOpen(true);
@@ -104,9 +118,17 @@ export function RemoteCiRepairAction({
     }
   };
   const create = async () => {
-    if (!inspection || !inspection.epics.some((item) => item.path === epic) || busy || result)
+    if (
+      !inspection ||
+      !inspection.epics.some((item) => item.path === epic) ||
+      busy ||
+      result ||
+      submitting.current
+    )
       return;
+    submitting.current = true;
     const current = ++generation.current;
+    const overrides = overridesRef.current?.buildOverrides();
     setBusy("create");
     setError(null);
     try {
@@ -115,6 +137,7 @@ export function RemoteCiRepairAction({
         inspection.selection,
         "create-and-start",
         () => current === generation.current,
+        overrides,
       );
       if (current === generation.current) setResult(created);
     } catch (cause) {
@@ -122,6 +145,7 @@ export function RemoteCiRepairAction({
       // explanation instead of repeating it or claiming publication occurred.
       if (current === generation.current) setError(String(cause));
     } finally {
+      submitting.current = false;
       if (current === generation.current) setBusy(null);
     }
   };
@@ -153,7 +177,7 @@ export function RemoteCiRepairAction({
           {inspection && !result && (
             <>
               {inspection.runFailure && (
-                <span role="status">
+                <span role="status" aria-label="Failed run diagnosis">
                   Attempt {inspection.attempt} failed with no jobs. Cause unavailable. Investigate
                   the{" "}
                   <a href={inspection.runFailure.runUrl} target="_blank" rel="noreferrer">
@@ -188,6 +212,14 @@ export function RemoteCiRepairAction({
                   {item.label}: {item.message}
                 </span>
               ))}
+              <PiSessionOverridesFieldset
+                ref={overridesRef}
+                disabled={busy === "create"}
+                legend="Repair worker"
+                modelPickerTitle="Choose repair model"
+                thinkingPickerTitle="Choose repair thinking"
+                onPickerOpenChange={setPickerOpen}
+              />
               <button
                 type="button"
                 data-repair-action="create-and-start"
@@ -200,7 +232,7 @@ export function RemoteCiRepairAction({
           )}
           {error && <span role="alert">{error}</span>}
           {result && (
-            <span role="status">
+            <span role="status" aria-label="Repair outcome">
               {result.taskId ?? `Request ${result.key}`} · {result.publication.state} ·{" "}
               {result.start.state}: {result.start.message ?? result.nextAction}
             </span>

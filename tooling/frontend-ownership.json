@@ -782,7 +782,7 @@
     "session-events": ["kanban", "session-interaction", "git"],
     "workspace": ["editor"],
     "git": ["workspace", "editor"],
-    "monitoring": []
+    "monitoring": ["session-interaction"]
   },
   "pureShared": [
     "src/shared/contextComposition.ts",

@@ -148,6 +148,8 @@ export function CopyableStatusTooltip({
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || (!open && openTimerRef.current === null)) return;
+      // A nested model/thinking picker owns its first Escape, not this disclosure.
+      if (event.target instanceof Element && event.target.closest('[aria-modal="true"]')) return;
       event.stopPropagation();
       dismiss();
       if (surfaceRef.current?.contains(document.activeElement)) focusOpener();

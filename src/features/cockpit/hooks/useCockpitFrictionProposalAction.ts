@@ -1,9 +1,13 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/hooks";
 import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
-import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
+import {
+  selectLiveCockpitSessionId,
+  selectLivePiRpcSessionId,
+} from "../../../store/selectors/harnessSelectors";
 import { isCanonicalTaskDirectory } from "../../../lib/taskIdentity";
 import type { ParsedTraceEntry } from "../../../shared/taskArtifacts";
+import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
 import type { PiSessionShellContextValue } from "../../session-launch/hooks/usePiSessionShell";
 import { findTaskForPath } from "../../workspace/model/project-tree";
 import { selectCockpitFriction, selectCockpitTaskPath } from "../state/cockpitSelectors";
@@ -14,6 +18,12 @@ import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
 export interface CockpitFrictionProposalAction {
   disabledReason: string | null;
   onPropose: (entry: ParsedTraceEntry) => Promise<void> | void;
+  confirmation: {
+    requestId: number;
+    title: string;
+    onCancel: () => void;
+    onStart: (overrides?: PiSessionOverrides) => Promise<void>;
+  } | null;
 }
 
 export function useCockpitFrictionProposalAction({
@@ -27,8 +37,10 @@ export function useCockpitFrictionProposalAction({
   const store = useAppStore();
   const workspaceRoot = useAppSelector((state) => state.workspace.summary?.root ?? null);
   const taskPath = useAppSelector(selectCockpitTaskPath);
-  const friction = useAppSelector(selectCockpitFriction);
+  const frictionPath = useAppSelector((state) => selectCockpitFriction(state).path);
+  const hasFriction = useAppSelector((state) => selectCockpitFriction(state).content !== null);
   const sourceSessionId = useAppSelector(selectLivePiRpcSessionId);
+  const cockpitId = useAppSelector(selectLiveCockpitSessionId);
   const rawSessionPath = useAppSelector((state) =>
     sourceSessionId ? (state.piRpc.sessions[sourceSessionId]?.activeSessionPath ?? null) : null,
   );
@@ -47,32 +59,52 @@ export function useCockpitFrictionProposalAction({
             !isCanonicalTaskDirectory(taskPath.split("/").pop() ?? "") ||
             !taskPath.startsWith(`${workspaceRoot}/epics/`)
           ? "A current source task in the selected workspace is required."
-          : friction.path !== `${taskPath}/friction.md` || friction.content === null
+          : frictionPath !== `${taskPath}/friction.md` || !hasFriction
             ? "Load the source task's friction.md before proposing a ticket."
             : null;
-
+  const [pending, setPending] = useState<{
+    generation: number;
+    workspaceRoot: string;
+    taskPath: string;
+    frictionPath: string;
+    sourceSessionId: string;
+    cockpitId: number;
+    rawSessionPath: string | null;
+    selected: ParsedTraceEntry;
+  } | null>(null);
+  const generation = useRef(0);
+  const submitting = useRef(false);
+  useEffect(
+    () => () => {
+      generation.current += 1;
+    },
+    [],
+  );
   const onPropose = useCallback(
-    async (selected: ParsedTraceEntry) => {
-      if (disabledReason || !workspaceRoot || !taskPath || !friction.path) return;
-      let template;
-      try {
-        template = await readWorkspacePromptTemplate("cockpit-friction-proposal");
-      } catch {
-        dispatch(workspaceErrorSet("Unable to load the friction proposal prompt."));
+    (selected: ParsedTraceEntry) => {
+      if (
+        disabledReason ||
+        !workspaceRoot ||
+        !taskPath ||
+        !frictionPath ||
+        !sourceSessionId ||
+        cockpitId === null
+      )
         return;
-      }
-      // Reject a retained card/handler after refresh or source switching. Snapshot before launch navigates.
       const current = store.getState();
-      const currentFriction = selectCockpitFriction(current);
+      const friction = selectCockpitFriction(current);
+      const entry = parseFrictionEntries(friction.content)[selected.sourceIndex];
       if (
         current.workspace.summary?.root !== workspaceRoot ||
+        selectLiveCockpitSessionId(current) !== cockpitId ||
         selectLivePiRpcSessionId(current) !== sourceSessionId ||
+        !current.harness.piRpcSessionIds.includes(cockpitId) ||
+        !current.piRpc.sessions[sourceSessionId] ||
         selectCockpitTaskPath(current) !== taskPath ||
-        currentFriction.path !== friction.path ||
-        currentFriction.content !== friction.content ||
-        (sourceSessionId
-          ? (current.piRpc.sessions[sourceSessionId]?.activeSessionPath ?? null)
-          : null) !== rawSessionPath
+        friction.path !== frictionPath ||
+        (current.piRpc.sessions[sourceSessionId]?.activeSessionPath ?? null) !== rawSessionPath ||
+        entry?.heading !== `### ${selected.heading}` ||
+        entry.body !== selected.body
       ) {
         dispatch(
           workspaceErrorSet(
@@ -81,57 +113,108 @@ export function useCockpitFrictionProposalAction({
         );
         return;
       }
-      const entry = parseFrictionEntries(currentFriction.content)[selected.sourceIndex];
-      const task =
-        current.workspace.summary && findTaskForPath(current.workspace.summary, taskPath)?.task;
-      if (
-        !task ||
-        !entry ||
-        entry.heading !== `### ${selected.heading}` ||
-        entry.body !== selected.body
-      ) {
-        dispatch(
-          workspaceErrorSet(
-            "The selected friction entry is no longer available. Refresh and select it again.",
-          ),
-        );
-        return;
-      }
-      const initialPrompt = buildCockpitFrictionProposalPrompt(template, {
+      if (submitting.current) return;
+      generation.current += 1;
+      setPending({
+        generation: generation.current,
         workspaceRoot,
         taskPath,
-        frictionPath: friction.path,
+        frictionPath,
+        sourceSessionId,
+        cockpitId,
         rawSessionPath,
-        sourceIndex: selected.sourceIndex,
+        selected,
+      });
+    },
+    [
+      disabledReason,
+      workspaceRoot,
+      taskPath,
+      frictionPath,
+      sourceSessionId,
+      cockpitId,
+      store,
+      rawSessionPath,
+      dispatch,
+    ],
+  );
+  const onCancel = () => {
+    generation.current += 1;
+    setPending(null);
+  };
+  const onStart = async (overrides?: PiSessionOverrides) => {
+    if (!pending || submitting.current || pending.generation !== generation.current) return;
+    submitting.current = true;
+    const token = generation.current;
+    const currentEntry = () => {
+      const current = store.getState();
+      const friction = selectCockpitFriction(current);
+      const entry = parseFrictionEntries(friction.content)[pending.selected.sourceIndex];
+      if (
+        !canOpenPiSession ||
+        current.workspace.summary?.root !== pending.workspaceRoot ||
+        selectLiveCockpitSessionId(current) !== pending.cockpitId ||
+        selectLivePiRpcSessionId(current) !== pending.sourceSessionId ||
+        !current.harness.piRpcSessionIds.includes(pending.cockpitId) ||
+        !current.piRpc.sessions[pending.sourceSessionId] ||
+        selectCockpitTaskPath(current) !== pending.taskPath ||
+        friction.path !== pending.frictionPath ||
+        (current.piRpc.sessions[pending.sourceSessionId]?.activeSessionPath ?? null) !==
+          pending.rawSessionPath ||
+        !current.workspace.summary ||
+        !findTaskForPath(current.workspace.summary, pending.taskPath) ||
+        entry?.heading !== `### ${pending.selected.heading}` ||
+        entry.body !== pending.selected.body
+      )
+        throw new Error(
+          "The source friction context changed. Cancel and select the current entry again.",
+        );
+      return entry;
+    };
+    try {
+      currentEntry();
+      const template = await readWorkspacePromptTemplate("cockpit-friction-proposal").catch(() => {
+        throw new Error("Unable to load the friction proposal prompt.");
+      });
+      if (token !== generation.current) return;
+      const entry = currentEntry();
+      const initialPrompt = buildCockpitFrictionProposalPrompt(template, {
+        workspaceRoot: pending.workspaceRoot,
+        taskPath: pending.taskPath,
+        frictionPath: pending.frictionPath,
+        rawSessionPath: pending.rawSessionPath,
+        sourceIndex: pending.selected.sourceIndex,
         entry,
       });
+      let sessionId;
       try {
-        const sessionId = openPiSession({
+        sessionId = openPiSession({
           showCockpit: true,
           label: "Friction ticket proposal",
           sessionName: "Friction ticket proposal",
           initialPrompt,
-          // Source identity is evidence, not a claim to its active task worker.
           shellContext: null,
+          overrides,
         });
-        if (!sessionId)
-          dispatch(workspaceErrorSet("Unable to start a friction ticket-proposal AI session."));
       } catch {
-        dispatch(workspaceErrorSet("Unable to start a friction ticket-proposal AI session."));
+        throw new Error("Unable to start a friction ticket-proposal AI session.");
       }
-    },
-    [
-      disabledReason,
-      dispatch,
-      friction,
-      openPiSession,
-      rawSessionPath,
-      sourceSessionId,
-      store,
-      taskPath,
-      workspaceRoot,
-    ],
-  );
-
-  return { disabledReason, onPropose };
+      if (!sessionId) throw new Error("Unable to start a friction ticket-proposal AI session.");
+      generation.current += 1;
+      setPending(null);
+    } catch (error) {
+      if (token !== generation.current) return;
+      dispatch(workspaceErrorSet((error as Error).message));
+      throw error;
+    } finally {
+      submitting.current = false;
+    }
+  };
+  return {
+    disabledReason,
+    onPropose,
+    confirmation: pending
+      ? { requestId: pending.generation, title: "Friction ticket proposal", onCancel, onStart }
+      : null,
+  };
 }
