@@ -93,9 +93,21 @@ describe("EpicTaskGroup", () => {
     expect(screen.getByText("▾")).toBeDefined();
   });
 
-  it("shows aggregate task count per epic", () => {
-    renderGroup();
-    expect(screen.getAllByText("3 tasks").length).toBeGreaterThanOrEqual(1);
+  it.each([
+    ["🔵 Active — ongoing", false],
+    ["🟡 In progress", false],
+    ["✅ Done", true],
+  ])("omits total task counts from epic row and accessible name: %s", (statusText, expanded) => {
+    for (const tasks of [[], makeEpic().tasks]) {
+      const { unmount } = renderGroup({
+        epics: [makeEpic({ statusText, tasks })],
+        selectedEpicId: expanded ? "E0001" : null,
+      });
+      const row = screen.getByText("E0001").closest("button")!;
+      expect(row.textContent).not.toMatch(/\b\d+ tasks\b/);
+      expect(screen.queryByRole("button", { name: /\b\d+ tasks\b/ })).toBeNull();
+      unmount();
+    }
   });
 
   it("shows only epic-level inline actions when expanded", () => {
@@ -158,14 +170,15 @@ describe("EpicTaskGroup", () => {
   });
 
   it.each([
-    [[], ["0 tasks", "0 done", "0 active"]],
+    [[], ["0 done", "0 active"]],
+    [["❌ Cancelled"], ["0 done", "0 active"]],
     [
       ["✅ Done", "🟡 In progress"],
-      ["2 tasks", "1 done", "1 active"],
+      ["1 done", "1 active"],
     ],
     [
       ["✅ Done", "🟡 In progress", "🔵 Proposed", "❌ Cancelled"],
-      ["4 tasks", "1 done", "1 active", "1 proposed"],
+      ["1 done", "1 active", "1 proposed"],
     ],
   ])("renders separate passive count tags for ongoing tasks %j", (statuses, expected) => {
     const tasks = statuses.map((statusText, index) =>
@@ -190,7 +203,7 @@ describe("EpicTaskGroup", () => {
     });
     renderGroup({ selectedEpicId: "E0002", epics: [doneEpic] });
     expect(screen.getByTestId("mock-progress-bar")).toBeDefined();
-    expect(screen.getByText("1 tasks").className).toBe("epic-count-tag");
+    expect(screen.queryByText("1 tasks")).toBeNull();
     expect(document.querySelector(".epic-progress-label")?.textContent).toBe(
       screen.getByTestId("mock-progress-bar").textContent,
     );
