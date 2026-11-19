@@ -112,7 +112,7 @@ def test_pivan_ci_owns_portable_harness_tests():
         assert "scripts/prepare-ci-git.sh" in job
         assert "run: nproc" in job
         assert ("python3 -m pytest -p scripts.harness_test_batches tools/pivan-harness/tests "
-                f"-q -n 2 --dist=worksteal --harness-batch={batch}") in job
+                f"-q -n 4 --dist=worksteal --harness-batch={batch}") in job
         assert "continue-on-error" not in job
     assert text.count("run: python3 -m pytest ") == 2
     gate = text.split("  harness-tooling:", 1)[1].split("  rust-checks:", 1)[0]
@@ -349,7 +349,7 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     assert "uses: actions-rust-lang/setup-rust-toolchain@v2\n        timeout-minutes: 5\n" in rust
     assert "sudo apt-get" not in text
     assert "continue-on-error" not in text
-    assert text.count("-n 2 --dist=worksteal --harness-batch=") == 2
+    assert text.count("-n 4 --dist=worksteal --harness-batch=") == 2
     # The shim below enrolls fixtures once, not again as a duplicate hosted step.
     assert "python3 -m unittest scripts.tests.test_prepare_ci_linux_deps" not in text
     enrollment = ROOT / "tools/pivan-harness/tests/ci/test_ci_linux_dependencies.py"
@@ -460,7 +460,7 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
 
     harness_final = local.split("run_harness_final_checks() {", 1)[1].split("\n}", 1)[0]
     assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in harness_final
-    assert hosted.count("-p scripts.harness_test_batches tools/pivan-harness/tests -q -n 2 --dist=worksteal --harness-batch=") == 2
+    assert hosted.count("-p scripts.harness_test_batches tools/pivan-harness/tests -q -n 4 --dist=worksteal --harness-batch=") == 2
     nightly = (ROOT / ".github/workflows/nightly-macos-validation.yaml").read_text()
     assert "python3 -m pytest tools/pivan-harness/tests" not in nightly
     assert "scripts/nightly_macos_selection.py python" in nightly

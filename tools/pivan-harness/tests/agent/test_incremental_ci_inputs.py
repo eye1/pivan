@@ -114,7 +114,7 @@ def test_cache_repair_keeps_prior_topology_without_carrying_forward_coverage():
 
 @pytest.mark.parametrize("workflow", [
     "446ac8b28d45455ff4a66b6790479b73d3475886",
-    "e69f0af16f248a2d8d772a2386db17863243c60c",
+    "64ceeab06d0c8527ab1fa51fe1973c9a818cf471",
 ])
 def test_hosted_worker_changes_keep_prior_topology_without_carrying_forward_coverage(workflow):
     previous = next(version for version in coverage.SUPPORTED_INPUT_VERSIONS

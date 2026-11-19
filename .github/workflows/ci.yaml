@@ -142,7 +142,7 @@ jobs:
       - name: Runner capacity
         run: nproc
       - name: Portable harness tests (batch 1/2)
-        run: python3 -m pytest -p scripts.harness_test_batches tools/pivan-harness/tests -q -n 2 --dist=worksteal --harness-batch=1
+        run: python3 -m pytest -p scripts.harness_test_batches tools/pivan-harness/tests -q -n 4 --dist=worksteal --harness-batch=1
       - name: Native Web Inspector CLI contracts
         run: python3 -m unittest scripts.tests.test_web_inspector_cli
       - name: Shell syntax
@@ -169,7 +169,7 @@ jobs:
       - name: Runner capacity
         run: nproc
       - name: Portable harness tests (batch 2/2)
-        run: python3 -m pytest -p scripts.harness_test_batches tools/pivan-harness/tests -q -n 2 --dist=worksteal --harness-batch=2
+        run: python3 -m pytest -p scripts.harness_test_batches tools/pivan-harness/tests -q -n 4 --dist=worksteal --harness-batch=2
 
   # Preserve the stable logical check, without a third test worker. Never let
   # a skipped/cancelled/failed/missing batch masquerade as a successful suite.
