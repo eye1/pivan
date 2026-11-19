@@ -20,6 +20,19 @@
   box-shadow: 0 24px 56px rgba(0, 0, 0, 0.34);
 }
 
+.manual-pi-session-dialog {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.manual-pi-session-dialog legend {
+  white-space: nowrap;
+}
+
+.manual-pi-session-dialog .kanban-start-overrides small {
+  display: none;
+}
+
 .worktree-removal-dialog {
   position: fixed;
   inset: 0;

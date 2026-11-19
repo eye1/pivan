@@ -29,7 +29,7 @@ beforeEach(() => {
     ],
   });
 });
-function setup() {
+function setup(frictionScan = false) {
   const store = createTestStore();
   const onStart = vi.fn();
   const onCancel = vi.fn();
@@ -39,6 +39,10 @@ function setup() {
   const view = renderWithProviders(dialog(), { store });
   fireEvent.click(screen.getByLabelText("Epic"));
   fireEvent.click(screen.getByRole("option", { name: "E0005 — test" }));
+  if (frictionScan) {
+    fireEvent.click(screen.getByLabelText("Task type"));
+    fireEvent.click(screen.getByRole("option", { name: "friction scan" }));
+  }
   fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "Separate choices" } });
   return { ...view, store, onStart, onCancel, dialog };
 }
@@ -62,48 +66,51 @@ function chooseThinking(
   fireEvent.click(screen.getByText(level));
 }
 describe("guided implementation selections", () => {
-  it("submits independent choices without persisting them and resets on a fresh dialog", async () => {
-    const { onStart, store, rerender, dialog } = setup();
-    expect(
-      group("Implementation autostart overrides").getByRole("button", {
-        name: "Choose model override",
-      }),
-    ).toBeDisabled();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Autostart implementation" }));
-    await chooseModel("Planning session overrides", "planner");
-    chooseThinking("Planning session overrides", "low");
-    await chooseModel("Implementation autostart overrides", "worker");
-    chooseThinking("Implementation autostart overrides", "adaptive");
-    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
-    await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
-    expect(onStart.mock.calls[0][0]).toMatchObject({
-      overrides: { model: { provider: "fixture", id: "planner" }, thinkingLevel: "low" },
-      implementationOverrides: {
-        model: { provider: "fixture", id: "worker" },
-        thinkingLevel: "adaptive",
-      },
-    });
-    expect(store.getState().uiPrefs.defaultPiModel).toBeNull();
-    expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
-    expect(JSON.stringify(localStorage)).not.toMatch(/worker|planner|adaptive/);
-    rerender(<></>);
-    rerender(dialog());
-    await waitFor(() =>
+  it.each([false, true])(
+    "submits independent choices without persisting them and resets on a fresh dialog (friction scan=%s)",
+    async (frictionScan) => {
+      const { onStart, store, rerender, dialog } = setup(frictionScan);
       expect(
         group("Implementation autostart overrides").getByRole("button", {
           name: "Choose model override",
         }),
-      ).toBeEnabled(),
-    );
-    expect(
-      group("Implementation autostart overrides").getByRole("button", {
-        name: "Choose model override",
-      }),
-    ).toHaveTextContent("Use Pi default");
-    expect(
-      group("Planning session overrides").getByRole("button", { name: "Choose model override" }),
-    ).toHaveTextContent("Use Pi default");
-  });
+      ).toBeDisabled();
+      fireEvent.click(screen.getByRole("checkbox", { name: "Autostart implementation" }));
+      await chooseModel("Planning session overrides", "planner");
+      chooseThinking("Planning session overrides", "low");
+      await chooseModel("Implementation autostart overrides", "worker");
+      chooseThinking("Implementation autostart overrides", "adaptive");
+      fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+      await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+      expect(onStart.mock.calls[0][0]).toMatchObject({
+        overrides: { model: { provider: "fixture", id: "planner" }, thinkingLevel: "low" },
+        implementationOverrides: {
+          model: { provider: "fixture", id: "worker" },
+          thinkingLevel: "adaptive",
+        },
+      });
+      expect(store.getState().uiPrefs.defaultPiModel).toBeNull();
+      expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
+      expect(JSON.stringify(localStorage)).not.toMatch(/worker|planner|adaptive/);
+      rerender(<></>);
+      rerender(dialog());
+      await waitFor(() =>
+        expect(
+          group("Implementation autostart overrides").getByRole("button", {
+            name: "Choose model override",
+          }),
+        ).toBeEnabled(),
+      );
+      expect(
+        group("Implementation autostart overrides").getByRole("button", {
+          name: "Choose model override",
+        }),
+      ).toHaveTextContent("Use Pi default");
+      expect(
+        group("Planning session overrides").getByRole("button", { name: "Choose model override" }),
+      ).toHaveTextContent("Use Pi default");
+    },
+  );
   it.each(["Planning session overrides", "Implementation autostart overrides"] as const)(
     "Escape dismisses %s picker, not the parent",
     async (name) => {

@@ -331,6 +331,8 @@ for (const path of ["direct", "compiled asset"] as const) {
       for (const owner of ["`plan.md`", "`checklist.md`", "`trace.md`", "`tech-spec.md`"]) {
         expect(packet.body).toContain(owner);
       }
+      expect(packet.body).toContain("checklist Goal as the task outcome");
+      expect(packet.body).toContain("retain normal navigation links");
       expectRoutesResolve(prompt);
     });
   });

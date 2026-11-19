@@ -585,7 +585,6 @@ export function EditorArea() {
         <ManualPiSessionDialog
           title="Start harness sync repair AI session"
           description="Start a guided AI session with bounded harness sync diagnostics. Choose optional model and thinking overrides before the repair prompt is sent."
-          overridesHelp="Overrides apply only to this repair session before the predefined diagnostics prompt. App Settings defaults still apply when unset."
           startLabel="Start repair session"
           startingLabel="Starting repair…"
           onCancel={piSessionLaunchActions.harnessSyncRepairDialog.cancel}
@@ -596,7 +595,6 @@ export function EditorArea() {
         <ManualPiSessionDialog
           title="Start local harness Check repair AI session"
           description="Start a guided AI session with the current local harness Check snapshot. Choose optional model and thinking overrides before the repair prompt is sent."
-          overridesHelp="Overrides apply only to this repair session before the predefined local Check diagnostics prompt. App Settings defaults still apply when unset."
           startLabel="Start repair session"
           startingLabel="Starting repair…"
           onCancel={piSessionLaunchActions.localCheckRepairDialog.cancel}

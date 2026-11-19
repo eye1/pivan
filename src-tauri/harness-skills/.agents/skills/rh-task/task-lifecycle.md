@@ -64,6 +64,8 @@ Each substantive fact or rule has one owner; link to it instead of restating it:
 - `checklist.md` — actionable steps and current work.
 - `trace.md` — execution history and evidence.
 
+A checklist Goal describes the task's intended outcome, not generic explanations of which document owns which information. Keep normal applicable document links in packet navigation, and retain task-specific references that help define the outcome.
+
 Generic policy (validation sequence, publication/CI/merge, diagnosis and repair, resources, Start, completion) stays in its skill, doc or `repos.md`. Packets cite it and state only genuine task-specific deviations or stronger obligations, once, with their source. A task that changes that standing policy follows [changing a documented rule](SKILL.md#changing-a-documented-rule). Keep concrete examples, unique constraints and justified exceptions; never delete required content to save space. Repeated words and short links are not redundancy. This is authoring guidance, not a size limit or a reason to rewrite old packets.
 
 ### Whole-packet reconciliation

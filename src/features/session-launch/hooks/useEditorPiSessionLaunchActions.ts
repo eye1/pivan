@@ -43,8 +43,36 @@ export type EditorPiSessionLaunchActionsInput = {
 };
 
 // Keep persistent dialog actions out of the launch hook's catalog-bearing scope.
-function useDialogVisibilityAction(setVisible: (visible: boolean) => void, visible: boolean) {
-  return useCallback(() => setVisible(visible), [setVisible, visible]);
+type RepairDialogLifetime = {
+  current: { generation: number; mounted: boolean; workspaceRoot?: string };
+};
+
+function useRepairDialogLifetime(): RepairDialogLifetime {
+  const lifetime = useRef({ generation: 0, mounted: true });
+  useEffect(() => {
+    const current = lifetime.current;
+    current.mounted = true;
+    return () => {
+      current.mounted = false;
+      current.generation += 1;
+    };
+  }, []);
+  return lifetime;
+}
+
+function useDialogVisibilityAction(
+  setVisible: (visible: boolean) => void,
+  visible: boolean,
+  lifetimeRef?: RepairDialogLifetime,
+  workspaceRoot?: string,
+) {
+  return useCallback(() => {
+    if (lifetimeRef) {
+      lifetimeRef.current.generation += 1;
+      if (visible) lifetimeRef.current.workspaceRoot = workspaceRoot;
+    }
+    setVisible(visible);
+  }, [setVisible, visible, lifetimeRef, workspaceRoot]);
 }
 
 export function useEditorPiSessionLaunchActions({
@@ -82,23 +110,31 @@ export function useEditorPiSessionLaunchActions({
     [dispatch, hideKanbanBoard, openPiSession],
   );
 
+  const harnessRepairLifetime = useRepairDialogLifetime();
+  const localRepairLifetime = useRepairDialogLifetime();
   const requestNewPiSession = useDialogVisibilityAction(setShowManualPiSession, true);
   const cancelNewPiSession = useDialogVisibilityAction(setShowManualPiSession, false);
   const requestHarnessSyncRepairSession = useDialogVisibilityAction(
     setShowHarnessSyncRepairSession,
     true,
+    harnessRepairLifetime,
+    workspaceRoot,
   );
   const cancelHarnessSyncRepairSession = useDialogVisibilityAction(
     setShowHarnessSyncRepairSession,
     false,
+    harnessRepairLifetime,
   );
   const requestLocalHarnessCheckRepairSession = useDialogVisibilityAction(
     setShowLocalHarnessCheckRepairSession,
     true,
+    localRepairLifetime,
+    workspaceRoot,
   );
   const cancelLocalHarnessCheckRepairSession = useDialogVisibilityAction(
     setShowLocalHarnessCheckRepairSession,
     false,
+    localRepairLifetime,
   );
 
   const startManualPiSession = useCallback(
@@ -162,6 +198,7 @@ export function useEditorPiSessionLaunchActions({
 
   const startHarnessSyncRepairPiSession = useCallback(
     async (overrides?: PiSessionOverrides) => {
+      const generation = harnessRepairLifetime.current.generation;
       let prompt: string;
       try {
         prompt = await buildWorkspaceHarnessSyncRepairPrompt({
@@ -172,6 +209,16 @@ export function useEditorPiSessionLaunchActions({
       } catch (error) {
         throw error instanceof Error ? error : new Error(String(error));
       }
+      if (
+        !harnessRepairLifetime.current.mounted ||
+        generation !== harnessRepairLifetime.current.generation
+      )
+        return;
+      if (
+        harnessRepairLifetime.current.workspaceRoot !== workspaceRoot ||
+        store.getState().workspace.summary?.root !== workspaceRoot
+      )
+        throw new Error("The repair workspace changed. Cancel and open repair again.");
       setShowHarnessSyncRepairSession(false);
       startOrdinaryPiSession({
         overrides,
@@ -180,11 +227,19 @@ export function useEditorPiSessionLaunchActions({
         initialPrompt: prompt,
       });
     },
-    [allReposGitStatus, harnessDivergenceIndicator, startOrdinaryPiSession, workspaceRoot],
+    [
+      allReposGitStatus,
+      harnessDivergenceIndicator,
+      startOrdinaryPiSession,
+      workspaceRoot,
+      store,
+      harnessRepairLifetime,
+    ],
   );
 
   const startLocalHarnessCheckRepairPiSession = useCallback(
     async (overrides?: PiSessionOverrides) => {
+      const generation = localRepairLifetime.current.generation;
       let prompt: string;
       try {
         prompt = await buildWorkspaceLocalHarnessCheckRepairPrompt({
@@ -197,6 +252,16 @@ export function useEditorPiSessionLaunchActions({
       } catch (error) {
         throw error instanceof Error ? error : new Error(String(error));
       }
+      if (
+        !localRepairLifetime.current.mounted ||
+        generation !== localRepairLifetime.current.generation
+      )
+        return;
+      if (
+        localRepairLifetime.current.workspaceRoot !== workspaceRoot ||
+        store.getState().workspace.summary?.root !== workspaceRoot
+      )
+        throw new Error("The repair workspace changed. Cancel and open repair again.");
       setShowLocalHarnessCheckRepairSession(false);
       startOrdinaryPiSession({
         overrides,
@@ -212,6 +277,8 @@ export function useEditorPiSessionLaunchActions({
       startOrdinaryPiSession,
       workspaceCiMonitorRecord,
       workspaceRoot,
+      store,
+      localRepairLifetime,
     ],
   );
 

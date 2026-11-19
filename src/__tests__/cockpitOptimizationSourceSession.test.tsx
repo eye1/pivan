@@ -101,6 +101,9 @@ describe("widget source-isolated launch", () => {
       await act(async () => {
         await result.current.onAnalyze("largestToolResults");
       });
+      await act(async () => {
+        await result.current.confirmation?.onStart().catch(() => {});
+      });
       await waitFor(() => expect(piRpcSendInput).toHaveBeenCalledTimes(1));
       const destination = vi.mocked(piRpcStartSession).mock.calls[0][0];
       expect(piRpcStartSession).toHaveBeenCalledWith(destination, undefined, {
@@ -156,6 +159,9 @@ describe("widget source-isolated launch", () => {
     await act(async () => {
       await retained("largestToolResults");
     });
+    await act(async () => {
+      await result.current.confirmation?.onStart().catch(() => {});
+    });
     expect(openPiSession).toHaveBeenCalledTimes(1);
     expect(openPiSession.mock.calls[0][0]?.initialPrompt).toContain('"toolUseId": "append"');
     expect(openPiSession.mock.calls[0][0]?.shellContext).toBeNull();
@@ -191,6 +197,9 @@ describe("widget source-isolated launch", () => {
       await act(async () => {
         await retained("largestToolResults");
       });
+      await act(async () => {
+        await result.current.confirmation?.onStart().catch(() => {});
+      });
       expect(openPiSession).not.toHaveBeenCalled();
       expect(store.getState().uiPrefs.workspaceError).toContain("context changed");
     },
@@ -208,6 +217,9 @@ describe("widget source-isolated launch", () => {
     await act(async () => {
       await result.current.onAnalyze("largestToolResults");
     });
+    await act(async () => {
+      await result.current.confirmation?.onStart().catch(() => {});
+    });
     expect(store.getState().uiPrefs.workspaceError).toContain("Unable to start");
   });
   it("guards missing launch context and each own-widget emptiness", async () => {
@@ -220,10 +232,16 @@ describe("widget source-isolated launch", () => {
     await act(async () => {
       await result.current.onAnalyze("largestToolResults");
     });
+    await act(async () => {
+      await result.current.confirmation?.onStart().catch(() => {});
+    });
     expect(openPiSession).not.toHaveBeenCalled();
     rerender({ canOpenPiSession: true });
     await act(async () => {
       await result.current.onAnalyze("failedToolCalls");
+    });
+    await act(async () => {
+      await result.current.confirmation?.onStart().catch(() => {});
     });
     expect(openPiSession).not.toHaveBeenCalled();
     expect(store.getState().uiPrefs.workspaceError).toContain("No eligible evidence");

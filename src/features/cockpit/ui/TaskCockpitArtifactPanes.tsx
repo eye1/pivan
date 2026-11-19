@@ -129,7 +129,7 @@ export function TaskCockpitFrictionTab({
   tab: OpenTab | null;
   content: string | null;
   onOpenMarkdownLink: MarkdownLinkHandler;
-  proposalAction?: CockpitFrictionProposalAction;
+  proposalAction?: Pick<CockpitFrictionProposalAction, "disabledReason" | "onPropose">;
 }) {
   if (!task) {
     return (

@@ -17,7 +17,7 @@ export function useRemoteCiRepair(): RemoteCiRepairHandler {
       mounted.current = false;
     };
   }, []);
-  return async (epicPath, selection, action, isCurrent = () => true) => {
+  return async (epicPath, selection, action, isCurrent = () => true, sessionOverrides) => {
     const root = store.getState().workspace.summary?.root;
     if (!root || !epicPath.startsWith(`${root}/epics/`))
       throw new Error("Repair workspace changed.");
@@ -53,6 +53,7 @@ export function useRemoteCiRepair(): RemoteCiRepairHandler {
           hitlGates: repair.kanban?.hitlGates ?? undefined,
           repairStartKey: result.key,
           navigation: { stayInKanban: true },
+          ...(sessionOverrides ? { sessionOverrides } : {}),
         }),
       ).unwrap();
       return {
