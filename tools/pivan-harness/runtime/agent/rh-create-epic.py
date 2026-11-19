@@ -24,6 +24,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from repo_catalog import verify as verify_repo_catalog
+
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = WORKSPACE / "README.md"
 EPICS_DIR = WORKSPACE / "epics"
@@ -398,6 +400,9 @@ def create_and_publish(args: argparse.Namespace) -> dict[str, Any]:
     }
     if args.repo_catalog_file:
         bodies["repos"] = read_body_file(args.repo_catalog_file, "repo catalog")
+        diagnostics = verify_repo_catalog(bodies["repos"], args.repo_catalog_file)
+        if diagnostics:
+            raise EpicError("invalid repository catalog:\n" + "\n".join(diagnostics))
     attempts: list[dict[str, Any]] = []
     for attempt_no in range(1, args.max_retries + 1):
         try:

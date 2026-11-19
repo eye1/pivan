@@ -31,6 +31,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | Command               | What it does                                                                           |
 | --------------------- | -------------------------------------------------------------------------------------- |
 | `checklist`           | Inspect, verify or complete selected task checkboxes.                                  |
+| `repo-catalog`        | Verify minimal Markdown repository catalogs (read-only). |
 | `trace`               | Append a canonical entry to an existing task trace.                                    |
 | `sync-progress`       | Regenerate task and epic summaries from checklists.                                    |
 | `plan-checklist-lint` | Check one task for duplicated plan/checklist action steps.                             |
@@ -81,6 +82,17 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | `git-record`     | Read one canonical managed Git operation snapshot.                                                 |
 | `git-index-lock` | Inspect or explicitly confirm exact-target lock recovery.                                          |
 | `app`            | Machine-facing JSON interface used by the app; see [App operational interface](app-operations.md). |
+
+## Repository catalog verification
+
+`pivan-harness repo-catalog verify <path>...` checks [Repository Catalog Schema v1](repo-catalog-schema.md)
+without writing. Success exits 0 silently; violations exit 1 with path/line diagnostics
+(at most 20 per file plus total count); usage errors exit 2. Catalogs allow only
+repository facts/doc links, reference links, saved CI JSON and a numbered advisory
+targets grid. Move living rules into epic.md/content and remove obsolete prose.
+`validate-harness` hard-fails on every existing invalid epic catalog; absent catalogs
+are valid. `create-epic --repo-catalog-file` verifies before any write/publication.
+Saved CI JSON and installed source-setup row compatibility are unchanged.
 
 ## Offline reference documents
 
@@ -1653,6 +1665,7 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | ---------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`                                  | `bootstrap`                                                      |
 | `scripts/agent/rh-checklist.py`                | `runtime/agent/rh-checklist.py`                                                 | `checklist`                                                      |
+| Repository catalog schema verifier | `runtime/agent/rh-repo-catalog.py` | `repo-catalog` |
 | New canonical epic creation helper             | `runtime/agent/rh-create-epic.py`                                               | `create-epic`                                                    |
 | `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                                          | `create-task-stub`                                               |
 | `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                       | `dev-process-audit`                                              |
