@@ -1539,14 +1539,14 @@ describe("TaskCockpitPane — with data", () => {
     );
 
     expect(screen.getByLabelText("Longest lasting tool call totals").textContent).toContain(
-      "0 of 1 timed shown",
+      "0 of 1 shown",
     );
     expect(screen.getByLabelText("Largest tool result totals").textContent).toContain(
-      "0 of 2 exact shown",
+      "0 of 2 shown",
     );
     expect(screen.getByLabelText("Largest tool result totals").textContent).toContain("Total 3 B");
     expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
-      "0 of 1 exact shown",
+      "0 of 1 shown",
     );
     expect(screen.getByLabelText("Largest files read totals").textContent).toContain("Total 10 B");
     expect(toolResultsWidget?.querySelector(".task-cockpit-tool-call")).toBeNull();
@@ -1610,20 +1610,20 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const longestTotals = screen.getByLabelText("Longest lasting tool call totals").textContent;
-    expect(longestTotals).toContain("1 of 2 timed shown");
+    expect(longestTotals).toContain("1 of 2 shown");
     expect(
       document.querySelectorAll(".task-cockpit-longest-tools-widget .task-cockpit-tool-call"),
     ).toHaveLength(1);
 
     const largestToolTotals = screen.getByLabelText("Largest tool result totals").textContent;
-    expect(largestToolTotals).toContain("1 of 3 exact shown");
+    expect(largestToolTotals).toContain("1 of 3 shown");
     expect(largestToolTotals).toContain("Total 4.0 KB");
     expect(
       document.querySelectorAll(".task-cockpit-largest-results-widget .task-cockpit-tool-call"),
     ).toHaveLength(1);
 
     const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
-    expect(largestFilesTotals).toContain("1 of 2 exact shown");
+    expect(largestFilesTotals).toContain("1 of 2 shown");
     expect(largestFilesTotals).toContain("Total 6.5 KB");
     const fileRows = document.querySelectorAll(
       ".task-cockpit-largest-files-widget .cockpit-read-file-row",
@@ -2404,9 +2404,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Largest files read")).toBeTruthy();
     expect(screen.queryByText("Markdown files read")).toBeNull();
     expect(screen.getByText("plan.md")).toBeTruthy();
-    expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
-      "1 exact shown",
-    );
+    expect(screen.getByLabelText("Largest files read totals").textContent).toContain("1 shown");
     expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
       "Total 6.0 KB",
     );
@@ -2585,7 +2583,7 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const largestToolTotals = screen.getByLabelText("Largest tool result totals").textContent;
-    expect(largestToolTotals).toContain("10 of 12 exact shown");
+    expect(largestToolTotals).toContain("10 of 12 shown");
     expect(largestToolTotals).toContain("Total 24 KB");
     const largestToolRows = document.querySelectorAll(
       ".task-cockpit-largest-results-widget .task-cockpit-tool-call",
@@ -2658,7 +2656,7 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
-    expect(largestFilesTotals).toContain("2 exact shown");
+    expect(largestFilesTotals).toContain("2 shown");
     expect(largestFilesTotals).toContain("Total 14 KB");
     const largestFileRows = document.querySelectorAll(
       ".task-cockpit-largest-files-widget .cockpit-read-file-row",
@@ -2708,7 +2706,7 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
-    expect(largestFilesTotals).toContain("12 exact shown");
+    expect(largestFilesTotals).toContain("12 shown");
     expect(largestFilesTotals).toContain("Total 60 KB");
     expect(largestFilesTotals).toContain("1 read size unavailable");
     const largestFileRows = document.querySelectorAll(
@@ -2753,7 +2751,7 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const largestToolWidget = document.querySelector(".task-cockpit-largest-results-widget");
-    expect(largestToolWidget?.textContent).toContain("1 exact shown");
+    expect(largestToolWidget?.textContent).toContain("1 shown");
     expect(largestToolWidget?.textContent).toContain("Total 4.0 KB");
     expect(largestToolWidget?.textContent).toContain("1 session result size unavailable");
     expect(largestToolWidget?.textContent).toContain("4.0 KB");

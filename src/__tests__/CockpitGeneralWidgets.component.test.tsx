@@ -216,9 +216,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
       expect(files.textContent).not.toContain("decimal.ts");
       expect(files.textContent).not.toContain("AGENTS.md");
       const totals = screen.getByLabelText("Largest files read totals");
-      expect(totals.textContent).toContain(
-        qualifying ? "3 of 5 exact shown" : "0 of 2 exact shown",
-      );
+      expect(totals.textContent).toContain(qualifying ? "3 of 5 shown" : "0 of 2 shown");
       expect(totals.textContent).toContain(qualifying ? "Total 25 KB" : "Total 9.9 KB");
       if (qualifying) {
         expect(within(files as HTMLElement).getAllByRole("button")).toHaveLength(3);
@@ -234,12 +232,53 @@ describe("CockpitGeneralWidgets complete file list", () => {
       const tools = document.querySelector(".task-cockpit-largest-results-widget")!;
       expect(tools.textContent).toContain("tool results 2 KB or larger");
       expect(tools.textContent).toContain("2.9 KB");
-      expect(screen.getByLabelText("Largest tool result totals").textContent).toContain(
-        "1 exact shown",
-      );
+      expect(screen.getByLabelText("Largest tool result totals").textContent).toContain("1 shown");
       expect(screen.getByLabelText("Context files read totals").textContent).toContain("1 item");
     },
   );
+
+  it("uses the plain shown wording for equal totals and drops exact/timed from every count badge", () => {
+    const activity: PiRpcActivityEntry[] = [
+      { type: "tool-use", id: "slow", name: "bash", input: { command: "build" }, ts: 1 },
+      {
+        type: "tool-result",
+        toolUseId: "slow",
+        toolName: "bash",
+        content: "ok",
+        isError: false,
+        durationMs: 6000,
+        ts: 100,
+      },
+      read("large", "/ws/src/large.ts", 6000),
+    ];
+    render(
+      <CockpitGeneralWidgets
+        piRpcActivityLog={activity}
+        piSessionStatusSnapshot={{
+          status: "idle",
+          currentModel: null,
+          currentThinkingLevel: null,
+          contextPct: 0,
+          turnCount: 0,
+          sessionCost: 0,
+        }}
+        aiSessionContext={deriveAiSessionContext(activity)}
+        workspaceRoot="/ws"
+        onOpenReadFile={vi.fn()}
+        onInspectTool={vi.fn()}
+      />,
+    );
+    const badges = [
+      screen.getByLabelText("Longest lasting tool call totals").textContent,
+      screen.getByLabelText("Largest tool result totals").textContent,
+      screen.getByLabelText("Largest files read totals").textContent,
+    ];
+    expect(badges[0]).toContain("1 shown");
+    expect(badges[2]).toContain("1 shown");
+    for (const text of badges) {
+      expect(text).not.toMatch(/exact shown|timed shown/);
+    }
+  });
 
   it("renders every qualifying row with truthful totals and opens the final row beyond ten", () => {
     const activity = Array.from({ length: 12 }, (_, index) =>
@@ -269,7 +308,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
     const buttons = within(list).getAllByRole("button");
     expect(buttons).toHaveLength(12);
     expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
-      "12 of 13 exact shown",
+      "12 of 13 shown",
     );
     expect(list.textContent).not.toContain("tiny.ts");
     expect(list.textContent).not.toContain("AGENTS.md");
