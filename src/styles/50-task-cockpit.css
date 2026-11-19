@@ -437,6 +437,8 @@ button.task-inline-link {
 }
 
 .cockpit-session-widget-count {
+  display: flex;
+  align-items: center;
   flex-shrink: 0;
   border: 1px solid #4e5157;
   border-radius: 999px;
