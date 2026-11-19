@@ -48,7 +48,7 @@ Once complete, do not ask for a separate final approval: create the task.
 
 Follow `rh-task/task-lifecycle.md` → Create a new task, Nonredundant packet authoring, Checklist phase authoring and Whole-packet reconciliation. In short:
 
-- `plan.md` holds the contract once (problem, outcome, scope/non-goals, acceptance, strategy, analyzed context, overlap result, constraints, risks, assumptions); `checklist.md` holds actionable phases; `trace.md` holds history.
+- `plan.md` holds the contract once (problem, outcome, scope/non-goals, acceptance, strategy, analyzed context, overlap result, constraints, risks, assumptions); `checklist.md` holds actionable phases; `trace.md` holds history. Write the checklist Goal as the task outcome, not generic document-ownership explanations; retain normal navigation links.
 - Implementation tasks get `tech-spec.md` with the ten standard sections (see task-lifecycle step 5), implementation-ready where proven and with bounded open decisions where not. Exempt tasks record `Technical specification: not applicable — <reason>`.
 - Cite standing policy by its owner instead of copying it: `rh-task` → Unified run contract, Diagnosis and bounded necessary repair, Delivery before agent completion; `delivery-engineering` → Early smoke and stable-head validation; the epic `repos.md` CI setup. Write only genuine task-specific deviations or stronger obligations, once, with their source.
 - Give the coder bounded deviation authority (`rh-task` → Bounded implementation deviation) and the approved batch boundary; material expansion must stop for approval.
