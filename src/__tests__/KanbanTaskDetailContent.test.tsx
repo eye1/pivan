@@ -138,7 +138,15 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       const executionField = within(general).getByText("Execution model", {
         selector: "dt",
       }).parentElement!;
-      expect(plannerField.parentElement).toHaveClass("kanban-detail-model-pair");
+      expect(plannerField.parentElement).toHaveClass("kanban-detail-attribution-group");
+      expect(
+        Array.from(plannerField.parentElement!.querySelectorAll("dt"), (dt) => dt.textContent),
+      ).toEqual([
+        "Created with Pivan",
+        "Implemented with Pivan",
+        "Planner model",
+        "Execution model",
+      ]);
       expect(executionField.parentElement).toBe(plannerField.parentElement);
       expect(plannerField.nextElementSibling).toBe(executionField);
     },
@@ -261,27 +269,24 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       );
       const brief = screen.getByRole("heading", { name: "Task brief" }).closest("section")!;
       const nextStep = screen.getByRole("heading", { name: "General info" }).closest("section")!;
-      const groups = container.querySelectorAll(".kanban-detail-indicator-group");
+      const groups = container.querySelectorAll(".kanban-detail-summary-group");
       expect(groups).toHaveLength(1);
       const group = groups[0];
       expect(brief).toContainElement(group as HTMLElement);
-      expect(nextStep.querySelector(".kanban-detail-indicator-group")).toBeNull();
-      expect(group.closest("dl")).toBe(
-        brief.querySelector(".kanban-detail-status-grid")!.nextElementSibling,
-      );
+      expect(nextStep.querySelector(".kanban-detail-summary-group")).toBeNull();
+      expect(group.tagName).toBe("DL");
       expect(brief.nextElementSibling).toHaveClass("kanban-task-files-section");
-      expect(
-        Array.from(
-          brief.querySelectorAll(".kanban-detail-status-grid dt"),
-          (field) => field.textContent,
-        ),
-      ).toEqual(["Task status", "Checklist progress", "Current lane"]);
+      expect(Array.from(group.querySelectorAll("dt"), (field) => field.textContent)).toEqual([
+        "Task status",
+        "Checklist progress",
+        "Current lane",
+        "Planning cost",
+        "Implementation cost",
+        "Execution time",
+      ]);
       expect(screen.queryByText("Run state", { selector: "dt" })).toBeNull();
       expect(task.kanban?.scheduler?.runState ?? null).toBe(runState);
       const labels = ["Planning cost", "Implementation cost", "Execution time"];
-      expect(Array.from(group.querySelectorAll("dt"), (field) => field.textContent)).toEqual(
-        labels,
-      );
       for (const [index, label] of labels.entries()) {
         const fields = screen.getAllByText(label, { selector: "dt" });
         expect(fields).toHaveLength(1);
@@ -367,7 +372,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       within(brief as HTMLElement).getByText("Execution time", { selector: "dt" })
         .nextElementSibling?.textContent,
     ).toBe("");
-    expect(brief.querySelectorAll("dl")).toHaveLength(2);
+    expect(brief.querySelectorAll("dl")).toHaveLength(1);
     expect(brief.nextElementSibling).toHaveClass("kanban-task-files-section");
   });
 

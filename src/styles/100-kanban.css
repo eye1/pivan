@@ -334,27 +334,37 @@
   gap: 8px;
 }
 
-.kanban-detail-status-grid {
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-}
-
 .kanban-detail-metadata-grid {
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
 
-.kanban-detail-model-pair {
+.kanban-task-brief,
+.kanban-detail-general-info {
+  container-type: inline-size;
+}
+
+.kanban-detail-summary-group {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.kanban-detail-attribution-group {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   min-width: 0;
 }
 
-.kanban-detail-indicator-group {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 8px;
+@container (min-width: 744px) {
+  .kanban-detail-attribution-group {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 800px) {
+  .kanban-detail-summary-group {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
 
 .kanban-detail-field {
@@ -406,9 +416,14 @@
   line-height: 1.38;
 }
 
-.kanban-detail-status-grid dd {
+.kanban-detail-summary-group > :nth-child(-n + 3) dd {
   color: var(--text-heading);
   font-weight: 650;
+}
+
+.kanban-detail-summary-group > :nth-child(n + 4) dd {
+  font-size: 11px;
+  line-height: 1.38;
 }
 
 .kanban-branch-state {
@@ -611,26 +626,13 @@
   overflow-wrap: anywhere;
 }
 
-.kanban-detail-status-grid {
-  margin-top: 2px;
-}
-
 /* Keep Task brief boxes compact without shrinking other detail fields. */
-.kanban-task-brief > .kanban-detail-status-grid,
-.kanban-task-brief > .kanban-detail-metadata-grid {
+.kanban-task-brief > .kanban-detail-summary-group {
   margin: 0;
   gap: 4px;
 }
 
-.kanban-task-brief > .kanban-detail-metadata-grid > .kanban-detail-indicator-group {
-  gap: 4px;
-}
-
-.kanban-task-brief > .kanban-detail-status-grid > .kanban-detail-field,
-.kanban-task-brief
-  > .kanban-detail-metadata-grid
-  > .kanban-detail-indicator-group
-  > .kanban-detail-field {
+.kanban-task-brief > .kanban-detail-summary-group > .kanban-detail-field {
   padding: 4px 6px;
   gap: 2px;
 }

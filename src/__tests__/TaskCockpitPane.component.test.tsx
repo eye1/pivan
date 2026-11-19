@@ -1075,25 +1075,26 @@ describe("TaskCockpitPane — with data", () => {
     const implementationCostField = field("Implementation cost");
     const ciMonitorField = within(detail).getByRole("group", { name: "CI monitor" });
     const piSessionField = field("AI session");
-    expect(executionModelField.parentElement).toHaveClass("kanban-detail-model-pair");
+    expect(executionModelField.parentElement).toHaveClass("kanban-detail-attribution-group");
     expect(within(executionModelField.parentElement!).getByText("Planner model")).toBeDefined();
     // Task brief owns the cost/time group; remaining General info metadata
     // keeps its independent medium-span layout.
     const indicatorGroup = planningCostField.closest(
-      ".kanban-detail-indicator-group",
+      ".kanban-detail-summary-group",
     ) as HTMLElement | null;
     expect(indicatorGroup).toBeTruthy();
-    expect(detail.querySelectorAll(".kanban-detail-indicator-group")).toHaveLength(1);
+    expect(detail.querySelectorAll(".kanban-detail-summary-group")).toHaveLength(1);
     expect(indicatorGroup!.closest("section")).toBe(detail.querySelector(".kanban-task-brief"));
     expect(
-      executionModelField.closest("section")!.querySelector(".kanban-detail-indicator-group"),
+      executionModelField.closest("section")!.querySelector(".kanban-detail-summary-group"),
     ).toBeNull();
-    expect(indicatorGroup!.closest("dl")).toBe(
-      detail.querySelector(".kanban-detail-status-grid")!.nextElementSibling,
-    );
-    expect(implementationCostField.closest(".kanban-detail-indicator-group")).toBe(indicatorGroup);
-    expect(executionModelField.closest(".kanban-detail-indicator-group")).toBeNull();
+    expect(indicatorGroup!.tagName).toBe("DL");
+    expect(implementationCostField.closest(".kanban-detail-summary-group")).toBe(indicatorGroup);
+    expect(executionModelField.closest(".kanban-detail-summary-group")).toBeNull();
     expect(Array.from(indicatorGroup!.querySelectorAll("dt")).map((el) => el.textContent)).toEqual([
+      "Task status",
+      "Checklist progress",
+      "Current lane",
       "Planning cost",
       "Implementation cost",
       "Execution time",

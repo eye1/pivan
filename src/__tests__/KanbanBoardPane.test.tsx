@@ -1292,21 +1292,22 @@ describe("KanbanBoardPane", () => {
     const executionModelField = within(detail)
       .getByText("Execution model")
       .closest(".kanban-detail-field") as HTMLElement;
-    expect(executionModelField.parentElement).toHaveClass("kanban-detail-model-pair");
+    expect(executionModelField.parentElement).toHaveClass("kanban-detail-attribution-group");
     expect(within(executionModelField.parentElement!).getByText("Planner model")).toBeDefined();
     const indicatorGroup = detail.querySelector(
-      ".kanban-detail-indicator-group",
+      ".kanban-detail-summary-group",
     ) as HTMLElement | null;
     expect(indicatorGroup).toBeTruthy();
-    expect(detail.querySelectorAll(".kanban-detail-indicator-group")).toHaveLength(1);
+    expect(detail.querySelectorAll(".kanban-detail-summary-group")).toHaveLength(1);
     expect(indicatorGroup!.closest("section")).toBe(detail.querySelector(".kanban-task-brief"));
     expect(
-      nextStepHeading.closest("section")!.querySelector(".kanban-detail-indicator-group"),
+      nextStepHeading.closest("section")!.querySelector(".kanban-detail-summary-group"),
     ).toBeNull();
-    expect(indicatorGroup!.closest("dl")).toBe(
-      detail.querySelector(".kanban-detail-status-grid")!.nextElementSibling,
-    );
+    expect(indicatorGroup!.tagName).toBe("DL");
     expect(Array.from(indicatorGroup!.querySelectorAll("dt")).map((el) => el.textContent)).toEqual([
+      "Task status",
+      "Checklist progress",
+      "Current lane",
       "Planning cost",
       "Implementation cost",
       "Execution time",
@@ -1316,7 +1317,7 @@ describe("KanbanBoardPane", () => {
     ).toBeEmptyDOMElement();
     expect(within(detail).queryByText("Run state", { selector: "dt" })).toBeNull();
     expect(indicatorGroup!.textContent).toContain("not recorded");
-    expect(executionModelField.closest(".kanban-detail-indicator-group")).toBeNull();
+    expect(executionModelField.closest(".kanban-detail-summary-group")).toBeNull();
     expect(within(detail).getByText("openai/gpt-5")).toBeDefined();
     expect(
       within(detail).getByText("Planner model", { selector: "dt" }).nextElementSibling?.textContent,
