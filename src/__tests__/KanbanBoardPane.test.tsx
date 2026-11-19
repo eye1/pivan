@@ -1275,7 +1275,7 @@ describe("KanbanBoardPane", () => {
     const nextStepHeading = within(detail).getByText("General info");
     expect(
       Boolean(
-        taskFilesHeading.compareDocumentPosition(nextStepHeading) &
+        nextStepHeading.compareDocumentPosition(taskFilesHeading) &
         Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);

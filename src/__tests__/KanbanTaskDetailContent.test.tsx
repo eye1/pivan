@@ -19,6 +19,15 @@ function detailCard(kanban = makeKanbanMetadata(), statusText = "🟡 In progres
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
+function expectTaskFilesBeforeRawDisclosure(container: HTMLElement) {
+  const files = container.querySelectorAll(".kanban-task-files-section");
+  expect(files).toHaveLength(1);
+  const children = Array.from(container.firstElementChild!.children);
+  expect(children.at(-2)).toBe(files[0]);
+  expect(children.at(-1)?.tagName).toBe("DETAILS");
+  expect(children.at(-1)).toHaveClass("kanban-advanced-controls");
+}
+
 describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
   it.each([false, true])(
     "shows the complete brief without lengthening cards (native full text: %s)",
@@ -275,7 +284,8 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       expect(brief).toContainElement(group as HTMLElement);
       expect(nextStep.querySelector(".kanban-detail-summary-group")).toBeNull();
       expect(group.tagName).toBe("DL");
-      expect(brief.nextElementSibling).toHaveClass("kanban-task-files-section");
+      expect(brief.nextElementSibling).toHaveClass("kanban-pr-ci-section");
+      expectTaskFilesBeforeRawDisclosure(container);
       expect(Array.from(group.querySelectorAll("dt"), (field) => field.textContent)).toEqual([
         "Task status",
         "Checklist progress",
@@ -373,7 +383,8 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
         .nextElementSibling?.textContent,
     ).toBe("");
     expect(brief.querySelectorAll("dl")).toHaveLength(1);
-    expect(brief.nextElementSibling).toHaveClass("kanban-task-files-section");
+    expect(brief.nextElementSibling).toHaveClass("kanban-pr-ci-section");
+    expectTaskFilesBeforeRawDisclosure(container);
   });
 
   it.each([
@@ -395,6 +406,50 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     expect(disclosure.open).toBe(true);
     expect(within(disclosure).getByText("No raw transition history yet.")).toBeVisible();
     expect(disclosure.querySelector(".warning")).toBeNull();
+  });
+
+  it("orders Task files as the penultimate section above Raw transitions and warnings", () => {
+    const task = makeTaskSummary();
+    const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
+    const { container } = renderWithProviders(
+      <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+    );
+    const topLevel = Array.from(
+      container.firstElementChild!.children,
+      (element) => element.querySelector("h3, summary")?.textContent,
+    );
+    expect(topLevel).toEqual([
+      "Task brief",
+      "PR/CI",
+      "General info",
+      "Task resources",
+      "Workspace context",
+      "Review and branch context",
+      "Task files",
+      "Raw transitions and warnings",
+    ]);
+    expectTaskFilesBeforeRawDisclosure(container);
+  });
+
+  it("opens each Task files artifact from the moved section in both modes", () => {
+    const task = makeTaskSummary({ hasTechSpec: true, kanban: makeKanbanMetadata() });
+    const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
+    const onOpenArtifact = vi.fn();
+    const { container } = renderWithProviders(
+      <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={onOpenArtifact} />,
+    );
+    const files = container.querySelector(".kanban-task-files-section") as HTMLElement;
+    for (const name of ["Checklist", "Plan", "Trace", "Tech Spec", "kanban.json"]) {
+      fireEvent.click(within(files).getByRole("button", { name }));
+    }
+    expect(onOpenArtifact.mock.calls.map(([, fileName]) => fileName)).toEqual([
+      "checklist.md",
+      "plan.md",
+      "trace.md",
+      "tech-spec.md",
+      "kanban.json",
+    ]);
+    expect(onOpenArtifact.mock.calls.every(([opened]) => opened === task)).toBe(true);
   });
 
   it("starts populated history collapsed and preserves explicit toggles across same-task updates", () => {
@@ -534,9 +589,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
         expect(screen.getByText("Task brief")).toBeInTheDocument();
         expect(screen.getByText("Task files")).toBeInTheDocument();
         expect(screen.getByRole("region", { name: "PR/CI section" })).toBeInTheDocument();
-        expect(container.querySelector(".kanban-task-brief")?.nextElementSibling).toHaveClass(
-          "kanban-task-files-section",
-        );
+        expectTaskFilesBeforeRawDisclosure(container);
         expect(
           vi
             .mocked(invoke)
