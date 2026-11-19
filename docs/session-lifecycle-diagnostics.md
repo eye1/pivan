@@ -102,7 +102,7 @@ analysis: use recorded UTC times, build identity and boot/document ordering.
   but missing/rotated logs are also possible. This journal does not sample Redux
   or certify frontend health. Native heartbeat presence cannot rule those out.
 
-The [memory diagnostic export](dev-bridge.md#production-memory-diagnostic-export)
+The [memory diagnostic export](dev-bridge/diagnostics.md#production-memory-diagnostic-export)
 can provide additional renderer/process facts when authorized. Never automate host
 sleep or mutate an installed operator session merely to gather evidence. Follow
 actual tool-access restrictions; do not use another access route to bypass a denial.

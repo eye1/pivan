@@ -10,13 +10,21 @@ from urllib.parse import unquote, urlsplit
 import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
+BRIDGE_RUNBOOK = "docs/dev-bridge.md"
+# Every page in the directory is enrolled; a new scenario page needs no edit here.
+BRIDGE_PAGES = tuple(sorted(path.relative_to(ROOT).as_posix()
+                            for path in (ROOT / "docs/dev-bridge").glob("*.md")))
 DOCS = (
     "README.md", "SETUP.md", "docs/pivan-overview.md",
-    "docs/development-testing.md", "docs/dev-bridge.md",
+    "docs/development-testing.md", BRIDGE_RUNBOOK, *BRIDGE_PAGES,
     "docs/pivan-harness-cli.md", "docs/bundled-harness-skills.md",
     "docs/components-overview.md", "docs/task-scratch.md",
     "docs/frontend-reset-recovery.md", "docs/release-notes.md",
 )
+# The read tool returns at most 51,200 bytes per call. The runbook is read before every
+# app smoke, so it keeps wide headroom; a scenario page only has to fit one read.
+RUNBOOK_BYTE_LIMIT = 30_000
+SCENARIO_PAGE_BYTE_LIMIT = 48_000
 
 
 def prose(text):
@@ -36,18 +44,73 @@ def anchors(text):
     return result
 
 
-@pytest.mark.parametrize("relative", DOCS)
-def test_contributor_owner_local_navigation_resolves(relative):
-    path = ROOT / relative
+def local_links(path):
+    """Yield (href, resolved target, fragment) for each repository-local link in prose."""
     for href in re.findall(r"\[[^]\n]*\]\(([^)\s]+)\)", prose(path.read_text())):
         url = urlsplit(href)
         if url.scheme or url.netloc:
             continue  # Portable test: no personal workspace, installed app or network.
         target = (path.parent / unquote(url.path)).resolve() if url.path else path
-        assert target.is_relative_to(ROOT), (relative, href)
-        assert target.exists(), (relative, href)
-        if url.fragment and target.suffix == ".md":
-            assert unquote(url.fragment) in anchors(target.read_text()), (relative, href)
+        yield href, target, unquote(url.fragment)
+
+
+def assert_resolves(relative, href, target, fragment):
+    assert target.is_relative_to(ROOT), (relative, href)
+    assert target.exists(), (relative, href)
+    if fragment and target.suffix == ".md":
+        assert fragment in anchors(target.read_text()), (relative, href)
+
+
+def oversize(relative, size, limit):
+    """Return the failure message for a guide over its byte limit, else None."""
+    if size <= limit:
+        return None
+    return (f"{relative} is {size:,} bytes; the limit is {limit:,}. Keep the common smoke path in "
+            f"{BRIDGE_RUNBOOK} and move task-specific recipes to a scenario page under "
+            "docs/dev-bridge/ (or a new one), linked from the runbook's Scenario pages list.")
+
+
+@pytest.mark.parametrize("relative", DOCS)
+def test_contributor_owner_local_navigation_resolves(relative):
+    for href, target, fragment in local_links(ROOT / relative):
+        assert_resolves(relative, href, target, fragment)
+
+
+def test_bridge_runbook_and_scenario_pages_each_fit_one_read():
+    assert BRIDGE_PAGES, "scenario pages unexpectedly missing"
+    limits = {BRIDGE_RUNBOOK: RUNBOOK_BYTE_LIMIT, **dict.fromkeys(BRIDGE_PAGES, SCENARIO_PAGE_BYTE_LIMIT)}
+    problems = [oversize(relative, (ROOT / relative).stat().st_size, limit)
+                for relative, limit in limits.items()]
+    assert not any(problems), "\n".join(filter(None, problems))
+
+
+def test_bridge_size_guard_passes_at_the_limit_and_explains_one_byte_over():
+    assert oversize(BRIDGE_RUNBOOK, RUNBOOK_BYTE_LIMIT, RUNBOOK_BYTE_LIMIT) is None
+    message = oversize(BRIDGE_RUNBOOK, RUNBOOK_BYTE_LIMIT + 1, RUNBOOK_BYTE_LIMIT)
+    for part in (BRIDGE_RUNBOOK, f"{RUNBOOK_BYTE_LIMIT + 1:,} bytes", f"limit is {RUNBOOK_BYTE_LIMIT:,}",
+                 "scenario page", "docs/dev-bridge/"):
+        assert part in message
+
+
+def test_every_scenario_page_is_routed_from_the_runbook_and_links_back():
+    runbook = ROOT / BRIDGE_RUNBOOK
+    routed = {target for _, target, _ in local_links(runbook)}
+    for relative in BRIDGE_PAGES:
+        page = ROOT / relative
+        assert page in routed, f"{relative} is not linked from {BRIDGE_RUNBOOK}"
+        assert runbook in {target for _, target, _ in local_links(page)}, relative
+
+
+def test_every_maintained_link_into_the_bridge_guide_resolves():
+    # Sections moved between the runbook and its pages must not strand a consumer.
+    guide = {ROOT / relative for relative in (BRIDGE_RUNBOOK, *BRIDGE_PAGES)}
+    consumers = 0
+    for path in [ROOT / "README.md", ROOT / "SETUP.md", *(ROOT / "docs").rglob("*.md")]:
+        for href, target, fragment in local_links(path):
+            if target in guide and path not in guide:
+                consumers += 1
+                assert_resolves(path.relative_to(ROOT).as_posix(), href, target, fragment)
+    assert consumers, "no maintained document links to the bridge guide"
 
 
 def test_retired_workflow_has_no_active_document_consumers():
