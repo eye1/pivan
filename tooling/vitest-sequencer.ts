@@ -1,33 +1,37 @@
 import { relative } from "node:path";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
 
-// Approximate body seconds from Linux runs 39444003409 (ddc3c52e) and
-// 39453097185 (8434f594). Only outliers need hints; stale/missing hints affect
-// balance, never enrollment or results.
+// Rounded outlier body seconds from Linux run 44432082561/1 (e19cbdfc),
+// default workers. Hints affect balance, never enrollment or results.
 const bodySeconds: Record<string, number> = {
-  "disposableDevLauncher.test.ts": 39,
-  "EditorArea.test.tsx": 6,
-  "KanbanBoardPane.test.tsx": 5.25,
-  "TaskResources.component.test.tsx": 4,
-  "WorkspaceSetupWizard.test.tsx": 4,
-  "frontendFeatureBoundaries.test.ts": 4,
-  "prerequisitePackagingScripts.test.ts": 4.75,
-  "taskHelperScripts.test.ts": 4.25,
-  "eslintArchitectureRules.test.ts": 3,
-  "eslintArchitectureBoundaries.test.ts": 2.5,
-  "TaskCockpitPane.component.test.tsx": 4.25,
-  "KanbanTaskDetailContent.test.tsx": 2.5,
-  "usePiAuthDialogController.test.tsx": 2.5,
-  "appComposition.test.tsx": 2,
-  "mermaidRenderer.integration.test.ts": 2,
-  "frontendTestScheduling.test.ts": 12,
-  "frontendCompositionGraph.test.ts": 1.1,
+  "TaskResources.component.test.tsx": 17.74,
+  "EditorArea.test.tsx": 8.36,
+  "prerequisitePackagingScripts.test.ts": 8.11,
+  "devLauncher.test.ts": 7.31,
+  "frontendTestScheduling.test.ts": 6.84,
+  "taskGitComparisons.test.tsx": 4.18,
+  "taskGitReviewContinuity.test.tsx": 4.15,
+  "KanbanBoardPane.test.tsx": 4.12,
+  "KanbanTaskDetailContent.test.tsx": 3.7,
+  "taskHelperScripts.test.ts": 3.69,
+  "KanbanConnectedIdle.test.tsx": 2.97,
+  "TaskCockpitPane.component.test.tsx": 2.93,
+  "PiSessionPanel.test.tsx": 2.91,
+  "eslintArchitectureRules.test.ts": 2.63,
+  "TaskCockpitAvailability.test.tsx": 2.4,
+  "usePiAuthDialogController.test.tsx": 2.39,
+  "PiHarnessPanel.test.tsx": 2.34,
+  "eslintArchitectureBoundaries.test.ts": 2.17,
+  "appComposition.test.tsx": 1.63,
 };
 
 export function estimatedSeconds(file: string, project: string): number {
   const name = file.split("/").pop()!;
-  // Environment/setup/import work matters even for millisecond test bodies.
-  return (project === "node" ? 0.1 : 1) + (bodySeconds[name] ?? (project === "node" ? 0.05 : 0.15));
+  // Run-level environment/setup/import proportions suggest ~0.6s per DOM
+  // file after allowing for Node files; these are estimates, not file timings.
+  return (
+    (project === "node" ? 0.1 : 0.6) + (bodySeconds[name] ?? (project === "node" ? 0.05 : 0.15))
+  );
 }
 
 export default class FrontendSequencer extends BaseSequencer {

@@ -19,7 +19,7 @@ import remote_ci_attempts as attempts
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
     ".github/workflows/ci.yaml": "446ac8b28d45455ff4a66b6790479b73d3475886",
-    "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    "scripts/harness_test_batches.py": "2ad875edbf071cbd2a76c2bd2148df7bb89363cb",
 }
 # T1734 restored the two-batch harness topology (same reviewed workflow blob as
 # the T1725 overlap version); its logical gate requires both static batch jobs
@@ -86,6 +86,12 @@ SUPPORTED_INPUT_VERSIONS = (
     {
         "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
         ".github/workflows/ci.yaml": "644bc925d9a3c6de2a73d10441ce163efa4ea508",
+        "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
+    },
+    # Original selector under the same restored-workflow topology.
+    {
+        "scripts/ci_path_classifier.py": "d9a7b9ec3de1a661ebeeba22031ac470547cbb26",
+        ".github/workflows/ci.yaml": "446ac8b28d45455ff4a66b6790479b73d3475886",
         "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
     },
     # T1801's two-worker harness experiment remains readable after its revert.
