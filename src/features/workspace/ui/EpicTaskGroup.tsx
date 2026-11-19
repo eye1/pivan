@@ -87,7 +87,6 @@ export function EpicTaskGroup({
                   <span className="tree-meta epic-slug">{epic.slug}</span>
                 </span>
                 <span className="task-button-meta epic-button-meta">
-                  <span className="epic-count-tag">{epic.tasks.length} tasks</span>
                   {ongoingEpic ? (
                     <span className="epic-count-summary">
                       {ongoingCounts.map((label) => (
