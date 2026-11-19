@@ -22,8 +22,8 @@ import { unambiguousWorkspaceRelativePath, workspaceRelativePath } from "../../.
 
 function largestFilesShownLabel(rowsLength: number, exactReadCount: number): string {
   return rowsLength === exactReadCount
-    ? `${rowsLength} exact shown`
-    : `${rowsLength} of ${exactReadCount} exact shown`;
+    ? `${rowsLength} shown`
+    : `${rowsLength} of ${exactReadCount} shown`;
 }
 
 function formatLongestToolCallsShownLabel(
@@ -31,8 +31,8 @@ function formatLongestToolCallsShownLabel(
   eligibleDurationCount: number,
 ): string {
   return rowsLength === eligibleDurationCount
-    ? `${rowsLength} timed shown`
-    : `${rowsLength} of ${eligibleDurationCount} timed shown`;
+    ? `${rowsLength} shown`
+    : `${rowsLength} of ${eligibleDurationCount} shown`;
 }
 
 export function CockpitGeneralWidgets({
@@ -90,8 +90,8 @@ export function CockpitGeneralWidgets({
   );
   const largestToolResultsShownLabel =
     largestToolResults.rows.length === largestToolResults.exactResultCount
-      ? `${largestToolResults.rows.length} exact shown`
-      : `${largestToolResults.rows.length} of ${largestToolResults.exactResultCount} exact shown`;
+      ? `${largestToolResults.rows.length} shown`
+      : `${largestToolResults.rows.length} of ${largestToolResults.exactResultCount} shown`;
 
   const analysisButton = (widget: CockpitAnalysisWidget, hasRows: boolean) =>
     analysisAction?.visible ? (
