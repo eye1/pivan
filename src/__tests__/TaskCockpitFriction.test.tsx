@@ -13,6 +13,7 @@ import {
   sessionConnecting,
   sessionPathUpdated,
 } from "../features/session-interaction/state/piRpcSlice";
+import { cockpitRailPanelSet } from "../store/slices/uiPrefsSlice";
 import { refreshCockpitContentForTouchedFiles } from "../store/thunks/harnessThunks";
 vi.mock("../services/promptTemplates", async () => {
   const { bundledPrompt } = await import("./fixtures/bundledPrompts");
@@ -39,8 +40,8 @@ vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionHarnessDock: () => null 
 
 const taskPath = "/ws/epics/E0007/T0001-test";
 const finding = "### 2026-09-06 08:10 — Routed finding\n- Routed to: epic task";
-const badge = () =>
-  screen.getByRole("button", { name: /Friction/ }).querySelector(".task-cockpit-tab-badge");
+const frictionTab = () => screen.queryByRole("button", { name: /Friction/ });
+const badge = () => frictionTab()?.querySelector(".task-cockpit-tab-badge") ?? null;
 
 function setup() {
   const defaults = createTestStore().getState();
@@ -167,8 +168,8 @@ describe("Cockpit Friction counter integration", () => {
     );
   });
 
-  it("refreshes in the background, preserves cached content on read failure, and hides zero", async () => {
-    const { load, refresh } = setup();
+  it("refreshes in the background, preserves cached content on read failure, and hides the tab at zero entries", async () => {
+    const { store, load, refresh } = setup();
     act(() => {
       load(1, taskPath, finding);
     });
@@ -201,10 +202,61 @@ describe("Cockpit Friction counter integration", () => {
     await act(async () => {
       await refresh();
     });
-    expect(badge()).toBeNull();
-    expect(screen.getByRole("button", { name: /Friction/ }).getAttribute("aria-pressed")).toBe(
+    // Zero entries: the tab leaves the rail, the open Friction view falls back to Session
+    // and the stored selection is untouched.
+    expect(frictionTab()).toBeNull();
+    expect(screen.getByRole("button", { name: "Session" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("friction");
+    // A new entry brings the tab back, selected again because it is still the stored choice.
+    readWorkspaceFileMock.mockResolvedValueOnce(finding);
+    await act(async () => {
+      await refresh();
+    });
+    expect(badge()?.textContent).toBe("1");
+    expect(frictionTab()?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("shows Friction only after entries exist while another tab stays selected", async () => {
+    const { load } = setup();
+    act(() => load(1, taskPath, "# Friction\n"));
+    expect(frictionTab()).toBeNull();
+    act(() => load(1, taskPath, finding));
+    expect(badge()?.textContent).toBe("1");
+    expect(frictionTab()?.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Plan" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("does not show Friction before the first artifact read completes or without a file", () => {
+    const { store } = setup();
+    expect(frictionTab()).toBeNull();
+    act(() => store.dispatch(taskRemembered({ sessionId: 1, taskPath })));
+    expect(frictionTab()).toBeNull();
+  });
+
+  it("keeps the Friction view open while its artifact read is still unknown", () => {
+    const { store } = setup();
+    act(() => {
+      store.dispatch(taskRemembered({ sessionId: 1, taskPath }));
+      store.dispatch(cockpitRailPanelSet("friction"));
+    });
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("friction");
+    expect(frictionTab()?.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("No friction findings")).toBeTruthy();
+  });
+
+  it("hides Friction and shows Session when friction.md is absent after the artifacts were read", () => {
+    const { store, load } = setup();
+    act(() => {
+      store.dispatch(cockpitRailPanelSet("friction"));
+      load(1, taskPath, null);
+    });
+    expect(frictionTab()).toBeNull();
+    expect(screen.getByRole("button", { name: "Session" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("friction");
   });
 
   it("isolates counts across live sessions, task replacement, and no live context", async () => {

@@ -649,8 +649,6 @@ describe("TaskCockpitPane — smoke", () => {
       "Plan",
       "Checklist",
       "Trace",
-      "Friction",
-      "Smoke",
       "Diff",
       "Git",
       "Debug",
@@ -659,12 +657,23 @@ describe("TaskCockpitPane — smoke", () => {
     expect(screen.queryByRole("button", { name: /Review/i })).toBeNull();
   });
 
-  it("renders Smoke with a decorative camera and selects the existing smoke tab ID", () => {
+  it("renders Smoke with a decorative camera and selects the existing smoke tab ID", async () => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.mocked(listTaskScreenshots).mockResolvedValue([
+      { name: "a.png", version: "1", size: 10, modifiedMs: 1 },
+    ]);
     const { store } = renderCockpit({
+      workspace: { summary: makePivanWorkspaceWithTasks([makeTaskSummary()]) },
       harness: { liveCockpitSessionId: 1 },
       sessions: { byId: { 1: { taskPath: "/ws/epics/E0005-pivan/T1631-test" } } },
     });
-    const smokeTab = screen.getByRole("button", { name: "Smoke" });
+    const smokeTab = await screen.findByRole("button", { name: /^Smoke/ });
     expect(smokeTab.querySelector('[aria-hidden="true"]')).toHaveTextContent("📷");
     expect(screen.queryByRole("button", { name: "Smoke Screenshots" })).toBeNull();
 
@@ -1355,8 +1364,6 @@ describe("TaskCockpitPane — with data", () => {
       "Tech Spec",
       "Checklist",
       "Trace",
-      "Friction",
-      "Smoke",
       "Diff",
       "Git",
       "Debug",
@@ -1406,8 +1413,6 @@ describe("TaskCockpitPane — with data", () => {
       "Plan",
       "Checklist",
       "Trace",
-      "Friction",
-      "Smoke",
       "Diff",
       "Git",
       "Debug",
@@ -1437,7 +1442,8 @@ describe("TaskCockpitPane — with data", () => {
             cockpitTracePath: "/ws/epics/E0007/T0001-test/trace.md",
             cockpitTraceContent: "# Test Trace",
             cockpitFrictionPath: "/ws/epics/E0007/T0001-test/friction.md",
-            cockpitFrictionContent: "# Friction\n\n- Finding: slow docs",
+            cockpitFrictionContent:
+              "# Friction\n\n### 2026-09-06 08:10 — Slow docs\n- Finding: slow docs",
             cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
@@ -1477,7 +1483,8 @@ describe("TaskCockpitPane — with data", () => {
             cockpitTracePath: "/ws/epics/E0007/T0001-test/trace.md",
             cockpitTraceContent: "# Test Trace",
             cockpitFrictionPath: "/ws/epics/E0007/T0001-test/friction.md",
-            cockpitFrictionContent: "# Friction\n\n- Finding: slow docs",
+            cockpitFrictionContent:
+              "# Friction\n\n### 2026-09-06 08:10 — Slow docs\n- Finding: slow docs",
             cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
@@ -1487,43 +1494,9 @@ describe("TaskCockpitPane — with data", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: /Friction/i }));
-    expect(screen.getByTestId("markdown-content").textContent).toContain("# Friction");
-    expect(screen.getByTestId("markdown-content").textContent).toContain("slow docs");
-    expect(screen.queryByRole("button", { name: "Open raw friction.md" })).toBeNull();
-  });
-
-  it("renders an explicit Friction empty state without a raw-open action when friction.md is absent", () => {
-    const task = makeTaskSummary({
-      id: "T0001",
-      slug: "test",
-      path: "/ws/epics/E0007/T0001-test",
-    });
-
-    renderCockpit({
-      workspace: {
-        summary: makePivanWorkspaceWithTasks([task]),
-      },
-      harness: { liveCockpitSessionId: 1 },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: "/ws/epics/E0007/T0001-test",
-            cockpitChecklistPath: "/ws/epics/E0007/T0001-test/checklist.md",
-            cockpitChecklistContent: "# Test Checklist",
-            cockpitTracePath: "/ws/epics/E0007/T0001-test/trace.md",
-            cockpitTraceContent: "# Test Trace",
-            cockpitFrictionPath: "/ws/epics/E0007/T0001-test/friction.md",
-            cockpitFrictionContent: null,
-            cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
-            cockpitPlanContent: "# Test Plan",
-            cockpitDiffSelection: null,
-          },
-        },
-      },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: /Friction/i }));
-    expect(screen.getByTestId("empty-state").textContent).toContain("No friction findings");
+    // Friction has an entry, so its tab is present with the existing badge and renders its panel.
+    expect(screen.getByRole("button", { name: /Friction/i })).toHaveTextContent("1");
+    expect(document.querySelector(".tab-friction")).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Open raw friction.md" })).toBeNull();
   });
 

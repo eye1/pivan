@@ -44,7 +44,7 @@ function Surface({
       workspaceRoot="/ws"
       taskPath={taskPath}
       sessionKey="session"
-      metadata={{ files: metadata, error: null }}
+      metadata={{ files: metadata, error: null, known: true }}
       selectedName={selection?.name ?? null}
       presentation={selection?.presentation ?? "gallery"}
       onSelected={(name, presentation) => select({ name, presentation })}

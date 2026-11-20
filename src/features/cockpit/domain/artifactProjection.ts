@@ -3,9 +3,14 @@ import {
   summarizeChecklistItems,
 } from "../../../shared/documents/checklist-parser";
 import { countFrictionEntries } from "./friction-parser";
-import { makeTaskArtifactTab } from "./taskCockpitShell";
+import { makeTaskArtifactTab, type CockpitContentState } from "./taskCockpitShell";
 
 type ArtifactText = { path: string | null; content: string | null };
+
+function frictionContentState(path: string | null, entryCount: number): CockpitContentState {
+  if (path === null) return "unknown";
+  return entryCount > 0 ? "has-content" : "empty";
+}
 
 /** Read-only presentation projection; neither filesystem access nor root-state knowledge. */
 export function projectTaskArtifacts(input: {
@@ -17,12 +22,16 @@ export function projectTaskArtifacts(input: {
 }) {
   const { checklist, trace, friction, plan, techSpec } = input;
   const hasReadableTechSpec = techSpec.content !== null;
+  const frictionEntryCount = countFrictionEntries(friction.content);
   return {
     checklistProgress:
       checklist.content === null
         ? null
         : summarizeChecklistItems(parseChecklistDocument(checklist.content).phases),
-    frictionEntryCount: countFrictionEntries(friction.content),
+    frictionEntryCount,
+    // The artifact read publishes a path together with its outcome (content or null for a
+    // missing/unreadable file), so a null path means the read has not completed yet.
+    frictionContentState: frictionContentState(friction.path, frictionEntryCount),
     hasReadableTechSpec,
     checklistTab: makeTaskArtifactTab(
       "task-cockpit-checklist",

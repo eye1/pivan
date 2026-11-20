@@ -108,7 +108,9 @@ describe("Connected Cockpit assignment availability", () => {
       act(() =>
         store.dispatch(taskRemembered({ sessionId: 2, taskPath: `${task.path}-uncatalogued` })),
       );
-      expect(cockpitTabLabels()).toContain("Smoke");
+      // Friction and Smoke stay hidden until their content is known to exist.
+      expect(cockpitTabLabels()).toContain("Git");
+      expect(cockpitTabLabels()).not.toContain("Smoke");
       expect(screen.getByRole("button", { name: "Git" }).textContent).toBe("🌿Git");
       expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
       expect(screen.getByTestId("pi-session-harness-dock")).toBe(dock);
@@ -132,7 +134,9 @@ describe("Connected Cockpit assignment availability", () => {
     );
     store.dispatch(userLiveSessionChanged(1));
     renderWithProviders(<TaskCockpitPane />, { store });
-    expect(cockpitTabLabels()).toContain("Smoke");
+    expect(cockpitTabLabels()).toContain("Git");
+    expect(cockpitTabLabels()).not.toContain("Smoke");
+    expect(cockpitTabLabels()).not.toContain("Friction");
     expect(screen.getByRole("button", { name: "Git" }).textContent).toBe("🌿Git");
     expect(cockpitTabLabels()).not.toContain("Tech Spec");
   });

@@ -15,22 +15,55 @@ const COCKPIT_TABS = [
 
 export type CockpitTabId = (typeof COCKPIT_TABS)[number]["id"];
 
-export function visibleCockpitTabs(hasReadableTechSpec: boolean, hasAssignedTask: boolean) {
-  return COCKPIT_TABS.filter((tab) =>
-    hasAssignedTask
-      ? tab.id !== "tech-spec" || hasReadableTechSpec
-      : tab.id === "session" || tab.id === "general" || tab.id === "diff" || tab.id === "ai",
-  );
+/** What a content-driven tab source currently knows. "unknown" is not "empty". */
+export type CockpitContentState = "has-content" | "empty" | "unknown";
+
+export interface CockpitTabAvailability {
+  techSpec: boolean;
+  friction: boolean;
+  smoke: boolean;
+}
+
+/**
+ * One availability input for the rail and the active-tab fallback. Friction and Smoke are
+ * hidden only once their source is known to be empty; while a source is unknown (loading,
+ * hidden document, listing error) its tab stays available only if it is the selected one,
+ * so a viewing operator is never ejected and a loading rail never flickers the tab in.
+ */
+export function deriveCockpitTabAvailability(input: {
+  activePanel: string | null | undefined;
+  hasReadableTechSpec: boolean;
+  friction: CockpitContentState;
+  smoke: CockpitContentState;
+}): CockpitTabAvailability {
+  const available = (state: CockpitContentState, tabId: CockpitTabId) =>
+    state === "has-content" || (state === "unknown" && input.activePanel === tabId);
+  return {
+    techSpec: input.hasReadableTechSpec,
+    friction: available(input.friction, "friction"),
+    smoke: available(input.smoke, "smoke-screenshots"),
+  };
+}
+
+export function visibleCockpitTabs(availability: CockpitTabAvailability, hasAssignedTask: boolean) {
+  return COCKPIT_TABS.filter((tab) => {
+    if (!hasAssignedTask)
+      return tab.id === "session" || tab.id === "general" || tab.id === "diff" || tab.id === "ai";
+    if (tab.id === "tech-spec") return availability.techSpec;
+    if (tab.id === "friction") return availability.friction;
+    if (tab.id === "smoke-screenshots") return availability.smoke;
+    return true;
+  });
 }
 
 export function resolveActiveCockpitTab(
   activePanel: string | null | undefined,
-  hasReadableTechSpec: boolean,
+  availability: CockpitTabAvailability,
   hasAssignedTask: boolean,
 ): CockpitTabId {
   return (
-    visibleCockpitTabs(hasReadableTechSpec, hasAssignedTask).find((tab) => tab.id === activePanel)
-      ?.id ?? "session"
+    visibleCockpitTabs(availability, hasAssignedTask).find((tab) => tab.id === activePanel)?.id ??
+    "session"
   );
 }
 

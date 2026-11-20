@@ -134,7 +134,7 @@ function BadgeLifetimeHarness({ visible }: { visible: boolean }) {
       <TaskCockpitTabs
         activeTab={visible ? "git" : "general"}
         hasAssignedTask
-        hasReadableTechSpec={false}
+        tabAvailability={{ techSpec: false, friction: true, smoke: true }}
         diffBadgeCount={4}
         gitBadgeCount={taskComparisonBadge(badgeMetadata, roots, comparison.context, false)}
         frictionBadgeCount={0}

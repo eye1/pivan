@@ -38,7 +38,7 @@ function Surface({
       <TaskCockpitTabs
         activeTab={tab}
         hasAssignedTask={Boolean(taskPath)}
-        hasReadableTechSpec={false}
+        tabAvailability={{ techSpec: false, friction: true, smoke: true }}
         diffBadgeCount={2}
         gitBadgeCount={3}
         frictionBadgeCount={4}
@@ -260,5 +260,39 @@ describe("Cockpit shared Smoke metadata", () => {
     await tick(6000);
     expect(listTaskScreenshots).toHaveBeenCalledTimes(calls);
     expect(readTaskScreenshot).not.toHaveBeenCalled();
+  });
+});
+
+describe("Smoke listing known-state signal", () => {
+  function Known({ taskPath }: { taskPath: string | null }) {
+    const { files, known } = useSmokeScreenshotList("/ws", taskPath);
+    return <output>{`${known ? "known" : "unknown"}:${files.length}`}</output>;
+  }
+  const state = () => screen.getByRole("status").textContent;
+
+  it("separates an empty successful listing from not-yet-listed, error and hidden states", async () => {
+    const view = render(<Known taskPath={props.taskPath} />);
+    expect(state()).toBe("unknown:0");
+    await tick();
+    expect(state()).toBe("known:0");
+    vi.mocked(listTaskScreenshots).mockResolvedValue([file()]);
+    await tick(2000);
+    expect(state()).toBe("known:1");
+    vi.mocked(listTaskScreenshots).mockRejectedValue(new Error("boom"));
+    await tick(2000);
+    expect(state()).toBe("unknown:0");
+    vi.mocked(listTaskScreenshots).mockResolvedValue([]);
+    await tick(2000);
+    expect(state()).toBe("known:0");
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    visibility.mockReturnValue("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    expect(state()).toBe("unknown:0");
+    visibility.mockReturnValue("visible");
+    fireEvent(document, new Event("visibilitychange"));
+    await tick();
+    expect(state()).toBe("known:0");
+    view.rerender(<Known taskPath="/ws/epics/E0005-test/T9999-other" />);
+    expect(state()).toBe("unknown:0");
   });
 });
