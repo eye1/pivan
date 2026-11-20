@@ -64,8 +64,10 @@ gh run view <run-id> --repo <owner/name> --log-failed > <scratch>/run-<run-id>.l
 Merge with the checked helper; it confirms the exact head and then syncs the primary checkout:
 
 ```bash
-pivan-harness task-pr-merge --task <absolute-task-path> --repo <owner/name> --pr <n> --head <full-sha> --squash
+pivan-harness task-pr-merge --task <absolute-task-path> --repo <source-worktree> --pr <n> --head <full-sha> --squash
 ```
+
+`--repo` for this helper is the local source checkout root (for example `$PIVAN_SOURCE_WORKTREE`), not GitHub's `owner/name`. `gh` commands take `--repo <owner/name>`.
 
 Do not run `gh pr merge --delete-branch` from a worktree: the remote merge can succeed while local cleanup fails because `main` is checked out elsewhere. If that already happened, check `gh pr view <n> --repo <owner/name> --json state,mergedAt,mergeCommit` before doing anything else, and never rerun blindly.
 
