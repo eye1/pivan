@@ -799,6 +799,10 @@ button.task-inline-link {
   min-height: 15px;
 }
 
+.task-cockpit-comparison-repo .diff-repo-title-block {
+  overflow-wrap: anywhere;
+}
+
 .task-cockpit-comparison-repo p {
   margin: 6px 0;
 }
