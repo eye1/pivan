@@ -88,12 +88,12 @@ making them public. See [public contracts](frontend-public-contracts.md) for rat
 
 ## Custom architecture checks
 
-| Rule ID                                               | Routing                                                                                                                                                                                               | Supported enforcement                                                                                                   |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `no-user-action-in-effect/no-user-dispatch-in-effect` | TS/TSX except `src/__tests__/` and store TS                                                                                                                                                           | User-intent dispatch in React effects violates A14/A15.                                                                 |
-| `no-harness-ui-dispatch/no-harness-ui-dispatch`       | `store/thunks/harnessThunks.ts`, `store/harnessListener.ts`, `app/events/fileWatcher.ts`, `hooks/usePiRpcEvents.ts`, `features/session-events/application/**/*.ts`, `features/*/events/**/*.{ts,tsx}` | External events write domain facts, not user-intent actions/thunks.                                                     |
-| `no-app-tsx-prop-relay/no-app-tsx-prop-relay`         | `src/App.tsx` only                                                                                                                                                                                    | No React useEffect or literal `handlers={{...}}` relay objects; use lifecycle hooks and direct surface dispatch.        |
-| `no-component-export/no-component-export`             | Component/surface TSX                                                                                                                                                                                 | No lowercase runtime named exports of helpers/values. Component exports and explicit TS type-only exports remain valid. |
+| Rule ID                                               | Routing                                                                                                                                                                  | Supported enforcement                                                                                                   |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `no-user-action-in-effect/no-user-dispatch-in-effect` | TS/TSX except `src/__tests__/` and store TS                                                                                                                              | User-intent dispatch in React effects violates A14/A15.                                                                 |
+| `no-harness-ui-dispatch/no-harness-ui-dispatch`       | `store/thunks/harnessThunks.ts`, `app/events/**/*.{ts,tsx}`, `hooks/usePiRpcEvents.ts`, `features/session-events/application/**/*.ts`, `features/*/events/**/*.{ts,tsx}` | External events write domain facts, not user-intent actions/thunks.                                                     |
+| `no-app-tsx-prop-relay/no-app-tsx-prop-relay`         | `src/App.tsx` only                                                                                                                                                       | No React useEffect or literal `handlers={{...}}` relay objects; use lifecycle hooks and direct surface dispatch.        |
+| `no-component-export/no-component-export`             | Component/surface TSX                                                                                                                                                    | No lowercase runtime named exports of helpers/values. Component exports and explicit TS type-only exports remain valid. |
 
 The effect/App checks resolve **lexical imports from React**: named `useEffect`,
 named aliases, default/namespace imports, and static `.useEffect`/`['useEffect']`.
@@ -113,13 +113,20 @@ Mutable/reassigned callbacks, callback aliases, imported callbacks, referenced
 cleanup functions, `.call`/`.apply`, and indirect helper calls are deliberately
 outside this bounded analysis. It is not an interprocedural execution proof.
 
-Dispatch recognition follows the existing naming contract: `dispatch(...)` or a
-static member `.dispatch(...)`/`['dispatch'](...)`, whose first argument calls a
-`user[A-Z]...` action/thunk. Named imported action aliases and static member action
-names are recognized. Local dispatch/action aliases, dynamic property names and
-preconstructed action objects are not tracked. Member recognition is syntactic,
-not Redux type inference; it reserves those names at the enforced boundaries.
-Domain-fact actions remain valid. Explicit `export type`/`export { type ... }` is
+Both dispatch rules recognize `dispatch(...)` or a static member
+`.dispatch(...)`/`['dispatch'](...)`, whose first argument calls either a
+`user[A-Z]...` action/thunk or a name in the shared explicit `userIntentNames` set
+in [`tooling/eslint/architecture.mjs`](../tooling/eslint/architecture.mjs).
+The [A14.2 inventory](state-architecture.md#a142--event-contract-what-external-events-may-and-may-not-do)
+covers raw slice spellings, navigation, document viewing, reveals, inspection and
+known direct gesture commands. Named imported aliases and static member action
+names are recognized identically at both boundaries. Local dispatch/action aliases,
+dynamic property names and preconstructed action objects are not tracked. Member
+recognition is syntactic, not Redux type inference; it reserves these names at the
+enforced boundaries, without following arbitrary thunk bodies or helper calls.
+Domain facts, loads and content refreshes remain valid; durable preference setters,
+IO commands and external-OS file opening are not classified just for affecting
+something visible. Explicit `export type`/`export { type ... }` is
 supported; implicit type re-exports, export-star, default-helper exports and
 destructuring exports are not whole-module type/dataflow analyzed.
 
@@ -135,9 +142,11 @@ production source dead-code checks remain unchanged.
 ## Pure logic and transport boundaries (T875)
 
 `no-restricted-imports` rejects `react` and `react/*` (including automatic JSX
-runtime subpaths and type-only imports) in `src/{lib,harness,parsers}/**/*.{ts,tsx}`.
-`no-restricted-syntax` rejects JSX elements and fragments in the same roots,
-including JSX without explicit React imports. Non-React pure logic remains valid;
+runtime subpaths and type-only imports) in `src/{lib,parsers}/**/*.{ts,tsx}` and
+the flat config's routed feature domain/application/model layers, pure adapters
+and shared rendering/contracts. `no-restricted-syntax` rejects JSX elements and
+fragments in those same routes, including JSX without explicit React imports.
+Non-React pure logic remains valid;
 this is not an import-graph or general side-effect purity proof. Existing
 imperative React/view-library handle import restrictions in store TS are retained.
 
@@ -158,17 +167,31 @@ Use typed services rather than exploiting analysis limits.
 
 ## External-event ownership (T875)
 
-The original three store routes plus the Pi RPC subscription → event router →
-response handler chain listed above are explicit whole-file event-only owners.
-Deferred event callbacks are covered even when they are outside effect execution.
-Domain facts remain allowed and existing dispatch/action naming semantics remain
-unchanged. Ordinary user-gesture hooks/thunks, async user continuations and mixed
-dev-bridge controls are not blanket-classified as external events. Other event
-owners require evidence-based routing; this is not a whole-app event call graph.
+The harness thunk route, `app/events/**/*.{ts,tsx}`, Pi RPC subscription → event
+router → response handler chain and feature event directories listed above are
+whole-file event-only owners. The app event directory contains the file watcher
+and remote-CI notification session subscriber; both write facts/refreshes, not
+navigation. Deferred notification callbacks are covered even when they are outside
+effect execution. Domain facts such as session connection/registration and task
+memory remain allowed; explicit UI intent uses the shared spelling inventory above.
+Ordinary user-gesture hooks/thunks, async user continuations and mixed dev-bridge
+controls are not blanket-classified as external events. Other event owners require
+evidence-based routing; this is not a whole-app event call graph.
+
+`src/app/frontendRecovery.ts` is deliberately not an A14.2 event-only owner. It is
+app-lifetime bootstrap composition that applies validated prior navigation through
+existing state owners, under the narrow [T1393 same-native reset exception](state-architecture.md#same-native-frontend-reset)
+and [recovery ownership contract](frontend-reset-recovery.md#owners-and-lifetimes).
+This exemption neither allows ordinary Pi/watcher/notification navigation nor
+disables its other applicable lint rules, including the React effect rule.
+Recovery-specific application actions are not ordinary gesture names.
 
 Actual-config tests check every owner and valid control, as well as overlapping
 Pi RPC effect/transport/event restrictions and store import restrictions. Config
-arrays must not overwrite another applicable restriction.
+arrays must not overwrite another applicable restriction. A regression reads the
+actual exported flat config and checks that literal file routes exist, including
+nested pattern arrays. It skips negations and glob/brace/character-class patterns;
+it does not prove that globs match every current owner.
 
 Source measurement on `ca1171ff566800bc674abe8c115882fcda1bfd59` found one required
 local remediation: `useDevBridge.captureSelfScreenshot` now delegates transport

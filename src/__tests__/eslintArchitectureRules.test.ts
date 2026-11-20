@@ -18,7 +18,138 @@ async function findings(code: string, filePath: string, ruleId: string) {
   return result.messages.filter((message) => message.ruleId === ruleId);
 }
 
+// Independent acceptance inventory: removing a tooling name must fail a real-config probe.
+const intentNames = [
+  "tabActivated",
+  "tabClosed",
+  "editorOpened",
+  "cockpitShown",
+  "cockpitHidden",
+  "recentsPickerShown",
+  "recentsPickerHidden",
+  "liveSessionChanged",
+  "taskOpened",
+  "selectionCleared",
+  "sidebarViewChanged",
+  "filesSubtabChanged",
+  "cockpitRailPanelSet",
+  "appSettingsOpened",
+  "appSettingsClosed",
+  "epicSelected",
+  "taskBrowsed",
+  "kanbanDetailOpened",
+  "kanbanDetailClosed",
+  "sidebarHiddenSet",
+  "tabOpened",
+  "logPreviewOpened",
+  "gitDiffTabOpened",
+  "agentDiffTabOpened",
+  "tabMarkdownModeChanged",
+  "globalMarkdownModeChanged",
+  "gitRepositoryRevealed",
+  "gitRepositoryRevealDismissed",
+  "fileBrowserRevealRequested",
+  "fileBrowserDirectoryRevealed",
+  "workspaceBrowserRevealed",
+  "cockpitAiToolInspected",
+  "cockpitAiMessageInspected",
+  "cockpitAiSelectionChanged",
+  "cockpitAiActivityCategoryEnabledSet",
+  "cockpitDiffCategoryToggled",
+  "smokeScreenshotSelected",
+  "openFile",
+  "openBuiltInAsset",
+  "openTaskArtifactForTask",
+  "openTaskByPath",
+  "revealDirectoryInFileBrowser",
+  "revealFileInProjectBrowser",
+  "chooseSmokeScreenshot",
+];
+
 describe("frontend architecture flat config", () => {
+  it.each(intentNames)(
+    "reserves intent spelling %s at both boundaries, not gestures",
+    async (name) => {
+      const prelude = `import { useEffect } from 'react'; import { ${name} as intent } from './actions';`;
+      for (const dispatch of [
+        `dispatch(${name}());`,
+        "dispatch(intent());",
+        `store.dispatch(slice.actions.${name}());`,
+        `store['dispatch'](slice.actions['${name}']());`,
+      ]) {
+        expect(
+          await findings(
+            `${prelude} useEffect(() => { ${dispatch} }, []);`,
+            "src/hooks/useProbe.ts",
+            effectRule,
+          ),
+        ).toHaveLength(1);
+        expect(
+          await findings(
+            `${prelude} const notification = () => { ${dispatch} };`,
+            "src/store/thunks/harnessThunks.ts",
+            harnessRule,
+          ),
+        ).toHaveLength(1);
+        expect(
+          await findings(
+            `${prelude} const onClick = () => { ${dispatch} };`,
+            "src/hooks/useProbe.ts",
+            effectRule,
+          ),
+        ).toHaveLength(0);
+        expect(
+          await findings(
+            `${prelude} const onClick = () => { ${dispatch} };`,
+            "src/store/thunks/userThunks.ts",
+            harnessRule,
+          ),
+        ).toHaveLength(0);
+      }
+    },
+  );
+
+  it("preserves nested sidebar keyboard and recents gestures registered in an effect", async () => {
+    const code = `${imports}
+useEffect(() => {
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.metaKey) { dispatch(sidebarViewChanged('tasks')); dispatch(sidebarHiddenSet(false)); }
+    else { dispatch(sidebarHiddenSet(true)); dispatch(userRecentsPickerShown()); }
+  };
+  window.addEventListener('keydown', handleKeyDown, { capture: true });
+  return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
+}, []);`;
+    expect(await findings(code, "src/hooks/useAppLifecycle.ts", effectRule)).toHaveLength(0);
+  });
+
+  it.each([
+    "sessionUpdated",
+    "sessionConnecting",
+    "sessionConnected",
+    "sessionPathUpdated",
+    "piRpcSessionRegistered",
+    "taskRemembered",
+    "tabContentLoaded",
+    "tabsRefreshedFromDisk",
+    "refreshOpenCleanTabsFromDisk",
+    "refreshWorkspaceSummary",
+    "ensureDirectoryLoaded",
+  ])("permits fact/load %s at both boundaries", async (name) => {
+    expect(
+      await findings(
+        `${imports} useEffect(() => dispatch(${name}()), []);`,
+        "src/hooks/useProbe.ts",
+        effectRule,
+      ),
+    ).toHaveLength(0);
+    expect(
+      await findings(
+        `const notification = () => dispatch(${name}());`,
+        "src/app/events/remoteCiNotifications.ts",
+        harnessRule,
+      ),
+    ).toHaveLength(0);
+  });
   it.each([
     ["sonarjs/no-inverted-boolean-check", "const result = !(left === right);", 1],
     ["sonarjs/no-inverted-boolean-check", "const result = left !== right;", 0],
@@ -209,7 +340,9 @@ function useProbe() { const dispatch = useAppDispatch(); ${body} }`;
     ["dispatch();", 0],
     ["dispatch(userCockpitShown);", 0],
   ])("harness dispatch: %s", async (code, count) => {
-    expect(await findings(code, "src/store/harnessListener.ts", harnessRule)).toHaveLength(count);
+    expect(await findings(code, "src/store/thunks/harnessThunks.ts", harnessRule)).toHaveLength(
+      count,
+    );
   });
 
   it.each([
@@ -246,7 +379,7 @@ function useProbe() { const dispatch = useAppDispatch(); ${body} }`;
     ["src/hooks/useProbe.ts", effectRule, 1],
     ["src/store/probe.ts", effectRule, 0],
     ["src/__tests__/probe.test.ts", effectRule, 0],
-    ["src/store/harnessListener.ts", harnessRule, 1],
+    ["src/app/events/remoteCiNotifications.ts", harnessRule, 1],
     ["src/app/events/fileWatcher.ts", harnessRule, 1],
     ["src/store/thunks/harnessThunks.ts", harnessRule, 1],
     ["src/store/ordinary.ts", harnessRule, 0],
@@ -288,7 +421,12 @@ function useProbe() { const dispatch = useAppDispatch(); ${body} }`;
     ["src/lib/probe.tsx", "const view = <>text</>;", "no-restricted-syntax", 1],
     ["src/components/Probe.tsx", "invoke('command');", "no-restricted-syntax", 0],
     ["src/services/probe.ts", "invoke('command');", "no-restricted-syntax", 0],
-    ["src/harness/probe.ts", "import React from 'react';", "no-restricted-imports", 1],
+    [
+      "src/features/workspace/domain/probe.ts",
+      "import React from 'react';",
+      "no-restricted-imports",
+      1,
+    ],
     ["src/parsers/probe.ts", "import React from 'react';", "no-restricted-imports", 1],
     ["src/surfaces/Probe.tsx", "invoke('command');", "no-restricted-syntax", 0],
   ])("existing built-in boundary %s: %s", async (file, code, rule, count) => {

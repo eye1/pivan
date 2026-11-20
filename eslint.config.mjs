@@ -13,12 +13,10 @@ import {
 /**
  * Custom rule: no-harness-ui-dispatch
  *
- * Enforces A14.2 event contract: external event handlers (harness thunks,
- * harness listener, file watcher listener) must never dispatch UI intent
- * actions or user-gesture thunks. UI intent actions follow the naming
- * convention: "user" prefix (e.g. userTabActivated, userCockpitShown,
- * userSelectionCleared). Known user-gesture thunks such as userToggleCockpit are
- * equally forbidden in external-event paths.
+ * Enforces A14.2 in the routed event-only owners: harness thunks, app/events,
+ * Pi RPC subscriptions and feature event/application handlers. The shared
+ * dispatchedUserAction helper recognizes user[A-Z] plus explicit navigation,
+ * reveal and inspection action/thunk names, including raw slice members.
  *
  * UI changes must be derived through selectors (A13). Only user gestures may
  * dispatch UI intent actions (A14).
@@ -338,8 +336,9 @@ export default tseslint.config(
   {
     files: [
       "src/store/thunks/harnessThunks.ts",
-      "src/store/harnessListener.ts",
-      "src/app/events/fileWatcher.ts",
+      "src/app/events/**/*.{ts,tsx}",
+      // frontendRecovery.ts is bootstrap composition applying validated prior
+      // intent, not event-only: docs/state-architecture.md#same-native-frontend-reset.
       "src/hooks/usePiRpcEvents.ts",
       "src/features/session-events/application/**/*.ts",
       "src/features/*/events/**/*.{ts,tsx}",
@@ -358,10 +357,9 @@ export default tseslint.config(
   // import React in React 19 via the automatic JSX transform).
   {
     files: [
-      "src/{lib,harness,parsers}/**/*.{ts,tsx}",
+      "src/{lib,parsers}/**/*.{ts,tsx}",
       "src/features/*/{domain,application}/**/*.{ts,tsx}",
       "src/features/session-launch/adapters/default{Model,Thinking}.ts",
-      "src/features/session-interaction/adapters/piImageAttachments.ts",
       "src/features/kanban/model/**/*.{ts,tsx}",
       "src/features/cockpit/model/**/*.{ts,tsx}",
       "src/features/workspace/model/**/*.{ts,tsx}",
@@ -377,7 +375,7 @@ export default tseslint.config(
             {
               group: ["react", "react/*"],
               message:
-                "lib/, harness/ and parsers/ are pure logic — no React imports allowed. " +
+                "Routed pure-logic roots and feature layers must not import React. " +
                 "Move React-dependent code to components/ or hooks/.",
             },
           ],
@@ -388,13 +386,13 @@ export default tseslint.config(
         {
           selector: "JSXElement",
           message:
-            "lib/, harness/ and parsers/ are pure logic — no JSX allowed. " +
+            "Routed pure-logic roots and feature layers must not contain JSX. " +
             "Move components to components/ or surfaces/.",
         },
         {
           selector: "JSXFragment",
           message:
-            "lib/, harness/ and parsers/ are pure logic — no JSX allowed. " +
+            "Routed pure-logic roots and feature layers must not contain JSX. " +
             "Move components to components/ or surfaces/.",
         },
       ],

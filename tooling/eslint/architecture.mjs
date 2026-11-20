@@ -78,15 +78,68 @@ export function isReactUseEffect(context, node) {
   );
 }
 
-// Dispatch and user* are the repository's naming contract. Recognize imported
-// action aliases and static member forms without claiming Redux type inference.
+// Explicit UI-intent spellings supplement user[A-Z] aliases (A14/A14.2).
+// These names are reserved at the enforced boundaries, not inferred from types.
+const userIntentNames = new Set([
+  // Raw slice members with existing user-prefixed public aliases.
+  "tabActivated",
+  "tabClosed",
+  "editorOpened",
+  "cockpitShown",
+  "cockpitHidden",
+  "recentsPickerShown",
+  "recentsPickerHidden",
+  "liveSessionChanged",
+  "taskOpened",
+  "selectionCleared",
+  // Surface, sidebar, settings and task navigation.
+  "sidebarViewChanged",
+  "filesSubtabChanged",
+  "cockpitRailPanelSet",
+  "appSettingsOpened",
+  "appSettingsClosed",
+  "epicSelected",
+  "taskBrowsed",
+  "kanbanDetailOpened",
+  "kanbanDetailClosed",
+  "sidebarHiddenSet",
+  // Document viewing and rendering choices, not content refresh facts.
+  "tabOpened",
+  "logPreviewOpened",
+  "gitDiffTabOpened",
+  "agentDiffTabOpened",
+  "tabMarkdownModeChanged",
+  "globalMarkdownModeChanged",
+  // Explicit browser reveal intent.
+  "gitRepositoryRevealed",
+  "gitRepositoryRevealDismissed",
+  "fileBrowserRevealRequested",
+  "fileBrowserDirectoryRevealed",
+  "workspaceBrowserRevealed",
+  // Inspection pins and filters.
+  "cockpitAiToolInspected",
+  "cockpitAiMessageInspected",
+  "cockpitAiSelectionChanged",
+  "cockpitAiActivityCategoryEnabledSet",
+  "cockpitDiffCategoryToggled",
+  "smokeScreenshotSelected",
+  // Known direct gesture commands; no analysis of arbitrary thunk bodies.
+  "openFile",
+  "openBuiltInAsset",
+  "openTaskArtifactForTask",
+  "openTaskByPath",
+  "revealDirectoryInFileBrowser",
+  "revealFileInProjectBrowser",
+  "chooseSmokeScreenshot",
+]);
+
+// Recognize imported action aliases and static member forms without claiming
+// Redux type inference or changing dispatch/execution analysis.
 export function dispatchedUserAction(context, node) {
-  if (
-    !(
-      (node.callee.type === "Identifier" && node.callee.name === "dispatch") ||
-      memberName(node.callee) === "dispatch"
-    )
-  )
+  if (!(
+    (node.callee.type === "Identifier" && node.callee.name === "dispatch") ||
+    memberName(node.callee) === "dispatch"
+  ))
     return undefined;
   const action = node.arguments[0];
   if (action?.type !== "CallExpression") return undefined;
@@ -98,7 +151,9 @@ export function dispatchedUserAction(context, node) {
         ? imported.imported.name
         : callee.name
       : memberName(callee);
-  return typeof name === "string" && /^user[A-Z]/.test(name) ? name : undefined;
+  return typeof name === "string" && (/^user[A-Z]/.test(name) || userIntentNames.has(name))
+    ? name
+    : undefined;
 }
 
 function isFunction(node) {
@@ -178,7 +233,7 @@ export const noUserDispatchInEffect = {
           if (runsInEffect(node, callbacks))
             context.report({
               node,
-              message: `Must not dispatch user-action ${name} inside useEffect. user* actions are UI intent and must only come from direct user gesture handlers (onClick, onKeyDown) or user-gesture thunks (A14, A15).`,
+              message: `Must not dispatch UI intent action/thunk ${name} inside useEffect. UI intent must only come from direct user gesture handlers (onClick, onKeyDown) or user-gesture thunks (A14, A15).`,
             });
         }
       },
