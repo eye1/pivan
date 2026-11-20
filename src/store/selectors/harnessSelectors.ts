@@ -1,4 +1,5 @@
 import { createSelector } from "@reduxjs/toolkit";
+import { shallowEqual } from "react-redux";
 import type { RootState } from "../store";
 import type { CockpitTurn, EditRecord, SessionActivity } from "../../shared/cockpitFacts";
 import { editSourceFromDiffRecordSource } from "../../shared/diffRecords";
@@ -42,6 +43,8 @@ export const selectActivePiRpcCockpitSessionIds = createSelector(
   ],
   (piRpcSessionIds, rpcIds, sessions): number[] =>
     piRpcSessionIds.filter((sessionId) => sessions[rpcIds[sessionId]]?.isConnected === true),
+  // Streamed text replaces the sessions map; keep the array reference while the ordered IDs are equal.
+  { memoizeOptions: { resultEqualityCheck: shallowEqual } },
 );
 
 export const selectLivePiRpcSessionId = (s: RootState): string | null => {
