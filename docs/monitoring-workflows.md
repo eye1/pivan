@@ -237,7 +237,12 @@ including push. Actual event is transport/Repair identity, never the reduction k
 Both containers remain. Native/frontend honor anchors, enforce one latest winner
 across triggers and retain each row's single-revision proof and strict finite
 validation. Summary derives from exactly the same current set, omitting no-CI and
-no-execution anchors. Legacy stores without latest facts are unassessed, not old
+no-execution anchors. An explicit no-CI anchor binds the compact saved setup to
+its exact repository and base: `hostedCi: false`, empty `checks`, and a recognized
+`origin` (`operator-declared` or `provider-discovered`). Native and frontend
+readers reject missing or contradictory setup; neither exposes provenance in
+report rows or treats no-CI as a passed check. Legacy stores without latest facts
+are unassessed, not old
 branch/event failure debt replayed as current results.
 A validated v1 store upgrades only derived state in memory/on its next normal atomic
 write; all evidence remains intact. Old participants refuse v2; corrupt/unknown
