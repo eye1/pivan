@@ -170,10 +170,10 @@ describe("CockpitAiTracePane", () => {
         expect.stringContaining(hydrated ? "native tool execution" : "observed tool"),
       );
       expect(props.onHydrateCompactEntry).not.toHaveBeenCalled();
-      if (!hydrated) {
-        fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
-        expect(props.onHydrateCompactEntry).toHaveBeenCalledWith("compact");
-      }
+      // Automatic opening belongs to the connected hook; the pane offers no initial action.
+      expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
+      if (!hydrated)
+        expect(screen.getAllByRole("status")[0]).toHaveTextContent("Loading original…");
     },
   );
 
@@ -405,7 +405,7 @@ describe("CockpitAiTracePane", () => {
             : path === "pending"
               ? [input]
               : [input, result];
-      const { container, browser, props } = renderAiTracePane({ activityLog });
+      const { container, browser } = renderAiTracePane({ activityLog });
       const toolBrowser = container.querySelector(
         '.task-cockpit-ai-tool-call-browser[data-tool-name="bash"]',
       );
@@ -424,8 +424,8 @@ describe("CockpitAiTracePane", () => {
         );
       }
       if (path === "compact") {
-        fireEvent.click(screen.getAllByRole("button", { name: "Expand original" })[0]);
-        expect(props.onHydrateCompactEntry).toHaveBeenCalledWith("tool-use:long");
+        expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
+        expect(screen.getAllByRole("status")[0]).toHaveTextContent("Loading original…");
       }
       const css = readFileSync(resolve(__dirname, "../styles/50-task-cockpit.css"), "utf-8");
       expect(css).toContain(
@@ -498,8 +498,8 @@ describe("CockpitAiTracePane", () => {
           ).join("\n");
         if (path === "compact") {
           expect(browser.querySelector(".pi-code-preview, .pi-static-diff")).toBeNull();
-          fireEvent.click(view.getAllByRole("button", { name: "Expand original" })[0]);
-          expect(view.props.onHydrateCompactEntry).toHaveBeenCalledWith("tool-use:file");
+          expect(view.queryByRole("button", { name: "Expand original" })).toBeNull();
+          expect(view.getAllByRole("status")[0]).toHaveTextContent("Loading original…");
         } else {
           expect(bodyText(".task-cockpit-tool-call-input-scroll")).toBe(content);
           if (path !== "streaming")
@@ -780,7 +780,32 @@ describe("CockpitAiTracePane", () => {
     expect(screen.getByText("Summary retained")).toBeTruthy();
     expect(screen.getByText("Compacted assistant summary")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
-    expect(onHydrateCompactEntry).toHaveBeenCalledWith("text:old");
+    expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading original…");
+    expect(onHydrateCompactEntry).not.toHaveBeenCalled();
+  });
+
+  it("shows a failed original with an explicit keyboard-accessible retry", () => {
+    const onHydrateCompactEntry = vi.fn();
+    renderAiTracePane({
+      activityLog: [
+        {
+          type: "compact",
+          id: "text:failed",
+          title: "Assistant",
+          detail: "Compacted assistant summary",
+          originalType: "text",
+          ts: 1000,
+          hydrateRef: { sessionPath: "/sessions/a.jsonl", lineNumber: 10 },
+          hydrateStatus: "error",
+          hydrateError: "read failed",
+        },
+      ],
+      overrides: { onHydrateCompactEntry },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Original unavailable: read failed");
+    expect(screen.getByText("Compacted assistant summary")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry original" }));
+    expect(onHydrateCompactEntry).toHaveBeenCalledExactlyOnceWith("text:failed");
   });
 });
