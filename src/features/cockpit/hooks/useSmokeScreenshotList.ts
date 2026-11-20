@@ -11,8 +11,10 @@ export function useSmokeScreenshotList(workspaceRoot: string | null, taskPath: s
     context: string;
     files: TaskScreenshot[];
     error: string | null;
-  }>({ context, files: emptyFiles, error: null });
-  if (snapshot.context !== context) setSnapshot({ context, files: emptyFiles, error: null });
+    known: boolean;
+  }>({ context, files: emptyFiles, error: null, known: false });
+  if (snapshot.context !== context)
+    setSnapshot({ context, files: emptyFiles, error: null, known: false });
 
   useEffect(() => {
     if (!workspaceRoot || !taskPath) return;
@@ -30,10 +32,10 @@ export function useSmokeScreenshotList(workspaceRoot: string | null, taskPath: s
       try {
         const files = await listTaskScreenshots(root, task);
         if (!disposed && visible() && startedGeneration === generation)
-          setSnapshot({ context, files: [...files], error: null });
+          setSnapshot({ context, files: [...files], error: null, known: true });
       } catch (cause) {
         if (!disposed && visible() && startedGeneration === generation)
-          setSnapshot({ context, files: [], error: String(cause) });
+          setSnapshot({ context, files: [], error: String(cause), known: false });
       } finally {
         busy = false;
         if (!disposed && visible()) {
@@ -47,7 +49,7 @@ export function useSmokeScreenshotList(workspaceRoot: string | null, taskPath: s
       if (timer) clearTimeout(timer);
       if (!visible()) {
         generation += 1;
-        setSnapshot({ context, files: emptyFiles, error: null });
+        setSnapshot({ context, files: emptyFiles, error: null, known: false });
       } else void refresh();
     }
     void refresh();
@@ -60,7 +62,9 @@ export function useSmokeScreenshotList(workspaceRoot: string | null, taskPath: s
   }, [workspaceRoot, taskPath, context]);
 
   // Context filtering clears foreign facts in the render itself, before effects settle.
+  // `known` is true only for a successful listing, so empty `files` can be told apart from
+  // "not listed yet", a hidden document or a listing error.
   return snapshot.context === context
-    ? { files: snapshot.files, error: snapshot.error }
-    : { files: emptyFiles, error: null };
+    ? { files: snapshot.files, error: snapshot.error, known: snapshot.known }
+    : { files: emptyFiles, error: null, known: false };
 }

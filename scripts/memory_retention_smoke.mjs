@@ -26,8 +26,17 @@ const TAB_IDS = [
 ];
 const TAB_LABELS = { session: "Session", general: "Indicators", ai: "Debug", diff: "Diff" };
 
-export function cockpitTabIndex(tab, hasTechSpec) {
-  const index = TAB_IDS.filter((id) => hasTechSpec || id !== "tech-spec").indexOf(tab);
+// Tech Spec, Friction and Smoke appear in the rail only when the task has that content.
+const OPTIONAL_TABS = {
+  "tech-spec": "techSpec",
+  friction: "friction",
+  "smoke-screenshots": "smoke",
+};
+
+export function cockpitTabIndex(tab, present) {
+  const index = TAB_IDS.filter(
+    (id) => !(id in OPTIONAL_TABS) || present[OPTIONAL_TABS[id]],
+  ).indexOf(tab);
   if (index < 0) throw new Error("unsupported cockpit tab");
   return index;
 }
@@ -107,14 +116,18 @@ export async function runRetentionSmoke(options) {
       timeoutMs: 10_000,
       responseTimeoutMs: 11_000,
     });
-    const hasTechSpec = await bridge.hasText(".task-cockpit-tabs", "Tech Spec");
+    const present = {
+      techSpec: await bridge.hasText(".task-cockpit-tabs", "Tech Spec"),
+      friction: await bridge.hasText(".task-cockpit-tabs", "Friction"),
+      smoke: await bridge.hasText(".task-cockpit-tabs", "Smoke"),
+    };
     await bridge.wait(options.settleMs);
     await record("cockpit-open");
     const switchTab = async (tab) => {
       await bridge.command({
         type: "click-selector",
         selector: ".task-cockpit-tab",
-        index: cockpitTabIndex(tab, hasTechSpec),
+        index: cockpitTabIndex(tab, present),
         responseTimeoutMs: 10_000,
       });
       await bridge.wait(options.settleMs);

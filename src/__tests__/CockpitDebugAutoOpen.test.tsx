@@ -90,9 +90,10 @@ function renderPane() {
       cockpitAiActivityEnabledCategories: {
         assistant: false,
         thinking: false,
-        tool: true,
         operator: false,
       },
+      // bash is classified into the "other" tool group (T1830 replaced the single tool category).
+      cockpitAiToolGroups: { read: false, write: false, other: true },
     },
     piRpc: {
       sessions: {

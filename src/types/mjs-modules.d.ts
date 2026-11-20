@@ -18,7 +18,10 @@ declare module "*session_lifecycle_memory_profile.mjs" {
 }
 
 declare module "*memory_retention_smoke.mjs" {
-  export function cockpitTabIndex(tab: string, hasTechSpec: boolean): number;
+  export function cockpitTabIndex(
+    tab: string,
+    present: { techSpec: boolean; friction: boolean; smoke: boolean },
+  ): number;
   export function parseArgs(argv: string[]): Record<string, unknown>;
   export function runRetentionSmoke(options: Record<string, unknown>): Promise<{
     ok: boolean;

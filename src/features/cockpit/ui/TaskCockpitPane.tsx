@@ -75,7 +75,11 @@ import { TaskCockpitGitStateTab } from "./TaskCockpitGitStateTab";
 import { useTaskComparisons } from "../../git/hooks/useTaskGitInventory";
 import { TaskCockpitHeader, TaskCockpitTabs } from "./TaskCockpitShell";
 import { SessionToolBoundaryGuard } from "../../session-interaction/ui/SessionToolBoundaryGuard";
-import { resolveActiveCockpitTab, type CockpitTabId } from "../domain/taskCockpitShell";
+import {
+  deriveCockpitTabAvailability,
+  resolveActiveCockpitTab,
+  type CockpitTabId,
+} from "../domain/taskCockpitShell";
 import {
   buildTaskGitStateView,
   taskComparisonBadge,
@@ -161,6 +165,7 @@ export function TaskCockpitPane() {
   const {
     checklistProgress,
     frictionEntryCount,
+    frictionContentState,
     hasReadableTechSpec,
     checklistTab,
     traceTab,
@@ -197,9 +202,21 @@ export function TaskCockpitPane() {
   );
 
   const activeCockpitRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
+  const workspaceRoot = workspace?.root ?? null;
+  const smokeMetadata = useSmokeScreenshotList(workspaceRoot, cockpitTaskPath);
+  const tabAvailability = deriveCockpitTabAvailability({
+    activePanel: activeCockpitRailPanel,
+    hasReadableTechSpec,
+    friction: frictionContentState,
+    smoke: !smokeMetadata.known
+      ? "unknown"
+      : smokeMetadata.files.length > 0
+        ? "has-content"
+        : "empty",
+  });
   const activeCockpitTab: CockpitTabId = resolveActiveCockpitTab(
     activeCockpitRailPanel,
-    hasReadableTechSpec,
+    tabAvailability,
     Boolean(cockpitTaskPath),
   );
   const cockpitAiActivityEnabledCategories = useAppSelector(
@@ -269,8 +286,6 @@ export function TaskCockpitPane() {
   const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
-  const workspaceRoot = workspace?.root ?? null;
-  const smokeMetadata = useSmokeScreenshotList(workspaceRoot, cockpitTaskPath);
   const smokeSelection = useAppSelector((state) =>
     selectSmokeScreenshotSelection(
       state,
@@ -634,7 +649,7 @@ export function TaskCockpitPane() {
       <TaskCockpitTabs
         activeTab={activeCockpitTab}
         hasAssignedTask={Boolean(cockpitTaskPath)}
-        hasReadableTechSpec={hasReadableTechSpec}
+        tabAvailability={tabAvailability}
         frictionBadgeCount={frictionEntryCount}
         smokeBadgeCount={smokeMetadata.files.length}
         checklistProgress={checklistProgress}

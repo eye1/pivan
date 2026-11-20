@@ -61,12 +61,13 @@ it("shares live Smoke totals across Session and General without hidden bytes or 
     });
   const dock = screen.getByTestId("session-dock");
   await settle();
-  const smoke = screen.getByRole("button", { name: "Smoke" });
-  expect(smoke.querySelector(".task-cockpit-tab-badge")).toBeNull();
+  // No screenshots yet: the Smoke tab is absent until a listing returns some.
+  expect(screen.queryByRole("button", { name: "Smoke" })).toBeNull();
   vi.mocked(listTaskScreenshots).mockResolvedValue(
     ["a.png", "b.png"].map((name) => ({ name, version: "1", size: 10, modifiedMs: 1 })),
   );
   await settle(2000);
+  const smoke = screen.getByRole("button", { name: /^Smoke/ });
   expect(smoke.querySelector(".task-cockpit-tab-badge")).toHaveTextContent("2");
   expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
   expect(listTaskScreenshots).toHaveBeenLastCalledWith("/ws", task.path);
@@ -82,7 +83,8 @@ it("shares live Smoke totals across Session and General without hidden bytes or 
   fireEvent.click(screen.getByRole("button", { name: "Plan" }));
   vi.mocked(listTaskScreenshots).mockResolvedValue([]);
   await settle(2000);
-  expect(smoke.querySelector(".task-cockpit-tab-badge")).toBeNull();
+  // The last screenshot is gone, so the tab leaves the rail while Plan stays selected.
+  expect(screen.queryByRole("button", { name: /^Smoke/ })).toBeNull();
   expect(readTaskScreenshot).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId("session-dock")).toBe(dock);
   expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("plan");

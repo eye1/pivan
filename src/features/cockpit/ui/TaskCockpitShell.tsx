@@ -1,5 +1,9 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { visibleCockpitTabs, type CockpitTabId } from "../domain/taskCockpitShell";
+import {
+  visibleCockpitTabs,
+  type CockpitTabAvailability,
+  type CockpitTabId,
+} from "../domain/taskCockpitShell";
 import { packCockpitTabs } from "./cockpitTabLayout";
 import type { EpicSummary, TaskSummary } from "../../../types";
 import { TaskStatusCockpitMeta } from "../../../shared/ui/StructuredChecklistPane";
@@ -90,7 +94,7 @@ function compactGitCount(value: number | string | null): string | null {
 export function TaskCockpitTabs({
   activeTab,
   hasAssignedTask,
-  hasReadableTechSpec,
+  tabAvailability,
   diffBadgeCount,
   gitBadgeCount,
   frictionBadgeCount,
@@ -100,7 +104,7 @@ export function TaskCockpitTabs({
 }: {
   activeTab: CockpitTabId;
   hasAssignedTask: boolean;
-  hasReadableTechSpec: boolean;
+  tabAvailability: CockpitTabAvailability;
   diffBadgeCount: number;
   gitBadgeCount: number | string | null;
   frictionBadgeCount: number;
@@ -119,7 +123,7 @@ export function TaskCockpitTabs({
   return (
     <nav ref={navRef} className="task-cockpit-tabs" aria-label="Cockpit task tabs">
       <div className="task-cockpit-tab-rail">
-        {visibleCockpitTabs(hasReadableTechSpec, hasAssignedTask).map((tab) => {
+        {visibleCockpitTabs(tabAvailability, hasAssignedTask).map((tab) => {
           const badge =
             tab.id === "diff" && diffBadgeCount > 0
               ? String(diffBadgeCount)

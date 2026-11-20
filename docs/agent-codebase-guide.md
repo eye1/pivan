@@ -137,7 +137,7 @@ Assistants read notes only when relevant/requested and tolerate missing/empty fi
 
 ## Live cockpit and Pi RPC
 
-The cockpit is a singleton user-driven surface. Its Session tab hosts the live/selected Pi Harness UI; its read-only task/activity tabs include General, Checklist, Trace, Friction, Plan, optional Tech Spec, and Diff. Cockpit visibility is `uiPrefsSlice.cockpitVisible`; harness events must not auto-open, hide, or retarget it. Content is derived from the live Pi RPC session via selectors. See [`state-architecture.md`](state-architecture.md) for A14.
+The cockpit is a singleton user-driven surface. Its Session tab hosts the live/selected Pi Harness UI; its read-only task/activity tabs include General, Checklist, Trace, Plan, optional Tech Spec, and Diff, plus Friction and Smoke only while the assigned task has friction entries or screenshots (`deriveCockpitTabAvailability`; a known-empty source hides its tab, an unknown one never ejects the viewed tab, and the stored selection is never rewritten). Cockpit visibility is `uiPrefsSlice.cockpitVisible`; harness events must not auto-open, hide, or retarget it. Content is derived from the live Pi RPC session via selectors. See [`state-architecture.md`](state-architecture.md) for A14.
 
 Each Pi tab starts `pi --mode rpc` through Rust `pi_rpc_start_session`. The backend assigns a numeric cockpit session ID for GUI state while the Pi RPC UUID remains the stdin/RPC routing key. There is no embedded terminal support: no PTY commands, xterm surface, terminal-output events, or shell tab list.
 
