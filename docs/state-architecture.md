@@ -95,9 +95,22 @@ Every slice field added or kept must have at least one selector or component rea
 #### A14.2 — Event contract: what external events may and may not do
 
 1. **External events may write domain/session facts only.** They may dispatch data writes for harness/session/workspace/tabs content/git/Pi RPC/CI facts.
-2. **External events must not dispatch UI intent actions.** Forbidden in listeners/thunks handling external events: `tabActivated`, `tabClosed`, `liveSessionChanged`, `taskOpened`, `selectionCleared`, `cockpitShown`, `cockpitHidden`.
+2. **External events must not dispatch UI intent actions/thunks.** The two [lint boundaries](frontend-lint-enforcement.md#custom-architecture-checks) recognize `user[A-Z]...` names (including public aliases and `userOpenCockpit`, `userToggleCockpit`, `userOpenLogPreview`) plus the following exhaustive explicit spellings, owned by the shared `userIntentNames` set in [`tooling/eslint/architecture.mjs`](../tooling/eslint/architecture.mjs):
+   - Raw members of actions with user-prefixed aliases: `tabActivated`, `tabClosed`, `editorOpened`, `cockpitShown`, `cockpitHidden`, `recentsPickerShown`, `recentsPickerHidden`, `liveSessionChanged`, `taskOpened`, `selectionCleared`.
+   - Sidebar, settings, selection and detail navigation: `sidebarViewChanged`, `filesSubtabChanged`, `cockpitRailPanelSet`, `appSettingsOpened`, `appSettingsClosed`, `epicSelected`, `taskBrowsed`, `kanbanDetailOpened`, `kanbanDetailClosed`, `sidebarHiddenSet`.
+   - Document viewing/rendering: `tabOpened`, `logPreviewOpened`, `gitDiffTabOpened`, `agentDiffTabOpened`, `tabMarkdownModeChanged`, `globalMarkdownModeChanged`.
+   - Explicit browser reveals: `gitRepositoryRevealed`, `gitRepositoryRevealDismissed`, `fileBrowserRevealRequested`, `fileBrowserDirectoryRevealed`, `workspaceBrowserRevealed`.
+   - Inspection choices: `cockpitAiToolInspected`, `cockpitAiMessageInspected`, `cockpitAiSelectionChanged`, `cockpitAiActivityCategoryEnabledSet`, `cockpitDiffCategoryToggled`, `smokeScreenshotSelected`.
+   - Known direct gesture commands: `openFile`, `openBuiltInAsset`, `openTaskArtifactForTask`, `openTaskByPath`, `revealDirectoryInFileBrowser`, `revealFileInProjectBrowser`, `chooseSmokeScreenshot`. This names direct calls; it does not follow arbitrary thunk bodies.
 3. **Derived UI changes happen through selectors.** If new facts should affect what appears, derive it from state; do not imperatively dispatch UI actions from the event handler.
-4. **Only user gestures dispatch UI intent actions.** Clicks, keyboard shortcuts, and explicit surface controls are the source of UI intent.
+4. **Only user gestures originate UI intent.** Clicks, keyboard shortcuts, and explicit surface controls are the source of UI intent. Nested gesture handlers registered by an effect are not effect execution. The narrow [T1393 same-native frontend reset exception](#same-native-frontend-reset) lets `src/app/frontendRecovery.ts` apply validated prior intent as [bootstrap composition](frontend-reset-recovery.md#owners-and-lifetimes); it is deliberately outside whole-file event-only routing, not a general event or effect exemption.
+
+Facts/loads/content refreshes such as `sessionUpdated`, notification connection/registration,
+`taskRemembered`, `tabContentLoaded`, `tabsRefreshedFromDisk` and watcher refresh thunks
+remain valid. Recovery application actions (`recoveryIntentApplied`/`recoveryTabsApplied`)
+are not ordinary gesture names. Durable preference setters, save/refresh IO and external-OS
+file opening are not added merely because they affect something visible. Naming checks
+are bounded syntactic enforcement, not whole-app semantic or interprocedural analysis.
 
 Violating this contract creates mystery cascades: an external event changes a view the user did not request, a component effect reacts, and more dispatches follow. Keep the boundary strict.
 

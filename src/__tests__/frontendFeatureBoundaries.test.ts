@@ -624,7 +624,7 @@ describe("real-config resolved feature boundaries", () => {
     expect(
       await messages(
         "import type { ReactNode } from 'react';",
-        "src/features/session-interaction/adapters/piImageAttachments.ts",
+        "src/features/session-interaction/domain/questionnaire.ts",
         "no-restricted-imports",
       ),
     ).toHaveLength(1);
@@ -637,7 +637,7 @@ describe("real-config resolved feature boundaries", () => {
     expect(
       await messages(
         "const text = 'valid';",
-        "src/features/session-interaction/adapters/piImageAttachments.ts",
+        "src/features/session-interaction/domain/questionnaire.ts",
         "no-restricted-imports",
       ),
     ).toEqual([]);

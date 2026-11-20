@@ -1,9 +1,50 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
 const eslint = new ESLint();
 const transportRule = "no-raw-tauri-invoke/no-raw-tauri-invoke";
 const eventRule = "no-harness-ui-dispatch/no-harness-ui-dispatch";
+const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
+
+function missingLiteralRoutes(config: readonly { files?: unknown[] }[]) {
+  return config.flatMap((entry) =>
+    (entry.files ?? [])
+      .flat(Infinity)
+      .filter(
+        (pattern): pattern is string =>
+          typeof pattern === "string" &&
+          !pattern.startsWith("!") &&
+          !/[*?{}[\]()]/.test(pattern) &&
+          !existsSync(resolve(repoRoot, pattern)),
+      ),
+  );
+}
+
+it("keeps literal file routes in the actual exported flat config live", async () => {
+  const { default: config } = await import(
+    new URL("../../eslint.config.mjs", import.meta.url).href
+  );
+  expect(missingLiteralRoutes(config)).toEqual([]);
+});
+
+it("detects a missing literal, including nested arrays, without auditing globs or negations", () => {
+  expect(
+    missingLiteralRoutes([
+      {
+        files: [
+          "src/App.tsx",
+          ["src/app/__missing_lint_route__.ts", "src/**/*.ts"],
+          "src/{lib,parsers}/**/*.ts",
+          "src/[ab].ts",
+          "!src/ignored.ts",
+        ],
+      },
+    ]),
+  ).toEqual(["src/app/__missing_lint_route__.ts"]);
+});
 
 async function count(code: string, filePath: string, ruleId: string) {
   const [result] = await eslint.lintText(code, { filePath });
@@ -11,7 +52,13 @@ async function count(code: string, filePath: string, ruleId: string) {
   return result.messages.filter((message) => message.ruleId === ruleId).length;
 }
 
-for (const root of ["lib", "harness", "parsers"]) {
+// Live horizontal roots plus retained feature-layer pure boundaries.
+for (const root of [
+  "lib",
+  "parsers",
+  "features/session-events/application",
+  "features/workspace/domain",
+]) {
   describe(`pure logic: ${root}`, () => {
     for (const extension of ["ts", "tsx"]) {
       it.each(["react", "react/jsx-runtime", "react/jsx-dev-runtime"])(
@@ -126,8 +173,8 @@ it.each(["src/services/probe.ts", "src/store/thunks/probe.ts", "src/__tests__/pr
 
 for (const file of [
   "src/store/thunks/harnessThunks.ts",
-  "src/store/harnessListener.ts",
   "src/app/events/fileWatcher.ts",
+  "src/app/events/remoteCiNotifications.ts",
   "src/hooks/usePiRpcEvents.ts",
   "src/features/session-events/application/router.ts",
   "src/features/session-events/application/response.ts",
@@ -173,6 +220,48 @@ it.each([
   ).toBe(0);
 });
 
+it.each(["src/app/events/fileWatcher.ts", "src/app/events/remoteCiNotifications.ts"])(
+  "rejects new intent spellings in notification callbacks: %s",
+  async (file) => {
+    expect(
+      await count(
+        "listen((session) => { dispatch(sidebarViewChanged('tasks')); store.dispatch(tabsSlice.actions.tabActivated('live')); });",
+        file,
+        eventRule,
+      ),
+    ).toBe(2);
+    expect(
+      await count(
+        "listen((session) => { dispatch(sessionConnected(session.id)); dispatch(piRpcSessionRegistered(session)); dispatch(taskRemembered(session)); });",
+        file,
+        eventRule,
+      ),
+    ).toBe(0);
+  },
+);
+
+it("exempts validated prior-intent recovery, not ordinary event owners or other rules", async () => {
+  const file = "src/app/frontendRecovery.ts";
+  const code = `store.dispatch(harnessSlice.actions.liveSessionChanged(id));
+store.dispatch(tabsSlice.actions.editorOpened());
+store.dispatch(uiPrefsSlice.actions.cockpitShown());
+store.dispatch(tabsSlice.actions.tabActivated(id));
+store.dispatch(selectionSlice.actions.recoveryIntentApplied(checkpoint));
+store.dispatch(uiPrefsSlice.actions.recoveryTabsApplied(checkpoint));`;
+  const config = await eslint.calculateConfigForFile(file);
+  expect(config.rules[eventRule]).toBeUndefined();
+  expect(config.rules["no-user-action-in-effect/no-user-dispatch-in-effect"][0]).toBe(2);
+  expect(await count(code, file, eventRule)).toBe(0);
+  expect(await count(code, "src/app/events/remoteCiNotifications.ts", eventRule)).toBe(4);
+  expect(
+    await count(
+      "import { useEffect } from 'react'; useEffect(() => dispatch(tabActivated(id)), []);",
+      file,
+      "no-user-action-in-effect/no-user-dispatch-in-effect",
+    ),
+  ).toBe(1);
+});
+
 it("preserves overlapping effect, transport and store import restrictions", async () => {
   const file = "src/hooks/usePiRpcEvents.ts";
   const code =
@@ -183,7 +272,7 @@ it("preserves overlapping effect, transport and store import restrictions", asyn
   expect(
     await count(
       "import { useRef } from 'react'; dispatch(userCockpitShown());",
-      "src/store/harnessListener.ts",
+      "src/store/thunks/harnessThunks.ts",
       "no-restricted-imports",
     ),
   ).toBe(1);
