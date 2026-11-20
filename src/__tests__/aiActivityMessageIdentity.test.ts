@@ -58,6 +58,7 @@ describe("exact message identity", () => {
         sessionPath: null,
         selection,
         enabledCategories: store.getState().uiPrefs.cockpitAiActivityEnabledCategories,
+        enabledToolGroups: store.getState().uiPrefs.cockpitAiToolGroups,
         isRunning: true,
       });
     expect(inspect().selectedAiMessage).toMatchObject({
@@ -91,7 +92,8 @@ describe("exact message identity", () => {
       sessionId: "s",
       sessionPath: "/a",
       selection: null,
-      enabledCategories: { assistant: false, thinking: false, tool: false, operator: true },
+      enabledCategories: { assistant: false, thinking: false, operator: true },
+      enabledToolGroups: { read: true, write: true, other: true },
       isRunning: true,
     };
     expect(projectAiInspection(input).selectedAiMessageIsStreaming).toBe(false);
@@ -172,7 +174,6 @@ describe("exact message identity", () => {
   it("pins the exact category atomically without altering unrelated choices or following new activity", () => {
     const store = setup();
     store.dispatch(cockpitAiActivityCategoryEnabledSet({ category: "thinking", enabled: false }));
-    store.dispatch(cockpitAiActivityCategoryEnabledSet({ category: "tool", enabled: false }));
     store.dispatch(
       cockpitAiMessageInspected({
         sessionId: "s",
@@ -190,7 +191,6 @@ describe("exact message identity", () => {
     expect(store.getState().uiPrefs.cockpitAiActivityEnabledCategories).toEqual({
       assistant: true,
       thinking: true,
-      tool: false,
       operator: false,
     });
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("ai");

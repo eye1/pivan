@@ -11,6 +11,8 @@ import type { AiActivityCategory } from "../features/cockpit/domain/aiActivityBr
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { renderWithProviders } from "./test-utils";
 import { openFile } from "../features/editor/commands";
+import { classifyCockpitAiToolName, type CockpitAiToolGroups } from "../shared/cockpitAiToolGroups";
+import { formatAiActivityRecordedTime } from "../features/cockpit/ui/aiActivityTime";
 
 vi.mock("../features/editor/commands", () => ({
   openFile: vi.fn((payload) => ({ type: "tabs/openFile", payload })),
@@ -20,20 +22,32 @@ function renderAiTracePane({
   activityLog,
   selectedIndex = 0,
   enabledCategories = { assistant: true, thinking: true, tool: true, operator: false },
+  toolGroups,
   overrides = {},
 }: {
   activityLog: PiRpcActivityEntry[];
   selectedIndex?: number;
+  /** `tool` is shorthand for turning every tool type on or off. */
   enabledCategories?: Record<AiActivityCategory, boolean>;
+  toolGroups?: CockpitAiToolGroups;
   overrides?: Partial<ComponentProps<typeof CockpitAiTracePane>>;
 }) {
   const browser = deriveAiActivityBrowser(activityLog);
-  const browsable = browser.items.filter((item) => enabledCategories[item.category]);
+  const { tool, ...messageCategories } = enabledCategories;
+  const groups = toolGroups ?? { read: tool, write: tool, other: tool };
+  const browsable = browser.items.filter((item) =>
+    item.kind === "tool"
+      ? groups[classifyCockpitAiToolName(item.name)]
+      : messageCategories[item.category],
+  );
   const selected = browsable[selectedIndex] ?? null;
   const props: ComponentProps<typeof CockpitAiTracePane> = {
     aiActivityBrowser: browser,
-    aiActivityEnabledCategories: enabledCategories,
+    aiActivityEnabledCategories: messageCategories,
     setAiActivityCategoryEnabled: vi.fn(),
+    aiToolGroupsEnabled: groups,
+    aiToolGroupCounts: browser.toolGroupCounts,
+    setAiToolGroupEnabled: vi.fn(),
     aiMessageCounts: browser.counts,
     browsableAiMessages: browsable,
     selectedAiMessage: selected,
@@ -54,6 +68,70 @@ function renderAiTracePane({
 
   return { ...renderWithProviders(<CockpitAiTracePane {...props} />), props, browser, browsable };
 }
+
+describe("CockpitAiTracePane tool types and recorded time", () => {
+  const log: PiRpcActivityEntry[] = [
+    { type: "text", traceId: "a", delta: "assistant text", ts: 1_700_000_000_000 },
+    { type: "thinking", traceId: "t", delta: "thought", complete: true, ts: 1_700_000_001_000 },
+    { type: "user-input", traceId: "u", text: "operator text", ts: 1_700_000_002_000 },
+    { type: "tool-use", id: "x", name: "bash", input: { command: "ls" }, ts: 1_700_000_003_000 },
+  ];
+  const allOn = { assistant: true, thinking: true, tool: true, operator: true };
+
+  it("shows Read, Write/Edit and Other tools as top-level checkboxes with counts and no Tool Calls checkbox", () => {
+    const setGroup = vi.fn();
+    renderAiTracePane({
+      activityLog: log,
+      enabledCategories: { ...allOn, tool: false },
+      toolGroups: { read: false, write: true, other: false },
+      overrides: { setAiToolGroupEnabled: setGroup },
+    });
+    expect(screen.queryByRole("checkbox", { name: /Tool Calls/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Tool types")).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Read 0" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Write/Edit 0" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Other tools 1" })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Other tools 1" }));
+    expect(setGroup).toHaveBeenCalledWith("other", true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Write/Edit 0" }));
+    expect(setGroup).toHaveBeenCalledWith("write", false);
+  });
+
+  it("keeps the tool type controls in the empty view", () => {
+    renderAiTracePane({ activityLog: [], enabledCategories: { ...allOn, tool: false } });
+    for (const name of ["Read 0", "Write/Edit 0", "Other tools 0"]) {
+      expect(screen.getByRole("checkbox", { name })).toBeInTheDocument();
+    }
+  });
+
+  it.each([0, 1, 2, 3])("shows the recorded local date and time for entry %i", (index) => {
+    const { browsable, container } = renderAiTracePane({
+      activityLog: log,
+      enabledCategories: allOn,
+      selectedIndex: index,
+    });
+    const expected = formatAiActivityRecordedTime(browsable[index].ts);
+    const time = container.querySelector("time");
+    expect(time).toHaveTextContent(expected!.label);
+    expect(time).toHaveAttribute("dateTime", expected!.iso);
+  });
+
+  it("renders epoch zero and reports malformed timestamps as unavailable", () => {
+    const zero = renderAiTracePane({
+      activityLog: [{ type: "text", traceId: "z", delta: "zero", ts: 0 }],
+    });
+    expect(zero.container.querySelector("time")).toHaveAttribute(
+      "dateTime",
+      "1970-01-01T00:00:00.000Z",
+    );
+    zero.unmount();
+    renderAiTracePane({
+      activityLog: [{ type: "text", traceId: "bad", delta: "bad", ts: Number.NaN }],
+    });
+    expect(screen.getByText("Recorded time unavailable")).toBeInTheDocument();
+    expect(document.querySelector("time")).toBeNull();
+  });
+});
 
 describe("CockpitAiTracePane", () => {
   it.each([
@@ -97,7 +175,8 @@ describe("CockpitAiTracePane", () => {
       );
       if (toolName === "read") expect(container.querySelector(".pi-read-row")).not.toBeNull();
       else expect(screen.getByText("output intact")).toBeInTheDocument();
-      expect(screen.getByRole("checkbox", { name: "Tool Calls 1" })).toBeChecked();
+      const typeLabel = toolName === "read" ? "Read 1" : "Other tools 1";
+      expect(screen.getByRole("checkbox", { name: typeLabel })).toBeChecked();
     },
   );
 
@@ -170,10 +249,10 @@ describe("CockpitAiTracePane", () => {
         expect.stringContaining(hydrated ? "native tool execution" : "observed tool"),
       );
       expect(props.onHydrateCompactEntry).not.toHaveBeenCalled();
-      if (!hydrated) {
-        fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
-        expect(props.onHydrateCompactEntry).toHaveBeenCalledWith("compact");
-      }
+      // Automatic opening belongs to the connected hook; the pane offers no initial action.
+      expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
+      if (!hydrated)
+        expect(screen.getAllByRole("status")[0]).toHaveTextContent("Loading original…");
     },
   );
 
@@ -405,7 +484,7 @@ describe("CockpitAiTracePane", () => {
             : path === "pending"
               ? [input]
               : [input, result];
-      const { container, browser, props } = renderAiTracePane({ activityLog });
+      const { container, browser } = renderAiTracePane({ activityLog });
       const toolBrowser = container.querySelector(
         '.task-cockpit-ai-tool-call-browser[data-tool-name="bash"]',
       );
@@ -424,8 +503,8 @@ describe("CockpitAiTracePane", () => {
         );
       }
       if (path === "compact") {
-        fireEvent.click(screen.getAllByRole("button", { name: "Expand original" })[0]);
-        expect(props.onHydrateCompactEntry).toHaveBeenCalledWith("tool-use:long");
+        expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
+        expect(screen.getAllByRole("status")[0]).toHaveTextContent("Loading original…");
       }
       const css = readFileSync(resolve(__dirname, "../styles/50-task-cockpit.css"), "utf-8");
       expect(css).toContain(
@@ -498,8 +577,8 @@ describe("CockpitAiTracePane", () => {
           ).join("\n");
         if (path === "compact") {
           expect(browser.querySelector(".pi-code-preview, .pi-static-diff")).toBeNull();
-          fireEvent.click(view.getAllByRole("button", { name: "Expand original" })[0]);
-          expect(view.props.onHydrateCompactEntry).toHaveBeenCalledWith("tool-use:file");
+          expect(view.queryByRole("button", { name: "Expand original" })).toBeNull();
+          expect(view.getAllByRole("status")[0]).toHaveTextContent("Loading original…");
         } else {
           expect(bodyText(".task-cockpit-tool-call-input-scroll")).toBe(content);
           if (path !== "streaming")
@@ -780,7 +859,32 @@ describe("CockpitAiTracePane", () => {
     expect(screen.getByText("Summary retained")).toBeTruthy();
     expect(screen.getByText("Compacted assistant summary")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
-    expect(onHydrateCompactEntry).toHaveBeenCalledWith("text:old");
+    expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading original…");
+    expect(onHydrateCompactEntry).not.toHaveBeenCalled();
+  });
+
+  it("shows a failed original with an explicit keyboard-accessible retry", () => {
+    const onHydrateCompactEntry = vi.fn();
+    renderAiTracePane({
+      activityLog: [
+        {
+          type: "compact",
+          id: "text:failed",
+          title: "Assistant",
+          detail: "Compacted assistant summary",
+          originalType: "text",
+          ts: 1000,
+          hydrateRef: { sessionPath: "/sessions/a.jsonl", lineNumber: 10 },
+          hydrateStatus: "error",
+          hydrateError: "read failed",
+        },
+      ],
+      overrides: { onHydrateCompactEntry },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Original unavailable: read failed");
+    expect(screen.getByText("Compacted assistant summary")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry original" }));
+    expect(onHydrateCompactEntry).toHaveBeenCalledExactlyOnceWith("text:failed");
   });
 });

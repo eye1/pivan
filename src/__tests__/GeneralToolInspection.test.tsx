@@ -33,7 +33,6 @@ function renderCockpitWithAiActivity(activityLog: PiRpcActivityEntry[]) {
       cockpitAiActivityEnabledCategories: {
         assistant: true,
         thinking: false,
-        tool: false,
         operator: false,
       },
     },
@@ -122,7 +121,7 @@ describe("General exact tool inspection", () => {
         sessionPath: null,
         itemId: "tool:older:call/1",
       });
-      expect(store.getState().uiPrefs.cockpitAiActivityEnabledCategories.tool).toBe(true);
+      expect(store.getState().uiPrefs.cockpitAiToolGroups.other).toBe(true);
       expect(document.querySelector("[data-ai-item-id]")).toHaveAttribute(
         "data-ai-item-id",
         "tool:older:call/1",

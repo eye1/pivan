@@ -39,6 +39,7 @@ import { resumeKanbanSchedulerDispatcher } from "../../kanban/state/kanbanThunks
 import { revealFileInProjectBrowser } from "../../workspace";
 import {
   cockpitAiActivityCategoryEnabledSet,
+  cockpitAiToolGroupEnabledSet,
   cockpitDiffCategoryToggled,
   cockpitRailPanelSet,
 } from "../../../store/slices/uiPrefsSlice";
@@ -54,7 +55,8 @@ import { useContextComposition } from "../../session-interaction/hooks/useContex
 import { KanbanTaskDetailContent } from "../../kanban/ui/KanbanTaskDetailContent";
 import { PiSessionHarnessDock } from "../../../surfaces/PiSessionPanel";
 import { deriveAiSessionContext } from "../../../shared/aiSessionContext";
-import type { AiActivityCategory } from "../domain/aiActivityBrowser";
+import type { AiActivityMessageCategory } from "../domain/aiActivityBrowser";
+import type { CockpitAiToolGroup } from "../../../shared/cockpitAiToolGroups";
 import { selectIsLoadingAllReposGitStatus } from "../../git/state/gitSelectors";
 import { selectCiMonitorRecordsByTaskPath } from "../../monitoring/state/ciMonitorSelectors";
 import {
@@ -88,8 +90,18 @@ import {
 function useAiActivityCategoryChange() {
   const dispatch = useAppDispatch();
   return useCallback(
-    (category: AiActivityCategory, enabled: boolean) => {
+    (category: AiActivityMessageCategory, enabled: boolean) => {
       dispatch(cockpitAiActivityCategoryEnabledSet({ category, enabled }));
+    },
+    [dispatch],
+  );
+}
+
+function useAiToolGroupChange() {
+  const dispatch = useAppDispatch();
+  return useCallback(
+    (group: CockpitAiToolGroup, enabled: boolean) => {
+      dispatch(cockpitAiToolGroupEnabledSet({ group, enabled }));
     },
     [dispatch],
   );
@@ -318,11 +330,16 @@ export function TaskCockpitPane() {
     [piRpcActivityLog],
   );
   const handleAiActivityCategoryEnabledChange = useAiActivityCategoryChange();
+  const handleAiToolGroupChange = useAiToolGroupChange();
+  const cockpitAiToolGroups = useAppSelector((s: RootState) => s.uiPrefs.cockpitAiToolGroups);
 
   const {
     aiActivityBrowser,
     aiActivityEnabledCategories,
     setAiActivityCategoryEnabled,
+    aiToolGroupsEnabled,
+    aiToolGroupCounts,
+    setAiToolGroupEnabled,
     aiMessageCounts,
     browsableAiMessages,
     selectedAiMessage,
@@ -341,6 +358,8 @@ export function TaskCockpitPane() {
     isLivePiRpcRunning,
     enabledCategories: cockpitAiActivityEnabledCategories,
     onEnabledCategoryChange: handleAiActivityCategoryEnabledChange,
+    enabledToolGroups: cockpitAiToolGroups,
+    onToolGroupChange: handleAiToolGroupChange,
   });
 
   useCockpitAutoSelect(liveCockpitSessionId, cockpitSessionFiles, diffRoot.status !== "loading");
@@ -388,6 +407,9 @@ export function TaskCockpitPane() {
         aiActivityBrowser={aiActivityBrowser}
         aiActivityEnabledCategories={aiActivityEnabledCategories}
         setAiActivityCategoryEnabled={setAiActivityCategoryEnabled}
+        aiToolGroupsEnabled={aiToolGroupsEnabled}
+        aiToolGroupCounts={aiToolGroupCounts}
+        setAiToolGroupEnabled={setAiToolGroupEnabled}
         aiMessageCounts={aiMessageCounts}
         browsableAiMessages={browsableAiMessages}
         selectedAiMessage={selectedAiMessage}

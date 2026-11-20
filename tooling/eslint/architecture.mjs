@@ -121,6 +121,7 @@ const userIntentNames = new Set([
   "cockpitAiMessageInspected",
   "cockpitAiSelectionChanged",
   "cockpitAiActivityCategoryEnabledSet",
+  "cockpitAiToolGroupEnabledSet",
   "cockpitDiffCategoryToggled",
   "smokeScreenshotSelected",
   // Known direct gesture commands; no analysis of arbitrary thunk bodies.
@@ -131,6 +132,7 @@ const userIntentNames = new Set([
   "revealDirectoryInFileBrowser",
   "revealFileInProjectBrowser",
   "chooseSmokeScreenshot",
+  "inspectCockpitAiTool",
 ]);
 
 // Recognize imported action aliases and static member forms without claiming

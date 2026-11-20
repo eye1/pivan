@@ -65,10 +65,12 @@ function Connected({ selected = true }: { selected?: boolean }) {
       aiActivityEnabledCategories={{
         assistant: false,
         thinking: false,
-        tool: true,
         operator: false,
       }}
       setAiActivityCategoryEnabled={vi.fn()}
+      aiToolGroupsEnabled={{ read: true, write: true, other: true }}
+      aiToolGroupCounts={browser.toolGroupCounts}
+      setAiToolGroupEnabled={vi.fn()}
       browsableAiMessages={browser.items}
       selectedAiMessage={selected ? (browser.items[0] ?? null) : null}
       selectedAiMessageIsStreaming={false}
@@ -151,7 +153,6 @@ describe("Debug compact disclosure connected command/Redux", () => {
       vi.mocked(piRpcHydrateActivityEntry).mockResolvedValue({ sessionPath: path, entry: saved });
       const view = setup(entry);
       expect(screen.queryByRole("button", { name: "Copy prompt" })).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
       await waitFor(() => expect(current(view.store)?.hydrateStatus).toBe("loaded"));
       expect(
         deriveAiActivityBrowser(view.store.getState().piRpc.sessions.s.activityLog).items[0],
@@ -161,7 +162,6 @@ describe("Debug compact disclosure connected command/Redux", () => {
       view.rerender(<Connected selected={false} />);
       expect(current(view.store)?.hydratedEntry).toBeUndefined();
       view.rerender(<Connected />);
-      fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
       await waitFor(() => expect(current(view.store)?.hydrateStatus).toBe("loaded"));
       expect(piRpcLoadSessionActivity).toHaveBeenCalledTimes(1);
       expect(piRpcHydrateActivityEntry).toHaveBeenCalledTimes(2);
@@ -176,8 +176,7 @@ describe("Debug compact disclosure connected command/Redux", () => {
       full.content,
     );
     expect(screen.getByText(full.resultMeta)).toBeInTheDocument();
-    expect(piRpcLoadSessionActivity).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
+    expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
     await waitFor(() => expect(current(store)?.hydrateStatus).toBe("loaded"));
     expect(piRpcLoadSessionActivity).toHaveBeenCalledExactlyOnceWith(path);
     expect(piRpcHydrateActivityEntry).toHaveBeenCalledExactlyOnceWith(ref, "tool-result");
@@ -206,7 +205,6 @@ describe("Debug compact disclosure connected command/Redux", () => {
 
   it("uses an existing ref without history IO and preserves a Session lease on Debug unmount", async () => {
     const { store, unmount } = setup({ ...compact, hydrateRef: ref });
-    fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
     await waitFor(() => expect(current(store)?.hydrateStatus).toBe("loaded"));
     act(() => {
       store.dispatch(actions.compactHydrationStarted({ sessionId: "s", compactId: compact.id }));
@@ -220,14 +218,20 @@ describe("Debug compact disclosure connected command/Redux", () => {
   it("deduplicates clicks while loading and preserves preview through a sanitized error and retry", async () => {
     const pending = deferred<Awaited<ReturnType<typeof piRpcLoadSessionActivity>>>();
     vi.mocked(piRpcLoadSessionActivity).mockReturnValueOnce(pending.promise);
-    const { store } = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
-    fireEvent.click(screen.getByRole("button", { name: "Loading original…" }));
+    const view = setup();
+    const { store } = view;
+    expect(screen.getByRole("status")).toHaveTextContent("Loading original…");
+    expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
+    view.rerender(<Connected />);
+    view.rerender(<Connected />);
     expect(piRpcLoadSessionActivity).toHaveBeenCalledTimes(1);
     await act(async () => {
       pending.resolve({ sessionPath: path, entries: [] });
     });
     expect(screen.getByRole("alert")).toHaveTextContent("No durable AI session reference");
+    // A failed automatic attempt settles; ordinary rerenders never retry it.
+    view.rerender(<Connected />);
+    expect(piRpcLoadSessionActivity).toHaveBeenCalledTimes(1);
     expect(screen.getByText(full.content)).toBeInTheDocument();
     vi.mocked(piRpcHydrateActivityEntry).mockRejectedValueOnce(
       new Error("read failed token=secret-value"),
@@ -244,7 +248,6 @@ describe("Debug compact disclosure connected command/Redux", () => {
       const pending = deferred<Awaited<ReturnType<typeof piRpcLoadSessionActivity>>>();
       vi.mocked(piRpcLoadSessionActivity).mockReturnValueOnce(pending.promise);
       const view = setup();
-      fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
       act(() => {
         if (change === "path")
           view.store.dispatch(
@@ -263,6 +266,13 @@ describe("Debug compact disclosure connected command/Redux", () => {
       await act(async () => {
         pending.resolve({ sessionPath: path, entries: [{ ...full, hydrateRef: ref }] });
       });
+      if (change === "reload" || change === "reconnect") {
+        // The stale history read is rejected; only the fresh scope's own attempt may hydrate.
+        await waitFor(() => expect(current(view.store)?.hydrateStatus).toBe("loaded"));
+        expect(piRpcLoadSessionActivity).toHaveBeenCalledTimes(2);
+        expect(piRpcHydrateActivityEntry).toHaveBeenCalledTimes(1);
+        return;
+      }
       expect(piRpcHydrateActivityEntry).not.toHaveBeenCalled();
       expect(current(view.store)?.hydratedEntry).toBeUndefined();
       expect(current(view.store)?.hydrateRef).toBeUndefined();
@@ -292,7 +302,6 @@ describe("Debug compact disclosure connected command/Redux", () => {
           entry: full,
         });
       const { store } = setup();
-      fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
       await waitFor(() => expect(current(store)?.hydrateStatus).toBe("error"));
       expect(current(store)?.hydratedEntry).toBeUndefined();
       expect(screen.getByRole("button", { name: "Retry original" })).toBeEnabled();
@@ -302,7 +311,6 @@ describe("Debug compact disclosure connected command/Redux", () => {
     const pending = deferred<Awaited<ReturnType<typeof piRpcHydrateActivityEntry>>>();
     vi.mocked(piRpcHydrateActivityEntry).mockReturnValueOnce(pending.promise);
     const view = setup({ ...compact, hydrateRef: ref });
-    fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
     view.rerender(<Connected selected={false} />);
     await act(async () => {
       pending.resolve({ sessionPath: path, entry: full });
@@ -310,7 +318,6 @@ describe("Debug compact disclosure connected command/Redux", () => {
     expect(current(view.store)?.hydratedEntry).toBeUndefined();
     for (let visit = 0; visit < 5; visit++) {
       view.rerender(<Connected />);
-      fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
       await waitFor(() => expect(current(view.store)?.hydrateStatus).toBe("loaded"));
       view.rerender(<Connected selected={false} />);
       expect(current(view.store)?.hydratedEntry).toBeUndefined();
@@ -336,7 +343,6 @@ describe("Debug compact disclosure connected command/Redux", () => {
       );
     });
     const other = store.getState().piRpc.sessions.other;
-    fireEvent.click(screen.getByRole("button", { name: "Expand original" }));
     await waitFor(() => expect(current(store)?.hydrateError).toContain("ambiguous tool identity"));
     expect(piRpcHydrateActivityEntry).not.toHaveBeenCalled();
     expect(store.getState().piRpc.sessions.other).toBe(other);

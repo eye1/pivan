@@ -80,12 +80,16 @@ AI inspection accepts narrow log/browser/session/pin snapshots. Missing, filtere
 foreign-session and changed-session-path pins remain unavailable; they never silently
 select another record. Only Latest follows the live stream. Redux `uiPrefs` keeps the
 single pin; hooks do not mirror it. User commands retain their existing UI intent and
-transport/error behavior. Compact originals load only on an explicit expansion: an
-existing reference is used directly, or a known durable session path recovers a
-matching reference through the Session hydration workflow. Saved operator references
-outside the output tail arrive as compact metadata, never eager original bodies.
-Missing, ambiguous, foreign and unsupported originals stay unavailable; failures retain the
-preview and expose retry. Compact Bash previews prefer retained content, with size
+transport/error behavior. While Debug is active, the selected compact record's
+original (the message, or both the tool Input and Result) opens automatically, with no
+expansion click: an existing reference is used directly, or a known durable session
+path recovers a matching reference through the Session hydration workflow. Only the
+selected record is read; neighbouring records and the session are never prefetched, and
+an already-loaded or in-flight original is shared rather than reread. Saved operator
+references outside the output tail arrive as compact metadata, never eager original
+bodies. Missing, ambiguous, foreign and unsupported originals stay unavailable. A
+loading original keeps the retained preview; a failed automatic attempt keeps it, shows
+the error and offers an explicit retry, and is never retried by rerendering. Compact Bash previews prefer retained content, with size
 metadata secondary; file-path details retain their specialized semantics.
 
 Debug original reads bind the selected compact IDs, RPC connection, durable path,
@@ -97,15 +101,26 @@ reads and replaces obsolete original bodies with the new projection.
 Optional byte/timing measurements are not durable reference-matching identity.
 Session dock mounting remains stable across Cockpit tab switches.
 
-Debug's captured-activity browser includes Assistant, Thinking, Tool Calls and
-Operator messages. Only Assistant is enabled by default; these choices are
-session-local and explicit filter changes reset the single pin to Latest. At least
-one category stays enabled, even with no matching records. Counts are independent
-of filters and describe captured activity, not the saved-transcript Indicators total.
+Debug's captured-activity browser filters by Assistant, Thinking, Operator messages
+and three tool types: Read (`read`), Write/Edit (`write`/`edit`) and Other tools
+(everything else, Bash and unknown names included). There is no separate Tool Calls
+switch. A call's type comes from its projected name alone (case-insensitive, never its
+command, path or output) and is classified once per aggregated call, so input, result,
+compact and streaming halves never split. Only Assistant is enabled by default; all
+choices are session-local and explicit filter changes reset the single pin to Latest.
+At least one filter of any kind stays enabled, even with no matching records. Each
+checkbox shows its captured count (the header's Tool Calls chip is the total); counts
+are independent of filters and describe captured activity, not the saved-transcript
+Indicators total. Explicit Session tool inspection pins the exact call and enables only
+its type, leaving the other filters as chosen. Each selected entry shows its recorded
+local date and time (the item's existing timestamp, never render or hydration time), or
+"Recorded time unavailable" for a malformed value; this is distinct from tool elapsed
+duration.
 Operator messages include both initial prompts (manual or dispatcher) and follow-up
 user input, with frontend ingestion identities retained through compaction and
 invalidated on history replacement. They never stream or acquire Session inspection
-controls. Compact operator entries show retained summaries until explicitly expanded;
+controls. Compact operator entries show retained summaries until their original opens
+(automatically when selected in Debug, on explicit expansion in Session);
 Session and Debug share the same saved-original disclosure leases. A full-text SHA-256
 key assigned at ingestion restores only unique saved-user references, never matching
 truncated previews or timestamps. Identical messages without known references remain

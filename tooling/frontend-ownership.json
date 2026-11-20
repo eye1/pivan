@@ -97,6 +97,7 @@
         "src/main.tsx",
         "src/store/store.ts",
         "src/store/thunks/harnessThunks.ts",
+        "src/store/thunks/cockpitAiInspectionThunks.ts",
         "src/store/thunks/piResumeSessionThunks.ts",
         "src/styles/00-base.css",
         "src/styles/10-shell-frame.css",
@@ -190,6 +191,7 @@
         "src/shared/aiSessionContext.ts",
         "src/shared/cockpitActivity.ts",
         "src/shared/cockpitFacts.ts",
+        "src/shared/cockpitAiToolGroups.ts",
         "src/shared/contextComposition.ts",
         "src/shared/diagnostics.ts",
         "src/shared/schedulerObservations.ts",
@@ -317,6 +319,7 @@
     ],
     "cockpit": [
       "src/features/cockpit/application/artifactReads.ts",
+      "src/features/cockpit/application/aiToolGroup.ts",
       "src/features/cockpit/application/taskActivation.ts",
       "src/features/cockpit/state/readModelLifetime.ts",
       "src/features/cockpit/ui/TaskCockpitPane.tsx"
@@ -455,6 +458,7 @@
     "src/shared/piToolIdentity.ts",
     "src/shared/piToolEvidence.ts",
     "src/shared/cockpitFacts.ts",
+    "src/shared/cockpitAiToolGroups.ts",
     "src/shared/taskArtifacts.ts",
     "src/shared/epicColours.ts",
     "src/lib/taskIdentity.ts",
@@ -484,6 +488,7 @@
     "src/app/recoveryIdentity.ts",
     "src/app/commands/fileEntryThunks.ts",
     "src/store/thunks/harnessThunks.ts",
+    "src/store/thunks/cockpitAiInspectionThunks.ts",
     "src/store/thunks/piResumeSessionThunks.ts",
     "src/hooks/usePiRpcEvents.ts"
   ],

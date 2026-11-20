@@ -31,11 +31,11 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     cockpitAiActivityEnabledCategories: {
       assistant: true,
       thinking: false,
-      tool: false,
       operator: false,
     },
     cockpitDiffFilters: { worktree: true, scratch: false, taskHarness: false },
     cockpitAiSelection: null,
+    cockpitAiToolGroups: { read: false, write: false, other: false },
     smokeScreenshotBySession: {},
     notifications: [],
     workspaceError: null,
@@ -380,7 +380,6 @@ describe("uiPrefsSlice — initial state", () => {
     expect(state.cockpitAiActivityEnabledCategories).toEqual({
       assistant: true,
       thinking: false,
-      tool: false,
       operator: false,
     });
     expect(state.workspaceError).toBeNull();
@@ -544,7 +543,7 @@ describe("uiPrefsSlice — Latest AI category filters", () => {
     );
     const withTools = reducer(
       withThinking,
-      actions.cockpitAiActivityCategoryEnabledSet({ category: "tool", enabled: true }),
+      actions.cockpitAiToolGroupEnabledSet({ group: "other", enabled: true }),
     );
     const assistantOff = reducer(
       withTools,
@@ -554,9 +553,9 @@ describe("uiPrefsSlice — Latest AI category filters", () => {
     expect(assistantOff.cockpitAiActivityEnabledCategories).toEqual({
       assistant: false,
       thinking: true,
-      tool: true,
       operator: false,
     });
+    expect(assistantOff.cockpitAiToolGroups).toEqual({ read: false, write: false, other: true });
     expect(localStorage.setItem).not.toHaveBeenCalledWith(
       expect.stringContaining("cockpit-ai"),
       expect.anything(),
@@ -568,7 +567,6 @@ describe("uiPrefsSlice — Latest AI category filters", () => {
       cockpitAiActivityEnabledCategories: {
         assistant: true,
         thinking: false,
-        tool: false,
         operator: false,
       },
     });
@@ -580,7 +578,6 @@ describe("uiPrefsSlice — Latest AI category filters", () => {
     expect(state.cockpitAiActivityEnabledCategories).toEqual({
       assistant: true,
       thinking: false,
-      tool: false,
       operator: false,
     });
   });
@@ -601,7 +598,6 @@ describe("uiPrefsSlice — Latest AI category filters", () => {
     expect(operatorOnly.cockpitAiActivityEnabledCategories).toEqual({
       assistant: false,
       thinking: false,
-      tool: false,
       operator: true,
     });
     const stillPinned = { ...operatorOnly, cockpitAiSelection: pinned.cockpitAiSelection };
@@ -615,6 +611,73 @@ describe("uiPrefsSlice — Latest AI category filters", () => {
     expect(reducer(undefined, { type: "@@INIT" }).cockpitAiActivityEnabledCategories.operator).toBe(
       false,
     );
+  });
+});
+
+describe("uiPrefsSlice — Debug tool types", () => {
+  it("starts with Assistant only and every tool type off, without persistence", () => {
+    const state = reducer(undefined, { type: "@@INIT" });
+    expect(state.cockpitAiToolGroups).toEqual({ read: false, write: false, other: false });
+    expect(state.cockpitAiActivityEnabledCategories).toEqual({
+      assistant: true,
+      thinking: false,
+      operator: false,
+    });
+  });
+
+  it("toggles tool types independently and resets the pin", () => {
+    const pinned = makeUiPrefsState({
+      cockpitAiSelection: { sessionId: "s", sessionPath: null, itemId: "tool:x" },
+    });
+    let state = reducer(
+      pinned,
+      actions.cockpitAiToolGroupEnabledSet({ group: "read", enabled: true }),
+    );
+    expect(state.cockpitAiSelection).toBeNull();
+    state = reducer(state, actions.cockpitAiToolGroupEnabledSet({ group: "write", enabled: true }));
+    state = reducer(state, actions.cockpitAiToolGroupEnabledSet({ group: "read", enabled: false }));
+    expect(state.cockpitAiToolGroups).toEqual({ read: false, write: true, other: false });
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+  });
+
+  it("keeps at least one filter enabled across categories and tool types", () => {
+    const toolOnly = makeUiPrefsState({
+      cockpitAiActivityEnabledCategories: { assistant: false, thinking: false, operator: false },
+      cockpitAiToolGroups: { read: false, write: true, other: false },
+    });
+    expect(
+      reducer(toolOnly, actions.cockpitAiToolGroupEnabledSet({ group: "write", enabled: false })),
+    ).toEqual(toolOnly);
+    const withAssistant = reducer(
+      toolOnly,
+      actions.cockpitAiActivityCategoryEnabledSet({ category: "assistant", enabled: true }),
+    );
+    const noTools = reducer(
+      withAssistant,
+      actions.cockpitAiToolGroupEnabledSet({ group: "write", enabled: false }),
+    );
+    expect(noTools.cockpitAiToolGroups.write).toBe(false);
+    expect(
+      reducer(
+        noTools,
+        actions.cockpitAiActivityCategoryEnabledSet({ category: "assistant", enabled: false }),
+      ),
+    ).toEqual(noTools);
+  });
+
+  it("enables only the inspected tool's type", () => {
+    const state = reducer(
+      makeUiPrefsState(),
+      actions.cockpitAiToolInspected({
+        sessionId: "s",
+        sessionPath: null,
+        toolId: "x",
+        toolGroup: "write",
+      }),
+    );
+    expect(state.cockpitAiToolGroups).toEqual({ read: false, write: true, other: false });
+    expect(state.cockpitAiActivityEnabledCategories.assistant).toBe(true);
+    expect(state.cockpitAiSelection?.itemId).toBe("tool:x");
   });
 });
 
