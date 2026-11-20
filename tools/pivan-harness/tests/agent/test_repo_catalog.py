@@ -71,7 +71,7 @@ def test_valid_shapes(text):
     (TITLE + TARGETS.replace("Repository/base", "Repo"), "expected table columns"),
     (TITLE + TARGETS + "paragraph\n", "table cells"),
     (TITLE + "```pivan-ci-expectations\n{}\n```\n", "outside catalog"),
-    (TITLE + ci().replace('"schemaVersion": 1', '"schemaVersion": 2'), "unsupported CI setup schema"),
+    (TITLE + ci().replace('"schemaVersion": 1', '"schemaVersion": 3'), "unsupported CI setup schema"),
     (TITLE + ci().replace('"hostedCi": true', '"hostedCi": false'), "CI yes requires"),
     (TITLE + ci() + ci(), "duplicate"),
     (TITLE + ci() + "prose\n", "exactly one"),
@@ -82,6 +82,15 @@ def test_rejections(text, reason):
     diagnostics = repo_catalog.verify(text, "catalog.md")
     assert any(reason in item for item in diagnostics), diagnostics
     assert all(item.startswith("catalog.md:") for item in diagnostics)
+
+
+def test_compact_catalog_verifier_and_monitor_names():
+    value = record()
+    value = {key: value[key] for key in ('repository', 'base', 'hostedCi', 'checks', 'origin')}
+    text = TITLE + REPO + ci(value).replace('"schemaVersion": 1', '"schemaVersion": 2')
+    assert repo_catalog.verify(text, 'catalog.md') == []
+    from branch_health_references import catalog_names
+    assert catalog_names(text) == {'fixture': {'example/fixture'}}
 
 
 def test_visible_cap_excludes_link_destinations_and_counts_text():
