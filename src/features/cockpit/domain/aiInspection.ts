@@ -1,5 +1,9 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import type { AiActivityBrowserModel, AiActivityCategory } from "./aiActivityBrowser";
+import {
+  classifyCockpitAiToolName,
+  type CockpitAiToolGroups,
+} from "../../../shared/cockpitAiToolGroups";
+import type { AiActivityBrowserModel, AiActivityMessageCategory } from "./aiActivityBrowser";
 
 export function projectAiInspection(input: {
   browser: AiActivityBrowserModel;
@@ -7,12 +11,26 @@ export function projectAiInspection(input: {
   sessionId: string | null;
   sessionPath: string | null;
   selection: { sessionId: string; sessionPath: string | null; itemId: string } | null;
-  enabledCategories: Record<AiActivityCategory, boolean>;
+  enabledCategories: Record<AiActivityMessageCategory, boolean>;
+  enabledToolGroups: CockpitAiToolGroups;
   isRunning: boolean;
 }) {
-  const { browser, activityLog, sessionId, sessionPath, selection, enabledCategories, isRunning } =
-    input;
-  const browsableAiMessages = browser.items.filter((item) => enabledCategories[item.category]);
+  const {
+    browser,
+    activityLog,
+    sessionId,
+    sessionPath,
+    selection,
+    enabledCategories,
+    enabledToolGroups,
+    isRunning,
+  } = input;
+  // Tool calls are chosen only by their group, classified once per aggregated call; counts stay unfiltered.
+  const browsableAiMessages = browser.items.filter((item) =>
+    item.kind === "tool"
+      ? enabledToolGroups[classifyCockpitAiToolName(item.name)]
+      : enabledCategories[item.category],
+  );
   const latest = browsableAiMessages[0] ?? null;
   const lastEntry = activityLog[activityLog.length - 1];
   const latestStreaming = Boolean(

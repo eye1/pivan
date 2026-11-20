@@ -1,9 +1,15 @@
 import { aiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import type { PiRpcActivityEntry, PiRpcActivityHydrateRef } from "../../../shared/piActivity";
+import {
+  classifyCockpitAiToolName,
+  type CockpitAiToolGroup,
+} from "../../../shared/cockpitAiToolGroups";
 import { toolKeyFromCompact } from "../../../shared/piToolIdentity";
 import { normalizeToolDurationMs } from "../../../shared/piRpcActivityLog";
 
 export type AiActivityCategory = "assistant" | "thinking" | "tool" | "operator";
+/** Message categories are direct filters; tool calls are filtered by tool-type group instead. */
+export type AiActivityMessageCategory = Exclude<AiActivityCategory, "tool">;
 
 interface AiActivityMessageItem {
   kind: "message";
@@ -46,6 +52,7 @@ export type AiActivityBrowserItem = AiActivityMessageItem | AiActivityToolCallIt
 export interface AiActivityBrowserModel {
   items: AiActivityBrowserItem[];
   counts: Record<AiActivityCategory, number>;
+  toolGroupCounts: Record<CockpitAiToolGroup, number>;
   toolCalls: AiActivityToolCallItem[];
 }
 
@@ -354,9 +361,13 @@ export function deriveAiActivityBrowser(activityLog: PiRpcActivityEntry[]): AiAc
     (left, right) => right.ts - left.ts,
   );
 
+  const toolGroupCounts: Record<CockpitAiToolGroup, number> = { read: 0, write: 0, other: 0 };
+  for (const call of toolCalls) toolGroupCounts[classifyCockpitAiToolName(call.name)] += 1;
+
   return {
     items,
     toolCalls,
+    toolGroupCounts,
     counts: {
       assistant: messages.filter((item) => item.category === "assistant").length,
       thinking: messages.filter((item) => item.category === "thinking").length,

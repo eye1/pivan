@@ -55,6 +55,7 @@ const intentNames = [
   "cockpitAiMessageInspected",
   "cockpitAiSelectionChanged",
   "cockpitAiActivityCategoryEnabledSet",
+  "cockpitAiToolGroupEnabledSet",
   "cockpitDiffCategoryToggled",
   "smokeScreenshotSelected",
   "openFile",
@@ -64,6 +65,7 @@ const intentNames = [
   "revealDirectoryInFileBrowser",
   "revealFileInProjectBrowser",
   "chooseSmokeScreenshot",
+  "inspectCockpitAiTool",
 ];
 
 describe("frontend architecture flat config", () => {

@@ -46,10 +46,10 @@ import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageI
 import {
   appSettingsOpened,
   cockpitAiMessageInspected,
-  cockpitAiToolInspected,
   workspaceErrorSet,
 } from "../../../store/slices/uiPrefsSlice";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
+import { inspectCockpitAiTool } from "../../../store/thunks/cockpitAiInspectionThunks";
 import {
   forkAndPublishSessionHistory,
   loadSelectedResumeSessionState,
@@ -145,7 +145,7 @@ export function PiHarnessPanel({
   const handleInspectTool = useCallback(
     (toolId: string) => {
       if (!isActive || livePiRpcSessionId !== sessionId) return;
-      dispatch(cockpitAiToolInspected({ sessionId, sessionPath: inspectionSessionPath, toolId }));
+      dispatch(inspectCockpitAiTool({ sessionId, sessionPath: inspectionSessionPath, toolId }));
     },
     [dispatch, isActive, livePiRpcSessionId, sessionId, inspectionSessionPath],
   );
