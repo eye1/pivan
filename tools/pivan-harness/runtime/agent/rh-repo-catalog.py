@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify one or more minimal Markdown repository catalogs without writes."""
+"""Verify one or more versioned JSON repository catalogs without writes."""
 from __future__ import annotations
 
 import argparse

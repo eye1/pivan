@@ -86,13 +86,13 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 ## Repository catalog verification
 
 `pivan-harness repo-catalog verify <path>...` checks [Repository Catalog Schema v1](repo-catalog-schema.md)
-without writing. Success exits 0 silently; violations exit 1 with path/line diagnostics
-(at most 20 per file plus total count); usage errors exit 2. Catalogs allow only
-repository facts/doc links, reference links, saved CI JSON and a numbered advisory
-targets grid. Move living rules into epic.md/content and remove obsolete prose.
+without writing. Success exits 0 silently; violations exit 1 with a bounded path/line
+diagnostic; usage errors exit 2. Catalogs allow only versioned JSON repository facts/doc
+links, reference links, saved CI setup and numbered advisory target objects. Move
+living rules into epic.md/content and remove obsolete prose.
 `validate-harness` hard-fails on every existing invalid epic catalog; absent catalogs
 are valid. `create-epic --repo-catalog-file` verifies before any write/publication.
-Saved CI JSON and installed source-setup row compatibility are unchanged.
+Saved CI semantics are unchanged; all consumers require the JSON catalog.
 
 ## Offline reference documents
 
@@ -136,12 +136,12 @@ source delivery is not installed adoption or live revocation authority.
 
 ## Saved repository CI setup
 
-Repository setup is saved in the selected epic `repos.md`, not rediscovered during
-normal waits/merges. Refresh only on operator request. Keep exactly one inert fenced
-`pivan-ci-expectations` JSON document; each repository/base occurs once. New records use compact schema v2:
+Repository setup is saved in the selected epic `repos.json`, not rediscovered during
+normal waits/merges. Refresh only on operator request. The catalog's `ciExpectations`
+subtree contains one inert document; each repository/base occurs once. Its compact
+schema v2 is distinct from the outer catalog schemaVersion 1:
 
-````markdown
-```pivan-ci-expectations
+```json
 {
   "schemaVersion": 2,
   "repositories": [
@@ -155,7 +155,6 @@ normal waits/merges. Refresh only on operator request. Keep exactly one inert fe
   ]
 }
 ```
-````
 
 `hostedCi` is strictly boolean. Yes requires nonempty unique completion contexts and
 producer bindings: positive `appId`, or positive `statusCreatorId` for legacy REST
@@ -341,7 +340,11 @@ task/epic/run contract owns authority. The helper contracts below grant none.
 
 `task-source-setup <task-path> [--repo <name>]` resolves catalog/`--repo` source, delegates worktrees, upserts `kanban.json.repositories[]`, appends trace and prints the next command. Aliases are `tmp/<epic-id>/<task-id>/source-worktree` (first/one repo) and `source-worktrees/<repo>` (explicit selection). Pass `--repo <name>` for ambiguous catalogs. Use quoted `$PIVAN_SOURCE_WORKTREE` when set; otherwise select and name a concrete indexed `PIVAN_SOURCE_REPO_<N>_NAME`/`_WORKTREE`, never guess an unset default.
 
-Without `--repo`, inference recognizes legacy `| **Repo** |` rows with a backticked logical name and compact `| Source |` rows whose value is a backticked logical name, a colon, and a separate backticked clone expression. Fenced examples, prose, bare paths/URLs and malformed or unsafe logical names are not declarations. Clone expressions remain inert: setup neither expands them nor infers identity from paths. Repeated identities (including a `.git` suffix) deduplicate; zero or multiple distinct recognized identities require `--repo <name>`. Explicit `--repo` takes precedence.
+Without `--repo`, inference reads logical `name` fields from the validated `repos.json`
+`repositories` array. Paths and remote guidance remain inert: setup neither evaluates
+them nor infers identity from paths. Missing catalogs or empty arrays require
+`--repo <name>`; multiple names are ambiguous. Malformed catalogs and duplicate or
+unsafe names refuse before worktree/state writes. Explicit `--repo` takes precedence.
 
 For an explicitly authorized primary outside the application clone catalog, pass both the logical name and absolute primary path:
 
@@ -1163,9 +1166,9 @@ PKG installs are rejected rather than accidentally provisioning the startup host
 
 ## Create epic
 
-`pivan-harness create-epic <slug> --title <title> --kind initiative|ongoing --goal-file <path> --why-file <path> --scope-file <path> [--repo-catalog-file <path>] [--json]` creates a canonical remote-visible epic on `origin/main`. The slug is lowercase kebab-case without the `E000N-` prefix; the helper fetches and fast-forwards from explicit `origin/main`, allocates the next unused E-number, writes `epic.md`, an empty canonical `INDEX.md`, the matching README row, and optional `repos.md`, commits only those owned paths, pushes, and returns metadata.
+`pivan-harness create-epic <slug> --title <title> --kind initiative|ongoing --goal-file <path> --why-file <path> --scope-file <path> [--repo-catalog-file <path>] [--json]` creates a canonical remote-visible epic on `origin/main`. The slug is lowercase kebab-case without the `E000N-` prefix; the helper fetches and fast-forwards from explicit `origin/main`, allocates the next unused E-number, writes `epic.md`, an empty canonical `INDEX.md`, the matching README row, and optional `repos.json`, commits only those owned paths, pushes, and returns metadata.
 
-Rich Goal/Why/Scope/Repo catalog Markdown must come from UTF-8 files. `--kind initiative` inserts the row under `## Initiatives` with `□□□□□□□□□□   0%`, `🟡 In progress`, and `0 done`. `--kind ongoing` inserts under `## Ongoing` with `0 done` and sets epic status to `🔵 Active — ongoing`. `git config user.name` supplies the `**Owner:**` metadata and missing identity fails before mutation.
+Rich Goal/Why/Scope Markdown and the optional versioned JSON repo catalog must come from UTF-8 files. `--kind initiative` inserts the row under `## Initiatives` with `□□□□□□□□□□   0%`, `🟡 In progress`, and `0 done`. `--kind ongoing` inserts under `## Ongoing` with `0 done` and sets epic status to `🔵 Active — ongoing`. `git config user.name` supplies the `**Owner:**` metadata and missing identity fails before mutation.
 
 Failure semantics are fail-closed: the helper requires the primary workspace checkout on `main`, no unresolved conflicts, no helper-managed README/target-path dirt, and no pre-staged unrelated paths. It validates generated artifacts before staging, rolls back local helper-created files on failure, tolerates unrelated untracked files without staging them, and retries bounded remote movement by reconciling with fresh `origin/main` and allocating a new E-number. Use `--json` for machine-readable `epic_id`, paths, commit, push state, and attempt details.
 

@@ -5,7 +5,6 @@ Configuration acquisition is explicit; recurring observation never discovers set
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
@@ -13,9 +12,8 @@ import subprocess
 import time
 
 LIMIT = 131072
-FENCE = re.compile(r"^```pivan-ci-expectations\n(.*?)^```[ \t]*$", re.M | re.S)
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
-ACTION = "Save explicit CI setup in the selected epic repos.md through a reviewed task; refresh only on operator request."
+ACTION = "Save explicit CI setup in the selected epic repos.json through a reviewed task; refresh only on operator request."
 
 
 def require(condition, reason):
@@ -23,20 +21,15 @@ def require(condition, reason):
         raise RuntimeError(reason + "; " + ACTION)
 
 
-def unique(pairs):
-    result = {}
-    for key, value in pairs:
-        require(key not in result, "duplicate CI setup JSON key")
-        result[key] = value
-    return result
-
-
 def parse(text, repository, base):
-    require(len(text.encode()) <= LIMIT, "CI catalog exceeds size bound")
-    blocks = FENCE.findall(text)
-    require(len(blocks) == 1 and text.count("```pivan-ci-expectations") == 1,
-            "exactly one pivan-ci-expectations catalog block required")
-    document = json.loads(blocks[0], object_pairs_hook=unique)
+    from repo_catalog import parse as parse_catalog
+    document = parse_catalog(text).get("ciExpectations")
+    require(document is not None, "saved CI setup absent for exact repository/base")
+    return validate_document(document, repository, base)
+
+
+def validate_document(document, repository=None, base=None):
+    """Validate the unchanged inner v2 contract, optionally selecting an exact target."""
     require(isinstance(document, dict) and set(document) == {"schemaVersion", "repositories"}
             and type(document["schemaVersion"]) is int and document["schemaVersion"] == 2
             and isinstance(document["repositories"], list) and len(document["repositories"]) <= 100,
@@ -69,9 +62,9 @@ def parse(text, repository, base):
             require((type(producer) is int and producer > 0) or
                     (field == "appId" and producer is None and record["origin"] == "provider-discovered"),
                     "CI completion check needs trusted producer binding")
-        if key == (repository.lower(), base):
+        if repository is not None and key == (repository.lower(), base):
             selected = record
-    require(selected is not None, "saved CI setup absent for exact repository/base")
+    require(repository is None or selected is not None, "saved CI setup absent for exact repository/base")
     return selected
 
 
@@ -111,7 +104,7 @@ class Snapshot:
                 and re.fullmatch(r"E[0-9]{4,}-[^/]+", relative.parts[1])
                 and re.fullmatch(r"T[0-9]{4,}-[^/]+", relative.parts[2])
                 and task.is_dir() and (task / "checklist.md").is_file(), "canonical task context required")
-        path = task.parent / "repos.md"
+        path = task.parent / "repos.json"
         require(path.resolve(strict=True) == path, "symlinked CI catalog is not trusted")
         catalog = path.relative_to(root).as_posix()
         require(not read_git("status", "--porcelain", "--", catalog),
@@ -152,6 +145,5 @@ def discover(query, repository, base):
                   checks=[dict(context=name, appId=app) for name, app in
                           sorted(requirements, key=lambda item: (item[0], item[1] or 0))],
                   origin="provider-discovered")
-    text = "```pivan-ci-expectations\n" + json.dumps(dict(schemaVersion=2, repositories=[record])) + "\n```"
-    parse(text, repository, base)
+    validate_document(dict(schemaVersion=2, repositories=[record]), repository, base)
     return record

@@ -673,7 +673,7 @@ fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure()
             .count(),
         2340
     );
-    let catalog = std::fs::read(epic.join("repos.md")).unwrap();
+    let catalog = std::fs::read(epic.join("repos.json")).unwrap();
     let state_path = root.path().join(".git/pivan-branch-health/state.json");
     let original_state: Value =
         serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
@@ -818,5 +818,5 @@ fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure()
         final_state["repositories"]["codexa-bh/ai-garmin-trainer"]["contexts"],
         original_state["repositories"]["codexa-bh/ai-garmin-trainer"]["contexts"]
     );
-    assert_eq!(std::fs::read(epic.join("repos.md")).unwrap(), catalog);
+    assert_eq!(std::fs::read(epic.join("repos.json")).unwrap(), catalog);
 }

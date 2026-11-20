@@ -109,8 +109,8 @@ def body_files(root: Path, *, repos: bool = False) -> dict[str, Path]:
     paths["why"].write_text("Because operators need it.\n", encoding="utf-8")
     paths["scope"].write_text("- One\n- Two\n", encoding="utf-8")
     if repos:
-        paths["repos"] = bodies / "repos.md"
-        paths["repos"].write_text("# Repo catalog — E0001 New Epic\n", encoding="utf-8")
+        paths["repos"] = bodies / "repos.json"
+        paths["repos"].write_text('{"schemaVersion": 1, "repositories": []}\n', encoding="utf-8")
     return paths
 
 
@@ -159,7 +159,7 @@ class TestCreateEpic(unittest.TestCase):
             readme = (ws / "README.md").read_bytes()
             result = run(create_epic_cmd(paths), cwd=ws, env={"PYTHONDONTWRITEBYTECODE": "1"})
             self.assertEqual(result.returncode, 1, result.stdout)
-            self.assertIn(str(paths["repos"]) + ":3:", result.stderr)
+            self.assertIn(str(paths["repos"]) + ":1:", result.stderr)
             self.assertEqual(before, git(ws, "rev-parse", "HEAD").stdout)
             self.assertEqual(readme, (ws / "README.md").read_bytes())
             self.assertEqual([], list((ws / "epics").iterdir()))
@@ -197,11 +197,11 @@ class TestCreateEpic(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             epic = ws / "epics" / "E0001-ongoing-work"
             self.assertIn("**Status:** 🔵 Active — ongoing", (epic / "epic.md").read_text(encoding="utf-8"))
-            self.assertTrue((epic / "repos.md").is_file())
+            self.assertTrue((epic / "repos.json").is_file())
             self.assertEqual((epic / "notes.md").read_bytes(), b"")
             self.assertEqual(git(ws, "show", "origin/main:epics/E0001-ongoing-work/notes.md").stdout, "")
             self.assertIn("| [E0001-ongoing-work](epics/E0001-ongoing-work/INDEX.md) | 0 done |", (ws / "README.md").read_text(encoding="utf-8"))
-            self.assertIn("repos.md", git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout)
+            self.assertIn("repos.json", git(ws, "ls-tree", "-r", "--name-only", "origin/main").stdout)
 
     def test_ambient_pivan_roots_do_not_redirect_initiative_fixture(self):
         with tempfile.TemporaryDirectory() as tmp_name:
@@ -232,7 +232,7 @@ class TestCreateEpic(unittest.TestCase):
             )
 
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertTrue((ws / "epics" / "E0001-ongoing-work" / "repos.md").is_file())
+            self.assertTrue((ws / "epics" / "E0001-ongoing-work" / "repos.json").is_file())
             assert_no_epic_with_slug(self, ambient_ws, "ongoing-work")
 
     def test_helper_created_epic_accepts_first_task_stub_without_index_repair(self):

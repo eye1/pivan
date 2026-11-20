@@ -8,7 +8,7 @@ from test_rh_create_task_stub import git
 
 
 def commit_catalog(ws, epic, body):
-    (epic / "repos.md").write_text(body)
+    (epic / "repos.json").write_text(body)
     git(ws, "add", ".")
     git(ws, "commit", "-m", "review fixture routing")
     git(ws, "push", "origin", "main")  # Disposable bare origin: published fixture setup, not app delivery.
@@ -30,22 +30,22 @@ def test_done_owner_excludes_active_unrelated_without_mutation(repair, incident)
     assert not (ws / ".git/pivan-remote-ci-repairs").exists()
 
 
-@pytest.mark.parametrize("kind", ["missing-base", "duplicate", "missing-fence", "dirty", "no-ci"])
+@pytest.mark.parametrize("kind", ["missing-base", "duplicate", "missing-setup", "dirty", "no-ci"])
 def test_matching_setup_defects_are_not_selectable(repair, incident, kind):
     ws, task, _ = incident
     body = saved_catalog()
     if kind == "missing-base":
         body = body.replace('"base": "main"', '"base": "release/x"')
     elif kind == "duplicate":
-        document = json.loads(repair.protected.FENCE.findall(body)[0])
+        document = json.loads(body)["ciExpectations"]
         document["repositories"] *= 2
-        body = body[:body.index("```pivan-ci-expectations")] + "```pivan-ci-expectations\n" + json.dumps(document) + "\n```\n"
-    elif kind == "missing-fence":
-        body = body[:body.index("```pivan-ci-expectations")]
+        body = json.dumps({**json.loads(body), "ciExpectations": document})
+    elif kind == "missing-setup":
+        body = json.dumps({k: v for k, v in json.loads(body).items() if k != "ciExpectations"})
     elif kind == "no-ci":
         body = body.replace('"hostedCi": true', '"hostedCi": false').replace('[{"context": "Required CI", "appId": 15368}]', '[]')
     if kind == "dirty":
-        (task.parent / "repos.md").write_text(body + "unreviewed\n")
+        (task.parent / "repos.json").write_text(body + " \n")
     else:
         commit_catalog(ws, task.parent, body)
     result = inspect(repair, ws, task)
@@ -59,9 +59,9 @@ def test_matching_setup_defects_are_not_selectable(repair, incident, kind):
 
 def test_exact_slash_branch_with_multiple_bases(repair, incident):
     ws, task, _ = incident
-    document = json.loads(repair.protected.FENCE.findall(saved_catalog())[0])
+    document = json.loads(saved_catalog())["ciExpectations"]
     document["repositories"].append({**document["repositories"][0], "base": "release/x"})
-    body = saved_catalog().split("```pivan-ci-expectations")[0] + "```pivan-ci-expectations\n" + json.dumps(document) + "\n```\n"
+    body = json.dumps({**json.loads(saved_catalog()), "ciExpectations": document})
     commit_catalog(ws, task.parent, body)
     def query(args):
         value = provider(args)
@@ -95,7 +95,7 @@ def test_exact_slash_branch_with_multiple_bases(repair, incident):
 
 def test_missing_catalog_is_uncertainty_not_no_owner(repair, incident):
     ws, task, _ = incident
-    (task.parent / "repos.md").unlink()
+    (task.parent / "repos.json").unlink()
     result = inspect(repair, ws, task)
     assert result["epics"] == result["availableEpics"] == []
     assert result["destinationDiagnostics"][0]["kind"] == "unavailable"
@@ -104,8 +104,8 @@ def test_missing_catalog_is_uncertainty_not_no_owner(repair, incident):
 @pytest.mark.parametrize("damage", ["malformed", "off-main", "untracked", "redirected"])
 def test_catalog_acquisition_or_trust_never_admits_a_choice(repair, incident, damage):
     ws, task, _ = incident
-    catalog = task.parent / "repos.md"
-    if damage == "malformed": catalog.write_text("```pivan-ci-expectations\n{invalid\n```\n")
+    catalog = task.parent / "repos.json"
+    if damage == "malformed": catalog.write_text("{invalid")
     elif damage == "off-main": git(ws, "checkout", "-b", "unreviewed")
     elif damage == "untracked": git(ws, "rm", "--cached", str(catalog))
     else:

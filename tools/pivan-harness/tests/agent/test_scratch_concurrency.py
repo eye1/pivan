@@ -247,8 +247,8 @@ def test_waiting_task_replacement_refuses_without_publication(workspace):
 
 @pytest.mark.parametrize("holder", ["maintenance", "allocation"])
 def test_real_cli_and_git_setup_and_direct_wrapper_progress(tmp_path, holder):
-    from test_rh_task_source_setup import workspace as setup_workspace, write_kanban, CLI, ROOT
-    root, task = setup_workspace(tmp_path / "workspace", repos_md="| **Repo** | `pivan` |\n")
+    from test_rh_task_source_setup import workspace as setup_workspace, write_kanban, catalog_json, CLI, ROOT
+    root, task = setup_workspace(tmp_path / "workspace", repos_json=catalog_json("pivan"))
     other = peer(task)
     (other / "trace.md").write_text("# Trace\n")
     write_kanban(other, modeType="Dispatcher-managed", autonomyLevel="A3")

@@ -101,7 +101,7 @@ def test_catalog_validation_scales_with_distinct_trusted_scope_not_reference_cou
     task = reference(workspace)
     tasks = [task] + [reference(workspace, number=number) for number in range(2, 136)]
     save_no_ci(workspace, task)
-    catalog_text = (task.parent / "repos.md").read_text()
+    catalog_text = (task.parent / "repos.json").read_text()
     calls = []
     original = catalogs.git
     def counted(*args, **kwargs):
@@ -113,15 +113,15 @@ def test_catalog_validation_scales_with_distinct_trusted_scope_not_reference_cou
     assert no_ci(workspace, repo)["main"]["hostedCi"] is False
     assert len(calls) == 10  # One initial read and final recheck, not 135 chains.
     calls.clear()
-    (task.parent / "repos.md").write_text("dirty catalog")
+    (task.parent / "repos.json").write_text("dirty catalog")
     assert no_ci(workspace, repo) == {}
     assert len(calls) == 0  # Malformed local hints cannot nominate omission or spend trusted Git reads.
     # The actual incident shape: 135 distinct tasks sharing two trusted catalogs.
     import subprocess
     second = workspace / "epics/E0002-other"
     second.mkdir()
-    (task.parent / "repos.md").write_text(catalog_text)
-    (second / "repos.md").write_text(catalog_text)
+    (task.parent / "repos.json").write_text(catalog_text)
+    (second / "repos.json").write_text(catalog_text)
     for index in range(1, 68):
         moved = second / tasks[index].name
         tasks[index].rename(moved)
@@ -187,7 +187,7 @@ def test_catalog_changed_during_provider_work_cannot_establish_omission(workspac
     def changed(endpoint):
         if '/actions/workflows/2/runs?' in endpoint:
             mutations.append(endpoint)
-            (task.parent / 'repos.md').write_text('unreviewed replacement')
+            (task.parent / 'repos.json').write_text('unreviewed replacement')
         return github(endpoint)
     result = health.observe(workspace, provider=Provider(changed), now="2026-11-05T20:00:00Z")
     assert len(mutations) == 1  # Fault injection actually crossed the current read.

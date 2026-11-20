@@ -17,7 +17,7 @@ from test_rh_task_pr_merge import Fixture, POLICY
 
 
 def commit(task, value):
-    path = task.parent / 'repos.md'
+    path = task.parent / 'repos.json'
     path.write_text(catalog(value))
     root = task.parents[2]
     for args in (('add', '.'), ('commit', '--allow-empty', '-m', 'reviewed explicit setup')):
@@ -102,7 +102,7 @@ def test_primary_catalog_trust_and_rebinding(tmp_path, monkeypatch, fault):
     root = task.parents[2]
     monkeypatch.setenv('PIVAN_WORKSPACE_ROOT', str(root))
     snapshot = setup.load(str(task), 'example/fixture', 'main')
-    path = task.parent / 'repos.md'
+    path = task.parent / 'repos.json'
     if fault == 'dirty': path.write_text(catalog(record(hosted=False, checks=[])))
     if fault == 'feature-primary': subprocess.run(['git', '-C', str(root), 'switch', '-c', 'feature'], check=True, capture_output=True)
     if fault == 'feature-worktree':
@@ -209,7 +209,7 @@ def test_actual_public_cli_saved_setup_smoke(cli, mode, outcome):
     if mode == 'no':
         (root / 'provider/checks.json').write_text(json.dumps(dict(total_count=0, check_runs=[])))
     if mode == 'absent':
-        (task.parent / 'repos.md').write_text('# no setup\n')
+        (task.parent / 'repos.json').write_text('# no setup\n')
         subprocess.run(['git', '-C', env['PIVAN_WORKSPACE_ROOT'], 'commit', '-am', 'reviewed absence'], check=True, capture_output=True)
     if mode == 'missing':
         (root / 'provider/checks.json').write_text(json.dumps(dict(total_count=0, check_runs=[])))
@@ -239,7 +239,7 @@ def test_actual_public_wait_refuses_v1_without_provider_calls(cli):
     command, _, env, root = cli
     task = Path(env['PIVAN_TASK_PATH'])
     value = {**record(), 'acquiredAt': '2026-01-01T00:00:00Z', 'source': 'legacy', 'limitations': ''}
-    (task.parent / 'repos.md').write_text(catalog(value).replace('"schemaVersion": 2', '"schemaVersion": 1'))
+    (task.parent / 'repos.json').write_text(catalog(value).replace('"schemaVersion": 2', '"schemaVersion": 1'))
     subprocess.run(['git', '-C', env['PIVAN_WORKSPACE_ROOT'], 'commit', '-am', 'reviewed legacy setup'], check=True, capture_output=True)
     result = subprocess.run([*command, '--max-seconds', '3', '--interval-seconds', '1'],
                             env=env, capture_output=True, text=True, timeout=8)
@@ -252,7 +252,7 @@ def test_actual_public_wait_refuses_v1_without_provider_calls(cli):
 def test_actual_public_explicit_acquisition_success_and_refusal(cli):
     command, _, env, root = cli
     command = [*command[:5], '--repository', 'example/fixture', '--base', 'main', '--discover-setup']
-    before = (Path(env['PIVAN_TASK_PATH']).parent / 'repos.md').read_bytes()
+    before = (Path(env['PIVAN_TASK_PATH']).parent / 'repos.json').read_bytes()
     result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=8)
     report = json.loads(result.stdout)
     assert result.returncode == 0 and report['candidate']['hostedCi'] is True and not report['persisted']
@@ -264,7 +264,7 @@ def test_actual_public_explicit_acquisition_success_and_refusal(cli):
     report = json.loads(failed.stdout)
     assert failed.returncode == 5 and report['outcome'] == 'setup-unavailable' and not report['persisted']
     assert 'candidate' not in report and 'pr ' not in (root / 'calls').read_text()
-    assert (Path(env['PIVAN_TASK_PATH']).parent / 'repos.md').read_bytes() == before
+    assert (Path(env['PIVAN_TASK_PATH']).parent / 'repos.json').read_bytes() == before
 
 
 def test_wait_ready_is_not_merge_approval_and_final_setup_recheck(tmp_path, monkeypatch, capsys):

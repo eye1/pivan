@@ -55,7 +55,7 @@ Readiness checks confirm the target, not packet completeness: a missing plan, tr
 1. Before switching away from a previously active task, run its task-state sweep and delete its `.lock`. Do not infer "active" from same-owner locks.
 2. Lock the task with `pivan-harness lock <task>/.lock`, even if the lock looks like yours; this refreshes it.
 3. Read task state. For implementation tasks with `tech-spec.md`, the checklist plus spec are the execution packet; without a spec (exempt or older tasks) use checklist, plan and trace. On resume also read the latest trace entries. Open `plan.md` and wider docs when the packet points there or a decision needs them.
-4. If `epics/<epic>/repos.md` exists, read it in full.
+4. If `epics/<epic>/repos.json` exists, read it in full.
 5. Retained task inputs, attachments and outputs go in the primary workspace's `artifacts/<epic>/<task>/` (see [workspace artifacts](https://github.com/codexa-bh/pivan/blob/main/docs/workspace-artifacts.md)); legacy task `content/` stays readable. Exception: screenshots submitted to guided Create are temporary evidence, not artifacts; see [create](task-lifecycle.md#create-a-new-task) step 9.
 6. Summarize the current state briefly, then do the next unfinished checklist item unless a real gate blocks it.
 
@@ -69,7 +69,7 @@ Persist as you go, not at session end: update checklist and trace whenever files
 
 **Tick each checklist item as soon as that item is finished, before starting the next one.** Never save ticks for the end of a phase or the session: a checklist ticked in one batch at the end is wrong even when every tick is true.
 
-- Stay within exact roots resolved from task state, `repos.md`, `PIVAN_*` variables or `task-source-setup` output; ask rather than scan parent directories.
+- Stay within exact roots resolved from task state, `repos.json`, `PIVAN_*` variables or `task-source-setup` output; ask rather than scan parent directories.
 - Keep reads and output bounded (heading/symbol reads, counts first, capped rows and width, full logs in scratch). Load `bash-cli` before non-trivial shell construction or after a quoting failure.
 - Current lane, state and next action live only in `kanban.json`, written with `kanban-transition`. Checklist holds lifecycle status and work; trace may record history. A missing Kanban record is not a reason to create one.
 - Complete a phase's items before moving on. Update `tech-spec.md` before finishing a phase when the technical contract changed materially; change `plan.md` only for material approach or scope changes.
@@ -78,7 +78,7 @@ Run the [task-state sweep](task-state.md) before switching tasks, ending a sessi
 
 ## Changing a documented rule
 
-When your work changes a rule or contract that a standing document already states, rewrite the passage that states it so that it reads as the rule in force now. This covers repository documentation and epic `repos.md` catalogs as well as skills and other maintained guidance. Do not append a paragraph that describes what a task changed, such as "T0123 extends the above": the reader then has to work out the current rule from the old text plus every later delta.
+When your work changes a rule or contract that a standing document already states, rewrite the passage that states it so that it reads as the rule in force now. This covers repository documentation and epic `repos.json` catalogs as well as skills and other maintained guidance. Do not append a paragraph that describes what a task changed, such as "T0123 extends the above": the reader then has to work out the current rule from the old text plus every later delta.
 
 - **Keep everything that still holds.** Carry over each constraint, reason, example and exception that remains true, and remove only what the change makes false. Fold in earlier amendments to the same rule while you are there; if they conflict, settle which one applies from the history or ask, and do not guess. The aim is one readable statement, not a shorter document, and a rule about a new subject still gets its own passage.
 - **Record history where history is kept.** What changed, when and for which task belongs in `trace.md`, the PR or a changelog. Adding entries there is correct, and task IDs are fine in them.
@@ -123,7 +123,7 @@ The run contract (autonomy, selected HITL gates, forbidden actions, evidence and
 
 **Publication:** sufficient targeted local checks plus current smoke permit pushing and opening or updating the PR while hosted CI runs. A full local suite is needed only for a stated reason or an explicit saved obligation.
 
-**CI setup:** the reviewed epic `repos.md` saves, per repository and base, whether hosted CI is expected (`yes`/`no`) and, for `yes`, the required checks and their trusted producer. Refresh it only on operator request (`pivan-harness task-ci-wait --discover-setup --repository <owner/name> --base <branch>` prints a candidate; see [saved CI setup](https://github.com/codexa-bh/pivan/blob/main/docs/pivan-harness-cli.md#saved-repository-ci-setup)). Use the committed primary/main catalog, never one from a feature branch. Missing, unknown or contradictory setup is a gate for its owner.
+**CI setup:** the reviewed epic `repos.json` saves, per repository and base, whether hosted CI is expected (`yes`/`no`) and, for `yes`, the required checks and their trusted producer. Refresh it only on operator request (`pivan-harness task-ci-wait --discover-setup --repository <owner/name> --base <branch>` prints a candidate; see [saved CI setup](https://github.com/codexa-bh/pivan/blob/main/docs/pivan-harness-cli.md#saved-repository-ci-setup)). Use the committed primary/main catalog, never one from a feature branch. Missing, unknown or contradictory setup is a gate for its owner.
 
 **Waiting for CI:** you own it in the foreground. Run `pivan-harness task-ci-wait --task <absolute-task> --repository <owner/name> --pr <n> --head <full-sha> --base <branch>` (300 seconds per call, polling every 30). A timeout while checks are still progressing means run it again; it is not an approval or session-end gate. Diagnose failures, stalls and auth or provider errors instead of looping.
 

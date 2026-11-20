@@ -1972,7 +1972,7 @@ mod tests {
         assert!(is_harness_path("epics/E0007-repohub-gui/T0111-task/.lock"));
         assert!(is_harness_path("epics/E0007-repohub-gui/INDEX.md"));
         assert!(is_harness_path("epics/E0007-repohub-gui/epic.md"));
-        assert!(is_harness_path("epics/E0007-repohub-gui/repos.md"));
+        assert!(is_harness_path("epics/E0007-repohub-gui/repos.json"));
         assert!(is_harness_path("README.md"));
         assert!(!is_harness_path(".agents/commands/rh-task.md"));
         assert!(is_harness_path(
@@ -1996,17 +1996,19 @@ mod tests {
         assert!(!is_harness_path(
             "epics/E0007-repohub-gui/T0111-task/tech-spec-draft.md"
         ));
-        assert!(!is_harness_path("repos.md"));
+        assert!(!is_harness_path("repos.json"));
         assert!(!is_harness_path(
-            "epics/E0007-repohub-gui/T0837-task/repos.md"
+            "epics/E0007-repohub-gui/T0837-task/repos.json"
         ));
         assert!(!is_harness_path(
-            "epics/E0007-repohub-gui/T0837-task/content/repos.md"
+            "epics/E0007-repohub-gui/T0837-task/content/repos.json"
         ));
-        assert!(!is_harness_path("epics/E0007-repohub-gui/content/repos.md"));
-        assert!(!is_harness_path("repos/pivan/docs/repos.md"));
-        assert!(!is_harness_path("repohub-gui/docs/repos.md"));
-        assert!(!is_harness_path(".agents/skills/example/repos.md"));
+        assert!(!is_harness_path(
+            "epics/E0007-repohub-gui/content/repos.json"
+        ));
+        assert!(!is_harness_path("repos/pivan/docs/repos.json"));
+        assert!(!is_harness_path("repohub-gui/docs/repos.json"));
+        assert!(!is_harness_path(".agents/skills/example/repos.json"));
     }
 
     #[test]
@@ -2142,21 +2144,21 @@ mod tests {
     #[test]
     fn test_harness_status_paths_for_cleanup_selects_dirty_repos_md() {
         let status = vec![
-            " M epics/E0007-repohub-gui/repos.md".to_string(),
-            " M repos.md".to_string(),
-            " M epics/E0007-repohub-gui/T0837-task/repos.md".to_string(),
-            " M epics/E0007-repohub-gui/T0837-task/content/repos.md".to_string(),
-            " M epics/E0007-repohub-gui/content/repos.md".to_string(),
-            " M repos/pivan/docs/repos.md".to_string(),
-            " M repohub-gui/docs/repos.md".to_string(),
-            " M .agents/skills/example/repos.md".to_string(),
+            " M epics/E0007-repohub-gui/repos.json".to_string(),
+            " M repos.json".to_string(),
+            " M epics/E0007-repohub-gui/T0837-task/repos.json".to_string(),
+            " M epics/E0007-repohub-gui/T0837-task/content/repos.json".to_string(),
+            " M epics/E0007-repohub-gui/content/repos.json".to_string(),
+            " M repos/pivan/docs/repos.json".to_string(),
+            " M repohub-gui/docs/repos.json".to_string(),
+            " M .agents/skills/example/repos.json".to_string(),
         ];
 
         let selected = harness_status_paths_for_cleanup(&status);
 
         assert_eq!(
             selected,
-            vec!["epics/E0007-repohub-gui/repos.md".to_string()]
+            vec!["epics/E0007-repohub-gui/repos.json".to_string()]
         );
     }
 
@@ -2196,20 +2198,20 @@ mod tests {
     #[test]
     fn test_eligible_status_paths_for_sync_selects_pending_repos_md() {
         let status = vec![
-            " M epics/E0007-repohub-gui/repos.md".to_string(),
-            " M epics/E0007-repohub-gui/T0837-task/content/repos.md".to_string(),
-            " M repohub-gui/docs/repos.md".to_string(),
+            " M epics/E0007-repohub-gui/repos.json".to_string(),
+            " M epics/E0007-repohub-gui/T0837-task/content/repos.json".to_string(),
+            " M repohub-gui/docs/repos.json".to_string(),
         ];
         let pending = HashSet::from([
-            "epics/E0007-repohub-gui/repos.md".to_string(),
-            "repohub-gui/docs/repos.md".to_string(),
+            "epics/E0007-repohub-gui/repos.json".to_string(),
+            "repohub-gui/docs/repos.json".to_string(),
         ]);
 
         let selected = eligible_status_paths_for_sync(&status, &pending);
 
         assert_eq!(
             selected,
-            vec!["epics/E0007-repohub-gui/repos.md".to_string()]
+            vec!["epics/E0007-repohub-gui/repos.json".to_string()]
         );
     }
 

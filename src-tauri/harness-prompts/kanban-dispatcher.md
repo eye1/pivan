@@ -40,7 +40,7 @@ Read first (built-in skills resolve to their advertised location, not legacy wor
 5. {{taskStatePath}}/kanban.json
 6. `rh-task/SKILL.md` and `rh-task/task-state.md`, and `rh-task/kanban-stages.md` before choosing a stage
 
-Then, as needed: `plan.md` for rationale; the epic `repos.md` and the repository's entry docs; `clean-code` before the first code edit; `bash-cli` for non-trivial shell commands; `rh-gh-git` before git/PR work; `rh-task/task-lifecycle.md` for close. Readiness checks the target, not packet completeness: missing optional files may be the work itself. Unclear intent and real safety or human gates still need clarification.
+Then, as needed: `plan.md` for rationale; the epic `repos.json` and the repository's entry docs; `clean-code` before the first code edit; `bash-cli` for non-trivial shell commands; `rh-gh-git` before git/PR work; `rh-task/task-lifecycle.md` for close. Readiness checks the target, not packet completeness: missing optional files may be the work itself. Unclear intent and real safety or human gates still need clarification.
 
 ## 3. Execute and persist
 

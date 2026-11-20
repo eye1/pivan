@@ -9,17 +9,22 @@ import sys
 from pathlib import Path
 
 import pytest
+from saved_ci_fixtures import router
+
+
+def catalog_json(*names):
+    return json.dumps(router(*names))
 
 ROOT = Path(__file__).resolve().parents[4]
 CLI = ROOT / "tools" / "pivan-harness" / "cli.py"
 
 
-def workspace(root: Path, *, repos_md: str) -> tuple[Path, Path]:
+def workspace(root: Path, *, repos_json: str) -> tuple[Path, Path]:
     (root / "epics" / "E0005-pivan" / "T0825-model-proof-task-source-setup").mkdir(parents=True)
     (root / "AGENTS.md").write_text("# rules\n", encoding="utf-8")
     (root / "README.md").write_text("# tasks\n", encoding="utf-8")
     epic = root / "epics" / "E0005-pivan"
-    epic.joinpath("repos.md").write_text(repos_md, encoding="utf-8")
+    epic.joinpath("repos.json").write_text(repos_json, encoding="utf-8")
     task = epic / "T0825-model-proof-task-source-setup"
     task.joinpath("checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n", encoding="utf-8")
     task.joinpath("trace.md").write_text("# Trace\n", encoding="utf-8")
@@ -109,7 +114,7 @@ def run_setup(ws: Path, task: Path, env: dict[str, str], *args: str):
 def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_path: Path):
     ws, task = workspace(
         tmp_path / "workspace",
-        repos_md="""# Repo catalog\n\n| | |\n|---|---|\n| **Repo** | `ai-garmin-connect-trainer` |\n""",
+        repos_json=catalog_json("ai-garmin-connect-trainer"),
     )
     write_kanban(task, modeType="Dispatcher-managed", autonomyLevel="A3")
     worktree = tmp_path / "real worktree with spaces"
@@ -155,10 +160,7 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
     assert f"named alias {ws}/tmp/E0005/T0825/source-worktrees/ai-garmin-connect-trainer created alias" in trace
 
 
-COMPACT_ROW = (
-    '| Source | `pivan`: '
-    '`${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan` |\n'
-)
+JSON_CATALOG = catalog_json("pivan")
 
 
 @pytest.fixture
@@ -168,54 +170,33 @@ def catalog_parser(monkeypatch):
     return runpy.run_path(str(agent / "rh-task-source-setup.py"))["repos_from_catalog"]
 
 
-@pytest.mark.parametrize("catalog,expected", [
-    (COMPACT_ROW, ["pivan"]),
-    ("  | Source\t| `another-repo.git` : `inert clone expression` |  \n", ["another-repo"]),
-    ("| **Repo** | `legacy.git` |\n", ["legacy"]),
-    (COMPACT_ROW * 2 + "| **Repo** | `pivan.git` |\n", ["pivan"]),
-    ("| Source | `pivan.git`: `/clone` |\n" + COMPACT_ROW, ["pivan"]),
-    (COMPACT_ROW + "| Source | `second`: `/not/read` |\n", ["pivan", "second"]),
-    (COMPACT_ROW + "| **Repo** | `legacy` |\n", ["pivan", "legacy"]),
-    ("```text\n" + COMPACT_ROW + "| **Repo** | `fake` |\n```\n" + COMPACT_ROW, ["pivan"]),
-    ("~~~~markdown\n" + COMPACT_ROW + "~~~\n| **Repo** | `fake` |\n~~~~\n", []),
-    ("```text\n" + COMPACT_ROW, []),
-    ("Source: `pivan`: `/clone`\nhttps://example.com/pivan.git\n/clone/pivan\n", []),
-    ("prose | Source | `pivan`: `/clone` |\n", []),
-    ("prose | **Repo** | `pivan` |\n", []),
-    ("    | Source | `pivan`: `/clone` |\n", []),
-    ("| **Repo** | `pivan` trailing prose |\n", []),
-    ("| Source | `/clone/pivan` |\n", []),
-    ("| Source | `pivan` |\n", []),
-    ("| Source | `pivan`: /clone |\n", []),
-    ("| Source | `pivan`: `` |\n", []),
-    ("| Source | `pivan`: `/clone` prose |\n", []),
-    ("| Source | [pivan](/clone) |\n", []),
-    (None, []),
-])
-def test_catalog_declarations(catalog_parser, tmp_path, catalog, expected):
-    if catalog is not None:
-        (tmp_path / "repos.md").write_text(catalog, encoding="utf-8")
-    assert catalog_parser(tmp_path) == expected
+@pytest.mark.parametrize("names", [(), ("pivan",), ("pivan", "second")])
+def test_catalog_declarations(catalog_parser, tmp_path, names):
+    (tmp_path / "repos.json").write_text(catalog_json(*names))
+    assert catalog_parser(tmp_path) == list(names)
 
 
-@pytest.mark.parametrize("name", [
-    "", " ", ".", "..", ".git", "../pivan", "a/b", "a\\b", "https://host/repo",
-    "$HOME", "${REPO}", "$(touch sentinel)", "two names", "-option", "repo..name",
-])
-@pytest.mark.parametrize("row", ["| Source | `{name}`: `/clone` |\n", "| **Repo** | `{name}` |\n"])
-def test_catalog_unsafe_names_are_not_inferred(catalog_parser, tmp_path, name, row):
-    (tmp_path / "repos.md").write_text(row.format(name=name), encoding="utf-8")
+def test_missing_catalog(catalog_parser, tmp_path):
     assert catalog_parser(tmp_path) == []
+
+
+@pytest.mark.parametrize("name", ["", " ", ".", "..", "../pivan", "a/b", "a\\b", "$HOME", "-option", "repo..name"])
+def test_catalog_unsafe_names_refuse(catalog_parser, tmp_path, name):
+    (tmp_path / "repos.json").write_text(catalog_json(name))
+    with pytest.raises(ValueError, match="repository catalog"):
+        catalog_parser(tmp_path)
 
 
 @pytest.mark.parametrize("explicit", [False, True])
 @pytest.mark.parametrize("shell_clone", [False, True])
 def test_compact_catalog_public_cli_success_and_override(tmp_path, explicit, shell_clone):
-    # Exact current compact format and an executable-looking but inert clone cell.
+    # JSON path guidance is inert, even when it contains shell syntax.
     sentinel = tmp_path / "must-not-be-created"
-    catalog = f"| Source | `pivan`: `$(touch {sentinel})` |\n" if shell_clone else COMPACT_ROW
-    catalog += "| **Repo** | `decoy` |\n" if explicit else ""
-    ws, task = workspace(tmp_path / "workspace", repos_md=catalog)
+    document = router("pivan", *(["decoy"] if explicit else []))
+    if shell_clone:
+        document["repositories"][0]["path"] = f"/inert/$(touch {sentinel})"
+    catalog = json.dumps(document)
+    ws, task = workspace(tmp_path / "workspace", repos_json=catalog)
     write_kanban(task, autonomyLevel="A3", scheduler={"runId": "retained"})
     worktree = tmp_path / "compact worktree"
     args_path = tmp_path / "args"
@@ -240,17 +221,16 @@ def test_compact_catalog_public_cli_success_and_override(tmp_path, explicit, she
 
 
 @pytest.mark.parametrize("catalog,diagnostic", [
-    (COMPACT_ROW + "| Source | `second`: `/clone` |\n", "ambiguous"),
-    (COMPACT_ROW + "| **Repo** | `second` |\n", "ambiguous"),
-    ("| Source | `../pivan`: `/clone` |\n", "could not resolve"),
-    ("| Source | `/clone/pivan` |\n", "could not resolve"),
-    ("```\n" + COMPACT_ROW + "```\n", "could not resolve"),
+    (catalog_json("pivan", "second"), "ambiguous"),
+    (catalog_json("../pivan"), "repository catalog"),
+    ("{invalid", "repository catalog"),
+    (catalog_json(), "could not resolve"),
     (None, "could not resolve"),
 ])
 def test_catalog_refusal_does_not_mutate_state_or_aliases(tmp_path, catalog, diagnostic):
-    ws, task = workspace(tmp_path / "workspace", repos_md=catalog or "")
+    ws, task = workspace(tmp_path / "workspace", repos_json=catalog or "")
     if catalog is None:
-        (task.parent / "repos.md").unlink()
+        (task.parent / "repos.json").unlink()
     write_kanban(task, autonomyLevel="A3", scheduler={"runId": "retained"})
     scratch = ws / "tmp/E0005/T0825"
     scratch.mkdir(parents=True)
@@ -267,7 +247,7 @@ def test_catalog_refusal_does_not_mutate_state_or_aliases(tmp_path, catalog, dia
            "FAKE_WORKTREE_PATH": str(tmp_path / "unused"), "FAKE_ARGS_PATH": str(tmp_path / "args")}
     result = run_setup(ws, task, env)
     assert result.returncode == 1
-    assert diagnostic in result.stderr and "pass --repo <name>" in result.stderr
+    assert diagnostic in result.stderr
     assert not (tmp_path / "args.argv").exists()
     assert not (tmp_path / "unused").exists()
     assert {p: (p.read_bytes(), preserved_entry_metadata(p)) for p in task.iterdir()} == before
@@ -291,7 +271,7 @@ def preserved_entry_metadata(path: Path):
 def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tmp_path: Path, mode):
     ws, task = workspace(
         tmp_path / "workspace",
-        repos_md="| **Repo** | `pivan` |\n",
+        repos_json=catalog_json("pivan"),
     )
     worktree = tmp_path / "worktree"
     worktree.mkdir()
@@ -356,7 +336,7 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
 def test_task_source_setup_adds_named_alias_without_repointing_existing_default_alias(tmp_path: Path):
     ws, task = workspace(
         tmp_path / "workspace",
-        repos_md="""| **Repo** | `pivan` |\n| **Repo** | `pivan-workspace` |\n""",
+        repos_json=catalog_json("pivan", "workspace-source"),
     )
     first_worktree = tmp_path / "pivan-worktree"
     second_worktree = tmp_path / "workspace-worktree"
@@ -394,7 +374,7 @@ def test_task_source_setup_adds_named_alias_without_repointing_existing_default_
 def test_task_source_setup_fails_closed_for_ambiguous_repos(tmp_path: Path):
     ws, task = workspace(
         tmp_path / "workspace",
-        repos_md="""| **Repo** | `pivan` |\n| **Repo** | `ai-garmin-connect-trainer` |\n""",
+        repos_json=catalog_json("pivan", "ai-garmin-connect-trainer"),
     )
     env = os.environ.copy()
     env.update(
@@ -414,11 +394,11 @@ def test_task_source_setup_fails_closed_for_ambiguous_repos(tmp_path: Path):
 
 
 @pytest.mark.parametrize("catalog", ["unsupported catalog format\n", None,
-    COMPACT_ROW + "| **Repo** | `decoy` |\n"])
+    catalog_json("pivan", "decoy")])
 def test_explicit_primary_delegates_exact_argv_and_preserves_controls(tmp_path, catalog):
-    ws, task = workspace(tmp_path / "workspace", repos_md=catalog or "")
+    ws, task = workspace(tmp_path / "workspace", repos_json=catalog or "")
     if catalog is None:
-        (task.parent / "repos.md").unlink()
+        (task.parent / "repos.json").unlink()
     primary = tmp_path / "authorized primary's (雪) checkout"
     worktree = tmp_path / "feature worktree"
     first = tmp_path / "other repo worktree"
@@ -461,7 +441,7 @@ def test_explicit_primary_delegates_exact_argv_and_preserves_controls(tmp_path, 
     (["--repo", "pivan", "--repo-path", "relative/primary"], "--repo-path must be a nonempty absolute path"),
 ])
 def test_explicit_primary_invalid_arguments_preserve_metadata_and_aliases(tmp_path, args, diagnostic):
-    ws, task = workspace(tmp_path / "workspace", repos_md="| **Repo** | `pivan` |\n")
+    ws, task = workspace(tmp_path / "workspace", repos_json=catalog_json("pivan"))
     write_kanban(task)
     before = (task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes()
     env = {**os.environ, "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
@@ -476,7 +456,7 @@ def test_explicit_primary_invalid_arguments_preserve_metadata_and_aliases(tmp_pa
 
 
 def test_explicit_primary_conflicting_named_alias_is_not_repointed(tmp_path):
-    ws, task = workspace(tmp_path / "workspace", repos_md="")
+    ws, task = workspace(tmp_path / "workspace", repos_json="")
     write_kanban(task)
     first = tmp_path / "original worktree"
     first.mkdir()
@@ -497,7 +477,7 @@ def test_explicit_primary_conflicting_named_alias_is_not_repointed(tmp_path):
 @pytest.mark.parametrize("decoy", [False, True])
 @pytest.mark.parametrize("initial_branch", [None, "t0825-old-source", "custom/no-task-token"])
 def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp_path, decoy, initial_branch):
-    ws, task = workspace(tmp_path / "selected workspace's (雪)", repos_md="unsupported catalog\n")
+    ws, task = workspace(tmp_path / "selected workspace's (雪)", repos_json="unsupported catalog\n")
     write_kanban(task, modeType="Dispatcher-managed", autonomyLevel="A3")
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("PIVAN_", "GIT_")) and key not in ("BASH_ENV", "ENV")}
@@ -579,7 +559,7 @@ def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp
 
 
 def test_real_source_setup_preserves_untracked_and_forwards_preflight_diagnostics(tmp_path):
-    ws, task = workspace(tmp_path / "workspace", repos_md="| **Repo** | `pivan` |\n")
+    ws, task = workspace(tmp_path / "workspace", repos_json=catalog_json("pivan"))
     write_kanban(task, modeType="Dispatcher-managed", autonomyLevel="A3")
     repo = tmp_path / "repositories/pivan"
     repo.mkdir(parents=True)

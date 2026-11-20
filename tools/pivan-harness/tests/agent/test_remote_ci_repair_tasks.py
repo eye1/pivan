@@ -31,7 +31,8 @@ def saved_catalog(names=("source",)):
     setup = {"schemaVersion": 2, "repositories": [{"repository": "example/source", "base": "main",
         "hostedCi": True, "checks": [{"context": "Required CI", "appId": 15368}],
         "origin": "operator-declared"}]}
-    return "# Catalog\n\n" + "\n".join(f"| Source | `{name}`: `inert clone expression` |" for name in names) + "\n\n```pivan-ci-expectations\n" + json.dumps(setup) + "\n```\n"
+    from saved_ci_fixtures import router
+    return json.dumps({**router(*names), "ciExpectations": setup}) + "\n"
 
 
 @pytest.fixture
@@ -43,7 +44,7 @@ def incident(tmp_path, monkeypatch):
     with (ws / ".gitignore").open("a") as handle:
         handle.write("tmp/\n")
     (task.parent / "epic.md").write_text("# Fixture epic\n\n**Status:** 🔵 Active — ongoing\n")
-    (task.parent / "repos.md").write_text(saved_catalog())
+    (task.parent / "repos.json").write_text(saved_catalog())
     (task / "checklist.md").write_text("# Task T0001 — Original\n\n## Status: ✅ Done\n**Closed at:** 2026-10-01T00:00:00Z\n")
     (task / "kanban.json").write_text(json.dumps({"schemaVersion": 1, "remoteCi": {"activeRequests": [], "runHistory": []}}))
     git(ws, "add", ".")

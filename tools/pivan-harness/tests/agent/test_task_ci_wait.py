@@ -305,7 +305,7 @@ def test_public_cli_actions_transition_recovers_without_mutation(cli, shape, cas
     provider.set_required("in_progress", None)
     from saved_ci_fixtures import catalog
     workspace = root / "workspace"
-    (workspace / "epics/E0005-fixture/repos.md").write_text(catalog(provider.setup()))
+    (workspace / "epics/E0005-fixture/repos.json").write_text(catalog(provider.setup()))
     subprocess.run(["git", "-C", str(workspace), "commit", "-am", "Actions fixture setup"], check=True, capture_output=True)
     fixtures = root / "actions"
     fixtures.mkdir()

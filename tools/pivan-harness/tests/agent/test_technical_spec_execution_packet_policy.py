@@ -78,7 +78,7 @@ class TechnicalSpecExecutionPacketPolicyTests(unittest.TestCase):
         # The owner sits in the entry that implementation sessions read; the
         # on-demand lifecycle helper links to it instead of restating it.
         owner = section(self.rh_task, "## Changing a documented rule")
-        self.assertIn("`repos.md`", owner)
+        self.assertIn("`repos.json`", owner)
         self.assertIn("task-lifecycle.md#nonredundant-packet-authoring", owner)
         self.assertIn(
             "SKILL.md#changing-a-documented-rule",

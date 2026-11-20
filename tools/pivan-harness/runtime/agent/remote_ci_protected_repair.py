@@ -13,7 +13,8 @@ import re
 import remote_ci_attempts as attempts
 from branch_health_provider import Provider, repository_name
 from branch_health_references import read_file, names, FLAGS
-from repo_ci_expectations import FENCE, parse, git
+from repo_catalog import unique
+from repo_ci_expectations import parse, git
 
 SCOPE = "protected-run-v2"
 FIELDS = {"scope", "repository", "repositoryId", "runId", "attempt", "headSha", "branch",
@@ -138,7 +139,7 @@ def eligible_epic(workspace, raw):
 def bind_epic(workspace, raw, repository, base, module):
     """Require declared logical identity, reviewed exact-base setup and clone origin."""
     epic = eligible_epic(workspace, raw)
-    catalog = epic / "repos.md"
+    catalog = epic / "repos.json"
     body = text(catalog)
     relative = catalog.relative_to(workspace).as_posix()
     require((workspace / ".git").is_dir() and not (workspace / ".git").is_symlink()
@@ -183,17 +184,18 @@ def declared_clones(epic, repository, module):
 
 def declared_repository(body, repository):
     """Positive saved repository evidence only; this never admits invalid setup."""
-    blocks = FENCE.findall(body)
-    require(body.count("```pivan-ci-expectations") == len(blocks), "repository catalog block unavailable")
-    for block in blocks:
-        document = json.loads(block)
-        require(isinstance(document, dict) and isinstance(document.get("repositories"), list),
+    catalog = json.loads(body, object_pairs_hook=unique)
+    require(isinstance(catalog, dict), "repository declarations unavailable")
+    document = catalog.get("ciExpectations")
+    if document is None:
+        return False
+    require(isinstance(document, dict) and isinstance(document.get("repositories"), list),
+            "repository declarations unavailable")
+    for row in document["repositories"]:
+        require(isinstance(row, dict) and isinstance(row.get("repository"), str),
                 "repository declarations unavailable")
-        for row in document["repositories"]:
-            require(isinstance(row, dict) and isinstance(row.get("repository"), str),
-                    "repository declarations unavailable")
-            if row["repository"].lower() == repository:
-                return True
+        if row["repository"].lower() == repository:
+            return True
     return False
 
 
@@ -212,7 +214,7 @@ def epics(workspace, repository, base, module):
             if text(epic / "epic.md").splitlines().count("**Status:** ❌ Cancelled") == 1:
                 continue
             eligible_epic(workspace, str(epic))
-            body = text(epic / "repos.md")
+            body = text(epic / "repos.json")
             matched = declared_repository(body, repository)
             if not matched:
                 matched = bool(declared_clones(epic, repository, module))

@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
 
+from repo_catalog import LIMIT as CATALOG_LIMIT, parse as parse_catalog
 from task_scratch import task_scratch_path, no_symlink_components
 from task_source_identity import source_alias_segment
 from worktree_paths import normalize_segment
@@ -21,10 +22,6 @@ from worktree_paths import normalize_segment
 CLI = "pivan-harness task-source-setup"
 TASK_RE = re.compile(r"^T(?!0000)[0-9]{4}-")
 EPIC_RE = re.compile(r"^E\d{4}-")
-REPO_ROW_RE = re.compile(r"^ {0,3}\|\s*\*\*Repo\*\*\s*\|\s*`([^`]+)`\s*\|.*$")
-SOURCE_ROW_RE = re.compile(r"^ {0,3}\|\s*Source\s*\|\s*`([^`]+)`\s*:\s*`[^`]+`\s*\|\s*$")
-REPO_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 OUTPUT_FIELD_RE = re.compile(r"^\s*(Branch|Base|Worktree|HEAD|Created):\s+(.+?)\s*$")
 
 
@@ -73,27 +70,15 @@ def resolve_task_path(raw: str, workspace: Path) -> Path:
 
 
 def repos_from_catalog(epic_path: Path) -> list[str]:
-    catalog = epic_path / "repos.md"
+    catalog = epic_path / "repos.json"
     if not catalog.is_file():
         return []
-    repos: list[str] = []
-    fence: str | None = None
-    for line in catalog.read_text(encoding="utf-8").splitlines():
-        if fence is not None:
-            if re.fullmatch(r" {0,3}" + re.escape(fence[0]) + "{" + str(len(fence)) + r",}\s*", line):
-                fence = None
-            continue
-        opening = FENCE_RE.match(line)
-        if opening:
-            fence = opening.group(1)
-            continue
-        # Only declared logical identities count; the compact clone cell is inert.
-        match = REPO_ROW_RE.fullmatch(line) or SOURCE_ROW_RE.fullmatch(line)
-        if match:
-            repo = match.group(1).strip().removesuffix(".git")
-            if REPO_NAME_RE.fullmatch(repo) and ".." not in repo and repo not in repos:
-                repos.append(repo)
-    return repos
+    try:
+        with catalog.open("rb") as stream:
+            raw = stream.read(CATALOG_LIMIT + 1)
+        return [repo["name"] for repo in parse_catalog(raw.decode("utf-8"))["repositories"]]
+    except (OSError, UnicodeError, RuntimeError) as exc:
+        fail(f"cannot read repository catalog: {exc}")
 
 
 def resolve_repo(task_path: Path, explicit_repo: str | None) -> str:
@@ -106,9 +91,9 @@ def resolve_repo(task_path: Path, explicit_repo: str | None) -> str:
     if len(repos) == 1:
         return repos[0]
     if not repos:
-        fail(f"could not resolve a source repo from {task_path.parent / 'repos.md'}; pass --repo <name>")
+        fail(f"could not resolve a source repo from {task_path.parent / 'repos.json'}; pass --repo <name>")
     fail(
-        "source repo is ambiguous in epic repos.md "
+        "source repo is ambiguous in epic repos.json "
         f"({', '.join(repos)}); pass --repo <name>"
     )
 
@@ -328,7 +313,7 @@ def append_trace(
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog=CLI, description=__doc__)
     root.add_argument("task_path", help="canonical task directory containing checklist.md")
-    root.add_argument("--repo", help="source repository name; required with --repo-path or when repos.md is missing/ambiguous")
+    root.add_argument("--repo", help="source repository name; required with --repo-path or when repos.json is missing/ambiguous")
     root.add_argument("--repo-path", help="explicit absolute primary checkout; requires --repo and retains task-worktree safeguards")
     root.add_argument("--branch", help="select/create an independent allocation by literal feature branch; existing defaults stay unchanged")
     root.add_argument("--base", help="base ref for the new branch (default: saved repository base or origin/main)")

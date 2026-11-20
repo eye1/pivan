@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 2,
+  "repositories": [
+    {"repository": "codexa-bh/family-adventure-books", "base": "main", "hostedCi": true, "checks": [{"context": "Lightweight Linux quality", "appId": 15368}], "origin": "provider-discovered"},
+    {"repository": "eye1/pivan-workspace", "base": "main", "hostedCi": false, "checks": [], "origin": "operator-declared"},
+    {"repository": "codexa-bh/pivan", "base": "main", "hostedCi": true, "checks": [{"context": "Required CI", "appId": 15368}], "origin": "provider-discovered"}
+  ]
+}

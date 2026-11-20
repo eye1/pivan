@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "repositories": [
+    {"repository": "codexa-bh/ai-garmin-trainer", "base": "main", "hostedCi": true, "checks": [{"context": "Validate", "appId": 15368}], "origin": "provider-discovered"},
+    {"repository": "eye1/pivan-workspace", "base": "main", "hostedCi": false, "checks": [], "origin": "operator-declared"}
+  ]
+}

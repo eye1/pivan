@@ -22,7 +22,9 @@ def git(root, *args):
 def catalog():
     setup = {"schemaVersion": 2, "repositories": [{"repository": "codexa-fixture/repair-fixture", "base": "main",
         "hostedCi": True, "checks": [{"context": "Required CI", "appId": 15368}], "origin": "operator-declared"}]}
-    return "# Repo catalog\n\n| Source | `repair-fixture`: `synthetic managed clone` |\n\n```pivan-ci-expectations\n" + json.dumps(setup) + "\n```\n"
+    return json.dumps({"schemaVersion": 1, "repositories": [{"name": "repair-fixture",
+        "path": "${PIVAN_REPOSITORIES_ROOT}/repair-fixture", "remote": "codexa-fixture/repair-fixture",
+        "base": "main", "protected": "main"}], "ciExpectations": setup}) + "\n"
 
 
 def second_epic(workspace):
@@ -31,7 +33,7 @@ def second_epic(workspace):
     epic.mkdir()
     (epic / "epic.md").write_text("# Second fixture epic\n\n**Status:** ✅ Done\n")
     (epic / "INDEX.md").write_text("← [README](../../README.md)\n\n# E8888-second — Task Index\n\n| # | Slug | Progress | Status |\n|---|---|---|---|\n")
-    (epic / "repos.md").write_text(catalog())
+    (epic / "repos.json").write_text(catalog())
     return epic
 
 
@@ -49,8 +51,8 @@ def environment(run, workspace):
     unrelated.mkdir()
     (unrelated / "epic.md").write_text("# Unrelated active epic\n\n**Status:** 🔵 Active\n")
     (unrelated / "INDEX.md").write_text("# Unrelated fixture epic\n")
-    (unrelated / "repos.md").write_text(catalog().replace("repair-fixture", "unrelated"))
-    (epic / "repos.md").write_text(catalog())
+    (unrelated / "repos.json").write_text(catalog().replace("repair-fixture", "unrelated"))
+    (epic / "repos.json").write_text(catalog())
     sys.path.insert(0, str(PACKAGE / "runtime/agent"))
     from remote_ci_repair_tasks import module
     publisher = module("rh-create-task-stub")

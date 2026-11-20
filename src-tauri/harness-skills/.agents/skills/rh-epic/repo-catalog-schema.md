@@ -1,73 +1,80 @@
-# Repository Catalog Schema v1
+# JSON Repository Catalog Schema v1
 
-An optional `epics/E000N-<slug>/repos.md` is a short Markdown router, not an
+An optional `epics/E000N-<slug>/repos.json` is an inert repository router, not an
 execution runbook. `pivan-harness repo-catalog verify <path>...` checks it read-only;
-`validate-harness` checks every existing catalog and `create-epic` checks supplied
-catalogs before writing. Absent catalogs are valid.
+`validate-harness` checks every existing catalog and `create-epic` verifies supplied
+catalogs before writing. Absent catalogs are valid. No automatic conversion occurs.
 
 ## Structure
 
-Use these sections in this order. Only the H1 is mandatory. Blank lines are the
-only content allowed outside the structures below. No prose, HTML, extra headings,
-commands rows or other fences are allowed. Put still-applicable rules in `epic.md`
-or `content/`; repository entry docs own commands. Delete obsolete history.
+The root requires `schemaVersion: 1` and `repositories` (an array, possibly empty).
+Optional keys are `references`, `ciExpectations` and `ciTargets`. Unknown keys,
+duplicate JSON keys, duplicate repository names, wrong types and versions refuse.
 
-1. `# Repo catalog — E000N <epic title>` (one nonempty title).
-2. Optional `## Repositories`: one `### <logical-name>` per delivery repository,
-   each followed by exactly one two-column `| Field | Value |` table. Names use
-   letters, digits, dots, underscores or hyphens; no duplicates. Required bold
-   labels appear in this order, followed optionally by Docs:
+Each repository requires string fields:
 
-   | Field         | Value                                                                       |
-   | ------------- | --------------------------------------------------------------------------- |
-   | **Repo**      | `<logical-name>`                                                            |
-   | **Path**      | `${PIVAN_REPOSITORIES_ROOT}/<name>` or an exact absolute path, in backticks |
-   | **Remote**    | `owner/name` or URL, optionally qualified private/public                    |
-   | **Base**      | base branch, in backticks                                                   |
-   | **Protected** | branch names, `none` or `unknown`                                           |
-   | **Docs**      | Markdown links to entry docs only                                           |
+- `name`: logical name, letters/digits/dots/underscores/hyphens, starting alphanumeric,
+  without `..`. The selected `pivan-workspace` is implicit and must not be declared.
+- `path`: exact absolute primary path or `${PIVAN_REPOSITORIES_ROOT}/<name>`.
+  This is inert guidance; no shell evaluation is added.
+- `remote`: owner/name or URL, optionally qualified public/private.
+- `base`: branch name, without whitespace or Markdown code delimiters.
+- `protected`: branch names, `none` or `unknown`, preserved as inert text.
+- Optional `docs`: array of Markdown entry-document links.
 
-   Repo must match its subsection name. The selected `pivan-workspace` is implicit:
-   never add its Repo row (which would make source-setup inference ambiguous).
-   Workspace-only epics omit Repositories. Read-only reference repositories belong
-   in References, not Repositories. Use `unknown` for protection that cannot be read;
-   never infer settings or invent a branch.
+Workspace-only epics use an empty repositories array. Read-only reference repositories
+belong in the optional `references` array of Markdown links, not delivery repositories.
+Never infer protection settings. Living rules belong in epic.md/content; commands
+belong in repository entry docs, not generic catalog notes or command fields.
 
-3. Optional `## References`: one Markdown link per `- ` bullet, pointing to a
-   read-only reference repository's catalog or entry doc; no other text.
-4. Optional `## Saved repository CI setup`: exactly one fenced
-   `pivan-ci-expectations` JSON block and nothing else. The existing
-   `repo_ci_expectations.parse` owns JSON semantics. Preserve saved values; refresh
-   only on operator request. CI=yes needs fresh trusted exact-head results; CI=no
-   is not a local-validation pass.
-5. Optional `## CI targets`: exactly one numbered table:
+`ciExpectations` is the unchanged saved-CI document with its own schemaVersion 2
+and repositories array. Its validator owns the exact five-field record contract
+(repository/base/hostedCi/checks/origin), trusted producers, explicit no-CI and v1
+refusal. Preserve reviewed values; refresh only on operator request. CI=yes needs
+fresh trusted exact-head results; CI=no is not a local-validation pass. Missing setup
+never implies no-CI. Clean committed selected-primary/main admission and final reread
+remain required; feature or dirty catalogs are not merge authority.
 
-   | #   | Repository/base   | Profile | Target  | Measure                                                                      | Set by   | Set on     | Evidence                      |
-   | --- | ----------------- | ------- | ------- | ---------------------------------------------------------------------------- | -------- | ---------- | ----------------------------- |
-   | 1   | owner/name / main | push    | ≤ 5 min | creation → verdict; p90; successful first attempts, dated window in evidence | operator | 2026-11-19 | [observations](task/trace.md) |
+`ciTargets` is an optional array of objects with exactly these fields:
+`number` (integer, consecutive from 1), `repositoryBase`, `profile`, `target`,
+`measure`, `setBy`, `setOn` (real YYYY-MM-DD date), `evidence` (nonempty Markdown-link
+array). Other fields are strings. Preserve advisory text and links without
+interpretation. Measure briefly names boundary, percentile/per-run cost and window;
+evidence owns detailed observations, exclusions and status. Targets never become
+required checks, merge/wait gates or permission to skip quality. Ask for missing
+targets during CI design/Optimize CI, not ordinary execution; never invent or borrow.
 
-   Rows are consecutive 1..n; Set on is a real `YYYY-MM-DD` date. Measure states
-   boundary, percentile (or per-run cost) and observation window, briefly; Evidence
-   links the owning task/doc with observations, exclusions and status. Targets are
-   advisory, never required checks, merge/wait gates or permission to skip quality.
-   Ask for absent targets during CI design/Optimize CI, not ordinary execution;
-   never invent or borrow them. Detailed measurements and caveats stay in evidence.
+## Bounds and diagnostics
 
-Every table cell is nonempty and limited to **200 visible characters**, excluding
-Markdown link destinations and inline-code/emphasis delimiters. Use links to route
-long explanations. Literal pipes in cells must be escaped (`\|`).
+Catalogs are at most 128 KiB UTF-8; arrays contain at most 100 entries. Router strings
+are nonempty, single-line, at most 8192 raw characters and 200 visible characters,
+excluding link destinations and inline-code/emphasis delimiters. JSON escaping
+replaces table pipe escaping. Inner saved-CI validation retains its existing bounds.
 
-## Diagnostics and rollout
+Success exits 0 silently; invalid input exits 1 with a bounded `path:1: reason`
+diagnostic without raw content. Usage errors exit 2. The command never writes.
 
-Success exits 0 silently; invalid files exit 1 with `path:line: reason`, at most
-20 diagnostics per file plus the total violation count. Usage errors exit 2.
-The command never writes. A malformed or misplaced CI block fails too.
+## Example
 
-This is a breaking validation rule for existing workspaces. Trim catalogs to this
-shape and relocate living rules before upgrading; no automatic migration occurs.
-The Repo row form and saved CI fence remain compatible with older source setup.
-Saved CI schema v2 uses only repository, base, hostedCi, checks and origin. v1
-records are refused: migrate each catalog using a dual-reader runtime before
-adopting a v2-only runtime. For a v1-only downgrade, use a dual-reader runtime
-and restore v1 data first. The catalog schema does not change source-setup
-inference grammar.
+```json
+{
+  "schemaVersion": 1,
+  "repositories": [
+    {
+      "name": "project",
+      "path": "${PIVAN_REPOSITORIES_ROOT}/project",
+      "remote": "example/project",
+      "base": "main",
+      "protected": "main",
+      "docs": ["[source guide](https://example.test/project/README.md)"]
+    }
+  ],
+  "ciExpectations": {
+    "schemaVersion": 2,
+    "repositories": [
+      {"repository": "example/project", "base": "main", "hostedCi": false,
+       "checks": [], "origin": "operator-declared"}
+    ]
+  }
+}
+```

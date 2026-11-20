@@ -340,6 +340,11 @@ mod tests {
             10
         );
         assert!(root.join(".agents/skills/rh-task/task-state.md").is_file());
+        let schema = root.join(".agents/skills/rh-epic/repo-catalog-schema.md");
+        assert_eq!(
+            preview_path(support.path(), &schema),
+            Some(schema.canonicalize().unwrap())
+        );
         assert_eq!(
             fs::read(root.join(".agents/skills/rh-task/kanban-stages.md")).unwrap(),
             ASSETS

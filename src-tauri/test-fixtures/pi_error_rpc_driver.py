@@ -208,7 +208,7 @@ def rpc():
             emit({"type": "tool_execution_end", "toolCallId": "fixture-tool", "toolName": "bash", "isError": False, "result": {"content": [{"type": "text", "text": "fixture complete"}]}})
         if message == "diagnostics":
             # Exact guard wording, without triggering any filesystem access.
-            denial = "Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root (/fixture). Retry using an exact selected workspace, repository, or task-worktree path from task state, repos.md, or pivan-harness task-worktree output."
+            denial = "Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root (/fixture). Retry using an exact selected workspace, repository, or task-worktree path from task state, repos.json, or pivan-harness task-worktree output."
             credential = "Failure api_key=fake-secret; retry in 30 seconds.\nAuthorization: Bearer fake-bearer\nRetry using the selected repository."
             for index, text in enumerate((denial, credential)):
                 tool_id = f"diagnostic-tool-{index}"

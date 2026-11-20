@@ -89,12 +89,12 @@ class TestRepoCatalogIntegration(unittest.TestCase):
             with patch.object(mod, "ROOT", root), patch.object(mod, "EPICS", root / "epics"), \
                     patch.object(mod, "README", root / "README.md"):
                 self.assertEqual([], mod.validate())
-                catalog = epic / "repos.md"
-                catalog.write_text("# Repo catalog — E0001 Fixture\n")
+                catalog = epic / "repos.json"
+                catalog.write_text('{"schemaVersion": 1, "repositories": []}\n')
                 self.assertEqual([], mod.validate())
                 catalog.write_text("# Repo catalog — E0001 Fixture\nprose\n")
                 violations = mod.validate()
-                self.assertTrue(any(str(catalog) + ":2:" in item for item in violations), violations)
+                self.assertTrue(any(str(catalog) + ":1:" in item for item in violations), violations)
 
 
 class TestCommandHelp(unittest.TestCase):

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "repositories": [
+    {"repository": "codexa-bh/ai-pipeline-studio", "base": "main", "hostedCi": true, "checks": [{"context": "CPF Dead Code (Knip)", "appId": 15368}, {"context": "CPF Frontend Coverage", "appId": 15368}, {"context": "CPF Node / Frontend", "appId": 15368}, {"context": "CPF Rust / Guardrails", "appId": 15368}, {"context": "CPF Rust Coverage", "appId": 15368}, {"context": "CPF Rust Dependencies (cargo-udeps)", "appId": 15368}], "origin": "provider-discovered"},
+    {"repository": "eye1/pivan-workspace", "base": "main", "hostedCi": false, "checks": [], "origin": "operator-declared"}
+  ]
+}

@@ -534,16 +534,44 @@ mod recovered_alarm_tests {
         raw["summary"]["activeRepositories"] = Value::from(0);
         raw["summary"]["branches"] = Value::from(0);
         assert!(valid_branch_health(&raw));
-        let mut contradictory = raw.clone();
-        let config = &mut contradictory["repositories"][0]["branches"]["main"]["configuration"];
-        config["origin"] = Value::from("unknown");
-        assert!(!valid_branch_health(&contradictory));
-        contradictory["repositories"][0]["branches"]["main"]["configuration"]["origin"] =
+        let mut discovered = raw.clone();
+        discovered["repositories"][0]["branches"]["main"]["configuration"]["origin"] =
             Value::from("provider-discovered");
-        assert!(valid_branch_health(&contradictory));
-        contradictory["repositories"][0]["branches"]["main"]["configuration"]["checks"] =
-            serde_json::json!([{"context": "Required CI"}]);
-        assert!(!valid_branch_health(&contradictory));
+        assert!(valid_branch_health(&discovered));
+        for fault in [
+            "missing-origin",
+            "unknown-origin",
+            "missing-checks",
+            "nonempty-checks",
+            "wrong-checks",
+        ] {
+            let mut invalid = raw.clone();
+            let config = invalid["repositories"][0]["branches"]["main"]["configuration"]
+                .as_object_mut()
+                .unwrap();
+            match fault {
+                "missing-origin" => {
+                    config.remove("origin");
+                }
+                "unknown-origin" => {
+                    config.insert("origin".into(), Value::from("unknown"));
+                }
+                "missing-checks" => {
+                    config.remove("checks");
+                }
+                "nonempty-checks" => {
+                    config.insert(
+                        "checks".into(),
+                        serde_json::json!([{"context": "CI", "appId": 1}]),
+                    );
+                }
+                _ => {
+                    config.insert("checks".into(), Value::from(false));
+                }
+            }
+            assert!(!valid_branch_health(&invalid), "{fault}");
+        }
+
         let snapshot = snapshot_from_raw(
             RemoteCiMonitorStartRequest {
                 workspace_root: "/fixture".into(),

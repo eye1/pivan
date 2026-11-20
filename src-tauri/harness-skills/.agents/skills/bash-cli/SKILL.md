@@ -31,7 +31,7 @@ Bash and scripts remain appropriate for safe deterministic bulk or multi-file tr
 - Each Bash tool call starts fresh. Do not rely on a `cd` from an earlier call; use absolute paths or `git -C "${repo}"`.
 - Guard variables that name a target of `rm`, `mv` or other destructive commands with `"${dir:?}"`, so an empty value fails instead of hitting the wrong path.
 
-**Search roots:** AGENTS.md owns the filesystem boundary. In practice: take repository, worktree and scratch roots from task state, `repos.md`, `PIVAN_*` environment variables or `pivan-harness task-worktree`, and search only inside them. If no root resolves, ask rather than scan parent directories.
+**Search roots:** AGENTS.md owns the filesystem boundary. In practice: take repository, worktree and scratch roots from task state, `repos.json`, `PIVAN_*` environment variables or `pivan-harness task-worktree`, and search only inside them. If no root resolves, ask rather than scan parent directories.
 
 ## Large-output hotpaths
 

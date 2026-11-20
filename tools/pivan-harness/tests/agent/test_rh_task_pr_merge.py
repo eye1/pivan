@@ -154,7 +154,7 @@ class Fixture:
         from saved_ci_fixtures import catalog, record
         names = [item.get('name') or item.get('context') or 'test' for item in
                  (overrides.get('statusCheckRollup', initial['statusCheckRollup']) or [{'name': 'Fixture CI'}])]
-        catalog_path = self.task.parent / 'repos.md'
+        catalog_path = self.task.parent / 'repos.json'
         value = (json.loads(environment['SAVED_SETUP']) if 'SAVED_SETUP' in environment else
                  record(base=overrides.get('baseRefName', 'main'), checks=[dict(context=name, appId=1) for name in names]))
         if environment.get('SAVED_SETUP_LEGACY') == '1':

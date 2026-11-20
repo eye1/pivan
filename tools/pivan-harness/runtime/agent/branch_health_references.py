@@ -11,7 +11,8 @@ import time
 
 from branch_health_provider import instant, repository_name
 from branch_health_store import require, same_directory
-from repo_ci_expectations import FENCE, LIMIT, Snapshot, git, parse
+from repo_catalog import parse as parse_catalog
+from repo_ci_expectations import LIMIT, Snapshot, git, parse
 from task_closure import status
 
 OPEN = {"🟡 Not started", "🟡 In progress", "🔴 Blocked", "🔵 Proposed"}
@@ -46,10 +47,7 @@ def names(directory, pattern):
 
 def catalog_names(text):
     """Catalog names are identity hints only; N/A uses the independent trusted reader."""
-    blocks = FENCE.findall(text)
-    if len(blocks) != 1:
-        return {}
-    records = json.loads(blocks[0]).get("repositories", [])
+    records = parse_catalog(text).get("ciExpectations", {}).get("repositories", [])
     result = {}
     for record in records:
         name = repository_name(record["repository"])
@@ -144,12 +142,12 @@ def reconcile(workspace, value, now, enroll, *, deadline=None):
                     try:
                         relative = Path("epics") / epic
                         try:
-                            catalogs[epic] = catalog_names(read_file(directory, "repos.md"))
+                            catalogs[epic] = catalog_names(read_file(directory, "repos.json"))
                         except FileNotFoundError:
                             catalogs[epic] = {}
                         except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
                             catalogs[epic] = {}
-                            diagnostic(relative / "repos.md", error)
+                            diagnostic(relative / "repos.json", error)
                         paths.extend(relative / task for task in names(directory, r"T[0-9]{4,}-.+"))
                         require(len(paths) <= 10000, "task reference task bound exceeded")
                     finally:
@@ -247,11 +245,11 @@ class MonitorCatalog:
                             and task.resolve(strict=True) == task, 'canonical monitor task required')
                     directory = os.open(task.parent, FLAGS)
                     try:
-                        hint = parse(read_file(directory, 'repos.md'), repo['repository'], ref.get('base'))
+                        hint = parse(read_file(directory, 'repos.json'), repo['repository'], ref.get('base'))
                     finally:
                         os.close(directory)
                     if hint['hostedCi'] is False:
-                        candidates.add(str((task.parent / 'repos.md').relative_to(workspace)))
+                        candidates.add(str((task.parent / 'repos.json').relative_to(workspace)))
                 except (OSError, ValueError, RuntimeError, KeyError, TypeError):
                     pass  # Hints can only decline omission, never establish trust.
         self.paths = sorted(candidates)
@@ -310,7 +308,7 @@ class MonitorCatalog:
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
                 self.failure = str(error)
         require(self.failure is None, self.failure or 'monitor catalog unavailable')
-        path = str((task.parent / 'repos.md').relative_to(self.workspace))
+        path = str((task.parent / 'repos.json').relative_to(self.workspace))
         return MonitorCatalogScope(self, repository, base, parse(self.initial[1][path], repository, base))
 
     def recheck(self):
@@ -356,7 +354,7 @@ def no_ci(workspace, repo, *, deadline=None, verified=None, catalog_view=None):
                 # the unchanged committed-clean-main Snapshot and final rechecks.
                 directory = os.open(task.parent, FLAGS)
                 try:
-                    hint = parse(read_file(directory, "repos.md"), repo["repository"], ref["base"])
+                    hint = parse(read_file(directory, "repos.json"), repo["repository"], ref["base"])
                 finally:
                     os.close(directory)
                 require(hint["hostedCi"] is False, "no exact no-CI omission candidate")

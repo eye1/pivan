@@ -49,11 +49,11 @@ def test_actual_catalog_clone_and_provider_binding(repair, incident, monkeypatch
         alias = primary.with_name("alias")
         git(ws, "clone", "--no-hardlinks", str(ws), str(alias))
         git(alias, "remote", "set-url", "origin", "https://github.com/example/source.git")
-        (task.parent / "repos.md").write_text(saved_catalog(("source", "alias")))
+        (task.parent / "repos.json").write_text(saved_catalog(("source", "alias")))
         git(ws, "add", "."); git(ws, "commit", "-m", "ambiguous catalog")
-    if mismatch == "catalog-dirty": (task.parent / "repos.md").write_text(saved_catalog() + "unreviewed\n")
+    if mismatch == "catalog-dirty": (task.parent / "repos.json").write_text(saved_catalog() + "unreviewed\n")
     if mismatch == "unsupported": (task.parent / "epic.md").write_text("**Status:** unknown\n")
-    if mismatch == "malformed": (task.parent / "repos.md").write_text("# missing explicit setup\n")
+    if mismatch == "malformed": (task.parent / "repos.json").write_text("# missing explicit setup\n")
     if mismatch:
         with pytest.raises((ValueError, RuntimeError), match="ambiguous|binding|setup|status|clean"):
             repair.bind_repair_epic(ws, str(task.parent), "example/source", "main")
@@ -68,12 +68,12 @@ def test_single_multiple_zero_candidates_and_no_silent_default(repair, incident)
     assert len(inspect(repair, ws, task)["epics"]) == 1
     other = ws / "epics/E8888-other"; other.mkdir()
     (other / "epic.md").write_text("**Status:** 🔵 Active\n")
-    (other / "repos.md").write_text(saved_catalog())
+    (other / "repos.json").write_text(saved_catalog())
     (other / "INDEX.md").write_text("# Other\n")
     git(ws, "add", "."); git(ws, "commit", "-m", "second explicit owning epic")
     assert len(inspect(repair, ws, task)["epics"]) == 2
-    (task.parent / "repos.md").write_text(saved_catalog().split("```pivan-ci-expectations")[0])
-    (other / "repos.md").write_text(saved_catalog().split("```pivan-ci-expectations")[0])
+    (task.parent / "repos.json").write_text(json.dumps({k: v for k, v in json.loads(saved_catalog()).items() if k != "ciExpectations"}))
+    (other / "repos.json").write_text(json.dumps({k: v for k, v in json.loads(saved_catalog()).items() if k != "ciExpectations"}))
     result = inspect(repair, ws, task)
     assert result["epics"] == result["availableEpics"] == []
     assert len(result["destinationDiagnostics"]) == 2
@@ -113,9 +113,9 @@ def test_inspection_to_allocation_races_and_live_setup_contradiction_refuse(repa
         task.parent.rename(retained)
         shutil.copytree(retained, task.parent)
     if change in {"catalog", "no-ci"}:
-        catalog = task.parent / "repos.md"
+        catalog = task.parent / "repos.json"
         body = catalog.read_text()
-        if change == "catalog": body += "\nReviewed routing change\n"
+        if change == "catalog": body = json.dumps({**json.loads(body), "references": ["[updated routing](epic.md)"]})
         else: body = body.replace('"hostedCi": true', '"hostedCi": false').replace('[{"context": "Required CI", "appId": 15368}]', '[]')
         catalog.write_text(body)
         git(ws, "add", "."); git(ws, "commit", "-m", "fixture setup change")

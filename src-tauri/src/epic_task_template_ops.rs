@@ -176,7 +176,7 @@ pub(crate) fn list_epic_task_templates(
 #[cfg(test)]
 mod tests {
     use super::*;
-    const VALID: &str = "---\nname: Release\ndescription: Plan a release\n---\nRead repos.md; selection is not release consent.\n";
+    const VALID: &str = "---\nname: Release\ndescription: Plan a release\n---\nRead repos.json; selection is not release consent.\n";
     fn fixture() -> (tempfile::TempDir, PathBuf) {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
@@ -189,7 +189,7 @@ mod tests {
         let pilot = include_str!("../../src/__tests__/fixtures/full-release.md");
         let (name, _, body) = parse_template(pilot).unwrap();
         assert_eq!(name, "Full release of Pivan");
-        assert!(body.contains("repos.md"));
+        assert!(body.contains("repos.json"));
         assert!(body.contains("docs/release-notes.md"));
         assert!(body.contains("not release execution"));
     }

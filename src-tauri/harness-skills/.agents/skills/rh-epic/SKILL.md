@@ -9,7 +9,7 @@ description: >
 
 # rh-epic — epic and status workflow
 
-Epics group task folders under `epics/E000N-<name>/`. The workspace `README.md` is the canonical epic index. Each epic has `epic.md` and `INDEX.md`; `epics/<epic>/repos.md`, when present, is the per-epic repo router.
+Epics group task folders under `epics/E000N-<name>/`. The workspace `README.md` is the canonical epic index. Each epic has `epic.md` and `INDEX.md`; `epics/<epic>/repos.json`, when present, is the per-epic repo router.
 
 ## List epics
 
@@ -28,7 +28,7 @@ Workflow:
 1. Read `README.md` to resolve the selector to the epic folder.
 2. Read `epics/E000N-<name>/epic.md` for goal, owner and completion criteria.
 3. Read `epics/E000N-<name>/INDEX.md` for task status.
-4. If `epics/E000N-<name>/repos.md` exists, read it in full.
+4. If `epics/E000N-<name>/repos.json` exists, read it in full.
 5. Print a brief summary.
 6. Scope subsequent task work to that epic.
 
@@ -37,7 +37,7 @@ Workflow:
 Selecting an epic or creating an ordinary task in an existing epic does not need this flow.
 
 1. **Read the engineering angles** with the read tool: `clean-code` and `delivery-engineering` (each has a short "Forming a new epic" section) and `smoke-testing` (for the validation/smoke approach). When establishing or materially changing CI, also read [ci-design](../ci-design/SKILL.md); ordinary execution uses its established recipe. Non-software concerns can be marked N/A.
-2. **Agree the epic contract** with the operator: slug, title, kind (`initiative` = fixed scope, `ongoing` = perpetual), Goal, Why, Scope, owner and dependencies, the workstream split and the validation/smoke approach, and an optional `repos.md` repository catalog. Validation follows [delivery-engineering](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation).
+2. **Agree the epic contract** with the operator: slug, title, kind (`initiative` = fixed scope, `ongoing` = perpetual), Goal, Why, Scope, owner and dependencies, the workstream split and the validation/smoke approach, and an optional `repos.json` repository catalog. Validation follows [delivery-engineering](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation).
 3. **Create it with the helper.** Write Goal, Why, Scope and the optional catalog to UTF-8 files in task scratch, then run:
 
    ```bash
@@ -53,12 +53,12 @@ Selecting an epic or creating an ordinary task in an existing epic does not need
 
 Catalogs follow [Repository Catalog Schema v1](repo-catalog-schema.md): repository
 path, remote, base/protected branches and entry-doc links; optional read-only
-references, saved CI setup and a numbered CI-targets grid. No prose or commands:
+references, saved CI setup and numbered `ciTargets` objects in `repos.json`. No prose or commands:
 move living epic rules to `epic.md`/`content/`, and delete obsolete history.
 `repo-catalog verify` and `validate-harness` reject nonconforming catalogs;
 `create-epic` rejects supplied invalid catalogs before writing.
 
-The CI-targets grid records advisory push time-to-verdict targets per change
+The `ciTargets` array records advisory push time-to-verdict targets per change
 profile and cost in runner-minutes per run and/or period. Include measurement
 boundaries, percentile/window, setter/date and a link to the owning observations
 and status; keep detailed measurements outside the catalog. If absent during CI

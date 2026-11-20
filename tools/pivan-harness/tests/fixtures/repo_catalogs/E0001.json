@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "repositories": [
+    {
+      "name": "pivan",
+      "path": "${PIVAN_REPOSITORIES_ROOT}/pivan",
+      "remote": "codexa-bh/pivan",
+      "base": "main",
+      "protected": "`main`",
+      "docs": [
+        "[source guide](https://github.com/codexa-bh/pivan/blob/main/docs/pivan-overview.md)",
+        "[ownership](epic.md#repository-and-guidance-ownership)"
+      ]
+    }
+  ],
+  "ciExpectations": {
+    "schemaVersion": 2,
+    "repositories": [
+      {
+        "repository": "codexa-bh/pivan",
+        "base": "main",
+        "hostedCi": true,
+        "checks": [
+          {
+            "context": "Required CI",
+            "appId": 15368
+          }
+        ],
+        "origin": "provider-discovered"
+      },
+      {
+        "repository": "eye1/pivan-workspace",
+        "base": "main",
+        "hostedCi": false,
+        "checks": [],
+        "origin": "operator-declared"
+      }
+    ]
+  }
+}
