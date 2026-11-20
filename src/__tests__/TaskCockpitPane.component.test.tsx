@@ -1075,7 +1075,7 @@ describe("TaskCockpitPane — with data", () => {
     const implementationCostField = field("Implementation cost");
     const ciMonitorField = within(detail).getByRole("group", { name: "CI monitor" });
     const piSessionField = field("AI session");
-    expect(executionModelField.parentElement).toHaveClass("kanban-detail-attribution-group");
+    expect(executionModelField.parentElement).toHaveClass("kanban-detail-summary-group");
     expect(within(executionModelField.parentElement!).getByText("Planner model")).toBeDefined();
     // Task brief owns the cost/time group; remaining General info metadata
     // keeps its independent medium-span layout.
@@ -1085,12 +1085,10 @@ describe("TaskCockpitPane — with data", () => {
     expect(indicatorGroup).toBeTruthy();
     expect(detail.querySelectorAll(".kanban-detail-summary-group")).toHaveLength(1);
     expect(indicatorGroup!.closest("section")).toBe(detail.querySelector(".kanban-task-brief"));
-    expect(
-      executionModelField.closest("section")!.querySelector(".kanban-detail-summary-group"),
-    ).toBeNull();
+    expect(executionModelField.closest("section")).toBe(detail.querySelector(".kanban-task-brief"));
     expect(indicatorGroup!.tagName).toBe("DL");
     expect(implementationCostField.closest(".kanban-detail-summary-group")).toBe(indicatorGroup);
-    expect(executionModelField.closest(".kanban-detail-summary-group")).toBeNull();
+    expect(executionModelField.closest(".kanban-detail-summary-group")).toBe(indicatorGroup);
     expect(Array.from(indicatorGroup!.querySelectorAll("dt")).map((el) => el.textContent)).toEqual([
       "Task status",
       "Checklist progress",
@@ -1098,7 +1096,26 @@ describe("TaskCockpitPane — with data", () => {
       "Planning cost",
       "Implementation cost",
       "Execution time",
+      "Planner model",
+      "Execution model",
     ]);
+    const general = within(detail)
+      .getByRole("heading", { name: "General info" })
+      .closest("section")!;
+    expect(Array.from(general.querySelectorAll("dt"), (dt) => dt.textContent).slice(-4)).toEqual([
+      "Last updated",
+      "Run ID",
+      "Created with Pivan",
+      "Implemented with Pivan",
+    ]);
+    for (const label of [
+      "Planner model",
+      "Execution model",
+      "Created with Pivan",
+      "Implemented with Pivan",
+    ]) {
+      expect(within(detail).getAllByText(label, { selector: "dt" })).toHaveLength(1);
+    }
     expect(
       within(indicatorGroup!).getByText("Execution time").nextElementSibling,
     ).toBeEmptyDOMElement();
