@@ -601,6 +601,24 @@ describe("same-repository allocations (T1793)", () => {
   });
   const statuses = [status("alloc-a", "task/allocation-a"), status("alloc-b", "task/allocation-b")];
 
+  it("forwards the saved qualified base from allocation through acquisition", async () => {
+    const metadata = makeKanbanMetadata({
+      repositories: [{ ...allocations.repositories[0], baseBranch: "origin/main" }],
+    });
+    const roots = taskComparisonRoots(metadata, statuses);
+    expect(roots).toEqual([
+      { root: "/wt/pivan/alloc-a", base: "origin/main", feature: "task/allocation-a" },
+    ]);
+    vi.mocked(observeGitComparison).mockResolvedValue(observation({ root: roots[0].root }));
+    const store = createTestStore();
+    store.dispatch(comparisonOpened("qualified"));
+    await store.dispatch(
+      readTaskComparisons({ contextId: "qualified", roots, refreshTarget: true }),
+    );
+    expect(observeGitComparison).toHaveBeenCalledWith(roots[0].root, "origin/main", true, "branch");
+    expect(observeLocalGitComparison).toHaveBeenCalledWith(roots[0].root, "origin/main");
+  });
+
   it("derives both roots with their own base and reads each root's same-path bytes A→B→A", async () => {
     const roots = taskComparisonRoots(allocations, statuses);
     expect(roots).toEqual([

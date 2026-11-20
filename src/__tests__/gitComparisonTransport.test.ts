@@ -33,3 +33,20 @@ it("requests local delivery without accidentally acquiring provider refresh auth
     part: "local",
   });
 });
+
+it("forwards the saved qualified base without rewriting the native payload", async () => {
+  await observeGitComparison("/repo", "origin/main", true, "branch");
+  await observeLocalGitComparison("/repo", "origin/main");
+  expect(invoke).toHaveBeenNthCalledWith(1, "observe_git_comparison", {
+    root: "/repo",
+    base: "origin/main",
+    refreshTarget: true,
+    part: "branch",
+  });
+  expect(invoke).toHaveBeenNthCalledWith(2, "observe_git_comparison", {
+    root: "/repo",
+    base: "origin/main",
+    refreshTarget: false,
+    part: "local",
+  });
+});
