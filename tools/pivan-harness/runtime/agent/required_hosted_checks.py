@@ -318,7 +318,7 @@ def evaluate(query, repository, pr, setup=None):
                 and re.fullmatch(r"[0-9a-f]{40}", pr.get("headRefOid") or "")
                 and pr.get("headRefName") and pr.get("baseRefName"), "exact PR/head/branch/base required")
         prefix = "repos/" + repository
-        require(setup is not None, "saved CI setup required; repository setup owner must save explicit expectations in repos.md")
+        require(setup is not None, "saved CI setup required; repository setup owner must save explicit expectations in repos.json")
         require(setup["repository"].lower() == repository and setup["base"] == pr["baseRefName"],
                 "saved CI setup repository/base mismatch")
         requirements = {(item["context"], item.get("appId")) for item in setup["checks"]}

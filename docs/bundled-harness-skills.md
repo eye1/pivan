@@ -59,7 +59,8 @@ Only recognized direct-child generation names with native package ownership and 
 matching original digest over their **retained** assets/context are eligible; old
 bytes need not equal today's compiled assets. Known historical inventories may omit the later `smoke-testing`,
 `pragmatic-engineering` and `ci-design` assets in addition order; current validation
-requires all three. Historical eight/nine/ten fixture labels include the retired
+requires all three. Historical inventories may also omit the later repository-catalog
+schema helper; the current package embeds and requires that helper. Historical eight/nine/ten fixture labels include the retired
 fleet skill and are not today's current skill count. Retained digest verification still binds the original bytes. The finite historical inventory also recognizes the retired
 `prompts/rh-hygiene.md` in its original digest position after `package.json`, using
 retained bytes/context and the matching historical manifest. The current inventory
@@ -216,7 +217,7 @@ proves availability, not future agent compliance or installed-app adoption.
 
 [rh-task → Changing a documented rule](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#changing-a-documented-rule)
 owns how a task writes down a changed rule or contract in repository documentation,
-epic `repos.md` catalogs and maintained guidance. It sits in the skill entry so that
+epic `repos.json` catalogs and maintained guidance. It sits in the skill entry so that
 implementation sessions meet it, not only task creation; the lifecycle helper's
 packet-authoring section links to it. It is authoring guidance with no checker, gate
 or required read of its own, and it does not ask for existing documents to be rewritten.

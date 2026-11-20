@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "repositories": [
+    {
+      "name": "not-another-bible-app",
+      "path": "${PIVAN_REPOSITORIES_ROOT}/not-another-bible-app",
+      "remote": "codexa-bh/not-another-bible-app private",
+      "base": "main",
+      "protected": "`main`",
+      "docs": [
+        "[README](https://github.com/codexa-bh/not-another-bible-app/blob/main/README.md)",
+        "[epic guidance](content/repository-guidance.md)"
+      ]
+    }
+  ],
+  "ciExpectations": {
+    "schemaVersion": 2,
+    "repositories": [
+      {
+        "repository": "codexa-bh/not-another-bible-app",
+        "base": "main",
+        "hostedCi": true,
+        "checks": [
+          {
+            "context": "validate",
+            "appId": 15368
+          }
+        ],
+        "origin": "provider-discovered"
+      },
+      {
+        "repository": "eye1/pivan-workspace",
+        "base": "main",
+        "hostedCi": false,
+        "checks": [],
+        "origin": "operator-declared"
+      }
+    ]
+  }
+}

@@ -66,7 +66,7 @@ This self-signed app has no Apple Team ID or Apple-verified publisher identity. 
 <details>
 <summary>Expand exact commands and verification details</summary>
 
-Use an existing/new release task and its workspace-root scratch. Set `VERSION` to the chosen unused version and `TASK_ID` to that task's ID; `RELEASE_REPO` below is the exact canonical Pivan clone resolved from `repos.md`. These are inputs, not paths to discover by scanning parent directories. Run the blocks in one shell or restore the same recorded values when resuming. Never overwrite an existing tag/release or reuse stale package outputs.
+Use an existing/new release task and its workspace-root scratch. Set `VERSION` to the chosen unused version and `TASK_ID` to that task's ID; `RELEASE_REPO` below is the exact canonical Pivan clone resolved from `repos.json`. These are inputs, not paths to discover by scanning parent directories. Run the blocks in one shell or restore the same recorded values when resuming. Never overwrite an existing tag/release or reuse stale package outputs.
 
 #### 1. Exact-main source and signing readiness
 

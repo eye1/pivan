@@ -124,17 +124,17 @@ def main():
         assert len(list((ws / "epics/E9999-test-epic").glob("T*"))) == 1
         # Explicit multiple/zero routing, using only this fixture's reviewed local bare origin.
         original_epic = ws / "epics/E9999-test-epic"; second = second_epic(ws)
-        catalog = (original_epic / "repos.md").read_text()
+        catalog = (original_epic / "repos.json").read_text()
         commit("Fixture second explicit destination")
         inspect(); capture("multiple-epics")
         bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
         for name, body, expected in (
             ("no-owner", catalog.replace("repair-fixture", "unrelated"), "No matching owning epic"),
             ("missing-base", catalog.replace('"base": "main"', '"base": "release/x"'), "saved CI setup absent for exact repository/base"),
-            ("missing-setup", catalog.split("```pivan-ci-expectations")[0], "exactly one pivan-ci-expectations"),
-            ("unavailable", "```pivan-ci-expectations\n{invalid\n```\n", "Verification unavailable"),
+            ("missing-setup", json.dumps({k: v for k, v in json.loads(catalog).items() if k != "ciExpectations"}), "saved CI setup absent"),
+            ("unavailable", "{invalid", "Verification unavailable"),
         ):
-            for epic in (original_epic, second): (epic / "repos.md").write_text(body)
+            for epic in (original_epic, second): (epic / "repos.json").write_text(body)
             commit("Fixture routing contrast " + name)
             inspect()
             bridge("wait-for-text", expected, "15000", GROUP)
@@ -147,7 +147,7 @@ def main():
             assert "**Status:** ✅ Done" in (second / "epic.md").read_text()
             assert not (root / "implementation.jsonl").exists()
             assert not list((ws / ".git/pivan-remote-ci-repairs").glob("*.json"))
-        for epic in (original_epic, second): (epic / "repos.md").write_text(catalog)
+        for epic in (original_epic, second): (epic / "repos.json").write_text(catalog)
         commit("Fixture restore explicit setup")
         inspect(); bridge("set-input-value", GROUP + " select", str(second))
         bridge("assert-selector", GROUP + ' [data-repair-action="create-and-start"]:enabled')

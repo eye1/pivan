@@ -103,7 +103,8 @@ def setup_task_scoped(root, task):
         (target / "kanban.json").write_text(json.dumps(config))
     record = {"repository": "example/not-configured", "base": "main", "hostedCi": False, "checks": [],
         "origin": "operator-declared"}
-    (task.parent / "repos.md").write_text("```pivan-ci-expectations\n" + json.dumps({"schemaVersion": 2, "repositories": [record]}) + "\n```\n")
+    (task.parent / "repos.json").write_text(json.dumps({"schemaVersion": 1, "repositories": [],
+        "ciExpectations": {"schemaVersion": 2, "repositories": [record]}}) + "\n")
     # Trusted N/A intentionally exercises committed primary/main catalog admission.
     for args in (("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "."),
                  ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Synthetic monitoring fixture")):
@@ -123,7 +124,7 @@ def setup_correction(root, task, *, semantic_monitor=False):
         target.mkdir()
         (target / "checklist.md").write_text((task / "checklist.md").read_text().replace("T0280", f"T{number:04d}").replace("**Closed at:** 2026-11-05T20:00:00Z\n", ""))
         (target / "kanban.json").write_text(json.dumps({"repositories": [{"name": "example/archival", "baseBranch": "main", "pullRequests": []}]}))
-    catalog = task.parent / "repos.md"
+    catalog = task.parent / "repos.json"
     catalog.write_text(catalog.read_text().replace("Synthetic operator explicitly configured no CI for main", "PRIVATE_CHAT_PROVENANCE T0001 operator approval: do not display"))
     def legacy(value):
         branch_health.enroll(value, REPOSITORY)

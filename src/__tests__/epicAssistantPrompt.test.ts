@@ -21,7 +21,7 @@ describe("buildEpicAssistantPrompt", () => {
     expect(text).toContain("## Epic context");
     expect(text).toContain("Workspace root: /ws");
     expect(text).toContain("/ws/epics/E0007-repohub-gui/epic.md");
-    expect(text).toContain("/ws/epics/E0007-repohub-gui/repos.md");
+    expect(text).toContain("/ws/epics/E0007-repohub-gui/repos.json");
     expect(text).toContain("/ws/epics/E0007-repohub-gui/notes.md");
     expect(text).not.toMatch(/{{|}}/);
   });

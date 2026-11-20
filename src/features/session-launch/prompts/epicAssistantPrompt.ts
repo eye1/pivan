@@ -27,7 +27,7 @@ export function buildEpicAssistantPrompt(
     epicPath: epic.path,
     epicStatus: epic.statusText || "unknown",
     workspaceRoot: workspaceRoot || "not loaded",
-    reposPath: `${epic.path}/repos.md`,
+    reposPath: `${epic.path}/repos.json`,
   };
   const keys = Object.keys(values);
   return renderWorkspacePromptTemplate(template, keys, keys, values);

@@ -9,8 +9,14 @@ def record(repository="example/fixture", base="main", checks=None, hosted=True, 
                 origin=origin)
 
 
+def router(*names):
+    return dict(schemaVersion=1, repositories=[dict(name=name,
+        path="${PIVAN_REPOSITORIES_ROOT}/" + name, remote="example/" + name,
+        base="main", protected="unknown") for name in names])
+
+
 def catalog(value):
-    return "# Repository catalog\n\n```pivan-ci-expectations\n" + json.dumps(dict(schemaVersion=2, repositories=[value]), indent=2) + "\n```\n"
+    return json.dumps({**router(), "ciExpectations": dict(schemaVersion=2, repositories=[value])}, indent=2) + "\n"
 
 
 def workspace(root, value=None):
@@ -20,7 +26,7 @@ def workspace(root, value=None):
     (task / "checklist.md").write_text("# Fixture\n")
     (root / "AGENTS.md").write_text("# Fixture\n")
     (root / "README.md").write_text("# Fixture\n")
-    (task.parent / "repos.md").write_text(catalog(value or record()))
+    (task.parent / "repos.json").write_text(catalog(value or record()))
     def git(*args):
         return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True).stdout.strip()
     git("init", "-b", "main")

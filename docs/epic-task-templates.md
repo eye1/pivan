@@ -43,7 +43,7 @@ name: Full release of Pivan
 description: Form a release task from the current repository runbook.
 ---
 
-Read this epic's repos.md to resolve the repository, then its docs/release-notes.md
+Read this epic's repos.json to resolve the repository, then its docs/release-notes.md
 Release/version cut runbook and this epic's release policy. Clarify version and
 scope before forming the ticket. Selection is not release execution consent.
 ```
@@ -90,7 +90,7 @@ implementation behavior is unchanged.
 ## Release pilot and testing
 
 The E0005 workspace pilot is `epics/E0005-pivan/task-templates/full-release.md`.
-It routes through `repos.md` to the current [release runbook](release-notes.md#releaseversion-cut-runbook)
+It routes through `repos.json` to the current [release runbook](release-notes.md#releaseversion-cut-runbook)
 and epic policy rather than duplicating commands, signing pins or versions.
 Selecting it does not authorize a release. Test intake and prompt dispatch with
 fixtures/mocks; never publish or execute a release ticket merely to smoke the picker.

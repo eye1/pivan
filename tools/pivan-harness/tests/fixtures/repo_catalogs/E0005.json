@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "repositories": [
+    {
+      "name": "pivan",
+      "path": "${PIVAN_REPOSITORIES_ROOT}/pivan",
+      "remote": "codexa-bh/pivan",
+      "base": "main",
+      "protected": "`main`",
+      "docs": [
+        "[epic workflow](content/development-workflow.md)",
+        "[source guide](https://github.com/codexa-bh/pivan/blob/main/docs/pivan-overview.md)"
+      ]
+    }
+  ],
+  "ciTargets": [
+    {
+      "number": 1,
+      "repositoryBase": "codexa-bh/pivan / main",
+      "profile": "all-domain push",
+      "target": "≤ 6 min",
+      "measure": "creation → Required CI; nearest-rank p90; first-attempt all-domain windows in evidence",
+      "setBy": "eye1",
+      "setOn": "2026-11-18",
+      "evidence": [
+        "[T1795](T1795-push-ci-targets-rust-test-isolation/tech-spec.md)",
+        "[T1801](T1801-shorten-harness-frontend-push-ci-six-measured-changes/tech-spec.md)"
+      ]
+    },
+    {
+      "number": 2,
+      "repositoryBase": "codexa-bh/pivan / main",
+      "profile": "all-domain push",
+      "target": "≤ 30 runner-min/run",
+      "measure": "sum of actual executed job durations; per all-domain run; windows in evidence",
+      "setBy": "eye1",
+      "setOn": "2026-11-18",
+      "evidence": [
+        "[T1795](T1795-push-ci-targets-rust-test-isolation/tech-spec.md)",
+        "[T1801](T1801-shorten-harness-frontend-push-ci-six-measured-changes/tech-spec.md)"
+      ]
+    }
+  ],
+  "ciExpectations": {
+    "schemaVersion": 2,
+    "repositories": [
+      {
+        "repository": "codexa-bh/pivan",
+        "base": "main",
+        "hostedCi": true,
+        "checks": [
+          {
+            "context": "Required CI",
+            "appId": 15368
+          }
+        ],
+        "origin": "provider-discovered"
+      },
+      {
+        "repository": "eye1/pivan-workspace",
+        "base": "main",
+        "hostedCi": false,
+        "checks": [],
+        "origin": "operator-declared"
+      }
+    ]
+  }
+}

@@ -54,6 +54,7 @@ fn seed_inventory_with_retired(
         (*p != ".agents/skills/smoke-testing/SKILL.md" || skills >= 9)
             && (*p != ".agents/skills/pragmatic-engineering/SKILL.md" || skills >= 10)
             && (*p != ".agents/skills/ci-design/SKILL.md" || skills >= 11)
+            && (*p != ".agents/skills/rh-epic/repo-catalog-schema.md" || skills >= 12)
     });
     // Preserve original positions for fleet-era fixtures; post-retirement history
     // omits the complete set. Counts above retain their historical additive labels.
@@ -156,6 +157,9 @@ fn retired_prompt_generations_coexist_with_prompt_free_current_generation() {
     let older_without_prompt = seed(&cache, 3, true, false);
     let before = fs::read(old_long.join("prompts/rh-hygiene.md")).unwrap();
     assert!(!old_long.join(".agents/skills/smoke-testing").exists());
+    assert!(!old_long
+        .join(".agents/skills/rh-epic/repo-catalog-schema.md")
+        .exists());
     let current = materialize(support.path()).unwrap();
     assert_eq!(materialize(support.path()).unwrap(), current);
     assert!(!current.join("prompts").exists());

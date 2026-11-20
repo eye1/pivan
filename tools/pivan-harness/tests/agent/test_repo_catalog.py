@@ -1,135 +1,103 @@
-"""Schema rejection, legacy-reader compatibility and read-only CLI contracts."""
-from __future__ import annotations
-
-import importlib.util
+"""JSON catalog structure, saved-CI preservation and public verifier contracts."""
+import copy
 import json
 from pathlib import Path
 import subprocess
 import sys
 
 import pytest
-
 import repo_catalog
-import repo_ci_expectations
-from saved_ci_fixtures import record
+from saved_ci_fixtures import router
 
 AGENT = Path(repo_catalog.__file__).parent
-TITLE = "# Repo catalog — E0005 Fixture\n"
-REPO = """
-## Repositories
-
-### fixture
-
-| Field | Value |
-| --- | --- |
-| **Repo** | `fixture` |
-| **Path** | `${PIVAN_REPOSITORIES_ROOT}/fixture` |
-| **Remote** | example/fixture private |
-| **Base** | `main` |
-| **Protected** | `main` |
-| **Docs** | [README](https://example.test/README.md) |
-"""
-TARGETS = """
-## CI targets
-
-| # | Repository/base | Profile | Target | Measure | Set by | Set on | Evidence |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | example/fixture / main | push | ≤ 5 min | creation → verdict; p90; dated first-attempt window in evidence | owner | 2026-11-19 | [task](T0001-fixture/trace.md) |
-"""
+FIXTURES = Path(__file__).parents[1] / "fixtures/repo_catalogs"
+CATALOGS = sorted(p for p in FIXTURES.glob("E*.json") if "saved-ci" not in p.name)
 
 
-def ci(value=None):
-    return "\n## Saved repository CI setup\n\n```pivan-ci-expectations\n" + json.dumps(
-        dict(schemaVersion=2, repositories=[value or record()])) + "\n```\n"
+@pytest.mark.parametrize("path", CATALOGS, ids=lambda p: p.stem)
+def test_ten_lossless_catalogs(path):
+    value = repo_catalog.parse(path.read_text())
+    saved = json.loads(path.with_name(path.stem + "-saved-ci.json").read_text())
+    assert value["ciExpectations"] == saved
+    from repo_ci_expectations import parse
+    for record in saved["repositories"]:
+        assert parse(path.read_text(), record["repository"], record["base"]) == record
+    assert repo_catalog.verify_file(path) == []
 
 
-@pytest.mark.parametrize("text", [TITLE, TITLE + REPO, TITLE + ci(), TITLE + REPO +
-    "\n## References\n\n- [reference](../E0001-fixture/repos.md)\n" + ci() + TARGETS])
-def test_valid_shapes(text):
-    assert repo_catalog.verify(text, "catalog.md") == []
+def test_fixture_inventory_and_router_mapping():
+    assert [p.stem for p in CATALOGS] == [f"E{n:04d}" for n in [1, 2, 3, 4, 5, 6, 7, 8, 9, 11]]
+    values = {p.stem: json.loads(p.read_text()) for p in CATALOGS}
+    assert [name for name, value in values.items() if not value["repositories"]] == ["E0002", "E0003", "E0004"]
+    assert values["E0007"]["repositories"][0]["remote"] == "codexa-bh/ai-garmin-trainer public"
+    assert values["E0009"]["repositories"][0]["protected"] == "`none`"
+    assert values["E0009"]["references"] == values["E0011"]["references"] == ["[Pivan reference](../E0005-pivan/repos.json)"]
+    targets = values["E0005"]["ciTargets"]
+    assert [t["target"] for t in targets] == ["≤ 6 min", "≤ 30 runner-min/run"]
+    assert all(t["setBy"] == "eye1" and t["setOn"] == "2026-11-18" and len(t["evidence"]) == 2 for t in targets)
 
 
-@pytest.mark.parametrize("text,reason", [
-    ("# Catalog\n", "expected # Repo catalog"),
-    (TITLE + "prose\n", "outside catalog"),
-    (TITLE + "<a id='extra'></a>\n", "outside catalog"),
-    (TITLE + "## Commands\nrun tests\n", "unknown section"),
-    (TITLE + TARGETS + REPO, "misordered section"),
-    (TITLE + REPO + REPO, "duplicate"),
-    (TITLE + REPO.replace("### fixture", "### pivan-workspace"), "implicit workspace"),
-    (TITLE + REPO.replace("`fixture`", "`wrong`"), "match subsection"),
-    (TITLE + REPO.replace("| **Protected** | `main` |\n", ""), "required ordered fields"),
-    (TITLE + REPO.replace("**Path**", "**Commands**"), "required ordered fields"),
-    (TITLE + REPO.replace("`${PIVAN_REPOSITORIES_ROOT}/fixture`", "`relative/path`"), "absolute path"),
-    (TITLE + REPO.replace("| **Base** | `main` |", "| **Base** | main |"), "backticked branch"),
-    (TITLE + REPO.replace("[README](https://example.test/README.md)", "Read README first"), "links only"),
-    (TITLE + REPO.replace("example/fixture private", "x" * 201), "200 visible"),
-    (TITLE + "## References\n\n- [link](README.md) prose\n", "one link per bullet"),
-    (TITLE + TARGETS.replace("| 1 |", "| 2 |"), "consecutive"),
-    (TITLE + TARGETS.replace("2026-11-19", "2026-02-30"), "real YYYY-MM-DD"),
-    (TITLE + TARGETS.replace("[task](T0001-fixture/trace.md)", "no link"), "Evidence must link"),
-    (TITLE + TARGETS.replace("Repository/base", "Repo"), "expected table columns"),
-    (TITLE + TARGETS + "paragraph\n", "table cells"),
-    (TITLE + "```pivan-ci-expectations\n{}\n```\n", "outside catalog"),
-    (TITLE + ci().replace('"schemaVersion": 2', '"schemaVersion": 1'), "unsupported CI setup schema"),
-    (TITLE + ci().replace('"hostedCi": true', '"hostedCi": false'), "CI yes requires"),
-    (TITLE + ci() + ci(), "duplicate"),
-    (TITLE + ci() + "prose\n", "exactly one"),
-    (TITLE + ci().replace("```pivan-ci-expectations", "```json"), "exactly one"),
-    (TITLE + ci().replace('"checks": [', '"checks": [null,'), "unsupported CI check"),
-])
-def test_rejections(text, reason):
-    diagnostics = repo_catalog.verify(text, "catalog.md")
-    assert any(reason in item for item in diagnostics), diagnostics
-    assert all(item.startswith("catalog.md:") for item in diagnostics)
+@pytest.mark.parametrize("fault", ["root-array", "bool-version", "version", "unknown", "missing", "wrong-type", "duplicate-repo",
+    "bad-name", "implicit-workspace", "path", "base", "remote", "docs", "references", "oversize-string", "array-limit",
+    "ci-version", "ci-duplicate", "target-unknown", "target-number", "target-date", "target-evidence", "target-long"])
+def test_strict_schema(fault):
+    value = copy.deepcopy(json.loads((FIXTURES / "E0005.json").read_text()))
+    repo = value["repositories"][0]
+    target = value["ciTargets"][0]
+    if fault == "root-array": value = []
+    elif fault == "bool-version": value["schemaVersion"] = True
+    elif fault == "version": value["schemaVersion"] = 2
+    elif fault == "unknown": value["notes"] = "not supported"
+    elif fault == "missing": del repo["base"]
+    elif fault == "wrong-type": repo["protected"] = []
+    elif fault == "duplicate-repo": value["repositories"] *= 2
+    elif fault == "bad-name": repo["name"] = "../escape"
+    elif fault == "implicit-workspace": repo["name"] = "pivan-workspace"
+    elif fault == "path": repo["path"] = "relative/clone"
+    elif fault == "base": repo["base"] = "two branches"
+    elif fault == "remote": repo["remote"] = "not a remote"
+    elif fault == "docs": repo["docs"] = ["prose"]
+    elif fault == "references": value["references"] = [123]
+    elif fault == "oversize-string": repo["protected"] = "x" * 201
+    elif fault == "array-limit": value["references"] = ["[ref](a)"] * 101
+    elif fault == "ci-version": value["ciExpectations"]["schemaVersion"] = 1
+    elif fault == "ci-duplicate": value["ciExpectations"]["repositories"] *= 2
+    elif fault == "target-unknown": target["extra"] = "no"
+    elif fault == "target-number": target["number"] = True
+    elif fault == "target-date": target["setOn"] = "2026-02-30"
+    elif fault == "target-evidence": target["evidence"] = []
+    elif fault == "target-long": target["measure"] = "x" * 201
+    diagnostics = repo_catalog.verify(json.dumps(value), "catalog.json")
+    assert len(diagnostics) == 1 and diagnostics[0].startswith("catalog.json:1:")
+    assert "not a remote" not in diagnostics[0]
 
 
-def test_compact_catalog_verifier_and_monitor_names():
-    value = record()
-    value = {key: value[key] for key in ('repository', 'base', 'hostedCi', 'checks', 'origin')}
-    text = TITLE + REPO + ci(value)
-    assert repo_catalog.verify(text, 'catalog.md') == []
-    from branch_health_references import catalog_names
-    assert catalog_names(text) == {'fixture': {'example/fixture'}}
+@pytest.mark.parametrize("raw", ["{", '{"schemaVersion":1,"schemaVersion":1,"repositories":[]}',
+    '{"schemaVersion":1,"repositories":[],"ciExpectations":{"schemaVersion":2,"repositories":[],"repositories":[]}}',
+    "[" * 2000, " " * (repo_catalog.LIMIT + 1)])
+def test_invalid_json_is_bounded(raw):
+    diagnostics = repo_catalog.verify(raw, "x")
+    assert len(diagnostics) == 1 and len(diagnostics[0]) < 400
 
 
-def test_visible_cap_excludes_link_destinations_and_counts_text():
-    long_link = "[" + "x" * 200 + "](https://example.test/" + "a" * 1000 + ")"
-    assert repo_catalog.verify(TITLE + REPO.replace("[README](https://example.test/README.md)", long_link), "x") == []
-    assert repo_catalog.verify(TITLE + REPO.replace("[README](https://example.test/README.md)", long_link.replace("[x", "[xx", 1)), "x")
+def test_links_bound_visible_and_raw_characters():
+    value = router("project")
+    value["repositories"][0]["docs"] = ["[" + "x" * 200 + "](https://example.test/" + "x" * 1000 + ")"]
+    assert not repo_catalog.verify(json.dumps(value), "x")
+    value["repositories"][0]["docs"][0] = value["repositories"][0]["docs"][0].replace("[x", "[xx", 1)
+    assert repo_catalog.verify(json.dumps(value), "x")
 
 
-def test_diagnostics_bounded_and_read_errors(tmp_path):
-    assert len(repo_catalog.verify(TITLE + "bad\n" * 100, "x")) == 21
-    path = tmp_path / "missing.md"
+def test_verifier_cli_and_file_failures(tmp_path):
+    path = tmp_path / "repos.json"
+    command = [sys.executable, str(AGENT / "rh-repo-catalog.py"), "verify", str(path)]
     assert "cannot read" in repo_catalog.verify_file(path)[0]
+    path.write_text(json.dumps(router()))
+    before = path.read_bytes()
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0 and not result.stdout and path.read_bytes() == before
+    path.write_text('{"unknown": "private raw content"}')
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 1 and "private raw content" not in result.stderr
     path.write_bytes(b"\xff")
     assert "cannot read" in repo_catalog.verify_file(path)[0]
-
-
-def test_legacy_consumers_unchanged(tmp_path):
-    text = TITLE + REPO + ci()
-    path = tmp_path / "repos.md"
-    path.write_text(text)
-    spec = importlib.util.spec_from_file_location("source_setup_catalog_test", AGENT / "rh-task-source-setup.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    assert module.repos_from_catalog(tmp_path) == ["fixture"]
-    from branch_health_references import catalog_names
-    assert catalog_names(text) == {"fixture": {"example/fixture"}}
-    assert repo_ci_expectations.parse(text, "example/fixture", "main") == record()
-
-
-def test_cli_exit_codes_silence_multiple_paths_and_no_writes(tmp_path):
-    good, bad = tmp_path / "good.md", tmp_path / "bad.md"
-    good.write_text(TITLE + REPO)
-    bad.write_text(TITLE + "prose\n")
-    before = {p: p.read_bytes() for p in (good, bad)}
-    def run(*args):
-        return subprocess.run([sys.executable, str(AGENT / "rh-repo-catalog.py"), *map(str, args)], capture_output=True, text=True)
-    success = run("verify", good)
-    assert (success.returncode, success.stdout, success.stderr) == (0, "", "")
-    invalid = run("verify", good, bad)
-    assert invalid.returncode == 1 and str(bad) + ":2:" in invalid.stderr
-    assert run("verify").returncode == 2
-    assert before == {p: p.read_bytes() for p in before}

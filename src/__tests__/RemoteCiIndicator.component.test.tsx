@@ -161,7 +161,8 @@ describe("RemoteCiIndicator complete current report", () => {
           repository: "hidden/no-ci",
           base: "main",
           hostedCi: false,
-          source: "PRIVATE_PROVENANCE",
+          checks: [],
+          origin: "operator-declared",
         },
       }),
       protectedBranch({ state: "passed", failures: {} }),
@@ -179,8 +180,8 @@ describe("RemoteCiIndicator complete current report", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("release/failure · Failed");
     expect(screen.getByRole("dialog")).toHaveTextContent("release/unavailable · Unavailable");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy details" })));
-    expect(document.body.innerHTML).not.toMatch(/hidden\/no-ci|PRIVATE|N\/A/);
-    expect(writeText.mock.calls[0][0]).not.toMatch(/hidden\/no-ci|PRIVATE|N\/A/);
+    expect(document.body.innerHTML).not.toMatch(/hidden\/no-ci|PRIVATE|operator-declared|N\/A/);
+    expect(writeText.mock.calls[0][0]).not.toMatch(/hidden\/no-ci|PRIVATE|operator-declared|N\/A/);
   });
   it("never displays zero-reference unknown repositories; known qualifying references stay unavailable", () => {
     const snapshot = branchSnapshot([

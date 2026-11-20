@@ -111,7 +111,7 @@ def test_local_false_hint_cannot_bypass_committed_clean_catalog(workspace):
     from test_branch_health_selection import reference, save_no_ci
     task = reference(workspace)
     save_no_ci(workspace, task)
-    path = task.parent / "repos.md"
+    path = task.parent / "repos.json"
     path.write_text(path.read_text() + "\nUnreviewed local edit\n")
     assert no_ci(workspace, {"repository": "example/source", "eligibility": {"references": [
         {"taskPath": str(task), "base": "main"}]}}) == {}

@@ -139,7 +139,7 @@ def test_validated_v1_upgrade_preserves_original_evidence(workspace):
 def save_no_ci(workspace, task):
     from saved_ci_fixtures import record, catalog
     value = record(hosted=False,checks=[]); value['repository'] = REPO
-    (task.parent/'repos.md').write_text(catalog(value))
+    (task.parent/'repos.json').write_text(catalog(value))
     for args in (('symbolic-ref','HEAD','refs/heads/main'),('add','.'),('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','reviewed no CI')):
         subprocess.run(['git','-C',str(workspace),*args],check=True,capture_output=True)
 
@@ -152,7 +152,7 @@ def test_exact_committed_no_ci_is_neutral_but_actions_contradiction_refuses(work
     github.runs = [run(conclusion='failure')]; contradiction = observe(workspace,github)
     assert contradiction['summary']['notConfigured'] == 0 and contradiction['summary']['unavailable'] > 0
     assert 'contradicts' in contradiction['repositories'][0]['error']
-    github.runs = []; (task.parent/'repos.md').write_text('# unreviewed no CI')
+    github.runs = []; (task.parent/'repos.json').write_text('# unreviewed no CI')
     assert observe(workspace,github)['summary']['notConfigured'] == 0
 
 

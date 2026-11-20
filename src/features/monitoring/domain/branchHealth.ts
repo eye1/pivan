@@ -75,7 +75,10 @@ function validBranch(name: string, row: unknown, repository: string): boolean {
       row.configuration.hostedCi === false &&
       row.configuration.repository === repository &&
       row.configuration.base === name &&
-      typeof row.configuration.source === "string" &&
+      typeof row.configuration.origin === "string" &&
+      ["operator-declared", "provider-discovered"].includes(row.configuration.origin) &&
+      Array.isArray(row.configuration.checks) &&
+      row.configuration.checks.length === 0 &&
       !row.error &&
       Object.keys(row.failures as object).length === 0 &&
       (!row.outcomes || Object.keys(row.outcomes as object).length === 0)

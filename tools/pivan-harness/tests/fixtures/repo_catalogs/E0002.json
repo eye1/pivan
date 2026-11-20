@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "repositories": [],
+  "ciExpectations": {
+    "schemaVersion": 2,
+    "repositories": [
+      {
+        "repository": "eye1/pivan-workspace",
+        "base": "main",
+        "hostedCi": false,
+        "checks": [],
+        "origin": "operator-declared"
+      }
+    ]
+  }
+}

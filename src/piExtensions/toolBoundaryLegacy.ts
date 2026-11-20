@@ -971,6 +971,6 @@ function block(matchedRoot: string): BoundaryDecision {
   return {
     action: "block",
     matchedRoot,
-    reason: `Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root (${matchedRoot}). Retry using an exact selected workspace, repository, or task-worktree path from task state, repos.md, or pivan-harness task-worktree output.`,
+    reason: `Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root (${matchedRoot}). Retry using an exact selected workspace, repository, or task-worktree path from task state, repos.json, or pivan-harness task-worktree output.`,
   };
 }

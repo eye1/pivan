@@ -63,7 +63,7 @@ HELP_GROUPS = (
     )),
     ("Task state and validation", (
         ("checklist", "Inspect, verify or complete selected task checkboxes."),
-        ("repo-catalog", "Verify minimal Markdown repository catalogs (read-only)."),
+        ("repo-catalog", "Verify versioned JSON repository catalogs (read-only)."),
         ("trace", "Append a canonical entry to an existing task trace."),
         ("sync-progress", "Regenerate task and epic summaries from checklists."),
         ("plan-checklist-lint", "Check one task for duplicated plan/checklist action steps."),

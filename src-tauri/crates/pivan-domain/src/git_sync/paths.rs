@@ -13,7 +13,7 @@ fn is_epic_state_path(rel: &str) -> bool {
     parts.len() == 3
         && parts[0] == "epics"
         && parts[1].starts_with('E')
-        && matches!(parts[2], "INDEX.md" | "epic.md" | "repos.md" | "notes.md")
+        && matches!(parts[2], "INDEX.md" | "epic.md" | "repos.json" | "notes.md")
 }
 
 fn is_task_lock_path(rel: &str) -> bool {
@@ -97,7 +97,7 @@ mod tests {
             ("README.md", true, Operational),
             ("epics/E0001-demo/INDEX.md", true, Operational),
             ("epics/E0001-demo/epic.md", true, NeedsStatusOnlyDiff),
-            ("epics/E0001-demo/repos.md", true, Unsafe),
+            ("epics/E0001-demo/repos.json", true, Unsafe),
             ("epics/E0001-demo/notes.md", true, Unsafe),
             ("epics/E0001-demo/T0001-task/.lock", true, Operational),
             (

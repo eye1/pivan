@@ -12,7 +12,7 @@ Current live callers are workspace `AGENTS.md`, `.agents/skills/**`, retained hy
 Workspace-bound runtime helpers may read/write only the selected workspace.
 `smoke-evidence` (formerly `pr-smoke-assets`, still accepted as an alias) is explicitly source-worktree-bound as documented above. Sibling helper invocation resolves through `PIVAN_HARNESS_RUNTIME_ROOT`, never through `<workspace>/scripts`. Workspace validity is `AGENTS.md` + `README.md` + `epics/`; a scripts directory is not a marker.
 
-`task-source-setup` is the preferred model-facing setup path for task source work. It resolves a single epic source repo from `repos.md` or an explicit `--repo`, calls `task-worktree`, creates/reuses the workspace-root `tmp/<epic-id>/<task-id>/source-worktree` alias, upserts canonical Kanban repository metadata, appends trace evidence, and prints a short copy-safe `git -C "$PIVAN_TASK_SCRATCH/source-worktree" ...` command.
+`task-source-setup` is the preferred model-facing setup path for task source work. It resolves a single epic source repo from `repos.json` or an explicit `--repo`, calls `task-worktree`, creates/reuses the workspace-root `tmp/<epic-id>/<task-id>/source-worktree` alias, upserts canonical Kanban repository metadata, appends trace evidence, and prints a short copy-safe `git -C "$PIVAN_TASK_SCRATCH/source-worktree" ...` command.
 
 `task-scratch path <task-path> [--create] [--category evidence|disposable]` resolves canonical root scratch and `task-scratch hygiene <task-path>` reports it read-only; the legacy migration subcommands and `preserve` were removed in T1743 (see [task scratch](../task-scratch.md)).
 

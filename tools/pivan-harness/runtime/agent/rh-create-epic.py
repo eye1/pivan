@@ -246,7 +246,7 @@ See [INDEX.md](INDEX.md) for task-level status.
     (epic_dir / "INDEX.md").write_text(index_md, encoding="utf-8")
     (epic_dir / "notes.md").touch(exist_ok=False)
     if repos is not None:
-        (epic_dir / "repos.md").write_text(repos if repos.endswith("\n") else repos + "\n", encoding="utf-8")
+        (epic_dir / "repos.json").write_text(repos if repos.endswith("\n") else repos + "\n", encoding="utf-8")
 
 
 def insert_readme_row(lines: list[str], section_heading: str, row: str) -> tuple[list[str], bool]:
@@ -307,8 +307,8 @@ def validate_created_artifacts(epic_dir: Path, kind: str, repos_expected: bool) 
     notes = epic_dir / "notes.md"
     if notes.is_symlink() or not notes.is_file() or notes.read_bytes() != b"":
         raise EpicError("generated notes.md must be an empty regular file")
-    if repos_expected != (epic_dir / "repos.md").is_file():
-        raise EpicError("generated repos.md presence does not match input")
+    if repos_expected != (epic_dir / "repos.json").is_file():
+        raise EpicError("generated repos.json presence does not match input")
     readme = README.read_text(encoding="utf-8")
     if epic_dir.name not in readme:
         raise EpicError("README.md does not contain the generated epic row")
@@ -449,7 +449,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--goal-file", required=True, help="UTF-8 Markdown file for the epic Goal section")
     parser.add_argument("--why-file", required=True, help="UTF-8 Markdown file for the epic Why section")
     parser.add_argument("--scope-file", required=True, help="UTF-8 Markdown file for the epic Scope section")
-    parser.add_argument("--repo-catalog-file", help="Optional UTF-8 Markdown content to write as the new epic repos.md")
+    parser.add_argument("--repo-catalog-file", help="Optional UTF-8 JSON catalog to write as the new epic repos.json")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON result")
     parser.add_argument("--max-retries", type=int, default=3, help="Maximum publish attempts after remote movement")
     args = parser.parse_args(argv)

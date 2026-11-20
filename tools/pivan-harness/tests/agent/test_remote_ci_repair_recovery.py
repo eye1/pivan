@@ -80,7 +80,7 @@ def test_exact_native_start_once_with_fresh_failure_destination_and_controls(rep
     if refusal == "repair-pause": config["scheduler"]["pauseRequested"] = True
     if refusal == "session": config["scheduler"]["piSession"] = "foreign-worker"
     if refusal == "epic": (original.parent / "epic.md").write_text("**Status:** ❌ Cancelled\n")
-    if refusal == "catalog": (original.parent / "repos.md").write_text("# Changed catalog\n")
+    if refusal == "catalog": (original.parent / "repos.json").write_text("# Changed catalog\n")
     config_path.write_text(json.dumps(config))
     def current(args):
         value = provider_query(args)

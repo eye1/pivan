@@ -24,7 +24,7 @@ Run the `rh-task/task-state.md` sweep before switching tasks, ending a session, 
 | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `epics/`                                                                                          | Epics and their task folders                                                            |
 | `README.md`                                                                                       | Master epic index; update when an epic is added, completed or changes status            |
-| `epics/*/repos.md`                                                                                | Schema-defined repo facts/docs router, saved CI setup and numbered CI targets           |
+| `epics/*/repos.json`                                                                                | Schema-defined repo facts/docs router, saved CI setup and numbered CI targets           |
 | `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/<repo>` | Canonical primary clones                                                                |
 | `artifacts/<epic-id>/<task-id>/`                                                                  | Ignored, local-only retained task inputs, attachments and outputs                       |
 | `artifacts/README.md`                                                                             | Optional local index of shared tools and stored skills; created when first needed       |
@@ -45,7 +45,7 @@ Run the `rh-task/task-state.md` sweep before switching tasks, ending a session, 
 
 ### Filesystem boundary
 
-Use only exact roots resolved from task state, `repos.md`, `PIVAN_*` environment variables or `pivan-harness task-source-setup` output; if none resolves, ask. Pi runs inside the macOS app, so never scan broad home, Library, Application Support, Containers, iCloud or personal-data folders (Mail, Messages, Photos, Safari, Contacts, Calendars): doing so triggers macOS privacy prompts. The tool boundary guard enforces this. If a task genuinely needs a path outside the boundary and no in-boundary route exists (read tool, resolved roots), ask the operator to turn the guard off. Do not ask for likely false positives, and never rewrite a path to get around the guard.
+Use only exact roots resolved from task state, `repos.json`, `PIVAN_*` environment variables or `pivan-harness task-source-setup` output; if none resolves, ask. Pi runs inside the macOS app, so never scan broad home, Library, Application Support, Containers, iCloud or personal-data folders (Mail, Messages, Photos, Safari, Contacts, Calendars): doing so triggers macOS privacy prompts. The tool boundary guard enforces this. If a task genuinely needs a path outside the boundary and no in-boundary route exists (read tool, resolved roots), ask the operator to turn the guard off. Do not ask for likely false positives, and never rewrite a path to get around the guard.
 
 ### Operator override
 

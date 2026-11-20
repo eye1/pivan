@@ -3,7 +3,7 @@ name: Full release of Pivan
 description: Form a full-release task using the current Pivan release runbook and epic policy.
 ---
 
-Read this epic's `repos.md` to resolve the Pivan source repository. Read this epic's
+Read this epic's `repos.json` to resolve the Pivan source repository. Read this epic's
 `epic.md` release policy and the source repository's `docs/release-notes.md`,
 including **Release/version cut runbook**, before forming the task contract.
 Those documents own the current procedure, commands, signing pins and gates;

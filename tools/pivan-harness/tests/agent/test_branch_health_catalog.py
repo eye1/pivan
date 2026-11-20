@@ -36,11 +36,11 @@ def test_no_ci_cross_catalog_conflicts(workspace, kind, omits):
             item = {**item, 'acquiredAt': '2026-01-01T00:00:00Z', 'source': 'legacy', 'limitations': ''}
         text = catalog(item)
         return text.replace('"schemaVersion": 2', '"schemaVersion": 1') if legacy else text
-    (first.parent / 'repos.md').write_text(render(value, kind in ('equal-v1', 'metadata-v1', 'mixed')))
+    (first.parent / 'repos.json').write_text(render(value, kind in ('equal-v1', 'metadata-v1', 'mixed')))
     second_text = render(other, kind in ('equal-v1', 'metadata-v1'))
     if kind == 'metadata-v1':
         second_text = second_text.replace('"source": "legacy"', '"source": "other"')
-    (second.parent / 'repos.md').write_text(second_text)
+    (second.parent / 'repos.json').write_text(second_text)
     subprocess.run(['git', '-C', str(workspace), 'symbolic-ref', 'HEAD', 'refs/heads/main'], check=True, capture_output=True)
     subprocess.run(['git', '-C', str(workspace), 'add', '.'], check=True, capture_output=True)
     subprocess.run(['git', '-C', str(workspace), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
@@ -106,7 +106,7 @@ def test_malformed_or_unsafe_combined_identity_cannot_omit_ci(workspace, monkeyp
 @pytest.mark.parametrize('mutation', ['dirty', 'deleted', 'untracked', 'symlink', 'head', 'branch'])
 def test_final_fresh_catalog_proof_refuses_changes_after_provider_read(workspace, mutation):
     task, github = no_ci_fixture(workspace)
-    catalog = task.parent / 'repos.md'
+    catalog = task.parent / 'repos.json'
     changed = []
 
     def query(endpoint):
@@ -138,12 +138,12 @@ def test_final_fresh_catalog_proof_refuses_changes_after_provider_read(workspace
 
 def test_same_content_replacement_during_bounded_hint_read_refuses(workspace, monkeypatch):
     task, _ = no_ci_fixture(workspace)
-    catalog = task.parent / 'repos.md'
+    catalog = task.parent / 'repos.json'
     directory = references.os.open(task.parent, references.FLAGS)
     original = references.os.stat
 
     def replace_before_path_recheck(path, *args, **kwargs):
-        if path == 'repos.md' and kwargs.get('dir_fd') == directory:
+        if path == 'repos.json' and kwargs.get('dir_fd') == directory:
             replacement = catalog.with_name('replacement.md')
             replacement.write_bytes(catalog.read_bytes())
             replacement.replace(catalog)
@@ -152,6 +152,6 @@ def test_same_content_replacement_during_bounded_hint_read_refuses(workspace, mo
     monkeypatch.setattr(references.os, 'stat', replace_before_path_recheck)
     try:
         with pytest.raises(ValueError, match='changed during read'):
-            references.read_file(directory, 'repos.md')
+            references.read_file(directory, 'repos.json')
     finally:
         references.os.close(directory)

@@ -138,7 +138,7 @@ describe("epic template prompt snapshots", () => {
     ]) {
       expect(prompt).toContain(epicTemplate.guidance);
       expect(prompt).toContain("Task template: Full release of Pivan");
-      expect(prompt).toContain("repos.md");
+      expect(prompt).toContain("repos.json");
       expect(prompt).toContain("docs/release-notes.md");
       expect(prompt).toContain("not release execution");
       expect(prompt).toContain("not execution consent");
@@ -1366,7 +1366,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain(
       "Derive the documentation corpus from the selected epic and its repo context",
     );
-    expect(prompt).toContain("epic.md and repos.md when present");
+    expect(prompt).toContain("epic.md and repos.json when present");
     expect(prompt).toContain(
       "use a bounded grep/scan of the epic INDEX.md for relevant task/doc references",
     );
@@ -1425,7 +1425,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain("Read for task lookup");
     expect(prompt).not.toMatch(/read the selected epic[^.]*INDEX\.md;/i);
     // epic.md remains a required preread.
-    expect(prompt).toContain("read its `epic.md` and `repos.md`");
+    expect(prompt).toContain("read its `epic.md` and `repos.json`");
     // Bounded duplicate/overlap lookup instruction is present and strengthened.
     // Direct and compiled renderers share the same dense bounded-lookup wording.
     expect(prompt).toContain("read only matching candidate checklists");
