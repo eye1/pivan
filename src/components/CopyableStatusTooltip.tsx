@@ -163,6 +163,7 @@ export function CopyableStatusTooltip({
   }, [hasDetails, open, dismiss, focusOpener]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Losing details must cancel disclosure timers and close saved open state, not merely hide the surface.
     if (!hasDetails) dismiss();
   }, [hasDetails, dismiss]);
 

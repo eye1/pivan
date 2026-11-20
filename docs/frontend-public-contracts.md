@@ -1,7 +1,8 @@
 # Frontend public contracts (T1019)
 
 The checked [ownership inventory](../tooling/frontend-ownership.json) admits named
-modules, not whole directories. Public means a **foreign production consumer needs
+public modules, not whole directories. Private ownership derives from declared
+feature folders, but that does not grant foreign access. Public means a **foreign production consumer needs
 access**, not that every exported symbol is an ideal independent API. Owning-feature
 imports and direct tests do not require public permission. The inventory suite
 rejects unused public modules and unused feature dependency admissions; real ESLint

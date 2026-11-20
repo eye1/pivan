@@ -1,9 +1,11 @@
 # Frontend feature boundaries
 
 T0977 established the feature foundation; T1003 closes the whole-frontend migration.
-The machine-readable ownership inventory and public contracts live in
-`tooling/frontend-ownership.json`, with no temporary cross-owner exemptions. Every
-browser production file (including CSS, assets and ambient types) has one owner.
+The machine-readable owner declarations, outside-feature file assignments and public
+contracts live in `tooling/frontend-ownership.json`, with no temporary cross-owner
+exemptions. Files under `src/features/<name>/` derive ownership from a declared
+feature owner; app/platform/shared are not feature declarations. Every browser
+production file (including CSS, assets and ambient types) has one owner.
 Tests and `src/piExtensions/**` are explicitly outside the browser inventory.
 [App composition](frontend-app-composition.md) owns the final app/platform/shared
 map, type/runtime distinction, connected evidence and change-impact probes.
@@ -140,8 +142,10 @@ introduced for this pure decision.
 ## Allowed graph
 
 The real ESLint config checks resolved imports, type imports, re-exports and literal
-lazy imports using the actual TypeScript config. The inventory test rejects missing,
-duplicate or stale ownership. Relative spellings and TypeScript extension/index
+lazy imports using the actual TypeScript config. Complete production enumeration
+rejects unknown feature folders, unowned outside-tree files, duplicate/conflicting or
+stale explicit assignments, and redundant feature listings. Named permissions and
+import targets must exist; derived ownership never grants public access. Relative spellings and TypeScript extension/index
 resolution cannot evade boundaries. Retained paths follow their checked owner, not
 legacy directory exemptions.
 
@@ -182,7 +186,9 @@ Moved to [evidence](evidence/frontend-feature-boundaries.md#representative-chang
 ## Ongoing maintenance
 
 The terminal composition task removes the migration ledger. Future changes update
-exact file ownership/public contracts and retain connected anchors. Owner tickets: session events T0991, session launch
+feature owner declarations, explicit outside-tree assignments and named public
+contracts, and retain connected anchors. Adding a file inside a declared feature
+needs no ownership-list edit; all files still enter coverage and graph checks. Owner tickets: session events T0991, session launch
 T0992, session interaction T0993, Kanban T0995, cockpit T0996, workspace T0997, editor
 T0998, Git T0999, onboarding T1000, monitoring T1001, preferences/diagnostics T1002,
 and enumerated app/platform/shared composition T1003. The last ticket is not an

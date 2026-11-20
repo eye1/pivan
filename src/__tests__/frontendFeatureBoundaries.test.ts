@@ -1,8 +1,13 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve, relative, dirname } from "node:path";
 import { ESLint } from "eslint";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import {
+  createOwnerLookup,
+  createOwnership,
+  productionFiles,
+} from "../../tooling/frontend-boundaries.mjs";
 
 const eslint = new ESLint();
 const rule = "frontend-boundaries/imports";
@@ -37,6 +42,24 @@ const retiredPublicEntrypoints = [
 ];
 
 describe("real-config resolved feature boundaries", () => {
+  it("rejects import-free unowned sources and missing derived targets", async () => {
+    for (const file of [
+      "src/features/typo/empty.ts",
+      "src/features/app/empty.ts",
+      "src/unowned.ts",
+    ])
+      expect((await messages("export const value = 1;", file))[0].message).toContain(
+        "source has no frontend owner",
+      );
+    expect(await messages("export const value = 1;", "src/features/editor/model/new.ts")).toEqual(
+      [],
+    );
+    for (const target of ["./missing-derived", "../ui"])
+      expect(
+        (await messages(`import '${target}';`, "src/features/editor/model/new.ts"))[0].message,
+      ).toContain("target has no frontend owner");
+  });
+
   it.each(retiredPublicEntrypoints)(
     "keeps retired permission %s private under all access forms",
     async (file) => {
@@ -871,19 +894,45 @@ type Inventory = {
   stateTypeEntrypoints: string[];
 };
 const inventory: Inventory = JSON.parse(readFileSync("tooling/frontend-ownership.json", "utf8"));
-const files = Object.values(inventory.owners).flatMap((owner) => owner.files);
-const ownership = new Map(
-  Object.entries(inventory.owners).flatMap(([key, owner]) =>
-    owner.files.map((file) => [file, key]),
-  ),
-);
-function productionFiles(directory: string): string[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    if (["__tests__", "piExtensions"].includes(entry.name)) return [];
-    const file = `${directory}/${entry.name}`;
-    return entry.isDirectory() ? productionFiles(file) : [file];
-  });
-}
+const files = productionFiles("src");
+const ownership = createOwnership(inventory.owners, files);
+
+it("derives all file kinds only in declared features and retains outside assignments", () => {
+  const owners = {
+    editor: { files: ["src/components/EditorAdapter.tsx"] },
+    app: { files: ["src/App.tsx"] },
+    platform: { files: [] },
+    shared: { files: [] },
+  };
+  const featureFiles = ["new.ts", "view.tsx", "style.css", "asset.svg", "ambient.d.ts"].map(
+    (file) => `src/features/editor/${file}`,
+  );
+  const actual = createOwnership(owners, [
+    ...featureFiles,
+    "src/components/EditorAdapter.tsx",
+    "src/App.tsx",
+  ]);
+  for (const file of featureFiles) expect(actual.get(file)).toBe("editor");
+  expect(actual.get("src/components/EditorAdapter.tsx")).toBe("editor");
+  const lookup = createOwnerLookup(owners);
+  for (const name of ["typo", "app", "shared", "platform"])
+    expect(lookup(`src/features/${name}/empty.ts`)).toBeUndefined();
+  for (const file of ["src/features/typo/empty.ts", "src/unowned.css"])
+    expect(() => createOwnership(owners, [...actual.keys(), file])).toThrow("no frontend owner");
+  expect(() => createOwnership(owners, featureFiles)).toThrow("stale explicit ownership");
+  for (const assignment of [
+    { ...owners, app: { files: ["src/components/EditorAdapter.tsx"] } },
+    {
+      ...owners,
+      editor: { files: ["src/components/EditorAdapter.tsx", "src/components/EditorAdapter.tsx"] },
+    },
+  ])
+    expect(() => createOwnerLookup(assignment)).toThrow("duplicate explicit ownership");
+  for (const owner of ["editor", "app"])
+    expect(() =>
+      createOwnerLookup({ ...owners, [owner]: { files: ["src/features/editor/new.ts"] } }),
+    ).toThrow("feature ownership must be folder-derived");
+});
 const config = ts.readConfigFile("tsconfig.json", ts.sys.readFile);
 if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
 const options = ts.parseJsonConfigFileContent(config.config, ts.sys, process.cwd()).options;
@@ -903,8 +952,11 @@ function resolvedImports(file: string) {
 }
 
 it("owns every browser production module, style, asset and ambient type exactly once", () => {
-  expect([...files].sort()).toEqual(productionFiles("src").sort());
+  expect([...ownership.keys()].sort()).toEqual([...files].sort());
   expect(new Set(files).size).toBe(files.length);
+  for (const file of files) expect(ownership.get(file), file).toBeDefined();
+  for (const owner of Object.values(inventory.owners))
+    for (const file of owner.files) expect(file).not.toMatch(/^src\/features\//);
   for (const owner of Object.values(inventory.owners)) {
     expect(owner.task).toMatch(/^T\d{4}$/);
     expect(owner.responsibility.length).toBeGreaterThan(0);

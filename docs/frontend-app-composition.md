@@ -1,9 +1,13 @@
 # Frontend app composition (T1003)
 
-The feature migration is complete. `tooling/frontend-ownership.json` assigns every
-browser source, CSS asset and ambient type exactly once. Ownership is independent
-of directory spelling: retained `services/`, `store/`, `hooks/` and `lib/` modules
-are checked too. There is no temporary per-caller import ledger. Tests and the
+The feature migration is complete. `tooling/frontend-ownership.json` declares feature
+owners and explicit assignments outside `src/features/`. Within a declared feature,
+the folder determines ownership without per-file entries; unknown feature folders
+are rejected. Complete browser enumeration checks every source, CSS asset and ambient
+type exactly once, including retained `services/`, `store/`, `hooks/` and `lib/`
+modules and feature-owned adapters outside the feature tree. Explicit entries cannot
+be duplicate/conflicting, stale or redundant with derived ownership. Named public,
+app, state-type and purity permissions remain separate and require existing files. There is no temporary per-caller import ledger. Tests and the
 Node/Pi runtime remain separate; this work changes no native implementation.
 
 ## Composition and lifetime

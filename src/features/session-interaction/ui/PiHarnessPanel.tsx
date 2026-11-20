@@ -277,7 +277,7 @@ export function PiHarnessPanel({
 
   // Reset question dismissed flag when a new question arrives — intentional effect
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- A new question must clear dismissal of the previous question, while dismissing the current one stays a user gesture.
     if (activeQuestion) setQuestionDismissed(false);
   }, [activeQuestion]);
 
@@ -502,7 +502,7 @@ export function PiHarnessPanel({
   useLayoutEffect(() => {
     // Invalidate user picker intent across runtime identity/model/connection changes,
     // including A→B→A; stale capability replies cannot revive old choices.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Clear saved picker intent on identity/model/connection changes, including A→B→A, so stale capability replies cannot revive it.
     setThinkingPickerTarget(null);
   }, [sessionId, currentModel, isConnected, activeSessionPath]);
 

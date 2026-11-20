@@ -35,6 +35,7 @@ export function RemoteCiRepairAction({
   const [result, setResult] = useState<RemoteCiRepairResult | null>(null);
   const runIdentity = JSON.stringify(run);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- A new run identity must discard the previous repair UI while cleanup fences its pending completions.
     setOpen(false);
     setBusy(null);
     setInspection(null);

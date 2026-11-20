@@ -50,13 +50,12 @@ const noHarnessUiDispatch = {
  *
  * Enforces the App.tsx shell-composition architecture:
  * - Forbids `useEffect(` calls (must use `useAppLifecycle`)
- * - Forbids `handlers={{...}}` prop patterns (surfaces dispatch to Redux directly)
  */
 const noAppTsxPropRelay = {
   meta: {
     type: "problem",
     docs: {
-      description: "Forbid useEffect and handler-prop glue in App.tsx to enforce shell composition",
+      description: "Forbid React useEffect in App.tsx to enforce shell composition",
     },
     schema: [],
   },
@@ -68,20 +67,6 @@ const noAppTsxPropRelay = {
             node,
             message:
               "App.tsx must not call useEffect. Move lifecycle effects to useAppLifecycle() instead.",
-          });
-        }
-      },
-      JSXAttribute(node) {
-        if (
-          node.name.type === "JSXIdentifier" &&
-          node.name.name === "handlers" &&
-          node.value?.type === "JSXExpressionContainer" &&
-          node.value.expression.type === "ObjectExpression"
-        ) {
-          context.report({
-            node,
-            message:
-              "App.tsx must not pass handler objects as props. Surfaces must dispatch to Redux directly.",
           });
         }
       },
@@ -107,7 +92,7 @@ export default tseslint.config(
         },
       ],
       "react-hooks/exhaustive-deps": "warn",
-      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/set-state-in-effect": "error",
     },
   },
   // Test files: relax style rules while still bounding file growth.
@@ -216,7 +201,7 @@ export default tseslint.config(
                 if (name && name[0] === name[0].toLowerCase()) {
                   context.report({
                     node,
-                    message: `Component file "${base}.tsx" exports "${name}" — move pure logic to lib/, parsers/, or utils.ts.`,
+                    message: `Component file "${base}.tsx" exports "${name}" — move feature logic to domain/, application/, or model/ according to responsibility, or to genuinely shared contracts.`,
                   });
                 }
               }
@@ -272,7 +257,7 @@ export default tseslint.config(
   },
   // A15: forbid view-library imperative handles (refs) in store/ files.
   // Thunks and slices must not hold refs to DOM, react-arborist, Monaco,
-  // xterm, or any other imperative API. All imperative interaction flows
+  // or any other imperative API. All imperative interaction flows
   // through the controlled-view useEffect in the component, never from
   // store code. This structurally enforces the A15 one-way gate.
   {
@@ -299,12 +284,6 @@ export default tseslint.config(
               message:
                 "Monaco editor types are view-library handles. They must never appear " +
                 "in store/ code. Editor state goes through Redux tabs/content actions (A15).",
-            },
-            {
-              group: ["@xterm/xterm"],
-              message:
-                "xterm types are view-library handles. They must never appear in store/ code. " +
-                "Terminal state goes through Redux harness/sessions actions (A15).",
             },
           ],
           paths: [

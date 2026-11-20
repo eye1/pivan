@@ -24,7 +24,9 @@ policy-only change needs no consumer edit; connected stories guard wiring.
 
 ## Migration handoff
 
-`tooling/frontend-ownership.json` is the exact inventory. Twelve old paths were removed,
+`tooling/frontend-ownership.json` declares feature owners, explicit outside-feature
+assignments and exact named permissions; feature files are folder-owned and remain
+in complete browser coverage/graph checks. Twelve old paths were removed,
 with all static production/test consumers migrated. Public entries are named modules,
 not permission for private application imports. Existing pure/transport/UI checks
 cover relocated owners; shared thinking capability normalization is explicitly pure.

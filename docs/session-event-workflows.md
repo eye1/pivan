@@ -131,7 +131,9 @@ their identity/stale-read/admission checks.
 
 ## Enforced dependencies and migration handoff
 
-The exact inventory is `tooling/frontend-ownership.json`. Domain/application use only
+`tooling/frontend-ownership.json` declares owners, outside-feature assignments and
+exact permissions. Session-event files derive ownership from their declared feature
+folder and remain in complete browser coverage/graph checks. Domain/application use only
 own inward modules and checked pure leaves. Existing reused DTOs/diagnostic/name helpers
 are explicitly pure-shared in place; the diff wire contract moved to
 `types/piRpcDiff.ts` so `types/piRpc.ts` does not import mixed `types.ts`.
