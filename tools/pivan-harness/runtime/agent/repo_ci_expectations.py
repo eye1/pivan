@@ -4,7 +4,6 @@ Configuration acquisition is explicit; recurring observation never discovers set
 """
 from __future__ import annotations
 
-from datetime import datetime
 import hashlib
 import json
 import os
@@ -39,13 +38,11 @@ def parse(text, repository, base):
             "exactly one pivan-ci-expectations catalog block required")
     document = json.loads(blocks[0], object_pairs_hook=unique)
     require(isinstance(document, dict) and set(document) == {"schemaVersion", "repositories"}
-            and type(document["schemaVersion"]) is int and document["schemaVersion"] in (1, 2)
+            and type(document["schemaVersion"]) is int and document["schemaVersion"] == 2
             and isinstance(document["repositories"], list) and len(document["repositories"]) <= 100,
             "unsupported CI setup schema")
     seen, selected = set(), None
     fields = {"repository", "base", "hostedCi", "checks", "origin"}
-    if document["schemaVersion"] == 1:
-        fields |= {"acquiredAt", "source", "limitations"}
     for record in document["repositories"]:
         require(isinstance(record, dict) and set(record) == fields, "unsupported CI setup record")
         require(isinstance(record["repository"], str) and REPOSITORY.fullmatch(record["repository"])
@@ -59,11 +56,6 @@ def parse(text, repository, base):
                 "CI yes requires nonempty checks; CI no requires explicit false and empty checks")
         require(isinstance(record["origin"], str) and record["origin"] in {"operator-declared", "provider-discovered"},
                 "CI setup provenance unavailable")
-        if document["schemaVersion"] == 1:
-            require(all(isinstance(record[field], str) for field in ("acquiredAt", "source", "limitations"))
-                    and record["source"].strip(), "CI setup provenance unavailable")
-            instant = datetime.fromisoformat(record["acquiredAt"].replace("Z", "+00:00"))
-            require(instant.tzinfo is not None, "CI setup acquisition time needs timezone")
         contexts = set()
         for check in record["checks"]:
             require(isinstance(check, dict) and set(check) in (

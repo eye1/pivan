@@ -16,13 +16,9 @@ from test_task_ci_wait import cli, waiter
 from test_rh_task_pr_merge import Fixture, POLICY
 
 
-def commit(task, value, version=1):
+def commit(task, value):
     path = task.parent / 'repos.md'
-    text = catalog(value)
-    if version == 2:
-        value = {key: value[key] for key in ('repository', 'base', 'hostedCi', 'checks', 'origin')}
-        text = catalog(value).replace('"schemaVersion": 1', '"schemaVersion": 2')
-    path.write_text(text)
+    path.write_text(catalog(value))
     root = task.parents[2]
     for args in (('add', '.'), ('commit', '--allow-empty', '-m', 'reviewed explicit setup')):
         subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True)
@@ -32,16 +28,16 @@ def commit(task, value, version=1):
 def test_parse_explicit_yes_no_and_provenance(hosted):
     value = record(hosted=hosted, checks=[dict(context='CI', appId=15368)] if hosted else [])
     assert setup.parse(catalog(value), 'EXAMPLE/fixture', 'main') == value
-    # Informational acquisition date is not a TTL.
-    value['acquiredAt'] = '2000-01-01T00:00:00+00:00'
-    assert setup.parse(catalog(value), 'example/fixture', 'main') == value
+    legacy = {**value, 'acquiredAt': '2026-01-01T00:00:00Z', 'source': 'legacy', 'limitations': ''}
+    with pytest.raises(RuntimeError, match='unsupported CI setup schema'):
+        setup.parse(catalog(legacy).replace('"schemaVersion": 2', '"schemaVersion": 1'), 'example/fixture', 'main')
 
 
 @pytest.mark.parametrize('hosted', [True, False])
 def test_compact_record_and_evidence(hosted):
     value = record(hosted=hosted, checks=[dict(context='Required CI', appId=15368)] if hosted else [])
     value = {key: value[key] for key in ('repository', 'base', 'hostedCi', 'checks', 'origin')}
-    text = catalog(value).replace('"schemaVersion": 1', '"schemaVersion": 2')
+    text = catalog(value)
     assert setup.parse(text, 'example/fixture', 'main') == value
     provider = Provider('success' if hosted else 'empty', workflow=hosted)
     if not hosted:
@@ -65,7 +61,7 @@ def test_compact_record_and_evidence(hosted):
 def test_compact_producer_contract(check, origin, valid):
     value = record(checks=[check], origin=origin)
     value = {key: value[key] for key in ('repository', 'base', 'hostedCi', 'checks', 'origin')}
-    text = catalog(value).replace('"schemaVersion": 1', '"schemaVersion": 2')
+    text = catalog(value)
     if valid:
         assert setup.parse(text, 'example/fixture', 'main') == value
     else:
@@ -91,8 +87,8 @@ def test_invalid_setup_refuses(fault):
     if fault == 'missing': text = '# no setup\n'
     if fault == 'duplicate-block': text += text
     if fault == 'duplicate-record': text = text.replace('"repositories": [', '"repositories": [' + json.dumps(value) + ',')
-    if fault == 'duplicate-key': text = text.replace('"schemaVersion": 1', '"schemaVersion": 1, "schemaVersion": 1')
-    if fault == 'unknown-version': text = text.replace('"schemaVersion": 1', '"schemaVersion": 3')
+    if fault == 'duplicate-key': text = text.replace('"schemaVersion": 2', '"schemaVersion": 2, "schemaVersion": 2')
+    if fault == 'unknown-version': text = text.replace('"schemaVersion": 2', '"schemaVersion": 3')
     if fault == 'malformed-json': text = text.replace('"schemaVersion"', 'schemaVersion')
     if fault == 'oversized': text += 'x' * setup.LIMIT
     with pytest.raises((RuntimeError, ValueError)):
@@ -100,12 +96,9 @@ def test_invalid_setup_refuses(fault):
                     'develop' if fault == 'wrong-base' else 'main')
 
 
-@pytest.mark.parametrize('version', [1, 2])
 @pytest.mark.parametrize('fault', ['dirty', 'feature-primary', 'feature-worktree', 'outside-task', 'symlink-catalog', 'changed'])
-def test_primary_catalog_trust_and_rebinding(tmp_path, monkeypatch, fault, version):
+def test_primary_catalog_trust_and_rebinding(tmp_path, monkeypatch, fault):
     task = workspace(tmp_path / 'workspace')
-    if version == 2:
-        commit(task, record(), version)
     root = task.parents[2]
     monkeypatch.setenv('PIVAN_WORKSPACE_ROOT', str(root))
     snapshot = setup.load(str(task), 'example/fixture', 'main')
@@ -128,14 +121,13 @@ def test_primary_catalog_trust_and_rebinding(tmp_path, monkeypatch, fault, versi
         else: setup.load(str(task), 'example/fixture', 'main')
 
 
-@pytest.mark.parametrize('version', [1, 2])
-def test_protected_repair_exact_binding(tmp_path, monkeypatch, version):
+def test_protected_repair_exact_binding(tmp_path, monkeypatch):
     import remote_ci_protected_repair as repair
     task = workspace(tmp_path / 'workspace')
     root = task.parents[2]
     epic = task.parent
     (epic / 'epic.md').write_text('**Status:** 🟡 In progress\n')
-    commit(task, record(), version)
+    commit(task, record())
     monkeypatch.setattr(repair, 'declared_clones', lambda *_: [('fixture', root)])
     result = repair.bind_epic(root, str(epic), 'example/fixture', 'main', None)
     assert result['hostedCi'] and result['baseBranch'] == 'main'
@@ -206,17 +198,14 @@ def test_operator_legacy_creator_pin_and_provider_any_source():
     assert gate.evaluate(p.query, p.repository, p.pr, value)['state'] == 'success'
 
 
-@pytest.mark.parametrize('version', [1, 2])
 @pytest.mark.parametrize('mode,outcome', [('yes', 'ready'), ('no', 'ready'), ('missing', 'pending-timeout'),
     ('failed', 'failed'), ('skipped', 'failed'), ('neutral', 'failed'), ('wrong-app', 'unknown-scope'),
     ('absent', 'unknown-scope'), ('contradiction', 'unknown-scope')])
-def test_actual_public_cli_saved_setup_smoke(cli, mode, outcome, version):
+def test_actual_public_cli_saved_setup_smoke(cli, mode, outcome):
     command, _, env, root = cli
     task = Path(env['PIVAN_TASK_PATH'])
     if mode in {'no', 'contradiction'}:
-        commit(task, record(hosted=False, checks=[]), version)
-    elif version == 2:
-        commit(task, record(), version)
+        commit(task, record(hosted=False, checks=[]))
     if mode == 'no':
         (root / 'provider/checks.json').write_text(json.dumps(dict(total_count=0, check_runs=[])))
     if mode == 'absent':
@@ -244,6 +233,20 @@ def test_actual_public_cli_saved_setup_smoke(cli, mode, outcome, version):
     calls = (root / 'calls').read_text() if (root / 'calls').exists() else ''
     assert 'pr merge' not in calls and '/branches/' not in calls
     if mode == 'no': assert report['checks']['hostedNotApplicable']
+
+
+def test_actual_public_wait_refuses_v1_without_provider_calls(cli):
+    command, _, env, root = cli
+    task = Path(env['PIVAN_TASK_PATH'])
+    value = {**record(), 'acquiredAt': '2026-01-01T00:00:00Z', 'source': 'legacy', 'limitations': ''}
+    (task.parent / 'repos.md').write_text(catalog(value).replace('"schemaVersion": 2', '"schemaVersion": 1'))
+    subprocess.run(['git', '-C', env['PIVAN_WORKSPACE_ROOT'], 'commit', '-am', 'reviewed legacy setup'], check=True, capture_output=True)
+    result = subprocess.run([*command, '--max-seconds', '3', '--interval-seconds', '1'],
+                            env=env, capture_output=True, text=True, timeout=8)
+    report = json.loads(result.stdout)
+    assert report['outcome'] == 'unknown-scope' and 'unsupported CI setup schema' in report['reason']
+    calls = (root / 'calls').read_text() if (root / 'calls').exists() else ''
+    assert '/branches/' not in calls and '/check-runs' not in calls and 'pr merge' not in calls
 
 
 def test_actual_public_explicit_acquisition_success_and_refusal(cli):
@@ -293,10 +296,9 @@ def test_wait_ready_is_not_merge_approval_and_final_setup_recheck(tmp_path, monk
     assert len(snapshots) >= 4
 
 
-@pytest.mark.parametrize('version', [1, 2])
 @pytest.mark.parametrize('mode,allowed', [('yes', True), ('no', True), ('missing', False),
-    ('failed', False), ('review', False), ('protection', False), ('contradiction', False)])
-def test_actual_public_merge_smoke_zero_negative_effects(tmp_path, mode, allowed, version):
+    ('failed', False), ('review', False), ('protection', False), ('contradiction', False), ('legacy', False)])
+def test_actual_public_merge_smoke_zero_negative_effects(tmp_path, mode, allowed):
     fixture = Fixture(tmp_path)
     root = Path(__file__).resolve().parents[4]
     driver = tmp_path / 'public_merge.py'
@@ -312,23 +314,24 @@ def test_actual_public_merge_smoke_zero_negative_effects(tmp_path, mode, allowed
         env['PR_OVERRIDES'] = json.dumps(dict(statusCheckRollup=[dict(name='Fixture CI', status='completed', conclusion='failure')]))
     if mode == 'review': env['PR_OVERRIDES'] = json.dumps(dict(reviewDecision='REVIEW_REQUIRED'))
     if mode == 'protection': env['PR_OVERRIDES'] = json.dumps(dict(mergeStateStatus='BLOCKED'))
-    code, report = fixture.invoke('--skip-main-sync', SAVED_SETUP=json.dumps(value), SAVED_SETUP_VERSION=str(version), **env)
+    if mode == 'legacy': env['SAVED_SETUP_LEGACY'] = '1'
+    code, report = fixture.invoke('--skip-main-sync', SAVED_SETUP=json.dumps(value), **env)
     assert (code == 0) == allowed, report
     assert len(fixture.merges()) == int(allowed)
+    if mode == 'legacy': assert 'unsupported CI setup schema' in report['merge']['reason']
     assert not any('/branches/' in ' '.join(call['args']) for call in fixture.calls('gh'))
     if mode == 'no': assert report['merge']['hostedChecks']['hostedNotApplicable']
 
 
-@pytest.mark.parametrize('version', [1, 2])
 @pytest.mark.parametrize('race', ['catalog', 'no-ci-rollup'])
-def test_final_mutation_boundary_rechecks_setup_and_no_ci_guardrails(tmp_path, monkeypatch, capsys, race, version):
+def test_final_mutation_boundary_rechecks_setup_and_no_ci_guardrails(tmp_path, monkeypatch, capsys, race):
     from types import SimpleNamespace
     fixture = Fixture(tmp_path)
     p = Provider()
     p.rebind_head(fixture.head)
     no_ci = race == 'no-ci-rollup'
     value = record(hosted=False, checks=[]) if no_ci else p.setup()
-    commit(fixture.task, value, version)
+    commit(fixture.task, value)
     if no_ci: p.checks = []
     monkeypatch.setenv('PIVAN_WORKSPACE_ROOT', str(fixture.task.parents[2]))
     monkeypatch.setenv('PIVAN_TASK_PATH', str(fixture.task))

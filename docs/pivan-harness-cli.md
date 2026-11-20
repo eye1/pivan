@@ -162,11 +162,10 @@ producer bindings: positive `appId`, or positive `statusCreatorId` for legacy RE
 statuses. Provider-discovered any-source requirements retain `appId: null`; operator
 declarations must pin a producer. No optional-CI mode. Explicit no uses `hostedCi: false`
 and `checks: []` with the actual operator decision, never inferred workflow
-absence, an empty rollup or HTTP 403. Strict legacy v1 records remain readable with
-all their original provenance fields and validation; v2 accepts only the five fields
-shown. Unknown/duplicate fields, malformed provenance or conflicting/wrong targets refuse.
-Monitoring compares full records: conflicting legacy metadata and mixed v1/v2 records
-cannot establish a no-CI omission.
+absence, an empty rollup or HTTP 403. Only v2 is accepted, with exactly the five fields
+shown; v1 records are refused. Unknown/duplicate fields, malformed provenance or
+conflicting/wrong targets refuse. Monitoring compares full records and cannot establish
+a no-CI omission from a rejected v1 catalog or conflicting v2 records.
 
 For explicit initial setup or an **operator-requested refresh**, run:
 
@@ -197,10 +196,10 @@ refuse and ask the setup owner to reconcile, never auto-switch mode. Readiness m
 **hosted CI not expected**, not successful tests or certified local validation.
 Actual provider review/protection/merge refusals, task controls, Stop/Pause, ownership,
 local validation/smoke and failed guardrails remain binding. Saved setup may lag remote
-changes; GitHub's ordinary merge gate remains authoritative. Source delivery requires
-separate compatible installed adoption before converting live catalogs to v2; never use
-unreviewed merge code for bootstrap. Restore v1 catalogs before downgrading to a
-v1-only runtime.
+changes; GitHub's ordinary merge gate remains authoritative. Before adopting a v2-only
+runtime, migrate every affected workspace catalog using a runtime that reads both v1
+and v2; never use unreviewed merge code for bootstrap. To downgrade to a v1-only runtime,
+first use a dual-reader runtime and restore v1 catalogs. No automatic conversion occurs.
 
 ## Bounded foreground CI observation
 

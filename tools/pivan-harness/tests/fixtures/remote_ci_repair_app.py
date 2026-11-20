@@ -20,9 +20,8 @@ def git(root, *args):
 
 
 def catalog():
-    setup = {"schemaVersion": 1, "repositories": [{"repository": "codexa-fixture/repair-fixture", "base": "main",
-        "hostedCi": True, "checks": [{"context": "Required CI", "appId": 15368}], "origin": "operator-declared",
-        "acquiredAt": "2026-11-01T00:00:00Z", "source": "Synthetic fixture explicit setup", "limitations": "No live provider"}]}
+    setup = {"schemaVersion": 2, "repositories": [{"repository": "codexa-fixture/repair-fixture", "base": "main",
+        "hostedCi": True, "checks": [{"context": "Required CI", "appId": 15368}], "origin": "operator-declared"}]}
     return "# Repo catalog\n\n| Source | `repair-fixture`: `synthetic managed clone` |\n\n```pivan-ci-expectations\n" + json.dumps(setup) + "\n```\n"
 
 

@@ -102,9 +102,8 @@ def setup_task_scoped(root, task):
         config["repositories"] = [{"name": repository, "baseBranch": "main", "featureBranch": None, "deployTarget": None, "pullRequests": []}]
         (target / "kanban.json").write_text(json.dumps(config))
     record = {"repository": "example/not-configured", "base": "main", "hostedCi": False, "checks": [],
-        "origin": "operator-declared", "acquiredAt": NOW, "source": "Synthetic operator explicitly configured no CI for main",
-        "limitations": "Disposable test fixture, not actual repository setup"}
-    (task.parent / "repos.md").write_text("```pivan-ci-expectations\n" + json.dumps({"schemaVersion": 1, "repositories": [record]}) + "\n```\n")
+        "origin": "operator-declared"}
+    (task.parent / "repos.md").write_text("```pivan-ci-expectations\n" + json.dumps({"schemaVersion": 2, "repositories": [record]}) + "\n```\n")
     # Trusted N/A intentionally exercises committed primary/main catalog admission.
     for args in (("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "."),
                  ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Synthetic monitoring fixture")):
