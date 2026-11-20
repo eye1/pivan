@@ -89,7 +89,7 @@ function fixture() {
 it("actual CLI keeps default-full/new-file enrollment, isolation, cleanup and failure/empty semantics", () => {
   const f = fixture();
   try {
-    const selectorCheck = `expect(() => console.warn('Selector unknown returned a different result')).toThrow('Redux selector stability warning');`;
+    const selectorCheck = `expect(() => console.warn('Selector unknown returned a different result when called with the same parameters.')).toThrow('Redux selector stability warning');`;
     writeFileSync(
       f.nodeFile,
       `import { test, expect, vi, beforeAll } from 'vitest';
@@ -206,3 +206,82 @@ it("actual cancelled CLI exits unsuccessfully, never reports the hanging test as
     rmSync(f.root, { recursive: true, force: true });
   }
 }, 20_000);
+
+it("shipped guard rejects real named, anonymous, late and input instability without muting ordinary warnings", () => {
+  const f = fixture();
+  const modulePath = (path: string) => JSON.stringify(resolve(sourceRoot, path));
+  try {
+    const inputCheck = `
+      const selector = createSelector([() => [1]], (items) => items.length,
+        { devModeChecks: { inputStabilityCheck: 'always' } });
+      expect(() => selector({})).toThrow('Redux selector stability warning');`;
+    writeFileSync(
+      f.nodeFile,
+      `
+      import { test, expect } from 'vitest';
+      import { createSelector } from ${modulePath("node_modules/reselect/dist/reselect.mjs")};
+      test('Node input-selector diagnostic', () => { ${inputCheck} });
+      test('diagnostic names and negative matching', () => {
+        for (const name of ['unknown', 'selectNamed', 'bound selectNamed']) {
+          expect(() => console.warn('Selector ' + name + ' returned a different result when called with the same parameters. details'))
+            .toThrow('Selector ' + name);
+        }
+        console.warn('Selector ordinary returned a different result for different parameters', { detail: 'retained' });
+        console.warn('The result function returned its own inputs without modification.');
+        console.warn();
+      });`,
+    );
+    writeFileSync(
+      f.domFile,
+      `
+      import { test, expect } from 'vitest';
+      import { useSelector, shallowEqual } from ${modulePath("node_modules/react-redux/dist/react-redux.mjs")};
+      import { act } from ${modulePath("node_modules/@testing-library/react/dist/index.js")};
+      import { createSelector } from ${modulePath("node_modules/reselect/dist/reselect.mjs")};
+      import { renderHookWithProviders } from ${modulePath("src/__tests__/test-utils.tsx")};
+      import { sessionConnecting } from ${modulePath("src/features/session-interaction/state/piRpcSlice.ts")};
+      test('real named unstable selector', () => {
+        function selectNamedUnstable() { return [1]; }
+        expect(() => renderHookWithProviders(() => useSelector(selectNamedUnstable)))
+          .toThrow('Selector selectNamedUnstable returned a different result');
+      });
+      test('real anonymous unstable selector', () => {
+        expect(() => renderHookWithProviders(() => useSelector(() => [1])))
+          .toThrow('Redux selector stability warning');
+      });
+      test('stable at mount, unstable after dispatch', () => {
+        const selectLate = (state) => state.piRpc.sessions.late ? [1] : null;
+        const { store, result } = renderHookWithProviders(() => useSelector(selectLate));
+        expect(result.current).toBeNull();
+        expect(() => act(() => store.dispatch(sessionConnecting('late'))))
+          .toThrow('Redux selector stability warning');
+      });
+      test('stable selector and equality-function controls across new roots', () => {
+        const { store, result } = renderHookWithProviders(() => useSelector((state) => state.piRpc));
+        for (const id of ['one', 'two']) {
+          const before = store.getState();
+          act(() => store.dispatch(sessionConnecting(id)));
+          expect(store.getState()).not.toBe(before);
+          expect(result.current.sessions[id]).toBeDefined();
+        }
+        const equal = renderHookWithProviders(() => useSelector(() => [1], shallowEqual));
+        act(() => equal.store.dispatch(sessionConnecting('three')));
+        expect(equal.result.current).toEqual([1]);
+        console.warn('ordinary DOM warning', { detail: 'retained' });
+      });
+      test('DOM input-selector diagnostic', () => { ${inputCheck} });`,
+    );
+    const result = f.run("run", "--silent=false");
+    const output = result.stdout + result.stderr;
+    expect(result.status, output).toBe(0);
+    expect(output).toContain("7 passed");
+    expect(output).toContain(
+      "Selector ordinary returned a different result for different parameters",
+    );
+    expect(output).toContain("The result function returned its own inputs without modification.");
+    expect(output).toContain("ordinary DOM warning");
+    expect(output).toContain("retained");
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}, 30_000);

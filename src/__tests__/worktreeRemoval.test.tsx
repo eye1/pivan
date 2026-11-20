@@ -81,7 +81,7 @@ describe("selected worktree removal recheck", () => {
     vi.mocked(sourceService.removeSourceWorktree).mockReturnValue(removal.promise);
     vi.mocked(sourceService.readSourceCatalog).mockRejectedValue(new Error("refresh unavailable"));
     render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <DeleteEntryModal />
       </Provider>,
     );
@@ -135,7 +135,7 @@ describe("selected worktree removal recheck", () => {
       vi.mocked(sourceService.inspectSourceWorktree).mockResolvedValue(eligible);
       vi.mocked(sourceService.removeSourceWorktree).mockReturnValue(removal.promise);
       render(
-        <Provider store={store}>
+        <Provider stabilityCheck="always" store={store}>
           <DeleteEntryModal />
         </Provider>,
       );
@@ -161,7 +161,7 @@ describe("selected worktree removal recheck", () => {
       .mockRejectedValueOnce(new Error("helper unavailable"))
       .mockResolvedValueOnce(eligible);
     render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <DeleteEntryModal />
       </Provider>,
     );

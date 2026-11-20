@@ -155,7 +155,13 @@ describe("Cockpit bulk read-model lifetime", () => {
       useSelector(selectCockpitSessionFilesIncludingHarness);
       return null;
     }
-    const view = render(createElement(Provider, { store, children: createElement(CockpitReader) }));
+    const view = render(
+      createElement(Provider, {
+        stabilityCheck: "always",
+        store,
+        children: createElement(CockpitReader),
+      }),
+    );
     expect(selectCockpitSessionFiles.lastResult()).toHaveLength(1);
     view.unmount();
     closeSession(1);

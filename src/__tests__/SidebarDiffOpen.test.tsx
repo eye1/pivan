@@ -54,7 +54,7 @@ describe("Sidebar Diff internal open composition", () => {
       ]),
     );
     render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Sidebar
           isFileSearchVisible={false}
           setIsFileSearchVisible={vi.fn()}

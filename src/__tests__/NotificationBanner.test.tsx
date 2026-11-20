@@ -28,7 +28,7 @@ describe("background creator notification", () => {
     store.dispatch(notificationPush(notification));
     const selectSession = vi.fn(() => store.dispatch(userLiveSessionChanged(42)));
     render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <PiSessionSelectionContext.Provider value={selectSession}>
           <NotificationBanner notification={notification} onViewDetails={vi.fn()} />
         </PiSessionSelectionContext.Provider>

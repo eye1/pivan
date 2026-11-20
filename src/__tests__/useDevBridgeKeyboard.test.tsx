@@ -41,7 +41,7 @@ async function command(payload: Record<string, unknown>) {
 
 beforeEach(async () => {
   bridge.selectorValue = undefined;
-  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "warn");
   document.body.innerHTML =
     '<button class="target">First</button><button class="target">Second</button><button disabled>Disabled</button><div id="plain"></div><svg></svg>';
   renderHook(() => useDevBridge());

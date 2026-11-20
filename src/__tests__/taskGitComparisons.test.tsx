@@ -88,7 +88,7 @@ function mount(value = observation()) {
   const store = createTestStore();
   const reveal = vi.fn();
   const result = render(
-    <Provider store={store}>
+    <Provider stabilityCheck="always" store={store}>
       <TaskCockpitGitStateTab
         taskPath="/task"
         roots={[{ root: "/repo", base: "main" }]}
@@ -181,7 +181,7 @@ describe("task comparison acquisition and presentation", () => {
     vi.mocked(observeGitComparison).mockImplementation(unavailableObservation);
     vi.mocked(observeLocalGitComparison).mockImplementation(unavailableObservation);
     render(
-      <Provider store={createTestStore()}>
+      <Provider stabilityCheck="always" store={createTestStore()}>
         <TaskCockpitGitStateTab
           taskPath="/labels"
           roots={roots.map((root) => ({ root, base: "main" }))}
@@ -292,7 +292,7 @@ describe("task comparison acquisition and presentation", () => {
     );
     const store = createTestStore();
     const element = (visible: boolean) => (
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <BadgeLifetimeHarness visible={visible} />
       </Provider>
     );
@@ -318,7 +318,7 @@ describe("task comparison acquisition and presentation", () => {
     vi.mocked(observeGitComparison).mockResolvedValue(observation());
     const store = createTestStore();
     const renderPanel = (visible: boolean) => (
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <BadgeLifetimeHarness visible={visible} />
       </Provider>
     );
@@ -451,7 +451,7 @@ describe("task comparison acquisition and presentation", () => {
   it("labels partial repository association and its incomplete counts", async () => {
     vi.mocked(observeGitComparison).mockResolvedValue(observation());
     render(
-      <Provider store={createTestStore()}>
+      <Provider stabilityCheck="always" store={createTestStore()}>
         <TaskCockpitGitStateTab
           taskPath="/partial-task"
           roots={[{ root: "/repo", base: "main" }]}
@@ -470,7 +470,7 @@ describe("task comparison acquisition and presentation", () => {
       observation({ root, localEntries: root === "/repo" ? [] : [{ ...entry, scope: "staged" }] }),
     );
     render(
-      <Provider store={createTestStore()}>
+      <Provider stabilityCheck="always" store={createTestStore()}>
         <TaskCockpitGitStateTab
           taskPath="/multi"
           roots={[
@@ -520,7 +520,7 @@ describe("task comparison acquisition and presentation", () => {
     vi.mocked(observeGitComparison).mockReturnValue(pending.promise);
     const store = createTestStore();
     render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <TaskCockpitGitStateTab
           taskPath="/task"
           roots={[{ root: "/repo", base: "main" }]}
@@ -705,7 +705,7 @@ describe("same-repository allocations (T1793)", () => {
       notice: null,
     }));
     render(
-      <Provider store={createTestStore()}>
+      <Provider stabilityCheck="always" store={createTestStore()}>
         <TaskCockpitGitStateTab
           taskPath="/allocations"
           roots={roots}
@@ -773,7 +773,7 @@ describe("same-repository allocations (T1793)", () => {
     );
     expect("repoLabels" in view && view.repoLabels).toEqual(["pivan", "pivan"]);
     render(
-      <Provider store={createTestStore()}>
+      <Provider stabilityCheck="always" store={createTestStore()}>
         <TaskCockpitGitStateTab
           taskPath="/allocation-missing"
           roots={taskComparisonRoots(allocations, [statuses[1]])}
@@ -813,7 +813,7 @@ describe("targeted comparison acquisition", () => {
       );
       const store = createTestStore();
       render(
-        <Provider store={store}>
+        <Provider stabilityCheck="always" store={store}>
           <TaskCockpitGitStateTab
             taskPath="/targeting"
             roots={[

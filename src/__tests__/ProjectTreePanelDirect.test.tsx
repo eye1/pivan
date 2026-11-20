@@ -368,7 +368,7 @@ describe("ProjectTreePanel", () => {
         .mockRejectedValueOnce(new Error("permission denied"))
         .mockResolvedValue(undefined);
       render(
-        <Provider store={store}>
+        <Provider stabilityCheck="always" store={store}>
           <SourcesTreePanel />
           <DeleteEntryModal />
         </Provider>,
@@ -456,7 +456,7 @@ describe("ProjectTreePanel", () => {
       });
     vi.mocked(sourceService.readSourceCatalog).mockRejectedValue(new Error("refresh unavailable"));
     render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <SourcesTreePanel />
         <DeleteEntryModal />
       </Provider>,
@@ -539,7 +539,7 @@ describe("ProjectTreePanel", () => {
     });
     vi.mocked(sourceService.readSourceCatalog).mockResolvedValue([]);
     render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <SourcesTreePanel />
         <DeleteEntryModal />
       </Provider>,
@@ -575,7 +575,7 @@ describe("ProjectTreePanel", () => {
       },
     });
     render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <SourcesTreePanel />
       </Provider>,
     );
@@ -604,7 +604,7 @@ describe("ProjectTreePanel", () => {
       );
     }
     const { rerender } = render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Parent tick={0} />
       </Provider>,
     );
@@ -612,7 +612,7 @@ describe("ProjectTreePanel", () => {
     for (let tick = 1; tick <= 20; tick++) {
       act(() => store.dispatch(gitDiffPathSelected(`/ws/fact-${tick}`)));
       rerender(
-        <Provider store={store}>
+        <Provider stabilityCheck="always" store={store}>
           <Parent tick={tick} />
         </Provider>,
       );

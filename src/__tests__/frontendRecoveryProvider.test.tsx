@@ -187,7 +187,7 @@ function mountDocument(navigation = false) {
   const store = createTestStore();
   stop = startFrontendRecovery(store);
   const mounted = render(
-    <Provider store={store}>
+    <Provider stabilityCheck="always" store={store}>
       <PiSessionShellProvider>
         {navigation ? (
           <>

@@ -35,7 +35,7 @@ function fixture() {
   const store = createTestStore();
   store.dispatch(summaryRefreshed(workspace(0)));
   const view = render(
-    <Provider store={store}>
+    <Provider stabilityCheck="always" store={store}>
       <PiSessionShellContext.Provider
         value={createPiSessionShellMock({ canOpenPiSession: false }).value}
       >

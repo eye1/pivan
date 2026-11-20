@@ -26,12 +26,15 @@ import type { KanbanMetadata } from "../shared/kanban";
 import {
   turnIdle,
   turnRunning,
+  sessionConnecting,
   responsePhaseChanged,
   textReceived,
   activityLoaded,
   type PiRpcActivityEntry,
 } from "../features/session-interaction/state/piRpcSlice";
 import { fileEditing } from "../store/slices/harnessSlice";
+import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
+import { ingestDiffBackedActivity, makeActivityDiffRecord } from "./factories/activityDiffRecord";
 
 // ---------------------------------------------------------------------------
 // Mocks — hoist before imports that consume them
@@ -375,6 +378,35 @@ function renderCockpitWithAiActivity(
     ...overrides,
   });
 }
+
+it("keeps connected Cockpit diff-backed activity stable after mount and unrelated traffic", () => {
+  const record = makeActivityDiffRecord();
+  const { store } = renderCockpitWithAiActivity([]);
+  fireEvent.click(screen.getByRole("button", { name: "Debug" }));
+  expect(screen.getByLabelText("Tool Calls 0")).toBeDefined();
+  act(() => ingestDiffBackedActivity(store.dispatch, "rpc-1", record));
+  fireEvent.click(screen.getByLabelText("Tool Calls 1"));
+  const resultText = () => screen.getByTestId("task-cockpit-tool-call-result-scroll").textContent;
+  expect(document.querySelector('[data-tool-name="edit"]')).not.toBeNull();
+  expect(resultText()).toContain(record.path);
+  expect(resultText()).toContain("beforeGuard");
+  expect(resultText()).toContain("afterGuard");
+  const rawLog = store.getState().piRpc.sessions["rpc-1"].activityLog;
+  expect(rawLog[0]).not.toHaveProperty("diffPayload");
+  expect(rawLog[0]).not.toHaveProperty("filePath");
+  expect(rawLog[0]).not.toHaveProperty("toolName");
+
+  const before = store.getState();
+  act(() => store.dispatch(sessionConnecting("unrelated")));
+  act(() =>
+    store.dispatch(diffRecordUpserted(makeActivityDiffRecord({ id: "unrelated", sessionId: 2 }))),
+  );
+  expect(store.getState()).not.toBe(before);
+  expect(store.getState().piRpc.sessions["rpc-1"].activityLog).toBe(rawLog);
+  expect(resultText()).toContain(record.path);
+  expect(resultText()).toContain("beforeGuard");
+  expect(resultText()).toContain("afterGuard");
+});
 
 function makeGitRepoStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   return {

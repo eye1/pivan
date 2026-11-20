@@ -77,7 +77,7 @@ function mountActions() {
   const root = createRoot(container);
   act(() =>
     root.render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Probe />
       </Provider>,
     ),
