@@ -231,7 +231,7 @@ describe.each(["kanban", "cockpit"] as const)("%s direct Details inventory", (mo
       { store },
     );
     await screen.findAllByText(/initial read denied/);
-    expect(screen.getByText("Git root unconfirmed")).toBeVisible();
+    expect(screen.getByText("Git status unavailable — scan failed")).toBeVisible();
     expect(screen.queryByText("Task worktree unavailable")).toBeNull();
     expect(listAllGitChanges).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Refresh workspace Git context" }));
