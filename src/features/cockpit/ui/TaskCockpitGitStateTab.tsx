@@ -248,6 +248,10 @@ function TaskCockpitGitStatePanel({
         <div className="task-cockpit-git-repos" ref={listRef} onKeyDown={navigateFileRowsByArrow}>
           {observations.map((observation) => {
             const target = observation.target;
+            const repoName =
+              view.repos.find((repo) => repo.repoRoot === observation.root)?.repoName?.trim() ||
+              "Unknown repository";
+            const branch = observation.branch || "Detached HEAD";
             const expanded = !collapsedRoots.includes(observation.root);
             const failedRoot = Boolean(context?.rootErrors[observation.root]);
             return (
@@ -261,7 +265,8 @@ function TaskCockpitGitStatePanel({
                     type="button"
                     className="diff-repo-toggle"
                     aria-expanded={expanded}
-                    title={`${expanded ? "Collapse" : "Expand"} ${observation.root.split("/").pop()}`}
+                    title={`${expanded ? "Collapse" : "Expand"} ${repoName} · ${branch}`}
+                    aria-label={`${expanded ? "Collapse" : "Expand"} ${repoName} · ${branch}`}
                     onClick={() =>
                       changeReview({
                         collapsedRoots: expanded
@@ -275,12 +280,8 @@ function TaskCockpitGitStatePanel({
                         {expanded ? "▾" : "▸"}
                       </span>
                       <span className="diff-repo-title-block">
-                        <span className="section-title no-margin">
-                          {observation.root.split("/").pop()}
-                        </span>
-                        <span className="diff-repo-branch">
-                          {observation.branch || "Detached HEAD"}
-                        </span>
+                        <span className="section-title no-margin">{repoName}</span>
+                        <span className="diff-repo-branch">{branch}</span>
                       </span>
                     </span>
                   </button>
