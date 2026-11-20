@@ -383,9 +383,9 @@ it("keeps connected Cockpit diff-backed activity stable after mount and unrelate
   const record = makeActivityDiffRecord();
   const { store } = renderCockpitWithAiActivity([]);
   fireEvent.click(screen.getByRole("button", { name: "Debug" }));
-  expect(screen.getByLabelText("Tool Calls 0")).toBeDefined();
+  expect(screen.getByLabelText("Write/Edit 0")).toBeDefined();
   act(() => ingestDiffBackedActivity(store.dispatch, "rpc-1", record));
-  fireEvent.click(screen.getByLabelText("Tool Calls 1"));
+  fireEvent.click(screen.getByLabelText("Write/Edit 1"));
   const resultText = () => screen.getByTestId("task-cockpit-tool-call-result-scroll").textContent;
   expect(document.querySelector('[data-tool-name="edit"]')).not.toBeNull();
   expect(resultText()).toContain(record.path);
