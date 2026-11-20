@@ -250,6 +250,7 @@ export function NewPiSessionModeDialog({
     [openPaths, resumeSessions, selectedResumeSessionPath],
   );
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Opening a session invalidates saved resume selection permanently; hiding it alone would restore stale selection after close.
     if (openPaths.has(selectedResumeSessionPath)) setSelectedResumeSessionPath("");
   }, [openPaths, selectedResumeSessionPath]);
   const resumeQuery = resumeFilter.trim();

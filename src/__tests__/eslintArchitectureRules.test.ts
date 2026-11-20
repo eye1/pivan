@@ -67,6 +67,70 @@ const intentNames = [
 ];
 
 describe("frontend architecture flat config", () => {
+  it("makes effect-state updates errors while retaining reasoned local exceptions", async () => {
+    const rule = "react-hooks/set-state-in-effect";
+    const prelude = "import { useEffect, useState } from 'react';";
+    const forbidden = `${prelude}
+      function Probe({ value }) {
+        const [state, setState] = useState('');
+        useEffect(() => {
+          setState(value);
+        }, [value]);
+        return state;
+      }`;
+    const result = await findings(forbidden, "src/hooks/useProbe.ts", rule);
+    expect(result).toHaveLength(1);
+    expect(result[0].severity).toBe(2);
+    expect(
+      await findings(
+        forbidden.replace(
+          "setState(value);",
+          "// eslint-disable-next-line react-hooks/set-state-in-effect -- Synchronize this request lifetime before its async completion.\n          setState(value);",
+        ),
+        "src/hooks/useProbe.ts",
+        rule,
+      ),
+    ).toEqual([]);
+    expect(
+      await findings(
+        `${prelude}
+      function Probe() {
+        const [state, setState] = useState('');
+        return <button onClick={() => setState('clicked')}>{state}</button>;
+      }`,
+        "src/components/Probe.tsx",
+        rule,
+      ),
+    ).toEqual([]);
+    const config = await eslint.calculateConfigForFile("src/hooks/useProbe.ts");
+    expect(config.rules["react-hooks/exhaustive-deps"][0]).toBe(1);
+  });
+
+  it("directs component helpers to responsibility-appropriate feature layers", async () => {
+    const [result] = await findings(
+      "export function helper() {}",
+      "src/components/Probe.tsx",
+      exportRule,
+    );
+    for (const destination of ["domain/", "application/", "model/", "shared contracts"])
+      expect(result.message).toContain(destination);
+    expect(result.message).not.toMatch(/lib\/|parsers\/|utils\.ts/);
+  });
+
+  it("keeps only live store view-library handle restrictions", async () => {
+    const config = await eslint.calculateConfigForFile("src/store/probe.ts");
+    const restriction = config.rules["no-restricted-imports"][1];
+    expect(JSON.stringify(restriction)).not.toContain("xterm");
+    for (const live of [
+      "react-arborist",
+      "monaco-editor",
+      "RefObject",
+      "MutableRefObject",
+      "useRef",
+    ])
+      expect(JSON.stringify(restriction)).toContain(live);
+  });
+
   it.each(intentNames)(
     "reserves intent spelling %s at both boundaries, not gestures",
     async (name) => {
@@ -349,7 +413,9 @@ function useProbe() { const dispatch = useAppDispatch(); ${body} }`;
     ["import { useEffect } from 'react'; useEffect(() => {}, []);", 1],
     ["import { useEffect as effect } from 'react'; effect(() => {}, []);", 1],
     ["import * as R from 'react'; R.useEffect(() => {}, []);", 1],
-    ["const view = <Surface handlers={{ onClick }} />;", 1],
+    ["import React from 'react'; React['useEffect'](() => {}, []);", 1],
+    ["import * as React from 'other'; React.useEffect(() => {}, []);", 0],
+    ["const view = <Surface handlers={{ onClick }} />;", 0],
     ["const view = <Surface onClick={onClick} />; useAppLifecycle();", 0],
     ["function useEffect() {} useEffect();", 0],
     ["import React from 'react'; function probe(React) { React.useEffect(); }", 0],
@@ -414,7 +480,6 @@ function useProbe() { const dispatch = useAppDispatch(); ${body} }`;
       "no-restricted-imports",
       1,
     ],
-    ["src/store/probe.ts", "import { Terminal } from '@xterm/xterm';", "no-restricted-imports", 1],
     ["src/hooks/probe.ts", "import { useRef } from 'react';", "no-restricted-imports", 0],
     ["src/lib/probe.ts", "import React from 'react';", "no-restricted-imports", 1],
     ["src/lib/probe.tsx", "const view = <div />;", "no-restricted-syntax", 1],

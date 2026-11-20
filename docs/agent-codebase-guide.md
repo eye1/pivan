@@ -45,7 +45,11 @@ If this map seems stale, trust the live source tree and update this guide only w
 
 ## Frontend feature ownership
 
-[Feature boundaries](frontend-feature-boundaries.md) owns the delivered graph/APIs/evidence; `tooling/frontend-ownership.json` is the exact checked inventory, with no temporary edges. [App composition](frontend-app-composition.md) owns app/store/provider lifetimes, shared/platform contracts and cycle/import enforcement. Prefer feature-local domain/application/UI/state over the older horizontal layout above.
+[Feature boundaries](frontend-feature-boundaries.md) owns the delivered graph/APIs/evidence; `tooling/frontend-ownership.json` declares feature owners, explicit outside-tree
+assignments and exact named permissions, with no temporary edges. Files in a declared
+`src/features/<name>/` folder are owned without per-file entries; complete browser
+scanning still rejects unknown feature folders, unowned files and stale/duplicate
+assignments. Folder ownership does not make private modules public. [App composition](frontend-app-composition.md) owns app/store/provider lifetimes, shared/platform contracts and cycle/import enforcement. Prefer feature-local domain/application/UI/state over the older horizontal layout above.
 
 [Kanban workflows](kanban-workflows.md) owns Start/Resume, codecs, board/state/events and Resume HITL preservation; native admission authority is unchanged. Eligibility: `src/features/kanban/domain/` through `src/features/kanban/index.ts` TaskSummary adapter; shared creation policy: `src/shared/taskCreation.ts`.
 
@@ -72,8 +76,9 @@ If this map seems stale, trust the live source tree and update this guide only w
 
 Practical defaults:
 
-- New UI sub-pieces go in `components/`; split hooks/components when a surface gains a second lifecycle.
-- New pure logic goes in `lib/`, `harness/`, or `parsers/` and usually gets a Vitest test.
+- Prefer feature-local `ui/` and `hooks/` for feature UI/lifecycles; retained surface pieces may use `components/`. Split when a surface gains a second lifecycle.
+- Put feature logic in `domain/`, `application/` or `model/` according to responsibility; only genuinely reused contracts belong in shared ownership. Retained horizontal pure logic uses `lib/`, `harness/` or `parsers/`. Add appropriate Vitest coverage.
+- Adding files within a declared feature requires no ownership-list edit. Outside-feature paths still need explicit assignments; public/dependency/purity permissions always remain explicit.
 - New Tauri calls go through `services/`; do not call raw `invoke()` from components.
 - Update specialized docs instead of duplicating their details here.
 

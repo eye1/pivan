@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createOwnership, productionFiles } from "../../tooling/frontend-boundaries.mjs";
 import { dirname, relative, resolve } from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
@@ -6,7 +7,7 @@ import { expect, it } from "vitest";
 const inventory = JSON.parse(readFileSync("tooling/frontend-ownership.json", "utf8")) as {
   owners: Record<string, { files: string[] }>;
 };
-const files = Object.values(inventory.owners).flatMap((owner) => owner.files);
+const files = [...createOwnership(inventory.owners, productionFiles("src")).keys()];
 const config = ts.readConfigFile("tsconfig.json", ts.sys.readFile);
 if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
 const options = ts.parseJsonConfigFileContent(config.config, ts.sys, process.cwd()).options;

@@ -16,6 +16,7 @@ export function useWorkspaceDriftCheck(root: string | null) {
   useEffect(() => {
     const request = ++generation.current;
     if (!root) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Enter checking when the root/request lifetime starts, before native completion; generation guards retain stale-result safety.
     setState({ status: "checking" });
     void checkWorkspaceTemplateDrift(root)
       .then((report) => {

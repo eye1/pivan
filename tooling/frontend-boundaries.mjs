@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import ts from "typescript";
@@ -8,23 +8,62 @@ const inventory = JSON.parse(
   readFileSync(new URL("./frontend-ownership.json", import.meta.url), "utf8"),
 );
 export const pureSharedFiles = inventory.pureShared;
-const ownership = new Map(
-  Object.entries(inventory.owners).flatMap(([owner, value]) =>
-    value.files.map((file) => [file, owner]),
-  ),
-);
+// Feature declarations own their entire folder, never a second per-file authority.
+// App/platform/shared are reserved outer owners, not feature declarations.
+export function createOwnerLookup(owners) {
+  const explicit = new Map();
+  for (const [owner, value] of Object.entries(owners)) {
+    for (const file of value.files) {
+      if (file.startsWith("src/features/"))
+        throw new Error(`feature ownership must be folder-derived: ${file}`);
+      if (explicit.has(file)) throw new Error(`duplicate explicit ownership: ${file}`);
+      explicit.set(file, owner);
+    }
+  }
+  return (file) => {
+    const feature = /^src\/features\/([^/]+)\//.exec(file)?.[1];
+    if (feature) {
+      return !["app", "platform", "shared"].includes(feature) &&
+        Object.prototype.hasOwnProperty.call(owners, feature)
+        ? feature
+        : undefined;
+    }
+    return explicit.get(file);
+  };
+}
+
+// Scan all browser file kinds, not just importable TypeScript modules.
+export function productionFiles(directory) {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    if (["__tests__", "piExtensions"].includes(entry.name)) return [];
+    const file = `${directory}/${entry.name}`;
+    return entry.isDirectory() ? productionFiles(file) : [file];
+  });
+}
+
+export function createOwnership(owners, files) {
+  const lookup = createOwnerLookup(owners);
+  const actual = new Set(files);
+  for (const value of Object.values(owners)) {
+    for (const file of value.files) {
+      if (!actual.has(file)) throw new Error(`stale explicit ownership: ${file}`);
+    }
+  }
+  return new Map(
+    files.map((file) => {
+      const owner = lookup(file);
+      if (!owner) throw new Error(`no frontend owner: ${file}`);
+      return [file, owner];
+    }),
+  );
+}
+const ownerOf = createOwnerLookup(inventory.owners);
 const config = ts.readConfigFile(resolve(root, "tsconfig.json"), ts.sys.readFile);
 if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
 const options = ts.parseJsonConfigFileContent(config.config, ts.sys, root).options;
 
 function sourcePath(file) {
   return relative(root, file).replaceAll("\\", "/");
-}
-
-function ownerOf(file) {
-  // Synthetic/new feature paths still get layer checks; the inventory test requires
-  // every real file to be registered explicitly (no catch-all production ownership).
-  return ownership.get(file) ?? /^src\/features\/([^/]+)\//.exec(file)?.[1];
 }
 
 function layerOf(file) {
@@ -54,7 +93,7 @@ function violation(from, to, typeOnly) {
   ) {
     return "production cannot import tests, Node/Pi runtime or tooling";
   }
-  if (!ownership.has(to)) return "target has no frontend owner";
+  if (!targetOwner || !ts.sys.fileExists(resolve(root, to))) return "target has no frontend owner";
   if (pure) {
     if (inventory.pureShared.includes(to)) return null;
     const allowedLayers = layer === "application" ? ["domain", "application"] : ["domain"];
@@ -90,7 +129,7 @@ export const frontendBoundaries = {
     const layer = layerOf(from);
     const pure =
       layer === "domain" || layer === "application" || inventory.pureShared.includes(from);
-    const migrated = ownership.has(from) || from.startsWith("src/features/");
+    const migrated = Boolean(ownerOf(from)) || from.startsWith("src/features/");
     function check(node, typeOnly = false) {
       if (typeof node?.value !== "string") {
         if (migrated)
@@ -109,6 +148,9 @@ export const frontendBoundaries = {
       if (problem) context.report({ node, message: `${problem}: ${node.value}` });
     }
     return {
+      Program(node) {
+        if (!ownerOf(from)) context.report({ node, message: "source has no frontend owner" });
+      },
       ImportDeclaration(node) {
         const typeOnly =
           node.importKind === "type" ||

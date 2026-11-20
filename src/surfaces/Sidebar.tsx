@@ -193,6 +193,7 @@ export function Sidebar({
     }
     // First commit expansion, then scroll the real group node after that render.
     if (expandedRepoRoots[repoRoot] !== true) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Explicit reveal must commit expansion before the next render scrolls the real node and consumes this revision.
       setExpandedRepoRoots((previous) => ({ ...previous, [repoRoot]: true }));
       return;
     }

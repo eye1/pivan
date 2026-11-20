@@ -45,7 +45,7 @@ export function usePiAutocomplete(
         matches = matches.filter((c) => c.source !== "skill");
       }
       if (matches.length > 0) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- Command/prefix/skill-setting changes reset the navigable matches and selection; gesture dismissal remains local state.
         setAutocompleteItems(matches);
         setAutocompleteIdx(-1);
         setShowAutocomplete(true);
