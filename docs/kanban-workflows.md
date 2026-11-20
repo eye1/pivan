@@ -122,20 +122,27 @@ Both Details consumers show the complete selected brief from the additive native
 and normalization. Board cards keep their compact summaries; older summaries
 without full candidates retain their available text. Details omit only the Run
 state display, preserving scheduler facts, costs, execution time and controls.
-Resource rows use local compact spacing; each repository branch record uses the
-shared Details box treatment without duplicating detailed PR/CI evidence.
+Resource rows use local compact spacing. Same-repository allocations (T1793) are
+ordinary metadata rows with one name and distinct literal feature branches. Details
+derive a presentation-only allocation identity from that pair (never persisted): PR/CI
+evidence keeps each record's own base and PRs, qualified by branch only when a name
+repeats. Task resources shows one primary clone per repository and each exactly
+corroborated worktree with a visible branch line; a missing allocation stays unavailable
+rather than borrowing a sibling or primary path.
 
-Same-repository allocations (T1793) are ordinary metadata rows with one name and
-distinct literal feature branches. Details derive a presentation-only allocation
-identity from that pair (never persisted): branch records and PR/CI evidence keep
-their own base and PRs, qualified by branch only when a name repeats. Task resources
-shows one primary clone per repository and each exactly corroborated worktree with
-a visible branch line; a missing allocation stays unavailable rather than borrowing
-a sibling or primary path. Workspace context replaces the singular root/confidence
-fields with allocation coverage and a per-allocation list; a task-wide clean/dirty
-state requires a complete same-repository observation, never a partial or failed one.
+**Workspace and branch context** (T1822) is the single section after Task resources
+for zero, one or many allocations. It has one Refresh Git context control and shared
+freshness/error status, then one entry per recorded allocation using the same structure
+regardless of count: repository and literal feature branch, base branch and PR count
+(or no PR, without repeating detailed PR/CI evidence), and that allocation's own Git
+observation. The observation is matched by literal repository name and feature branch,
+never array position, and shows clean, a dirty-file count or an explicit uncertainty,
+with the matched root and upstream comparison when observed. There are no Working
+tree/Coverage boxes, task-wide status claim, singular root/confidence fields or second
+branch list. A missing, ambiguous or unscanned allocation stays visibly unconfirmed,
+and a failed refresh marks retained facts last known; neither becomes clean or zero.
 
-Both Kanban and Cockpit use the shared Details renderer: **General info** retains the former Operator next step contents and adds **Created with Pivan** and **Implemented with Pivan**. The unchanged Task resources section now immediately precedes Workspace context. Missing version evidence displays Unknown; there is no read-time mutation or historical backfill.
+Both Kanban and Cockpit use the shared Details renderer: **General info** retains the former Operator next step contents and adds **Created with Pivan** and **Implemented with Pivan**. The unchanged Task resources section immediately precedes Workspace and branch context. Missing version evidence displays Unknown; there is no read-time mutation or historical backfill.
 
 The [schema contract](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md#pivan-version-provenance-t1502) owns both optional nullable root strings. Creation captures the creating harness distribution once; confirmed Start and successful explicit exact-session Resume obtain the running app's native About.version through the existing outer service composition. First known values survive later runs and ordinary writers. A newly observed legacy Resume is prospective provenance, not proof of its original historical implementation. These facts grant no lifecycle/start/merge authority; existing ownership, controls, expected-content and partial-write semantics remain unchanged.
 

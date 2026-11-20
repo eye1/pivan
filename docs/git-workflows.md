@@ -49,7 +49,7 @@ No persistent cache or native wire change is involved. Details reads have their 
 completion rather than treating the live runtime's immediate coalesced return as data.
 They warm live facts only if that inventory has not changed during the read.
 Resources consumes live inventory and its own explicit refresh, never implicitly
-advancing Workspace context. Details alone requests no automatic Git metadata interest;
+advancing Workspace and branch context. Details alone requests no automatic Git metadata interest;
 Sidebar Diff and open git-diff tabs retain their existing live routes. Native automatic
 workspace sync remains independent.
 
