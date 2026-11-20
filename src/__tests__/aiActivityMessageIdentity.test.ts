@@ -58,6 +58,7 @@ describe("exact message identity", () => {
         sessionPath: null,
         selection,
         enabledCategories: store.getState().uiPrefs.cockpitAiActivityEnabledCategories,
+        enabledToolGroups: store.getState().uiPrefs.cockpitAiToolGroups,
         isRunning: true,
       });
     expect(inspect().selectedAiMessage).toMatchObject({
@@ -92,6 +93,7 @@ describe("exact message identity", () => {
       sessionPath: "/a",
       selection: null,
       enabledCategories: { assistant: false, thinking: false, tool: false, operator: true },
+      enabledToolGroups: { read: true, write: true, other: true },
       isRunning: true,
     };
     expect(projectAiInspection(input).selectedAiMessageIsStreaming).toBe(false);

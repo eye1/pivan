@@ -2,7 +2,8 @@ import { useCallback } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useAppDispatch } from "../../../store/hooks";
 import { openFile } from "../../editor/commands";
-import { cockpitAiToolInspected, workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
+import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
+import { inspectCockpitAiTool } from "../../../store/thunks/cockpitAiInspectionThunks";
 import { cockpitDiffSelected } from "../../../store/slices/sessionsSlice";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
 import { formatError } from "../../../lib/format";
@@ -37,7 +38,7 @@ export function useCockpitCommands({
         )
           return;
         dispatch(
-          cockpitAiToolInspected({
+          inspectCockpitAiTool({
             sessionId: livePiRpcSessionId,
             sessionPath: inspectionSessionPath,
             toolId,

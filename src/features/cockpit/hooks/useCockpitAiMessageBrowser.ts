@@ -3,6 +3,7 @@ import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { cockpitAiSelectionChanged } from "../../../store/slices/uiPrefsSlice";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import type { AiSessionContext } from "../../../shared/aiSessionContext";
+import type { CockpitAiToolGroup, CockpitAiToolGroups } from "../../../shared/cockpitAiToolGroups";
 import { deriveAiActivityBrowser, type AiActivityCategory } from "../domain/aiActivityBrowser";
 import { projectAiInspection } from "../domain/aiInspection";
 
@@ -12,6 +13,8 @@ export function useCockpitAiMessageBrowser({
   isLivePiRpcRunning,
   enabledCategories,
   onEnabledCategoryChange,
+  enabledToolGroups,
+  onToolGroupChange,
 }: {
   aiSessionContext: AiSessionContext;
   sessionId: string | null;
@@ -19,6 +22,8 @@ export function useCockpitAiMessageBrowser({
   isLivePiRpcRunning: boolean;
   enabledCategories: Record<AiActivityCategory, boolean>;
   onEnabledCategoryChange: (category: AiActivityCategory, enabled: boolean) => void;
+  enabledToolGroups: CockpitAiToolGroups;
+  onToolGroupChange: (group: CockpitAiToolGroup, enabled: boolean) => void;
 }) {
   const dispatch = useAppDispatch();
   const selection = useAppSelector((state) => state.uiPrefs.cockpitAiSelection);
@@ -39,6 +44,7 @@ export function useCockpitAiMessageBrowser({
         sessionPath,
         selection,
         enabledCategories,
+        enabledToolGroups,
         isRunning: isLivePiRpcRunning,
       }),
     [
@@ -48,6 +54,7 @@ export function useCockpitAiMessageBrowser({
       sessionPath,
       selection,
       enabledCategories,
+      enabledToolGroups,
       isLivePiRpcRunning,
     ],
   );
@@ -91,6 +98,8 @@ export function useCockpitAiMessageBrowser({
     aiActivityBrowser,
     aiActivityEnabledCategories: enabledCategories,
     setAiActivityCategoryEnabled,
+    aiToolGroupsEnabled: enabledToolGroups,
+    setAiToolGroupEnabled: onToolGroupChange,
     ...inspection,
     browseAiMessage,
     pinLatestAiMessage,

@@ -365,6 +365,7 @@ describe("pure artifact and AI inspection projections", () => {
       sessionPath: "/session",
       selection: { sessionId: "rpc", sessionPath: "/session", itemId: "assistant:first" },
       enabledCategories: { assistant: true, thinking: true, tool: true, operator: false },
+      enabledToolGroups: { read: true, write: true, other: true },
       isRunning: true,
     };
     expect(projectAiInspection(input).selectedAiMessage?.id).toBe("assistant:first");

@@ -11,6 +11,7 @@ import type { AiActivityCategory } from "../features/cockpit/domain/aiActivityBr
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { renderWithProviders } from "./test-utils";
 import { openFile } from "../features/editor/commands";
+import { formatAiActivityRecordedTime } from "../features/cockpit/ui/aiActivityTime";
 
 vi.mock("../features/editor/commands", () => ({
   openFile: vi.fn((payload) => ({ type: "tabs/openFile", payload })),
@@ -34,6 +35,8 @@ function renderAiTracePane({
     aiActivityBrowser: browser,
     aiActivityEnabledCategories: enabledCategories,
     setAiActivityCategoryEnabled: vi.fn(),
+    aiToolGroupsEnabled: { read: true, write: true, other: true },
+    setAiToolGroupEnabled: vi.fn(),
     aiMessageCounts: browser.counts,
     browsableAiMessages: browsable,
     selectedAiMessage: selected,
@@ -54,6 +57,68 @@ function renderAiTracePane({
 
   return { ...renderWithProviders(<CockpitAiTracePane {...props} />), props, browser, browsable };
 }
+
+describe("CockpitAiTracePane tool types and recorded time", () => {
+  const log: PiRpcActivityEntry[] = [
+    { type: "text", traceId: "a", delta: "assistant text", ts: 1_700_000_000_000 },
+    { type: "thinking", traceId: "t", delta: "thought", complete: true, ts: 1_700_000_001_000 },
+    { type: "user-input", traceId: "u", text: "operator text", ts: 1_700_000_002_000 },
+    { type: "tool-use", id: "x", name: "bash", input: { command: "ls" }, ts: 1_700_000_003_000 },
+  ];
+  const allOn = { assistant: true, thinking: true, tool: true, operator: true };
+
+  it("shows the Tool types group only while Tool Calls is enabled, including with no matches", () => {
+    const off = renderAiTracePane({
+      activityLog: log,
+      enabledCategories: { ...allOn, tool: false },
+    });
+    expect(screen.queryByRole("group", { name: "Tool types" })).not.toBeInTheDocument();
+    off.unmount();
+    const setGroup = vi.fn();
+    renderAiTracePane({
+      activityLog: [],
+      enabledCategories: allOn,
+      overrides: {
+        setAiToolGroupEnabled: setGroup,
+        aiToolGroupsEnabled: { read: true, write: false, other: true },
+      },
+    });
+    expect(screen.getByRole("group", { name: "Tool types" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Write/Edit" })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Write/Edit" }));
+    expect(setGroup).toHaveBeenCalledWith("write", true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Read" }));
+    expect(setGroup).toHaveBeenCalledWith("read", false);
+  });
+
+  it.each([0, 1, 2, 3])("shows the recorded local date and time for entry %i", (index) => {
+    const { browsable, container } = renderAiTracePane({
+      activityLog: log,
+      enabledCategories: allOn,
+      selectedIndex: index,
+    });
+    const expected = formatAiActivityRecordedTime(browsable[index].ts);
+    const time = container.querySelector("time");
+    expect(time).toHaveTextContent(expected!.label);
+    expect(time).toHaveAttribute("dateTime", expected!.iso);
+  });
+
+  it("renders epoch zero and reports malformed timestamps as unavailable", () => {
+    const zero = renderAiTracePane({
+      activityLog: [{ type: "text", traceId: "z", delta: "zero", ts: 0 }],
+    });
+    expect(zero.container.querySelector("time")).toHaveAttribute(
+      "dateTime",
+      "1970-01-01T00:00:00.000Z",
+    );
+    zero.unmount();
+    renderAiTracePane({
+      activityLog: [{ type: "text", traceId: "bad", delta: "bad", ts: Number.NaN }],
+    });
+    expect(screen.getByText("Recorded time unavailable")).toBeInTheDocument();
+    expect(document.querySelector("time")).toBeNull();
+  });
+});
 
 describe("CockpitAiTracePane", () => {
   it.each([

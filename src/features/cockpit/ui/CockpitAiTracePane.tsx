@@ -11,6 +11,8 @@ import type {
   AiActivityToolCallItem,
 } from "../domain/aiActivityBrowser";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import type { CockpitAiToolGroup, CockpitAiToolGroups } from "../../../shared/cockpitAiToolGroups";
+import { formatAiActivityRecordedTime } from "./aiActivityTime";
 
 import { isHydratableActivityType } from "../../../shared/piRpcActivityLog";
 
@@ -20,6 +22,8 @@ interface CockpitAiTracePaneProps {
   aiActivityBrowser: AiActivityBrowserModel;
   aiActivityEnabledCategories: Record<AiActivityCategory, boolean>;
   setAiActivityCategoryEnabled: (category: AiActivityCategory, enabled: boolean) => void;
+  aiToolGroupsEnabled: CockpitAiToolGroups;
+  setAiToolGroupEnabled: (group: CockpitAiToolGroup, enabled: boolean) => void;
   aiMessageCounts: Record<AiActivityCategory, number>;
   browsableAiMessages: AiActivityBrowserItem[];
   selectedAiMessage: AiActivityBrowserItem | null;
@@ -61,6 +65,8 @@ export function CockpitAiTracePane({
   aiActivityBrowser,
   aiActivityEnabledCategories,
   setAiActivityCategoryEnabled,
+  aiToolGroupsEnabled,
+  setAiToolGroupEnabled,
   aiMessageCounts,
   browsableAiMessages,
   selectedAiMessage,
@@ -101,7 +107,48 @@ export function CockpitAiTracePane({
         {renderAiActivityToggle("thinking", "Thinking", aiMessageCounts.thinking)}
         {renderAiActivityToggle("tool", "Tool Calls", aiMessageCounts.tool)}
         {renderAiActivityToggle("operator", "Operator messages", aiMessageCounts.operator)}
+        {aiActivityEnabledCategories.tool ? (
+          <div
+            className="task-cockpit-ai-tool-group-controls"
+            role="group"
+            aria-labelledby="task-cockpit-ai-tool-types-label"
+          >
+            <span
+              id="task-cockpit-ai-tool-types-label"
+              className="task-cockpit-ai-tool-group-label"
+            >
+              Tool types
+            </span>
+            {renderAiToolGroupToggle("read", "Read")}
+            {renderAiToolGroupToggle("write", "Write/Edit")}
+            {renderAiToolGroupToggle("other", "Other tools")}
+          </div>
+        ) : null}
       </div>
+    );
+  }
+
+  function renderAiToolGroupToggle(group: CockpitAiToolGroup, label: string) {
+    return (
+      <label className="task-cockpit-ai-tool-group-toggle">
+        <input
+          type="checkbox"
+          checked={aiToolGroupsEnabled[group]}
+          onChange={(event) => setAiToolGroupEnabled(group, event.currentTarget.checked)}
+        />
+        <span>{label}</span>
+      </label>
+    );
+  }
+
+  function renderRecordedTime(ts: number) {
+    const recorded = formatAiActivityRecordedTime(ts);
+    return recorded ? (
+      <span className="task-cockpit-ai-recorded-time">
+        Recorded <time dateTime={recorded.iso}>{recorded.label}</time>
+      </span>
+    ) : (
+      <span className="task-cockpit-ai-recorded-time">Recorded time unavailable</span>
     );
   }
 
@@ -320,6 +367,7 @@ export function CockpitAiTracePane({
           <div className="task-cockpit-ai-message-actions">
             <div className="task-cockpit-ai-message-status">
               <span>{isAiPinnedToLatest ? "Pinned to latest" : "Browsing history"}</span>
+              {renderRecordedTime(selectedAiMessage.ts)}
               <span>
                 {selectedIsTool ? "Activity" : "Message"} {selectedAiMessagePosition} of{" "}
                 {browsableAiMessages.length}

@@ -98,8 +98,18 @@ Session dock mounting remains stable across Cockpit tab switches.
 Debug's captured-activity browser includes Assistant, Thinking, Tool Calls and
 Operator messages. Only Assistant is enabled by default; these choices are
 session-local and explicit filter changes reset the single pin to Latest. At least
-one category stays enabled, even with no matching records. Counts are independent
-of filters and describe captured activity, not the saved-transcript Indicators total.
+one category stays enabled, even with no matching records. While Tool Calls is on, a
+Tool types group refines it into Read (`read`), Write/Edit (`write`/`edit`) and Other
+tools (everything else, Bash and unknown names included), classified case-insensitively
+by projected name alone and applied once per aggregated call after the category. The
+three flags start included, are session-local, survive hiding Tool Calls and may all be
+off, leaving the controls reachable; changing one resets the pin to Latest. Explicit
+Session tool inspection reveals the exact call by enabling its group, leaving the
+others. Counts are independent of filters and describe captured activity, not the
+saved-transcript Indicators total. Each selected entry shows its recorded local date
+and time (the item's existing timestamp, never render or hydration time), or
+"Recorded time unavailable" for a malformed value; this is distinct from tool elapsed
+duration.
 Operator messages include both initial prompts (manual or dispatcher) and follow-up
 user input, with frontend ingestion identities retained through compaction and
 invalidated on history replacement. They never stream or acquire Session inspection

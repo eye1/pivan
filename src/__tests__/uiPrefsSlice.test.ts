@@ -36,6 +36,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     },
     cockpitDiffFilters: { worktree: true, scratch: false, taskHarness: false },
     cockpitAiSelection: null,
+    cockpitAiToolGroups: { read: true, write: true, other: true },
     smokeScreenshotBySession: {},
     notifications: [],
     workspaceError: null,
@@ -615,6 +616,64 @@ describe("uiPrefsSlice — Latest AI category filters", () => {
     expect(reducer(undefined, { type: "@@INIT" }).cockpitAiActivityEnabledCategories.operator).toBe(
       false,
     );
+  });
+});
+
+describe("uiPrefsSlice — Debug tool groups", () => {
+  it("starts with every group included and no persistence", () => {
+    const state = reducer(undefined, { type: "@@INIT" });
+    expect(state.cockpitAiToolGroups).toEqual({ read: true, write: true, other: true });
+    expect(state.cockpitAiActivityEnabledCategories).toEqual({
+      assistant: true,
+      thinking: false,
+      tool: false,
+      operator: false,
+    });
+  });
+
+  it("toggles groups independently, allows none, resets the pin and survives parent toggling", () => {
+    const pinned = makeUiPrefsState({
+      cockpitAiSelection: { sessionId: "s", sessionPath: null, itemId: "tool:x" },
+    });
+    let state = reducer(
+      pinned,
+      actions.cockpitAiToolGroupEnabledSet({ group: "read", enabled: false }),
+    );
+    expect(state.cockpitAiSelection).toBeNull();
+    state = reducer(
+      state,
+      actions.cockpitAiToolGroupEnabledSet({ group: "write", enabled: false }),
+    );
+    state = reducer(
+      state,
+      actions.cockpitAiToolGroupEnabledSet({ group: "other", enabled: false }),
+    );
+    expect(state.cockpitAiToolGroups).toEqual({ read: false, write: false, other: false });
+    state = reducer(
+      state,
+      actions.cockpitAiActivityCategoryEnabledSet({ category: "tool", enabled: true }),
+    );
+    state = reducer(
+      state,
+      actions.cockpitAiActivityCategoryEnabledSet({ category: "tool", enabled: false }),
+    );
+    expect(state.cockpitAiToolGroups).toEqual({ read: false, write: false, other: false });
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+  });
+
+  it("reveals only the inspected tool's group", () => {
+    const state = reducer(
+      makeUiPrefsState({ cockpitAiToolGroups: { read: false, write: false, other: false } }),
+      actions.cockpitAiToolInspected({
+        sessionId: "s",
+        sessionPath: null,
+        toolId: "x",
+        toolGroup: "write",
+      }),
+    );
+    expect(state.cockpitAiToolGroups).toEqual({ read: false, write: true, other: false });
+    expect(state.cockpitAiActivityEnabledCategories.tool).toBe(true);
+    expect(state.cockpitAiSelection?.itemId).toBe("tool:x");
   });
 });
 

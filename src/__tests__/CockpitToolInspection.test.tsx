@@ -9,7 +9,7 @@ import { deriveAiActivityBrowser } from "../features/cockpit/domain/aiActivityBr
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
   cockpitAiActivityCategoryEnabledSet,
-  cockpitAiToolInspected,
+  cockpitAiToolGroupEnabledSet,
   cockpitAiMessageInspected,
 } from "../store/slices/uiPrefsSlice";
 import {
@@ -17,6 +17,8 @@ import {
   sessionPathUpdated,
   type PiRpcActivityEntry,
 } from "../features/session-interaction/state/piRpcSlice";
+import { inspectCockpitAiTool } from "../store/thunks/cockpitAiInspectionThunks";
+import { activityLoaded } from "../features/session-interaction/state/piRpcSlice";
 import { createTestStore } from "./factories/index";
 import { renderWithProviders } from "./test-utils";
 
@@ -41,6 +43,7 @@ function Browser({ log, sessionId = "s1" }: { log: PiRpcActivityEntry[]; session
   const enabledCategories = useAppSelector(
     (state) => state.uiPrefs.cockpitAiActivityEnabledCategories,
   );
+  const enabledToolGroups = useAppSelector((state) => state.uiPrefs.cockpitAiToolGroups);
   const browser = useCockpitAiMessageBrowser({
     sessionId,
     aiSessionContext: deriveAiSessionContext(log),
@@ -49,6 +52,9 @@ function Browser({ log, sessionId = "s1" }: { log: PiRpcActivityEntry[]; session
     enabledCategories,
     onEnabledCategoryChange: (category, enabled) =>
       dispatch(cockpitAiActivityCategoryEnabledSet({ category, enabled })),
+    enabledToolGroups,
+    onToolGroupChange: (group, enabled) =>
+      dispatch(cockpitAiToolGroupEnabledSet({ group, enabled })),
   });
   return (
     <CockpitAiTracePane
@@ -63,7 +69,7 @@ function Browser({ log, sessionId = "s1" }: { log: PiRpcActivityEntry[]; session
 
 function inspect(store: ReturnType<typeof createTestStore>, toolId: string) {
   act(() => {
-    store.dispatch(cockpitAiToolInspected({ sessionId: "s1", sessionPath: null, toolId }));
+    store.dispatch(inspectCockpitAiTool({ sessionId: "s1", sessionPath: null, toolId }));
   });
 }
 
@@ -299,6 +305,57 @@ describe("Session tool inspection", () => {
     expect(screen.getByText("result same")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: /Tool Calls/ }));
     expect(store.getState().uiPrefs.cockpitAiSelection).toBeNull();
+  });
+
+  it("filters tool types independently and reveals an inspected call from an excluded group", () => {
+    const store = createTestStore();
+    const log: PiRpcActivityEntry[] = [
+      { type: "tool-use", id: "r", name: "read", input: { path: "/r" }, ts: 1 },
+      { type: "tool-use", id: "w", name: "edit", input: { path: "/w" }, ts: 2 },
+      { type: "tool-use", id: "b", name: "bash", input: { command: "ls" }, ts: 3 },
+    ];
+    act(() => {
+      store.dispatch(sessionConnecting("s1"));
+      store.dispatch(activityLoaded({ sessionId: "s1", entries: log }));
+    });
+    const view = renderWithProviders(<Browser log={log} />, { store });
+    expect(screen.queryByRole("group", { name: "Tool types" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Tool Calls/ }));
+    expect(screen.getByRole("group", { name: "Tool types" })).toBeInTheDocument();
+    for (const name of ["Read", "Write/Edit", "Other tools"]) {
+      expect(screen.getByRole("checkbox", { name })).toBeChecked();
+    }
+    expect(screen.getByText("Activity 1 of 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Other tools" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Read" }));
+    expect(screen.getByText("Activity 1 of 1")).toBeInTheDocument();
+    expect(view.container.querySelector("[data-ai-item-id]")).toHaveAttribute(
+      "data-ai-item-id",
+      "tool:w",
+    );
+    // No matches: honest empty view with child controls still reachable.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Write/Edit" }));
+    expect(screen.getByText(/No activity captured/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Other tools" }));
+    expect(view.container.querySelector("[data-ai-item-id]")).toHaveAttribute(
+      "data-ai-item-id",
+      "tool:b",
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Other tools" }));
+    // Parent off/on keeps the child choices.
+    fireEvent.click(screen.getByRole("checkbox", { name: /Tool Calls/ }));
+    expect(screen.queryByRole("group", { name: "Tool types" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Tool Calls/ }));
+    expect(screen.getByRole("checkbox", { name: "Other tools" })).not.toBeChecked();
+    // Explicit Session inspection reveals the excluded group only.
+    inspect(store, "b");
+    expect(screen.getByRole("checkbox", { name: "Other tools" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Read" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Write/Edit" })).not.toBeChecked();
+    expect(view.container.querySelector("[data-ai-item-id]")).toHaveAttribute(
+      "data-ai-item-id",
+      "tool:b",
+    );
   });
 
   it("preserves one identity across argument stream, execution, live output, error and compaction", () => {

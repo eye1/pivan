@@ -69,6 +69,8 @@ function Connected({ selected = true }: { selected?: boolean }) {
         operator: false,
       }}
       setAiActivityCategoryEnabled={vi.fn()}
+      aiToolGroupsEnabled={{ read: true, write: true, other: true }}
+      setAiToolGroupEnabled={vi.fn()}
       browsableAiMessages={browser.items}
       selectedAiMessage={selected ? (browser.items[0] ?? null) : null}
       selectedAiMessageIsStreaming={false}
