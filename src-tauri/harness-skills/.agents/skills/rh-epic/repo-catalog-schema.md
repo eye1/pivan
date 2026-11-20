@@ -18,20 +18,21 @@ or `content/`; repository entry docs own commands. Delete obsolete history.
    letters, digits, dots, underscores or hyphens; no duplicates. Required bold
    labels appear in this order, followed optionally by Docs:
 
-   | Field | Value |
-   | --- | --- |
-   | **Repo** | `<logical-name>` |
-   | **Path** | `${PIVAN_REPOSITORIES_ROOT}/<name>` or an exact absolute path, in backticks |
-   | **Remote** | `owner/name` or URL, optionally qualified private/public |
-   | **Base** | base branch, in backticks |
-   | **Protected** | branch names, `none` or `unknown` |
-   | **Docs** | Markdown links to entry docs only |
+   | Field         | Value                                                                       |
+   | ------------- | --------------------------------------------------------------------------- |
+   | **Repo**      | `<logical-name>`                                                            |
+   | **Path**      | `${PIVAN_REPOSITORIES_ROOT}/<name>` or an exact absolute path, in backticks |
+   | **Remote**    | `owner/name` or URL, optionally qualified private/public                    |
+   | **Base**      | base branch, in backticks                                                   |
+   | **Protected** | branch names, `none` or `unknown`                                           |
+   | **Docs**      | Markdown links to entry docs only                                           |
 
    Repo must match its subsection name. The selected `pivan-workspace` is implicit:
    never add its Repo row (which would make source-setup inference ambiguous).
    Workspace-only epics omit Repositories. Read-only reference repositories belong
    in References, not Repositories. Use `unknown` for protection that cannot be read;
    never infer settings or invent a branch.
+
 3. Optional `## References`: one Markdown link per `- ` bullet, pointing to a
    read-only reference repository's catalog or entry doc; no other text.
 4. Optional `## Saved repository CI setup`: exactly one fenced
@@ -41,9 +42,9 @@ or `content/`; repository entry docs own commands. Delete obsolete history.
    is not a local-validation pass.
 5. Optional `## CI targets`: exactly one numbered table:
 
-   | # | Repository/base | Profile | Target | Measure | Set by | Set on | Evidence |
-   | --- | --- | --- | --- | --- | --- | --- | --- |
-   | 1 | owner/name / main | push | ≤ 5 min | creation → verdict; p90; successful first attempts, dated window in evidence | operator | 2026-11-19 | [observations](task/trace.md) |
+   | #   | Repository/base   | Profile | Target  | Measure                                                                      | Set by   | Set on     | Evidence                      |
+   | --- | ----------------- | ------- | ------- | ---------------------------------------------------------------------------- | -------- | ---------- | ----------------------------- |
+   | 1   | owner/name / main | push    | ≤ 5 min | creation → verdict; p90; successful first attempts, dated window in evidence | operator | 2026-11-19 | [observations](task/trace.md) |
 
    Rows are consecutive 1..n; Set on is a real `YYYY-MM-DD` date. Measure states
    boundary, percentile (or per-run cost) and observation window, briefly; Evidence
@@ -64,5 +65,8 @@ The command never writes. A malformed or misplaced CI block fails too.
 
 This is a breaking validation rule for existing workspaces. Trim catalogs to this
 shape and relocate living rules before upgrading; no automatic migration occurs.
-The Repo row form and saved CI fence remain compatible with older source setup
-and saved-CI readers. This schema does not change saved CI JSON or inference grammar.
+The Repo row form and saved CI fence remain compatible with older source setup.
+Saved CI schema v2 uses only repository, base, hostedCi, checks and origin; strict
+v1 records remain readable. Convert live catalogs only after compatible installed
+reader adoption, and restore v1 data before downgrading to a v1-only reader. The
+catalog schema does not change source-setup inference grammar.

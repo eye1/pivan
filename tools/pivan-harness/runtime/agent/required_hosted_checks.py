@@ -325,7 +325,7 @@ def evaluate(query, repository, pr, setup=None):
         creators = {item["context"]: item["statusCreatorId"] for item in setup["checks"] if "statusCreatorId" in item}
         require(bool(requirements) == setup["hostedCi"], "contradictory saved CI mode/checks")
         evidence.update(hostedCiExpected=setup["hostedCi"], setup={key: setup[key] for key in
-                        ("origin", "acquiredAt", "source", "limitations")},
+                        ("origin", "acquiredAt", "source", "limitations") if key in setup},
                         checks=sorted({name for name, _ in requirements}),
                         providerRequired=sorted({name for name, _ in requirements}) if setup["origin"] == "provider-discovered" else [],
                         expectedSources=setup["checks"],

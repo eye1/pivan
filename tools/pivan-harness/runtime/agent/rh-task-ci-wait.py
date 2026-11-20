@@ -218,7 +218,8 @@ def main(argv=None):
         old = {sig: signal.signal(sig, cancel) for sig in (signal.SIGINT, signal.SIGTERM)}
         try:
             provider = Provider(time.monotonic() + args.max_seconds)
-            print(json.dumps({"candidate": repo_ci_expectations.discover(provider.query, args.repository, args.base),
+            print(json.dumps({"schemaVersion": 2,
+                              "candidate": repo_ci_expectations.discover(provider.query, args.repository, args.base),
                               "persisted": False}, sort_keys=True))
             return 0
         except RuntimeError as exc:

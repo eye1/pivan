@@ -39,14 +39,15 @@ def parse(text, repository, base):
             "exactly one pivan-ci-expectations catalog block required")
     document = json.loads(blocks[0], object_pairs_hook=unique)
     require(isinstance(document, dict) and set(document) == {"schemaVersion", "repositories"}
-            and type(document["schemaVersion"]) is int and document["schemaVersion"] == 1
+            and type(document["schemaVersion"]) is int and document["schemaVersion"] in (1, 2)
             and isinstance(document["repositories"], list) and len(document["repositories"]) <= 100,
             "unsupported CI setup schema")
     seen, selected = set(), None
+    fields = {"repository", "base", "hostedCi", "checks", "origin"}
+    if document["schemaVersion"] == 1:
+        fields |= {"acquiredAt", "source", "limitations"}
     for record in document["repositories"]:
-        require(isinstance(record, dict) and set(record) == {
-            "repository", "base", "hostedCi", "checks", "origin", "acquiredAt", "source", "limitations"},
-            "unsupported CI setup record")
+        require(isinstance(record, dict) and set(record) == fields, "unsupported CI setup record")
         require(isinstance(record["repository"], str) and REPOSITORY.fullmatch(record["repository"])
                 and isinstance(record["base"], str) and record["base"] and not record["base"].startswith("-")
                 and not any(c.isspace() for c in record["base"]), "invalid CI setup target")
@@ -56,11 +57,13 @@ def parse(text, repository, base):
         require(type(record["hostedCi"]) is bool and isinstance(record["checks"], list)
                 and len(record["checks"]) <= 100 and bool(record["checks"]) == record["hostedCi"],
                 "CI yes requires nonempty checks; CI no requires explicit false and empty checks")
-        require(isinstance(record["origin"], str) and record["origin"] in {"operator-declared", "provider-discovered"}
-                and all(isinstance(record[field], str) for field in ("acquiredAt", "source", "limitations"))
-                and record["source"].strip(), "CI setup provenance unavailable")
-        instant = datetime.fromisoformat(record["acquiredAt"].replace("Z", "+00:00"))
-        require(instant.tzinfo is not None, "CI setup acquisition time needs timezone")
+        require(isinstance(record["origin"], str) and record["origin"] in {"operator-declared", "provider-discovered"},
+                "CI setup provenance unavailable")
+        if document["schemaVersion"] == 1:
+            require(all(isinstance(record[field], str) for field in ("acquiredAt", "source", "limitations"))
+                    and record["source"].strip(), "CI setup provenance unavailable")
+            instant = datetime.fromisoformat(record["acquiredAt"].replace("Z", "+00:00"))
+            require(instant.tzinfo is not None, "CI setup acquisition time needs timezone")
         contexts = set()
         for check in record["checks"]:
             require(isinstance(check, dict) and set(check) in (
@@ -156,9 +159,7 @@ def discover(query, repository, base):
     record = dict(repository=repository.lower(), base=base, hostedCi=True,
                   checks=[dict(context=name, appId=app) for name, app in
                           sorted(requirements, key=lambda item: (item[0], item[1] or 0))],
-                  origin="provider-discovered", acquiredAt=datetime.now().astimezone().isoformat(),
-                  source="Explicit GitHub classic protection and active inherited rules acquisition",
-                  limitations="Saved setup may not describe later remote changes; refresh only on operator request. GitHub merge restrictions remain authoritative.")
-    text = "```pivan-ci-expectations\n" + json.dumps(dict(schemaVersion=1, repositories=[record])) + "\n```"
+                  origin="provider-discovered")
+    text = "```pivan-ci-expectations\n" + json.dumps(dict(schemaVersion=2, repositories=[record])) + "\n```"
     parse(text, repository, base)
     return record

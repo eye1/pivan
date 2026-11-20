@@ -18,6 +18,37 @@ def no_ci_fixture(workspace):
     return task, github
 
 
+@pytest.mark.parametrize('kind,omits', [('equal-v1', True), ('metadata-v1', False),
+                                         ('equal-v2', True), ('mixed', False), ('runtime', False)])
+def test_no_ci_cross_catalog_conflicts(workspace, kind, omits):
+    from saved_ci_fixtures import catalog, record
+    first = reference(workspace)
+    second = workspace / 'epics/E0002-other/T0002-reference'
+    second.mkdir(parents=True)
+    (second / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+    value = record(hosted=False, checks=[])
+    value['repository'] = 'example/fixture'
+    other = dict(value)
+    if kind == 'metadata-v1':
+        other['source'] = 'Different reviewed source'
+    if kind == 'runtime':
+        other['origin'] = 'provider-discovered'
+    def render(item, compact):
+        if compact:
+            item = {key: item[key] for key in ('repository', 'base', 'hostedCi', 'checks', 'origin')}
+        text = catalog(item)
+        return text.replace('"schemaVersion": 1', '"schemaVersion": 2') if compact else text
+    (first.parent / 'repos.md').write_text(render(value, kind == 'equal-v2'))
+    (second.parent / 'repos.md').write_text(render(other, kind in ('equal-v2', 'mixed')))
+    subprocess.run(['git', '-C', str(workspace), 'symbolic-ref', 'HEAD', 'refs/heads/main'], check=True, capture_output=True)
+    subprocess.run(['git', '-C', str(workspace), 'add', '.'], check=True, capture_output=True)
+    subprocess.run(['git', '-C', str(workspace), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                    'commit', '-qm', 'review catalogs'], check=True, capture_output=True)
+    repo = {'repository': 'example/fixture', 'eligibility': {'references': [
+        {'taskPath': str(first), 'base': 'main'}, {'taskPath': str(second), 'base': 'main'}]}}
+    assert bool(references.no_ci(workspace, repo)) is omits
+
+
 def test_complete_observation_uses_two_identity_processes_not_six(workspace, monkeypatch):
     _, github = no_ci_fixture(workspace)
     calls = []

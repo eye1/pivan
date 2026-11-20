@@ -31,7 +31,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | Command               | What it does                                                                           |
 | --------------------- | -------------------------------------------------------------------------------------- |
 | `checklist`           | Inspect, verify or complete selected task checkboxes.                                  |
-| `repo-catalog`        | Verify minimal Markdown repository catalogs (read-only). |
+| `repo-catalog`        | Verify minimal Markdown repository catalogs (read-only).                               |
 | `trace`               | Append a canonical entry to an existing task trace.                                    |
 | `sync-progress`       | Regenerate task and epic summaries from checklists.                                    |
 | `plan-checklist-lint` | Check one task for duplicated plan/checklist action steps.                             |
@@ -138,22 +138,19 @@ source delivery is not installed adoption or live revocation authority.
 
 Repository setup is saved in the selected epic `repos.md`, not rediscovered during
 normal waits/merges. Refresh only on operator request. Keep exactly one inert fenced
-`pivan-ci-expectations` JSON document (schema v1); each repository/base occurs once:
+`pivan-ci-expectations` JSON document; each repository/base occurs once. New records use compact schema v2:
 
 ````markdown
 ```pivan-ci-expectations
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "repositories": [
     {
       "repository": "example/project",
       "base": "main",
       "hostedCi": true,
       "checks": [{ "context": "Required CI", "appId": 15368 }],
-      "origin": "operator-declared",
-      "acquiredAt": "2026-11-05T00:00:00Z",
-      "source": "Operator confirmed the repository completion check and producer",
-      "limitations": "Saved setup may not describe later remote changes; refresh on request"
+      "origin": "operator-declared"
     }
   ]
 }
@@ -164,9 +161,12 @@ normal waits/merges. Refresh only on operator request. Keep exactly one inert fe
 producer bindings: positive `appId`, or positive `statusCreatorId` for legacy REST
 statuses. Provider-discovered any-source requirements retain `appId: null`; operator
 declarations must pin a producer. No optional-CI mode. Explicit no uses `hostedCi: false`
-and `checks: []` with the actual operator decision/source, never inferred workflow
-absence, an empty rollup or HTTP 403. Acquisition timestamps are informational, not TTLs.
-Unknown/duplicate fields, malformed provenance or conflicting/wrong targets refuse.
+and `checks: []` with the actual operator decision, never inferred workflow
+absence, an empty rollup or HTTP 403. Strict legacy v1 records remain readable with
+all their original provenance fields and validation; v2 accepts only the five fields
+shown. Unknown/duplicate fields, malformed provenance or conflicting/wrong targets refuse.
+Monitoring compares full records: conflicting legacy metadata and mixed v1/v2 records
+cannot establish a no-CI omission.
 
 For explicit initial setup or an **operator-requested refresh**, run:
 
@@ -175,7 +175,7 @@ pivan-harness task-ci-wait --discover-setup --repository owner/name --base main
 ```
 
 This separately reads classic protection/active inherited requirements and prints a
-candidate, never persists or changes remote settings. Empty/unsupported/inaccessible
+candidate labeled with schemaVersion 2, never persists or changes remote settings. Empty/unsupported/inaccessible
 configuration returns its actual limitation and asks for operator facts; generic
 403 never identifies account tier. Merge provider-discovered requirements without
 weakening existing contexts/producer/inherited obligations. Use the normal owning
@@ -198,7 +198,9 @@ refuse and ask the setup owner to reconcile, never auto-switch mode. Readiness m
 Actual provider review/protection/merge refusals, task controls, Stop/Pause, ownership,
 local validation/smoke and failed guardrails remain binding. Saved setup may lag remote
 changes; GitHub's ordinary merge gate remains authoritative. Source delivery requires
-separate compatible installed adoption; never use unreviewed merge code for bootstrap.
+separate compatible installed adoption before converting live catalogs to v2; never use
+unreviewed merge code for bootstrap. Restore v1 catalogs before downgrading to a
+v1-only runtime.
 
 ## Bounded foreground CI observation
 
@@ -1665,7 +1667,7 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | ---------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`                                  | `bootstrap`                                                      |
 | `scripts/agent/rh-checklist.py`                | `runtime/agent/rh-checklist.py`                                                 | `checklist`                                                      |
-| Repository catalog schema verifier | `runtime/agent/rh-repo-catalog.py` | `repo-catalog` |
+| Repository catalog schema verifier             | `runtime/agent/rh-repo-catalog.py`                                              | `repo-catalog`                                                   |
 | New canonical epic creation helper             | `runtime/agent/rh-create-epic.py`                                               | `create-epic`                                                    |
 | `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                                          | `create-task-stub`                                               |
 | `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                       | `dev-process-audit`                                              |
