@@ -154,6 +154,64 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     },
   );
 
+  it("groups the final four General info fields separately from the full-width metadata", () => {
+    renderWithProviders(
+      <KanbanTaskDetailContent card={detailCard()} mode={mode} onOpenArtifact={vi.fn()} />,
+    );
+    const general = screen.getByRole("heading", { name: "General info" }).closest("section")!;
+    const groups = general.querySelectorAll("dl.kanban-detail-compact-group");
+    expect(groups).toHaveLength(1);
+    expect(Array.from(groups[0].querySelectorAll("dt"), (dt) => dt.textContent)).toEqual([
+      "Last updated",
+      "Run ID",
+      "Created with Pivan",
+      "Implemented with Pivan",
+    ]);
+    const metadata = general.querySelector("dl.kanban-detail-metadata-grid")!;
+    expect(Array.from(metadata.querySelectorAll("dt"), (dt) => dt.textContent)).toEqual([
+      "Last outcome",
+      "AI session",
+      "Evidence",
+    ]);
+    expect(metadata.nextElementSibling).toBe(groups[0].parentElement);
+    expect(groups[0].parentElement).toHaveClass("kanban-detail-box-scroller");
+    expect(screen.queryByRole("group", { name: "Run and version fields" })).toBeNull();
+  });
+
+  it("exposes only an overflowing box group as a focusable named scroll region", () => {
+    const observers: Array<() => void> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          observers.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const clientWidth = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+    const scrollWidth = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(300);
+    try {
+      renderWithProviders(
+        <KanbanTaskDetailContent card={detailCard()} mode={mode} onOpenArtifact={vi.fn()} />,
+      );
+      expect(screen.queryByRole("group", { name: "Task summary fields" })).toBeNull();
+      scrollWidth.mockReturnValue(524);
+      act(() => observers.forEach((notify) => notify()));
+      const summary = screen.getByRole("group", { name: "Task summary fields" });
+      expect(summary).toHaveAttribute("tabindex", "0");
+      expect(summary.querySelectorAll("dt")).toHaveLength(8);
+      scrollWidth.mockReturnValue(300);
+      act(() => observers.forEach((notify) => notify()));
+      expect(screen.queryByRole("group", { name: "Task summary fields" })).toBeNull();
+    } finally {
+      clientWidth.mockRestore();
+      scrollWidth.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([undefined, null, "2.7.0", "2.7.0-preview+" + "x".repeat(250)])(
     "shows truthful version provenance %s with resources adjacent to context",
     (version) => {

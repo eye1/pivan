@@ -34,6 +34,7 @@ import {
 import { formatTaskModel } from "../model/modelIdentity";
 import { CardSignalBadges } from "./KanbanCardView";
 import { selectKanbanSessionPaths } from "../state/kanbanSessionSelectors";
+import { DetailBoxGroup } from "./DetailBoxGroup";
 import { TaskResourceSection } from "./TaskResourceSection";
 import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";
 
@@ -271,7 +272,7 @@ export function KanbanTaskDetailContent({
             ciMonitorRecord={ciMonitorRecord}
           />
         </div>
-        <dl className="kanban-detail-grid kanban-detail-summary-group">
+        <DetailBoxGroup label="Task summary fields" className="kanban-detail-summary-group">
           <DetailField label="Task status">{metadataText(task.statusText, "unknown")}</DetailField>
           <DetailField label="Checklist progress">{task.progressPercent ?? 0}%</DetailField>
           <DetailField label="Current lane">{currentLaneLabel(card)}</DetailField>
@@ -288,7 +289,7 @@ export function KanbanTaskDetailContent({
           <DetailField label="Execution model">
             {formatTaskModel(scheduler?.executionModel)}
           </DetailField>
-        </dl>
+        </DetailBoxGroup>
       </section>
 
       <section className="kanban-detail-section kanban-pr-ci-section" aria-label="PR/CI section">
@@ -479,6 +480,8 @@ export function KanbanTaskDetailContent({
           >
             {evidenceText}
           </DetailField>
+        </dl>
+        <DetailBoxGroup label="Run and version fields" className="kanban-detail-compact-group">
           <DetailField label="Last updated">{metadataText(metadata?.lastUpdated)}</DetailField>
           <DetailField label="Run ID" className="kanban-detail-field-noisy">
             {metadataText(scheduler?.runId)}
@@ -489,7 +492,7 @@ export function KanbanTaskDetailContent({
           <DetailField label="Implemented with Pivan">
             {metadata?.firstImplementationPivanVersion || "Unknown"}
           </DetailField>
-        </dl>
+        </DetailBoxGroup>
         {blockerItems.length > 0 ? (
           <ul
             className="kanban-detail-list compact warning"
