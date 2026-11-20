@@ -131,31 +131,23 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       renderWithProviders(
         <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
       );
-      const general = screen.getByRole("heading", { name: "General info" }).closest("section")!;
+      const brief = screen.getByRole("heading", { name: "Task brief" }).closest("section")!;
       for (const [label, expected] of [
         ["Planner model", plannerText],
         ["Execution model", executionText],
       ]) {
         expect(
-          within(general).getByText(label!, { selector: "dt" }).nextElementSibling?.textContent,
+          within(brief).getByText(label!, { selector: "dt" }).nextElementSibling?.textContent,
         ).toBe(expected);
       }
       expect(metadata.scheduler?.executionModel).toBe(execution ?? null);
-      const plannerField = within(general).getByText("Planner model", {
+      const plannerField = within(brief).getByText("Planner model", {
         selector: "dt",
       }).parentElement!;
-      const executionField = within(general).getByText("Execution model", {
+      const executionField = within(brief).getByText("Execution model", {
         selector: "dt",
       }).parentElement!;
-      expect(plannerField.parentElement).toHaveClass("kanban-detail-attribution-group");
-      expect(
-        Array.from(plannerField.parentElement!.querySelectorAll("dt"), (dt) => dt.textContent),
-      ).toEqual([
-        "Created with Pivan",
-        "Implemented with Pivan",
-        "Planner model",
-        "Execution model",
-      ]);
+      expect(plannerField.parentElement).toHaveClass("kanban-detail-summary-group");
       expect(executionField.parentElement).toBe(plannerField.parentElement);
       expect(plannerField.nextElementSibling).toBe(executionField);
     },
@@ -178,6 +170,20 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
         expect(
           within(general).getByText(label, { selector: "dt" }).nextElementSibling?.textContent,
         ).toBe(version ?? "Unknown");
+      }
+      expect(Array.from(general.querySelectorAll("dt"), (dt) => dt.textContent).slice(-4)).toEqual([
+        "Last updated",
+        "Run ID",
+        "Created with Pivan",
+        "Implemented with Pivan",
+      ]);
+      for (const label of [
+        "Planner model",
+        "Execution model",
+        "Created with Pivan",
+        "Implemented with Pivan",
+      ]) {
+        expect(screen.getAllByText(label, { selector: "dt" })).toHaveLength(1);
       }
       expect(screen.queryByRole("heading", { name: "Operator next step" })).toBeNull();
       const resources = screen.getByRole("region", { name: "Task resources" });
@@ -293,6 +299,8 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
         "Planning cost",
         "Implementation cost",
         "Execution time",
+        "Planner model",
+        "Execution model",
       ]);
       expect(screen.queryByText("Run state", { selector: "dt" })).toBeNull();
       expect(task.kanban?.scheduler?.runState ?? null).toBe(runState);
@@ -303,7 +311,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
         expect(fields[0].nextElementSibling?.tagName).toBe("DD");
         expect(fields[0].nextElementSibling?.textContent).toBe(values[index]);
       }
-      expect(within(nextStep).getByText("Execution model", { selector: "dt" })).toBeInTheDocument();
+      expect(within(nextStep).queryByText("Execution model", { selector: "dt" })).toBeNull();
       if (runState !== null) {
         expect(nextStep.querySelector(".kanban-detail-value")).toHaveTextContent(
           "Inspect the task evidence.",
@@ -365,7 +373,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     },
   );
 
-  it("retains long status text and all six fields when costs and duration are unavailable", () => {
+  it("retains long status text and all eight fields when costs and duration are unavailable", () => {
     const statusText = "🟡 In progress — inspecting a particularly long task status description";
     const task = makeTaskSummary({ statusText, kanban: null });
     const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
@@ -373,7 +381,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
     );
     const brief = container.querySelector(".kanban-task-brief")!;
-    expect(brief.querySelectorAll(".kanban-detail-field")).toHaveLength(6);
+    expect(brief.querySelectorAll(".kanban-detail-field")).toHaveLength(8);
     expect(within(brief as HTMLElement).getByText(statusText, { selector: "dd" })).toBeVisible();
     expect(
       within(brief as HTMLElement).getAllByText("not recorded", { selector: "dd" }),

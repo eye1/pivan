@@ -257,6 +257,10 @@ export function KanbanTaskDetailContent({
           <DetailField label="Execution time">
             {formatTaskDetailsExecutionTime(deriveTaskExecutionTimeDurationMs(task))}
           </DetailField>
+          <DetailField label="Planner model">{formatTaskModel(metadata?.plannerModel)}</DetailField>
+          <DetailField label="Execution model">
+            {formatTaskModel(scheduler?.executionModel)}
+          </DetailField>
         </dl>
       </section>
 
@@ -436,20 +440,6 @@ export function KanbanTaskDetailContent({
         <h3>General info</h3>
         <p className="kanban-detail-field kanban-detail-value">{nextActionText}</p>
         <dl className="kanban-detail-grid kanban-detail-metadata-grid">
-          <div className="kanban-detail-attribution-group">
-            <DetailField label="Created with Pivan">
-              {metadata?.createdWithPivanVersion || "Unknown"}
-            </DetailField>
-            <DetailField label="Implemented with Pivan">
-              {metadata?.firstImplementationPivanVersion || "Unknown"}
-            </DetailField>
-            <DetailField label="Planner model">
-              {formatTaskModel(metadata?.plannerModel)}
-            </DetailField>
-            <DetailField label="Execution model">
-              {formatTaskModel(scheduler?.executionModel)}
-            </DetailField>
-          </div>
           <DetailField label="Last outcome" className="kanban-detail-field-wide">
             {metadataText(scheduler?.lastOutcome)}
           </DetailField>
@@ -465,6 +455,12 @@ export function KanbanTaskDetailContent({
           <DetailField label="Last updated">{metadataText(metadata?.lastUpdated)}</DetailField>
           <DetailField label="Run ID" className="kanban-detail-field-noisy">
             {metadataText(scheduler?.runId)}
+          </DetailField>
+          <DetailField label="Created with Pivan">
+            {metadata?.createdWithPivanVersion || "Unknown"}
+          </DetailField>
+          <DetailField label="Implemented with Pivan">
+            {metadata?.firstImplementationPivanVersion || "Unknown"}
           </DetailField>
         </dl>
         {blockerItems.length > 0 ? (

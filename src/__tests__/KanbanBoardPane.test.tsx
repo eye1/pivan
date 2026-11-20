@@ -1292,7 +1292,7 @@ describe("KanbanBoardPane", () => {
     const executionModelField = within(detail)
       .getByText("Execution model")
       .closest(".kanban-detail-field") as HTMLElement;
-    expect(executionModelField.parentElement).toHaveClass("kanban-detail-attribution-group");
+    expect(executionModelField.parentElement).toHaveClass("kanban-detail-summary-group");
     expect(within(executionModelField.parentElement!).getByText("Planner model")).toBeDefined();
     const indicatorGroup = detail.querySelector(
       ".kanban-detail-summary-group",
@@ -1311,13 +1311,33 @@ describe("KanbanBoardPane", () => {
       "Planning cost",
       "Implementation cost",
       "Execution time",
+      "Planner model",
+      "Execution model",
     ]);
+    const generalLabels = Array.from(
+      nextStepHeading.closest("section")!.querySelectorAll("dt"),
+      (dt) => dt.textContent,
+    );
+    expect(generalLabels.slice(-4)).toEqual([
+      "Last updated",
+      "Run ID",
+      "Created with Pivan",
+      "Implemented with Pivan",
+    ]);
+    for (const label of [
+      "Planner model",
+      "Execution model",
+      "Created with Pivan",
+      "Implemented with Pivan",
+    ]) {
+      expect(within(detail).getAllByText(label, { selector: "dt" })).toHaveLength(1);
+    }
     expect(
       within(indicatorGroup!).getByText("Execution time").nextElementSibling,
     ).toBeEmptyDOMElement();
     expect(within(detail).queryByText("Run state", { selector: "dt" })).toBeNull();
     expect(indicatorGroup!.textContent).toContain("not recorded");
-    expect(executionModelField.closest(".kanban-detail-summary-group")).toBeNull();
+    expect(executionModelField.closest(".kanban-detail-summary-group")).toBe(indicatorGroup);
     expect(within(detail).getByText("openai/gpt-5")).toBeDefined();
     expect(
       within(detail).getByText("Planner model", { selector: "dt" }).nextElementSibling?.textContent,
