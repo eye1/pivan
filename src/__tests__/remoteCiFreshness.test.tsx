@@ -100,7 +100,8 @@ describe("remote CI freshness and selected/retained evidence", () => {
           repository: "example/source",
           base: "main",
           hostedCi: false,
-          source: "Operator explicitly confirmed",
+          checks: [],
+          origin: "operator-declared",
         },
       }),
     ]);
@@ -118,7 +119,7 @@ describe("remote CI freshness and selected/retained evidence", () => {
     openIndicatorDetails(screen.getByRole("status"));
     expect(screen.getByRole("dialog")).toHaveTextContent("Protected CI unavailable");
     expect(screen.getByRole("dialog")).not.toHaveTextContent("example/source");
-    expect(screen.getByRole("dialog")).not.toHaveTextContent("Operator explicitly confirmed");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("operator-declared");
     const raw = snapshot.raw as BranchHealthSnapshot;
     const context = { workflowId: 3, event: "pull_request_target", ref: "main", pr: 7 };
     const scoped = protectedBranch({ branch: "PR #7 · pull_request_target · main", context });

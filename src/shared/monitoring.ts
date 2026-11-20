@@ -80,7 +80,13 @@ export type ProtectedBranchCi = {
   attemptedAt?: string;
   context?: { workflowId: number; event: string; ref: string; pr: number | null };
   current?: boolean;
-  configuration?: { repository: string; base: string; hostedCi: false; source: string };
+  configuration?: {
+    repository: string;
+    base: string;
+    hostedCi: false;
+    checks: [];
+    origin: "operator-declared" | "provider-discovered";
+  };
   error?: string | null;
   recoveryPending?: boolean;
   detached?: boolean;
