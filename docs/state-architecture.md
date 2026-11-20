@@ -492,7 +492,9 @@ For ranked event/action durations without browser devtools, use the [UI-blocking
 - Reducer tests: pure `(state, action) → newState`.
 - Selector tests: fixtures in, derived value out.
 - Thunk tests: mock Tauri/service calls and assert action sequence/final state.
-- Component tests: render with a Provider/mock store when Redux is involved.
+- Component/hook tests: use `renderWithProviders` / `renderHookWithProviders` from `src/__tests__/test-utils.tsx` when Redux is involved. Both helpers and custom test Providers use `stabilityCheck="always"` so selectors that become unstable after mount are checked too. A specialized Provider must preserve this setting; any intentional override needs a narrow, evidenced reason.
+- Shared test setup fails Node and DOM tests on react-redux selector-stability diagnostics regardless of selector name, and on Reselect input-selector instability. It preserves the original diagnostic text and forwards unrelated warnings normally. Warning spies must forward through the guard rather than silently replace it. React-redux's equality function still defines stability; these Provider props do not configure Reselect's separate input checks. Identity-function checks retain their framework defaults and are not stability failures; intentional Reselect pass-through identity opt-outs remain valid. Production Provider settings are unchanged.
+- Connected Session and Cockpit regressions mount stable activity, then ingest a tool result backed by a canonical diff record (not an inline payload) and unrelated store traffic. They exercise real selector wiring and assert hydrated projections; direct selector tests alone do not protect this render-time failure mode.
 - Integration smoke: use app/dev bridge only for runtime behavior Redux-only tests cannot cover.
 - Never use skipped tests or TypeScript exclusions as state-refactor escape hatches.
 

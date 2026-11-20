@@ -13,6 +13,7 @@ import { flushAnimationFrames, installResizeObserverMock, renderWithProviders } 
 import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories/index";
 import {
   activityLoaded,
+  sessionConnecting,
   sessionStatusSnapshotUpdated,
   textReceived,
   turnIdle,
@@ -20,6 +21,8 @@ import {
 } from "../features/session-interaction/state/piRpcSlice";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
+import { ingestDiffBackedActivity, makeActivityDiffRecord } from "./factories/activityDiffRecord";
 
 let triggerContentResize: () => Promise<void>;
 
@@ -274,6 +277,38 @@ function renderPanel(opts: RenderOptions = {}) {
 
   return result;
 }
+
+it("keeps connected Session diff-backed activity stable after mount and unrelated traffic", () => {
+  const record = makeActivityDiffRecord();
+  const { store } = renderPanel();
+  const feedLog = () => vi.mocked(ActivityFeed).mock.lastCall![0].activityLog;
+  expect(feedLog()).toEqual([]);
+
+  act(() => ingestDiffBackedActivity(store.dispatch, "s1", record));
+  const projected = feedLog();
+  expect(projected).toEqual([
+    expect.objectContaining({
+      type: "tool-result",
+      filePath: record.path,
+      toolName: "edit",
+      diffRecordId: record.id,
+      diffPayload: expect.objectContaining({ before: record.before, after: record.after }),
+    }),
+  ]);
+  const rawLog = store.getState().piRpc.sessions.s1.activityLog;
+  expect(rawLog[0]).not.toHaveProperty("diffPayload");
+  expect(rawLog[0]).not.toHaveProperty("filePath");
+  expect(rawLog[0]).not.toHaveProperty("toolName");
+
+  const before = store.getState();
+  act(() => store.dispatch(sessionConnecting("unrelated")));
+  act(() =>
+    store.dispatch(diffRecordUpserted(makeActivityDiffRecord({ id: "unrelated", sessionId: 2 }))),
+  );
+  expect(store.getState()).not.toBe(before);
+  expect(store.getState().piRpc.sessions.s1.activityLog).toBe(rawLog);
+  expect(feedLog()).toBe(projected);
+});
 
 describe("connected response measurements", () => {
   it("projects execution-only starts without measurements and hides the last result in the actual Session bar", async () => {

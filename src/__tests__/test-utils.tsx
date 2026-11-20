@@ -178,7 +178,11 @@ type RenderHookWithProvidersOptions<Props> = Omit<RenderHookOptions<Props>, "wra
 
 function makeProviderWrapper(store: EnhancedStore) {
   return function Wrapper({ children }: { children: React.ReactNode }) {
-    return <Provider store={store}>{children}</Provider>;
+    return (
+      <Provider stabilityCheck="always" store={store}>
+        {children}
+      </Provider>
+    );
   };
 }
 

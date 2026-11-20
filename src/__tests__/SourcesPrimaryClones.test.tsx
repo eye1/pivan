@@ -62,7 +62,7 @@ it("discovers primary-only clones through transport, lazily opens them and retai
   store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("project"));
   render(
     <StrictMode>
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Sidebar
           isFileSearchVisible={false}
           setIsFileSearchVisible={vi.fn()}

@@ -49,7 +49,7 @@ it("keeps accessible Refresh beside expanded Search, busy through the read and p
     );
   }
   render(
-    <Provider store={store}>
+    <Provider stabilityCheck="always" store={store}>
       <Fixture />
     </Provider>,
   );

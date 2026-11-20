@@ -30,7 +30,11 @@ it("reads the canonical saved setting once when two consumers open before Settin
     reason: null,
   });
   const { result } = renderHook(() => [useModelChoices(), useModelChoices()], {
-    wrapper: ({ children }) => <Provider store={store}>{children}</Provider>,
+    wrapper: ({ children }) => (
+      <Provider stabilityCheck="always" store={store}>
+        {children}
+      </Provider>
+    ),
   });
   await waitFor(() =>
     expect(result.current[0].models).toEqual([{ provider: "claude-code", id: "same" }]),
@@ -59,7 +63,11 @@ it("reports an unknown setting without calling it Off or launching a Claude cata
     new Error("synthetic saved-setting failure"),
   );
   const { result } = renderHook(useModelChoices, {
-    wrapper: ({ children }) => <Provider store={store}>{children}</Provider>,
+    wrapper: ({ children }) => (
+      <Provider stabilityCheck="always" store={store}>
+        {children}
+      </Provider>
+    ),
   });
   await waitFor(() => expect(result.current.warning).toContain("Claude Code setting unavailable"));
   expect(store.getState().uiPrefs.claudeCode.value).toBeNull();

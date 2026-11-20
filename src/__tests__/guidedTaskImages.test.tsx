@@ -63,7 +63,7 @@ function setup(onStart = vi.fn(), onCancel = vi.fn()) {
   store.dispatch(workspaceLoaded(workspace));
   store.dispatch(newSessionEpicChosen({ workspaceRoot: workspace.root, epicId: "E0005" }));
   const view = (value: WorkspaceSummary) => (
-    <Provider store={store}>
+    <Provider stabilityCheck="always" store={store}>
       <NewPiSessionModeDialog workspace={value} onStart={onStart} onCancel={onCancel} />
     </Provider>
   );

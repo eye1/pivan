@@ -22,7 +22,7 @@ afterEach(() => {
 function setup() {
   const store = createTestStore();
   const view = render(
-    <Provider store={store}>
+    <Provider stabilityCheck="always" store={store}>
       <GlobalErrorBanners />
     </Provider>,
   );

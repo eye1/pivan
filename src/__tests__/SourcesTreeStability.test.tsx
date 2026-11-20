@@ -77,7 +77,7 @@ async function fixture(expanded: boolean) {
     fileSearchInputRef: createRef(),
   };
   const view = render(
-    <Provider store={store}>
+    <Provider stabilityCheck="always" store={store}>
       <Sidebar {...props} />
     </Provider>,
   );
@@ -93,7 +93,7 @@ async function fixture(expanded: boolean) {
         store.dispatch(harnessSlice.actions.agentBusy({ sessionId: 7, now: tick }));
       });
       view.rerender(
-        <Provider store={store}>
+        <Provider stabilityCheck="always" store={store}>
           <Sidebar {...props} fileSearchQuery={`parent-${tick}`} />
         </Provider>,
       );

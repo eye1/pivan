@@ -80,7 +80,7 @@ describe("catalog-bearing surface callback scopes", () => {
     const f = fixture();
     f.store.dispatch(sidebarViewChanged("project"));
     const view = render(
-      <Provider store={f.store}>
+      <Provider stabilityCheck="always" store={f.store}>
         <Sidebar {...sidebarProps} />
       </Provider>,
     );
@@ -99,7 +99,7 @@ describe("catalog-bearing surface callback scopes", () => {
     const f = fixture();
     f.store.dispatch(sidebarViewChanged("tasks"));
     render(
-      <Provider store={f.store}>
+      <Provider stabilityCheck="always" store={f.store}>
         <Sidebar {...sidebarProps} />
       </Provider>,
     );
@@ -117,7 +117,7 @@ describe("catalog-bearing surface callback scopes", () => {
     const remove = vi.spyOn(window, "removeEventListener");
     const f = fixture();
     const view = render(
-      <Provider store={f.store}>
+      <Provider stabilityCheck="always" store={f.store}>
         <EditorArea />
       </Provider>,
     );
