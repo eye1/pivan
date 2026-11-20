@@ -381,6 +381,34 @@ describe("full bridge keyboard commands", () => {
     expect(document.activeElement).toBe(buttons[0]);
   });
 
+  it("delivers only supported synthetic arrow keys to the requested target", async () => {
+    const target = document.querySelectorAll<HTMLButtonElement>(".target")[1];
+    const listener = vi.fn((event: KeyboardEvent) => {
+      expect(event.key).toBe("ArrowDown");
+      expect(event.isTrusted).toBe(false);
+      event.preventDefault();
+    });
+    target.addEventListener("keydown", listener);
+    expect(
+      await command({
+        type: "press-arrow-selector",
+        selector: ".target",
+        index: 1,
+        key: "ArrowDown",
+      }),
+    ).toMatchObject({
+      ok: true,
+      keyDispatched: "ArrowDown",
+      defaultPrevented: true,
+      isTrusted: false,
+    });
+    expect(listener).toHaveBeenCalledOnce();
+    expect(
+      await command({ type: "press-arrow-selector", selector: ".target", key: "Enter" }),
+    ).toMatchObject({ ok: false });
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
   it("does not claim application handling when no listener acts", async () => {
     expect(await command({ type: "press-escape-selector", selector: "#plain" })).toMatchObject({
       ok: true,
@@ -390,20 +418,26 @@ describe("full bridge keyboard commands", () => {
     });
   });
 
-  describe.each(["focus-selector", "press-escape-selector"])("%s raw validation", (type) => {
-    it.each([undefined, null, "", "  ", 42, {}, "[", ".missing", "svg"])(
-      "rejects selector %j with a bounded command-specific error",
-      async (selector) => {
-        const result = await command({ type, selector });
-        expect(result.ok).toBe(false);
-        expect(result.error).toContain(type);
-        expect(JSON.stringify(result).length).toBeLessThan(180);
-      },
-    );
-    it.each([-1, 0.5, 2, null, "0", true, {}, 2 ** 32, 1e20])("rejects index %j", async (index) => {
-      const result = await command({ type, selector: ".target", index });
-      expect(result.ok).toBe(false);
-      expect(result.error).toContain(type);
-    });
-  });
+  describe.each(["focus-selector", "press-escape-selector", "press-arrow-selector"])(
+    "%s raw validation",
+    (type) => {
+      it.each([undefined, null, "", "  ", 42, {}, "[", ".missing", "svg"])(
+        "rejects selector %j with a bounded command-specific error",
+        async (selector) => {
+          const result = await command({ type, selector });
+          expect(result.ok).toBe(false);
+          expect(result.error).toContain(type);
+          expect(JSON.stringify(result).length).toBeLessThan(180);
+        },
+      );
+      it.each([-1, 0.5, 2, null, "0", true, {}, 2 ** 32, 1e20])(
+        "rejects index %j",
+        async (index) => {
+          const result = await command({ type, selector: ".target", index });
+          expect(result.ok).toBe(false);
+          expect(result.error).toContain(type);
+        },
+      );
+    },
+  );
 });

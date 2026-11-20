@@ -492,7 +492,8 @@ export function useDevBridge() {
           return { ok: true, opened: "pi-auth-dialog" };
         }
         case "focus-selector":
-        case "press-escape-selector": {
+        case "press-escape-selector":
+        case "press-arrow-selector": {
           const { selector, type } = command;
           const index = command.index === undefined ? 0 : command.index;
           if (typeof selector !== "string" || !selector.trim()) {
@@ -516,9 +517,17 @@ export function useDevBridge() {
               ? { ok: true, selector, index, focused: true }
               : fail(`${type} focus did not land on target`, { index });
           }
+          if (
+            type === "press-arrow-selector" &&
+            command.key !== "ArrowUp" &&
+            command.key !== "ArrowDown"
+          ) {
+            return fail(`${type} requires ArrowUp or ArrowDown`);
+          }
+          const key = type === "press-arrow-selector" ? command.key : "Escape";
           const event = new KeyboardEvent("keydown", {
-            key: "Escape",
-            code: "Escape",
+            key,
+            code: key,
             bubbles: true,
             cancelable: true,
           });
@@ -527,7 +536,9 @@ export function useDevBridge() {
             ok: true,
             selector,
             index,
-            escapeDispatched: true,
+            ...(type === "press-escape-selector"
+              ? { escapeDispatched: true }
+              : { keyDispatched: key }),
             defaultPrevented: event.defaultPrevented,
             isTrusted: event.isTrusted,
           };
