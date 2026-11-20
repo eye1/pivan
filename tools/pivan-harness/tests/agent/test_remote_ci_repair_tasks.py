@@ -28,9 +28,9 @@ def repair():
 
 
 def saved_catalog(names=("source",)):
-    setup = {"schemaVersion": 1, "repositories": [{"repository": "example/source", "base": "main",
+    setup = {"schemaVersion": 2, "repositories": [{"repository": "example/source", "base": "main",
         "hostedCi": True, "checks": [{"context": "Required CI", "appId": 15368}],
-        "origin": "operator-declared", "acquiredAt": "2026-11-01T00:00:00Z", "source": "Fixture explicit setup", "limitations": "Synthetic"}]}
+        "origin": "operator-declared"}]}
     return "# Catalog\n\n" + "\n".join(f"| Source | `{name}`: `inert clone expression` |" for name in names) + "\n\n```pivan-ci-expectations\n" + json.dumps(setup) + "\n```\n"
 
 

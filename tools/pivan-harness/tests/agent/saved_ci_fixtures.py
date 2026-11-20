@@ -6,12 +6,11 @@ import subprocess
 def record(repository="example/fixture", base="main", checks=None, hosted=True, origin="operator-declared"):
     return dict(repository=repository, base=base, hostedCi=hosted,
                 checks=([dict(context="Required CI", appId=1)] if checks is None else checks),
-                origin=origin, acquiredAt="2026-11-05T00:00:00Z", source="Explicit fixture decision",
-                limitations="Controlled provider-boundary proof, not live GitHub or installed proof")
+                origin=origin)
 
 
 def catalog(value):
-    return "# Repository catalog\n\n```pivan-ci-expectations\n" + json.dumps(dict(schemaVersion=1, repositories=[value]), indent=2) + "\n```\n"
+    return "# Repository catalog\n\n```pivan-ci-expectations\n" + json.dumps(dict(schemaVersion=2, repositories=[value]), indent=2) + "\n```\n"
 
 
 def workspace(root, value=None):

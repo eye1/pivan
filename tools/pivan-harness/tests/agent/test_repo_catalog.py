@@ -40,7 +40,7 @@ TARGETS = """
 
 def ci(value=None):
     return "\n## Saved repository CI setup\n\n```pivan-ci-expectations\n" + json.dumps(
-        dict(schemaVersion=1, repositories=[value or record()])) + "\n```\n"
+        dict(schemaVersion=2, repositories=[value or record()])) + "\n```\n"
 
 
 @pytest.mark.parametrize("text", [TITLE, TITLE + REPO, TITLE + ci(), TITLE + REPO +
@@ -71,7 +71,7 @@ def test_valid_shapes(text):
     (TITLE + TARGETS.replace("Repository/base", "Repo"), "expected table columns"),
     (TITLE + TARGETS + "paragraph\n", "table cells"),
     (TITLE + "```pivan-ci-expectations\n{}\n```\n", "outside catalog"),
-    (TITLE + ci().replace('"schemaVersion": 1', '"schemaVersion": 3'), "unsupported CI setup schema"),
+    (TITLE + ci().replace('"schemaVersion": 2', '"schemaVersion": 1'), "unsupported CI setup schema"),
     (TITLE + ci().replace('"hostedCi": true', '"hostedCi": false'), "CI yes requires"),
     (TITLE + ci() + ci(), "duplicate"),
     (TITLE + ci() + "prose\n", "exactly one"),
@@ -87,7 +87,7 @@ def test_rejections(text, reason):
 def test_compact_catalog_verifier_and_monitor_names():
     value = record()
     value = {key: value[key] for key in ('repository', 'base', 'hostedCi', 'checks', 'origin')}
-    text = TITLE + REPO + ci(value).replace('"schemaVersion": 1', '"schemaVersion": 2')
+    text = TITLE + REPO + ci(value)
     assert repo_catalog.verify(text, 'catalog.md') == []
     from branch_health_references import catalog_names
     assert catalog_names(text) == {'fixture': {'example/fixture'}}

@@ -66,7 +66,8 @@ The command never writes. A malformed or misplaced CI block fails too.
 This is a breaking validation rule for existing workspaces. Trim catalogs to this
 shape and relocate living rules before upgrading; no automatic migration occurs.
 The Repo row form and saved CI fence remain compatible with older source setup.
-Saved CI schema v2 uses only repository, base, hostedCi, checks and origin; strict
-v1 records remain readable. Convert live catalogs only after compatible installed
-reader adoption, and restore v1 data before downgrading to a v1-only reader. The
-catalog schema does not change source-setup inference grammar.
+Saved CI schema v2 uses only repository, base, hostedCi, checks and origin. v1
+records are refused: migrate each catalog using a dual-reader runtime before
+adopting a v2-only runtime. For a v1-only downgrade, use a dual-reader runtime
+and restore v1 data first. The catalog schema does not change source-setup
+inference grammar.

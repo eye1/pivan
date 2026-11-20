@@ -157,9 +157,9 @@ class Fixture:
         catalog_path = self.task.parent / 'repos.md'
         value = (json.loads(environment['SAVED_SETUP']) if 'SAVED_SETUP' in environment else
                  record(base=overrides.get('baseRefName', 'main'), checks=[dict(context=name, appId=1) for name in names]))
-        if environment.get('SAVED_SETUP_VERSION') == '2':
-            value = {key: value[key] for key in ('repository', 'base', 'hostedCi', 'checks', 'origin')}
-            catalog_path.write_text(catalog(value).replace('"schemaVersion": 1', '"schemaVersion": 2'))
+        if environment.get('SAVED_SETUP_LEGACY') == '1':
+            value = {**value, 'acquiredAt': '2026-01-01T00:00:00Z', 'source': 'legacy', 'limitations': ''}
+            catalog_path.write_text(catalog(value).replace('"schemaVersion": 2', '"schemaVersion": 1'))
         else:
             catalog_path.write_text(catalog(value))
         workspace_root = self.task.parents[2]

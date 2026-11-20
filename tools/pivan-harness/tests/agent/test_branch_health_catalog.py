@@ -18,7 +18,7 @@ def no_ci_fixture(workspace):
     return task, github
 
 
-@pytest.mark.parametrize('kind,omits', [('equal-v1', True), ('metadata-v1', False),
+@pytest.mark.parametrize('kind,omits', [('equal-v1', False), ('metadata-v1', False),
                                          ('equal-v2', True), ('mixed', False), ('runtime', False)])
 def test_no_ci_cross_catalog_conflicts(workspace, kind, omits):
     from saved_ci_fixtures import catalog, record
@@ -29,17 +29,18 @@ def test_no_ci_cross_catalog_conflicts(workspace, kind, omits):
     value = record(hosted=False, checks=[])
     value['repository'] = 'example/fixture'
     other = dict(value)
-    if kind == 'metadata-v1':
-        other['source'] = 'Different reviewed source'
     if kind == 'runtime':
         other['origin'] = 'provider-discovered'
-    def render(item, compact):
-        if compact:
-            item = {key: item[key] for key in ('repository', 'base', 'hostedCi', 'checks', 'origin')}
+    def render(item, legacy):
+        if legacy:
+            item = {**item, 'acquiredAt': '2026-01-01T00:00:00Z', 'source': 'legacy', 'limitations': ''}
         text = catalog(item)
-        return text.replace('"schemaVersion": 1', '"schemaVersion": 2') if compact else text
-    (first.parent / 'repos.md').write_text(render(value, kind == 'equal-v2'))
-    (second.parent / 'repos.md').write_text(render(other, kind in ('equal-v2', 'mixed')))
+        return text.replace('"schemaVersion": 2', '"schemaVersion": 1') if legacy else text
+    (first.parent / 'repos.md').write_text(render(value, kind in ('equal-v1', 'metadata-v1', 'mixed')))
+    second_text = render(other, kind in ('equal-v1', 'metadata-v1'))
+    if kind == 'metadata-v1':
+        second_text = second_text.replace('"source": "legacy"', '"source": "other"')
+    (second.parent / 'repos.md').write_text(second_text)
     subprocess.run(['git', '-C', str(workspace), 'symbolic-ref', 'HEAD', 'refs/heads/main'], check=True, capture_output=True)
     subprocess.run(['git', '-C', str(workspace), 'add', '.'], check=True, capture_output=True)
     subprocess.run(['git', '-C', str(workspace), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
