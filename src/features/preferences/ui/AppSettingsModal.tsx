@@ -222,8 +222,8 @@ export function AppSettingsModal({
               <span className="app-setting-copy">
                 <span className="app-setting-label">Show memory indicator</span>
                 <span id="memory-indicator-description" className="app-setting-description">
-                  Collection continues while hidden. History covers up to 24 hours in the current
-                  app run only; it resets when Pivan restarts. Only this visibility choice is saved.
+                  Collection continues while hidden. History covers up to 6 hours in the current app
+                  run only; it resets when Pivan restarts. Only this visibility choice is saved.
                 </span>
               </span>
               <input

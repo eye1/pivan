@@ -580,6 +580,8 @@ fn history_point(snapshot: &MemorySnapshot) -> Option<crate::memory_history::Poi
                 value_kb: snapshot
                     .app_footprint_kb?
                     .checked_add(snapshot.web_content_footprint.total_kb?)?,
+                backend_kb: snapshot.app_footprint_kb?,
+                frontend_kb: snapshot.web_content_footprint.total_kb?,
                 collected_at_ms: snapshot.measured_at_ms?,
             })
         })
@@ -833,7 +835,12 @@ mod tests {
             Sample::failed("optional helper".into()),
             0,
         );
-        assert_eq!(history_point(&snapshot).unwrap().value_kb, 300);
+        let point = history_point(&snapshot).unwrap();
+        assert_eq!(
+            (point.value_kb, point.backend_kb, point.frontend_kb),
+            (300, 100, 200)
+        );
+        assert_eq!(point.collected_at_ms, 10_000);
         snapshot.pi_memory = PiMemory {
             scope: "pi-and-tools",
             status: "available",

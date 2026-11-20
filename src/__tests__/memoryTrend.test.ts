@@ -22,6 +22,31 @@ function footprintSeries(valuesMb: number[], intervalMs = 30_000): MemoryTrendSt
 }
 
 describe("memory trend", () => {
+  it("retains measured pairs including zero and ignores malformed pairs", () => {
+    const base = recordMemoryObservation(emptyMemoryTrendState(), {
+      metric: "footprint",
+      valueKb: 100,
+      backendKb: 0,
+      frontendKb: 100,
+      observedAtMs: 100_000,
+      sourceAgeMs: 0,
+    });
+    expect(base.samples[0]).toMatchObject({ backendKb: 0, frontendKb: 100 });
+    for (const pair of [
+      { backendKb: 10 },
+      { backendKb: 10, frontendKb: 80 },
+      { backendKb: -1, frontendKb: 101 },
+    ]) {
+      const result = recordMemoryObservation(base, {
+        metric: "footprint",
+        valueKb: 100,
+        ...pair,
+        observedAtMs: 160_000,
+        sourceAgeMs: 0,
+      });
+      expect(result.samples).toEqual(base.samples);
+    }
+  });
   it("formats compact megabyte and gigabyte values", () => {
     expect(formatMemoryKb(null)).toBe("—");
     expect(formatMemoryKb(Number.NaN)).toBe("—");

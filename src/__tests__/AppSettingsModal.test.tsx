@@ -147,7 +147,7 @@ describe("AppSettingsModal", () => {
     const toggle = screen.getByRole("checkbox", { name: "Show memory indicator" });
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAccessibleDescription(
-      /Collection continues while hidden.*24 hours.*current app run only.*Only this visibility choice is saved/,
+      /Collection continues while hidden.*6 hours.*current app run only.*Only this visibility choice is saved/,
     );
     fireEvent.click(toggle);
     expect(toggle).toBeChecked();

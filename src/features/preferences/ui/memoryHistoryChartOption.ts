@@ -5,6 +5,7 @@ type Reload = MemoryHistoryChartModel["reloads"][number];
 
 export type MemoryChartTheme = {
   accent: string;
+  backend: string;
   text: string;
   muted: string;
   grid: string;
@@ -14,6 +15,7 @@ export type MemoryChartTheme = {
 
 export const DEFAULT_MEMORY_CHART_THEME: MemoryChartTheme = {
   accent: "#3574f0",
+  backend: "#adb1b9",
   text: "#c2c5cc",
   muted: "#adb1b9",
   grid: "#4e5157",
@@ -27,10 +29,21 @@ function clockTime(atMs: number): string {
   return new Date(atMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-/** Time of the latest sample plus the value, e.g. `14:32 · 1.21 GB`; reload lines follow when near. */
-function memoryTooltipText(model: MemoryHistoryChartModel, atMs: number, mb: number): string {
+/** Labeled values for the hovered sample; reload lines follow when near. */
+function memoryTooltipText(model: MemoryHistoryChartModel, atMs: number): string {
+  const index = model.points.findIndex(([at]) => at === atMs);
+  if (index < 0) return "";
   const tolerance = (model.end - model.start) / 60;
-  const lines = [`${clockTime(atMs)} · ${formatMemoryMb(mb, model.unit)}`];
+  const backend = model.backend[index][1];
+  const frontend = model.frontend[index][1];
+  const lines = [clockTime(atMs)];
+  if (backend === null || frontend === null) lines.push("Breakdown unavailable");
+  else
+    lines.push(
+      `Backend: ${formatMemoryMb(backend, model.unit)}`,
+      `Frontend: ${formatMemoryMb(frontend, model.unit)}`,
+    );
+  lines.push(`Total: ${formatMemoryMb(model.points[index][1], model.unit)}`);
   for (const reload of model.reloads) {
     if (Math.abs(reload.atMs - atMs) <= tolerance) lines.push(reloadDescription(reload));
   }
@@ -43,7 +56,7 @@ function reloadDescription({ sequence, atMs }: Reload): string {
 
 export function memoryHistoryAriaLabel(model: MemoryHistoryChartModel | null): string {
   const base =
-    "Physical footprint history; time ago and memory in MB or GB; dashed vertical lines mark UI reloads";
+    "Physical footprint history: Backend and Frontend stacked; older total-only points have no breakdown. Time ago and memory in MB or GB; dashed vertical lines mark UI reloads";
   if (!model?.reloads.length) return base;
   const latest = model.reloads[model.reloads.length - 1];
   return `${base}. ${model.reloads.length} UI reload${model.reloads.length === 1 ? "" : "s"}, latest: ${reloadDescription(latest)}`;
@@ -73,7 +86,7 @@ export function buildMemoryHistoryChartOption(
       formatter: (params) => {
         const first = Array.isArray(params) ? params[0] : params;
         const value = first?.value as [number, number] | undefined;
-        return Array.isArray(value) ? memoryTooltipText(model, value[0], value[1]) : "";
+        return Array.isArray(value) ? memoryTooltipText(model, value[0]) : "";
       },
     },
     xAxis: {
@@ -105,24 +118,33 @@ export function buildMemoryHistoryChartOption(
     series: [
       {
         type: "line",
-        data: model.points,
+        name: "Backend",
+        stack: "memory",
+        data: model.backend,
         showSymbol: false,
-        smooth: false,
+        connectNulls: false,
+        lineStyle: { color: theme.backend, width: 1.5 },
+        areaStyle: { color: withAlpha(theme.backend, 0.25) },
+      },
+      {
+        type: "line",
+        name: "Frontend",
+        stack: "memory",
+        data: model.frontend,
+        showSymbol: false,
+        connectNulls: false,
         lineStyle: { color: theme.accent, width: 1.5 },
-        itemStyle: { color: theme.accent },
-        areaStyle: {
-          color: {
-            type: "linear",
-            x: 0,
-            y: 0,
-            x2: 0,
-            y2: 1,
-            colorStops: [
-              { offset: 0, color: withAlpha(theme.accent, 0.28) },
-              { offset: 1, color: withAlpha(theme.accent, 0) },
-            ],
-          },
-        },
+        areaStyle: { color: withAlpha(theme.accent, 0.28) },
+      },
+      {
+        type: "line",
+        name: "Total only",
+        data: model.legacy,
+        showSymbol: true,
+        symbolSize: 4,
+        connectNulls: false,
+        lineStyle: { color: theme.muted, width: 1.5, type: "dashed" },
+        itemStyle: { color: theme.muted },
         markPoint: {
           silent: true,
           animation: false,

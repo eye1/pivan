@@ -11,6 +11,8 @@ type MemoryMetric = "footprint" | "unavailable";
 
 interface MemoryTrendSample {
   valueKb: number;
+  backendKb?: number;
+  frontendKb?: number;
   collectedAtMs: number;
 }
 
@@ -22,8 +24,25 @@ export interface MemoryTrendState {
 export interface MemoryObservation {
   metric: MemoryMetric;
   valueKb: number | null | undefined;
+  backendKb?: number;
+  frontendKb?: number;
   observedAtMs: number;
   sourceAgeMs: number | null | undefined;
+}
+
+export function validMemoryComponents(
+  valueKb: number,
+  backendKb?: number,
+  frontendKb?: number,
+): boolean {
+  if (backendKb === undefined && frontendKb === undefined) return true;
+  return (
+    Number.isSafeInteger(backendKb) &&
+    Number.isSafeInteger(frontendKb) &&
+    (backendKb as number) >= 0 &&
+    (frontendKb as number) >= 0 &&
+    (backendKb as number) + (frontendKb as number) === valueKb
+  );
 }
 
 export function emptyMemoryTrendState(): MemoryTrendState {
@@ -53,11 +72,21 @@ export function recordMemoryObservation(
 ): MemoryTrendState {
   if (
     observation.metric !== "footprint" ||
-    !Number.isFinite(observation.valueKb) ||
+    !Number.isSafeInteger(observation.valueKb) ||
     (observation.valueKb ?? 0) <= 0 ||
     !Number.isFinite(observation.observedAtMs)
   ) {
     return { metric: observation.metric, samples: [] };
+  }
+
+  if (
+    !validMemoryComponents(
+      observation.valueKb as number,
+      observation.backendKb,
+      observation.frontendKb,
+    )
+  ) {
+    return pruneMemoryHistory(state, observation.observedAtMs);
   }
 
   const sourceAgeMs =
@@ -83,7 +112,13 @@ export function recordMemoryObservation(
 
   const samples = [
     ...previousSamples,
-    { valueKb: observation.valueKb as number, collectedAtMs },
+    {
+      valueKb: observation.valueKb as number,
+      collectedAtMs,
+      ...(observation.backendKb !== undefined
+        ? { backendKb: observation.backendKb, frontendKb: observation.frontendKb }
+        : {}),
+    },
   ].slice(-MEMORY_TREND_CONSTANTS.maxSamples);
 
   return { metric: "footprint", samples };

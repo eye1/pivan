@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openIndicatorDetails } from "./test-utils";
 import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
+import { MemoryHistoryChart } from "../features/preferences/ui/MemoryHistoryChart";
 import {
   acceptMemoryAttempt,
   emptyMemoryDisplayState,
@@ -698,6 +699,22 @@ describe("MemoryIndicator", () => {
     expect(chartReloadLines()).toEqual([]);
   });
 
+  it("redraws a same-total changed split without creating a new chart", () => {
+    const sample = { valueKb: 102400, backendKb: 20480, frontendKb: 81920, collectedAtMs: 100000 };
+    const view = render(<MemoryHistoryChart samples={[sample]} reloads={[]} now={100000} />);
+    const calls = setOptionCalls();
+    view.rerender(
+      <MemoryHistoryChart
+        samples={[{ ...sample, backendKb: 30720, frontendKb: 71680 }]}
+        reloads={[]}
+        now={100001}
+      />,
+    );
+    expect(setOptionCalls()).toBe(calls + 1);
+    expect(chartInstances()).toHaveLength(1);
+    expect(chartPoints()[0]).toEqual([100000, 30]);
+  });
+
   it("creates one chart per open dialog, redraws only on new data or a new minute, and disposes it", async () => {
     mockGetMemorySnapshot.mockImplementation(() =>
       Promise.resolve(snapshot({ measuredAtMs: Date.now() })),
@@ -800,17 +817,28 @@ describe("MemoryIndicator", () => {
     const history = {
       appIdentity: current.appIdentity,
       revision: 10,
-      samples: [{ sampleId: "past", valueKb: 1024, collectedAtMs: now - 60_000 }],
+      samples: [
+        {
+          sampleId: "past",
+          valueKb: 1024,
+          backendKb: 0,
+          frontendKb: 1024,
+          collectedAtMs: now - 60_000,
+        },
+      ],
       reloads: [{ sequence: 1, atMs: now - 30_000 }],
     };
     const good = acceptMemoryAttempt(emptyMemoryDisplayState(), { ...current, history }, now);
     expect(good.trend.samples).toHaveLength(2);
+    expect(good.trend.samples[0]).toMatchObject({ backendKb: 0, frontendKb: 1024 });
     expect(good.reloads).toHaveLength(1);
     for (const cut of [
       { ...history, revision: 9, samples: [], reloads: [] },
       { ...history, appIdentity: "foreign" },
       { ...history, revision: NaN },
       { ...history, samples: [{ ...history.samples[0], valueKb: Infinity }] },
+      { ...history, samples: [{ ...history.samples[0], frontendKb: undefined }] },
+      { ...history, samples: [{ ...history.samples[0], backendKb: 1 }] },
       { ...history, samples: Array(362).fill(history.samples[0]) },
       { ...history, reloads: [{ sequence: 0, atMs: now }] },
       { ...history, reloads: [{ sequence: 1, atMs: NaN }] },

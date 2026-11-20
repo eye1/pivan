@@ -32,7 +32,13 @@ interface MemoryProcessDetails {
 export interface MemoryHistory {
   appIdentity: string | null;
   revision: number;
-  samples: { sampleId: string; valueKb: number; collectedAtMs: number }[];
+  samples: {
+    sampleId: string;
+    valueKb: number;
+    backendKb?: number;
+    frontendKb?: number;
+    collectedAtMs: number;
+  }[];
   reloads: { sequence: number; atMs: number }[];
 }
 

@@ -4,6 +4,7 @@ import {
   emptyMemoryTrendState,
   recordMemoryObservation,
   pruneMemoryHistory,
+  validMemoryComponents,
   type MemoryTrendState,
 } from "./memoryTrend";
 
@@ -26,15 +27,15 @@ export function selectMemoryDisplay(snapshot: MemorySnapshot): MemoryDisplay | n
     !Number.isSafeInteger(snapshot.webContentCount) ||
     snapshot.webContentCount < 0 ||
     backendKb == null ||
-    !Number.isFinite(backendKb) ||
+    !Number.isSafeInteger(backendKb) ||
     backendKb < 0 ||
     frontendKb == null ||
-    !Number.isFinite(frontendKb) ||
+    !Number.isSafeInteger(frontendKb) ||
     frontendKb < 0
   )
     return null;
   const totalKb = backendKb + frontendKb;
-  return Number.isFinite(totalKb) && totalKb > 0
+  return Number.isSafeInteger(totalKb) && totalKb > 0
     ? { metric: "footprint", backendKb, frontendKb, totalKb }
     : null;
 }
@@ -133,6 +134,7 @@ function hydrateHistory(
         point.sampleId.length > 128 ||
         !Number.isSafeInteger(point.valueKb) ||
         point.valueKb <= 0 ||
+        !validMemoryComponents(point.valueKb, point.backendKb, point.frontendKb) ||
         !safeTime(point.collectedAtMs) ||
         (index > 0 &&
           (point.collectedAtMs <= points[index - 1].collectedAtMs + 1500 ||
@@ -154,7 +156,11 @@ function hydrateHistory(
       historyRevision: history.revision,
       trend: {
         metric: "footprint",
-        samples: history.samples.map(({ valueKb, collectedAtMs }) => ({ valueKb, collectedAtMs })),
+        samples: history.samples.map(({ valueKb, backendKb, frontendKb, collectedAtMs }) => ({
+          valueKb,
+          collectedAtMs,
+          ...(backendKb !== undefined ? { backendKb, frontendKb } : {}),
+        })),
       },
       reloads: history.reloads,
     },
@@ -212,6 +218,8 @@ export function acceptMemoryAttempt(
     trend: recordMemoryObservation(state.trend, {
       metric: "footprint",
       valueKb: display.totalKb,
+      backendKb: display.backendKb,
+      frontendKb: display.frontendKb,
       observedAtMs: now,
       sourceAgeMs: Math.max(0, now - measuredAtMs),
     }),

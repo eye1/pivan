@@ -100,34 +100,27 @@ describe("memoryHistoryChartModel", () => {
   });
 
   it.each([1, 100, 500, 1023, 1024, 16 * 1024])(
-    "keeps %s MB tiny movements quiet with round, data-fitted 3-5 tick bounds",
+    "contains %s MB movements with zero-based round 3-5 tick bounds",
     (baseline) => {
       const model = memoryHistoryChartModel(
         [sample(baseline, 0), sample(baseline + 1, 30)],
         30_000,
       )!;
       const { yMin, yMax, yInterval } = model;
-      expect(yMin).toBeGreaterThanOrEqual(0);
-      expect(yMin).toBeLessThanOrEqual(baseline);
+      expect(yMin).toBe(0);
       expect(yMax).toBeGreaterThanOrEqual(baseline + 1);
       expect(intervals(model)).toBeGreaterThanOrEqual(2);
       expect(intervals(model)).toBeLessThanOrEqual(4);
-      // The series is never pinned to the top edge; only the zero floor can bound it below.
-      const fraction = (baseline - yMin) / (yMax - yMin);
-      expect(fraction).toBeLessThan(0.8);
-      if (yMin > 0) expect(fraction).toBeGreaterThan(0.2);
       const steps = yMin / yInterval;
       expect(steps).toBeCloseTo(Math.round(steps), 6);
       expect(model.unit).toBe(yMax >= 1024 ? "GB" : "MB");
     },
   );
 
-  it("fills most of the plot for a real spread and rounds to GB steps", () => {
+  it("contains a real spread on a zero-based scale with round GB steps", () => {
     const model = memoryHistoryChartModel([sample(850, 0), sample(1150, 60)], 60_000)!;
     expect(model.unit).toBe("GB");
-    expect([model.yMin, model.yMax, model.yInterval]).toEqual([819.2, 1228.8, 102.4]);
-    const used = (1150 - 850) / (model.yMax - model.yMin);
-    expect(used).toBeGreaterThan(0.7);
+    expect([model.yMin, model.yMax, model.yInterval]).toEqual([0, 1536, 512]);
     const wide = memoryHistoryChartModel([sample(490, 0), sample(1950, 60)], 60_000)!;
     expect([wide.yMin, wide.yMax, wide.yInterval]).toEqual([0, 2048, 512]);
   });
@@ -144,7 +137,7 @@ describe("memoryHistoryChartModel", () => {
       (_, i) => model.yMin + i * model.yInterval,
     );
     expect(ticks.map(format).every((label) => /^\d+(?:\.\d{1,2})? GB$/.test(label))).toBe(true);
-    expect(format(model.yMin)).toBe("15 GB");
+    expect(format(model.yMin)).toBe("0 GB");
   });
 
   it("keeps reloads at their actual times including boundaries and caps them at 2048", () => {

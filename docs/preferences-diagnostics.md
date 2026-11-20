@@ -109,18 +109,22 @@ main-document resets recover it through the existing serialized memory snapshot,
 then ordinary polling continues. A full native restart starts empty. No samples or
 markers are written to disk/localStorage; only visibility persists. An additive
 bounded cut carries birth identity and revision, with malformed/foreign/older cuts
-rejected. Retained points seed only chart geometry, never last-good display or
-effect requests; there is no second collector or hydration timer.
+rejected. Each new point carries the measured Backend and Frontend components from
+the same primary sample; a supplied pair must be safe nonnegative integers summing
+to the total. Legacy points with neither component remain total-only. Retained points
+seed only chart geometry, never last-good display or effect requests; there is no
+second collector or hydration timer.
 The chart is an ECharts SVG line (Memory details only; a pure model in
 `domain/memorySparkline.ts`, option and lifecycle in `ui/`). It uses actual available
 timestamps on a time-ago x axis (`6h ago … now` hourly for a full window, finer ticks
 for short runs, never fewer than four labels), preserving short-run scales. The y axis
-uses 3–5 round, data-fitted ticks with gridlines and no forced zero baseline; labels
-keep the MB/GB conventions (GB with at most two decimals, trailing zeros trimmed) at a
-fixed 11px. The total is drawn as a 1.5px accent line with a soft area fill and a
-latest-point marker, in neutral, trend-independent colour. Pointing at the plot shows
-a crosshair and a one-line `HH:MM · value` tooltip; the metric cards keep every
-essential number, so hover is only an addition. Dashed vertical **UI reload** lines mark
+starts at zero with 3–5 round ticks and gridlines; labels keep the MB/GB conventions
+(GB with at most two decimals, trailing zeros trimmed) at a fixed 11px. Backend is
+the neutral lower area and Frontend the accent upper area; their absolute stack reaches
+the total, with a single latest-total marker and no trend/severity colouring. Legacy
+total-only points appear separately, with gaps rather than invented component values.
+The tooltip names time, components and total, or notes when the breakdown is
+unavailable; metric cards keep essential current numbers without hover. Dashed vertical **UI reload** lines mark
 actual main-document starts after initial startup, on the same scale, with
 `UI reload <n> — <time>` in the hover text and the chart's accessible name. Markers are
 retained for the inclusive six-hour window, capped at the newest 2,048
@@ -129,8 +133,8 @@ can extend a short-run axis earlier but never fabricates measurements: empty or 
 sample geometry remains suppressed. Native read/write and frontend age ticks prune
 both sets even when presentation is hidden or collection is failed/pending.
 
-The chart redraws only for a new sample, reload or minute, never for the one-second
-clock, and is disposed with the modal.
+The chart redraws for changed sample data (including the component split), reload or
+minute, never for the one-second clock alone, and is disposed with the modal.
 
 Deterministic native/trend/chart/hydration tests prove six-hour boundaries, +1ms expiry and cap. Connected
 indicator/Settings/EditorArea tests prove hidden startup, pending success/failure,

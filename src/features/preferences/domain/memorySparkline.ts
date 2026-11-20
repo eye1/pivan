@@ -11,6 +11,9 @@ export type MemoryHistoryChartModel = {
   end: number;
   /** `[collectedAtMs, MB]`, oldest first. */
   points: [number, number][];
+  backend: [number, number | null][];
+  frontend: [number, number | null][];
+  legacy: [number, number | null][];
   latest: [number, number];
   /** Y scale in MB, with round bounds in the display unit. */
   yMin: number;
@@ -115,14 +118,25 @@ export function memoryHistoryChartModel(
     valueKb / 1024,
   ]);
   const values = points.map(([, mb]) => mb);
-  const low = Math.min(...values);
   const high = Math.max(...values);
+  const backend = valid.map(({ collectedAtMs, backendKb }): [number, number | null] => [
+    collectedAtMs,
+    backendKb === undefined ? null : backendKb / 1024,
+  ]);
+  const frontend = valid.map(({ collectedAtMs, frontendKb }): [number, number | null] => [
+    collectedAtMs,
+    frontendKb === undefined ? null : frontendKb / 1024,
+  ]);
+  const legacy = valid.map(({ collectedAtMs, valueKb, backendKb }): [number, number | null] => [
+    collectedAtMs,
+    backendKb === undefined ? valueKb / 1024 : null,
+  ]);
   // Quiet tiny fluctuations: at least 32 MB (or 10%) of visible range, with round bounds.
   let unit: "MB" | "GB" = "MB";
-  let scale = niceScale(low, high, 32, 1);
+  let scale = niceScale(0, high, 32, 1);
   if (scale.max >= MB_PER_GB) {
     unit = "GB";
-    const gb = niceScale(low / MB_PER_GB, high / MB_PER_GB, 32 / MB_PER_GB, 0.01);
+    const gb = niceScale(0, high / MB_PER_GB, 32 / MB_PER_GB, 0.01);
     scale = { min: gb.min * MB_PER_GB, max: gb.max * MB_PER_GB, interval: gb.interval * MB_PER_GB };
   }
   const events = reloads
@@ -144,6 +158,9 @@ export function memoryHistoryChartModel(
     start,
     end: now,
     points,
+    backend,
+    frontend,
+    legacy,
     latest: points[points.length - 1],
     yMin: scale.min,
     yMax: scale.max,

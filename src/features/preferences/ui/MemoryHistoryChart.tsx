@@ -38,6 +38,7 @@ function resolveTheme(container: HTMLElement): MemoryChartTheme {
   const fallback = DEFAULT_MEMORY_CHART_THEME;
   return {
     accent: cssColor(style, "--accent", fallback.accent),
+    backend: cssColor(style, "--text-soft", fallback.backend),
     text: cssColor(style, "--text-soft", fallback.text),
     muted: cssColor(style, "--text-muted", fallback.muted),
     grid: cssColor(style, "--border-strong", fallback.grid),
@@ -70,6 +71,7 @@ export function MemoryHistoryChart({
     Math.floor(now / MINUTE_MS),
     model?.points.length ?? 0,
     model?.latest.join(",") ?? "",
+    model?.backend.map((point, index) => `${point[1]}:${model.frontend[index][1]}`).join(",") ?? "",
     model?.reloads.length ?? 0,
     lastReload?.sequence ?? 0,
   ].join("|");
