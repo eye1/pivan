@@ -19,8 +19,21 @@ The pure Kanban domain and application routes reject outward/root DTO/package im
 only explicitly pure shared contracts are allowed. Migrated code rejects computed
 module loading. Cross-feature private paths are forbidden, public dependencies must
 be declared acyclic, and exact legacy cross-owner edges have named removal tickets.
-`frontendFeatureBoundaries.test.ts` exercises positive and negative real-config probes,
-complete file ownership, CSS edges, public dependency cycles and stale exceptions.
+Ownership under `src/features/<name>/` derives from a declared feature owner in that
+JSON, including modules, styles, assets and ambient types. `app`, `platform` and
+`shared` are outer owners, not valid feature-folder declarations. New files inside a
+declared feature need no per-file entry; unknown folders (even import-free files) and
+unregistered files outside features fail. Outside-tree assignments stay explicit,
+including feature-owned adapters. Duplicate/conflicting/stale explicit assignments
+and redundant feature listings fail rather than creating a second authority.
+
+`frontendFeatureBoundaries.test.ts` enumerates the entire browser production tree
+except tests/Pi runtime, then uses the same resolver as ESLint and the runtime graph
+suite. It exercises positive/negative real-config probes, complete ownership, CSS
+edges, public dependency cycles and stale exceptions. Import targets and named
+permissions must exist: folder ownership is not permission to import a missing or
+private module. Public/purity/app/type permissions remain independently explicit;
+public modules need foreign production consumers and dependencies must match exactly.
 
 Feature `ui/hooks/events`, `state`, and `domain/application` roots also retain existing
 transport, effect, event-only, view-handle and React/JSX checks. Pure roots additionally
@@ -86,14 +99,30 @@ types, lazy imports and normalized extension/index paths; positive direct view/p
 and Start-intent controls remain. Tests may still access feature internals without
 making them public. See [public contracts](frontend-public-contracts.md) for rationale.
 
+## Effect-state decisions
+
+`react-hooks/set-state-in-effect` is an error: new synchronous effect-state updates
+fail lint unless locally justified. Prefer a small behavior-preserving correction
+when timing, cancellation, focus and saved intent remain equivalent. Intentional
+request-lifetime synchronization, external-clock refresh or identity invalidation
+may instead use a narrow `eslint-disable-next-line react-hooks/set-state-in-effect -- <specific reason>`
+at the reported diagnostic. Explain the particular lifetime/order requirement, not
+just “intentional effect”; remove unused disables. Do not use file/directory
+exemptions, blanket baselines, or move work to layout effects/timers merely to hide
+a diagnostic. The real-config suite checks an unsuppressed error, a legitimate
+gesture control and a reasoned local exception.
+
+`react-hooks/exhaustive-deps` remains a warning. Source lint requires zero errors,
+not zero total warnings; unrelated warnings still need an honest disposition.
+
 ## Custom architecture checks
 
-| Rule ID                                               | Routing                                                                                                                                                                  | Supported enforcement                                                                                                   |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `no-user-action-in-effect/no-user-dispatch-in-effect` | TS/TSX except `src/__tests__/` and store TS                                                                                                                              | User-intent dispatch in React effects violates A14/A15.                                                                 |
-| `no-harness-ui-dispatch/no-harness-ui-dispatch`       | `store/thunks/harnessThunks.ts`, `app/events/**/*.{ts,tsx}`, `hooks/usePiRpcEvents.ts`, `features/session-events/application/**/*.ts`, `features/*/events/**/*.{ts,tsx}` | External events write domain facts, not user-intent actions/thunks.                                                     |
-| `no-app-tsx-prop-relay/no-app-tsx-prop-relay`         | `src/App.tsx` only                                                                                                                                                       | No React useEffect or literal `handlers={{...}}` relay objects; use lifecycle hooks and direct surface dispatch.        |
-| `no-component-export/no-component-export`             | Component/surface TSX                                                                                                                                                    | No lowercase runtime named exports of helpers/values. Component exports and explicit TS type-only exports remain valid. |
+| Rule ID                                               | Routing                                                                                                                                                                  | Supported enforcement                                                                                                                                                                     |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-user-action-in-effect/no-user-dispatch-in-effect` | TS/TSX except `src/__tests__/` and store TS                                                                                                                              | User-intent dispatch in React effects violates A14/A15.                                                                                                                                   |
+| `no-harness-ui-dispatch/no-harness-ui-dispatch`       | `store/thunks/harnessThunks.ts`, `app/events/**/*.{ts,tsx}`, `hooks/usePiRpcEvents.ts`, `features/session-events/application/**/*.ts`, `features/*/events/**/*.{ts,tsx}` | External events write domain facts, not user-intent actions/thunks.                                                                                                                       |
+| `no-app-tsx-prop-relay/no-app-tsx-prop-relay`         | `src/App.tsx` only                                                                                                                                                       | No React useEffect; use the app lifecycle hook. Inline handler objects are not rejected by this rule.                                                                                     |
+| `no-component-export/no-component-export`             | Component/surface TSX                                                                                                                                                    | No lowercase runtime named helper/value exports; use feature domain/application/model by responsibility or genuinely shared contracts. Components and explicit type exports remain valid. |
 
 The effect/App checks resolve **lexical imports from React**: named `useEffect`,
 named aliases, default/namespace imports, and static `.useEffect`/`['useEffect']`.
@@ -148,7 +177,9 @@ and shared rendering/contracts. `no-restricted-syntax` rejects JSX elements and
 fragments in those same routes, including JSX without explicit React imports.
 Non-React pure logic remains valid;
 this is not an import-graph or general side-effect purity proof. Existing
-imperative React/view-library handle import restrictions in store TS are retained.
+imperative React/view-library handle import restrictions in store TS cover React
+refs, react-arborist and Monaco. Their overlapping routes remain enforced; this is
+not a general ban on every package that could expose a view handle.
 
 `no-raw-tauri-invoke/no-raw-tauri-invoke` applies to
 `src/{components,surfaces,hooks}/**/*.{ts,tsx}`. It resolves lexical imports from

@@ -36,7 +36,7 @@ export function RecentsPickerModal() {
   // Reset state when opening — intentional effect, not derived state
   useEffect(() => {
     if (visible) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Each open starts a fresh filter/selection before focusing the input; this is modal-lifetime state, not a hidden projection.
       setSelectedIndex(0);
       setFilterText("");
       requestAnimationFrame(() => inputRef.current?.focus());
@@ -45,7 +45,7 @@ export function RecentsPickerModal() {
 
   // Reset selected index when filter changes — intentional effect, not derived state
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- A changed filter must reset keyboard selection rather than reuse an index from different results.
     setSelectedIndex(0);
   }, [filterText]);
 

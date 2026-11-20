@@ -46,6 +46,7 @@ export function useResumePicker(active: boolean) {
     const generation = ++state.generation;
     let disposed = false;
     const current = () => !disposed && state.generation === generation;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Mark this request loading before its debounce/pump runs; cancellation and generation guards still own completion.
     setLoading(true);
     setError(null);
     async function pump() {

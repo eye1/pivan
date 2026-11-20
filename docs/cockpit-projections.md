@@ -20,8 +20,10 @@ session is unregistered or its RPC mapping changes.
 | Shared activity identity            | `shared/aiActivityMessageIdentity.ts`, `piToolIdentity.ts`, `aiSessionContext.ts`; used by event/launch/session/Cockpit consumers, without Redux or UI                |
 | Cross-feature composition           | `store/thunks/harnessThunks.ts`: binds Cockpit capabilities to workspace, editor, native services, shared reducers, receipt delivery, naming and Kanban planning cost |
 
-The checked exact inventory and public entrypoint/dependency lists remain
-`tooling/frontend-ownership.json`. There is no new root store, persisted selection,
+The checked feature owner declarations, explicit outside-feature assignments and
+named public entrypoint/dependency lists live in `tooling/frontend-ownership.json`.
+Cockpit files derive ownership from their declared feature folder; complete browser
+coverage and import graph checks still include every file. There is no new root store, persisted selection,
 workflow bus or duplicate diff record. The root type barrel retains only consumed
 compatibility exports; new inward contracts use leaf shared types.
 

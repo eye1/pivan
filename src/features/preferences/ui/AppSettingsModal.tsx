@@ -75,6 +75,7 @@ export function AppSettingsModal({
   useEffect(() => {
     // Capabilities belong to this default model and preparation context only.
     thinkingIntent.current += 1;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Default-model/preparation changes invalidate picker intent, including A→B→A, and must close/reset the old loading UI.
     setThinkingPickerLoading(false);
     setThinkingPickerOpen(false);
     return () => {
