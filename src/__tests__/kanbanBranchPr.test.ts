@@ -369,3 +369,141 @@ describe("same-repository allocations (T1793)", () => {
     ]);
   });
 });
+
+describe("per-allocation observation records (T1822)", () => {
+  const allocation = (name: string, featureBranch: string | null, base = "main") => ({
+    name,
+    baseBranch: base,
+    featureBranch,
+    deployTarget: null,
+    pullRequests: [],
+  });
+  const root = (repoName: string, branch: string, files: number, extra = {}) =>
+    gitStatus({
+      repoRoot: `/wt/${repoName}/${branch}`,
+      displayName: `${repoName} / ${branch}`,
+      repoName,
+      branch,
+      files: Array.from({ length: files }, (_, i) => ({
+        path: `/f${i}`,
+        repoRelativePath: `f${i}`,
+        status: "M",
+      })),
+      ...extra,
+    });
+  const observations = (records: ReturnType<typeof buildKanbanBranchPrSnapshot>) =>
+    records.repositoryRecords.map((record): [string, string] => [
+      record.allocationLabel,
+      record.observation.stateLabel,
+    ]);
+
+  it("gives a single allocation the same record structure as several", () => {
+    const one = buildKanbanBranchPrSnapshot(
+      makeKanbanMetadata({ repositories: [allocation("pivan", "task/a")] }),
+      [root("pivan", "task/a", 2, { upstream: "origin/task/a", aheadBy: 1, behindBy: 0 })],
+    );
+    expect(one.repositoryRecords).toHaveLength(1);
+    expect(one.repositoryRecords[0].observation).toMatchObject({
+      stateLabel: "2 dirty files",
+      tone: "dirty",
+      rootLabel: "pivan / task/a · Feature worktree",
+      syncLabel: "ahead 1",
+    });
+  });
+
+  it("attributes mixed repositories and repeated names by identity, not position", () => {
+    const repositories = [
+      allocation("pivan", "task/a"),
+      allocation("pivan-workspace", "task/a"),
+      allocation("pivan", "task/b"),
+    ];
+    const statuses = [root("pivan", "task/b", 3), root("pivan", "task/a", 0)];
+    const snapshot = buildKanbanBranchPrSnapshot(makeKanbanMetadata({ repositories }), statuses);
+    expect(observations(snapshot)).toEqual([
+      ["pivan · task/a", "Working tree clean"],
+      ["pivan-workspace", "Task worktree unavailable"],
+      ["pivan · task/b", "3 dirty files"],
+    ]);
+    const reordered = buildKanbanBranchPrSnapshot(
+      makeKanbanMetadata({ repositories: [...repositories].reverse() }),
+      [...statuses].reverse(),
+    );
+    expect(new Map(observations(reordered))).toEqual(new Map(observations(snapshot)));
+    expect(snapshot.repositoryRecords[1].observation.tone).toBe("unknown");
+  });
+
+  it("never lets a primary checkout or ambiguous roots supply a missing or contested status", () => {
+    const missing = buildKanbanBranchPrSnapshot(
+      makeKanbanMetadata({ repositories: [allocation("pivan", "task/a")] }),
+      [root("pivan", "main", 0, { rootKind: "canonical-clone" })],
+    );
+    expect(missing.repositoryRecords[0].observation).toMatchObject({
+      stateLabel: "Task worktree unavailable",
+      tone: "unknown",
+      rootLabel: null,
+    });
+    const ambiguous = buildKanbanBranchPrSnapshot(
+      makeKanbanMetadata({ repositories: [allocation("pivan", "task/a")] }),
+      [root("pivan", "task/a", 0), root("pivan", "task/a", 1, { repoRoot: "/elsewhere" })],
+    );
+    expect(ambiguous.repositoryRecords[0].observation.stateLabel).toContain("Ambiguous");
+    expect(ambiguous.repositoryRecords[0].observation.tone).toBe("unknown");
+  });
+
+  it("keeps differing duplicates as separate records that share the matched observation", () => {
+    const first = { ...allocation("pivan", "task/a"), baseBranch: "main" };
+    const second = { ...first, baseBranch: "release" };
+    const snapshot = buildKanbanBranchPrSnapshot(
+      makeKanbanMetadata({ repositories: [first, first, second] }),
+      [root("pivan", "task/a", 0)],
+    );
+    expect(snapshot.repositoryRecords.map((record) => record.baseBranch)).toEqual([
+      "main",
+      "release",
+    ]);
+    expect(
+      snapshot.repositoryRecords.every(
+        (record) => record.observation.stateLabel === "Working tree clean",
+      ),
+    ).toBe(true);
+  });
+
+  it.each(["unknown", "loading", "failed"] as const)(
+    "reports no clean or zero conclusion per record for a %s scan without an observation",
+    (phase) => {
+      const snapshot = buildKanbanBranchPrSnapshot(
+        makeKanbanMetadata({ repositories: [allocation("pivan", "task/a")] }),
+        phase === "unknown" ? null : [],
+        { phase, error: "denied" },
+      );
+      const { observation } = snapshot.repositoryRecords[0];
+      expect(observation.tone).toBe("unknown");
+      expect(observation.stateLabel).not.toMatch(/clean|^0|Task worktree unavailable/i);
+    },
+  );
+
+  it("marks retained observations last known after a failed refresh", () => {
+    const snapshot = buildKanbanBranchPrSnapshot(
+      makeKanbanMetadata({ repositories: [allocation("pivan", "task/a")] }),
+      [root("pivan", "task/a", 0)],
+      { phase: "failed", error: "denied", retainObserved: true },
+    );
+    expect(snapshot.repositoryRecords[0].observation).toMatchObject({
+      stateLabel: "Last known: working tree clean",
+      tone: "unknown",
+    });
+  });
+
+  it("qualifies repository-only matches and tolerates empty metadata", () => {
+    const noFeature = buildKanbanBranchPrSnapshot(
+      makeKanbanMetadata({ repositories: [allocation("pivan", null)] }),
+      [root("pivan", "main", 0)],
+    );
+    expect(noFeature.repositoryRecords[0].observation.noteLabel).toContain(
+      "Repository context only",
+    );
+    expect(
+      buildKanbanBranchPrSnapshot(makeKanbanMetadata({ repositories: [] }), []).repositoryRecords,
+    ).toEqual([]);
+  });
+});

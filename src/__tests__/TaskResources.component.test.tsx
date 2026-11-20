@@ -1508,10 +1508,11 @@ describe.each(["kanban", "cockpit"] as const)("%s same-repository allocations (T
     const view = setupAllocations(withPrs);
     const context = () => screen.getByRole("list", { name: "Repository branch context" });
     const records = () => within(context()).getAllByRole("listitem");
-    expect(records().map((record) => record.textContent)).toEqual([
-      "appbase main · feature task/allocation-a · 1 PR",
-      "appbase release · feature task/allocation-b · 1 PR",
-    ]);
+    expect(records()).toHaveLength(2);
+    expect(records()[0]).toHaveTextContent(/^app · task\/allocation-a/);
+    expect(records()[0]).toHaveTextContent("base main · 1 PR");
+    expect(records()[1]).toHaveTextContent(/^app · task\/allocation-b/);
+    expect(records()[1]).toHaveTextContent("base release · 1 PR");
     const evidence = within(screen.getByRole("list", { name: "Repository PR and CI evidence" }));
     expect(
       evidence.getAllByRole("listitem").map((item) => item.querySelector("strong")!.textContent),
@@ -1525,36 +1526,34 @@ describe.each(["kanban", "cockpit"] as const)("%s same-repository allocations (T
     );
     // Reordered metadata keeps each DOM record bound to its own allocation.
     expect(records()[1]).toBe(first);
-    expect(records()[1]).toHaveTextContent("feature task/allocation-a");
+    expect(records()[1]).toHaveTextContent("task/allocation-a");
     expect(errors.mock.calls.some((call) => String(call[0]).includes("same key"))).toBe(false);
     errors.mockRestore();
   });
 
-  it("summarizes complete, partial and refreshed allocation coverage without a singular root", async () => {
+  it("shows each allocation's own observation in one list without summary boxes", async () => {
     setupAllocations();
-    const context = () => within(screen.getByRole("region", { name: "Workspace context" }));
-    await waitFor(() =>
-      expect(context().getByText("3 dirty files in 2 of 2 worktrees")).toBeVisible(),
-    );
-    expect(context().getByText("1 repository · 2 allocations · 2 of 2 observed")).toBeVisible();
-    expect(context().queryByText("Git root")).toBeNull();
-    const byAllocation = context().getByRole("list", { name: "Working tree by allocation" });
-    expect(
-      within(byAllocation)
-        .getAllByRole("listitem")
-        .map((item) => item.textContent),
-    ).toEqual([
-      "app · task/allocation-a · 1 dirty file",
-      "app · task/allocation-b · 2 dirty files",
-    ]);
+    const context = () =>
+      within(screen.getByRole("region", { name: "Workspace and branch context" }));
+    const entries = () =>
+      within(context().getByRole("list", { name: "Repository branch context" })).getAllByRole(
+        "listitem",
+      );
+    await waitFor(() => expect(entries()[0]).toHaveTextContent("1 dirty file"));
+    expect(entries()[0]).toHaveTextContent("app · task/allocation-a");
+    expect(entries()[0]).toHaveTextContent("base main");
+    expect(entries()[1]).toHaveTextContent("app · task/allocation-b");
+    expect(entries()[1]).toHaveTextContent("base release");
+    expect(entries()[1]).toHaveTextContent("2 dirty files");
+    for (const gone of ["Working tree", "Coverage", "Git root", "Branch confidence"]) {
+      expect(context().queryByText(gone, { selector: "dt" })).toBeNull();
+    }
+    expect(context().queryByRole("list", { name: "Working tree by allocation" })).toBeNull();
+    expect(screen.queryByText("Review and branch context")).toBeNull();
     vi.mocked(gitService.listAllGitChanges).mockResolvedValue([gitA(0)]);
     fireEvent.click(context().getByRole("button", { name: "Refresh workspace Git context" }));
-    await waitFor(() =>
-      expect(context().getByText("Status unconfirmed — 1 of 2 worktrees observed")).toBeVisible(),
-    );
-    expect(context().queryByText(/All .* clean/)).toBeNull();
-    expect(within(byAllocation).getAllByRole("listitem")[1]).toHaveTextContent(
-      "Task worktree unavailable",
-    );
+    await waitFor(() => expect(entries()[0]).toHaveTextContent("Working tree clean"));
+    expect(entries()[1]).toHaveTextContent("Task worktree unavailable");
+    expect(entries()[1]).not.toHaveTextContent(/clean|dirty/);
   });
 });

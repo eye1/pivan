@@ -432,6 +432,23 @@
   color: var(--text-soft);
 }
 
+.kanban-allocation-entry {
+  gap: 2px;
+  padding: 5px 7px;
+  font-size: 11px;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+.kanban-allocation-identity {
+  color: var(--text-heading);
+  font-size: 12px;
+}
+
+.kanban-allocation-identity > .kanban-branch-muted {
+  font-weight: 500;
+}
+
 .kanban-pr-link {
   color: #8ab4ff;
   font-weight: 650;

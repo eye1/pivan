@@ -80,8 +80,9 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     records.forEach((record, index) => {
       expect(record).toHaveClass("kanban-detail-field");
       expect(record).toHaveTextContent(repositories[index].name);
-      expect(record).toHaveTextContent(`base main · feature ${repositories[index].featureBranch}`);
-      expect(record).toHaveTextContent(index === 0 ? "no PR" : "1 PR");
+      expect(record).toHaveTextContent(repositories[index].featureBranch);
+      expect(record).toHaveTextContent(`base main · ${index === 0 ? "no PR" : "1 PR"}`);
+      expect(record).toHaveTextContent("Git status not yet scanned");
       expect(within(record).queryByRole("link")).toBeNull();
     });
   });
@@ -189,7 +190,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       const resources = screen.getByRole("region", { name: "Task resources" });
       expect(general.nextElementSibling).toBe(resources);
       expect(resources.nextElementSibling).toBe(
-        screen.getByRole("region", { name: "Workspace context" }),
+        screen.getByRole("region", { name: "Workspace and branch context" }),
       );
       expect(
         screen.getByRole("button", { name: "Refresh workspace Git context" }),
@@ -431,8 +432,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       "PR/CI",
       "General info",
       "Task resources",
-      "Workspace context",
-      "Review and branch context",
+      "Workspace and branch context",
       "Task files",
       "Raw transitions and warnings",
     ]);

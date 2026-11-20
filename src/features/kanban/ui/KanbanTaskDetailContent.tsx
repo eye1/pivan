@@ -148,6 +148,33 @@ function PullRequestEvidenceList({
   );
 }
 
+function AllocationContextEntry({
+  repo,
+}: {
+  repo: KanbanBranchPrSnapshot["repositoryRecords"][number];
+}) {
+  const { observation } = repo;
+  const prCount =
+    repo.pullRequests.length > 0
+      ? `${repo.pullRequests.length} PR${repo.pullRequests.length === 1 ? "" : "s"}`
+      : "no PR";
+  const syncDetail = [observation.syncLabel, observation.noteLabel].filter(Boolean).join(" · ");
+  return (
+    <li className="kanban-detail-field kanban-allocation-entry">
+      <strong className="kanban-allocation-identity">
+        {repo.repoLabel}
+        <span className="kanban-branch-muted">{` · ${repo.featureBranch}`}</span>
+      </strong>
+      <span className="kanban-branch-muted">{`base ${repo.baseBranch} · ${prCount}`}</span>
+      <span className={`kanban-branch-state ${observation.tone}`}>{observation.stateLabel}</span>
+      {observation.rootLabel ? (
+        <span className="kanban-branch-muted">{observation.rootLabel}</span>
+      ) : null}
+      {syncDetail ? <span className="kanban-branch-muted">{syncDetail}</span> : null}
+    </li>
+  );
+}
+
 export function KanbanTaskDetailContent({
   card,
   onOpenArtifact,
@@ -515,8 +542,8 @@ export function KanbanTaskDetailContent({
         onRefreshInventory={refreshResources}
       />
 
-      <section className="kanban-detail-section" aria-label="Workspace context">
-        <h3>Workspace context</h3>
+      <section className="kanban-detail-section" aria-label="Workspace and branch context">
+        <h3>Workspace and branch context</h3>
         <button
           type="button"
           className="secondary-button compact-button kanban-git-context-refresh"
@@ -537,49 +564,6 @@ export function KanbanTaskDetailContent({
                 ? "Last observed Git context. Refresh to check again."
                 : "Git context unconfirmed. Refresh to check repository association."}
         </p>
-        <dl
-          className="kanban-detail-grid kanban-detail-metadata-grid"
-          aria-label="Workspace context indicators"
-        >
-          <DetailField label="Working tree" className="kanban-detail-field-medium">
-            {branchPr.dirtyStateLabel}
-          </DetailField>
-          {branchPr.allocationSummaryLabel ? (
-            <DetailField label="Coverage" className="kanban-detail-field-medium">
-              {branchPr.allocationSummaryLabel}
-            </DetailField>
-          ) : (
-            <>
-              <DetailField label="Git root" className="kanban-detail-field-medium">
-                {[branchPr.matchedRootLabel, branchPr.matchedRootKindLabel]
-                  .filter(Boolean)
-                  .join(" · ") ||
-                  (inventory.phase === "ready" ? "No matching git root" : "Git root unconfirmed")}
-              </DetailField>
-              <DetailField label="Branch confidence" className="kanban-detail-field-wide">
-                {[branchPr.branchLabel, branchPr.targetConfidenceLabel].filter(Boolean).join(" · ")}
-              </DetailField>
-            </>
-          )}
-        </dl>
-        {branchPr.allocationObservations.length ? (
-          <ul
-            className="kanban-detail-list compact"
-            aria-label="Working tree by allocation"
-            role="list"
-          >
-            {branchPr.allocationObservations.map((item) => (
-              <li key={item.allocationKey}>
-                <strong>{item.allocationLabel}</strong>
-                <span className="kanban-branch-muted">{` · ${item.stateLabel}`}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
-
-      <section className="kanban-detail-section">
-        <h3>Review and branch context</h3>
         {branchPr.repositoryRecords.length > 0 ? (
           <ul
             className="kanban-detail-list kanban-branch-context-list"
@@ -587,15 +571,7 @@ export function KanbanTaskDetailContent({
             role="list"
           >
             {branchPr.repositoryRecords.map((repo) => (
-              <li key={repo.key} className="kanban-detail-field">
-                <strong>{repo.repoLabel}</strong>
-                <span className="kanban-branch-muted">
-                  {`base ${repo.baseBranch} · feature ${repo.featureBranch}`}
-                  {repo.pullRequests.length > 0
-                    ? ` · ${repo.pullRequests.length} PR${repo.pullRequests.length === 1 ? "" : "s"}`
-                    : " · no PR"}
-                </span>
-              </li>
+              <AllocationContextEntry key={repo.key} repo={repo} />
             ))}
           </ul>
         ) : (

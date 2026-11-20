@@ -3,6 +3,17 @@ import type { KanbanMetadata, KanbanPullRequest, KanbanRepository } from "../../
 
 import type { GitStatusInventory } from "../../git/domain/gitInventory";
 
+/** One allocation's independently matched Git observation, never borrowed from a sibling. */
+type KanbanObservedState = {
+  stateLabel: string;
+  rootLabel: string | null;
+  /** Upstream comparison for an observed root. */
+  syncLabel: string | null;
+  /** Qualifier when the match is weaker than a recorded feature branch. */
+  noteLabel: string | null;
+  tone: "clean" | "dirty" | "unknown";
+};
+
 type KanbanBranchPrRecord = {
   /** Derived, presentation-only allocation identity; never persisted. */
   key: string;
@@ -12,6 +23,7 @@ type KanbanBranchPrRecord = {
   repoLabel: string;
   baseBranch: string;
   featureBranch: string;
+  observation: KanbanObservedState;
   pullRequests: Array<{
     label: string;
     href: string | null;
@@ -23,12 +35,9 @@ type KanbanBranchPrRecord = {
   }>;
 };
 
-type KanbanAllocationObservation = {
+type KanbanAllocationObservation = KanbanObservedState & {
   allocationKey: string;
   allocationLabel: string;
-  stateLabel: string;
-  rootLabel: string | null;
-  tone: "clean" | "dirty" | "unknown";
 };
 
 export type KanbanBranchPrSnapshot = {
@@ -102,6 +111,7 @@ function repositoryRecord(
   repo: KanbanRepository,
   allocationLabel: string,
   key: string,
+  observation: KanbanObservedState,
 ): KanbanBranchPrRecord {
   return {
     key,
@@ -110,6 +120,7 @@ function repositoryRecord(
     repoLabel: repo.name,
     baseBranch: repo.baseBranch ?? "—",
     featureBranch: repo.featureBranch ?? "—",
+    observation,
     pullRequests: repo.pullRequests.map((pr, index) => ({
       label: pullRequestLabel(pr),
       href: pr.url,
@@ -129,15 +140,66 @@ function repoMatches(status: GitRepoStatus, repo: KanbanRepository) {
   return Boolean(identity) && identity === comparable(repo.name);
 }
 
+type ObservationScan = {
+  /** Statuses may be read: ready, or retained from an earlier accepted observation. */
+  available: boolean;
+  /** A retained observation whose latest refresh failed: last known, never current. */
+  failedObservation: boolean;
+  /** Task-wide reason shown when this allocation has no observation to report. */
+  uncertainty: string;
+};
+
+/** Match one allocation by literal name and feature branch, never by position. */
+function observeAllocation(
+  repo: KanbanRepository,
+  statuses: MultiRepoGitStatus,
+  { available, failedObservation, uncertainty }: ObservationScan,
+): { status: GitRepoStatus | null; observation: KanbanObservedState } {
+  const match = available ? matchAllocationRoot(repo, statuses) : null;
+  const status = match?.status ?? null;
+  const observed = status ? observedStateLabel(status) : null;
+  return {
+    status,
+    observation: {
+      stateLabel: observed
+        ? failedObservation
+          ? `Last known: ${observed.toLowerCase()}`
+          : observed
+        : (match?.label ?? uncertainty),
+      rootLabel: status ? `${status.displayName} · ${status.rootKindLabel}` : null,
+      syncLabel: formatAheadBehind(status),
+      noteLabel:
+        status && !repo.featureBranch
+          ? `Repository context only: no task feature branch recorded or confirmed.`
+          : null,
+      tone:
+        status && !failedObservation
+          ? status.files.length
+            ? ("dirty" as const)
+            : ("clean" as const)
+          : ("unknown" as const),
+    },
+  };
+}
+
 /** Records keyed by allocation; differing duplicate rows get an occurrence suffix. */
-function allocationRecords(repositories: KanbanRepository[]) {
+function allocationRecords(
+  repositories: KanbanRepository[],
+  statuses: MultiRepoGitStatus,
+  scan: ObservationScan,
+) {
   const label = allocationLabeler(repositories);
   const occurrences = new Map<string, number>();
   return uniqueRecords(repositories).map((repo) => {
     const key = allocationKey(repo);
     const occurrence = occurrences.get(key) ?? 0;
     occurrences.set(key, occurrence + 1);
-    return repositoryRecord(repo, label(repo), occurrence ? `${key}#${occurrence}` : key);
+    return repositoryRecord(
+      repo,
+      label(repo),
+      occurrence ? `${key}#${occurrence}` : key,
+      observeAllocation(repo, statuses, scan).observation,
+    );
   });
 }
 
@@ -243,7 +305,6 @@ export function buildKanbanBranchPrSnapshot(
   },
 ): KanbanBranchPrSnapshot {
   const repositories = metadata?.repositories ?? [];
-  const repositoryRecords = allocationRecords(repositories);
   const pullRequests = repositories.flatMap((repo) =>
     repo.pullRequests.map((pr) => ({ repo: repo.name, pr })),
   );
@@ -271,14 +332,18 @@ export function buildKanbanBranchPrSnapshot(
     failedObservation && status
       ? `Last known: ${observedStateLabel.toLowerCase()}`
       : observedStateLabel;
-  const singlePr = pullRequests.length === 1 ? pullRequests[0].pr : null;
-  const aggregate = summarizeAllocations(
-    repositories,
-    allReposGitStatus ?? [],
-    scan.phase === "ready" || retained,
+  const observationScan = {
+    available: scan.phase === "ready" || retained,
     failedObservation,
     uncertainty,
+  };
+  const repositoryRecords = allocationRecords(
+    repositories,
+    allReposGitStatus ?? [],
+    observationScan,
   );
+  const singlePr = pullRequests.length === 1 ? pullRequests[0].pr : null;
+  const aggregate = summarizeAllocations(repositories, allReposGitStatus ?? [], observationScan);
 
   return {
     repositoryRecords,
@@ -342,10 +407,9 @@ export function buildKanbanBranchPrSnapshot(
 function summarizeAllocations(
   repositories: KanbanRepository[],
   statuses: MultiRepoGitStatus,
-  available: boolean,
-  failedObservation: boolean,
-  uncertainty: string,
+  scan: ObservationScan,
 ) {
+  const { available, failedObservation, uncertainty } = scan;
   if (!repositories.length || repositories.some((repo) => !normalize(repo.name))) return null;
   const label = allocationLabeler(repositories);
   const allocations = [
@@ -354,26 +418,13 @@ function summarizeAllocations(
   if (allocations.length < 2) return null;
   const repositoryCount = new Set(allocations.map((repo) => repo.name)).size;
   const observations = allocations.map((repo) => {
-    const match = available ? matchAllocationRoot(repo, statuses) : null;
-    const status = match?.status ?? null;
-    const observed = status ? observedStateLabel(status) : null;
+    const { status, observation } = observeAllocation(repo, statuses, scan);
     return {
       status,
       observation: {
+        ...observation,
         allocationKey: allocationKey(repo),
         allocationLabel: label(repo),
-        stateLabel: observed
-          ? failedObservation
-            ? `Last known: ${observed.toLowerCase()}`
-            : observed
-          : (match?.label ?? uncertainty),
-        rootLabel: status ? `${status.displayName} · ${status.rootKindLabel}` : null,
-        tone:
-          status && !failedObservation
-            ? status.files.length
-              ? ("dirty" as const)
-              : ("clean" as const)
-            : ("unknown" as const),
       },
     };
   });
