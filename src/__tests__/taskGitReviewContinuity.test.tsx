@@ -87,7 +87,7 @@ function mount(roots = [{ root: "/repo", base: "main" }]) {
     onRevealFile: reveal,
   };
   const element = (active = true, nextRoots = roots) => (
-    <Provider store={store}>
+    <Provider stabilityCheck="always" store={store}>
       <TaskCockpitGitStateTab {...props} roots={nextRoots} active={active} />
     </Provider>
   );
@@ -159,7 +159,7 @@ it("restores task A after a real unmount and task B without blanking accepted co
     viewerLeft: 80,
   });
   const other = render(
-    <Provider store={store}>
+    <Provider stabilityCheck="always" store={store}>
       <TaskCockpitGitStateTab
         taskPath="/other"
         roots={[]}
@@ -198,7 +198,7 @@ it.each([
     const store = createTestStore();
     const Mode = strict ? StrictMode : Fragment;
     const element = (task = "/task", active = true) => (
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Mode>
           <section hidden={!active} style={!active ? { display: "none" } : undefined}>
             <TaskCockpitGitStateTab
@@ -650,7 +650,7 @@ it("canonicalizes root ordering without resetting a mounted review, while real t
   fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
   await waitFor(() => expect(observeGitComparison).toHaveBeenCalledTimes(3));
   rerender(
-    <Provider store={store}>
+    <Provider stabilityCheck="always" store={store}>
       <TaskCockpitGitStateTab
         key="other-task"
         taskPath="/other"

@@ -117,7 +117,7 @@ it("bootstrap treats repeated threshold, invalid and hidden collector responses 
       await act(async () => {
         ports.roots[0].render(
           <StrictMode>
-            <Provider store={store}>
+            <Provider stabilityCheck="always" store={store}>
               <App />
             </Provider>
           </StrictMode>,

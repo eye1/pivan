@@ -105,7 +105,7 @@ describe("timing persistence adapter", () => {
     expect(writeSessionTiming).not.toHaveBeenCalled();
   });
   it("keeps corrupt/unavailable storage nonfatal and never overwrites it", async () => {
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warning = vi.spyOn(console, "warn");
     vi.mocked(readSessionTiming).mockRejectedValueOnce(new Error("corrupt"));
     const store = setup();
     dispose = startSessionTimingPersistence(store);

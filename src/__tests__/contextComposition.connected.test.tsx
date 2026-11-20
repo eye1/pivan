@@ -143,7 +143,7 @@ describe("selected-session context data and presentation", () => {
     store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
     const navigation = { selection: store.getState().selection, ui: store.getState().uiPrefs };
     const view = render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Consumer />
       </Provider>,
     );
@@ -200,7 +200,7 @@ describe("selected-session context data and presentation", () => {
     });
     store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
     const view = render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Consumer />
       </Provider>,
     );
@@ -276,7 +276,7 @@ describe("selected-session context data and presentation", () => {
     expect(widget).toHaveTextContent("10.0%");
     expect(store.getState().piRpc.sessions.A.contextComposition?.sampledAt).not.toBe(sampledAt);
     view.rerender(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Consumer visible={false} />
       </Provider>,
     );
@@ -285,7 +285,7 @@ describe("selected-session context data and presentation", () => {
     expect(widget.querySelector("header")).toBeNull();
     expect(store.getState().piRpc.sessions.A.contextComposition?.state).toBe("stale");
     view.rerender(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Consumer />
       </Provider>,
     );
@@ -302,7 +302,7 @@ describe("selected-session context data and presentation", () => {
     });
     store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
     const view = render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Consumer />
       </Provider>,
     );
@@ -348,14 +348,14 @@ describe("selected-session context data and presentation", () => {
     });
     store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
     const view = render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Consumer />
       </Provider>,
     );
     await tick();
     act(() => complete("A"));
     view.rerender(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Consumer visible={false} />
       </Provider>,
     );
@@ -364,7 +364,7 @@ describe("selected-session context data and presentation", () => {
     await tick();
     expect(transport.send).toHaveBeenCalledTimes(count);
     view.rerender(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Consumer />
       </Provider>,
     );

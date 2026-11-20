@@ -937,7 +937,7 @@ describe("read-only preview lifecycle", () => {
   it("fails closed when native visibility cannot be read", async () => {
     const result = store();
     await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn");
     windowDisplayed.mockRejectedValue(new Error("visibility unavailable"));
     try {
       renderWithProviders(<PreviewHost />, { store: result });

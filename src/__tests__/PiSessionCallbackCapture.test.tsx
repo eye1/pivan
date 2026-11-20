@@ -48,7 +48,7 @@ function mountShell() {
     }),
   );
   const view = render(
-    <Provider store={store}>
+    <Provider stabilityCheck="always" store={store}>
       <PiSessionShellProvider>
         <Observe />
       </PiSessionShellProvider>
@@ -117,7 +117,7 @@ describe("session-shell callback capture lifetime", () => {
     try {
       render(
         <Suspense fallback={null}>
-          <Provider store={createTestStore()}>
+          <Provider stabilityCheck="always" store={createTestStore()}>
             <PiSessionShellProvider>
               <Suspend />
             </PiSessionShellProvider>

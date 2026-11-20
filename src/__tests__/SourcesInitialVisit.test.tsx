@@ -27,7 +27,7 @@ function fixture(visibleSources = false, workspace = true) {
   if (visibleSources) store.dispatch(prefs.filesSubtabChanged("sources"));
   render(
     <StrictMode>
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Sidebar
           isFileSearchVisible={false}
           setIsFileSearchVisible={vi.fn()}

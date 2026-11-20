@@ -157,7 +157,7 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   store.dispatch(workspaceLoaded(workspace));
   const selection = store.getState().selection;
   const mounted = render(
-    <Provider store={store}>
+    <Provider stabilityCheck="always" store={store}>
       <App />
     </Provider>,
   );

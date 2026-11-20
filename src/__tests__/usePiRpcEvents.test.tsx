@@ -487,7 +487,7 @@ describe("usePiRpcEvents", () => {
       return <CockpitCallStatistics cost={snapshot.sessionCost} usage={snapshot.sessionUsage} />;
     }
     const view = render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Indicators />
       </Provider>,
     );
@@ -627,7 +627,7 @@ describe("usePiRpcEvents", () => {
       return <SessionIndicatorSet {...snapshot} elapsed={null} variant="status-bar" />;
     }
     const view = render(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Indicators sessionId="sid-1" />
       </Provider>,
     );
@@ -679,13 +679,13 @@ describe("usePiRpcEvents", () => {
     respond("get_session_stats", { contextUsage: { percent: 99 } }, true, "sid-2");
     check(42);
     view.rerender(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Indicators sessionId="sid-2" />
       </Provider>,
     );
     check(73);
     view.rerender(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Indicators sessionId="sid-1" />
       </Provider>,
     );
@@ -728,13 +728,13 @@ describe("usePiRpcEvents", () => {
     unknown();
     // Existing A/B selection and memoized status projection must not leak validity.
     view.rerender(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Indicators sessionId="sid-2" />
       </Provider>,
     );
     check(73);
     view.rerender(
-      <Provider store={store}>
+      <Provider stabilityCheck="always" store={store}>
         <Indicators sessionId="sid-1" />
       </Provider>,
     );
