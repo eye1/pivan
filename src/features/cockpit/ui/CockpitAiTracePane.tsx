@@ -123,26 +123,27 @@ export function CockpitAiTracePane({
           .
         </p>
       );
-    return (
-      <>
-        <button
-          type="button"
-          className="secondary-button compact-button"
-          disabled={entry.hydrateStatus === "loading"}
-          onClick={() => onHydrateCompactEntry(entry.id)}
-        >
-          {entry.hydrateStatus === "loading"
-            ? "Loading original…"
-            : entry.hydrateStatus === "error"
-              ? "Retry original"
-              : "Expand original"}
-        </button>
-        {entry.hydrateStatus === "error" ? (
+    // The selected original opens automatically (useCockpitActivityHydration); only a
+    // failed attempt needs an explicit action.
+    if (entry.hydrateStatus === "error")
+      return (
+        <>
           <p role="alert">
             Original unavailable: {entry.hydrateError || "Could not load saved output."}
           </p>
-        ) : null}
-      </>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => onHydrateCompactEntry(entry.id)}
+          >
+            Retry original
+          </button>
+        </>
+      );
+    return (
+      <p className="pi-entry-meta" role="status">
+        Loading original…
+      </p>
     );
   }
 
