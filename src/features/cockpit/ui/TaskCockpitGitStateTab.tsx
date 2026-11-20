@@ -300,6 +300,20 @@ function TaskCockpitGitStatePanel({
                       const limited = committed
                         ? observation.branchLimited
                         : observation.localLimited;
+                      const unconfirmed =
+                        committed &&
+                        target &&
+                        !target.confirmed &&
+                        target.source !== "Recorded base · unpublished branch";
+                      if (
+                        names.length === 0 &&
+                        available &&
+                        !lastKnown &&
+                        !limited &&
+                        !unconfirmed
+                      ) {
+                        return null;
+                      }
                       return (
                         <section
                           key={group}

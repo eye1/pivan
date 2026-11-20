@@ -467,7 +467,7 @@ describe("task comparison acquisition and presentation", () => {
 
   it("keeps observed empty groups repository-scoped without redundant empty chrome", async () => {
     vi.mocked(observeGitComparison).mockImplementation(async (root) =>
-      observation({ root, localEntries: [] }),
+      observation({ root, localEntries: root === "/repo" ? [] : [{ ...entry, scope: "staged" }] }),
     );
     render(
       <Provider store={createTestStore()}>
@@ -482,8 +482,37 @@ describe("task comparison acquisition and presentation", () => {
         />
       </Provider>,
     );
-    expect(await screen.findAllByRole("heading", { name: "Uncommitted (0)" })).toHaveLength(2);
+    expect(await screen.findAllByRole("heading", { name: "Committed (1)" })).toHaveLength(2);
+    expect(
+      within(screen.getByRole("region", { name: "/repo" })).queryByRole("region", {
+        name: "Uncommitted",
+      }),
+    ).toBeNull();
+    expect(
+      within(screen.getByRole("region", { name: "/second" })).getByRole("heading", {
+        name: "Uncommitted (1)",
+      }),
+    ).toBeTruthy();
     expect(screen.queryByText("No uncommitted changes")).toBeNull();
+  });
+
+  it("updates empty categories through refresh while preserving the sibling selection", async () => {
+    mount(observation({ localEntries: [] }));
+    const branchRow = await screen.findByRole("button", { name: "same.txt · Merge-base → HEAD" });
+    fireEvent.click(branchRow);
+    await screen.findByTestId("comparison-content");
+    vi.mocked(observeGitComparison).mockResolvedValue(observation());
+    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
+    await screen.findByRole("heading", { name: "Uncommitted (1)" });
+    expect(
+      screen
+        .getByRole("button", { name: "same.txt · Merge-base → HEAD" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    vi.mocked(observeGitComparison).mockResolvedValue(observation({ localEntries: [] }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Uncommitted" })).toBeNull());
+    expect(screen.getByTestId("comparison-content")).toBeTruthy();
   });
 
   it("never presents initial unknown or unavailable comparisons as proven empty", async () => {
@@ -513,7 +542,7 @@ describe("task comparison acquisition and presentation", () => {
     expect(screen.queryByText("No changed files.")).toBeNull();
     expect(screen.queryByText("No new files.")).toBeNull();
   });
-  it("shows valid Committed zero alongside local rows without a redundant action", async () => {
+  it("omits a valid empty Committed section alongside local rows", async () => {
     mount(
       observation({
         branchEntries: [],
@@ -524,10 +553,43 @@ describe("task comparison acquisition and presentation", () => {
         },
       }),
     );
-    await screen.findByRole("heading", { name: "Committed (0)" });
+    await screen.findByRole("heading", { name: "Uncommitted (1)" });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Git comparison activity").getAttribute("aria-busy")).toBe(
+        "false",
+      ),
+    );
+    expect(screen.queryByRole("region", { name: "Committed" })).toBeNull();
+    expect(screen.queryByText(/Recorded base · unpublished branch/)).toBeNull();
     expect(screen.queryByText("No committed changes yet")).toBeNull();
     expect(screen.queryByRole("button", { name: "View Uncommitted changes" })).toBeNull();
     expect(screen.getByRole("button", { name: "same.txt · HEAD → Index" })).toBeTruthy();
+  });
+  it("omits both categories when both observations are complete and empty", async () => {
+    mount(observation({ localEntries: [], branchEntries: [] }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Git comparison activity").getAttribute("aria-busy")).toBe(
+        "false",
+      ),
+    );
+    expect(
+      screen.getByRole("button", { name: /Collapse Unknown repository · feature/ }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Uncommitted" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Committed" })).toBeNull();
+  });
+  it("preserves incomplete and unconfirmed empty comparisons", async () => {
+    mount(
+      observation({
+        branchEntries: [],
+        localEntries: [],
+        localLimited: true,
+        target: { ...observation().target!, confirmed: false },
+      }),
+    );
+    await screen.findByText(/Last-known \/ unconfirmed/);
+    expect(screen.getByRole("heading", { name: "Uncommitted (0+) · incomplete" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Committed (0)" })).toBeTruthy();
   });
   it("shows unavailable target independently and keeps Uncommitted usable", async () => {
     mount(observation({ target: null, branchError: "Provider unavailable", branchEntries: [] }));
