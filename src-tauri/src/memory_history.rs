@@ -13,6 +13,8 @@ const JS_MAX: u64 = (1_u64 << 53) - 1;
 pub(crate) struct Point {
     pub sample_id: String,
     pub value_kb: u64,
+    pub backend_kb: u64,
+    pub frontend_kb: u64,
     pub collected_at_ms: u64,
 }
 #[derive(Clone, Serialize)]
@@ -86,6 +88,7 @@ impl Store {
                     && point.sample_id.len() <= 128
                     && point.value_kb > 0
                     && point.value_kb <= JS_MAX
+                    && point.backend_kb.checked_add(point.frontend_kb) == Some(point.value_kb)
                     && point.collected_at_ms <= now
                     && point.collected_at_ms >= now.saturating_sub(WINDOW_MS)
                     && self.last.as_ref().is_none_or(|(id, at)| {
@@ -144,8 +147,26 @@ mod tests {
         Point {
             sample_id: id.to_string(),
             value_kb: 1024,
+            backend_kb: 256,
+            frontend_kb: 768,
             collected_at_ms: at,
         }
+    }
+    #[test]
+    fn rejects_inconsistent_components_and_retains_measured_zero() {
+        let mut store = Store::default();
+        let mut invalid = point(1, 10_000);
+        invalid.backend_kb = 0;
+        assert!(store
+            .observe(Some("birth"), Some(invalid), 10_000)
+            .samples
+            .is_empty());
+        let mut zero = point(2, 12_000);
+        zero.backend_kb = 0;
+        zero.frontend_kb = 1024;
+        let history = store.observe(Some("birth"), Some(zero), 12_000);
+        assert_eq!(history.samples[0].backend_kb, 0);
+        assert_eq!(history.samples[0].frontend_kb, 1024);
     }
     #[test]
     fn native_run_survives_documents_but_fresh_store_is_empty() {

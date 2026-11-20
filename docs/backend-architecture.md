@@ -833,8 +833,9 @@ workspace effect coordination remain independently owned; production startup has
   See [scope, budgets and UI semantics](preferences-diagnostics.md#separate-pitools-footprint-t1525).
 - **Chart retention:** `memory_history.rs` is the bounded native-process-memory
   helper for existing completed verified primary samples and authoritative
-  main-document reload facts. It retains numeric totals/times and safe identities,
-  not process payloads, with no collector, disk IO or user-content ownership.
+  main-document reload facts. It retains numeric totals and same-sample Backend and
+  Frontend components, times and safe identities, not process payloads. Component
+  sums must match the safe total; there is no collector, disk IO or user-content ownership.
   Existing serialized snapshot responses carry a revision-bound chart cut; full
   native restart clears it. See [caps and projection rules](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history-t1347).
 - **Authority limit:** sampling is read-only. Cached footprint and domain process

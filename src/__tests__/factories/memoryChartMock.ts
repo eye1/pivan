@@ -57,5 +57,5 @@ export function lastChartOption(): ChartOption | null {
 /** `[ms, MB]` points of the drawn line; empty when the chart shows no series. */
 export const chartPoints = () => lastChartOption()?.series?.[0]?.data ?? [];
 /** Latest-point marker coordinate, if drawn. */
-export const chartLatest = () => lastChartOption()?.series?.[0]?.markPoint?.data?.[0]?.coord;
-export const chartReloadLines = () => lastChartOption()?.series?.[0]?.markLine?.data ?? [];
+export const chartLatest = () => lastChartOption()?.series?.[2]?.markPoint?.data?.[0]?.coord;
+export const chartReloadLines = () => lastChartOption()?.series?.[2]?.markLine?.data ?? [];
