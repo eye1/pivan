@@ -2814,7 +2814,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(actionArea).toBeTruthy();
     expect(within(actionArea as HTMLElement).getByLabelText("Assistant 3")).toBeTruthy();
     expect(within(actionArea as HTMLElement).getByLabelText("Thinking 0")).toBeTruthy();
-    expect(within(actionArea as HTMLElement).getByLabelText("Tool Calls 0")).toBeTruthy();
+    expect(within(actionArea as HTMLElement).getByLabelText("Read 0")).toBeTruthy();
     expect(screen.queryByText("Full text available")).toBeNull();
 
     const previous = screen.getByRole("button", { name: "Previous AI message" });
@@ -2977,7 +2977,7 @@ describe("TaskCockpitPane — with data", () => {
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: "Debug" }));
-    fireEvent.click(screen.getByLabelText("Tool Calls 1"));
+    fireEvent.click(screen.getByLabelText("Read 1"));
 
     const card = document.querySelector(".task-cockpit-ai-message-card");
     const body = card?.querySelector(".task-cockpit-ai-message-body");

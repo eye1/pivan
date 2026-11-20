@@ -8,6 +8,7 @@ import type {
   AiActivityBrowserItem,
   AiActivityBrowserModel,
   AiActivityCategory,
+  AiActivityMessageCategory,
   AiActivityToolCallItem,
 } from "../domain/aiActivityBrowser";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
@@ -20,9 +21,10 @@ type CompactEntry = Extract<PiRpcActivityEntry, { type: "compact" }>;
 
 interface CockpitAiTracePaneProps {
   aiActivityBrowser: AiActivityBrowserModel;
-  aiActivityEnabledCategories: Record<AiActivityCategory, boolean>;
-  setAiActivityCategoryEnabled: (category: AiActivityCategory, enabled: boolean) => void;
+  aiActivityEnabledCategories: Record<AiActivityMessageCategory, boolean>;
+  setAiActivityCategoryEnabled: (category: AiActivityMessageCategory, enabled: boolean) => void;
   aiToolGroupsEnabled: CockpitAiToolGroups;
+  aiToolGroupCounts: Record<CockpitAiToolGroup, number>;
   setAiToolGroupEnabled: (group: CockpitAiToolGroup, enabled: boolean) => void;
   aiMessageCounts: Record<AiActivityCategory, number>;
   browsableAiMessages: AiActivityBrowserItem[];
@@ -66,6 +68,7 @@ export function CockpitAiTracePane({
   aiActivityEnabledCategories,
   setAiActivityCategoryEnabled,
   aiToolGroupsEnabled,
+  aiToolGroupCounts,
   setAiToolGroupEnabled,
   aiMessageCounts,
   browsableAiMessages,
@@ -85,13 +88,18 @@ export function CockpitAiTracePane({
   onOpenMarkdownLink,
   resolveFileReference,
 }: CockpitAiTracePaneProps) {
-  function renderAiActivityToggle(category: AiActivityCategory, label: string, count: number) {
+  function renderFilterToggle(
+    label: string,
+    count: number,
+    checked: boolean,
+    onChange: (enabled: boolean) => void,
+  ) {
     return (
       <label className="secondary-button compact-button task-cockpit-ai-category-toggle">
         <input
           type="checkbox"
-          checked={aiActivityEnabledCategories[category]}
-          onChange={(event) => setAiActivityCategoryEnabled(category, event.currentTarget.checked)}
+          checked={checked}
+          onChange={(event) => onChange(event.currentTarget.checked)}
         />
         <span>
           {label} {count}
@@ -100,44 +108,35 @@ export function CockpitAiTracePane({
     );
   }
 
-  function renderAiActivityCategoryControls() {
-    return (
-      <div className="task-cockpit-ai-category-controls" aria-label="AI activity categories">
-        {renderAiActivityToggle("assistant", "Assistant", aiMessageCounts.assistant)}
-        {renderAiActivityToggle("thinking", "Thinking", aiMessageCounts.thinking)}
-        {renderAiActivityToggle("tool", "Tool Calls", aiMessageCounts.tool)}
-        {renderAiActivityToggle("operator", "Operator messages", aiMessageCounts.operator)}
-        {aiActivityEnabledCategories.tool ? (
-          <div
-            className="task-cockpit-ai-tool-group-controls"
-            role="group"
-            aria-labelledby="task-cockpit-ai-tool-types-label"
-          >
-            <span
-              id="task-cockpit-ai-tool-types-label"
-              className="task-cockpit-ai-tool-group-label"
-            >
-              Tool types
-            </span>
-            {renderAiToolGroupToggle("read", "Read")}
-            {renderAiToolGroupToggle("write", "Write/Edit")}
-            {renderAiToolGroupToggle("other", "Other tools")}
-          </div>
-        ) : null}
-      </div>
+  function renderAiActivityToggle(
+    category: AiActivityMessageCategory,
+    label: string,
+    count: number,
+  ) {
+    return renderFilterToggle(label, count, aiActivityEnabledCategories[category], (enabled) =>
+      setAiActivityCategoryEnabled(category, enabled),
     );
   }
 
   function renderAiToolGroupToggle(group: CockpitAiToolGroup, label: string) {
+    return renderFilterToggle(
+      label,
+      aiToolGroupCounts[group],
+      aiToolGroupsEnabled[group],
+      (enabled) => setAiToolGroupEnabled(group, enabled),
+    );
+  }
+
+  function renderAiActivityCategoryControls() {
     return (
-      <label className="task-cockpit-ai-tool-group-toggle">
-        <input
-          type="checkbox"
-          checked={aiToolGroupsEnabled[group]}
-          onChange={(event) => setAiToolGroupEnabled(group, event.currentTarget.checked)}
-        />
-        <span>{label}</span>
-      </label>
+      <div className="task-cockpit-ai-category-controls" aria-label="AI activity filters">
+        {renderAiActivityToggle("assistant", "Assistant", aiMessageCounts.assistant)}
+        {renderAiActivityToggle("thinking", "Thinking", aiMessageCounts.thinking)}
+        {renderAiToolGroupToggle("read", "Read")}
+        {renderAiToolGroupToggle("write", "Write/Edit")}
+        {renderAiToolGroupToggle("other", "Other tools")}
+        {renderAiActivityToggle("operator", "Operator messages", aiMessageCounts.operator)}
+      </div>
     );
   }
 

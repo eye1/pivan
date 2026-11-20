@@ -42,15 +42,21 @@ export type CockpitRailPanel =
   | "ai"
   | "details";
 
-type CockpitAiActivityCategory = "assistant" | "thinking" | "tool" | "operator";
+type CockpitAiActivityCategory = "assistant" | "thinking" | "operator";
 type CockpitAiActivityEnabledCategories = Record<CockpitAiActivityCategory, boolean>;
 
 const DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES: CockpitAiActivityEnabledCategories = {
   assistant: true,
   thinking: false,
-  tool: false,
   operator: false,
 };
+
+function anyAiFilterEnabled(
+  categories: CockpitAiActivityEnabledCategories,
+  toolGroups: CockpitAiToolGroups,
+) {
+  return Object.values(categories).some(Boolean) || Object.values(toolGroups).some(Boolean);
+}
 
 export interface CockpitAiSelection {
   sessionId: string;
@@ -152,7 +158,7 @@ interface UiPrefsState {
   appSettingsSection: "general" | "pi" | null;
   /** T379 — user-owned Latest AI category filters; session-scoped, not persisted. */
   cockpitAiActivityEnabledCategories: CockpitAiActivityEnabledCategories;
-  /** Tool Calls sub-filters; kept while the parent is off, session-scoped, not persisted. */
+  /** Tool-type filters (Read, Write/Edit, Other); all off by default, session-scoped, not persisted. */
   cockpitAiToolGroups: CockpitAiToolGroups;
   /** App-run-wide Diff intent; independent categories, including all off. Never persisted. */
   cockpitDiffFilters: CockpitDiffFilters;
@@ -239,7 +245,7 @@ const initialState: UiPrefsState = {
   appSettingsSection: null,
   cockpitAiActivityEnabledCategories: DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES, // not persisted — reset on app restart
   cockpitDiffFilters: DEFAULT_COCKPIT_DIFF_FILTERS,
-  cockpitAiToolGroups: DEFAULT_COCKPIT_AI_TOOL_GROUPS, // not persisted — reset on app restart
+  cockpitAiToolGroups: { ...DEFAULT_COCKPIT_AI_TOOL_GROUPS }, // not persisted — reset on app restart
   cockpitAiSelection: null,
   smokeScreenshotBySession: {},
   notifications: [],
@@ -478,7 +484,7 @@ export const uiPrefsSlice = createSlice({
         sessionId: string;
         sessionPath: string | null;
         toolId: string;
-        /** Group of the inspected call; revealed alongside the pin without touching other groups. */
+        /** Group of the inspected call; enabled alongside the pin without touching other filters. */
         toolGroup?: CockpitAiToolGroup;
       }>,
     ) {
@@ -488,7 +494,6 @@ export const uiPrefsSlice = createSlice({
         sessionPath: action.payload.sessionPath,
         itemId: `tool:${action.payload.toolId}`,
       };
-      state.cockpitAiActivityEnabledCategories.tool = true;
       if (action.payload.toolGroup) state.cockpitAiToolGroups[action.payload.toolGroup] = true;
       state.cockpitPanelIntentGeneration += 1;
       state.activeCockpitRailPanel = "ai";
@@ -527,16 +532,18 @@ export const uiPrefsSlice = createSlice({
         ...state.cockpitAiActivityEnabledCategories,
         [action.payload.category]: action.payload.enabled,
       };
-      if (!Object.values(next).some(Boolean)) return;
+      if (!anyAiFilterEnabled(next, state.cockpitAiToolGroups)) return;
       state.cockpitAiActivityEnabledCategories = next;
       state.cockpitAiSelection = null;
     },
-    /** T1830 — user toggles a Tool Calls sub-filter; any combination, including none, is allowed. */
+    /** T1830 — user toggles a top-level tool-type filter; at least one filter of any kind stays enabled. */
     cockpitAiToolGroupEnabledSet(
       state,
       action: PayloadAction<{ group: CockpitAiToolGroup; enabled: boolean }>,
     ) {
-      state.cockpitAiToolGroups[action.payload.group] = action.payload.enabled;
+      const next = { ...state.cockpitAiToolGroups, [action.payload.group]: action.payload.enabled };
+      if (!anyAiFilterEnabled(state.cockpitAiActivityEnabledCategories, next)) return;
+      state.cockpitAiToolGroups = next;
       state.cockpitAiSelection = null;
     },
     /** T084/T377 — push a notification; persistent unless it carries `autoDismissMs`. */

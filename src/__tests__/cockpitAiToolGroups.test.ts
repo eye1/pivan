@@ -50,7 +50,7 @@ const log: PiRpcActivityEntry[] = [
 
 function project(
   tool: Partial<typeof DEFAULT_COCKPIT_AI_TOOL_GROUPS>,
-  categories = { assistant: true, thinking: false, tool: true, operator: false },
+  categories = { assistant: true, thinking: false, operator: false },
   selection: { sessionId: string; sessionPath: string | null; itemId: string } | null = null,
 ) {
   const browser = deriveAiActivityBrowser(log);
@@ -61,7 +61,7 @@ function project(
     sessionPath: null,
     selection,
     enabledCategories: categories,
-    enabledToolGroups: { ...DEFAULT_COCKPIT_AI_TOOL_GROUPS, ...tool },
+    enabledToolGroups: { read: true, write: true, other: true, ...tool },
     isRunning: false,
   });
 }
@@ -69,7 +69,11 @@ function project(
 describe("projectAiInspection tool groups", () => {
   const ids = (p: ReturnType<typeof project>) => p.browsableAiMessages.map((item) => item.id);
 
-  it("includes every aggregated call by default and keeps captured counts unfiltered", () => {
+  it("keeps every tool type off by default", () => {
+    expect(DEFAULT_COCKPIT_AI_TOOL_GROUPS).toEqual({ read: false, write: false, other: false });
+  });
+
+  it("includes every aggregated call when all types are on and keeps captured counts unfiltered", () => {
     const all = project({});
     expect(ids(all)).toEqual([
       "tool:c",
@@ -83,6 +87,7 @@ describe("projectAiInspection tool groups", () => {
     const writeOnly = project({ read: false, other: false });
     expect(ids(writeOnly)).toEqual(["tool:e", "tool:w", "assistant:a"]);
     expect(writeOnly.aiMessageCounts.tool).toBe(6);
+    expect(deriveAiActivityBrowser(log).toolGroupCounts).toEqual({ read: 2, write: 2, other: 2 });
   });
 
   it("classifies each aggregated call once, including compact and nameless streaming calls", () => {
@@ -98,10 +103,10 @@ describe("projectAiInspection tool groups", () => {
     ]);
   });
 
-  it("leaves non-tool categories alone and ignores groups while Tool Calls is off", () => {
-    const off = { assistant: true, thinking: false, tool: false, operator: false };
-    expect(ids(project({ read: false, write: false, other: false }, off))).toEqual(["assistant:a"]);
-    expect(ids(project({ read: false, write: false, other: false }))).toEqual(["assistant:a"]);
+  it("shows only enabled message categories when no tool type is on", () => {
+    const none = { read: false, write: false, other: false };
+    expect(ids(project(none))).toEqual(["assistant:a"]);
+    expect(ids(project(none, { assistant: false, thinking: false, operator: false }))).toEqual([]);
   });
 
   it("recomputes position and navigation within the filtered list and rejects excluded pins", () => {

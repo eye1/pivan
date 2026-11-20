@@ -4,7 +4,10 @@ import { cockpitAiSelectionChanged } from "../../../store/slices/uiPrefsSlice";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import type { AiSessionContext } from "../../../shared/aiSessionContext";
 import type { CockpitAiToolGroup, CockpitAiToolGroups } from "../../../shared/cockpitAiToolGroups";
-import { deriveAiActivityBrowser, type AiActivityCategory } from "../domain/aiActivityBrowser";
+import {
+  deriveAiActivityBrowser,
+  type AiActivityMessageCategory,
+} from "../domain/aiActivityBrowser";
 import { projectAiInspection } from "../domain/aiInspection";
 
 export function useCockpitAiMessageBrowser({
@@ -20,8 +23,8 @@ export function useCockpitAiMessageBrowser({
   sessionId: string | null;
   piRpcActivityLog: PiRpcActivityEntry[];
   isLivePiRpcRunning: boolean;
-  enabledCategories: Record<AiActivityCategory, boolean>;
-  onEnabledCategoryChange: (category: AiActivityCategory, enabled: boolean) => void;
+  enabledCategories: Record<AiActivityMessageCategory, boolean>;
+  onEnabledCategoryChange: (category: AiActivityMessageCategory, enabled: boolean) => void;
   enabledToolGroups: CockpitAiToolGroups;
   onToolGroupChange: (group: CockpitAiToolGroup, enabled: boolean) => void;
 }) {
@@ -88,7 +91,7 @@ export function useCockpitAiMessageBrowser({
   }, [dispatch]);
 
   const setAiActivityCategoryEnabled = useCallback(
-    (category: AiActivityCategory, enabled: boolean) => {
+    (category: AiActivityMessageCategory, enabled: boolean) => {
       onEnabledCategoryChange(category, enabled);
     },
     [onEnabledCategoryChange],
@@ -99,6 +102,7 @@ export function useCockpitAiMessageBrowser({
     aiActivityEnabledCategories: enabledCategories,
     setAiActivityCategoryEnabled,
     aiToolGroupsEnabled: enabledToolGroups,
+    aiToolGroupCounts: aiActivityBrowser.toolGroupCounts,
     setAiToolGroupEnabled: onToolGroupChange,
     ...inspection,
     browseAiMessage,

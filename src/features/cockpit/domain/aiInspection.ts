@@ -3,7 +3,7 @@ import {
   classifyCockpitAiToolName,
   type CockpitAiToolGroups,
 } from "../../../shared/cockpitAiToolGroups";
-import type { AiActivityBrowserModel, AiActivityCategory } from "./aiActivityBrowser";
+import type { AiActivityBrowserModel, AiActivityMessageCategory } from "./aiActivityBrowser";
 
 export function projectAiInspection(input: {
   browser: AiActivityBrowserModel;
@@ -11,7 +11,7 @@ export function projectAiInspection(input: {
   sessionId: string | null;
   sessionPath: string | null;
   selection: { sessionId: string; sessionPath: string | null; itemId: string } | null;
-  enabledCategories: Record<AiActivityCategory, boolean>;
+  enabledCategories: Record<AiActivityMessageCategory, boolean>;
   enabledToolGroups: CockpitAiToolGroups;
   isRunning: boolean;
 }) {
@@ -25,11 +25,11 @@ export function projectAiInspection(input: {
     enabledToolGroups,
     isRunning,
   } = input;
-  // Groups refine whole aggregated tool calls after the outer category; counts stay unfiltered.
-  const browsableAiMessages = browser.items.filter(
-    (item) =>
-      enabledCategories[item.category] &&
-      (item.kind !== "tool" || enabledToolGroups[classifyCockpitAiToolName(item.name)]),
+  // Tool calls are chosen only by their group, classified once per aggregated call; counts stay unfiltered.
+  const browsableAiMessages = browser.items.filter((item) =>
+    item.kind === "tool"
+      ? enabledToolGroups[classifyCockpitAiToolName(item.name)]
+      : enabledCategories[item.category],
   );
   const latest = browsableAiMessages[0] ?? null;
   const lastEntry = activityLog[activityLog.length - 1];

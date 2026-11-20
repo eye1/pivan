@@ -1585,27 +1585,6 @@ button.task-inline-link {
   gap: 6px;
 }
 
-.task-cockpit-ai-tool-group-controls {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  min-width: 0;
-  padding-left: 8px;
-  border-left: 1px solid var(--text-dim);
-}
-
-.task-cockpit-ai-tool-group-label {
-  color: var(--text-dim);
-}
-
-.task-cockpit-ai-tool-group-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-}
-
 .task-cockpit-ai-message-controls-bottom {
   justify-content: flex-end;
   gap: 8px 12px;

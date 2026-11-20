@@ -55,7 +55,7 @@ import { useContextComposition } from "../../session-interaction/hooks/useContex
 import { KanbanTaskDetailContent } from "../../kanban/ui/KanbanTaskDetailContent";
 import { PiSessionHarnessDock } from "../../../surfaces/PiSessionPanel";
 import { deriveAiSessionContext } from "../../../shared/aiSessionContext";
-import type { AiActivityCategory } from "../domain/aiActivityBrowser";
+import type { AiActivityMessageCategory } from "../domain/aiActivityBrowser";
 import type { CockpitAiToolGroup } from "../../../shared/cockpitAiToolGroups";
 import { selectIsLoadingAllReposGitStatus } from "../../git/state/gitSelectors";
 import { selectCiMonitorRecordsByTaskPath } from "../../monitoring/state/ciMonitorSelectors";
@@ -86,7 +86,7 @@ import {
 function useAiActivityCategoryChange() {
   const dispatch = useAppDispatch();
   return useCallback(
-    (category: AiActivityCategory, enabled: boolean) => {
+    (category: AiActivityMessageCategory, enabled: boolean) => {
       dispatch(cockpitAiActivityCategoryEnabledSet({ category, enabled }));
     },
     [dispatch],
@@ -323,6 +323,7 @@ export function TaskCockpitPane() {
     aiActivityEnabledCategories,
     setAiActivityCategoryEnabled,
     aiToolGroupsEnabled,
+    aiToolGroupCounts,
     setAiToolGroupEnabled,
     aiMessageCounts,
     browsableAiMessages,
@@ -392,6 +393,7 @@ export function TaskCockpitPane() {
         aiActivityEnabledCategories={aiActivityEnabledCategories}
         setAiActivityCategoryEnabled={setAiActivityCategoryEnabled}
         aiToolGroupsEnabled={aiToolGroupsEnabled}
+        aiToolGroupCounts={aiToolGroupCounts}
         setAiToolGroupEnabled={setAiToolGroupEnabled}
         aiMessageCounts={aiMessageCounts}
         browsableAiMessages={browsableAiMessages}

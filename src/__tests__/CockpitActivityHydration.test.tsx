@@ -65,11 +65,11 @@ function Connected({ selected = true }: { selected?: boolean }) {
       aiActivityEnabledCategories={{
         assistant: false,
         thinking: false,
-        tool: true,
         operator: false,
       }}
       setAiActivityCategoryEnabled={vi.fn()}
       aiToolGroupsEnabled={{ read: true, write: true, other: true }}
+      aiToolGroupCounts={browser.toolGroupCounts}
       setAiToolGroupEnabled={vi.fn()}
       browsableAiMessages={browser.items}
       selectedAiMessage={selected ? (browser.items[0] ?? null) : null}

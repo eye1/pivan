@@ -2,10 +2,11 @@
 export type CockpitAiToolGroup = "read" | "write" | "other";
 export type CockpitAiToolGroups = Record<CockpitAiToolGroup, boolean>;
 
+/** Tool types are opt-in like the other non-assistant categories. */
 export const DEFAULT_COCKPIT_AI_TOOL_GROUPS: CockpitAiToolGroups = {
-  read: true,
-  write: true,
-  other: true,
+  read: false,
+  write: false,
+  other: false,
 };
 
 /**

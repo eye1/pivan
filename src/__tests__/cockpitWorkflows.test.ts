@@ -364,7 +364,7 @@ describe("pure artifact and AI inspection projections", () => {
       sessionId: "rpc",
       sessionPath: "/session",
       selection: { sessionId: "rpc", sessionPath: "/session", itemId: "assistant:first" },
-      enabledCategories: { assistant: true, thinking: true, tool: true, operator: false },
+      enabledCategories: { assistant: true, thinking: true, operator: false },
       enabledToolGroups: { read: true, write: true, other: true },
       isRunning: true,
     };
