@@ -122,6 +122,17 @@ Both Details consumers show the complete selected brief from the additive native
 and normalization. Board cards keep their compact summaries; older summaries
 without full candidates retain their available text. Details omit only the Run
 state display, preserving scheduler facts, costs, execution time and controls.
+The Task brief's eight summary boxes and the final four General info boxes (Last
+updated, Run ID, Created with Pivan, Implemented with Pivan) are two content-sized
+box groups shared by both consumers. A group keeps every title on one line and sizes
+each box row independently from its own content, rather than in equal tracks, using
+one row when its pane allows and otherwise at most two. Values wrap inside their
+boxes. Below the group's two-row minimum width only that group scrolls horizontally
+(keyboard-focusable while it overflows), never the whole Details pane. The group
+minimums in `100-kanban.css` come from measured title widths; recheck them when a
+title changes. Last outcome, AI session and Evidence keep their own full/medium
+layout.
+
 Resource rows use local compact spacing. Same-repository allocations (T1793) are
 ordinary metadata rows with one name and distinct literal feature branches. Details
 derive a presentation-only allocation identity from that pair (never persisted): PR/CI

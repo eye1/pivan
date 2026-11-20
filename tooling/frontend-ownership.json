@@ -44,6 +44,7 @@
         "src/features/kanban/state/kanbanCostThunks.ts",
         "src/features/kanban/state/kanbanSessionSelectors.ts",
         "src/features/kanban/state/kanbanThunks.ts",
+        "src/features/kanban/ui/DetailBoxGroup.tsx",
         "src/features/kanban/ui/KanbanBoardPane.tsx",
         "src/features/kanban/ui/KanbanCardView.tsx",
         "src/features/kanban/ui/KanbanDetailRail.tsx",
