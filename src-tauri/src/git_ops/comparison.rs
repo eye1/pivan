@@ -238,25 +238,40 @@ fn target(
     }
     let origin = origins[0].1.clone();
     let (outcome, fresh) = provider(root, &origin, branch, head, refresh)?;
-    let (repo, base, source, confirmed) = match outcome {
-        ProviderTarget::Published(Some((repo, base, source))) => (repo, base, source, fresh),
+    let (repo, base, source, confirmed, recorded) = match outcome {
+        ProviderTarget::Published(Some((repo, base, source))) => (repo, base, source, fresh, false),
         ProviderTarget::Published(None) => (
             origin,
             recorded_base.into(),
             "Recorded base (no open PR)".into(),
             fresh,
+            true,
         ),
         ProviderTarget::Unpublished => (
             origin,
             recorded_base.into(),
             "Recorded base · unpublished branch".into(),
             false,
+            true,
         ),
     };
     if base.is_empty() {
         return Err("No recorded target branch".into());
     }
     git(root, &["check-ref-format", "--branch", &base])?;
+    let remote_names = if recorded {
+        text(root, &["remote"])?
+    } else {
+        String::new()
+    };
+    let qualifiers: Vec<_> = remote_names
+        .lines()
+        .filter_map(|remote| {
+            base.strip_prefix(remote)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .map(|branch| (remote, branch))
+        })
+        .collect();
     let mut refs = Vec::new();
     for (remote, repository) in &remotes {
         if repository.eq_ignore_ascii_case(&repo) {
@@ -264,6 +279,32 @@ fn target(
             if let Ok(commit) = sha(root, &reference) {
                 refs.push((reference, commit));
             }
+        }
+    }
+    if !qualifiers.is_empty() {
+        // A recognized qualifier cannot silently fall back to another remote or
+        // repository. A simultaneously existing bare interpretation is ambiguous.
+        if qualifiers.len() != 1 || !refs.is_empty() {
+            return Err(
+                "Target remote-tracking ref missing or ambiguous; fetch separately if needed"
+                    .into(),
+            );
+        }
+        let (remote, branch) = qualifiers[0];
+        if branch.is_empty()
+            || !remotes
+                .iter()
+                .any(|(name, repository)| name == remote && repository.eq_ignore_ascii_case(&repo))
+        {
+            return Err(
+                "Target remote-tracking ref missing or ambiguous; fetch separately if needed"
+                    .into(),
+            );
+        }
+        git(root, &["check-ref-format", "--branch", branch])?;
+        let reference = format!("refs/remotes/{remote}/{branch}");
+        if let Ok(commit) = sha(root, &reference) {
+            refs.push((reference, commit));
         }
     }
     if refs.len() != 1 {
@@ -851,6 +892,159 @@ mod tests {
             std::fs::read(root.join(".git/index")).unwrap(),
             std::fs::read(root.join("file.txt")).unwrap(),
         )
+    }
+    #[test]
+    fn recorded_qualified_base_resolves_real_unpublished_comparison() {
+        let dir = fixture();
+        let root = dir.path();
+        seed_outcome(
+            root,
+            bind_provider(
+                br#"{"data":{"repository":{"ref":null}}}"#,
+                "fixture/comparison",
+                "feature",
+                &run(root, &["rev-parse", "HEAD"]),
+            ),
+        );
+        let before = snapshot(root);
+        let comparison =
+            observe(&reader(root), root.to_str().unwrap(), "origin/main", false).unwrap();
+        assert_eq!(comparison.branch_error, None);
+        assert_eq!(
+            comparison.target.as_ref().unwrap().reference,
+            "refs/remotes/origin/main"
+        );
+        assert_eq!(comparison.branch_entries[0].path, "committed.txt");
+        let value = content(&reader(root), &comparison, &comparison.branch_entries[0]).unwrap();
+        assert_eq!(value.original.as_deref(), Some(""));
+        assert_eq!(value.modified.as_deref(), Some("feature\n"));
+        assert_eq!(before, snapshot(root));
+    }
+    #[test]
+    fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
+        let dir = fixture();
+        let root = dir.path();
+        let reader = reader(root);
+        let head = run(root, &["rev-parse", "HEAD"]);
+        let facts = serde_json::json!({"data":{"repository":{"ref":{"target":{
+            "oid": head, "associatedPullRequests":{"pageInfo":{"hasNextPage":false},
+            "nodes":[{"state":"MERGED"},{"state":"CLOSED"}]}
+        }}}}});
+        seed_outcome(
+            root,
+            bind_provider(
+                &serde_json::to_vec(&facts).unwrap(),
+                "fixture/comparison",
+                "feature",
+                &head,
+            ),
+        );
+        let get = |base: &str| observe(&reader, root.to_str().unwrap(), base, false).unwrap();
+        let merged = get("origin/main");
+        assert_eq!(
+            merged.target.as_ref().unwrap().reference,
+            "refs/remotes/origin/main"
+        );
+        assert_eq!(
+            merged.target.as_ref().unwrap().source,
+            "Recorded base (no open PR)"
+        );
+        assert_eq!(merged.branch_entries[0].path, "committed.txt");
+        assert_eq!(
+            content(&reader, &merged, &merged.branch_entries[0])
+                .unwrap()
+                .modified
+                .as_deref(),
+            Some("feature\n")
+        );
+        assert!(get("main").target.is_some());
+        run(
+            root,
+            &[
+                "update-ref",
+                "refs/remotes/origin/release/2026",
+                "origin/main",
+            ],
+        );
+        assert!(get("release/2026").target.is_some());
+        assert!(get("origin/release/2026").target.is_some());
+        run(
+            root,
+            &[
+                "remote",
+                "add",
+                "second",
+                "https://github.com/fixture/comparison.git",
+            ],
+        );
+        run(
+            root,
+            &["update-ref", "refs/remotes/second/main", "origin/main"],
+        );
+        assert!(get("main").branch_error.is_some());
+        assert_eq!(
+            get("second/main").target.unwrap().reference,
+            "refs/remotes/second/main"
+        );
+        run(
+            root,
+            &[
+                "remote",
+                "add",
+                "wrong",
+                "https://github.com/other/repo.git",
+            ],
+        );
+        run(
+            root,
+            &["update-ref", "refs/remotes/wrong/main", "origin/main"],
+        );
+        assert!(get("wrong/main").branch_error.is_some());
+        run(root, &["branch", "missing", "HEAD"]);
+        assert!(get("origin/missing").branch_error.is_some());
+        run(
+            root,
+            &[
+                "update-ref",
+                "refs/remotes/origin/origin/main",
+                "origin/main",
+            ],
+        );
+        assert!(get("origin/main").branch_error.is_some());
+        assert!(get("").branch_error.is_some());
+        assert!(get("origin/../main").branch_error.is_some());
+        seed(
+            root,
+            Ok(Some((
+                "fixture/comparison".into(),
+                "origin/main".into(),
+                "PR #7".into(),
+            ))),
+        );
+        assert_eq!(
+            get("ignored").target.unwrap().reference,
+            "refs/remotes/origin/origin/main"
+        );
+        seed(root, Err("Provider unavailable".into()));
+        std::fs::write(root.join("file.txt"), "local\n").unwrap();
+        let unavailable = get("origin/main");
+        assert!(unavailable
+            .branch_error
+            .unwrap()
+            .contains("Provider unavailable"));
+        assert_eq!(unavailable.local_entries.len(), 1);
+    }
+    #[test]
+    fn qualified_base_can_prove_valid_empty() {
+        let dir = fixture();
+        let root = dir.path();
+        run(root, &["reset", "--hard", "origin/main"]);
+        seed(root, Ok(None));
+        let comparison =
+            observe(&reader(root), root.to_str().unwrap(), "origin/main", false).unwrap();
+        assert!(comparison.target.is_some());
+        assert!(comparison.branch_error.is_none());
+        assert!(comparison.branch_entries.is_empty());
     }
     #[test]
     fn unpublished_local_base_is_not_no_pr_and_keeps_metadata_and_nonmutation_bounds() {
