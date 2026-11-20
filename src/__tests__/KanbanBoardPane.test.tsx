@@ -1325,17 +1325,20 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("openai/gpt-5 (explicit Start override)")).toBeNull();
     expect(within(detail).queryByText("Substate")).toBeNull();
     expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();
-    const workspaceContextHeading = within(detail).getByText("Workspace context");
+    const workspaceContextHeading = within(detail).getByText("Workspace and branch context");
     expect(
       Boolean(
         nextStepHeading.compareDocumentPosition(workspaceContextHeading) &
         Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
-    expect(within(detail).getByLabelText("Workspace context indicators")).toBeDefined();
-    expect(within(detail).getByText("Review and branch context")).toBeDefined();
+    expect(within(detail).queryByLabelText("Workspace context indicators")).toBeNull();
+    expect(within(detail).queryByText("Review and branch context")).toBeNull();
     expect(within(detail).getByLabelText("Repository branch context")).toBeDefined();
-    expect(within(detail).getByText(/base origin\/main · feature e0007-test/)).toBeDefined();
+    expect(within(detail).getByText(/base origin\/main · 1 PR/)).toBeDefined();
+    expect(
+      within(within(detail).getByLabelText("Repository branch context")).getByText(/e0007-test/),
+    ).toBeDefined();
     expect(within(detail).queryByText("Dirty state")).toBeNull();
     expect(within(detail).queryByText("Advanced branch diagnostics")).toBeNull();
     expect(within(detail).queryByText("Deploy target")).toBeNull();
@@ -1355,7 +1358,6 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByText("Raw transitions and warnings")).toBeDefined();
     expect(within(detail).queryByText("Resume prompt")).toBeNull();
     expect(within(detail).getByText("Trace entry 19:50.")).toBeDefined();
-    expect(within(detail).getByText(/feature e0007-test/)).toBeDefined();
     const rawSummary = within(detail).getByText("Raw transitions and warnings");
     expect(rawSummary.closest("details")!.open).toBe(false);
     const transition = within(detail).getByText(
@@ -2897,7 +2899,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText(/epics\/E0007\/T0145-branch-pr\/checklist.md/)).toBeNull();
     expect(within(detail).getByLabelText("Repository branch context")).toBeDefined();
     expect(within(detail).getAllByText("repohub-gui").length).toBeGreaterThan(0);
-    expect(within(detail).getByText(/base main · feature e0007-t0145/)).toBeDefined();
+    expect(within(detail).getByText(/base main · 1 PR/)).toBeDefined();
     expect(within(detail).queryByText("Dirty state")).toBeNull();
     expect(within(detail).queryByText("Advanced branch diagnostics")).toBeNull();
     expect(within(detail).queryByText("Matched root")).toBeNull();
@@ -2905,26 +2907,16 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("ahead 1")).toBeNull();
     expect(within(detail).queryByText(/Read-only: push, merge, deploy/)).toBeNull();
     expect(within(detail).queryByLabelText("Current blockers and gates")).toBeNull();
-    const workspaceContext = within(detail).getByLabelText("Workspace context indicators");
-    expect(within(workspaceContext).getByText("Working tree")).toBeDefined();
-    expect(await within(workspaceContext).findByText("1 dirty file")).toBeDefined();
-    expect(within(workspaceContext).getByText("Git root")).toBeDefined();
-    expect(
-      within(workspaceContext).getByText(/repohub-gui \/ e0007-t0145 · Feature worktree/),
-    ).toBeDefined();
-    expect(within(workspaceContext).getByText("Branch confidence")).toBeDefined();
-    expect(
-      within(workspaceContext).getByText(
-        /e0007-t0145 · Matched recorded feature branch in feature worktree\./i,
-      ),
-    ).toBeDefined();
+    const entry = within(detail).getByLabelText("Repository branch context");
+    expect(await within(entry).findByText("1 dirty file")).toBeDefined();
+    expect(within(entry).getByText(/repohub-gui \/ e0007-t0145 · Feature worktree/)).toBeDefined();
+    expect(within(detail).queryByText("Working tree", { selector: "dt" })).toBeNull();
+    expect(within(detail).queryByText("Coverage", { selector: "dt" })).toBeNull();
     const rawDisclosure = within(detail)
       .getByText("Raw transitions and warnings")
       .closest("details") as HTMLDetailsElement;
     expect(rawDisclosure.open).toBe(false);
-    expect(within(rawDisclosure).queryByText("Working tree")).toBeNull();
-    expect(within(rawDisclosure).queryByText("Git root")).toBeNull();
-    expect(within(rawDisclosure).queryByText("Branch confidence")).toBeNull();
+    expect(within(rawDisclosure).queryByLabelText("Repository branch context")).toBeNull();
     expect(within(rawDisclosure).queryByLabelText("Branch diagnostics")).toBeNull();
   });
 

@@ -1138,7 +1138,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(within(detail).getByRole("button", { name: "kanban.json" })).toBeTruthy();
     const nextStepHeading = within(detail).getByText("General info");
     expect(detail.textContent).toContain("Keep implementing the Cockpit Details tab.");
-    const workspaceContextHeading = within(detail).getByText("Workspace context");
+    const workspaceContextHeading = within(detail).getByText("Workspace and branch context");
     expect(
       Boolean(
         nextStepHeading.compareDocumentPosition(workspaceContextHeading) &
@@ -1151,12 +1151,10 @@ describe("TaskCockpitPane — with data", () => {
         .closest(".kanban-detail-field")
         ?.classList.contains("kanban-detail-field-wide"),
     ).toBe(true);
-    expect(detail.textContent).toContain("Review and branch context");
+    expect(detail.textContent).not.toContain("Review and branch context");
     expect(within(detail).getByLabelText("Repository branch context")).toBeTruthy();
     expect(detail.textContent).toContain("repohub-gui");
-    expect(detail.textContent).toContain(
-      "base main · feature e0007-t0347-cockpit-details-tab-kanban-reuse",
-    );
+    expect(detail.textContent).toContain("base main");
     expect(detail.textContent).not.toContain("Dirty state");
     expect(detail.textContent).toContain("e0007-t0347-cockpit-details-tab-kanban-reuse");
     expect(detail.textContent).not.toContain("Advanced branch diagnostics");
@@ -1167,11 +1165,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(detail.textContent).toContain(
       "Waiting for operator review after successful validation.",
     );
-    const workspaceContext = within(detail).getByLabelText("Workspace context indicators");
-    expect(within(workspaceContext).getByText("Working tree")).toBeTruthy();
-    expect(within(workspaceContext).getByText("Git root")).toBeTruthy();
-    expect(await within(workspaceContext).findByText("Task worktree unavailable")).toBeTruthy();
-    expect(within(workspaceContext).getByText("Branch confidence")).toBeTruthy();
+    expect(within(detail).queryByLabelText("Workspace context indicators")).toBeNull();
+    const entries = within(detail).getByLabelText("Repository branch context");
+    expect(await within(entries).findByText("Task worktree unavailable")).toBeTruthy();
     const rawDisclosure = within(detail)
       .getByText("Raw transitions and warnings")
       .closest("details") as HTMLDetailsElement;
@@ -1181,9 +1177,7 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(within(rawDisclosure).getByText("Raw transitions and warnings"));
     expect(rawDisclosure.open).toBe(true);
     expect(warning).toBeVisible();
-    expect(within(rawDisclosure).queryByText("Working tree")).toBeNull();
-    expect(within(rawDisclosure).queryByText("Git root")).toBeNull();
-    expect(within(rawDisclosure).queryByText("Branch confidence")).toBeNull();
+    expect(within(rawDisclosure).queryByLabelText("Repository branch context")).toBeNull();
     expect(within(detail).queryByText("Attempt")).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Open transition form" })).toBeNull();
     expect(screen.queryByLabelText("Kanban transition form")).toBeNull();

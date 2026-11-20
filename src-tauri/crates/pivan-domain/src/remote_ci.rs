@@ -267,13 +267,13 @@ pub fn valid_branch_health(raw: &Value) -> bool {
                     || row["configuration"]["hostedCi"] != false
                     || row["configuration"]["repository"].as_str() != Some(name)
                     || row["configuration"]["base"].as_str() != Some(branch)
+                    || !row["configuration"]["checks"]
+                        .as_array()
+                        .is_some_and(Vec::is_empty)
                     || !matches!(
                         row["configuration"]["origin"].as_str(),
                         Some("operator-declared" | "provider-discovered")
-                    )
-                    || !row["configuration"]["checks"]
-                        .as_array()
-                        .is_some_and(|checks| checks.is_empty()))
+                    ))
             {
                 return false;
             }
@@ -571,6 +571,7 @@ mod recovered_alarm_tests {
             }
             assert!(!valid_branch_health(&invalid), "{fault}");
         }
+
         let snapshot = snapshot_from_raw(
             RemoteCiMonitorStartRequest {
                 workspace_root: "/fixture".into(),
@@ -623,7 +624,7 @@ mod recovered_alarm_tests {
         row["repository"] = Value::from("other/source");
         row["state"] = Value::from("not-configured");
         row["outcomes"] = serde_json::json!({});
-        row["configuration"] = serde_json::json!({"hostedCi": false, "repository": "other/source", "base": "main", "checks": [], "origin": "operator-declared"});
+        row["configuration"] = serde_json::json!({"hostedCi": false, "repository": "other/source", "base": "main", "checks": [], "origin": "provider-discovered"});
         raw["repositories"].as_array_mut().unwrap().push(configured);
         raw["summary"]["enrolledRepositories"] = Value::from(2);
         raw["summary"]["notConfigured"] = Value::from(1);
@@ -639,7 +640,7 @@ mod recovered_alarm_tests {
         assert!(snapshot
             .summary
             .starts_with("Remote CI: 1 repositories, 1 contexts"));
-        assert!(!snapshot.summary.contains("operator-declared"));
+        assert!(!snapshot.summary.contains("provider-discovered"));
     }
 
     #[test]

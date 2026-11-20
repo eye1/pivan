@@ -69,8 +69,20 @@ function mount(roots = [{ root: "/repo", base: "main" }]) {
     view: {
       status: "clean" as const,
       changedFileCount: 0 as const,
-      repos: [] as [],
-      repoLabels: roots.map((r) => r.root),
+      repos: roots.map(({ root }) => ({
+        repoRoot: root,
+        displayName: "project",
+        rootKind: "feature-worktree" as const,
+        rootKindLabel: "Feature worktree",
+        repoName: "project",
+        worktreeName: "repo",
+        branch: "feature",
+        upstream: null,
+        aheadBy: null,
+        behindBy: null,
+        files: [],
+      })),
+      repoLabels: roots.map(() => "project"),
     },
     onRevealFile: reveal,
   };
@@ -554,7 +566,7 @@ it("preserves Show more window, selection, expansion and viewer while inactive w
   fireEvent.click(screen.getByRole("button", { name: "Show more files" }));
   choose("file-149.ts", "Index → Disk");
   const initial = await screen.findByTestId("cockpit-git-read-only-diff-viewer");
-  const toggle = screen.getByTitle("Collapse repo");
+  const toggle = screen.getByRole("button", { name: "Collapse project · feature" });
   fireEvent.click(toggle);
   rerender(element(false));
   expect(
@@ -571,8 +583,9 @@ it("preserves Show more window, selection, expansion and viewer while inactive w
   expect(observeGitComparison).toHaveBeenCalledTimes(1);
   rerender(element(true));
   expect(viewer()).toBe(initial);
-  expect(screen.getByTitle("Expand repo").getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(screen.getByTitle("Expand repo"));
+  const expand = screen.getByRole("button", { name: "Expand project · feature" });
+  expect(expand).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(expand);
   expect(
     screen.getByRole("button", { name: "file-149.ts · Index → Disk" }).getAttribute("aria-pressed"),
   ).toBe("true");

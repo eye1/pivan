@@ -155,6 +155,64 @@ function BadgeLifetimeHarness({ visible }: { visible: boolean }) {
 }
 
 describe("task comparison acquisition and presentation", () => {
+  it("labels exact roots independently of inventory order, with honest detached and missing identity", async () => {
+    const roots = ["/one/shared", "/two/shared", "/three/shared"];
+    const status = (root: string, repoName: string) => ({
+      repoRoot: root,
+      repoName,
+      displayName: "shared",
+      worktreeName: "shared",
+      rootKind: "feature-worktree" as const,
+      rootKindLabel: "Feature worktree",
+      branch: "shared",
+      upstream: null,
+      aheadBy: null,
+      behindBy: null,
+      files: [],
+    });
+    const unavailableObservation = async (root: string) =>
+      observation({
+        root,
+        branch: root === roots[2] ? "" : "shared",
+        target: null,
+        branchEntries: [],
+        branchError: "Provider unavailable",
+      });
+    vi.mocked(observeGitComparison).mockImplementation(unavailableObservation);
+    vi.mocked(observeLocalGitComparison).mockImplementation(unavailableObservation);
+    render(
+      <Provider store={createTestStore()}>
+        <TaskCockpitGitStateTab
+          taskPath="/labels"
+          roots={roots.map((root) => ({ root, base: "main" }))}
+          view={{
+            status: "clean",
+            changedFileCount: 0,
+            repos: [status(roots[1], "Beta"), status(roots[0], "Alpha"), status(roots[2], "  ")],
+            repoLabels: ["Alpha", "Beta", "unknown"],
+          }}
+          onRevealFile={vi.fn()}
+        />
+      </Provider>,
+    );
+    const a = within(await screen.findByRole("region", { name: roots[0] }));
+    const b = within(await screen.findByRole("region", { name: roots[1] }));
+    const c = within(await screen.findByRole("region", { name: roots[2] }));
+    const alpha = a.getByRole("button", { name: "Collapse Alpha · shared" });
+    const beta = b.getByRole("button", { name: "Collapse Beta · shared" });
+    expect(within(alpha).getByText("Alpha")).toBeVisible();
+    expect(within(beta).getByText("Beta")).toBeVisible();
+    expect(within(alpha).getByText("shared")).toBeVisible();
+    expect(within(beta).getByText("shared")).toBeVisible();
+    expect(alpha).toHaveAttribute("title", "Collapse Alpha · shared");
+    expect(
+      c.getByRole("button", { name: "Collapse Unknown repository · Detached HEAD" }),
+    ).toBeTruthy();
+    expect(a.getByRole("heading", { name: "Committed (Unavailable)" })).toBeTruthy();
+    fireEvent.click(a.getByRole("button", { name: "Collapse Alpha · shared" }));
+    expect(a.getByRole("button", { name: "Expand Alpha · shared" })).toBeTruthy();
+    expect(b.getByRole("heading", { name: "Uncommitted (1)" })).toBeTruthy();
+  });
   it("clicking nested filename text acquires focus for real-target arrows across scopes", async () => {
     vi.mocked(readGitComparisonFile).mockImplementation(async (_comparison, selected) => ({
       original: `before ${selected.scope}`,
@@ -571,7 +629,12 @@ describe("same-repository allocations (T1793)", () => {
         <TaskCockpitGitStateTab
           taskPath="/allocations"
           roots={roots}
-          view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["pivan", "pivan"] }}
+          view={{
+            status: "clean",
+            changedFileCount: 0,
+            repos: statuses,
+            repoLabels: ["pivan", "pivan"],
+          }}
           onRevealFile={vi.fn()}
         />
       </Provider>,
@@ -580,6 +643,8 @@ describe("same-repository allocations (T1793)", () => {
       within(await screen.findByRole("region", { name: `/wt/pivan/${leaf}` }));
     const a = await group("alloc-a");
     const b = await group("alloc-b");
+    expect(a.getByRole("button", { name: "Collapse pivan · task/allocation-a" })).toBeTruthy();
+    expect(b.getByRole("button", { name: "Collapse pivan · task/allocation-b" })).toBeTruthy();
     expect(a.getByText("task/allocation-a")).toBeTruthy();
     expect(b.getByText("task/allocation-b")).toBeTruthy();
     // Two same-name allocations are not a missing repository.
