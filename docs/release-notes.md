@@ -142,7 +142,27 @@ Require command success before publication. It verifies the **extracted** strict
 
 #### 4. Publish only the verified artifact
 
-Prepare a reviewed release-body file under task scratch containing the version notes, migration warnings, asset name/checksum, certificate fingerprint, **app self-signed / installer unsigned / not notarized** caveat, prerequisite log `/var/log/pivan-prerequisites.log`, and post-install readiness/auth/model/workspace responsibilities. `release_full.py release-body` can format it using `--version`, `--asset`, `--sha256` and explicit `--signing-status`; it does not publish.
+Prepare a reviewed release-body file under task scratch containing the version notes, migration warnings, asset name/checksum, certificate fingerprint, **app self-signed / installer unsigned / not notarized** caveat, prerequisite log `/var/log/pivan-prerequisites.log`, and post-install readiness/auth/model/workspace responsibilities. `release_full.py release-body` formats it from the reviewed per-version notes plus `--version`, `--asset`, `--sha256` and an explicit multiline `--signing-status`; it does not sign, publish or discover a certificate. The helper inserts the signing text unchanged, so supply the whole [Signing contract](#signing-contract) statement, including the pinned certificate SHA-256, rather than only a status phrase. From the release checkout, with `VERSION`, `PKG` and `PIVAN_TASK_SCRATCH` set as above:
+
+```bash
+set -e
+# Read the pin from the Signing contract table (the sole authority); never retype it.
+CERT_SHA256="$(sed -n 's/^| Certificate SHA-256 .*`\([0-9A-F:]\{95\}\)`.*/\1/p' docs/release-notes.md)"
+test "${#CERT_SHA256}" -eq 95
+SIGNING_STATUS="$(cat <<STATUS
+- App: self-signed with the pinned **Codexa Pivan** identity; certificate SHA-256 \`$CERT_SHA256\`. There is no Apple Team ID or Apple-verified publisher identity.
+- Installer: **unsigned**.
+- Notarization: **not notarized**; Gatekeeper warnings or blocking remain.
+STATUS
+)"
+python3 scripts/release_full.py release-body \
+  --version "$VERSION" --asset "$(basename "$PKG")" \
+  --sha256 "$(shasum -a 256 "$PKG" | awk '{print $1}')" \
+  --signing-status "$SIGNING_STATUS" --output "$PIVAN_TASK_SCRATCH/release-body.md"
+grep -qF "$CERT_SHA256" "$PIVAN_TASK_SCRATCH/release-body.md"
+```
+
+The unquoted `STATUS` here-document expands only `CERT_SHA256`; the escaped backticks stay literal. Review the written file for the fingerprint, all three caveats, the reviewed version notes and migration warnings, asset name/checksum, prerequisite log and readiness responsibilities before publishing.
 
 Fetch `origin/main` and recheck that canonical main is clean at `RELEASE_SHA`, `origin/main` has not moved, no known required check/guardrail failed, the PKG checksum is unchanged, and the tag/release do not already exist. Record any bounded hosted observation as asynchronous evidence; pending/unavailable hosted status alone does not delay publication. With publication authority:
 
