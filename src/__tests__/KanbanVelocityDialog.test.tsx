@@ -31,6 +31,14 @@ vi.mock("echarts/core", () => ({
   use: vi.fn(),
 }));
 
+function expectSummaryMetric(label: string, ...values: (string | RegExp)[]) {
+  const term = screen.getByText(label, { selector: "dt" });
+  const definitions = term.parentElement!.querySelectorAll("dd");
+  expect(definitions).toHaveLength(values.length);
+  values.forEach((value, index) => expect(definitions[index]).toHaveTextContent(value));
+  expect(term.closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
+}
+
 function velocityWorkspace() {
   return makeWorkspaceSummary({
     epics: [
@@ -110,10 +118,9 @@ describe("KanbanVelocityDialog", () => {
 
     expect(screen.getByRole("dialog", { name: "Velocity + Median Execution time" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Daily" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(/Last 30 days · .*July 21, 2026/)).toBeTruthy();
-    expect(
-      screen.getByText(/Median execution time 1440 min · 3 tickets · 0 excluded/),
-    ).toBeTruthy();
+    expectSummaryMetric("Completed", "3 tasks");
+    expectSummaryMetric("Period", "Last 30 days", /June 22, 2026.*July 21, 2026/);
+    expectSummaryMetric("Median execution time", "1440 min", "3 tickets · 0 excluded");
     expect(screen.getByText("E0007")).toBeTruthy();
     expect(screen.getByText("E0001")).toBeTruthy();
     expect(screen.getByTitle("E0007 — repohub-gui: 2 completed tasks")).toHaveTextContent("E0007");
@@ -194,11 +201,8 @@ describe("KanbanVelocityDialog", () => {
       });
       const before = JSON.stringify(workspace);
       render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
-      expect(
-        screen.getByText(
-          new RegExp(`Median execution time 60 min · ${count} tickets · 1 excluded`),
-        ),
-      ).toBeTruthy();
+      expectSummaryMetric("Completed", `${count + 1} tasks`);
+      expectSummaryMetric("Median execution time", "60 min", `${count} tickets · 1 excluded`);
       const chart = screen.getByRole("img", {
         name: /Velocity completion and (7-day rolling )?median execution time chart/,
       });
@@ -232,10 +236,10 @@ describe("KanbanVelocityDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
 
     expect(screen.getByRole("button", { name: "Weekly" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(/Last 12 weeks · .*July 26, 2026/)).toBeTruthy();
-    expect(
-      screen.getByText(/Median execution time 1440 min · 3 tickets · 0 excluded/),
-    ).toBeTruthy();
+    expectSummaryMetric("Completed", "3 tasks");
+    expectSummaryMetric("Period", "Last 12 weeks", /July 26, 2026/);
+    expectSummaryMetric("Median execution time", "1440 min", "3 tickets · 0 excluded");
+    expect(screen.queryByText("Line: 7-day rolling median execution time")).toBeNull();
     expect(
       screen.getByRole("img", {
         name: /Velocity completion and (7-day rolling )?median execution time chart/,
@@ -284,8 +288,8 @@ describe("KanbanVelocityDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Previous daily period" }));
     expect(chart()).toHaveAttribute("data-period-start", "2026-05-23");
     expect(chart()).toHaveAttribute("data-period-end", "2026-06-21");
-    expect(screen.getByText(/30-day period 1 window back/)).toBeTruthy();
-    expect(screen.getByText(/Median execution time .* · 1 ticket · 0 excluded/)).toBeTruthy();
+    expectSummaryMetric("Period", "30-day period 1 window back", /May 23, 2026.*June 21, 2026/);
+    expectSummaryMetric("Median execution time", /min/, "1 ticket · 0 excluded");
     fireEvent.click(screen.getByRole("button", { name: "Next daily period" }));
     expect(screen.getByRole("button", { name: "Next daily period" })).toBeDisabled();
     for (let index = 0; index < 3; index++)
@@ -375,8 +379,9 @@ describe("KanbanVelocityDialog", () => {
     expect(screen.getByRole("status")).toHaveTextContent("No completed tasks");
     rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);
 
-    expect(screen.getByText(/Last 30 days · .*July 21, 2026/)).toBeTruthy();
-    expect(screen.getByText(/Median execution time 1440 min · 3 tickets/)).toBeTruthy();
+    expectSummaryMetric("Period", "Last 30 days", /July 21, 2026/);
+    expectSummaryMetric("Completed", "3 tasks");
+    expectSummaryMetric("Median execution time", "1440 min", "3 tickets · 0 excluded");
     expect(
       screen.getByRole("button", {
         name: /2 tasks completed .* E0007 — repohub-gui 1, E0001 — harness-improvements 1/,
@@ -449,7 +454,9 @@ describe("KanbanVelocityDialog", () => {
       "No completed tasks with dated completion evidence were found",
     );
     expect(screen.getByRole("button", { name: "Daily" })).toBeTruthy();
-    expect(screen.getByText(/Last 30 days · .*July 21, 2026/)).toBeTruthy();
+    expectSummaryMetric("Period", "Last 30 days", /July 21, 2026/);
+    expectSummaryMetric("Completed", "0 tasks");
+    expectSummaryMetric("Median execution time", "Unavailable", "0 tickets · 0 excluded");
   });
 
   it.each(["Daily", "Weekly"])(
@@ -478,9 +485,8 @@ describe("KanbanVelocityDialog", () => {
       render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
 
       fireEvent.click(screen.getByRole("button", { name: mode }));
-      expect(
-        screen.getByText(/Median execution time unavailable · 0 tickets · 1 excluded/),
-      ).toBeTruthy();
+      expectSummaryMetric("Completed", "1 task");
+      expectSummaryMetric("Median execution time", "Unavailable", "0 tickets · 1 excluded");
       expect(screen.getByRole("button", { name: /1 task completed/ })).toBeTruthy();
       expect(screen.getByRole("status")).toHaveTextContent(
         `No eligible execution-time tickets were found for the completed tasks in this ${mode.toLowerCase()} range.`,
@@ -523,9 +529,8 @@ describe("KanbanVelocityDialog", () => {
       render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
       fireEvent.click(screen.getByRole("button", { name: mode }));
 
-      expect(
-        screen.getByText("Median execution time 1440 min · 1 ticket · 0 excluded"),
-      ).toBeTruthy();
+      expectSummaryMetric("Completed", "1 task");
+      expectSummaryMetric("Median execution time", "1440 min", "1 ticket · 0 excluded");
       expect(
         screen.getByRole("button", {
           name:
@@ -548,6 +553,24 @@ describe("KanbanVelocityDialog", () => {
       }
     },
   );
+
+  it.each(["Daily", "Weekly"])("keeps a zero-duration median available in %s", (mode) => {
+    const workspace = velocityWorkspace();
+    workspace.epics = [workspace.epics[0]];
+    workspace.epics[0].tasks = [workspace.epics[0].tasks[0]];
+    const task = workspace.epics[0].tasks[0];
+    task.kanban!.implementationStartedAt = task.completedAt;
+    render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: mode }));
+    expectSummaryMetric("Median execution time", "0 min", "1 ticket · 0 excluded");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("retains explicit empty summary values without a workspace", () => {
+    render(<KanbanVelocityDialog workspace={null} onClose={vi.fn()} />);
+    expectSummaryMetric("Completed", "0 tasks");
+    expectSummaryMetric("Median execution time", "Unavailable", "0 tickets · 0 excluded");
+  });
 
   it("labels the Daily line and describes lookback-only rolling points truthfully", () => {
     const workspace = makeWorkspaceSummary({

@@ -66,7 +66,7 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
   const hasRollingMarkers = model.buckets.some(
     (bucket) => bucket.rollingExecutionTime && bucket.rollingExecutionTime.medianMs !== null,
   );
-  const rangeExecutionTime = formatVelocityRangeExecutionTime(model.executionTime);
+  const rangeExecutionTime = formatExecutionTimeDuration(model.executionTime.medianMs);
 
   useEffect(() => {
     chartStateRef.current = {
@@ -205,24 +205,40 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
           </div>
 
           <div className="kanban-velocity-summary" aria-live="polite">
-            <span className="kanban-velocity-summary-completions">
-              <strong>{model.grandTotal}</strong> completed{" "}
-              {model.grandTotal === 1 ? "task" : "tasks"}
-            </span>
-            <span className="kanban-velocity-summary-period">
-              {effectiveOffset === 0
-                ? mode === "daily"
-                  ? "Last 30 days"
-                  : "Last 12 weeks"
-                : `${mode === "daily" ? "30-day" : "12-week"} period ${effectiveOffset} ${effectiveOffset === 1 ? "window" : "windows"} back`}
-              {" · "}
-              {model.period.detailLabel}
-            </span>
-            <span className="kanban-velocity-summary-execution-time">{rangeExecutionTime}</span>
+            <dl className="kanban-velocity-summary-metrics">
+              <div className="kanban-velocity-summary-completions">
+                <dt>Completed</dt>
+                <dd className="kanban-velocity-summary-value">
+                  {model.grandTotal} {model.grandTotal === 1 ? "task" : "tasks"}
+                </dd>
+              </div>
+              <div className="kanban-velocity-summary-execution-time">
+                <dt>Median execution time</dt>
+                <dd className="kanban-velocity-summary-value">
+                  {rangeExecutionTime ?? "Unavailable"}
+                </dd>
+                <dd className="kanban-velocity-summary-detail">
+                  {model.executionTime.includedCount}{" "}
+                  {model.executionTime.includedCount === 1 ? "ticket" : "tickets"} ·{" "}
+                  {model.executionTime.excludedCount} excluded
+                </dd>
+              </div>
+              <div className="kanban-velocity-summary-period">
+                <dt>Period</dt>
+                <dd className="kanban-velocity-summary-window">
+                  {effectiveOffset === 0
+                    ? mode === "daily"
+                      ? "Last 30 days"
+                      : "Last 12 weeks"
+                    : `${mode === "daily" ? "30-day" : "12-week"} period ${effectiveOffset} ${effectiveOffset === 1 ? "window" : "windows"} back`}
+                </dd>
+                <dd className="kanban-velocity-summary-detail">{model.period.detailLabel}</dd>
+              </div>
+            </dl>
             {mode === "daily" ? (
-              <span className="kanban-velocity-summary-rolling">
+              <p className="kanban-velocity-summary-rolling">
                 Line: 7-day rolling median execution time
-              </span>
+              </p>
             ) : null}
           </div>
 
@@ -344,20 +360,6 @@ function clampChartZoomRange(
   }
 
   return { startValue, endValue };
-}
-
-function formatVelocityRangeExecutionTime(stats: {
-  medianMs: number | null;
-  includedCount: number;
-  excludedCount: number;
-}) {
-  const sampleLabel = stats.includedCount === 1 ? "ticket" : "tickets";
-  const excludedLabel = stats.excludedCount === 1 ? "excluded" : "excluded";
-  const median = formatExecutionTimeDuration(stats.medianMs);
-  if (!median) {
-    return `Median execution time unavailable · ${stats.includedCount} ${sampleLabel} · ${stats.excludedCount} ${excludedLabel}`;
-  }
-  return `Median execution time ${median} · ${stats.includedCount} ${sampleLabel} · ${stats.excludedCount} ${excludedLabel}`;
 }
 
 function formatVelocityLegendDetail(entry: KanbanVelocityLegendEntry): string {
