@@ -18,6 +18,14 @@ export function comparisonCategoryPaths(entries: GitComparisonEntry[]) {
   return [...new Set(entries.map((entry) => entry.path))];
 }
 
+/**
+ * Whether the task records at least one repository feature branch. This is Cockpit Git's
+ * eligibility: recorded presence only, not proof that a checkout or comparison is ready.
+ */
+export function taskHasRecordedFeatureBranch(metadata: KanbanMetadata | null | undefined) {
+  return (metadata?.repositories ?? []).some((repo) => Boolean(repo.featureBranch?.trim()));
+}
+
 /** A compact badge derived only from associated comparison metadata. */
 export function taskComparisonBadge(
   metadata: KanbanMetadata | null | undefined,

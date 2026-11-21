@@ -84,6 +84,7 @@ import {
   buildTaskGitStateView,
   taskComparisonBadge,
   taskComparisonRoots,
+  taskHasRecordedFeatureBranch,
 } from "../../git/domain/taskGitState";
 
 // This stable gesture needs dispatch, not the Pane's catalog/activity render scope.
@@ -110,6 +111,8 @@ function useAiToolGroupChange() {
 // TaskCockpitPane — main live cockpit surface.
 // T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
 // friction, plan, tech spec, diff, and general session context live inside cockpit tabs.
+
+const NO_COMPARISON_ROOTS: ReturnType<typeof taskComparisonRoots> = [];
 
 function RetainedGitPanel(props: ComponentProps<typeof TaskCockpitGitStateTab>) {
   const active = props.active ?? true;
@@ -204,9 +207,11 @@ export function TaskCockpitPane() {
   const activeCockpitRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
   const workspaceRoot = workspace?.root ?? null;
   const smokeMetadata = useSmokeScreenshotList(workspaceRoot, cockpitTaskPath);
+  const hasTaskFeatureBranch = taskHasRecordedFeatureBranch(cockpitKanbanCard?.task.kanban);
   const tabAvailability = deriveCockpitTabAvailability({
     activePanel: activeCockpitRailPanel,
     hasReadableTechSpec,
+    hasTaskFeatureBranch,
     friction: frictionContentState,
     smoke: !smokeMetadata.known
       ? "unknown"
@@ -304,12 +309,16 @@ export function TaskCockpitPane() {
       ),
     [allReposGitStatus, cockpitKanbanCard?.task.kanban, isLoadingAllReposGitStatus],
   );
+  // Without a recorded feature branch Git is not offered, so no comparison work is activated.
   const comparisonRoots = useMemo(
-    () => taskComparisonRoots(cockpitKanbanCard?.task.kanban, allReposGitStatus),
-    [cockpitKanbanCard?.task.kanban, allReposGitStatus],
+    () =>
+      hasTaskFeatureBranch
+        ? taskComparisonRoots(cockpitKanbanCard?.task.kanban, allReposGitStatus)
+        : NO_COMPARISON_ROOTS,
+    [hasTaskFeatureBranch, cockpitKanbanCard?.task.kanban, allReposGitStatus],
   );
   const comparison = useTaskComparisons(
-    cockpitTaskPath ?? "",
+    hasTaskFeatureBranch ? (cockpitTaskPath ?? "") : "",
     comparisonRoots,
     Boolean(cockpitTaskPath && comparisonRoots.length),
     activeCockpitTab === "git",
@@ -667,15 +676,17 @@ export function TaskCockpitPane() {
       >
         {renderSessionTab()}
       </section>
-      <RetainedGitPanel
-        key={gitPanelKey}
-        view={taskGitStateView}
-        taskPath={cockpitTaskPath ?? ""}
-        roots={comparisonRoots}
-        comparison={comparison}
-        active={activeCockpitTab === "git"}
-        onRevealFile={(file) => dispatch(revealFileInProjectBrowser({ filePath: file.path }))}
-      />
+      {hasTaskFeatureBranch && (
+        <RetainedGitPanel
+          key={gitPanelKey}
+          view={taskGitStateView}
+          taskPath={cockpitTaskPath ?? ""}
+          roots={comparisonRoots}
+          comparison={comparison}
+          active={activeCockpitTab === "git"}
+          onRevealFile={(file) => dispatch(revealFileInProjectBrowser({ filePath: file.path }))}
+        />
+      )}
       {activeCockpitTab !== "session" && activeCockpitTab !== "git" && (
         <section className={`task-cockpit-tab-panel tab-${activeCockpitTab}`}>
           {renderActiveTab()}
