@@ -21,7 +21,12 @@ let directory: string;
 let requests: Record<string, unknown>[];
 let hasSpec: boolean;
 // The mocked bridge reports every optional tab text as present or absent together.
-const allTabs = (present: boolean) => ({ techSpec: present, friction: present, smoke: present });
+const allTabs = (present: boolean) => ({
+  techSpec: present,
+  friction: present,
+  smoke: present,
+  git: true,
+});
 let identity: string;
 let wrongTab: boolean;
 let activeTab: string;

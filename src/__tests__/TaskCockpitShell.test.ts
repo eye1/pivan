@@ -7,11 +7,14 @@ import {
   type CockpitContentState,
   type CockpitTabAvailability,
 } from "../features/cockpit/domain/taskCockpitShell";
+import { taskHasRecordedFeatureBranch } from "../features/git/domain/taskGitState";
+import type { KanbanMetadata, KanbanRepository } from "../shared/kanban";
 
 const everything = (techSpec: boolean): CockpitTabAvailability => ({
   techSpec,
   friction: true,
   smoke: true,
+  git: true,
 });
 
 describe("Task Cockpit shell helpers", () => {
@@ -138,7 +141,7 @@ describe("Friction and Smoke availability", () => {
     [false, true, ["Smoke"]],
     [false, false, []],
   ])("shows only tabs with content (friction=%s, smoke=%s)", (friction, smoke, shown) => {
-    const rail = labels({ techSpec: false, friction, smoke });
+    const rail = labels({ techSpec: false, friction, smoke, git: true });
     expect(rail.filter((label) => label === "Friction" || label === "Smoke")).toEqual(shown);
     // Every other tab and the order stay as they were.
     expect(rail.filter((label) => label !== "Friction" && label !== "Smoke")).toEqual([
@@ -161,7 +164,7 @@ describe("Friction and Smoke availability", () => {
   it.each(["friction", "smoke-screenshots"])(
     "falls back to Session when the stored %s tab is hidden, and returns when it reappears",
     (stored) => {
-      const hidden = { techSpec: true, friction: false, smoke: false };
+      const hidden = { techSpec: true, friction: false, smoke: false, git: true };
       expect(resolveActiveCockpitTab(stored, hidden, true)).toBe("session");
       // The stored selection is an input, never rewritten: the same value resolves again.
       expect(resolveActiveCockpitTab(stored, everything(true), true)).toBe(stored);
@@ -169,7 +172,7 @@ describe("Friction and Smoke availability", () => {
   );
 
   it("keeps a hidden Friction tab from affecting the other stored tabs", () => {
-    const hidden = { techSpec: true, friction: false, smoke: false };
+    const hidden = { techSpec: true, friction: false, smoke: false, git: true };
     for (const panel of ["plan", "checklist", "trace", "diff", "git", "ai", "details", "general"])
       expect(resolveActiveCockpitTab(panel, hidden, true)).toBe(panel);
   });
@@ -179,13 +182,21 @@ describe("Friction and Smoke availability", () => {
       activePanel: string | null,
       friction: CockpitContentState,
       smoke: CockpitContentState,
-    ) => deriveCockpitTabAvailability({ activePanel, hasReadableTechSpec: true, friction, smoke });
+    ) =>
+      deriveCockpitTabAvailability({
+        activePanel,
+        hasReadableTechSpec: true,
+        friction,
+        smoke,
+        hasTaskFeatureBranch: true,
+      });
 
     it("hides known-empty sources, even while their tab is stored as selected", () => {
       expect(derive("friction", "empty", "empty")).toEqual({
         techSpec: true,
         friction: false,
         smoke: false,
+        git: true,
       });
       expect(derive("smoke-screenshots", "empty", "empty").smoke).toBe(false);
     });
@@ -216,5 +227,85 @@ describe("Friction and Smoke availability", () => {
       const availability = derive("friction", "unknown", "unknown");
       expect(resolveActiveCockpitTab("friction", availability, true)).toBe("friction");
     });
+  });
+});
+
+describe("Git availability", () => {
+  const rail = (git: boolean, assigned = true) =>
+    visibleCockpitTabs({ techSpec: true, friction: true, smoke: true, git }, assigned).map(
+      (tab) => tab.id,
+    );
+
+  it("omits Git without a recorded feature branch and keeps every other tab and order", () => {
+    const withGit = rail(true);
+    expect(withGit).toContain("git");
+    expect(rail(false)).toEqual(withGit.filter((id) => id !== "git"));
+  });
+
+  it("keeps the unassigned set unchanged", () => {
+    expect(rail(true, false)).toEqual(["session", "general", "diff", "ai"]);
+    expect(rail(false, false)).toEqual(["session", "general", "diff", "ai"]);
+  });
+
+  it("falls back to Session for a stored Git selection and resolves it again when eligible", () => {
+    const hidden = { techSpec: true, friction: true, smoke: true, git: false };
+    expect(resolveActiveCockpitTab("git", hidden, true)).toBe("session");
+    expect(resolveActiveCockpitTab("git", { ...hidden, git: true }, true)).toBe("git");
+    expect(resolveActiveCockpitTab("diff", hidden, true)).toBe("diff");
+  });
+
+  it("derives Git availability from the branch eligibility input only", () => {
+    const derive = (hasTaskFeatureBranch: boolean, activePanel: string | null = "git") =>
+      deriveCockpitTabAvailability({
+        activePanel,
+        hasReadableTechSpec: true,
+        friction: "has-content",
+        smoke: "has-content",
+        hasTaskFeatureBranch,
+      }).git;
+    expect(derive(false)).toBe(false);
+    expect(derive(true, "plan")).toBe(true);
+  });
+});
+
+describe("taskHasRecordedFeatureBranch", () => {
+  const repo = (featureBranch: string | null | undefined) =>
+    ({
+      name: "pivan",
+      baseBranch: "main",
+      featureBranch,
+      deployTarget: null,
+      pullRequests: [],
+    }) as unknown as KanbanRepository;
+  const meta = (...repositories: KanbanRepository[]) =>
+    ({ repositories }) as unknown as KanbanMetadata;
+
+  it.each([
+    ["absent metadata", null],
+    ["undefined metadata", undefined],
+    ["no repositories", meta()],
+    ["missing field", meta(repo(undefined))],
+    ["null branch", meta(repo(null))],
+    ["empty branch", meta(repo(""))],
+    ["whitespace branch", meta(repo("  \t "))],
+    ["all blank", meta(repo(""), repo(null), repo(" "))],
+  ])("is false for %s", (_label, metadata) => {
+    expect(taskHasRecordedFeatureBranch(metadata)).toBe(false);
+  });
+
+  it.each([
+    ["a branch", meta(repo("e0005-t1-x"))],
+    ["a mixed set", meta(repo(""), repo("feature/a"))],
+    ["a padded branch", meta(repo(" feature/a "))],
+  ])("is true for %s", (_label, metadata) => {
+    expect(taskHasRecordedFeatureBranch(metadata)).toBe(true);
+  });
+
+  it("ignores base-only and PR-only metadata", () => {
+    const prOnly = {
+      ...repo(null),
+      pullRequests: [{ number: 1, url: "u", state: "open", ci: null, taskLink: null }],
+    } as unknown as KanbanRepository;
+    expect(taskHasRecordedFeatureBranch(meta(prOnly))).toBe(false);
   });
 });

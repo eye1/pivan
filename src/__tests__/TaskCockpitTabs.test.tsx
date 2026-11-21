@@ -16,7 +16,7 @@ describe("TaskCockpitTabs presentation", () => {
       const props = {
         activeTab: "general" as const,
         hasAssignedTask: true,
-        tabAvailability: { techSpec: hasReadableTechSpec, friction: true, smoke: true },
+        tabAvailability: { techSpec: hasReadableTechSpec, friction: true, smoke: true, git: true },
         frictionBadgeCount: 0,
         smokeBadgeCount: 0,
         diffBadgeCount: 0,
@@ -53,7 +53,7 @@ describe("TaskCockpitTabs responsive placement", () => {
     const props = {
       activeTab: "diff" as const,
       hasAssignedTask: true,
-      tabAvailability: { techSpec: true, friction: true, smoke: true },
+      tabAvailability: { techSpec: true, friction: true, smoke: true, git: true },
       diffBadgeCount: 9,
       gitBadgeCount: 4,
       frictionBadgeCount: 2,
@@ -93,7 +93,7 @@ describe("TaskCockpitTabs responsive placement", () => {
       <TaskCockpitTabs
         activeTab="details"
         hasAssignedTask
-        tabAvailability={{ techSpec: false, friction: true, smoke: true }}
+        tabAvailability={{ techSpec: false, friction: true, smoke: true, git: true }}
         frictionBadgeCount={0}
         smokeBadgeCount={0}
         diffBadgeCount={0}
@@ -134,7 +134,7 @@ describe("TaskCockpitTabs responsive placement", () => {
     const props = {
       activeTab: "details" as const,
       hasAssignedTask: true,
-      tabAvailability: { techSpec: false, friction: true, smoke: true },
+      tabAvailability: { techSpec: false, friction: true, smoke: true, git: true },
       frictionBadgeCount: 0,
       smokeBadgeCount: 0,
       diffBadgeCount: 0,
@@ -181,7 +181,7 @@ describe("TaskCockpitTabs responsive placement", () => {
       <TaskCockpitTabs
         {...props}
         onSelectTab={nextOnSelectTab}
-        tabAvailability={{ techSpec: true, friction: true, smoke: true }}
+        tabAvailability={{ techSpec: true, friction: true, smoke: true, git: true }}
         smokeBadgeCount={512}
       />,
     );
@@ -215,7 +215,7 @@ describe("TaskCockpitTabs badges", () => {
     const props = {
       activeTab: "git" as const,
       hasAssignedTask: true,
-      tabAvailability: { techSpec: false, friction: true, smoke: true },
+      tabAvailability: { techSpec: false, friction: true, smoke: true, git: true },
       frictionBadgeCount: 2,
       smokeBadgeCount: 3,
       diffBadgeCount: 4,
@@ -286,7 +286,7 @@ describe("TaskCockpitTabs badges", () => {
         <TaskCockpitTabs
           activeTab="plan"
           hasAssignedTask
-          tabAvailability={{ techSpec: false, friction: true, smoke: true }}
+          tabAvailability={{ techSpec: false, friction: true, smoke: true, git: true }}
           frictionBadgeCount={2}
           smokeBadgeCount={count}
           diffBadgeCount={3}
@@ -317,7 +317,7 @@ describe("TaskCockpitTabs badges", () => {
       <TaskCockpitTabs
         activeTab="plan"
         hasAssignedTask
-        tabAvailability={{ techSpec: true, friction: true, smoke: true }}
+        tabAvailability={{ techSpec: true, friction: true, smoke: true, git: true }}
         checklistProgress={progress}
         frictionBadgeCount={2}
         smokeBadgeCount={0}
@@ -349,7 +349,7 @@ describe("TaskCockpitTabs badges", () => {
     const props = {
       activeTab: "plan" as const,
       hasAssignedTask: true,
-      tabAvailability: { techSpec: false, friction: true, smoke: true },
+      tabAvailability: { techSpec: false, friction: true, smoke: true, git: true },
       frictionBadgeCount: 12,
       smokeBadgeCount: 0,
       diffBadgeCount: 3,
@@ -394,7 +394,7 @@ describe("TaskCockpitTabs Friction and Smoke availability", () => {
     render(
       <TaskCockpitTabs
         {...base}
-        tabAvailability={{ techSpec: false, friction: false, smoke: false }}
+        tabAvailability={{ techSpec: false, friction: false, smoke: false, git: true }}
         frictionBadgeCount={0}
         smokeBadgeCount={0}
       />,
@@ -418,7 +418,7 @@ describe("TaskCockpitTabs Friction and Smoke availability", () => {
     const { rerender } = render(
       <TaskCockpitTabs
         {...base}
-        tabAvailability={{ techSpec: false, friction: true, smoke: false }}
+        tabAvailability={{ techSpec: false, friction: true, smoke: false, git: true }}
         frictionBadgeCount={3}
         smokeBadgeCount={0}
       />,
@@ -428,7 +428,7 @@ describe("TaskCockpitTabs Friction and Smoke availability", () => {
     rerender(
       <TaskCockpitTabs
         {...base}
-        tabAvailability={{ techSpec: false, friction: false, smoke: true }}
+        tabAvailability={{ techSpec: false, friction: false, smoke: true, git: true }}
         frictionBadgeCount={0}
         smokeBadgeCount={8}
       />,
@@ -442,14 +442,14 @@ describe("TaskCockpitTabs Friction and Smoke availability", () => {
     const { rerender } = render(
       <TaskCockpitTabs
         {...props}
-        tabAvailability={{ techSpec: false, friction: false, smoke: false }}
+        tabAvailability={{ techSpec: false, friction: false, smoke: false, git: true }}
       />,
     );
     const plan = screen.getByRole("button", { name: "Plan" });
     rerender(
       <TaskCockpitTabs
         {...props}
-        tabAvailability={{ techSpec: false, friction: false, smoke: true }}
+        tabAvailability={{ techSpec: false, friction: false, smoke: true, git: true }}
       />,
     );
     expect(screen.getByRole("button", { name: "Plan" })).toBe(plan);
