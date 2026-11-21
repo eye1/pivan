@@ -1051,26 +1051,59 @@
 }
 
 .kanban-velocity-summary {
+  color: var(--text-soft);
+}
+
+.kanban-velocity-summary-metrics {
   display: flex;
-  gap: 10px;
-  align-items: baseline;
   flex-wrap: wrap;
-  color: var(--text-soft);
+  gap: 8px 24px;
+  margin: 0;
 }
 
-.kanban-velocity-summary strong {
+.kanban-velocity-summary-metrics > div {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.kanban-velocity-summary-metrics dt {
+  display: inline;
+  font-size: 0.78rem;
+}
+
+.kanban-velocity-summary-metrics dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.kanban-velocity-summary-metrics .kanban-velocity-summary-value,
+.kanban-velocity-summary-metrics .kanban-velocity-summary-window {
+  display: inline;
+  margin-left: 8px;
+}
+
+.kanban-velocity-summary-value {
   color: var(--text-heading);
-  font-size: 1.35rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
-.kanban-velocity-summary-completions {
-  color: var(--text-soft);
-}
-
-.kanban-velocity-summary-period,
-.kanban-velocity-summary-execution-time {
+.kanban-velocity-summary-window {
   color: var(--text-heading);
-  font-weight: 700;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.kanban-velocity-summary-metrics .kanban-velocity-summary-detail {
+  margin-top: 2px;
+  font-size: 0.78rem;
+}
+
+.kanban-velocity-summary-rolling {
+  margin: 6px 0 0;
+  font-size: 0.78rem;
 }
 
 .kanban-velocity-empty {
