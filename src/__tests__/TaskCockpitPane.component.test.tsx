@@ -768,7 +768,13 @@ describe("TaskCockpitPane — smoke", () => {
       expect(navigator.querySelectorAll(".task-cockpit-comparison-repo")).toHaveLength(rootCount);
       expect(within(navigator).getAllByText(/Conflicts: Unknown/)).toHaveLength(rootCount);
       expect(screen.queryByText(/git changed files across/)).toBeNull();
-      expect(screen.getByText(/Pick a changed file/i)).toBeTruthy();
+      // T1839: opening Git defaults to the first displayed row without a click.
+      await waitFor(() =>
+        expect(Object.values(store.getState().git.comparisonContexts)[0].selected?.root).toBe(
+          repos[0].repoRoot,
+        ),
+      );
+      expect(screen.queryByText(/Pick a changed file/i)).toBeNull();
       expect(screen.queryByText(/^Read-only$/i)).toBeNull();
       expect(screen.queryByLabelText(/Commit actions/i)).toBeNull();
 
@@ -863,10 +869,15 @@ describe("TaskCockpitPane — smoke", () => {
     });
 
     expect(screen.getByText("Comparison pending")).toBeTruthy();
-    expect(screen.queryByTestId("cockpit-git-read-only-diff-viewer")).toBeNull();
-    expect(await screen.findByText(/Pick a changed file/i)).toBeTruthy();
-    expect(screen.queryByTestId("cockpit-git-read-only-diff-viewer")).toBeNull();
-    expect(document.querySelector(".diff-file-row.active")).toBeNull();
+    // T1839: the unrelated global path is never adopted; the first displayed
+    // comparison row is the only default.
+    const active = await waitFor(() => {
+      const row = document.querySelector(".diff-file-row.active");
+      expect(row).not.toBeNull();
+      return row!;
+    });
+    expect(active.getAttribute("aria-label")).toMatch(/^src\/App\.tsx · /);
+    expect(screen.queryByText(/Outside\.ts/)).toBeNull();
   });
 
   it("renders the sidebar section labels", () => {

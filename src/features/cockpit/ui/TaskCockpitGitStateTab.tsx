@@ -1,5 +1,11 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
-import type { GitChangedFile, GitComparisonEntry, GitComparisonContext } from "../../../shared/git";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import type {
+  GitChangedFile,
+  GitComparison,
+  GitComparisonEntry,
+  GitComparisonContext,
+  GitComparisonSelection,
+} from "../../../shared/git";
 import { comparisonSelectionKey } from "../../../shared/git";
 import { splitFilePath } from "../../../parsers/path-helpers";
 import { comparisonCategoryPaths, type TaskGitStateView } from "../../git/domain/taskGitState";
@@ -47,6 +53,60 @@ function comparisonReadStatus(context: GitComparisonContext | undefined, view: T
     : (message ??
       (context?.observations.some((o) => o.branchError) ? "Comparison incomplete" : ""));
   return { loading, message, statusMessage, reviewStatus };
+}
+
+/** Rows of one group as rendered: current Show more window, first entry per path. */
+function groupRows(observation: GitComparison, group: "local" | "branch", visibleCount: number) {
+  const entries = group === "branch" ? observation.branchEntries : observation.localEntries;
+  const names = comparisonCategoryPaths(entries);
+  const shown = new Set(names.slice(0, visibleCount));
+  return {
+    names,
+    available: group === "local" || Boolean(observation.target),
+    rows: entries.filter((entry) => shown.has(entry.path)),
+  };
+}
+
+/** The first row the list displays: expanded roots, Uncommitted then Committed. */
+function firstDisplayedSelection(
+  observations: GitComparison[],
+  collapsedRoots: string[],
+  visibleCount: number,
+): GitComparisonSelection | null {
+  for (const observation of observations) {
+    if (collapsedRoots.includes(observation.root)) continue;
+    for (const group of ["local", "branch"] as const) {
+      const { available, rows } = groupRows(observation, group, visibleCount);
+      if (available && rows.length) return { root: observation.root, entry: rows[0] };
+    }
+  }
+  return null;
+}
+
+/**
+ * Initial default: only a visible, never-selected review adopts its first row.
+ * An existing selection, even a collapsed or unavailable one, always wins; the
+ * reducer repeats that guard, so effect replay is idempotent.
+ */
+function useInitialFileDefault(
+  active: boolean,
+  context: GitComparisonContext | undefined,
+  selectDefault: (selected: GitComparisonSelection) => void,
+) {
+  const first =
+    active && context && !context.selected
+      ? firstDisplayedSelection(
+          context.observations,
+          context.review.collapsedRoots,
+          context.review.visibleCount,
+        )
+      : null;
+  const firstKey = first ? comparisonSelectionKey(first) : null;
+  useEffect(() => {
+    if (first) selectDefault(first);
+    // The identity key is the trigger; the row object is re-derived each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstKey, selectDefault]);
 }
 
 function missingRootsLabel(view: TaskGitStateView, rootCount: number) {
@@ -144,6 +204,7 @@ function TaskCockpitGitStatePanel({
         : null,
     [selected, selectedEntry],
   );
+  useInitialFileDefault(active, context, comparison.selectDefault);
   const { loading, message, statusMessage, reviewStatus } = comparisonReadStatus(context, view);
   const busy = loading || Boolean(context?.targetRequestId) || Boolean(context?.contentRequestId);
   const accepted = context?.contentObservation;
@@ -290,11 +351,11 @@ function TaskCockpitGitStatePanel({
                   <div className="diff-repo-group-body">
                     {(["local", "branch"] as const).map((group) => {
                       const committed = group === "branch";
-                      const entries = committed
-                        ? observation.branchEntries
-                        : observation.localEntries;
-                      const names = comparisonCategoryPaths(entries);
-                      const available = !committed || Boolean(target);
+                      const { names, available, rows } = groupRows(
+                        observation,
+                        group,
+                        visibleCount,
+                      );
                       const lastKnown =
                         failedRoot || (committed && Boolean(observation.branchError && target));
                       const limited = committed
@@ -382,70 +443,66 @@ function TaskCockpitGitStatePanel({
                           ) : null}
                           {available && names.length > 0 ? (
                             <ul className="tree-list">
-                              {entries
-                                .filter((entry) =>
-                                  names.slice(0, visibleCount).includes(entry.path),
-                                )
-                                .map((entry) => {
-                                  const identity = comparisonSelectionKey({
-                                    root: observation.root,
-                                    entry,
-                                  });
-                                  const { dir, filename } = splitFilePath(entry.path);
-                                  return (
-                                    <li
-                                      className="diff-file-list-item task-cockpit-comparison-row"
-                                      key={identity}
+                              {rows.map((entry) => {
+                                const identity = comparisonSelectionKey({
+                                  root: observation.root,
+                                  entry,
+                                });
+                                const { dir, filename } = splitFilePath(entry.path);
+                                return (
+                                  <li
+                                    className="diff-file-list-item task-cockpit-comparison-row"
+                                    key={identity}
+                                  >
+                                    <button
+                                      type="button"
+                                      className={`tree-button task-button diff-file-row${identity === selectedKey ? " active" : ""}`}
+                                      aria-label={`${entry.path} · ${scopeLabels[entry.scope]}`}
+                                      aria-pressed={identity === selectedKey}
+                                      {...fileNavRowProps}
+                                      onClick={() => select({ root: observation.root, entry })}
                                     >
-                                      <button
-                                        type="button"
-                                        className={`tree-button task-button diff-file-row${identity === selectedKey ? " active" : ""}`}
-                                        aria-label={`${entry.path} · ${scopeLabels[entry.scope]}`}
-                                        aria-pressed={identity === selectedKey}
-                                        {...fileNavRowProps}
-                                        onClick={() => select({ root: observation.root, entry })}
-                                      >
-                                        <span className="task-button-main">
-                                          <span className="tree-node-label diff-file-label">
-                                            <span className="diff-file-filename">{filename}</span>
-                                            {dir ? (
-                                              <span className="diff-file-dir">{dir}</span>
-                                            ) : null}
-                                          </span>
-                                          <span className="tree-meta">{rowStatus(entry)}</span>
+                                      <span className="task-button-main">
+                                        <span className="tree-node-label diff-file-label">
+                                          <span className="diff-file-filename">{filename}</span>
+                                          {dir ? (
+                                            <span className="diff-file-dir">{dir}</span>
+                                          ) : null}
                                         </span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="task-cockpit-comparison-reveal"
-                                        title="Reveal in file tree"
-                                        aria-label={`Reveal ${entry.path} in Files`}
-                                        onClick={() =>
-                                          onRevealFile({
-                                            path: `${observation.root}/${entry.path}`,
-                                            repoRelativePath: entry.path,
-                                            status: "",
-                                          })
-                                        }
+                                        <span className="tree-meta">{rowStatus(entry)}</span>
+                                      </span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="task-cockpit-comparison-reveal"
+                                      title="Reveal in file tree"
+                                      aria-label={`Reveal ${entry.path} in Files`}
+                                      onClick={() =>
+                                        onRevealFile({
+                                          path: `${observation.root}/${entry.path}`,
+                                          repoRelativePath: entry.path,
+                                          status: "",
+                                        })
+                                      }
+                                    >
+                                      <svg
+                                        viewBox="0 0 14 14"
+                                        width="11"
+                                        height="11"
+                                        aria-hidden="true"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.4"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
                                       >
-                                        <svg
-                                          viewBox="0 0 14 14"
-                                          width="11"
-                                          height="11"
-                                          aria-hidden="true"
-                                          fill="none"
-                                          stroke="currentColor"
-                                          strokeWidth="1.4"
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                        >
-                                          <path d="M2 3.5v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H7L6 4.5H3a1 1 0 0 0-1 1z" />
-                                          <path d="M9.5 7 7 9.5 4.5 7M7 4.5v5" />
-                                        </svg>
-                                      </button>
-                                    </li>
-                                  );
-                                })}
+                                        <path d="M2 3.5v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H7L6 4.5H3a1 1 0 0 0-1 1z" />
+                                        <path d="M9.5 7 7 9.5 4.5 7M7 4.5v5" />
+                                      </svg>
+                                    </button>
+                                  </li>
+                                );
+                              })}
                             </ul>
                           ) : null}
                           {names.length > visibleCount ? (

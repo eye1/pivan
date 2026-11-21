@@ -23,6 +23,7 @@ import {
   allReposGitStatusLoaded,
   allReposGitStatusRefreshed,
   comparisonFileSelected,
+  comparisonDefaultSelected,
   comparisonInvalidated,
   comparisonMetadataChanged,
   comparisonReviewChanged,
@@ -407,10 +408,18 @@ describe("task comparison acquisition and presentation", () => {
     expect(screen.queryByText("Read-only")).toBeNull();
     expect(screen.getByText(/origin\/release…feature/)).toBeTruthy();
     expect(screen.getByText(/Conflicts: Unknown/)).toBeTruthy();
-    expect(readGitComparisonFile).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    // T1839: only the first displayed row (Uncommitted, staged) is read initially.
     await screen.findByTestId("comparison-content");
-    expect(readGitComparisonFile).toHaveBeenLastCalledWith(observation(), entry);
+    expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
+    // Local rows are usable before provider results, so the default read is local-only.
+    expect(readGitComparisonFile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ root: "/repo" }),
+      { ...entry, scope: "staged" },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    await waitFor(() =>
+      expect(readGitComparisonFile).toHaveBeenLastCalledWith(observation(), entry),
+    );
     expect(store.getState().git.selectedDiffPath).toBeNull();
     expect(screen.getByTestId("comparison-content")).toBeTruthy();
     const stagedRow = screen.getByRole("button", { name: "same.txt · HEAD → Index" });
@@ -730,6 +739,10 @@ describe("same-repository allocations (T1793)", () => {
     // Two same-name allocations are not a missing repository.
     expect(screen.queryByText(/no unique matching checkout/)).toBeNull();
     const content = () => screen.getByTestId("comparison-content").textContent;
+    // T1839: the first displayed row (alloc-a, Uncommitted) is the initial default.
+    await waitFor(() =>
+      expect(content()).toBe("alloc-a staged original → alloc-a staged modified"),
+    );
     fireEvent.click(await a.findByRole("button", { name: "same.txt · Merge-base → HEAD" }));
     await waitFor(() =>
       expect(content()).toBe("alloc-a branch original → alloc-a branch modified"),
@@ -747,6 +760,7 @@ describe("same-repository allocations (T1793)", () => {
       expect(content()).toBe("alloc-a unstaged original → alloc-a unstaged modified"),
     );
     expect(vi.mocked(readGitComparisonFile).mock.calls.map(([o, e]) => [o.root, e.scope])).toEqual([
+      ["/wt/pivan/alloc-a", "staged"],
       ["/wt/pivan/alloc-a", "branch"],
       ["/wt/pivan/alloc-b", "branch"],
       ["/wt/pivan/alloc-b", "unstaged"],
@@ -831,25 +845,33 @@ describe("targeted comparison acquisition", () => {
           name: scope === "branch" ? "same.txt · Merge-base → HEAD" : "same.txt · Index → Disk",
         })[0],
       );
+      await waitFor(() =>
+        expect(readGitComparisonFile).toHaveBeenLastCalledWith(
+          expect.anything(),
+          expect.objectContaining({ scope }),
+        ),
+      );
       await screen.findByTestId("comparison-content");
       vi.useFakeTimers();
       try {
         const baseline = vi.mocked(observeGitComparison).mock.calls.length;
+        // The initial default (T1839) read precedes the chosen row's read.
+        const reads = vi.mocked(readGitComparisonFile).mock.calls.length;
         act(() => store.dispatch(comparisonInvalidated("/second/other.txt")));
         await act(async () => vi.advanceTimersByTimeAsync(100));
         expect(vi.mocked(observeGitComparison).mock.calls.slice(baseline)).toEqual([
           ["/second", "main", false, "branch"],
         ]);
-        expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
+        expect(readGitComparisonFile).toHaveBeenCalledTimes(reads);
         act(() => store.dispatch(comparisonInvalidated("/repo/other.txt")));
         await act(async () => vi.advanceTimersByTimeAsync(100));
-        expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
+        expect(readGitComparisonFile).toHaveBeenCalledTimes(reads);
         act(() => store.dispatch(comparisonInvalidated("/repo/same.txt")));
         await act(async () => vi.advanceTimersByTimeAsync(100));
-        expect(readGitComparisonFile).toHaveBeenCalledTimes(scope === "branch" ? 1 : 2);
+        expect(readGitComparisonFile).toHaveBeenCalledTimes(reads + (scope === "branch" ? 0 : 1));
         act(() => store.dispatch(comparisonMetadataChanged("/repo/.git/index")));
         await act(async () => vi.advanceTimersByTimeAsync(100));
-        expect(readGitComparisonFile).toHaveBeenCalledTimes(scope === "branch" ? 1 : 3);
+        expect(readGitComparisonFile).toHaveBeenCalledTimes(reads + (scope === "branch" ? 0 : 2));
         await act(async () => vi.advanceTimersByTimeAsync(30_000));
         expect(observeGitComparison).toHaveBeenCalledTimes(baseline + 4);
       } finally {
@@ -1167,5 +1189,128 @@ describe("comparison context safety", () => {
     expect(
       isGitSurfaceLive({ tabs: { byId: {} }, workspace: { summary: null, expandedPaths: [] } }),
     ).toBe(false);
+  });
+});
+
+describe("initial file default (T1839)", () => {
+  const pressed = () =>
+    screen
+      .getAllByRole("button", { pressed: true })
+      .map((button) => button.getAttribute("aria-label"));
+  const props = (active = true, roots = [{ root: "/repo", base: "main" }]) => (
+    <Provider stabilityCheck="always" store={defaultStore}>
+      <TaskCockpitGitStateTab
+        taskPath="/default-task"
+        roots={roots}
+        view={{ status: "clean", changedFileCount: 0, repos: [], repoLabels: ["o/r"] }}
+        onRevealFile={defaultReveal}
+        active={active}
+      />
+    </Provider>
+  );
+  let defaultStore: ReturnType<typeof createTestStore>;
+  const defaultReveal = vi.fn();
+  beforeEach(() => {
+    defaultStore = createTestStore();
+  });
+
+  it("selects and reads the first displayed Committed row of a committed-only list", async () => {
+    vi.mocked(observeGitComparison).mockResolvedValue(observation({ localEntries: [] }));
+    render(props());
+    await screen.findByTestId("comparison-content");
+    expect(pressed()).toEqual(["same.txt · Merge-base → HEAD"]);
+    expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
+    expect(readGitComparisonFile).toHaveBeenLastCalledWith(
+      observation({ localEntries: [] }),
+      entry,
+    );
+    expect(screen.queryByText("Pick a changed file")).toBeNull();
+    // Defaulting is not navigation: no Reveal and no focus move.
+    expect(defaultReveal).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("prefers the first Uncommitted row and keeps it when provider results arrive later", async () => {
+    const provider = deferred<GitComparison>();
+    vi.mocked(observeGitComparison).mockReturnValue(provider.promise);
+    vi.mocked(observeLocalGitComparison).mockResolvedValue({
+      ...observation(),
+      target: null,
+      branchEntries: [],
+      branchError: "Branch validation pending",
+    });
+    render(props());
+    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
+    await act(async () => provider.resolve(observation()));
+    await screen.findByRole("heading", { name: "Committed (1)" });
+    expect(pressed()).toEqual(["same.txt · HEAD → Index"]);
+  });
+
+  it("never replaces a manual choice when later facts arrive or the panel refreshes", async () => {
+    vi.mocked(observeGitComparison).mockResolvedValue(observation());
+    render(props());
+    await screen.findByRole("heading", { name: "Committed (1)" });
+    fireEvent.click(screen.getByRole("button", { name: "same.txt · Merge-base → HEAD" }));
+    await waitFor(() => expect(pressed()).toEqual(["same.txt · Merge-base → HEAD"]));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh Git" }));
+    await waitFor(() => expect(observeGitComparison).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(pressed()).toEqual(["same.txt · Merge-base → HEAD"]));
+  });
+
+  it("does not select or read while hidden, then defaults once visible", async () => {
+    vi.mocked(observeGitComparison).mockResolvedValue(observation());
+    const view = render(props(false));
+    await waitFor(() => expect(defaultStore.getState().git.comparisonContexts).not.toEqual({}));
+    expect(observeGitComparison).not.toHaveBeenCalled();
+    expect(readGitComparisonFile).not.toHaveBeenCalled();
+    view.rerender(props(true));
+    await screen.findByTestId("comparison-content");
+    expect(pressed()).toEqual(["same.txt · HEAD → Index"]);
+    expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips a collapsed first repository", async () => {
+    vi.mocked(observeGitComparison).mockImplementation(async (root) =>
+      observation({ root, localEntries: [] }),
+    );
+    const roots = [
+      { root: "/repo", base: "main" },
+      { root: "/second", base: "main" },
+    ];
+    render(props(true, roots));
+    // Collapse the first repository in the retained review before data arrives.
+    const contextId = Object.keys(defaultStore.getState().git.comparisonContexts)[0];
+    act(() => {
+      defaultStore.dispatch(comparisonReviewChanged({ contextId, collapsedRoots: ["/repo"] }));
+    });
+    await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(readGitComparisonFile).mock.calls[0][0].root).toBe("/second");
+    expect(pressed()).toEqual(["same.txt · Merge-base → HEAD"]);
+    // All roots collapsed: the existing selection stays; nothing is defaulted elsewhere.
+  });
+
+  it("leaves an empty comparison on its prompt without reading", async () => {
+    vi.mocked(observeGitComparison).mockResolvedValue(
+      observation({ branchEntries: [], localEntries: [] }),
+    );
+    render(props());
+    await waitFor(() => expect(observeGitComparison).toHaveBeenCalled());
+    await screen.findByText("Pick a changed file");
+    expect(readGitComparisonFile).not.toHaveBeenCalled();
+  });
+
+  it("reducer default never replaces an existing selection, including an unavailable one", () => {
+    const store = createTestStore();
+    store.dispatch(comparisonOpened({ contextId: "c", taskPath: "/t" }));
+    const gone = { root: "/repo", entry: { ...entry, path: "gone.txt" } };
+    store.dispatch(comparisonFileSelected({ contextId: "c", selected: gone }));
+    const revision = store.getState().git.comparisonContexts.c.selectionRevision;
+    store.dispatch(
+      comparisonDefaultSelected({ contextId: "c", selected: { root: "/repo", entry } }),
+    );
+    expect(store.getState().git.comparisonContexts.c.selected).toEqual(gone);
+    expect(store.getState().git.comparisonContexts.c.selectionRevision).toBe(revision);
+    store.dispatch(comparisonDefaultSelected({ contextId: "missing", selected: gone }));
+    expect(store.getState().git.comparisonContexts.missing).toBeUndefined();
   });
 });
