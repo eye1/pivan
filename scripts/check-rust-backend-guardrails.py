@@ -49,12 +49,44 @@ PRODUCTION_FORBIDDEN = re.compile(
     r"(?P<pattern>\.(?:unwrap|expect)\s*\(|\b(?:panic|dbg|todo|unimplemented)!\s*\()"
 )
 OWNERSHIP = ROOT / "src-tauri/backend-ownership.json"
+# Ownership units are direct children of these roots, relative to src-tauri.
+SOURCE_ROOTS = {"src/": "outer", "crates/pivan-domain/src/": "domain",
+                "crates/pivan-application/src/": "application"}
 # Preserve line boundaries while ignoring comments and literal protocol/diagnostic text.
 TRIVIA = re.compile(r'//[^\n]*|/\*.*?\*/|r(\#*)".*?"\1|"(?:\\.|[^"\\])*"', re.S)
 
 
 def source_code(text: str) -> str:
     return TRIVIA.sub(lambda m: "\n" * m[0].count("\n"), text)
+
+
+def unit_of(rel: str) -> str | None:
+    """Top-level module owning a src-tauri-relative Rust path: `X` owns `X.rs` and `X/**`."""
+    if rel == "build.rs":
+        return "build"
+    for root in SOURCE_ROOTS:
+        if rel.startswith(root):
+            name = rel[len(root):].split("/")[0].removesuffix(".rs")
+            return root + name if name else None
+    return None
+
+
+def crate_layer(rel: str) -> str:
+    return next((layer for root, layer in SOURCE_ROOTS.items() if rel.startswith(root)), "outer")
+
+
+def implicit_pair(source: str, target: str) -> bool:
+    """Inward references need no entry: outer -> core, application:X -> domain:X."""
+    source_layer, source_capability = source.split(":", 1)
+    target_layer, target_capability = target.split(":", 1)
+    if source_layer == "outer":
+        return target_layer in ("domain", "application")
+    return (source_layer, target_layer) == ("application", "domain") and source_capability == target_capability
+
+
+def core_to_outer(source: str, target: str) -> bool:
+    """Domain/application never reference native modules, whatever the inventory says."""
+    return not source.startswith("outer:") and target.startswith("outer:")
 
 
 def load_inventory(text: str) -> dict:
@@ -210,15 +242,18 @@ def use_leaves(tokens: list[str], prefix: tuple = ()) -> list[tuple[tuple, str]]
 class CapabilityGraph:
     """Bounded source-reference graph. No type inference, Cargo or macro expansion.
 
-    Module keys include crate identity. Files own capabilities; inline modules
-    inherit their file owner. Imports are conservatively unioned within a module
-    (including block-local imports); ambiguous local aliases are rejected.
+    Module keys include crate identity. Top-level module units own capabilities;
+    nested files and inline modules inherit their unit owner. Imports are
+    conservatively unioned within a module (including block-local imports);
+    ambiguous local aliases are rejected. Observations are keyed by owner-id
+    pair and keep source file, reference and target file provenance.
     """
 
     def __init__(self, root: Path, inventory: dict):
         self.root = root
         self.inventory = inventory
-        self.owners = {}
+        self.units = {}
+        self.owner_ids = set()
         self.modules = {}
         self.imports = {}
         self.items = {}
@@ -227,10 +262,12 @@ class CapabilityGraph:
         self.observed = {}
         self.loaded = set()
         for owner in inventory.get('owners', []):
-            for path in owner['paths']:
-                if path in self.owners:
-                    self.errors.append(f'{path}: duplicate capability owner')
-                self.owners[path] = owner['layer'] + ':' + owner['capability']
+            if owner['layer'] != 'test':
+                self.owner_ids.add(owner['layer'] + ':' + owner['capability'])
+            for unit in owner['units']:
+                if unit in self.units:
+                    self.errors.append(f'{unit}: duplicate capability owner')
+                self.units[unit] = (owner['layer'], owner['capability'])
         roots = {'pivan_lib': 'src/lib.rs', 'pivan_binary': 'src/main.rs',
                  'pivan_domain': 'crates/pivan-domain/src/lib.rs',
                  'pivan_application': 'crates/pivan-application/src/lib.rs'}
@@ -239,12 +276,21 @@ class CapabilityGraph:
                 self.load((crate,), root / rel, (root / rel).parent)
         for source, module, reference in self.references:
             try:
-                targets = self.resolve(module, reference, ())
-                for target in targets:
-                    if self.owners.get(source) != self.owners.get(target):
-                        self.observed.setdefault(source, {}).setdefault(target, set()).add('::'.join(reference))
+                for target in self.resolve(module, reference, ()):
+                    self.record(source, '::'.join(reference), target)
             except ValueError as error:
                 self.errors.append(f'{source}: reference {"::".join(reference)}: {error}')
+
+    def owner(self, rel: str) -> str | None:
+        """Production owner id: the file's crate layer and its unit's capability."""
+        unit = self.units.get(unit_of(rel))
+        return None if unit is None else crate_layer(rel) + ':' + unit[1]
+
+    def record(self, source: str, reference: str, target: str):
+        """Observe one resolved reference; same-owner and unowned files add no pair."""
+        pair = (self.owner(source), self.owner(target))
+        if None not in pair and pair[0] != pair[1]:
+            self.observed.setdefault(pair, {}).setdefault((source, target), set()).add(reference)
 
     def load(self, module: tuple, path: Path, directory: Path):
         rel = str(path.relative_to(self.root))
@@ -263,9 +309,10 @@ class CapabilityGraph:
         self.modules[module] = rel
         self.imports[module] = {}
         self.items[module] = set()
-        if rel not in self.owners:
+        unit = self.units.get(unit_of(rel))
+        if unit is None:
             self.errors.append(f'{rel}: missing capability owner')
-        elif self.owners[rel].startswith('test:'):
+        elif unit[0] == 'test':
             self.errors.append(f'{rel}: production module has test owner')
         try:
             self.scan(rust_tokens(path.read_text()), module, path, directory)
@@ -446,25 +493,37 @@ class CapabilityGraph:
         return {self.modules[module]}
 
     def check(self) -> list[str]:
+        """Compare observed owner-id pairs with implicit inward rules and declared pairs."""
         errors = list(self.errors)
         declared = self.inventory.get('capabilityEdges', {})
         if not isinstance(declared, dict):
-            return errors + ['capabilityEdges must be an exact source/target object']
+            return errors + ['capabilityEdges must be a source/target owner-id object']
         for source, targets in declared.items():
-            if source not in self.owners or not isinstance(targets, dict) or not targets:
-                return errors + [f'{source}: stale/invalid capability edge source']
-        for source, targets in self.observed.items():
-            for target, references in targets.items():
-                if target not in declared.get(source, {}):
-                    errors.append(f'{source} ({self.owners.get(source)}): undeclared capability edge '
-                                  f'{target} ({self.owners.get(target)}) via {", ".join(sorted(references))}')
-        for source, targets in declared.items():
-            for target, edge in targets.items():
-                if target not in self.observed.get(source, {}):
-                    errors.append(f'{source}: stale capability edge {target}')
-                if (not isinstance(edge, dict) or edge.get('owner') != self.owners.get(target)
-                        or not isinstance(edge.get('reason'), str) or not edge['reason'].strip()):
-                    errors.append(f'{source}: wrong-owner/unjustified capability edge {target}')
+            if not isinstance(targets, dict) or not targets:
+                errors.append(f'{source}: invalid capability pair source')
+                continue
+            for target, reason in targets.items():
+                if source not in self.owner_ids or target not in self.owner_ids:
+                    errors.append(f'{source} -> {target}: capability pair names an unknown owner id')
+                    continue
+                if core_to_outer(source, target):
+                    errors.append(f'{source} -> {target}: core-to-outer capability pair cannot be declared')
+                elif implicit_pair(source, target):
+                    errors.append(f'{source} -> {target}: implicit inward capability pair must not be declared')
+                if not isinstance(reason, str) or not reason.strip():
+                    errors.append(f'{source} -> {target}: unjustified capability pair')
+                if (source, target) not in self.observed:
+                    errors.append(f'{source} -> {target}: stale capability pair')
+        for (source, target), files in sorted(self.observed.items()):
+            if core_to_outer(source, target):
+                problem = 'forbidden core-to-outer capability edge'
+            elif implicit_pair(source, target) or target in declared.get(source, {}):
+                continue
+            else:
+                problem = 'undeclared capability edge'
+            for (source_file, target_file), references in sorted(files.items()):
+                errors.append(f'{source_file} ({source}): {problem} {target_file} ({target}) '
+                              f'via {", ".join(sorted(references))}')
         return errors
 
 
@@ -551,30 +610,37 @@ def check_ops_boundaries(inventory: dict | None = None) -> list[str]:
 
 
 def check_ownership(inventory: dict, paths: list[Path]) -> list[str]:
-    """Every source (including tests/build glue) has exactly one durable owner."""
+    """Every source (including tests/build glue) resolves to exactly one declared unit."""
     violations = []
-    declared = {}
-    if inventory.get("schemaVersion") != 1:
-        violations.append("unsupported backend ownership schema")
+    declared = set()
+    if inventory.get("schemaVersion") != 2:
+        violations.append("unsupported backend ownership schema (expected 2)")
     for group in inventory.get("owners", []):
         layer = group.get("layer")
-        if layer not in {"domain", "application", "outer", "test"} or not group.get("capability") or not group.get("role"):
+        if (layer not in {"domain", "application", "outer", "test"}
+                or not str(group.get("capability") or "").strip() or not str(group.get("role") or "").strip()):
             violations.append("invalid backend capability/layer/role")
-        for rel in group.get("paths", []):
-            if rel in declared:
-                violations.append(f"{rel}: duplicate backend owner")
-            declared[rel] = layer
-            if rel.startswith("crates/"):
-                expected = "domain" if rel.startswith("crates/pivan-domain/") else "application"
-                if layer != expected:
-                    violations.append(f"{rel}: wrong inner layer {layer}")
-            elif layer in {"domain", "application"}:
-                violations.append(f"{rel}: native source mislabeled as inner")
-    actual = {str(path.relative_to(ROOT / "src-tauri")) for path in paths}
-    for rel in sorted(actual - declared.keys()):
-        violations.append(f"{rel}: missing backend owner")
-    for rel in sorted(declared.keys() - actual):
-        violations.append(f"{rel}: stale backend owner")
+        for unit in group.get("units", []):
+            if unit in declared:
+                violations.append(f"{unit}: duplicate backend owner")
+            declared.add(unit)
+            if not isinstance(unit, str) or unit_of(unit + ".rs") != unit:
+                violations.append(f"{unit}: backend unit must be a direct child of a source root")
+                continue
+            expected = crate_layer(unit + ".rs")
+            if expected != "outer" and layer != expected:
+                violations.append(f"{unit}: wrong inner layer {layer}")
+            elif expected == "outer" and layer in {"domain", "application"}:
+                violations.append(f"{unit}: native source mislabeled as inner")
+    found = set()
+    for path in paths:
+        rel = str(path.relative_to(ROOT / "src-tauri"))
+        unit = unit_of(rel)
+        if unit not in declared:
+            violations.append(f"{rel}: missing backend owner (no declared unit)")
+        found.add(unit)
+    for unit in sorted(declared - found, key=str):
+        violations.append(f"{unit}: stale backend owner (unit matches no Rust file)")
     for path in paths:
         if path.is_symlink():
             violations.append(f"{path}: backend source symlink is forbidden")

@@ -1,646 +1,503 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "owners": [
     {
       "capability": "pi-live",
       "layer": "outer",
-      "role": "Native-generated Bash startup byte binding and bounded literal-effect manifest publication; no task launch, mode consent or independent execution authority.",
-      "paths": ["src/tool_boundary_context.rs"]
+      "role": "Child/pipe/lock/channel/session identity and event adapters, plus native-generated Bash startup byte binding and bounded literal-effect manifest publication; Pi owns provider execution. No task launch, mode consent or independent execution authority.",
+      "units": [
+        "src/pi_live",
+        "src/pi_rpc_ops",
+        "src/session_id_ops",
+        "src/tool_boundary_context",
+        "src/tool_boundary_guard"
+      ]
     },
     {
       "capability": "storage-usage",
       "layer": "outer",
       "role": "Bounded allocated-block observation, physical containment, selected-workspace serial worker and owned derived-cache checkpoints; no measured-content mutation or retention authority.",
-      "paths": [
-        "src/storage_usage.rs",
-        "src/storage_usage/scan.rs",
-        "src/storage_usage/scan/incremental.rs",
-        "src/storage_usage/scan/incremental/roots.rs",
-        "src/storage_usage/scan/incremental/roots/accounting.rs",
-        "src/storage_usage/scan/incremental/roots/catalog.rs",
-        "src/storage_usage/scan/incremental/roots/cache.rs",
-        "src/storage_usage/scan/incremental/roots/cache/codec.rs",
-        "src/storage_usage/scan/incremental/roots/policy.rs",
-        "src/storage_usage/scan/incremental/roots/shallow.rs"
-      ]
-    },
-    {
-      "capability": "storage-usage",
-      "layer": "test",
-      "role": "Synthetic actual-filesystem allocation and containment regressions.",
-      "paths": [
-        "src/storage_usage/scan/tests.rs",
-        "src/storage_usage/scan/incremental/tests.rs",
-        "src/storage_usage/scan/incremental/roots/tests.rs",
-        "src/storage_usage/scan/incremental/roots/tests/recovery.rs",
-        "src/storage_usage/scan/incremental/roots/tests/invalidation.rs",
-        "src/storage_usage/scan/incremental/roots/tests/categories.rs",
-        "src/storage_usage/scan/incremental/roots/tests/owner_invalidation.rs",
-        "src/storage_usage/scan/incremental/roots/tests/diagnostics.rs",
-        "src/storage_usage/scan/incremental/roots/tests/checkpoints.rs",
-        "src/storage_usage/scan/incremental/roots/cache/tests.rs",
-        "src/storage_usage/scan/incremental/roots/cache/codec/tests.rs",
-        "src/storage_usage/scan/incremental/tests/localized.rs"
+      "units": [
+        "src/storage_usage"
       ]
     },
     {
       "capability": "frontend-recovery",
       "layer": "outer",
       "role": "Native-lifetime UI checkpoint and document/workspace lease adapter; no durable storage or execution authority.",
-      "paths": ["src/frontend_recovery.rs"]
+      "units": [
+        "src/frontend_recovery"
+      ]
     },
     {
       "capability": "frontend_recovery",
       "layer": "domain",
       "role": "Bounded prior-intent validation and stale-write policy; no runtime or session effects.",
-      "paths": ["crates/pivan-domain/src/frontend_recovery.rs"]
+      "units": [
+        "crates/pivan-domain/src/frontend_recovery"
+      ]
     },
     {
       "capability": "native-edit-menu",
       "layer": "outer",
       "role": "Focused main-webview Select All delegation and exact boolean availability; clipboard/history owners remain unchanged.",
-      "paths": ["src/native_edit_menu.rs"]
+      "units": [
+        "src/native_edit_menu"
+      ]
     },
     {
       "capability": "bundled-skills",
       "layer": "outer",
       "role": "Embedded native resource assets, immutable readable generation materialization, coordinated strict cache retention and finite read-only preview checks; no workspace mutation, provider or session authority.",
-      "paths": ["src/bundled_skills.rs", "src/bundled_skills/retention.rs"]
-    },
-    {
-      "capability": "bundled-skills",
-      "layer": "test",
-      "role": "Disposable native cache, ownership, cross-process retention and resource smoke regressions.",
-      "paths": ["src/bundled_skills/retention/tests.rs"]
+      "units": [
+        "src/bundled_skills"
+      ]
     },
     {
       "capability": "ci-maintenance",
       "layer": "outer",
       "role": "Independent native scheduling, GitHub/helper transport and JSONL storage; no implicit launch authority.",
-      "paths": [
-        "src/ci_monitor_ops/delivery.rs",
-        "src/ci_monitor_ops/github.rs",
-        "src/ci_monitor_ops/scheduler.rs",
-        "src/ci_monitor_ops.rs",
-        "src/local_ci_history/storage.rs",
-        "src/local_ci_history.rs",
-        "src/remote_ci_ops/delivery.rs",
-        "src/remote_ci_ops/scheduler.rs",
-        "src/remote_ci_ops.rs",
-        "src/task_cleanup_preferences.rs",
-        "src/task_retention_ops.rs"
-      ]
-    },
-    {
-      "capability": "ci-maintenance",
-      "layer": "test",
-      "role": "Independent native scheduling, GitHub/helper transport and JSONL storage; no implicit launch authority.",
-      "paths": [
-        "src/ci_monitor_ops/tests.rs",
-        "src/local_ci_history/tests.rs",
-        "src/remote_ci_ops/tests.rs",
-        "src/remote_ci_ops/scheduler/clock_tests.rs",
-        "src/remote_ci_ops/repair_tests.rs"
+      "units": [
+        "src/ci_monitor_ops",
+        "src/local_ci_history",
+        "src/remote_ci_ops",
+        "src/task_cleanup_preferences",
+        "src/task_retention_ops"
       ]
     },
     {
       "capability": "ci_monitor",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/ci_monitor/tests.rs",
-        "crates/pivan-application/src/ci_monitor.rs"
+      "units": [
+        "crates/pivan-application/src/ci_monitor"
       ]
     },
     {
       "capability": "ci_monitor",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": ["crates/pivan-domain/src/ci_monitor.rs"]
+      "units": [
+        "crates/pivan-domain/src/ci_monitor"
+      ]
     },
     {
       "capability": "composition",
       "layer": "outer",
       "role": "Tauri registration, transport, managed-state/startup wiring and native test isolation; no domain policy.",
-      "paths": [
-        "src/dev_bridge.rs",
-        "src/lib.rs",
-        "src/main.rs",
-        "src/single_instance.rs",
-        "src/single_instance/tests.rs",
-        "src/transport.rs"
+      "units": [
+        "src/lib",
+        "src/main",
+        "src/single_instance",
+        "src/transport"
       ]
     },
     {
       "capability": "composition",
       "layer": "test",
       "role": "Tauri registration, transport, managed-state/startup wiring and native test isolation; no domain policy.",
-      "paths": ["src/test_support.rs"]
+      "units": [
+        "src/test_support"
+      ]
     },
     {
       "capability": "core-composition",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": ["crates/pivan-application/src/lib.rs"]
+      "units": [
+        "crates/pivan-application/src/lib"
+      ]
     },
     {
       "capability": "core-composition",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": ["crates/pivan-domain/src/lib.rs"]
+      "units": [
+        "crates/pivan-domain/src/lib"
+      ]
     },
     {
       "capability": "git",
       "layer": "outer",
       "role": "Fresh Git/path observations, fixed mutations and image decoding; core owns inspection/sync policy.",
-      "paths": [
-        "src/git_background.rs",
-        "src/git_image.rs",
-        "src/git_ops/inspection.rs",
-        "src/git_ops/comparison.rs",
-        "src/git_ops/sync.rs",
-        "src/git_ops.rs"
+      "units": [
+        "src/git_background",
+        "src/git_image",
+        "src/git_ops"
       ]
     },
     {
       "capability": "git_inspection",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/git_comparison.rs",
-        "crates/pivan-application/src/git_inspection/tests.rs",
-        "crates/pivan-application/src/git_inspection.rs"
+      "units": [
+        "crates/pivan-application/src/git_comparison",
+        "crates/pivan-application/src/git_inspection"
       ]
     },
     {
       "capability": "git_inspection",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": [
-        "crates/pivan-domain/src/git_inspection.rs",
-        "crates/pivan-domain/src/git_comparison.rs"
+      "units": [
+        "crates/pivan-domain/src/git_comparison",
+        "crates/pivan-domain/src/git_inspection"
       ]
     },
     {
       "capability": "git_sync",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/git_sync/execution/tests.rs",
-        "crates/pivan-application/src/git_sync/execution.rs",
-        "crates/pivan-application/src/git_sync/manual/tests.rs",
-        "crates/pivan-application/src/git_sync/manual.rs",
-        "crates/pivan-application/src/git_sync/mod.rs"
+      "units": [
+        "crates/pivan-application/src/git_sync"
       ]
     },
     {
       "capability": "git_sync",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": [
-        "crates/pivan-domain/src/git_sync/mod.rs",
-        "crates/pivan-domain/src/git_sync/paths.rs"
+      "units": [
+        "crates/pivan-domain/src/git_sync"
       ]
     },
     {
       "capability": "local_ci_history",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/local_ci_history/tests.rs",
-        "crates/pivan-application/src/local_ci_history.rs"
+      "units": [
+        "crates/pivan-application/src/local_ci_history"
       ]
     },
     {
       "capability": "local_ci_history",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": ["crates/pivan-domain/src/local_ci_history.rs"]
+      "units": [
+        "crates/pivan-domain/src/local_ci_history"
+      ]
     },
     {
       "capability": "native-platform",
       "layer": "outer",
-      "role": "Build-time Tauri resources, scaffold manifest and Objective-C compilation; no runtime inner API.",
-      "paths": ["build.rs"]
-    },
-    {
-      "capability": "native-platform",
-      "layer": "outer",
-      "role": "OS/FFI/framework/storage mechanisms; diagnostic classification and cohort validation are inward.",
-      "paths": [
-        "src/dev_process_ops.rs",
-        "src/lifecycle_diagnostics.rs",
-        "src/scheduler_observations.rs",
-        "src/memory_footprint.rs",
-        "src/memory_history.rs",
-        "src/memory_ops.rs",
-        "src/screenshot_ops.rs",
-        "src/state_log.rs",
-        "src/web_inspector_ops.rs",
-        "src/webview_origin.rs"
+      "role": "OS/FFI/framework/storage mechanisms and build-time Tauri resources, scaffold manifest and Objective-C compilation; diagnostic classification and cohort validation are inward, and build glue exposes no runtime inner API.",
+      "units": [
+        "build",
+        "src/dev_process_ops",
+        "src/lifecycle_diagnostics",
+        "src/memory_footprint",
+        "src/memory_history",
+        "src/memory_ops",
+        "src/scheduler_observations",
+        "src/screenshot_ops",
+        "src/state_log",
+        "src/web_inspector_ops",
+        "src/webview_origin"
       ]
     },
     {
       "capability": "native_diagnostics",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": ["crates/pivan-domain/src/native_diagnostics.rs"]
+      "units": [
+        "crates/pivan-domain/src/native_diagnostics"
+      ]
     },
     {
       "capability": "pi-auth",
       "layer": "outer",
       "role": "Pi helper, operation registry/process and transient Tauri auth delivery; no chat authority.",
-      "paths": ["src/pi_auth_ops.rs"]
-    },
-    {
-      "capability": "pi-auth",
-      "layer": "test",
-      "role": "Pi helper, operation registry/process and transient Tauri auth delivery; no chat authority.",
-      "paths": ["src/pi_auth_ops/story_tests.rs", "src/pi_auth_ops/tests.rs"]
+      "units": [
+        "src/pi_auth_ops"
+      ]
     },
     {
       "capability": "pi-history",
       "layer": "outer",
       "role": "Persisted history/settings/attachment and wire decoding adapters, no live settlement authority.",
-      "paths": [
-        "src/pi_attachments.rs",
-        "src/pi_attachments/temp_storage.rs",
-        "src/pi_history.rs",
-        "src/pi_history/compactions.rs",
-        "src/pi_history/catalog.rs",
-        "src/pi_history/picker.rs",
-        "src/pi_session_grouping.rs",
-        "src/pi_protocol.rs",
-        "src/pi_rpc_diff.rs"
+      "units": [
+        "src/pi_attachments",
+        "src/pi_history",
+        "src/pi_protocol",
+        "src/pi_rpc_diff",
+        "src/pi_session_grouping"
       ]
-    },
-    {
-      "capability": "pi-history",
-      "layer": "test",
-      "role": "Persisted history/settings/attachment and wire decoding adapters, no live settlement authority.",
-      "paths": [
-        "src/pi_attachments/guided_tests.rs",
-        "src/pi_history/story_tests.rs",
-        "src/pi_history/log_origin_tests.rs",
-        "src/pi_history/picker/tests.rs",
-        "src/pi_history/catalog/tests.rs",
-        "src/pi_session_grouping/tests.rs",
-        "src/pi_history/tests.rs"
-      ]
-    },
-    {
-      "capability": "pi-live",
-      "layer": "outer",
-      "role": "Child/pipe/lock/channel/session identity and event adapters; Pi owns provider execution.",
-      "paths": [
-        "src/pi_live/commands.rs",
-        "src/pi_live/delegation.rs",
-        "src/pi_live/notification.rs",
-        "src/pi_live/recovery.rs",
-        "src/pi_live/ownership.rs",
-        "src/pi_live/events.rs",
-        "src/pi_live/measurement.rs",
-        "src/pi_live/measurement_storage.rs",
-        "src/pi_live/timing_storage.rs",
-        "src/pi_live/wire.rs",
-        "src/pi_rpc_ops.rs",
-        "src/pi_rpc_ops/model_catalog.rs",
-        "src/session_id_ops.rs",
-        "src/tool_boundary_guard.rs"
-      ]
-    },
-    {
-      "capability": "pi-live",
-      "layer": "test",
-      "role": "Child/pipe/lock/channel/session identity and event adapters; Pi owns provider execution.",
-      "paths": ["src/pi_live/start_tests.rs", "src/pi_live/tests.rs"]
     },
     {
       "capability": "pi_auth",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/pi_auth/mod.rs",
-        "crates/pivan-application/src/pi_auth/tests.rs"
+      "units": [
+        "crates/pivan-application/src/pi_auth"
       ]
     },
     {
       "capability": "pi_auth",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": ["crates/pivan-domain/src/pi_auth.rs"]
+      "units": [
+        "crates/pivan-domain/src/pi_auth"
+      ]
     },
     {
       "capability": "pi_history",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/pi_history/attachments.rs",
-        "crates/pivan-application/src/pi_history/mod.rs",
-        "crates/pivan-application/src/pi_history/settings.rs",
-        "crates/pivan-application/src/pi_history/tests.rs"
+      "units": [
+        "crates/pivan-application/src/pi_history"
       ]
     },
     {
       "capability": "pi_history",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": [
-        "crates/pivan-domain/src/pi_history/activity_range.rs",
-        "crates/pivan-domain/src/pi_history/attachments.rs",
-        "crates/pivan-domain/src/pi_history/compactions.rs",
-        "crates/pivan-domain/src/pi_history/diff.rs",
-        "crates/pivan-domain/src/pi_history/mod.rs",
-        "crates/pivan-domain/src/pi_history/origin.rs",
-        "crates/pivan-domain/src/pi_history/settings.rs"
+      "units": [
+        "crates/pivan-domain/src/pi_history"
       ]
     },
     {
       "capability": "pi_live",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/pi_live/mod.rs",
-        "crates/pivan-application/src/pi_live/tests.rs"
+      "units": [
+        "crates/pivan-application/src/pi_live"
       ]
     },
     {
       "capability": "pi_live",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": [
-        "crates/pivan-domain/src/pi_live/mod.rs",
-        "crates/pivan-domain/src/pi_live/measurement.rs",
-        "crates/pivan-domain/src/pi_live/call_statistics.rs"
-      ]
-    },
-    {
-      "capability": "readiness",
-      "layer": "application",
-      "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/readiness/tests.rs",
-        "crates/pivan-application/src/readiness.rs"
-      ]
-    },
-    {
-      "capability": "readiness",
-      "layer": "domain",
-      "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": [
-        "crates/pivan-domain/src/readiness/validation.rs",
-        "crates/pivan-domain/src/readiness.rs"
+      "units": [
+        "crates/pivan-domain/src/pi_live"
       ]
     },
     {
       "capability": "readiness",
       "layer": "outer",
       "role": "Executable/runtime/environment/process/JSON transport adapters; helper-owned policy is not copied into Rust.",
-      "paths": [
-        "src/app_operations.rs",
-        "src/claude_code_subscription.rs",
-        "src/diagnostic_probe.rs",
-        "src/exec_env.rs",
-        "src/harness_runtime.rs",
-        "src/managed_git_tools.rs",
-        "src/managed_git_tools_tests.rs",
-        "src/managed_python.rs",
-        "src/managed_python_tests.rs",
-        "src/pi_runtime.rs",
-        "src/prerequisite_ops.rs",
-        "src/runtime_cli_tools.rs"
+      "units": [
+        "src/app_operations",
+        "src/claude_code_subscription",
+        "src/diagnostic_probe",
+        "src/exec_env",
+        "src/harness_runtime",
+        "src/managed_git_tools",
+        "src/managed_git_tools_tests",
+        "src/managed_python",
+        "src/managed_python_tests",
+        "src/pi_runtime",
+        "src/prerequisite_ops",
+        "src/runtime_cli_tools"
       ]
     },
     {
       "capability": "readiness",
-      "layer": "test",
-      "role": "Executable/runtime/environment/process/JSON transport adapters; helper-owned policy is not copied into Rust.",
-      "paths": ["src/prerequisite_ops/readiness_tests.rs"]
+      "layer": "application",
+      "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
+      "units": [
+        "crates/pivan-application/src/readiness"
+      ]
+    },
+    {
+      "capability": "readiness",
+      "layer": "domain",
+      "role": "Framework-free capability values/policy and associated pure tests.",
+      "units": [
+        "crates/pivan-domain/src/readiness"
+      ]
     },
     {
       "capability": "remote_ci",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/remote_ci/tests.rs",
-        "crates/pivan-application/src/remote_ci.rs"
+      "units": [
+        "crates/pivan-application/src/remote_ci"
       ]
     },
     {
       "capability": "remote_ci",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": ["crates/pivan-domain/src/remote_ci.rs"]
+      "units": [
+        "crates/pivan-domain/src/remote_ci"
+      ]
     },
     {
       "capability": "source-browser",
       "layer": "outer",
       "role": "On-demand canonical filesystem and default-app adapter, without watch/sync authority.",
-      "paths": ["src/source_browser_ops.rs"]
-    },
-    {
-      "capability": "source-browser",
-      "layer": "test",
-      "role": "On-demand canonical filesystem and default-app adapter, without watch/sync authority.",
-      "paths": ["src/source_browser_ops/tests.rs"]
+      "units": [
+        "src/source_browser_ops"
+      ]
     },
     {
       "capability": "source_browser",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/source_browser/tests.rs",
-        "crates/pivan-application/src/source_browser.rs"
+      "units": [
+        "crates/pivan-application/src/source_browser"
       ]
     },
     {
       "capability": "source_browser",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": ["crates/pivan-domain/src/source_browser.rs"]
+      "units": [
+        "crates/pivan-domain/src/source_browser"
+      ]
     },
     {
       "capability": "task",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": [
-        "crates/pivan-domain/src/task/identity.rs",
-        "crates/pivan-domain/src/task/metadata.rs",
-        "crates/pivan-domain/src/task/metadata/enrollment_tests.rs",
-        "crates/pivan-domain/src/task/mod.rs",
-        "crates/pivan-domain/src/task/progress.rs",
-        "crates/pivan-domain/src/task/tests.rs"
+      "units": [
+        "crates/pivan-domain/src/task"
       ]
     },
     {
       "capability": "task-authority",
       "layer": "outer",
       "role": "Live provenance, fsynced ledger, inode/lock/admission and dispatcher adapters; core owns evidence decisions.",
-      "paths": [
-        "src/kanban_start.rs",
-        "src/task_created/publication.rs",
-        "src/task_created/notification.rs",
-        "src/task_created/pending.rs",
-        "src/task_created/ready.rs",
-        "src/task_created.rs",
-        "src/task_resource_fence.rs",
-        "src/task_start/evidence.rs",
-        "src/task_start/creation.rs",
-        "src/task_start/merge_control.rs",
-        "src/task_start/merge_handoff.rs",
-        "src/task_start/retention.rs",
-        "src/task_start.rs",
-        "src/task_start_ops.rs",
-        "src/task_successor/chain.rs",
-        "src/task_successor/evidence.rs",
-        "src/task_successor.rs"
+      "units": [
+        "src/kanban_start",
+        "src/task_created",
+        "src/task_start",
+        "src/task_successor"
       ]
     },
     {
       "capability": "task-authority",
       "layer": "test",
       "role": "Live provenance, fsynced ledger, inode/lock/admission and dispatcher adapters; core owns evidence decisions.",
-      "paths": [
-        "src/task_created/ready_tests.rs",
-        "src/task_created/pending/tests.rs",
-        "src/task_start_tests.rs",
-        "src/task_start/repair_tests.rs",
-        "src/task_start/retention_tests.rs",
-        "src/task_start/creation/tests.rs",
-        "src/task_successor_tests.rs"
+      "units": [
+        "src/task_start_tests",
+        "src/task_successor_tests"
       ]
     },
     {
       "capability": "task-metadata",
       "layer": "outer",
       "role": "Canonical runtime/association observations and retained native parser tests; domain owns lexical identity.",
-      "paths": ["src/task_identity.rs"]
+      "units": [
+        "src/task_identity"
+      ]
     },
     {
       "capability": "task-metadata",
       "layer": "test",
       "role": "Canonical runtime/association observations and retained native parser tests; domain owns lexical identity.",
-      "paths": ["src/coverage_metadata_tests.rs", "src/task_metadata.rs"]
+      "units": [
+        "src/coverage_metadata_tests",
+        "src/task_metadata"
+      ]
     },
     {
       "capability": "task_authority",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/task_authority/mod.rs",
-        "crates/pivan-application/src/task_authority/publication.rs",
-        "crates/pivan-application/src/task_authority/ready.rs",
-        "crates/pivan-application/src/task_authority/start.rs",
-        "crates/pivan-application/src/task_authority/successor.rs",
-        "crates/pivan-application/src/task_authority/tests.rs"
+      "units": [
+        "crates/pivan-application/src/task_authority"
       ]
     },
     {
       "capability": "task_authority",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": [
-        "crates/pivan-domain/src/task_authority/successor.rs",
-        "crates/pivan-domain/src/task_authority/creation.rs",
-        "crates/pivan-domain/src/task_authority.rs"
+      "units": [
+        "crates/pivan-domain/src/task_authority"
       ]
     },
     {
       "capability": "task_retention",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/task_retention/tests.rs",
-        "crates/pivan-application/src/task_retention.rs"
+      "units": [
+        "crates/pivan-application/src/task_retention"
       ]
     },
     {
       "capability": "task_retention",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": ["crates/pivan-domain/src/task_retention.rs"]
-    },
-    {
-      "capability": "watching",
-      "layer": "application",
-      "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": ["crates/pivan-application/src/watching.rs"]
-    },
-    {
-      "capability": "watching",
-      "layer": "domain",
-      "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": ["crates/pivan-domain/src/watching.rs"]
+      "units": [
+        "crates/pivan-domain/src/task_retention"
+      ]
     },
     {
       "capability": "watching",
       "layer": "outer",
       "role": "Explicit native subscription planning/registration, stat, callback lifetime and Tauri event delivery.",
-      "paths": [
-        "src/file_watcher.rs",
-        "src/file_watcher/scoped.rs",
-        "src/file_watcher/scoped/descriptor_capacity.rs"
+      "units": [
+        "src/file_watcher"
       ]
     },
     {
       "capability": "watching",
-      "layer": "test",
-      "role": "Native notify subscription, stat, callback lifetime and Tauri event delivery.",
-      "paths": [
-        "src/file_watcher/integration_tests.rs",
-        "src/file_watcher/startup_capacity_tests.rs"
-      ]
-    },
-    {
-      "capability": "workspace",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/workspace/file_tests.rs",
-        "crates/pivan-application/src/workspace/files.rs",
-        "crates/pivan-application/src/workspace/lifecycle.rs",
-        "crates/pivan-application/src/workspace/lifecycle_tests.rs",
-        "crates/pivan-application/src/workspace/metadata.rs",
-        "crates/pivan-application/src/workspace/mod.rs",
-        "crates/pivan-application/src/workspace/tests.rs"
+      "units": [
+        "crates/pivan-application/src/watching"
       ]
     },
     {
-      "capability": "workspace",
+      "capability": "watching",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": [
-        "crates/pivan-domain/src/workspace/files.rs",
-        "crates/pivan-domain/src/workspace/log_tail.rs",
-        "crates/pivan-domain/src/workspace/lifecycle.rs",
-        "crates/pivan-domain/src/workspace/mod.rs",
-        "crates/pivan-domain/src/workspace/task_templates.rs"
+      "units": [
+        "crates/pivan-domain/src/watching"
       ]
     },
     {
       "capability": "workspace",
       "layer": "outer",
       "role": "Selected-root/storage/scaffold/prompt/catalog adapters; application lifecycle and domain parsing remain inward.",
-      "paths": [
-        "src/epic_task_template_ops.rs",
-        "src/prompt_template_ops.rs",
-        "src/workspace_ops/adapters.rs",
-        "src/workspace_ops/storage_change.rs",
-        "src/workspace_ops/storage_change/inventory.rs",
-        "src/workspace_ops/external_fallback.rs",
-        "src/workspace_ops/log_tail.rs",
-        "src/workspace_ops/screenshots.rs",
-        "src/workspace_ops.rs",
-        "src/workspace_scan.rs",
-        "src/workspace_selection_diagnostics.rs",
-        "src/workspace_auto_sync.rs"
+      "units": [
+        "src/epic_task_template_ops",
+        "src/prompt_template_ops",
+        "src/workspace_auto_sync",
+        "src/workspace_ops",
+        "src/workspace_scan",
+        "src/workspace_selection_diagnostics"
       ]
     },
     {
       "capability": "workspace",
-      "layer": "test",
-      "role": "Selected-root/storage/scaffold/prompt/catalog adapters; application lifecycle and domain parsing remain inward.",
-      "paths": ["src/workspace_ops/lifecycle_tests.rs"]
+      "layer": "application",
+      "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
+      "units": [
+        "crates/pivan-application/src/workspace"
+      ]
+    },
+    {
+      "capability": "workspace",
+      "layer": "domain",
+      "role": "Framework-free capability values/policy and associated pure tests.",
+      "units": [
+        "crates/pivan-domain/src/workspace"
+      ]
+    },
+    {
+      "capability": "task-start-commands",
+      "layer": "outer",
+      "role": "Task-start Tauri command adapter: observes registry channels and delegates to native task-start authority. Never referenced by Pi startup or by that authority.",
+      "units": [
+        "src/task_start_ops"
+      ]
+    },
+    {
+      "capability": "resource-admission",
+      "layer": "outer",
+      "role": "Native admission fence held across filesystem/Git/session operations. A shared primitive; it references no other native capability.",
+      "units": [
+        "src/task_resource_fence"
+      ]
+    },
+    {
+      "capability": "dev-bridge",
+      "layer": "outer",
+      "role": "Loopback development bridge transport: bounded request/result correlation and the two status/revoke-only inspection routes. No generic production invocation.",
+      "units": [
+        "src/dev_bridge"
+      ]
     }
   ],
   "nativeOpsEdges": {
@@ -744,1613 +601,106 @@
     }
   },
   "capabilityEdges": {
-    "src/claude_code_subscription.rs": {
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Resolve installation-wide settings storage without workspace or session authority."
-      }
-    },
-    "src/task_cleanup_preferences.rs": {
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Use the existing native app-support home resolution for installation-wide atomic preferences; no scheduler effects."
-      }
-    },
-    "src/storage_usage/scan/incremental/roots.rs": {
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Resolve only the app-owned derived-cache directory outside measured roots."
-      },
-      "src/scheduler_observations.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Construct bounded storage-only diagnostic facts for exact completion and passive snapshot."
-      }
-    },
-    "src/storage_usage/scan/incremental/roots/catalog.rs": {
-      "crates/pivan-domain/src/source_browser.rs": {
-        "owner": "domain:source_browser",
-        "reason": "Preserve checkout-depth admission with physical no-follow Git-entry evidence."
-      }
-    },
-    "src/storage_usage/scan/incremental/roots/policy.rs": {
-      "crates/pivan-domain/src/task/metadata.rs": {
-        "owner": "domain:task",
-        "reason": "Use canonical tolerant task status and terminal interpretation for bounded priority hints only."
-      }
-    },
-    "src/storage_usage.rs": {
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Resolve current configured managed source roots, never scan ancestors."
-      },
-      "src/scheduler_observations.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Publish independent measurement lifetime and actual complete/partial/cancelled outcomes."
-      }
-    },
-    "src/storage_usage/scan/incremental.rs": {
-      "src/scheduler_observations.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Carry storage-only cycle facts to the existing exact-attempt diagnostic owner."
-      },
-      "crates/pivan-domain/src/source_browser.rs": {
-        "owner": "domain:source_browser",
-        "reason": "Reuse the same bounded catalog admission depth with descriptor-relative physical Git-entry checks during both metadata sweeps."
-      }
-    },
-    "src/lifecycle_diagnostics.rs": {
-      "src/frontend_recovery.rs": {
-        "owner": "outer:frontend-recovery",
-        "reason": "The existing main-document load callback invalidates old recovery write leases; diagnostic records remain observations only."
-      }
-    },
-    "src/frontend_recovery.rs": {
-      "crates/pivan-domain/src/frontend_recovery.rs": {
-        "owner": "domain:frontend_recovery",
-        "reason": "Keep checkpoint validation and document/workspace stale-write policy in the pure owner."
-      }
-    },
-    "src/pi_live/timing_storage.rs": {
-      "crates/pivan-domain/src/frontend_recovery.rs": {
-        "owner": "domain:frontend_recovery",
-        "reason": "Reuse the validated four-number timing DTO shared with same-native capture; durable storage remains a separate native snapshot adapter with no second phase clock."
-      }
-    },
-    "src/pi_session_grouping.rs": {
-      "crates/pivan-domain/src/pi_history/mod.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Serialize the shared four-value display category in the existing exact-identity companion; storage effects remain native and no execution claim is represented."
-      }
-    },
-    "src/pi_live/delegation.rs": {
-      "src/harness_runtime.rs": {
-        "owner": "outer:readiness",
-        "reason": "Resolve the same packaged runtime root used at startup to check the creator capability descriptor before delegation-only renewal."
-      },
-      "crates/pivan-domain/src/task_authority/creation.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Validate the exact creator request ID before origin routing; no input policy or launch authority."
-      }
-    },
-    "src/pi_live/recovery.rs": {
-      "crates/pivan-domain/src/pi_history/mod.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Capture only the optional shared display category for existing grouping persistence; identity invalidation revokes it and it never enters shell context or admission."
-      },
-      "src/pi_session_grouping.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Publish display-only epic association from observed exact saved identity and current context; revoke on switch/close."
-      },
-      "crates/pivan-domain/src/pi_live/measurement.rs": {
-        "owner": "domain:pi_live",
-        "reason": "Carry the existing numeric measurement projection at the read-only original-entry attachment cut; no new accumulator, persistence or execution authority."
-      },
-      "crates/pivan-domain/src/pi_live/mod.rs": {
-        "owner": "domain:pi_live",
-        "reason": "Retain the same normalized current-question contract as ordinary live delivery, without replaying events."
-      },
-      "src/pi_history.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Project a transient original-entry snapshot at the live boundary through the existing history owner, without replaying effects or retaining a transcript cache."
-      }
-    },
-    "src/dev_bridge.rs": {
-      "src/memory_ops.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Bind status/revoke-only requests to fresh native self birth identity without cached footprint or process discovery."
-      },
-      "src/web_inspector_ops.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Delegate only native main-WebView readback and explicit disable; no enable wire command, frontend event or modal dependency."
-      }
-    },
-    "src/workspace_ops/external_fallback.rs": {
-      "crates/pivan-application/src/workspace/files.rs": {
-        "owner": "application:workspace",
-        "reason": "Use the existing FileRead default-app effect after fresh native fallback admission."
-      }
-    },
-    "src/workspace_ops/log_tail.rs": {
-      "crates/pivan-domain/src/workspace/log_tail.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume dedicated read-only snapshot DTOs and hard tail byte limit; descriptor IO stays native."
-      }
-    },
-    "crates/pivan-application/src/ci_monitor.rs": {
-      "crates/pivan-domain/src/ci_monitor.rs": {
-        "owner": "domain:ci_monitor",
-        "reason": "Consume pure ci_monitor values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/local_ci_history.rs": {
-        "owner": "domain:local_ci_history",
-        "reason": "CI observation embeds retained local-check evidence without storage authority."
-      }
-    },
-    "crates/pivan-application/src/git_comparison.rs": {
-      "crates/pivan-domain/src/git_comparison.rs": {
-        "owner": "domain:git_inspection",
-        "reason": "Pure comparison metadata parser and PR binding consume the inspection domain values."
-      }
-    },
-    "crates/pivan-application/src/git_inspection.rs": {
-      "crates/pivan-domain/src/git_inspection.rs": {
-        "owner": "domain:git_inspection",
-        "reason": "Consume pure git_inspection values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/git_sync/execution.rs": {
-      "crates/pivan-domain/src/git_sync/mod.rs": {
-        "owner": "domain:git_sync",
-        "reason": "Consume pure git_sync values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/git_sync/paths.rs": {
-        "owner": "domain:git_sync",
-        "reason": "Consume pure git_sync values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/git_sync/mod.rs": {
-      "crates/pivan-domain/src/git_sync/mod.rs": {
-        "owner": "domain:git_sync",
-        "reason": "Consume pure git_sync values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/local_ci_history.rs": {
-      "crates/pivan-domain/src/local_ci_history.rs": {
-        "owner": "domain:local_ci_history",
-        "reason": "Consume pure local_ci_history values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/pi_auth/mod.rs": {
-      "crates/pivan-domain/src/pi_auth.rs": {
-        "owner": "domain:pi_auth",
-        "reason": "Consume pure pi_auth values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/pi_history/attachments.rs": {
-      "crates/pivan-domain/src/pi_history/attachments.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Consume pure pi_history values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/pi_history/mod.rs": {
-      "crates/pivan-domain/src/pi_history/activity_range.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Derive complete applicable credible activity bounds before display tail selection during the existing read pass; no effects or phase accounting."
-      },
-      "crates/pivan-domain/src/pi_history/origin.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Associate additive invocation facts in record order before bounded activity projection; no live execution authority."
-      },
-      "crates/pivan-domain/src/pi_history/mod.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Consume pure pi_history values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/pi_history/settings.rs": {
-      "crates/pivan-domain/src/pi_history/settings.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Consume pure pi_history values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/pi_live/mod.rs": {
-      "crates/pivan-domain/src/pi_live/mod.rs": {
-        "owner": "domain:pi_live",
-        "reason": "Consume pure pi_live values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/readiness.rs": {
-      "crates/pivan-domain/src/readiness.rs": {
-        "owner": "domain:readiness",
-        "reason": "Consume pure readiness values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/remote_ci.rs": {
-      "crates/pivan-domain/src/remote_ci.rs": {
-        "owner": "domain:remote_ci",
-        "reason": "Consume pure remote_ci values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/source_browser.rs": {
-      "crates/pivan-domain/src/source_browser.rs": {
-        "owner": "domain:source_browser",
-        "reason": "Consume pure source_browser values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/workspace/files.rs": {
-        "owner": "domain:workspace",
-        "reason": "Reuse bounded file values, size limits and lexical names; not workspace selection or watch effects."
-      }
-    },
-    "crates/pivan-application/src/task_authority/publication.rs": {
-      "crates/pivan-domain/src/task/identity.rs": {
-        "owner": "domain:task",
-        "reason": "Shared lexical task identity validation before native provenance observations."
-      },
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/task_authority/ready.rs": {
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/task_authority/start.rs": {
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/task_authority/successor.rs": {
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/task_authority/successor.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/task_retention.rs": {
-      "crates/pivan-domain/src/task_retention.rs": {
-        "owner": "domain:task_retention",
-        "reason": "Consume pure task_retention values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/watching.rs": {
-      "crates/pivan-domain/src/watching.rs": {
-        "owner": "domain:watching",
-        "reason": "Consume pure watching values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/workspace/files.rs": {
-      "crates/pivan-domain/src/workspace/files.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/workspace/lifecycle.rs": {
-      "crates/pivan-domain/src/workspace/lifecycle.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/workspace/mod.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/workspace/metadata.rs": {
-      "crates/pivan-domain/src/task/metadata.rs": {
-        "owner": "domain:task",
-        "reason": "Canonical task identity/metadata values for read-only workspace summary assembly."
-      },
-      "crates/pivan-domain/src/workspace/mod.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/workspace/mod.rs": {
-      "crates/pivan-domain/src/task/identity.rs": {
-        "owner": "domain:task",
-        "reason": "Canonical task identity/metadata values for read-only workspace summary assembly."
-      },
-      "crates/pivan-domain/src/task/metadata.rs": {
-        "owner": "domain:task",
-        "reason": "Canonical task identity/metadata values for read-only workspace summary assembly."
-      },
-      "crates/pivan-domain/src/workspace/mod.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-domain/src/ci_monitor.rs": {
-      "crates/pivan-domain/src/local_ci_history.rs": {
-        "owner": "domain:local_ci_history",
-        "reason": "CI observation embeds retained local-check evidence without storage authority."
-      }
-    },
-    "crates/pivan-domain/src/workspace/mod.rs": {
-      "crates/pivan-domain/src/task/metadata.rs": {
-        "owner": "domain:task",
-        "reason": "Canonical task identity/metadata values for read-only workspace summary assembly."
-      }
-    },
-    "src/app_operations.rs": {
-      "crates/pivan-domain/src/remote_ci.rs": {
-        "owner": "domain:remote_ci",
-        "reason": "Validate the versioned observation-only branch-health payload at the helper transport boundary; no merge or task authority."
-      },
-      "src/task_resource_fence.rs": {
-        "owner": "outer:task-authority",
-        "reason": "T1429 retention-only native transport observations use shared pinned no-follow maintenance storage after helper termination; no lifecycle or deletion authority is added and the helper ledger is never written here."
-      },
-      "crates/pivan-domain/src/readiness/validation.rs": {
-        "owner": "domain:readiness",
-        "reason": "Consume pure readiness values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/ci_monitor_ops.rs": {
-      "crates/pivan-application/src/ci_monitor.rs": {
-        "owner": "application:ci_monitor",
-        "reason": "Native adapter implements/delegates the ci_monitor use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/ci_monitor.rs": {
-        "owner": "domain:ci_monitor",
-        "reason": "Consume pure ci_monitor values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Typed, bounded helper transport for this capability; not task launch authority."
-      }
-    },
-    "src/ci_monitor_ops/delivery.rs": {
-      "crates/pivan-application/src/ci_monitor.rs": {
-        "owner": "application:ci_monitor",
-        "reason": "Native adapter implements/delegates the ci_monitor use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/ci_monitor.rs": {
-        "owner": "domain:ci_monitor",
-        "reason": "Consume pure ci_monitor values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/local_ci_history.rs": {
-        "owner": "domain:local_ci_history",
-        "reason": "Consume pure local_ci_history values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/ci_monitor_ops/github.rs": {
-      "crates/pivan-domain/src/ci_monitor.rs": {
-        "owner": "domain:ci_monitor",
-        "reason": "Consume pure ci_monitor values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/exec_env.rs": {
-        "owner": "outer:readiness",
-        "reason": "Executable/path observations for native child preparation; no readiness command dependency."
-      },
-      "src/managed_git_tools.rs": {
-        "owner": "outer:readiness",
-        "reason": "Managed Git/gh command and child environment selection; policy remains helper-owned."
-      }
-    },
-    "src/ci_monitor_ops/scheduler.rs": {
-      "src/scheduler_observations.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Publish only inactive lifetime facts; no scheduler or execution capability flows from diagnostics."
-      },
-      "crates/pivan-domain/src/ci_monitor.rs": {
-        "owner": "domain:ci_monitor",
-        "reason": "Consume pure ci_monitor values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/dev_process_ops.rs": {
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Typed, bounded helper transport for this capability; not task launch authority."
-      }
-    },
-    "src/epic_task_template_ops.rs": {
-      "crates/pivan-domain/src/workspace/task_templates.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/file_watcher.rs": {
-      "src/git_background.rs": {
-        "owner": "outer:git",
-        "reason": "Coalesced selected-workspace file hint before independent WebView delivery; no Git effect or admission on watcher callbacks."
-      },
-      "crates/pivan-application/src/watching.rs": {
-        "owner": "application:watching",
-        "reason": "Native adapter implements/delegates the watching use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/watching.rs": {
-        "owner": "domain:watching",
-        "reason": "Consume pure watching values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
-      }
-    },
-    "src/file_watcher/scoped.rs": {
-      "crates/pivan-domain/src/watching.rs": {
-        "owner": "domain:watching",
-        "reason": "Native explicit subscription plans apply pure Workspace/Git admission before traversal; native descriptors and delivery remain outer."
-      }
-    },
-    "src/git_image.rs": {
-      "crates/pivan-application/src/git_inspection.rs": {
-        "owner": "application:git_inspection",
-        "reason": "Native adapter implements/delegates the git_inspection use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/git_inspection.rs": {
-        "owner": "domain:git_inspection",
-        "reason": "Consume pure git_inspection values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/managed_git_tools.rs": {
-        "owner": "outer:readiness",
-        "reason": "Managed Git/gh command and child environment selection; policy remains helper-owned."
-      },
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
-      }
-    },
-    "src/managed_git_tools.rs": {
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Read selected workspace solely for canonical diagnostic store routing, never task ownership or mutation admission."
-      }
-    },
-    "src/git_background.rs": {
-      "src/managed_git_tools.rs": {
-        "owner": "outer:readiness",
-        "reason": "Read-only shared Git lock observations and bounded operation references; no additional Git effect authority."
-      },
-      "src/scheduler_observations.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Record bounded automatic sequence facts only after existing authoritative effect admission; reads never schedule Git."
-      },
-      "src/workspace_auto_sync.rs": {
-        "owner": "outer:workspace",
-        "reason": "Consume selected-root preference snapshots, not cached mutation permits; every effect rechecks authoritative admission."
-      }
-    },
-    "src/git_ops.rs": {
-      "crates/pivan-domain/src/git_comparison.rs": {
-        "owner": "domain:git_inspection",
-        "reason": "Freshly admitted comparison entrypoints pass inspection wire values."
-      },
-      "src/workspace_auto_sync.rs": {
-        "owner": "outer:workspace",
-        "reason": "Recheck authoritative selected-root preference/revision after the Git mutex, before automatic mutation; manual paths are independent."
-      },
-      "crates/pivan-application/src/git_inspection.rs": {
-        "owner": "application:git_inspection",
-        "reason": "Native adapter implements/delegates the git_inspection use-case contract; effects remain outer."
-      },
-      "crates/pivan-application/src/git_sync/execution.rs": {
-        "owner": "application:git_sync",
-        "reason": "Native adapter implements/delegates the git_sync use-case contract; effects remain outer."
-      },
-      "crates/pivan-application/src/git_sync/manual.rs": {
-        "owner": "application:git_sync",
-        "reason": "Native adapter implements/delegates the git_sync use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/git_inspection.rs": {
-        "owner": "domain:git_inspection",
-        "reason": "Consume pure git_inspection values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/git_sync/mod.rs": {
-        "owner": "domain:git_sync",
-        "reason": "Consume pure git_sync values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/git_sync/paths.rs": {
-        "owner": "domain:git_sync",
-        "reason": "Consume pure git_sync values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/workspace/files.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Typed, bounded helper transport for this capability; not task launch authority."
-      },
-      "src/managed_git_tools.rs": {
-        "owner": "outer:readiness",
-        "reason": "Managed Git/gh command and child environment selection; policy remains helper-owned."
-      },
-      "src/task_resource_fence.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Hold native admission through the entire filesystem/Git/session operation."
-      },
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
-      }
-    },
-    "src/git_ops/comparison.rs": {
-      "crates/pivan-application/src/git_comparison.rs": {
-        "owner": "application:git_inspection",
-        "reason": "Bounded native comparison adapter delegates pure NUL metadata parsing and provider binding."
-      },
-      "crates/pivan-application/src/git_inspection.rs": {
-        "owner": "application:git_inspection",
-        "reason": "Fresh path admission uses the existing inspection port, not cached permission."
-      },
-      "crates/pivan-domain/src/git_comparison.rs": {
-        "owner": "domain:git_inspection",
-        "reason": "Native effect observations return additive inspection DTOs."
-      },
-      "crates/pivan-domain/src/git_inspection.rs": {
-        "owner": "domain:git_inspection",
-        "reason": "Reuse pure GitHub remote normalization and binary text rejection."
-      },
-      "src/managed_git_tools.rs": {
-        "owner": "outer:readiness",
-        "reason": "Read-only Git/gh effects use managed tool selection and operation references."
-      }
-    },
-    "src/git_ops/inspection.rs": {
-      "crates/pivan-application/src/git_inspection.rs": {
-        "owner": "application:git_inspection",
-        "reason": "Native adapter implements/delegates the git_inspection use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/git_inspection.rs": {
-        "owner": "domain:git_inspection",
-        "reason": "Consume pure git_inspection values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/managed_git_tools.rs": {
-        "owner": "outer:readiness",
-        "reason": "Managed Git/gh command and child environment selection; policy remains helper-owned."
-      }
-    },
-    "src/git_ops/sync.rs": {
-      "crates/pivan-application/src/git_sync/execution.rs": {
-        "owner": "application:git_sync",
-        "reason": "Native adapter implements/delegates the git_sync use-case contract; effects remain outer."
-      },
-      "crates/pivan-application/src/git_sync/manual.rs": {
-        "owner": "application:git_sync",
-        "reason": "Native adapter implements/delegates the git_sync use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/git_sync/mod.rs": {
-        "owner": "domain:git_sync",
-        "reason": "Consume pure git_sync values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/kanban_start.rs": {
-      "crates/pivan-domain/src/task/identity.rs": {
-        "owner": "domain:task",
-        "reason": "Consume pure task values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/lib.rs": {
-      "src/claude_code_subscription.rs": {
-        "owner": "outer:readiness",
-        "reason": "Start the single passive CLI-presence observation for the native process lifetime."
-      },
-      "src/storage_usage.rs": {
-        "owner": "outer:storage-usage",
-        "reason": "Compose selected-workspace measurement lifetime and stop on app exit."
-      },
-      "src/native_edit_menu.rs": {
-        "owner": "outer:native-edit-menu",
-        "reason": "Static scoped Select All construction/dispatch/availability; no native history changes, editor state or clipboard data."
-      },
-      "src/git_background.rs": {
-        "owner": "outer:git",
-        "reason": "Static managed-state/startup/shutdown wiring of the selected-workspace Git owner."
-      },
-      "src/lifecycle_diagnostics.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Static lifecycle-hook wiring to the bounded native diagnostic adapter; no worker authority."
-      },
-      "src/ci_monitor_ops.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/ci_monitor_ops/scheduler.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/file_watcher.rs": {
-        "owner": "outer:watching",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/local_ci_history.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/local_ci_history/storage.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/pi_auth_ops.rs": {
-        "owner": "outer:pi-auth",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/pi_rpc_ops.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/remote_ci_ops.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/remote_ci_ops/scheduler.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/session_id_ops.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/state_log.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/task_retention_ops.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/task_start_ops.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/webview_origin.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/workspace_auto_sync.rs": {
-        "owner": "outer:workspace",
-        "reason": "Initialize local automatic-sync migration before workspace startup/onboarding selection writes."
-      }
-    },
-    "src/local_ci_history.rs": {
-      "crates/pivan-application/src/local_ci_history.rs": {
-        "owner": "application:local_ci_history",
-        "reason": "Native adapter implements/delegates the local_ci_history use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/local_ci_history.rs": {
-        "owner": "domain:local_ci_history",
-        "reason": "Consume pure local_ci_history values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/memory_footprint.rs": {
-      "crates/pivan-domain/src/native_diagnostics.rs": {
-        "owner": "domain:native_diagnostics",
-        "reason": "Consume pure native_diagnostics values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/memory_ops.rs": {
-      "crates/pivan-domain/src/native_diagnostics.rs": {
-        "owner": "domain:native_diagnostics",
-        "reason": "Consume pure native_diagnostics values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/pi_attachments.rs": {
-      "crates/pivan-application/src/pi_history/attachments.rs": {
-        "owner": "application:pi_history",
-        "reason": "Native adapter implements/delegates the pi_history use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/pi_history/attachments.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Consume pure pi_history values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/pi_auth_ops.rs": {
-      "src/claude_code_subscription.rs": {
-        "owner": "outer:readiness",
-        "reason": "Snapshot the explicit shipped-provider enable preference, never broaden discovery."
-      },
-      "crates/pivan-application/src/pi_auth/mod.rs": {
-        "owner": "application:pi_auth",
-        "reason": "Native adapter implements/delegates the pi_auth use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/pi_auth.rs": {
-        "owner": "domain:pi_auth",
-        "reason": "Consume pure pi_auth values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/exec_env.rs": {
-        "owner": "outer:readiness",
-        "reason": "Executable/path observations for native child preparation; no readiness command dependency."
-      },
-      "src/pi_runtime.rs": {
-        "owner": "outer:readiness",
-        "reason": "Resolve native Pi executable/resources before process or auth helper creation."
-      }
-    },
-    "src/pi_history.rs": {
-      "crates/pivan-domain/src/pi_history/activity_range.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Preserve original wall-clock and ancestry provenance as minimal pure facts before native display fallbacks; IO remains native."
-      },
-      "crates/pivan-domain/src/pi_history/attachments.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Project complete generated image-source context into human-only resumed activity/catalog labels using pure attachment policy; raw transcript bytes, native IO and operator-consent authority remain unchanged."
-      },
-      "crates/pivan-domain/src/pi_history/settings.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Validate and project six pure global configuration controls at their domain owner before native locking/atomic storage; no live session or navigation authority."
-      },
-      "crates/pivan-domain/src/pi_history/origin.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Validate bounded non-secret invocation facts while reading compatible custom entries without transcript rewriting."
-      },
-      "crates/pivan-application/src/pi_history/mod.rs": {
-        "owner": "application:pi_history",
-        "reason": "Native adapter implements/delegates the pi_history use-case contract; effects remain outer."
-      },
-      "crates/pivan-application/src/pi_history/settings.rs": {
-        "owner": "application:pi_history",
-        "reason": "Native adapter implements/delegates the pi_history use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/pi_history/diff.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Consume pure pi_history values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/pi_history/mod.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Consume pure pi_history values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/pi_live/commands.rs": {
-      "crates/pivan-domain/src/pi_live/mod.rs": {
-        "owner": "domain:pi_live",
-        "reason": "Consume pure pi_live values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/pi_history/catalog.rs": {
-      "crates/pivan-application/src/pi_history/mod.rs": {
-        "owner": "application:pi_history",
-        "reason": "Supply durable metadata values; filesystem storage, one-time import and read accounting remain native."
-      }
-    },
-    "src/pi_history/picker.rs": {
-      "crates/pivan-application/src/pi_history/mod.rs": {
-        "owner": "application:pi_history",
-        "reason": "Delegate picker matching and page selection to the framework-free history owner; durable records and scoped cancellation stay native."
-      }
-    },
-    "src/pi_history/compactions.rs": {
-      "crates/pivan-domain/src/pi_history/compactions.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Feed exact-file metadata lines to the pure structural count projector; file IO and cache remain native, with no transcript mutation or live authority."
-      }
-    },
-    "src/pi_live/events.rs": {
-      "src/pi_history/compactions.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Attach a bounded read-only saved structural scalar to identity-bearing stats replies; no provider, transcript-write or settlement capability."
-      },
-      "crates/pivan-domain/src/pi_live/measurement.rs": {
-        "owner": "domain:pi_live",
-        "reason": "Serialize bounded pure response observation values; no raw output or clocks enter the DTO."
-      },
-      "crates/pivan-domain/src/pi_history/origin.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Share pure exact-call origin validation for the optional final-result fact; retain native live lifecycle ownership."
-      },
-      "crates/pivan-domain/src/pi_history/diff.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Consume pure pi_history values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/pi_live/mod.rs": {
-        "owner": "domain:pi_live",
-        "reason": "Consume pure pi_live values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/pi_protocol.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Shared wire decoding/redaction; no new live effects in the decoder."
-      },
-      "src/pi_rpc_diff.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Decode native tool arguments before pure domain diff projection."
-      }
-    },
-    "src/pi_live/measurement_storage.rs": {
-      "crates/pivan-domain/src/pi_live/measurement.rs": {
-        "owner": "domain:pi_live",
-        "reason": "Publish numeric snapshots and availability through the existing pure measurement contract; all session metadata IO stays native."
-      },
-      "crates/pivan-domain/src/pi_live/call_statistics.rs": {
-        "owner": "domain:pi_live",
-        "reason": "Validate and restore bounded numeric snapshots without moving storage IO into domain."
-      }
-    },
-    "src/pi_live/measurement.rs": {
-      "crates/pivan-domain/src/pi_live/call_statistics.rs": {
-        "owner": "domain:pi_live",
-        "reason": "Supply correlated terminal/retry facts to authoritative constant-time domain statistics."
-      },
-      "crates/pivan-domain/src/pi_live/measurement.rs": {
-        "owner": "domain:pi_live",
-        "reason": "Supply raw-receipt times and offline tokenization to pure bounded measurement policy."
-      },
-      "src/pi_protocol.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Reuse the existing explicit provider rate-limit diagnostic classifier, without raw metadata projection."
-      }
-    },
-    "src/pi_live/wire.rs": {
-      "crates/pivan-domain/src/pi_live/mod.rs": {
-        "owner": "domain:pi_live",
-        "reason": "Consume pure pi_live values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/pi_protocol.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Shared wire decoding/redaction; no new live effects in the decoder."
-      }
-    },
-    "src/pi_protocol.rs": {
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
-      }
-    },
-    "src/pi_rpc_diff.rs": {
-      "crates/pivan-domain/src/pi_history/diff.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Consume pure pi_history values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/pi_rpc_ops/model_catalog.rs": {
-      "src/claude_code_subscription.rs": {
-        "owner": "outer:readiness",
-        "reason": "Read the acknowledged native integration choice before the Claude-only catalog subprocess; no CLI presence refresh."
-      },
-      "src/pi_runtime.rs": {
-        "owner": "outer:readiness",
-        "reason": "Resolve the existing pinned Pi runtime and enabled extension for non-refreshing general or scoped Claude metadata."
-      },
-      "src/exec_env.rs": {
-        "owner": "outer:readiness",
-        "reason": "Select the existing Node executable and startup-safe child PATH for bounded metadata helpers."
-      },
-      "src/diagnostic_probe.rs": {
-        "owner": "outer:readiness",
-        "reason": "Reuse bounded process-group output with scoped cancellation and kill/reap settlement; no provider worker or inference."
-      }
-    },
-    "src/pi_rpc_ops.rs": {
-      "src/claude_code_subscription.rs": {
-        "owner": "outer:readiness",
-        "reason": "Read the saved explicit resource choice at future process/catalog launch only."
-      },
-      "crates/pivan-domain/src/pi_history/mod.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Carry the pure optional display category across startup to the existing live recovery owner, separately from Start authority and shell context."
-      },
-      "src/bundled_skills.rs": {
-        "owner": "outer:bundled-skills",
-        "reason": "Working-session preparation obtains a complete app-owned native skill-only package; no broader extension discovery or workspace migration."
-      },
-      "src/task_start/retention.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Native spawn inherits the origin storage lease; this is worker-lifetime protection, not cached consent or reverse registry authority."
-      },
-      "crates/pivan-application/src/pi_live/mod.rs": {
-        "owner": "application:pi_live",
-        "reason": "Native adapter implements/delegates the pi_live use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/pi_history/attachments.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Consume pure pi_history values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/pi_live/mod.rs": {
-        "owner": "domain:pi_live",
-        "reason": "Consume pure pi_live values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/task/identity.rs": {
-        "owner": "domain:task",
-        "reason": "Consume pure task values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/exec_env.rs": {
-        "owner": "outer:readiness",
-        "reason": "Executable/path observations for native child preparation; no readiness command dependency."
-      },
-      "src/harness_runtime.rs": {
-        "owner": "outer:readiness",
-        "reason": "Installed runtime identity for bounded helper/channel preparation."
-      },
-      "src/managed_git_tools.rs": {
-        "owner": "outer:readiness",
-        "reason": "Managed Git/gh command and child environment selection; policy remains helper-owned."
-      },
-      "src/managed_python.rs": {
-        "owner": "outer:readiness",
-        "reason": "Managed Python child environment/wrapper lifetime for the owned Pi process."
-      },
-      "src/pi_attachments.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Read admitted prompt-image bytes before native live send; storage policy stays in history."
-      },
-      "src/pi_history.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Resolve the shared Pi agent directory; no history-to-live authority inversion."
-      },
-      "src/pi_runtime.rs": {
-        "owner": "outer:readiness",
-        "reason": "Resolve native Pi executable/resources before process or auth helper creation."
-      },
-      "src/task_created.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Provision/invalidate the existing receipt channel around native session lifetime."
-      },
-      "src/task_identity.rs": {
-        "owner": "outer:task-metadata",
-        "reason": "Fresh runtime/association observations shared by native catalog and channel adapters."
-      },
-      "src/task_resource_fence.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Hold native admission through the entire filesystem/Git/session operation."
-      },
-      "src/task_start.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Native start claim/channel seam from T1020; no command transport or registry back-edge."
-      },
-      "src/task_successor.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Existing native successor provisioning/launch/settlement seam; not command transport."
-      },
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
-      }
-    },
-    "src/pi_runtime.rs": {
-      "crates/pivan-domain/src/readiness.rs": {
-        "owner": "domain:readiness",
-        "reason": "Consume pure readiness values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/prerequisite_ops.rs": {
-      "crates/pivan-application/src/readiness.rs": {
-        "owner": "application:readiness",
-        "reason": "Native adapter implements/delegates the readiness use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/readiness.rs": {
-        "owner": "domain:readiness",
-        "reason": "Consume pure readiness values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
-      }
-    },
-    "src/workspace_ops/screenshots.rs": {
-      "crates/pivan-domain/src/workspace/files.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume task screenshot identity, raster limits and wire values; descriptor-relative filesystem effects remain outer."
-      }
-    },
-    "src/prompt_template_ops.rs": {
-      "src/bundled_skills.rs": {
-        "owner": "outer:bundled-skills",
-        "reason": "Read the current compiled Markdown inventory for the finite built-in browser; no materialization or filesystem capability."
-      },
-      "crates/pivan-application/src/workspace/files.rs": {
-        "owner": "application:workspace",
-        "reason": "Native adapter implements/delegates the workspace use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/workspace/files.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/remote_ci_ops.rs": {
-      "crates/pivan-application/src/remote_ci.rs": {
-        "owner": "application:remote_ci",
-        "reason": "Native adapter implements/delegates the remote_ci use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/remote_ci.rs": {
-        "owner": "domain:remote_ci",
-        "reason": "Consume pure remote_ci values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Typed, bounded helper transport for this capability; not task launch authority."
-      }
-    },
-    "src/remote_ci_ops/delivery.rs": {
-      "crates/pivan-application/src/remote_ci.rs": {
-        "owner": "application:remote_ci",
-        "reason": "Native adapter implements/delegates the remote_ci use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/remote_ci.rs": {
-        "owner": "domain:remote_ci",
-        "reason": "Consume pure remote_ci values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/remote_ci_ops/scheduler.rs": {
-      "src/scheduler_observations.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Publish only inactive lifetime facts; no delegation or provider effect capability flows from diagnostics."
-      },
-      "crates/pivan-domain/src/remote_ci.rs": {
-        "owner": "domain:remote_ci",
-        "reason": "Consume pure remote_ci values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/runtime_cli_tools.rs": {
-      "crates/pivan-domain/src/readiness.rs": {
-        "owner": "domain:readiness",
-        "reason": "Consume pure readiness values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/source_browser_ops.rs": {
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Typed bounded worktree-only lifecycle helper transport; Python retains destructive admission authority and retention policy."
-      },
-      "crates/pivan-application/src/source_browser.rs": {
-        "owner": "application:source_browser",
-        "reason": "Native adapter implements/delegates the source_browser use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/source_browser.rs": {
-        "owner": "domain:source_browser",
-        "reason": "Consume pure source_browser values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/workspace/files.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Fresh configured roots and owner-local pre-effect metadata notification through the admitted Sources deletion boundary; no cached authorization."
-      },
-      "src/workspace_ops/storage_change.rs": {
-        "owner": "outer:workspace",
-        "reason": "Share the admitted native deletion root-inode notification with Workspace; metadata only, no scanner writes or new deletion authority."
-      }
-    },
-    "src/task_created.rs": {
-      "crates/pivan-application/src/task_authority/publication.rs": {
-        "owner": "application:task_authority",
-        "reason": "Native adapter implements/delegates the task_authority use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/task_created/pending.rs": {
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Decode strict pending publication evidence and pure origin/identity matching; native channel owns IO and transport composes existing Git admission."
-      }
-    },
-    "src/task_created/publication.rs": {
-      "crates/pivan-application/src/task_authority/publication.rs": {
-        "owner": "application:task_authority",
-        "reason": "Native adapter implements/delegates the task_authority use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/managed_git_tools.rs": {
-        "owner": "outer:readiness",
-        "reason": "Managed Git/gh command and child environment selection; policy remains helper-owned."
-      },
-      "src/task_identity.rs": {
-        "owner": "outer:task-metadata",
-        "reason": "Fresh runtime/association observations shared by native catalog and channel adapters."
-      }
-    },
-    "src/task_created/ready.rs": {
-      "crates/pivan-application/src/task_authority/ready.rs": {
-        "owner": "application:task_authority",
-        "reason": "Native adapter implements/delegates the task_authority use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Typed, bounded helper transport for this capability; not task launch authority."
-      },
-      "src/harness_runtime.rs": {
-        "owner": "outer:readiness",
-        "reason": "Installed runtime identity for bounded helper/channel preparation."
-      }
-    },
-    "src/task_identity.rs": {
-      "crates/pivan-domain/src/task/identity.rs": {
-        "owner": "domain:task",
-        "reason": "Consume pure task values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/task_resource_fence.rs": {
-      "crates/pivan-domain/src/task/identity.rs": {
-        "owner": "domain:task",
-        "reason": "Consume pure task values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/task_retention_ops.rs": {
-      "src/scheduler_observations.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Record actual sweep result and lifecycle in process memory without changing wake/admission/deletion authority."
-      },
-      "crates/pivan-application/src/task_retention.rs": {
-        "owner": "application:task_retention",
-        "reason": "Native adapter implements/delegates the task_retention use-case contract; effects remain outer."
-      },
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Typed, bounded helper transport for this capability; not task launch authority."
-      },
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
-      }
-    },
-    "src/task_start.rs": {
-      "crates/pivan-application/src/task_authority/start.rs": {
-        "owner": "application:task_authority",
-        "reason": "Native adapter implements/delegates the task_authority use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/task/identity.rs": {
-        "owner": "domain:task",
-        "reason": "Consume pure task values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Typed, bounded helper transport for this capability; not task launch authority."
-      },
-      "src/harness_runtime.rs": {
-        "owner": "outer:readiness",
-        "reason": "Installed runtime identity for bounded helper/channel preparation."
-      }
-    },
-    "src/task_start/creation.rs": {
-      "crates/pivan-domain/src/task_authority/creation.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Strict pure creator input and bounds; native owns live registration, filesystem observations and durable attempts, never worker consent."
-      }
-    },
-    "src/task_start/retention.rs": {
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Validate retained schema-v1 request identities/values without importing or renewing launch authority."
-      }
-    },
-    "src/task_start/merge_handoff.rs": {
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Validate retained submission identifiers via the shared native valid_id reader; no handoff or execution capability."
-      }
-    },
-    "src/task_start/merge_control.rs": {
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Exact merge request DTO and identifier format; live operator membership stays native."
-      },
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Bounded exact merge-control transport after live message/target validation; no worker launch."
-      }
-    },
-    "src/task_start/evidence.rs": {
-      "crates/pivan-application/src/task_authority/start.rs": {
-        "owner": "application:task_authority",
-        "reason": "Native adapter implements/delegates the task_authority use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Typed, bounded helper transport for this capability; not task launch authority."
-      }
-    },
-    "src/task_start_ops.rs": {
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/pi_rpc_ops.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Task-start command adapter observes registry channels, releasing registry lock before channel work."
-      },
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
-      }
-    },
-    "src/task_successor.rs": {
-      "crates/pivan-application/src/task_authority/successor.rs": {
-        "owner": "application:task_authority",
-        "reason": "Native adapter implements/delegates the task_authority use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/task/identity.rs": {
-        "owner": "domain:task",
-        "reason": "Consume pure task values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/task_authority/successor.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/task_successor/chain.rs": {
-      "crates/pivan-application/src/task_authority/successor.rs": {
-        "owner": "application:task_authority",
-        "reason": "Native adapter implements/delegates the task_authority use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/task/identity.rs": {
-        "owner": "domain:task",
-        "reason": "Consume pure task values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/task_authority/successor.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/task_successor/evidence.rs": {
-      "crates/pivan-application/src/task_authority/successor.rs": {
-        "owner": "application:task_authority",
-        "reason": "Native adapter implements/delegates the task_authority use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/task_authority/successor.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Typed, bounded helper transport for this capability; not task launch authority."
-      }
-    },
-    "src/transport.rs": {
-      "src/pi_session_grouping.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Read optional exact-history display metadata without restoring task or execution authority."
-      },
-      "src/storage_usage.rs": {
-        "owner": "outer:storage-usage",
-        "reason": "Expose passive snapshot copies and cancel on workspace clear without accepting scan paths."
-      },
-      "src/lifecycle_diagnostics.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Project the passive native-process UI reload snapshot through the existing About payload without new recovery or logging effects."
-      },
-      "src/managed_git_tools.rs": {
-        "owner": "outer:readiness",
-        "reason": "Attach bounded shared-runner operation references to native Git errors without copying payloads or changing Git outcomes."
-      },
-      "src/frontend_recovery.rs": {
-        "owner": "outer:frontend-recovery",
-        "reason": "Delegate typed native-lifetime checkpoint operations and scope revalidation."
-      },
-      "crates/pivan-domain/src/frontend_recovery.rs": {
-        "owner": "domain:frontend_recovery",
-        "reason": "Use the strict checkpoint and lease wire contracts at the command boundary."
-      },
-      "src/pi_live/recovery.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Compose read-only current-workspace inventory and attach operations; no start, admission, prompt or configuration capability."
-      },
-      "src/pi_live/timing_storage.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Typed asynchronous numeric timing read/write commands delegate to the live-identity-validated snapshot adapter; no timing clock, navigation or task authority."
-      },
-      "src/claude_code_subscription.rs": {
-        "owner": "outer:readiness",
-        "reason": "Typed native preference/read/recheck commands, without login or session effects."
-      },
-      "src/task_cleanup_preferences.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Typed cleanup preference get/save delegates to atomic native persistence without scheduling maintenance."
-      },
-      "src/scheduler_observations.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Expose an additive read-only snapshot and publish bounded monitor execution facts distinct from provider verdicts."
-      },
-      "src/git_background.rs": {
-        "owner": "outer:git",
-        "reason": "Map read-only snapshot, preference reconciliation and explicit shared attempt facts to their native owner."
-      },
-      "src/workspace_ops/log_tail.rs": {
-        "owner": "outer:workspace",
-        "reason": "Delegate only the dedicated authorized bounded read-only log capability."
-      },
-      "src/workspace_ops/external_fallback.rs": {
-        "owner": "outer:workspace",
-        "reason": "Delegate explicit user-open fallback to fresh native root and file eligibility."
-      },
-      "crates/pivan-domain/src/workspace/log_tail.rs": {
-        "owner": "domain:workspace",
-        "reason": "Import the dedicated typed log-tail request/snapshot contract without widening ordinary file APIs."
-      },
-      "src/web_inspector_ops.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Typed transport delegates public WebKit gate/readback to its native owner."
-      },
-      "crates/pivan-domain/src/ci_monitor.rs": {
-        "owner": "domain:ci_monitor",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
-      "crates/pivan-domain/src/git_comparison.rs": {
-        "owner": "domain:git_inspection",
-        "reason": "Comparison transport imports pure additive wire values without native policy."
-      },
-      "crates/pivan-domain/src/git_inspection.rs": {
-        "owner": "domain:git_inspection",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
-      "crates/pivan-domain/src/local_ci_history.rs": {
-        "owner": "domain:local_ci_history",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
-      "crates/pivan-domain/src/pi_history/attachments.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
-      "crates/pivan-domain/src/pi_history/mod.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
-      "crates/pivan-domain/src/readiness.rs": {
-        "owner": "domain:readiness",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
-      "crates/pivan-domain/src/remote_ci.rs": {
-        "owner": "domain:remote_ci",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
-      "crates/pivan-domain/src/source_browser.rs": {
-        "owner": "domain:source_browser",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
-      "crates/pivan-domain/src/workspace/files.rs": {
-        "owner": "domain:workspace",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
-      "crates/pivan-domain/src/workspace/lifecycle.rs": {
-        "owner": "domain:workspace",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
-      "crates/pivan-domain/src/workspace/mod.rs": {
-        "owner": "domain:workspace",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
-      "crates/pivan-domain/src/workspace/task_templates.rs": {
-        "owner": "domain:workspace",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
-      "src/ci_monitor_ops.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/ci_monitor_ops/delivery.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/ci_monitor_ops/github.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/ci_monitor_ops/scheduler.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/dev_process_ops.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/epic_task_template_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/file_watcher.rs": {
-        "owner": "outer:watching",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/git_image.rs": {
-        "owner": "outer:git",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/git_ops.rs": {
-        "owner": "outer:git",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/kanban_start.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/local_ci_history.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/memory_ops.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/pi_attachments.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/pi_history.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/pi_history/picker.rs": {
-        "owner": "outer:pi-history",
-        "reason": "Route additive picker requests to the native bounded catalog and cancellation owner, preserving omitted-argument legacy reads."
-      },
-      "src/pi_rpc_ops/model_catalog.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Map optional future-process preparation identities/source/cancellation and schedule native blocking work outside presentation dispatch."
-      },
-      "src/pi_rpc_ops.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/pi_runtime.rs": {
-        "owner": "outer:readiness",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/prerequisite_ops.rs": {
-        "owner": "outer:readiness",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/prompt_template_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/remote_ci_ops.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/remote_ci_ops/delivery.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/remote_ci_ops/scheduler.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/runtime_cli_tools.rs": {
-        "owner": "outer:readiness",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/screenshot_ops.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/session_id_ops.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/source_browser_ops.rs": {
-        "owner": "outer:source-browser",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/task_created.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/task_retention_ops.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/task_start.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/task_successor.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/workspace_selection_diagnostics.rs": {
-        "owner": "outer:workspace",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/workspace_auto_sync.rs": {
-        "owner": "outer:workspace",
-        "reason": "Typed local preference get/set transport and root/revision request DTO for automatic sync."
-      }
-    },
-    "src/workspace_ops.rs": {
-      "src/frontend_recovery.rs": {
-        "owner": "outer:frontend-recovery",
-        "reason": "Invalidate native-lifetime checkpoint scope at the authoritative workspace change, including A-B-A."
-      },
-      "src/bundled_skills.rs": {
-        "owner": "outer:bundled-skills",
-        "reason": "Existing bounded read preview admits only known regular bundled Markdown assets; workspace mutation and system-open permissions stay unchanged."
-      },
-      "crates/pivan-application/src/workspace/files.rs": {
-        "owner": "application:workspace",
-        "reason": "Native adapter implements/delegates the workspace use-case contract; effects remain outer."
-      },
-      "crates/pivan-application/src/workspace/lifecycle.rs": {
-        "owner": "application:workspace",
-        "reason": "Native adapter implements/delegates the workspace use-case contract; effects remain outer."
-      },
-      "crates/pivan-application/src/workspace/mod.rs": {
-        "owner": "application:workspace",
-        "reason": "Native adapter implements/delegates the workspace use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/workspace/files.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/workspace/lifecycle.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/workspace/mod.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/managed_git_tools.rs": {
-        "owner": "outer:readiness",
-        "reason": "Managed Git/gh command and child environment selection; policy remains helper-owned."
-      }
-    },
-    "src/workspace_ops/adapters.rs": {
-      "crates/pivan-application/src/workspace/files.rs": {
-        "owner": "application:workspace",
-        "reason": "Native adapter implements/delegates the workspace use-case contract; effects remain outer."
-      },
-      "crates/pivan-application/src/workspace/lifecycle.rs": {
-        "owner": "application:workspace",
-        "reason": "Native adapter implements/delegates the workspace use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/workspace/files.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/workspace/lifecycle.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "crates/pivan-domain/src/workspace/mod.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/task_resource_fence.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Hold native admission through the entire filesystem/Git/session operation."
-      }
-    },
-    "src/workspace_scan.rs": {
-      "crates/pivan-application/src/workspace/metadata.rs": {
-        "owner": "application:workspace",
-        "reason": "Native adapter implements/delegates the workspace use-case contract; effects remain outer."
-      },
-      "crates/pivan-application/src/workspace/mod.rs": {
-        "owner": "application:workspace",
-        "reason": "Native adapter implements/delegates the workspace use-case contract; effects remain outer."
-      },
-      "crates/pivan-domain/src/workspace/mod.rs": {
-        "owner": "domain:workspace",
-        "reason": "Consume pure workspace values/policy at their domain owner; no native effect authority flows inward."
-      },
-      "src/task_identity.rs": {
-        "owner": "outer:task-metadata",
-        "reason": "Fresh runtime/association observations shared by native catalog and channel adapters."
-      }
+    "application:ci_monitor": {
+      "domain:local_ci_history": "CI observation embeds retained local-check evidence without storage authority."
+    },
+    "application:source_browser": {
+      "domain:workspace": "Reuse bounded file values, size limits and lexical names; not workspace selection or watch effects."
+    },
+    "application:task_authority": {
+      "domain:task": "Shared lexical task identity validation before native provenance observations."
+    },
+    "application:workspace": {
+      "domain:task": "Canonical task identity/metadata values for read-only workspace summary assembly."
+    },
+    "domain:ci_monitor": {
+      "domain:local_ci_history": "CI observation embeds retained local-check evidence without storage authority."
+    },
+    "domain:workspace": {
+      "domain:task": "Canonical task identity/metadata values for read-only workspace summary assembly."
+    },
+    "outer:ci-maintenance": {
+      "outer:native-platform": "CI monitors and the retention sweep publish bounded inactive-lifetime and actual sweep facts; no scheduler, delegation, provider, wake/admission or deletion authority flows from diagnostics.",
+      "outer:readiness": "Typed bounded helper transport, executable/child-environment observation and managed Git/gh selection; no readiness command dependency or task launch authority.",
+      "outer:workspace": "Resolve the native app-support home for installation-wide atomic preferences and fresh configured/selected-root or scaffold-drift observations; no cached authorization or scheduler effects."
+    },
+    "outer:composition": {
+      "outer:ci-maintenance": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
+      "outer:dev-bridge": "lib.rs starts the loopback development bridge during setup and transport completes its correlated command results; composition is the bridge's only caller.",
+      "outer:frontend-recovery": "Delegate typed native-lifetime checkpoint operations and scope revalidation.",
+      "outer:git": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
+      "outer:native-edit-menu": "Static scoped Select All construction/dispatch/availability; no native history changes, editor state or clipboard data.",
+      "outer:native-platform": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
+      "outer:pi-auth": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
+      "outer:pi-history": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
+      "outer:pi-live": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
+      "outer:readiness": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
+      "outer:source-browser": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
+      "outer:storage-usage": "Compose selected-workspace measurement lifetime (start, clear, app exit) and expose passive snapshot copies; transport accepts no scan paths.",
+      "outer:task-authority": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
+      "outer:task-start-commands": "Static registration of the task-start command adapter; composition is its only caller.",
+      "outer:watching": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
+      "outer:workspace": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
+    },
+    "outer:dev-bridge": {
+      "outer:native-platform": "The two status/revoke-only inspection routes: bind requests to fresh native app birth identity and delegate only main-WebView readback and explicit disable; no enable route, cached footprint or process discovery."
+    },
+    "outer:git": {
+      "outer:native-platform": "Record bounded automatic sequence facts only after existing authoritative effect admission; reads never schedule Git.",
+      "outer:readiness": "Managed Git/gh command and child environment selection, shared Git lock observations and bounded operation references; policy remains helper-owned and no Git effect or task launch authority is added.",
+      "outer:resource-admission": "Hold native admission through the entire filesystem/Git/session operation.",
+      "outer:workspace": "Fresh configured/selected-root and automatic-sync preference/revision observations, rechecked after the Git mutex before automatic mutation; no cached mutation permits."
+    },
+    "outer:native-platform": {
+      "outer:frontend-recovery": "The existing main-document load callback invalidates old recovery write leases; diagnostic records remain observations only.",
+      "outer:readiness": "Typed, bounded helper transport for this capability; not task launch authority."
+    },
+    "outer:pi-auth": {
+      "outer:readiness": "Resolve the native Pi executable/resources, child executable paths and the explicit shipped-provider enable preference before auth helper creation; never broaden discovery."
+    },
+    "outer:pi-history": {
+      "outer:workspace": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
+    },
+    "outer:pi-live": {
+      "outer:bundled-skills": "Working-session preparation obtains a complete app-owned native skill-only package; no broader extension discovery or workspace migration.",
+      "outer:pi-history": "Live adapters reuse persisted-history owners for wire decoding/redaction, diff and compaction projection, session grouping, prompt attachments and the shared agent directory; no history-to-live authority inversion or new live effects in decoders.",
+      "outer:readiness": "Owned Pi process, creator renewal and metadata-helper preparation: installed runtime identity, Pi executable/resources, managed Git/Python/Node child environments, saved resource/integration choices and bounded diagnostic probes; no readiness command dependency or CLI presence refresh.",
+      "outer:resource-admission": "Hold native admission through the entire filesystem/Git/session operation.",
+      "outer:task-authority": "Native session lifetime provisions/invalidates receipt, start-claim and successor channels and inherits the origin storage lease (T1020 seam); no command transport, cached consent or registry back-edge.",
+      "outer:task-metadata": "Fresh runtime/association observations shared by native catalog and channel adapters.",
+      "outer:workspace": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
+    },
+    "outer:readiness": {
+      "outer:resource-admission": "T1429 retention-only native transport observations use shared pinned no-follow maintenance storage after helper termination; no lifecycle or deletion authority is added and the helper ledger is never written here.",
+      "outer:workspace": "Resolve installation-wide settings storage and fresh selected-root observations for diagnostic store routing; no workspace mutation, task ownership or session authority."
+    },
+    "outer:source-browser": {
+      "outer:readiness": "Typed bounded worktree-only lifecycle helper transport; Python retains destructive admission authority and retention policy.",
+      "outer:workspace": "Fresh configured roots and owner-local pre-effect metadata notification through the admitted Sources deletion boundary; no cached authorization."
+    },
+    "outer:storage-usage": {
+      "outer:native-platform": "Publish independent measurement lifetime and actual complete/partial/cancelled outcomes.",
+      "outer:workspace": "Resolve current configured managed source roots and the app-owned derived-cache directory outside measured roots; never scan ancestors."
+    },
+    "outer:task-authority": {
+      "outer:readiness": "Typed bounded helper transport, installed runtime identity and managed Git/gh selection for task evidence, publication and exact merge control; not task launch authority.",
+      "outer:task-metadata": "Fresh runtime/association observations shared by native catalog and channel adapters."
+    },
+    "outer:task-start-commands": {
+      "outer:pi-live": "Task-start command adapter observes registry channels, releasing registry lock before channel work.",
+      "outer:task-authority": "The command adapter delegates chain snapshot, approval and revocation to native successor authority after the native start runtime check; it holds no authority of its own.",
+      "outer:workspace": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
+    },
+    "outer:watching": {
+      "outer:git": "Coalesced selected-workspace file hint before independent WebView delivery; no Git effect or admission on watcher callbacks.",
+      "outer:workspace": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
+    },
+    "outer:workspace": {
+      "outer:bundled-skills": "Read the current compiled Markdown inventory for the finite built-in browser; no materialization or filesystem capability.",
+      "outer:frontend-recovery": "Invalidate native-lifetime checkpoint scope at the authoritative workspace change, including A-B-A.",
+      "outer:readiness": "Managed Git/gh command and child environment selection; policy remains helper-owned.",
+      "outer:resource-admission": "Hold native admission through the entire filesystem/Git/session operation.",
+      "outer:task-metadata": "Fresh runtime/association observations shared by native catalog and channel adapters."
     }
   }
 }
