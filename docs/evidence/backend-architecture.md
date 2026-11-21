@@ -3,7 +3,7 @@
 ← [Rust backend boundaries and capability ownership](../backend-architecture.md)
 
 How changes to this area were tested, rolled out or migrated. Review and maintenance
-background only, not a required read; the guide owns current behavior. Exact file
+background only, not a required read; the guide owns current behavior. Module
 ownership is `src-tauri/backend-ownership.json`, enforced by the backend guardrail.
 
 ## Git-sync capability contract (T0975) — Behavioral evidence and local reasoning

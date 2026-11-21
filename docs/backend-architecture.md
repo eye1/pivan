@@ -319,7 +319,7 @@ snapshots never contain the frontier or ledger. It consumes source-browser domai
 not browser mutation/watch ports. Configured roots come from native composition;
 no frontend path or refresh request is accepted. `transport::get_storage_usage`
 only copies facts. Native start/clear/exit compose its lifetime independently of
-existing jobs. Exact cross-owner edges and tests are enrolled in the backend
+existing jobs. Its cross-capability pairs and tests are enrolled in the backend
 inventory; there is no new domain/application layer solely for effectful traversal.
 
 Each scratch sample's persisted root mutable stamp is also compared with fresh
@@ -858,8 +858,11 @@ This outer composition has two narrow native bridge routes (T1239):
 `web-inspector-status` and disable-only `web-inspector-revoke`. The bridge obtains
 fresh app birth identity through `memory_ops::current_app_identity` (no cache or
 process discovery), validates a closed identity-bound request, and delegates only
-read/disable to `web_inspector_ops`. These two exact edges are enrolled in
-`backend-ownership.json`; general ops edges remain rejected. Native acknowledged
+read/disable to `web_inspector_ops`. `dev_bridge` is its own `dev-bridge`
+capability: its single `native-platform` pair in `backend-ownership.json` exists
+for these two routes, the exact `nativeOpsEdges` entries limit it to those two ops
+modules, and only `composition` may reference the bridge. Other ops edges remain
+rejected. Native acknowledged
 state, not a DOM button or frontend event, owns admission/cleanup. There is no
 inspection-enable route or generic production invocation. About can be closed.
 
@@ -885,7 +888,7 @@ passing through native re-export facades. The historical references to T0990
 import reconciliation below are resolved by this completion; no temporary
 production migration adapter remains. Native selected-root, canonical-path,
 Git-diff, live-session/channel and scheduler adapters remain necessary effects.
-Their exact dependency edges and justification are checked, not a universal
+Their capability-pair dependencies and justification are checked, not a universal
 exception for `workspace_ops`. Native Pi/start-channel authority remains explicit:
 spawn rechecks the live claim through the acyclic native seam described below,
 not through command transport or a service locator.
@@ -968,28 +971,58 @@ non-ops names and import/re-export routes, as described below.
 library/binary and both core crate roots. Actual external/inline `mod` declarations,
 including literal `#[path = "..."]`, determine module identity. The checked inventory
 is the **single capability/layer authority**; filenames and `*_ops` suffixes do not
-infer ownership. Inline modules inherit their file owner. Test-like names never
-confer an exemption; a production module labeled as test is rejected.
+infer ownership. Ownership is declared per top-level module unit; nested files and
+inline modules inherit their unit's owner. Test-like names never confer an
+exemption; a production module in a `test`-layer unit is rejected.
 
-The additive schema-v1 `capabilityEdges` map records exact source file → target file
-relationships, each with the expected `layer:capability` and a nonblank reviewed
-reason. Paths are relative to `src-tauri`. All observed cross-owner references
-(including cross-layer references within a capability) require an entry. Same-owner
-helpers are implicit. Module declarations establish identity, not usage edges;
-actual composition imports/calls/registration arguments have exact entries, not a
-blanket composition exception. Removing a reference makes its entry stale; changing
-a target's owner requires edge review. Duplicate JSON keys, missing/duplicate/stale
-inventory paths, empty/unknown edge sources and unjustified edges fail.
+Each resolved reference is attributed to a pair of owner ids (`layer:capability`):
+the source file's owner and the target file's owner. A file's owner id uses its
+crate's layer, so a capability's application and domain modules are distinct owners.
+References between modules of the same owner are never recorded. For every other
+pair the rule is:
 
-The baseline reconciles 248 cross-owner file edges across 121 production module
-identities. Native adapters consume application contracts/domain values, composition
-wires named owners, and shared native effects keep their documented reasons.
-Cross-capability core reuse is limited to the exact CI/history, source-browser/file,
-task-authority/identity and workspace/task-metadata relationships in the inventory.
-Existing outer cycles are **not** globally banned or newly expanded. In particular,
-`pi_rpc_ops → task_start` is permitted, but `pi_rpc_ops → task_start_ops` is not,
-even though the two target files share a capability. A same-owner facade re-export
-retains the ultimate target provenance, so it cannot hide that removed edge.
+- **Inward pairs need no entry:** any `outer` module referencing a `domain` or
+  `application` module, and `application:X → domain:X` for the same capability
+  name (compared exactly; `-` and `_` are not normalised). This is the dependency
+  direction the architecture wants, and the core is independently proven
+  effect-free by the purity and Cargo checks below.
+- **Core → outer is always rejected:** a `domain` or `application` module
+  referencing an `outer` module fails even if the pair is declared.
+- **Every other pair needs a reviewed entry:** `outer → outer` pairs and core
+  references across capabilities are listed in `capabilityEdges[source][target]`
+  with one nonblank reason for the whole pair. Composition imports, calls and
+  registration arguments are ordinary pairs, not a blanket composition exception.
+
+Once a pair is declared, further references between the two owners need no new
+entry. A declared pair that no reference uses any more is stale and fails; so does
+a declared pair that is implicit or core → outer, one naming an unknown owner id,
+and a blank reason. Moving a unit to another capability therefore makes its old
+pairs stale and its new pairs undeclared. Duplicate JSON keys also fail.
+
+Native adapters consume application contracts/domain values, composition wires
+named owners, and shared native effects keep their documented reasons.
+Cross-capability core reuse is limited to the CI/history, source-browser/workspace,
+task-authority/task and workspace/task pairs in the inventory. Existing outer cycles
+are **not** globally banned or newly expanded.
+
+Because a pair admits every module of the two capabilities, protected seams are
+kept by structure: modules that must stay unreachable are their own capability.
+
+- `task_start_ops` is `task-start-commands`. `pi_rpc_ops → task_start` (Pi
+  startup into native start authority) is permitted, but `pi_rpc_ops →
+  task_start_ops` is not, and native start authority (`task-authority`) never
+  references `pi-live` or `task-start-commands`.
+- `task_resource_fence` is `resource-admission`: `git`, `readiness` and
+  `workspace` hold the admission fence (as does `pi-live`) without gaining access
+  to task-start, task-created or successor modules, and the fence references no
+  outer capability.
+- `dev_bridge` is `dev-bridge`: only `composition` references it, and its only
+  outward pair carries the two inspection status/revoke routes into `native-platform`
+  (see [Native diagnostics](#native-diagnostics-and-platform-services-t0989)).
+
+Only `composition` may reference `task-start-commands` or `dev-bridge`. A
+facade re-export retains the ultimate target provenance, so it cannot hide a
+reference to these modules. Real-inventory tests reject each of these seams.
 
 ### Supported source syntax and deliberate limits
 
@@ -1000,8 +1033,8 @@ retains the ultimate target provenance, so it cannot hide that removed edge.
   symbol re-exports. Qualified references support `crate::`, `self::`, repeated
   `super::`, canonical workspace crate names and imported aliases. Re-export chains
   retain intermediary and final owner edges; cycles fail with a diagnostic. Module
-  identity, not symbol basename, disambiguates files. Diagnostics name source,
-  reference, target file and capability.
+  identity, not symbol basename, disambiguates files. Diagnostics name the source
+  file, reference, target file and both owner ids.
 - All platform/feature production cfg branches are unioned. An item is excluded only
   when its cfg is provably false with `test=false`, treating other predicates as
   unknown; `all(test, unix)` is excluded but `any(test, unix)` is not. This covers
@@ -1029,11 +1062,16 @@ retains the ultimate target provenance, so it cannot hide that removed edge.
 
 ### Maintaining edges and regression evidence
 
-When adding a capability, register its files/layer/role, declare its modules and
-add only the exact intended cross-owner edges with reasons. Inspect the checker
-reference diagnostics and the target implementation before accepting an edge.
-Do not generate permissions simply to silence failures. Ownership changes, file
-moves and re-export changes require reviewing both the source and resolved target.
+Adding a file inside an existing unit, an inward reference, or another reference
+between two owners whose pair is already declared needs no inventory edit. When
+adding a top-level module, register its unit under a capability, layer and role.
+When the checker reports an undeclared pair, inspect its diagnostic and the target
+implementation, then add the pair with one reason that covers the dependency
+between the two capabilities. Do not generate permissions simply to silence
+failures. When a reference must not exist although its capabilities may otherwise
+depend on each other, give the module its own capability rather than relying on
+review. Ownership changes, unit moves and re-export changes require reviewing both
+the source and resolved target.
 The older `nativeOpsEdges` stays as an independent, stricter suffix-token ratchet
 (including same-capability ops references); it is not a second ownership map.
 It is not removed until separate replacement coverage justifies that migration.
@@ -1041,10 +1079,12 @@ It is not removed until separate replacement coverage justifies that migration.
 Before T1022, non-ops dependencies such as a newly named authority/command module
 could evade the ops token rule. Fixtures now demonstrate rejection for direct,
 grouped/renamed/qualified, nested and multi-hop re-export routes, while allowing
-same-owner helpers and the exact native claim seam. They also protect cfg unions,
-comments/literals, basename collisions, unknown owners, stale/unjustified edges,
-owner drift and unsupported constructs. All preexisting Cargo/core/composition
-fixtures remain. The unchanged local fast/final Rust and hosted Rust guardrail
+same-owner helpers, inward references, repeated references on a declared pair and
+the native claim seam. They also protect cfg unions, comments/literals, basename
+collisions, unknown owners, stale/unjustified/implicit pairs, declared core → outer
+pairs, owner drift and unsupported constructs. Real-inventory tests exercise the
+protected seams above. All preexisting Cargo/core/composition fixtures remain.
+The unchanged local fast/final Rust and hosted Rust guardrail
 entrypoints execute this suite; the exact script paths retain Rust classification.
 
 ## Enforcement and validation
@@ -1060,7 +1100,9 @@ retains production unsafe-pattern checks and enforces the exact native ops edges
 in `src-tauri/backend-ownership.json`, including grouped, aliased and qualified
 references. There is no blanket `workspace_ops` exception. Explicit `cfg(test)`
 module declarations, including top-level support, not filenames, provide test context.
-The inventory rejects missing/stale/duplicate owners and wrong crate layers;
+The inventory rejects Rust files under no declared unit, units matching no file,
+duplicate or non-top-level units, wrong crate layers and the capability pairs
+described in [Capability reference enforcement](#capability-reference-enforcement-t1022);
 composition rejects new root policy functions/value definitions and native domain
 re-export facades. Cargo workspace members/defaults must match the three reviewed
 packages, preventing uninspected extra members or silently omitted default tests. The script checks
@@ -1084,12 +1126,23 @@ dummy crates and never execute unsafe code. Run them with
 
 ## Capability ownership inventory
 
-The exact inventory is [`src-tauri/backend-ownership.json`](../src-tauri/backend-ownership.json):
-every Rust source/build/test path has one capability, layer and role, and the backend
-guardrail (`scripts/check-rust-backend-guardrails.py`) fails on drift. Add/remove paths
-there deliberately. Pure inner modules and their tests keep their crate layer; explicit
-native test modules are test-only. Assignment is not permission to move native effects
-or external helper policy inward.
+The inventory is [`src-tauri/backend-ownership.json`](../src-tauri/backend-ownership.json)
+(schema version 2). Its `owners` list assigns each top-level module **unit** to one
+capability, layer and role. A unit is a path relative to `src-tauri` without `.rs`
+naming a direct child of `src/`, `crates/pivan-domain/src/` or
+`crates/pivan-application/src/`; unit `X` owns `X.rs` and every `.rs` file under
+`X/`, and `build` owns `build.rs`. Every Rust source, build and test file must
+resolve to exactly one declared unit, and the backend guardrail
+(`scripts/check-rust-backend-guardrails.py`) fails on drift. Add or remove units
+there deliberately; files inside an existing unit need no entry.
+
+Layer is `domain`, `application`, `outer` or `test`. Core units keep their crate
+layer, including their tests. `test` is valid only for an outer unit whose files are
+all test-only (for example `src/test_support`); `cfg(test)` modules inside a
+production unit stay with that unit and are excluded from the production graph by
+their cfg, not their label. `capabilityEdges` holds the declared capability pairs
+and `nativeOpsEdges` the independent per-file ops ratchet described above.
+Assignment is not permission to move native effects or external helper policy inward.
 
 ### Retained adapters and test bindings (not migration exceptions)
 
