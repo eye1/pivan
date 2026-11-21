@@ -637,12 +637,12 @@ describe("TaskCockpitPane — smoke", () => {
     expect(diffTab).toBeTruthy();
     expect(diffTab.textContent).toContain("🔺");
     expect(diffTab.textContent).not.toContain("Δ");
-    expect(screen.getByRole("button", { name: /Git/i })).toBeTruthy();
+    // No repository feature branch is recorded, so Git is not offered.
+    expect(screen.queryByRole("button", { name: /Git/i })).toBeNull();
     const debugTab = screen.getByRole("button", { name: "Debug" });
     expect(debugTab.querySelector('[aria-hidden="true"]')).toHaveTextContent("🔍");
     expect(screen.queryByRole("button", { name: "AI Trace" })).toBeNull();
     expect(screen.getByRole("button", { name: /Details/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Git" }).textContent).toBe("🌿Git");
     expect(cockpitTabLabels()).toEqual([
       "Session",
       "Indicators",
@@ -650,7 +650,6 @@ describe("TaskCockpitPane — smoke", () => {
       "Checklist",
       "Trace",
       "Diff",
-      "Git",
       "Debug",
       "Details",
     ]);
@@ -1365,7 +1364,6 @@ describe("TaskCockpitPane — with data", () => {
       "Checklist",
       "Trace",
       "Diff",
-      "Git",
       "Debug",
       "Details",
     ]);
@@ -1414,7 +1412,6 @@ describe("TaskCockpitPane — with data", () => {
       "Checklist",
       "Trace",
       "Diff",
-      "Git",
       "Debug",
       "Details",
     ]);

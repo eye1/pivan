@@ -38,7 +38,7 @@ function Surface({
       <TaskCockpitTabs
         activeTab={tab}
         hasAssignedTask={Boolean(taskPath)}
-        tabAvailability={{ techSpec: false, friction: true, smoke: true }}
+        tabAvailability={{ techSpec: false, friction: true, smoke: true, git: true }}
         diffBadgeCount={2}
         gitBadgeCount={3}
         frictionBadgeCount={4}

@@ -22,6 +22,8 @@ export interface CockpitTabAvailability {
   techSpec: boolean;
   friction: boolean;
   smoke: boolean;
+  /** Git is offered only once the task records a repository feature branch. */
+  git: boolean;
 }
 
 /**
@@ -35,6 +37,7 @@ export function deriveCockpitTabAvailability(input: {
   hasReadableTechSpec: boolean;
   friction: CockpitContentState;
   smoke: CockpitContentState;
+  hasTaskFeatureBranch: boolean;
 }): CockpitTabAvailability {
   const available = (state: CockpitContentState, tabId: CockpitTabId) =>
     state === "has-content" || (state === "unknown" && input.activePanel === tabId);
@@ -42,6 +45,7 @@ export function deriveCockpitTabAvailability(input: {
     techSpec: input.hasReadableTechSpec,
     friction: available(input.friction, "friction"),
     smoke: available(input.smoke, "smoke-screenshots"),
+    git: input.hasTaskFeatureBranch,
   };
 }
 
@@ -52,6 +56,7 @@ export function visibleCockpitTabs(availability: CockpitTabAvailability, hasAssi
     if (tab.id === "tech-spec") return availability.techSpec;
     if (tab.id === "friction") return availability.friction;
     if (tab.id === "smoke-screenshots") return availability.smoke;
+    if (tab.id === "git") return availability.git;
     return true;
   });
 }

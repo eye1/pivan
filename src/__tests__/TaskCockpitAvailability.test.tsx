@@ -2,7 +2,12 @@ import { act, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { renderWithProviders } from "./test-utils";
-import { createTestStore, makePivanWorkspaceWithTasks, makeTaskSummary } from "./factories/index";
+import {
+  createTestStore,
+  makeKanbanMetadata,
+  makePivanWorkspaceWithTasks,
+  makeTaskSummary,
+} from "./factories/index";
 import { cockpitTabLabels } from "./factories/cockpitTabLabels";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { cockpitContentLoaded, taskRemembered } from "../store/slices/sessionsSlice";
@@ -65,7 +70,22 @@ describe("Connected Cockpit assignment availability", () => {
     "projects hidden %s to Session without overwriting intent across assignment changes",
     (panel) => {
       const defaults = createTestStore().getState();
-      const task = makeTaskSummary({ id: "T1631", slug: "test" });
+      // Git is offered only for a task that records a repository feature branch.
+      const task = makeTaskSummary({
+        id: "T1631",
+        slug: "test",
+        kanban: makeKanbanMetadata({
+          repositories: [
+            {
+              name: "pivan",
+              baseBranch: "main",
+              featureBranch: "e0005-t1631-test",
+              deployTarget: null,
+              pullRequests: [],
+            },
+          ],
+        }),
+      });
       const store = createTestStore({
         workspace: { ...defaults.workspace, summary: makePivanWorkspaceWithTasks([task]) },
       });
@@ -108,10 +128,9 @@ describe("Connected Cockpit assignment availability", () => {
       act(() =>
         store.dispatch(taskRemembered({ sessionId: 2, taskPath: `${task.path}-uncatalogued` })),
       );
-      // Friction and Smoke stay hidden until their content is known to exist.
-      expect(cockpitTabLabels()).toContain("Git");
+      // Friction, Smoke and Git stay hidden until their content or branch is known to exist.
+      expect(cockpitTabLabels()).not.toContain("Git");
       expect(cockpitTabLabels()).not.toContain("Smoke");
-      expect(screen.getByRole("button", { name: "Git" }).textContent).toBe("🌿Git");
       expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
       expect(screen.getByTestId("pi-session-harness-dock")).toBe(dock);
     },
@@ -134,10 +153,9 @@ describe("Connected Cockpit assignment availability", () => {
     );
     store.dispatch(userLiveSessionChanged(1));
     renderWithProviders(<TaskCockpitPane />, { store });
-    expect(cockpitTabLabels()).toContain("Git");
+    expect(cockpitTabLabels()).not.toContain("Git");
     expect(cockpitTabLabels()).not.toContain("Smoke");
     expect(cockpitTabLabels()).not.toContain("Friction");
-    expect(screen.getByRole("button", { name: "Git" }).textContent).toBe("🌿Git");
     expect(cockpitTabLabels()).not.toContain("Tech Spec");
   });
 });
