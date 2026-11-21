@@ -16,7 +16,11 @@ share the erased store-type allowance for outer adapters. Mixed/value and empty
 re-export lists do not gain that allowance; inward domain/application and
 cross-feature private-access restrictions still apply to both type syntaxes.
 The pure Kanban domain and application routes reject outward/root DTO/package imports;
-only explicitly pure shared contracts are allowed. Migrated code rejects computed
+only explicitly pure shared contracts are allowed. `model/` is a checked layer in
+every feature: its runtime imports may target only its own `domain/` or `model/`,
+approved pure shared contracts and shared-owned `src/lib/` or `src/parsers/` files,
+with no runtime package imports. Type-only model imports follow the ordinary outer
+rules, and domain/application still may not import `model/`. Migrated code rejects computed
 module loading. Cross-feature private paths are forbidden, public dependencies must
 be declared acyclic, and exact legacy cross-owner edges have named removal tickets.
 Ownership under `src/features/<name>/` derives from a declared feature owner in that
@@ -37,7 +41,8 @@ public modules need foreign production consumers and dependencies must match exa
 
 Feature `ui/hooks/events`, `state`, and `domain/application` roots also retain existing
 transport, effect, event-only, view-handle and React/JSX checks. Pure roots additionally
-reject common ambient browser/time/process globals. Existing legacy routes and limits
+reject common ambient browser/time/process globals. `model/` roots reject the same
+globals except `Date`, since projections may read the clock. Existing legacy routes and limits
 are unchanged. This is bounded static enforcement, not whole-program effect analysis;
 see [feature boundaries](frontend-feature-boundaries.md) for APIs, inventory rationale,
 exact migration debt and connected behavioral evidence. The exact development-only

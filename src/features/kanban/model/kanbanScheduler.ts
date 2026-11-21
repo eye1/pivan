@@ -6,7 +6,7 @@ import {
   KANBAN_SCHEDULER_RUN_STATES,
   type KanbanSchedulerRunState,
 } from "../domain/schedulerTypes";
-import { buildKanbanInterruptedResumePrompt } from "../prompts/kanbanHandoffPrompts";
+import { buildKanbanInterruptedResumePrompt } from "./kanbanHandoffPrompts";
 
 export { normalizeKanbanStartHitlGates } from "./kanbanSchedulerPolicy";
 export { assertKanbanFinalizationState, buildKanbanSchedulerFiles } from "./kanbanMetadataWriter";

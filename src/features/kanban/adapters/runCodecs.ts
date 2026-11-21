@@ -5,7 +5,7 @@ import {
   buildWorkspaceKanbanInterruptedResumePrompt,
   buildWorkspaceKanbanPreflightResumePrompt,
   buildWorkspaceKanbanRunningResumePrompt,
-} from "../prompts/kanbanHandoffPrompts";
+} from "../model/kanbanHandoffPrompts";
 import {
   assertKanbanFinalizationState,
   buildKanbanSchedulerFiles,
