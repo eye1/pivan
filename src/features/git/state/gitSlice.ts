@@ -184,6 +184,33 @@ function receiveInventory(state: GitState, statuses: MultiRepoGitStatus) {
   state.inventory.error = null;
 }
 
+function selectComparison(state: GitState, contextId: string, selected: GitComparisonSelection) {
+  const context = state.comparisonContexts[contextId];
+  if (
+    context.selected &&
+    comparisonSelectionKey(context.selected) === comparisonSelectionKey(selected)
+  )
+    return;
+  context.selected = selected;
+  context.review.viewport.viewerTop = 0;
+  context.review.viewport.viewerLeft = 0;
+  const key = comparisonSelectionKey(selected);
+  const retained = state.comparisonResults.find(
+    (item) => item.contextId === contextId && item.key === key,
+  );
+  // The selector projects retained data; these remain current selection's
+  // actually accepted native facts rather than a second restored copy.
+  context.content = null;
+  context.contentObservation = null;
+  if (retained) {
+    state.comparisonResults = state.comparisonResults.filter((item) => item !== retained);
+    state.comparisonResults.push(retained);
+  }
+  context.contentError = null;
+  context.contentKey = null;
+  context.selectionRevision += 1;
+}
+
 export const gitSlice = createSlice({
   name: "git",
   initialState,
@@ -324,32 +351,16 @@ export const gitSlice = createSlice({
       state,
       action: PayloadAction<{ contextId: string; selected: GitComparisonSelection }>,
     ) {
-      const context = state.comparisonContexts[action.payload.contextId];
-      if (
-        !context ||
-        (context.selected &&
-          comparisonSelectionKey(context.selected) ===
-            comparisonSelectionKey(action.payload.selected))
-      )
-        return;
-      context.selected = action.payload.selected;
-      context.review.viewport.viewerTop = 0;
-      context.review.viewport.viewerLeft = 0;
-      const key = comparisonSelectionKey(action.payload.selected);
-      const retained = state.comparisonResults.find(
-        (item) => item.contextId === action.payload.contextId && item.key === key,
-      );
-      // The selector projects retained data; these remain current selection's
-      // actually accepted native facts rather than a second restored copy.
-      context.content = null;
-      context.contentObservation = null;
-      if (retained) {
-        state.comparisonResults = state.comparisonResults.filter((item) => item !== retained);
-        state.comparisonResults.push(retained);
-      }
-      context.contentError = null;
-      context.contentKey = null;
-      context.selectionRevision += 1;
+      if (state.comparisonContexts[action.payload.contextId])
+        selectComparison(state, action.payload.contextId, action.payload.selected);
+    },
+    /** Visible-panel initial default: never replaces any existing selection. */
+    comparisonDefaultSelected(
+      state,
+      action: PayloadAction<{ contextId: string; selected: GitComparisonSelection }>,
+    ) {
+      if (state.comparisonContexts[action.payload.contextId]?.selected === null)
+        selectComparison(state, action.payload.contextId, action.payload.selected);
     },
     comparisonReadStarted(state, action: PayloadAction<{ contextId: string; requestId: string }>) {
       const context = state.comparisonContexts[action.payload.contextId];
@@ -823,6 +834,7 @@ export const {
   comparisonMetadataChanged,
   comparisonReviewChanged,
   comparisonFileSelected,
+  comparisonDefaultSelected,
   comparisonReadStarted,
   comparisonReadFinished,
   comparisonContentStarted,

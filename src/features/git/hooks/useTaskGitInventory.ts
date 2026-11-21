@@ -17,6 +17,7 @@ import {
   comparisonClosed,
   comparisonReviewChanged,
   comparisonFileSelected,
+  comparisonDefaultSelected,
   comparisonRefreshRequested,
   comparisonVisibilityChanged,
 } from "../state/gitSlice";
@@ -125,6 +126,12 @@ export function useTaskComparisons(
     ),
     select: (selected: GitComparisonSelection) =>
       dispatch(comparisonFileSelected({ contextId, selected })),
+    /** Initial default only: the reducer ignores it once any selection exists. */
+    selectDefault: useCallback(
+      (selected: GitComparisonSelection) =>
+        dispatch(comparisonDefaultSelected({ contextId, selected })),
+      [dispatch, contextId],
+    ),
   };
 }
 import type { GitStatusInventory } from "../domain/gitInventory";

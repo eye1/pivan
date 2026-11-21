@@ -44,7 +44,8 @@ function observation(overrides: Partial<GitComparison> = {}): GitComparison {
     ],
     branchError: null,
     branchEntries: [a, b],
-    localEntries: [{ ...a, scope: "unstaged" }],
+    // No local rows: the initial default (T1839) then lands on the first Committed row.
+    localEntries: [],
     branchLimited: false,
     localLimited: false,
     observedAt: 1,
@@ -475,6 +476,9 @@ it("keeps navigation live during refresh and lets a new selection win over late 
 });
 
 it("makes identical reselection idempotent, ignores unrelated facts, and refreshes same-path local bytes on relevant bursts", async () => {
+  vi.mocked(observeGitComparison).mockImplementation(async (root) =>
+    observation({ root, localEntries: [{ ...a, scope: "unstaged" }] }),
+  );
   const { store } = mount();
   await screen.findByRole("button", { name: `${a.path} · Index → Disk` });
   choose(a.path, "Index → Disk");
@@ -503,6 +507,9 @@ it("makes identical reselection idempotent, ignores unrelated facts, and refresh
 });
 
 it("allows slow selected local content to settle before queued metadata, preventing starvation under sustained hints", async () => {
+  vi.mocked(observeGitComparison).mockImplementation(async (root) =>
+    observation({ root, localEntries: [{ ...a, scope: "unstaged" }] }),
+  );
   const { store } = mount();
   await screen.findByRole("button", { name: `${a.path} · Index → Disk` });
   choose(a.path, "Index → Disk");
