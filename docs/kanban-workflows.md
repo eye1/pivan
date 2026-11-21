@@ -338,10 +338,11 @@ not update the installed app. Resource prose follows the current
 - `features/kanban/events/`: ready/start/successor reconciliation and its non-overlap
   React lifetime. Native claims remain authoritative; background starts never navigate.
 - `features/kanban/ui/`: board, filters, detail, Start confirmation and velocity views.
-- `features/kanban/model/` and `prompts/`: existing serializers/projections/renderers.
-  These are outer modules, not falsely declared pure domain: they include Date/Intl,
-  git/workspace DTO projections and workspace template IO. Former lib helpers retain
-  their non-React/JSX restrictions. Prompt literals and legacy deadline handling remain.
+- `features/kanban/model/`: checked projection layer for serializers, projections and
+  text builders such as the handoff prompts. The clock and Intl are allowed; IO is not.
+  It is not pure domain, and its non-React/JSX restrictions apply.
+- `features/kanban/prompts/`: outer renderers that read workspace templates. Prompt
+  literals and legacy deadline handling remain.
 - `src/shared/kanban.ts`: one pure schema-v1 contract used by workspace, monitoring,
   cockpit and Kanban. Consumers import it directly; dead root DTO re-exports are gone.
 - `src/services/taskReady.ts`, `taskStart.ts`, `taskSuccessor.ts`: typed native invoke

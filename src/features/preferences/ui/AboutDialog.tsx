@@ -18,7 +18,7 @@ import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { WebInspectorControl } from "./WebInspectorControl";
 import { WorkspaceDriftIndicator } from "./WorkspaceDriftIndicator";
 
-import { copyDiagnosticText } from "../application/diagnosticExport";
+import { copyDiagnosticText } from "./copyDiagnosticText";
 
 const APP_SHORTCUTS = [
   { keys: "⌘1", action: "Toggle Sidebar AI Sessions" },

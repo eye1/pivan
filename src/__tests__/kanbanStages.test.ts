@@ -15,7 +15,7 @@ import {
   buildKanbanRunningResumePrompt,
   buildKanbanCleanSessionResumePrompt,
   buildKanbanInterruptedResumePrompt,
-} from "../features/kanban/prompts/kanbanHandoffPrompts";
+} from "../features/kanban/model/kanbanHandoffPrompts";
 type KanbanSchedulerMetadata = NonNullable<KanbanMetadata["scheduler"]>;
 
 function makeKanbanScheduler(

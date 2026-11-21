@@ -67,7 +67,9 @@ function sourcePath(file) {
 }
 
 function layerOf(file) {
-  return /^src\/features\/[^/]+\/(domain|application|ui|state|hooks|events)\//.exec(file)?.[1];
+  return /^src\/features\/[^/]+\/(domain|application|model|ui|state|hooks|events)\//.exec(
+    file,
+  )?.[1];
 }
 
 function resolveImport(specifier, filename) {
@@ -99,6 +101,13 @@ function violation(from, to, typeOnly) {
     const allowedLayers = layer === "application" ? ["domain", "application"] : ["domain"];
     if (owner === targetOwner && allowedLayers.includes(layerOf(to))) return null;
     return "inward dependency: domain/application may use only own inward layers and approved pure shared contracts";
+  }
+  // model/ is a pure projection layer: type-only imports fall through to the outer rules.
+  if (layer === "model" && !typeOnly) {
+    if (inventory.pureShared.includes(to)) return null;
+    if (owner === targetOwner && ["domain", "model"].includes(layerOf(to))) return null;
+    if (targetOwner === "shared" && /^src\/(lib|parsers)\//.test(to)) return null;
+    return "model dependency: runtime imports are limited to own domain/model and shared pure logic";
   }
   // Redux inference is an erased type contract, never permission to import the
   // singleton store into a feature or shared adapter. Inward layers were checked above.
@@ -144,7 +153,9 @@ export const frontendBoundaries = {
         ? violation(from, to, typeOnly)
         : pure
           ? "inward dependency: no external packages in pure policy"
-          : null;
+          : layer === "model" && !typeOnly
+            ? "model dependency: no runtime external packages"
+            : null;
       if (problem) context.report({ node, message: `${problem}: ${node.value}` });
     }
     return {

@@ -8,7 +8,7 @@ import {
   DEFAULT_KANBAN_START_EVIDENCE,
   DEFAULT_KANBAN_START_NEXT_ACTION,
   DEFAULT_KANBAN_START_RESUME_PROMPT,
-} from "../prompts/kanbanHandoffPrompts";
+} from "./kanbanHandoffPrompts";
 import {
   KANBAN_SCHEDULER_RUN_STATES,
   type BuildKanbanSchedulerFilesInput,

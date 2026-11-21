@@ -11,7 +11,7 @@ Tauri or clock dependencies. `shared/diagnostics.ts` owns native wire DTOs.
 About retains ordinary **Copy diagnostics**, dismissal, build/workspace/tool
 information, template drift and explicit Web Inspector controls. It has no memory
 reclaim/restart or clipboard memory-export action, dedicated collector, lifecycle
-subscriptions or pressure policy. `application/diagnosticExport.ts` only copies the
+subscriptions or pressure policy. `ui/copyDiagnosticText.ts` only copies the
 ordinary diagnostic summary and reports unavailable/failed clipboard writes.
 Opening or closing About does not collect a memory export or stop sessions.
 Build shows the passive native `uiReloadCount` snapshot beside Commit, including

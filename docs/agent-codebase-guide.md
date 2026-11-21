@@ -77,7 +77,7 @@ assignments. Folder ownership does not make private modules public. [App composi
 Practical defaults:
 
 - Prefer feature-local `ui/` and `hooks/` for feature UI/lifecycles; retained surface pieces may use `components/`. Split when a surface gains a second lifecycle.
-- Put feature logic in `domain/`, `application/` or `model/` according to responsibility; only genuinely reused contracts belong in shared ownership. Retained horizontal pure logic uses `lib/`, `harness/` or `parsers/`. Add appropriate Vitest coverage.
+- Put feature logic in `domain/`, `application/` or `model/` according to responsibility: `domain/` holds pure decisions and values (no clock, no packages); `application/` sequences effects behind injected capabilities; `model/` holds pure projections, serializers and text builders that may read the clock. A feature needs only the layers it has real logic for: do not create a layer folder for one small function; keep it beside its only consumer or in the nearest existing layer. Only genuinely reused contracts belong in shared ownership. Retained horizontal pure logic uses `lib/`, `harness/` or `parsers/`. Add appropriate Vitest coverage.
 - Adding files within a declared feature requires no ownership-list edit. Outside-feature paths still need explicit assignments; public/dependency/purity permissions always remain explicit.
 - New Tauri calls go through `services/`; do not call raw `invoke()` from components.
 - Update specialized docs instead of duplicating their details here.

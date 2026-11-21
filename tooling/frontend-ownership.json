@@ -319,7 +319,7 @@
     ],
     "cockpit": [
       "src/features/cockpit/application/artifactReads.ts",
-      "src/features/cockpit/application/aiToolGroup.ts",
+      "src/features/cockpit/domain/aiToolGroup.ts",
       "src/features/cockpit/application/taskActivation.ts",
       "src/features/cockpit/state/readModelLifetime.ts",
       "src/features/cockpit/ui/TaskCockpitPane.tsx"

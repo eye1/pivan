@@ -24,7 +24,7 @@ import {
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 
 vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
-import { buildKanbanRunningResumePrompt } from "../features/kanban/prompts/kanbanHandoffPrompts";
+import { buildKanbanRunningResumePrompt } from "../features/kanban/model/kanbanHandoffPrompts";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
 import extensionWire from "../../tools/pivan-harness/tests/fixtures/kanban-v1-extensions.json";
 

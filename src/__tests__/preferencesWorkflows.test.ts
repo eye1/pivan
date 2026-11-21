@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { copyDiagnosticText } from "../features/preferences/application/diagnosticExport";
+import { copyDiagnosticText } from "../features/preferences/ui/copyDiagnosticText";
 import {
   decodePreference,
   decodeKanbanStayPreferences,

@@ -15,7 +15,7 @@ import {
   buildWorkspaceKanbanRunningResumePrompt,
   buildWorkspaceKanbanCleanSessionResumePrompt,
   buildWorkspaceKanbanInterruptedResumePrompt,
-} from "../features/kanban/prompts/kanbanHandoffPrompts";
+} from "../features/kanban/model/kanbanHandoffPrompts";
 import { makeTaskSummary } from "./factories/index";
 import type { WorkspaceSummary } from "../types";
 

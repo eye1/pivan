@@ -153,7 +153,13 @@ legacy directory exemptions.
   UI, state, services, root DTOs or browser/global effects.
 - Application imports its own domain/application and pure shared contracts. Outbound
   capability types belong inward, not to adapters. Session and Kanban execution
-  workflows use this boundary; outer Kanban codecs/projections remain explicitly outer.
+  workflows use this boundary; outer Kanban codecs remain explicitly outer.
+- Model (`features/<feature>/model/`) is a checked projection layer: pure projections,
+  serializers and text builders that may read the clock (`Date`) but perform no IO.
+  Its runtime imports are limited to its own domain/model, approved pure shared
+  contracts and shared-owned `src/lib/` or `src/parsers/` files, never npm packages.
+  Type-only imports keep the outer-layer rules. It rejects browser, timer and process
+  globals but allows `Date`; domain and application may not import it.
 - Outer feature adapters/UI/state may use frameworks and own inward modules. Other
   features use named public entrypoints through an explicitly acyclic public dependency
   list. App composition may wire feature public contracts, never private modules.
