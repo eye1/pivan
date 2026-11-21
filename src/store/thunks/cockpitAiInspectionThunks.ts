@@ -1,5 +1,5 @@
 import type { AppDispatch, RootState } from "../store";
-import { aiToolGroupForCall } from "../../features/cockpit/application/aiToolGroup";
+import { aiToolGroupForCall } from "../../features/cockpit/domain/aiToolGroup";
 import { selectPiRpcActivityLogForSession } from "../../features/session-interaction/state/piRpcSelectors";
 import { cockpitAiToolInspected } from "../slices/uiPrefsSlice";
 

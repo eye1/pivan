@@ -3,7 +3,7 @@ import {
   classifyCockpitAiToolName,
   type CockpitAiToolGroup,
 } from "../../../shared/cockpitAiToolGroups";
-import { deriveAiActivityBrowser } from "../domain/aiActivityBrowser";
+import { deriveAiActivityBrowser } from "./aiActivityBrowser";
 
 /** The tool-type group of one aggregated call, or null when the call is not in the log. */
 export function aiToolGroupForCall(

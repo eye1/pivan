@@ -202,7 +202,7 @@ describe("real-config resolved feature boundaries", () => {
   it("keeps preferences workflows private and UI native transport guarded", async () => {
     expect(
       await messages(
-        "export * from './features/preferences/application/diagnosticExport';",
+        "export * from './features/preferences/ui/copyDiagnosticText';",
         "src/App.tsx",
       ),
     ).toHaveLength(1);
@@ -827,6 +827,45 @@ describe("real-config resolved feature boundaries", () => {
         "src/features/kanban/model/kanbanScheduler.ts",
       ),
     ).toHaveLength(1);
+  });
+  it("limits model runtime imports to own domain/model and shared pure logic", async () => {
+    const model = "src/features/kanban/model/probe.ts";
+    for (const target of [
+      "../state/kanbanThunks",
+      "../ui/KanbanBoardPane",
+      "../prompts/kanbanDispatcherPrompt",
+      "../../../services/sourceBrowser",
+      "../../../store/store",
+      "../../../lib/pivanStorage",
+      "../../git/domain/gitInventory",
+      "echarts",
+    ])
+      expect(await messages(`import '${target}';`, model), target).toHaveLength(1);
+    for (const target of [
+      "../domain/eligibility",
+      "./kanbanBoard",
+      "../../../lib/piSessionName",
+      "../../../parsers/status-helpers",
+      "../../../lib/workspacePromptRenderer",
+    ])
+      expect(await messages(`import '${target}';`, model), target).toEqual([]);
+    for (const target of [
+      "../../../services/sourceBrowser",
+      "../../git/domain/gitInventory",
+      "echarts",
+    ])
+      expect(await messages(`import type {} from '${target}';`, model), target).toEqual([]);
+  });
+  it("keeps domain/application from importing model and bans model effects but not Date", async () => {
+    expect(
+      await messages("import '../model/kanbanBoard';", "src/features/kanban/application/probe.ts"),
+    ).toHaveLength(1);
+    const model = "src/features/kanban/model/probe.ts";
+    for (const name of ["fetch", "window"])
+      expect(
+        await messages(`const effect = ${name};`, model, "no-restricted-globals"),
+      ).toHaveLength(1);
+    expect(await messages("const now = Date.now();", model, "no-restricted-globals")).toEqual([]);
   });
   it.each(["window", "document", "localStorage", "fetch", "setTimeout", "globalThis", "Date"])(
     "rejects ambient effect %s in pure policy",
