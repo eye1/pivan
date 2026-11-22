@@ -3,17 +3,13 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     fs::{self, OpenOptions},
-    io::{Read, Write},
+    io::Read,
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        Mutex,
-    },
+    sync::Mutex,
 };
 
 static LOCK: Mutex<()> = Mutex::new(());
-static NEXT: AtomicU64 = AtomicU64::new(1);
 const MAX_SECONDS: u64 = 87600 * 3600;
 const MAX_REVISION: u64 = 9_007_199_254_740_991;
 const LIMIT: u64 = 65536;
@@ -77,7 +73,7 @@ impl Default for Saved {
     }
 }
 fn path() -> Result<PathBuf, String> {
-    crate::workspace_ops::pivan_app_support_dir()
+    crate::app_paths::pivan_app_support_dir()
         .filter(|p| p.is_absolute())
         .map(|p| p.join("task-cleanup.json"))
         .ok_or("Cleanup settings storage unavailable".into())
@@ -124,27 +120,7 @@ fn write(path: &Path, saved: &Saved) -> Result<(), String> {
     if bytes.len() as u64 > LIMIT {
         return Err("Cleanup settings exceed storage capacity".into());
     }
-    let temporary = parent.join(format!(
-        ".task-cleanup-{}-{}.tmp",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&temporary)
-        .map_err(|_| "Cannot stage cleanup settings")?;
-    let result = (|| {
-        file.write_all(&bytes)
-            .and_then(|()| file.sync_all())
-            .map_err(|_| "Cannot save cleanup settings")?;
-        fs::rename(&temporary, path).map_err(|_| "Cannot commit cleanup settings")
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
-    }
-    result.map_err(String::from)
+    crate::atomic_file::replace(path, &bytes).map_err(|_| "Cannot save cleanup settings".into())
 }
 fn snapshot(saved: Saved) -> Preference {
     Preference {

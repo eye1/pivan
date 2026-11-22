@@ -13,10 +13,8 @@ use pivan_domain::git_sync::{
     epic_index_conflict_slug, epic_status_path_slug, RepositoryFacts as WorkspaceSyncState,
 };
 
-use crate::workspace_ops::{
-    current_workspace_root, ensure_workspace_path_allow_missing, pivan_repositories_root,
-    pivan_worktrees_root,
-};
+use crate::app_paths::{pivan_repositories_root, pivan_worktrees_root};
+use crate::workspace_ops::{current_workspace_root, ensure_workspace_path_allow_missing};
 use pivan_application::git_inspection;
 #[cfg(test)]
 use pivan_domain::git_inspection::normalize_git_hub_remote;

@@ -26,7 +26,7 @@ struct Preferences {
 }
 
 fn state_path() -> Result<PathBuf, String> {
-    crate::workspace_ops::pivan_app_support_dir()
+    crate::app_paths::pivan_app_support_dir()
         .map(|dir| dir.join("workspace-auto-sync.json"))
         .ok_or_else(|| "Cannot save automatic sync preference: HOME unavailable".into())
 }
@@ -45,12 +45,9 @@ fn read(path: &Path) -> Result<Preferences, String> {
 fn write(path: &Path, value: &Preferences) -> Result<(), String> {
     let parent = path.parent().ok_or("Missing preference directory")?;
     fs::create_dir_all(parent).map_err(|e| format!("Cannot create preference directory: {e}"))?;
-    let temporary = path.with_extension("json.tmp");
     let bytes = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
-    fs::write(&temporary, bytes)
-        .map_err(|e| format!("Cannot save automatic sync preference: {e}"))?;
-    fs::rename(&temporary, path)
-        .map_err(|e| format!("Cannot commit automatic sync preference: {e}"))
+    crate::atomic_file::replace(path, &bytes)
+        .map_err(|error| format!("Cannot save automatic sync preference: {error}"))
 }
 
 fn initialize_at(path: &Path, legacy_root: Option<PathBuf>) -> Result<(), String> {

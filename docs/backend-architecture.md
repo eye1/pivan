@@ -986,17 +986,20 @@ pair the rule is:
   name (compared exactly; `-` and `_` are not normalised). This is the dependency
   direction the architecture wants, and the core is independently proven
   effect-free by the purity and Cargo checks below.
+- **Native support is an implicit leaf:** any `outer` capability may reference
+  `outer:native-support` (`app_paths.rs`, `atomic_file.rs`) without an entry.
+  Native support may not reference another outer capability, even if declared.
 - **Core → outer is always rejected:** a `domain` or `application` module
   referencing an `outer` module fails even if the pair is declared.
-- **Every other pair needs a reviewed entry:** `outer → outer` pairs and core
+- **Every other pair needs a reviewed entry:** other `outer → outer` pairs and core
   references across capabilities are listed in `capabilityEdges[source][target]`
   with one nonblank reason for the whole pair. Composition imports, calls and
   registration arguments are ordinary pairs, not a blanket composition exception.
 
 Once a pair is declared, further references between the two owners need no new
 entry. A declared pair that no reference uses any more is stale and fails; so does
-a declared pair that is implicit or core → outer, one naming an unknown owner id,
-and a blank reason. Moving a unit to another capability therefore makes its old
+a declared pair that is implicit, core → outer or native-support → another outer
+owner, one naming an unknown owner id, and a blank reason. Moving a unit to another capability therefore makes its old
 pairs stale and its new pairs undeclared. Duplicate JSON keys also fail.
 
 Native adapters consume application contracts/domain values, composition wires
@@ -1009,13 +1012,13 @@ Because a pair admits every module of the two capabilities, protected seams are
 kept by structure: modules that must stay unreachable are their own capability.
 
 - `task_start_ops` is `task-start-commands`. `pi_rpc_ops → task_start` (Pi
-  startup into native start authority) is permitted, but `pi_rpc_ops →
-  task_start_ops` is not, and native start authority (`task-authority`) never
+  startup into native start authority) is permitted, but `pi_rpc_ops → task_start_ops`
+  is not, and native start authority (`task-authority`) never
   references `pi-live` or `task-start-commands`.
 - `task_resource_fence` is `resource-admission`: `git`, `readiness` and
   `workspace` hold the admission fence (as does `pi-live`) without gaining access
   to task-start, task-created or successor modules, and the fence references no
-  outer capability.
+  outer capability except the shared native-support leaf.
 - `dev_bridge` is `dev-bridge`: only `composition` references it, and its only
   outward pair carries the two inspection status/revoke routes into `native-platform`
   (see [Native diagnostics](#native-diagnostics-and-platform-services-t0989)).
@@ -1096,7 +1099,9 @@ Local/hosted fmt, clippy, build, test, udeps and nightly coverage explicitly sel
 all workspace members. Tauri packaging still builds the existing outer app.
 
 `scripts/check-rust-backend-guardrails.py` recursively discovers Rust source and
-retains production unsafe-pattern checks and enforces the exact native ops edges
+retains production unsafe-pattern checks and enforces the single-location rule:
+production outer Rust may contain `com.pivan.app` only in `src/app_paths.rs`;
+explicit test modules remain exempt. It also enforces the exact native ops edges
 in `src-tauri/backend-ownership.json`, including grouped, aliased and qualified
 references. There is no blanket `workspace_ops` exception. Explicit `cfg(test)`
 module declarations, including top-level support, not filenames, provide test context.

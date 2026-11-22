@@ -175,10 +175,11 @@ class RealInventorySeamTests(unittest.TestCase):
                     with self.subTest(source=source, target=target):
                         self.assertRejected(source, target)
 
-    def test_resource_admission_references_no_outer_capability(self):
+    def test_resource_admission_references_no_outer_capability_except_native_support(self):
         source = 'src/task_resource_fence.rs'
+        self.assertEqual(self.check([(source, 'src/app_paths.rs')]), [])
         for owner, target in self.files.items():
-            if owner.startswith('outer:') and owner != self.graph.owner(source):
+            if owner.startswith('outer:') and owner not in {self.graph.owner(source), 'outer:native-support'}:
                 with self.subTest(target=target):
                     self.assertRejected(source, target)
 
@@ -258,6 +259,42 @@ class CapabilityReferenceTests(unittest.TestCase):
     def violations(self, source):
         (self.src / 'live.rs').write_text(source)
         return self.graph().check()
+
+    def test_native_support_is_implicit_but_must_not_be_declared(self):
+        self.unit_owner('src/authority')['capability'] = 'native-support'
+        self.assertEqual(self.violations('use crate::authority::Claim;'), [])
+        self.declare('outer:pi-live', 'outer:native-support')
+        self.assertTrue(any('implicit inward capability pair must not be declared' in v
+                            for v in self.graph().check()))
+
+    def test_native_support_never_references_outer_even_when_declared(self):
+        self.unit_owner('src/live')['capability'] = 'native-support'
+        for declared in (False, True):
+            with self.subTest(declared=declared):
+                if declared:
+                    self.declare('outer:native-support', 'outer:task-authority')
+                errors = self.violations('use crate::authority::Claim;')
+                self.assertTrue(any('forbidden native-support-to-outer capability edge' in v
+                                    for v in errors), errors)
+                if declared:
+                    self.assertTrue(any('native-support-to-outer capability pair cannot be declared' in v
+                                        for v in errors), errors)
+
+    def test_native_support_may_reference_core(self):
+        self.unit_owner('src/live')['capability'] = 'native-support'
+        self.core('pivan-domain', 'lib', 'pub struct Value;', 'values')
+        self.assertEqual(self.violations('use pivan_domain::Value;'), [])
+
+    def test_app_support_literal_has_one_production_owner_with_test_exemptions(self):
+        self.file('app_paths.rs', 'const ROOT: &str = "com.pivan.app";')
+        self.file('authority.rs', 'const ROOT: &str = "com.pivan.app";\n'
+                  '#[cfg(test)]\nmod tests { const ROOT: &str = "com.pivan.app"; }')
+        self.file('live.rs', '#[cfg(test)]\nmod tests;')
+        self.file('live/tests.rs', 'const ROOT: &str = "com.pivan.app";')
+        with patch.object(guard, 'ROOT', self.root), patch.object(guard, 'TAURI_SRC', self.src):
+            errors = guard.check_app_support_literal(list(self.src.rglob('*.rs')))
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn('src-tauri/src/authority.rs:1: app-support path literal', errors[0])
 
     def test_non_ops_group_alias_relative_qualified_and_nested_edges(self):
         for source in ('use crate::commands::launch;',

@@ -259,8 +259,8 @@ fn run(owner: Arc<Owner>) {
             session.replace(scan::Session::default());
         },
         |root, cancelled, _order, generation| {
-            let repositories = crate::workspace_ops::pivan_repositories_root();
-            let worktrees = crate::workspace_ops::pivan_worktrees_root();
+            let repositories = crate::app_paths::pivan_repositories_root();
+            let worktrees = crate::app_paths::pivan_worktrees_root();
             session.borrow_mut().cycle(
                 root,
                 generation,

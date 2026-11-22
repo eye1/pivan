@@ -12,8 +12,9 @@ use pivan_application::git_inspection::{self, GitImageRead, GitPaths, ImageBytes
 use pivan_domain::git_inspection::fallback;
 use pivan_domain::git_inspection::GitImagePreview;
 
+use crate::app_paths::pivan_worktrees_root;
 use crate::git_ops::inspection::NativeDiff;
-use crate::workspace_ops::{current_workspace_root, pivan_worktrees_root};
+use crate::workspace_ops::current_workspace_root;
 
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_DIMENSION: u32 = 8192;

@@ -57,28 +57,30 @@ assignments. Folder ownership does not make private modules public. [App composi
 
 ## Ownership rules
 
-| Area                    | Owns                                                                    | Must not own                                                                             |
-| ----------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `App.tsx`               | Shell composition and cross-surface wiring                              | Domain state, transport logic, unrelated lifecycle                                       |
-| `surfaces/`             | One top-level UI surface per file                                       | Internals that should be focused `components/`                                           |
-| `components/`           | Surface-scoped UI pieces with one responsibility                        | Cross-surface policy, runtime facts, unrelated lifecycle                                 |
-| `hooks/`                | React lifecycle glue                                                    | UI rendering or Tauri transport                                                          |
-| `lib/`                  | Pure logic and policy helpers                                           | React, JSX, side effects                                                                 |
-| `harness/`              | Pure cockpit/session activity modeling                                  | UI or side effects                                                                       |
-| `parsers/`              | Pure parsing/path/status extraction                                     | React or Tauri transport                                                                 |
-| `services/`             | Typed `invoke()` wrappers                                               | React state, orchestration, raw business policy                                          |
-| `store/`                | Redux Toolkit state, selectors, listener middleware, thunks             | UI intent mixed with runtime facts; see [`state-architecture.md`](state-architecture.md) |
-| `styles/`               | Shared style assets                                                     | Hidden ownership/lifecycle behavior                                                      |
-| Rust `lib.rs`           | Plugin/state wiring, setup and command registration                     | Capability policy or transport payload definitions                                       |
-| Rust transport          | Tauri command/wire mappings and static cross-capability wiring          | Inner policy or new authority                                                            |
-| Rust adapters           | Native effects, canonical observations, resource and transport lifetime | Copies of migrated inner policy                                                          |
-| Rust application/domain | Capability use cases/ports and pure values/policy in separate crates    | Tauri, native I/O, clocks, process or environment reads                                  |
+| Area                                                   | Owns                                                                    | Must not own                                                                             |
+| ------------------------------------------------------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `App.tsx`                                              | Shell composition and cross-surface wiring                              | Domain state, transport logic, unrelated lifecycle                                       |
+| `surfaces/`                                            | One top-level UI surface per file                                       | Internals that should be focused `components/`                                           |
+| `components/`                                          | Surface-scoped UI pieces with one responsibility                        | Cross-surface policy, runtime facts, unrelated lifecycle                                 |
+| `hooks/`                                               | React lifecycle glue                                                    | UI rendering or Tauri transport                                                          |
+| `lib/`                                                 | Pure logic and policy helpers                                           | React, JSX, side effects                                                                 |
+| `harness/`                                             | Pure cockpit/session activity modeling                                  | UI or side effects                                                                       |
+| `parsers/`                                             | Pure parsing/path/status extraction                                     | React or Tauri transport                                                                 |
+| `services/`                                            | Typed `invoke()` wrappers                                               | React state, orchestration, raw business policy                                          |
+| `store/`                                               | Redux Toolkit state, selectors, listener middleware, thunks             | UI intent mixed with runtime facts; see [`state-architecture.md`](state-architecture.md) |
+| `styles/`                                              | Shared style assets                                                     | Hidden ownership/lifecycle behavior                                                      |
+| Rust `lib.rs`                                          | Plugin/state wiring, setup and command registration                     | Capability policy or transport payload definitions                                       |
+| Rust transport                                         | Tauri command/wire mappings and static cross-capability wiring          | Inner policy or new authority                                                            |
+| Rust native support (`app_paths.rs`, `atomic_file.rs`) | App-owned path resolution and durable whole-file replacement            | Capability policy or references to other native capabilities                             |
+| Rust adapters                                          | Native effects, canonical observations, resource and transport lifetime | Copies of migrated inner policy                                                          |
+| Rust application/domain                                | Capability use cases/ports and pure values/policy in separate crates    | Tauri, native I/O, clocks, process or environment reads                                  |
 
 Practical defaults:
 
 - Prefer feature-local `ui/` and `hooks/` for feature UI/lifecycles; retained surface pieces may use `components/`. Split when a surface gains a second lifecycle.
 - Put feature logic in `domain/`, `application/` or `model/` according to responsibility: `domain/` holds pure decisions and values (no clock, no packages); `application/` sequences effects behind injected capabilities; `model/` holds pure projections, serializers and text builders that may read the clock. A feature needs only the layers it has real logic for: do not create a layer folder for one small function; keep it beside its only consumer or in the nearest existing layer. Only genuinely reused contracts belong in shared ownership. Retained horizontal pure logic uses `lib/`, `harness/` or `parsers/`. Add appropriate Vitest coverage.
 - Adding files within a declared feature requires no ownership-list edit. Outside-feature paths still need explicit assignments; public/dependency/purity permissions always remain explicit.
+- Before writing a low-level path or file mechanism inside a native capability, use native support, or extend it when two capabilities need the same mechanism.
 - New Tauri calls go through `services/`; do not call raw `invoke()` from components.
 - Update specialized docs instead of duplicating their details here.
 

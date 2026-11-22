@@ -262,9 +262,11 @@ fn append(root: &Path, line: &str) -> std::io::Result<()> {
 
 pub(crate) fn configure<R: tauri::Runtime>(
     builder: tauri::Builder<R>,
-    support_root: PathBuf,
+    support_root: Option<PathBuf>,
 ) -> tauri::Builder<R> {
-    let _ = ROOT.set(support_root.join("diagnostics"));
+    if let Some(support_root) = support_root {
+        let _ = ROOT.set(support_root.join("diagnostics"));
+    }
     let _ = CLOCK.set(Instant::now());
     let builder = builder.on_page_load(|webview, payload| {
         let event = match payload.event() {

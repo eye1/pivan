@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::workspace_ops::{pivan_repositories_root, pivan_worktrees_root};
+use crate::app_paths::{pivan_repositories_root, pivan_worktrees_root};
 
 const DEBOUNCE_WINDOW_MS: u64 = 100;
 

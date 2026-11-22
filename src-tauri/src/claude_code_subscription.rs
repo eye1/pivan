@@ -3,19 +3,15 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     fs::{self, OpenOptions},
-    io::{Read, Write},
+    io::Read,
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        Arc, Condvar, Mutex, OnceLock,
-    },
+    sync::{Arc, Condvar, Mutex, OnceLock},
     time::Duration,
 };
 
 const LIMIT: u64 = 65536;
 static STORAGE_LOCK: Mutex<()> = Mutex::new(());
-static NEXT: AtomicU64 = AtomicU64::new(1);
 static PRESENCE: OnceLock<Arc<PresenceCache>> = OnceLock::new();
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -171,7 +167,7 @@ fn presence_in(command: &str, path: &str) -> (Presence, Option<String>) {
     }
 }
 fn path() -> Result<PathBuf, String> {
-    crate::workspace_ops::pivan_app_support_dir()
+    crate::app_paths::pivan_app_support_dir()
         .filter(|p| p.is_absolute())
         .map(|p| p.join("claude-code-subscription.json"))
         .ok_or("Claude Code settings storage unavailable".into())
@@ -230,25 +226,8 @@ fn save_at(path: &Path, enabled: bool, revision: u64) -> Result<Saved, String> {
     if bytes.len() as u64 > LIMIT {
         return Err("Claude Code settings exceed storage capacity".into());
     }
-    let temporary = parent.join(format!(
-        ".claude-code-{}-{}.tmp",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&temporary)
-        .map_err(|_| "Cannot stage Claude Code settings")?;
-    let result = file
-        .write_all(&bytes)
-        .and_then(|()| file.sync_all())
-        .and_then(|()| fs::rename(&temporary, path));
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
-    }
-    result.map_err(|_| "Cannot save Claude Code settings; saved choice was not replaced")?;
+    crate::atomic_file::replace(path, &bytes)
+        .map_err(|_| "Cannot save Claude Code settings; saved choice was not replaced")?;
     Ok(saved)
 }
 fn snapshot(saved: Saved) -> Result<Snapshot, String> {

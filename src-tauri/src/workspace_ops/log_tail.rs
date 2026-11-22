@@ -1,5 +1,6 @@
 //! Narrow native admission and descriptor-safe bounded tail IO. No watcher or mutations.
-use super::{current_workspace_root, pivan_repositories_root, pivan_worktrees_root};
+use super::current_workspace_root;
+use crate::app_paths::{pivan_repositories_root, pivan_worktrees_root};
 use pivan_domain::workspace::log_tail::{LogTailRequest, LogTailSnapshot, MAX_LOG_TAIL_BYTES};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};

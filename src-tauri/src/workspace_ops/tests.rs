@@ -14,6 +14,7 @@ fn read_task_lock(path: &Path) -> Option<LockInfo> {
     )
 }
 use super::*;
+use crate::app_paths::{set_account_home_override, set_process_uid_override};
 
 struct CwdGuard(PathBuf);
 
