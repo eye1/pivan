@@ -129,6 +129,40 @@ describe("app-owned prompt corpus", () => {
       );
     }
   });
+  it("routes the prepared-change route to one owner that keeps confirmation and normal delivery", () => {
+    const skills = "src-tauri/harness-skills/.agents/skills";
+    const lifecycle = readFileSync(join(skills, "task/task-lifecycle.md"), "utf8");
+    const owner = lifecycle
+      .split("### Prepared change, bookkeeping delivery\n")[1]
+      .split("\n## ")[0];
+    // Confirmation before preparation, scratch-only work, an unchanged apply and normal gates.
+    expect(owner).toMatch(/only after the operator confirms/);
+    expect(owner).toMatch(/approval of a ticket proposal, a friction entry, A3, Start or silence/);
+    expect(owner).toMatch(/do not commit, push or open a PR/);
+    expect(owner).toContain("scripts/prepare_dev_checkout.sh");
+    expect(owner).toMatch(/app-assembly inputs, not docs-only/);
+    expect(owner).toContain("git apply --index --3way");
+    expect(owner).toMatch(
+      /it stops and reports; it never resolves, retypes or re-derives the content/,
+    );
+    expect(owner).toContain("#unified-run-contract");
+    expect(owner).toContain("#delivery-before-agent-completion");
+    // Consumers point at the owner instead of restating it.
+    const route = "`task/task-lifecycle.md` → Prepared change, bookkeeping delivery";
+    for (const id of ["epic-assistant", "cockpit-friction-proposal"]) {
+      const text = readFileSync(join(root, `${id}.md`), "utf8");
+      expect(text, id).toContain(route);
+      expect(text, id).toMatch(/only after the operator confirms/);
+    }
+    expect(readFileSync(join(skills, "task/SKILL.md"), "utf8")).toContain(
+      "task-lifecycle.md#prepared-change-bookkeeping-delivery",
+    );
+    // Sessions outside the approved pair keep their unconditional no-implementation rule.
+    expect(readFileSync(join(root, "cockpit-widget-analysis.md"), "utf8")).not.toContain(
+      "Prepared change",
+    );
+  });
+
   it("keeps automatic worktree disposal scheduler-owned in rendered guidance", () => {
     const template = asset("kanban-dispatcher");
     const keys = [
