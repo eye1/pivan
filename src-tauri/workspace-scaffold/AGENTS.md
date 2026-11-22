@@ -61,7 +61,7 @@ Before marking a task Done, every agreed PR must be provider-confirmed merged an
 
 A task is for **development and risky delivery**, not for operating the workspace. Requested, bounded operations need no task while they leave maintained source unchanged: workspace administration (including installing an existing skill or package as supplied, scripts included), opening, rebuilding or restarting an app from existing sources or runbooks, and read-only inspection, debugging or RCA. A Git-tracked workspace is not by itself a task trigger. `task` → Ticket boundary for operational actions owns the details.
 
-Create or use a task before developing or changing maintained implementation (source, scripts, configuration, workflows), substantive policy/safety/visibility decisions, approvals/safety exceptions, releases/tags, manual deploys, production changes or a separately scoped durable deliverable; bookkeeping inside an existing task needs no second task. A fix found while diagnosing stops at this boundary.
+Create or use a task before developing or changing maintained implementation (source, scripts, configuration, workflows), substantive policy/safety/visibility decisions, approvals/safety exceptions, releases/tags, manual deploys, production changes or a separately scoped durable deliverable; bookkeeping inside an existing task needs no second task. A fix found while diagnosing stops at this boundary; with the operator's confirmation it may instead be prepared in scratch for a delivery-only task (`task` → Prepared change).
 
 A request authorizes only that bounded action. Publishing administration to `main` needs explicit publication approval and uses `pivan-harness workspace-publish` (`task` → Explicit workspace maintenance).
 

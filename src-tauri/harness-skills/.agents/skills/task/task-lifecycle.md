@@ -92,6 +92,23 @@ For multi-ticket intake, keep dependency order, executable chain declarations an
 - Publish all members first, then edit successors exactly as the recipe says and verify schema, order, count and root discovery. Declaring links never approves, registers or starts tasks.
 - Report **Links declared**, **Chain validated**, **Approval granted** and **Execution started** separately with real evidence.
 
+### Prepared change, bookkeeping delivery
+
+An epic assistant or a Cockpit friction session sometimes analyzes a change so deeply that the content is as good as written. Re-deriving it in a new task wastes that work and can lose quality, so the session may offer to finish the change itself and hand it to a task whose only job is delivery. Any change qualifies when what remains is mechanical delivery; documentation, skills and prompts are typical. If material decisions or substantial discovery remain, use an ordinary task instead. Other session types do not use this route.
+
+1. **Offer, then wait.** Name the change, why preparing it here beats delegating, and what the delivery task will do. Prepare it only after the operator confirms this route for this change. A generic request to create a task, approval of a ticket proposal, a friction entry, A3, Start or silence is not confirmation.
+2. **Prepare in scratch only.** Work on an exported copy of the current base (for example `git archive origin/<base>`) in the session's resolved `tmp/` scratch. Never write to a primary checkout, a protected or base branch or another task's worktree, and do not commit, push or open a PR. Read-only source inspection is unchanged. Apply the engineering guidance and repository docs an implementation task would, and run the checks the change needs: skills and prompts are app-assembly inputs, not docs-only.
+3. **Store the handoff** in the primary workspace's `artifacts/<epic-id>/<short-name>/`: `HANDOFF.md`, the whole change as one patch (`git diff --binary`) and the resulting files. `HANDOFF.md` states:
+   - the repository, base commit and the patch's SHA-256;
+   - the changed-file list, so each result can be checked byte for byte;
+   - the exact steps, including dependency preparation in a fresh worktree (for pivan, `scripts/prepare_dev_checkout.sh`; focused mode installs nothing);
+   - the validation commands with the results you observed and the revision they ran on;
+   - the release-note fragment text, or the no-note reason;
+   - the smoke evidence, or why a screenshot is not applicable;
+   - content deliberately dropped, decisions left open, and any further delivery such as a selected-workspace alignment PR.
+4. **Delegate creation** with `pivan-harness task-create-session`, passing the handoff path and a compact summary as idea data. The task packet links the handoff instead of copying it. App defaults apply unless the operator chooses models or autostart.
+5. **The delivery task** checks the patch hash and base, applies the patch unchanged (`git apply --index --3way`) and compares every changed file with its prepared copy. On a conflict, a mismatch or a difference after a later base sync it stops and reports; it never resolves, retypes or re-derives the content, and the operator decides. It then adds the supplied release note, prepares dependencies, runs the named checks on its own head and delivers under the [unified run contract](SKILL.md#unified-run-contract). If a check shows the content needs correcting, it reports rather than editing. The preparer's results waive nothing: smoke, impact review, gates and [delivery before completion](SKILL.md#delivery-before-agent-completion) still apply.
+
 ## Start a new iteration
 
 1. Read the task's current checklist, plan and trace.

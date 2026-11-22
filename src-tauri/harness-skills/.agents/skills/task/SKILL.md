@@ -21,7 +21,7 @@ Read required guidance genuinely on first use. A previous read stays valid while
 ## Helper refs — read on demand
 
 - `task-state.md` — the task-state sweep: friction capture, trace, checklist, progress sync.
-- `task-lifecycle.md` — read only the section for the flow you are running: [list](task-lifecycle.md#list-tasks), [create](task-lifecycle.md#create-a-new-task), [iterate](task-lifecycle.md#start-a-new-iteration), [release lock](task-lifecycle.md#release-a-task-lock). Closing reads both [close judgment](task-lifecycle.md#close-judgment-and-independent-obligations) and [close ceremony](task-lifecycle.md#close-ceremony).
+- `task-lifecycle.md` — read only the section for the flow you are running: [list](task-lifecycle.md#list-tasks), [create](task-lifecycle.md#create-a-new-task), [iterate](task-lifecycle.md#start-a-new-iteration), [release lock](task-lifecycle.md#release-a-task-lock), [prepared change](task-lifecycle.md#prepared-change-bookkeeping-delivery). Closing reads both [close judgment](task-lifecycle.md#close-judgment-and-independent-obligations) and [close ceremony](task-lifecycle.md#close-ceremony).
 - `kanban-stages.md` — for Kanban tasks: what each board stage means and how to move a card.
 - `checklist-schema.md` — the `checklist.md` format and what `checklist verify` checks.
 - `kanban-json-schema.md` — `kanban.json` fields and validation rules; [`kanban.schema.json`](kanban.schema.json) is the machine-readable structure.
@@ -108,7 +108,7 @@ A task is for development and risky delivery, not for operating the workspace. W
 
 - **Workspace administration**, including installing an existing custom skill or package as supplied, with its scripts and dependency metadata. A Git-tracked workspace or a script inside the package is not a task trigger.
 - **App operations** from existing sources and runbooks: open, rebuild or restart, without editing maintained source. Ignored build output is not a tracked change.
-- **Inspection, debugging and bounded RCA** that leave maintained source unchanged. A fix you find is development: stop there and use its owning task, or ask about one.
+- **Inspection, debugging and bounded RCA** that leave maintained source unchanged. A fix you find is development: stop there and use its owning task, or ask about one. Alternatively, once the operator confirms, prepare it in scratch for a delivery-only task ([prepared change](task-lifecycle.md#prepared-change-bookkeeping-delivery)).
 - Read-only inspection, rerunning validation and unchanged authorized mirroring.
 
 Use a task before developing or changing maintained implementation (including authoring or modifying those scripts), a release or tag, a manual deploy or production change, a substantive policy/safety/visibility/approval decision or bypass request, or a separately scoped durable deliverable. Bookkeeping inside an existing task needs no second task. Harness improvements need their own approved E0001 task, never inline implementation.

@@ -27,6 +27,8 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("pivan-harness task-create-session --input");
     expect(prompt).toContain("wait for explicit operator approval");
     expect(prompt).toContain("Do not implement the remedy");
+    // The prepared-change exception needs its own confirmation, not proposal approval.
+    expect(prompt).toContain("the proposal approval alone does not");
     expect(prompt).not.toMatch(/Proposed|cost ceremony/);
   });
 

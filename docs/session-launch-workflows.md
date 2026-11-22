@@ -180,7 +180,9 @@ Cockpit widget-analysis and selected-entry proposal prompt owners use ordinary f
 including E0001 friction scans. Evidence qualification, bounded duplicates/grouping,
 no-ticket outcomes, destination resolution and normal clarification remain intact.
 The selected-entry wrench still requires conversational approval before delegation
-and never implements the remedy or adopts the source task. Indicators provides five
+and never adopts the source task. It implements a remedy only through the
+[prepared-change route](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#prepared-change-bookkeeping-delivery)
+after the operator confirms it, never in a repository or task worktree. Indicators provides five
 list-header wrenches instead of a global General/Friction toolbar action. Each opens
 a fresh widget-named workspace-scoped ordinary session with null shell context and
 no source transcript resume. It snapshots complete threshold-qualified target evidence
