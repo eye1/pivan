@@ -1,5 +1,5 @@
 ---
-name: rh-resolve-conflicts
+name: resolve-conflicts
 description: >
   Safe Pivan generated-summary conflict resolution guide. TRIGGER when: a
   checkout is in a git merge/rebase conflict state, generated summary files
@@ -9,7 +9,7 @@ description: >
   docs, binary, or ambiguous conflicts.
 ---
 
-# rh-resolve-conflicts — generated summary conflict resolver
+# resolve-conflicts — generated summary conflict resolver
 
 Resolve merge/rebase conflicts that are limited to Pivan-generated summary files by regenerating them from task checklists, never by hand-merging generated Markdown.
 

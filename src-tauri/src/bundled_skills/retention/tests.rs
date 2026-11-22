@@ -1,6 +1,14 @@
 use super::super::{context, generation, materialize, preview_path, validate};
 use super::*;
 
+// Fixture mapping is independent of production historical recognition/order.
+fn pre_rename_path(path: &str) -> String {
+    path.replace("/epic/", "/rh-epic/")
+        .replace("/gh-git/", "/rh-gh-git/")
+        .replace("/resolve-conflicts/", "/rh-resolve-conflicts/")
+        .replace("/task/", "/rh-task/")
+}
+
 fn seed(cache: &Path, serial: usize, legacy: bool, prompt: bool) -> PathBuf {
     seed_inventory(cache, serial, legacy, prompt, 8)
 }
@@ -32,8 +40,8 @@ fn seed_inventory_with_retired(
         .iter()
         .map(|(p, b)| {
             (
-                *p,
-                if *p == ".agents/skills/rh-task/SKILL.md" {
+                pre_rename_path(p),
+                if *p == ".agents/skills/task/SKILL.md" {
                     [*b, suffix.as_bytes()].concat()
                 } else if *p == "package.json" {
                     let mut manifest: serde_json::Value = serde_json::from_slice(b).unwrap();
@@ -66,7 +74,10 @@ fn seed_inventory_with_retired(
         for (offset, p) in RETIRED_SKILL_ASSETS.iter().enumerate() {
             assets.insert(
                 anchor + 1 + offset,
-                (*p, format!("Retired skill fixture {p}\n").into_bytes()),
+                (
+                    p.to_string(),
+                    format!("Retired skill fixture {p}\n").into_bytes(),
+                ),
             );
         }
     }
@@ -76,7 +87,7 @@ fn seed_inventory_with_retired(
         assets.insert(
             1,
             (
-                "prompts/rh-hygiene.md",
+                "prompts/rh-hygiene.md".to_string(),
                 b"Historical prompt fixture\n".to_vec(),
             ),
         );
@@ -87,7 +98,10 @@ fn seed_inventory_with_retired(
             .unwrap();
         assets.insert(
             anchor + 1,
-            (RETIRED_HELPER, b"Retired helper fixture\n".to_vec()),
+            (
+                RETIRED_HELPER.to_string(),
+                b"Retired helper fixture\n".to_vec(),
+            ),
         );
     }
     for (p, b) in &assets {
@@ -220,6 +234,102 @@ fn pre_ci_design_history_without_retired_fleet_is_preserved() {
         assert_eq!(materialize(support.path()).unwrap(), current);
         assert_eq!(inventory(&cache).unwrap().len(), 2);
     }
+}
+
+#[test]
+fn complete_pre_rename_packages_keep_all_four_identities_and_helper_previews() {
+    for legacy in [false, true] {
+        let support = tempfile::tempdir().unwrap();
+        let cache = support.path().join("harness-skills");
+        let old = seed_inventory_with_retired(&cache, 1, legacy, false, 12, false);
+        for relative in [
+            "rh-epic/SKILL.md",
+            "rh-gh-git/SKILL.md",
+            "rh-resolve-conflicts/SKILL.md",
+            "rh-task/SKILL.md",
+            "rh-epic/repo-catalog-schema.md",
+            "rh-task/task-state.md",
+        ] {
+            let asset = old.join(".agents/skills").join(relative);
+            let before = fs::read(&asset).unwrap();
+            assert_eq!(
+                preview_path(support.path(), &asset),
+                Some(asset.canonicalize().unwrap())
+            );
+            materialize(support.path()).unwrap();
+            assert_eq!(fs::read(&asset).unwrap(), before);
+        }
+        assert!(!old.join(".agents/skills/task").exists());
+        assert_eq!(inventory(&cache).unwrap().len(), 2);
+    }
+}
+
+#[test]
+fn mixed_old_and_canonical_assets_fail_closed_without_pruning() {
+    for canonical_first in [false, true] {
+        let support = tempfile::tempdir().unwrap();
+        let cache = support.path().join("harness-skills");
+        let root = if canonical_first {
+            materialize(support.path()).unwrap()
+        } else {
+            seed_inventory_with_retired(&cache, 1, false, false, 12, false)
+        };
+        let unexpected = root.join(if canonical_first {
+            ".agents/skills/rh-task/SKILL.md"
+        } else {
+            ".agents/skills/epic/SKILL.md"
+        });
+        fs::create_dir_all(unexpected.parent().unwrap()).unwrap();
+        fs::write(&unexpected, "independent mixed bytes").unwrap();
+        assert!(materialize(support.path()).is_err());
+        assert_eq!(
+            fs::read_to_string(&unexpected).unwrap(),
+            "independent mixed bytes"
+        );
+    }
+}
+
+#[test]
+fn renamed_retained_generation_uses_original_bytes_not_current_compiled_bytes() {
+    let support = tempfile::tempdir().unwrap();
+    let root = materialize(support.path()).unwrap();
+    let skill = root.join(".agents/skills/task/SKILL.md");
+    let mut bytes = fs::read(&skill).unwrap();
+    bytes.extend_from_slice(b"\nRetained canonical revision\n");
+    fs::write(&skill, &bytes).unwrap();
+    let mut digest = Sha256::new();
+    digest.update(b"pivan-skill-generation-v1\0");
+    digest.update(context(Path::new("<generation-root>")).as_bytes());
+    for (relative, _) in ASSETS {
+        let bytes = fs::read(root.join(relative)).unwrap();
+        digest.update(relative.as_bytes());
+        digest.update([0]);
+        digest.update((bytes.len() as u64).to_be_bytes());
+        digest.update(bytes);
+    }
+    let hash = format!("{:x}", digest.finalize());
+    let retained = root.parent().unwrap().join(&hash[..12]);
+    fs::rename(&root, &retained).unwrap();
+    fs::write(retained.join("pivan-skill-context.txt"), context(&retained)).unwrap();
+    owned(&retained, &hash[..12]).unwrap();
+    assert!(validate(&retained).is_err());
+    let current = materialize(support.path()).unwrap();
+    assert_ne!(current, retained);
+    assert_eq!(
+        fs::read(retained.join(".agents/skills/task/SKILL.md")).unwrap(),
+        bytes
+    );
+    let mismatched = String::from_utf8(bytes)
+        .unwrap()
+        .replacen("name: task", "name: rh-task", 1);
+    fs::write(retained.join(".agents/skills/task/SKILL.md"), &mismatched).unwrap();
+    assert!(owned(&retained, &hash[..12])
+        .unwrap_err()
+        .contains("canonical skill identity does not match its path"));
+    assert_eq!(
+        fs::read_to_string(retained.join(".agents/skills/task/SKILL.md")).unwrap(),
+        mismatched
+    );
 }
 
 #[test]

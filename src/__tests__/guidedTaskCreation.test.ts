@@ -66,7 +66,7 @@ describe("screenshot intake contracts", () => {
       expect(prompt).toContain(image.tempPath);
       expect(prompt).not.toContain(image.name);
       for (const contract of [
-        "`rh-task/task-lifecycle.md` → Create a new task",
+        "`task/task-lifecycle.md` → Create a new task",
         "pivan-harness task-scratch path <absolute-new-task-path> --category evidence --create",
         "`input-images/`",
         "`screenshots/`",
@@ -98,7 +98,7 @@ describe("screenshot intake contracts", () => {
       expect(prompt).not.toContain("/private/var/alias-like/");
     }
     const lifecycle = readFileSync(
-      "src-tauri/harness-skills/.agents/skills/rh-task/task-lifecycle.md",
+      "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md",
       "utf8",
     );
     expect(lifecycle).toContain("Native code resolves only its trusted OS temporary base");
@@ -417,7 +417,7 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
     expect(prompt.indexOf("Submitted screenshots — operator evidence")).toBeGreaterThan(
       prompt.indexOf(commonHeading),
     );
-    expect(prompt).toContain("`rh-task/task-lifecycle.md` → Create a new task");
+    expect(prompt).toContain("`task/task-lifecycle.md` → Create a new task");
     expect(prompt).toContain("Autostart implementation — captured operator opt-in");
     expect(operator).not.toContain("captured operator opt-in");
   });
@@ -527,7 +527,7 @@ it("keeps Create-specific safeguards while the shared startup asset owns clarifi
 // Independent semantic checks: parity alone would accept a shared but incomplete policy.
 // Chain repair authority is owned by task-lifecycle and the successor recipe; the prompt routes there.
 function expectBoundedChainFixAuthority(prompt: string) {
-  expect(prompt).toContain("`rh-task/task-lifecycle.md` → Requested executable chains");
+  expect(prompt).toContain("`task/task-lifecycle.md` → Requested executable chains");
   expect(prompt).toContain("`docs/task-successors.md` → Guided creation recipe");
 }
 
@@ -555,7 +555,7 @@ function expectTechnicalSpecGuidance(prompt: string) {
   expect(prompt).toContain("## Writing the packet");
   expect(prompt).toContain("`tech-spec.md`");
   expect(prompt).toContain("Technical specification: not applicable — <reason>");
-  expect(prompt).toContain("`rh-task` → Bounded implementation deviation");
+  expect(prompt).toContain("`task` → Bounded implementation deviation");
   expect(prompt).toContain("Early smoke and stable-head validation");
 }
 
@@ -682,7 +682,7 @@ describe("guided task creation prompt", () => {
         } else {
           expectNoRefactoringEngineeringPrereads(prompt);
         }
-        expect(prompt).toContain("`rh-epic` → Create a new epic");
+        expect(prompt).toContain("`epic` → Create a new epic");
       }
     },
   );
@@ -767,7 +767,7 @@ describe("guided task creation prompt", () => {
               );
               const tail = prompt.slice(prompt.indexOf(handoff));
               expect(tail).toContain('pivan-harness task-start "<absolute-created-task-path>"');
-              expect(tail).toContain("`rh-task/SKILL.md` → Unified run contract");
+              expect(tail).toContain("`task/SKILL.md` → Unified run contract");
               expect(tail).toContain("pivan-harness task-start --help");
             } else {
               expect(prompt).not.toContain(handoff);
@@ -782,7 +782,7 @@ describe("guided task creation prompt", () => {
 
   it("keeps creation-only docs aligned without changing generic executor policy", () => {
     const lifecycle = readFileSync(
-      "src-tauri/harness-skills/.agents/skills/rh-task/task-lifecycle.md",
+      "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md",
       "utf8",
     );
     const creation = lifecycle
@@ -891,11 +891,11 @@ describe("guided task creation prompt", () => {
     expectPostCreationArtifactLinks(prompt);
     expect(prompt).toContain("harness/process improvements use E0001");
     expect(prompt).toContain(
-      ".agents/skills/rh-task/task-state.md` Step 0 / `What counts as friction`",
+      ".agents/skills/task/task-state.md` Step 0 / `What counts as friction`",
     );
     expect(prompt).toContain("`epics/*/T*/friction.md`");
     expect(prompt).toContain("do not substitute a local prompt taxonomy");
-    expect(prompt).not.toContain(".agents/skills/rh-task/e0001-proposals.md");
+    expect(prompt).not.toContain(".agents/skills/task/e0001-proposals.md");
     expect(prompt).toContain("ordinary `🟡 Not started` tasks in **E0001**");
     expect(prompt).not.toContain("findings route to 🔵 Proposed");
     expect(prompt).not.toContain("E0006 proposed-stub rules");
@@ -985,10 +985,10 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain("Read for task lookup");
     expect(prompt).toContain("## Before drafting");
     expectOperatorOverrideProtocol(prompt);
-    expect(prompt).toContain("`rh-task/SKILL.md`");
-    expect(prompt).toContain("`rh-task/task-state.md`");
-    expect(prompt).toContain("`rh-task/task-lifecycle.md` → Create a new task");
-    expect(prompt).not.toContain("Read .agents/commands/rh-task.md");
+    expect(prompt).toContain("`task/SKILL.md`");
+    expect(prompt).toContain("`task/task-state.md`");
+    expect(prompt).toContain("`task/task-lifecycle.md` → Create a new task");
+    expect(prompt).not.toContain("Read .agents/commands/task.md");
     expect(prompt).not.toContain(".agents/commands/rh-task-new.md");
     expect(prompt).toContain("Check duplicates and overlap with bounded `INDEX.md` searches");
     expect(prompt).not.toContain("Do not call the native pi.dev questionnaire tool");
@@ -1002,7 +1002,7 @@ describe("guided task creation prompt", () => {
     );
     expect(prompt).not.toContain("final_confirmation");
     expect(prompt).toContain(
-      ".agents/skills/rh-task/task-state.md` Step 0 / `What counts as friction`",
+      ".agents/skills/task/task-state.md` Step 0 / `What counts as friction`",
     );
     expect(prompt).toContain("related task-local friction artifacts");
     expect(prompt).toContain("`epics/*/T*/friction.md`");
@@ -1019,8 +1019,8 @@ describe("guided task creation prompt", () => {
     );
     expect(prompt).toContain("Retain every substantive finding");
     expect(prompt).toContain("harness/process improvements use E0001");
-    expect(prompt).toContain("`rh-task/task-state.md`");
-    expect(prompt).not.toContain(".agents/skills/rh-task/e0001-proposals.md");
+    expect(prompt).toContain("`task/task-state.md`");
+    expect(prompt).not.toContain(".agents/skills/task/e0001-proposals.md");
     expect(prompt).not.toContain("E0006 proposed-stub rules");
     expect(prompt).not.toContain(".agents/commands/rh-task-state.md");
     expect(prompt).toContain("Once complete, do not ask for a separate final approval");
@@ -1130,7 +1130,7 @@ describe("guided task creation prompt", () => {
         expect(prompt).toContain("ordinary `🟡 Not started` tasks in **E0001**");
         expect(prompt).toContain("verifying that destination exists and is unambiguous");
         expect(prompt).not.toContain("--status proposed");
-        expect(prompt).not.toContain(".agents/skills/rh-task/e0001-proposals.md");
+        expect(prompt).not.toContain(".agents/skills/task/e0001-proposals.md");
         expectTechnicalSpecGuidance(prompt);
         expectPostCreationArtifactLinks(prompt);
       }
@@ -1170,7 +1170,7 @@ describe("guided task creation prompt", () => {
       expect(prompt).not.toContain("scanner counts/snippets and historical friction entries");
       expect(prompt).toContain("do not ask for a separate final approval");
       expect(prompt).toContain("ordinary `🟡 Not started` tasks in **E0001**");
-      expect(prompt).not.toContain(".agents/skills/rh-task/e0001-proposals.md");
+      expect(prompt).not.toContain(".agents/skills/task/e0001-proposals.md");
       expect(prompt).not.toContain("--status proposed");
       expectPostCreationArtifactLinks(prompt);
     }
@@ -1406,7 +1406,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain(
       "Proposed epic name: unavailable — to be clarified during this session",
     );
-    expect(prompt).toContain("`rh-epic` → Create a new epic");
+    expect(prompt).toContain("`epic` → Create a new epic");
     expect(prompt).toContain("`pivan-harness create-epic`");
   });
 

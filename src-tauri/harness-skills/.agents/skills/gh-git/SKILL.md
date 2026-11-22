@@ -1,5 +1,5 @@
 ---
-name: rh-gh-git
+name: gh-git
 description: >
   Reference guide for gh CLI, git and pivan-harness PR/CI commands in the
   Pivan workspace. TRIGGER when: any task involves repo-changing code or
@@ -8,20 +8,20 @@ description: >
   merging PRs, or any interaction with GitHub from the terminal.
 ---
 
-# rh-gh-git — gh, git and PR/CI commands
+# gh-git — gh, git and PR/CI commands
 
-Mechanics for working with GitHub from the terminal. [rh-task](../rh-task/SKILL.md#repo-changing-execution) owns when to branch, publish and merge; [its unified run contract](../rh-task/SKILL.md#unified-run-contract) owns the publication, CI and merge gates, and [delivery before agent completion](../rh-task/SKILL.md#delivery-before-agent-completion) owns when a task may be closed. This skill only covers how.
+Mechanics for working with GitHub from the terminal. [task](../task/SKILL.md#repo-changing-execution) owns when to branch, publish and merge; [its unified run contract](../task/SKILL.md#unified-run-contract) owns the publication, CI and merge gates, and [delivery before agent completion](../task/SKILL.md#delivery-before-agent-completion) owns when a task may be closed. This skill only covers how.
 
 ## Safety rules (every repository)
 
-- Source and non-exempt delivery always use a PR, never a direct protected/base push. The only explicit workspace-maintenance exception is [rh-task → Explicit workspace maintenance](../rh-task/SKILL.md#explicit-workspace-maintenance), through `pivan-harness workspace-publish`, not manual `git push main`. Actual protections and failed guardrails still bind.
+- Source and non-exempt delivery always use a PR, never a direct protected/base push. The only explicit workspace-maintenance exception is [task → Explicit workspace maintenance](../task/SKILL.md#explicit-workspace-maintenance), through `pivan-harness workspace-publish`, not manual `git push main`. Actual protections and failed guardrails still bind.
 - Never force-push a shared branch (`dev`, `staging`, `main`, `master`). Force-pushing your own feature branch is fine.
 
 ## Worktrees and branches
 
 Create source worktrees with `pivan-harness task-source-setup <task-path>` (for workspace changes add `--repo pivan-workspace --repo-path <absolute workspace>`). Never create feature branches in a primary checkout.
 
-Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion, worktree removal or broad cleanup, including after Done; see [rh-task](../rh-task/SKILL.md#scheduler-owned-worktree-disposal).
+Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion, worktree removal or broad cleanup, including after Done; see [task](../task/SKILL.md#scheduler-owned-worktree-disposal).
 
 If Git reports a stale `.git/index.lock`, inspect it with `pivan-harness git-index-lock inspect --checkout <absolute-checkout>` and only then use `recover --expect <token> --confirm-remove-lock`. Never delete the lock by hand.
 
@@ -57,7 +57,7 @@ gh run view <run-id> --repo <owner/name> --log-failed > <scratch>/run-<run-id>.l
 ```
 
 - **Likely transient infrastructure:** DNS or connectivity errors, package registry timeouts, runner network flakiness, download failures or 5xx errors from package services, occurring before the project's own build or tests run. Rerun the failed jobs once (`gh run rerun <run-id> --failed`) and record the classification and result.
-- **Everything else** (test assertions, type, lint or build errors, workflow or config errors, dependency conflicts, missing secrets, or logs too unclear to classify): do not rerun to get green. Diagnose and repair under [rh-task](../rh-task/SKILL.md#diagnosis-and-bounded-necessary-repair). Missing secrets or a required operator decision are real stops.
+- **Everything else** (test assertions, type, lint or build errors, workflow or config errors, dependency conflicts, missing secrets, or logs too unclear to classify): do not rerun to get green. Diagnose and repair under [task](../task/SKILL.md#diagnosis-and-bounded-necessary-repair). Missing secrets or a required operator decision are real stops.
 
 ## Merging
 

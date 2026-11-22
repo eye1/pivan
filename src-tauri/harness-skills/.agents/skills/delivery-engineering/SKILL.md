@@ -24,7 +24,7 @@ Plan outcomes that can be verified, inspected and rejected or reverted cheaply, 
 
 Judge intent, blast radius and the cost of validation and reversal, not counts of files, lines or time. Necessary tests, bounded task-needed repairs and safe mechanical changes are not expansion by themselves.
 
-When a simple request grows into broad abstraction, restructuring or an unrelated migration, **warn and stop before planning or implementing that expansion**. Explain the review and reversal risk and offer a minimal scope or separate deliveries. [rh-task](../rh-task/SKILL.md#material-scope-changes-require-operator-approval) owns what counts as approval and how it is recorded. [pragmatic-engineering](../pragmatic-engineering/SKILL.md) has recognition examples and simpler alternatives.
+When a simple request grows into broad abstraction, restructuring or an unrelated migration, **warn and stop before planning or implementing that expansion**. Explain the review and reversal risk and offer a minimal scope or separate deliveries. [task](../task/SKILL.md#material-scope-changes-require-operator-approval) owns what counts as approval and how it is recorded. [pragmatic-engineering](../pragmatic-engineering/SKILL.md) has recognition examples and simpler alternatives.
 
 ## Build quality in and shorten feedback
 
@@ -39,7 +39,7 @@ This skill owns the validation sequence. Other guidance points here.
 3. Fix and repeat the affected checks and smoke until behavior is stable, before running expensive suites again.
 4. At final delivery, merge the current base and review the impact of the whole branch, the incoming base and local/environment inputs. Refresh what that impact touches.
 5. Publish the PR on that targeted evidence; hosted CI can still be running.
-6. Aim for one expensive hosted run on the stable PR head, then a checked merge. rh-task owns CI waiting, merge and provider confirmation.
+6. Aim for one expensive hosted run on the stable PR head, then a checked merge. task owns CI waiting, merge and provider confirmation.
 
 Edge rules:
 
@@ -60,7 +60,7 @@ Before establishing or materially changing CI, including Optimize CI work or new
 
 Choose evidence for the whole branch and incoming base, not just the latest commit or a diagnostic pass. Say what was tested, why it is sufficient and what risk remains. Keep mutable build state isolated per worktree. A base sync calls for impact review, not an automatic full rerun; never reuse another session's or an old head's pass. A full local run needs a stated reason or an explicit saved obligation. Linux cannot prove macOS behavior.
 
-[rh-task](../rh-task/SKILL.md#diagnosis-and-bounded-necessary-repair) owns failure handling, repair limits and changes to saved validation obligations; its [unified run contract](../rh-task/SKILL.md#unified-run-contract) owns publication and merge gates.
+[task](../task/SKILL.md#diagnosis-and-bounded-necessary-repair) owns failure handling, repair limits and changes to saved validation obligations; its [unified run contract](../task/SKILL.md#unified-run-contract) owns publication and merge gates.
 
 ## Integrate continuously and grow pipeline confidence
 
@@ -113,7 +113,7 @@ When applicable, controlled sources should reconstruct the assets needed to buil
 
 ## Forming a new epic
 
-From the delivery angle, before choosing workstreams: map the path from idea to operator value (queues, handoffs, owners); identify validation and pipeline needs, integration points and artifact/configuration ownership; surface migration, rollback, blast-radius and recovery risks; define operability, security and versioned-asset responsibilities; and decide how production or user feedback reaches the work. Split workstreams where ownership, independent validation, deployability, risk or sequencing justifies it. For non-software epics, mark delivery concerns N/A instead of inventing pipeline work. [rh-epic](../rh-epic/SKILL.md) owns the creation procedure.
+From the delivery angle, before choosing workstreams: map the path from idea to operator value (queues, handoffs, owners); identify validation and pipeline needs, integration points and artifact/configuration ownership; surface migration, rollback, blast-radius and recovery risks; define operability, security and versioned-asset responsibilities; and decide how production or user feedback reaches the work. Split workstreams where ownership, independent validation, deployability, risk or sequencing justifies it. For non-software epics, mark delivery concerns N/A instead of inventing pipeline work. [epic](../epic/SKILL.md) owns the creation procedure.
 
 ## Boundaries with other guidance
 

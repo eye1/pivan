@@ -16,12 +16,12 @@ describe("app-owned harness skill packaging", () => {
       "ci-design",
       "clean-code",
       "delivery-engineering",
+      "epic",
+      "gh-git",
       "pragmatic-engineering",
-      "rh-epic",
-      "rh-gh-git",
-      "rh-resolve-conflicts",
-      "rh-task",
+      "resolve-conflicts",
       "smoke-testing",
+      "task",
     ]);
     for (const name of names) {
       const path = `.agents/skills/${name}/SKILL.md`;
@@ -59,7 +59,7 @@ describe("app-owned harness skill packaging", () => {
     expect(embedded).toEqual(paths);
     expect(paths.some((path) => path.startsWith("prompts/"))).toBe(false);
     expect(ownership.files.some((file) => file.path.startsWith(".agents/commands/"))).toBe(false);
-    expect(paths).toContain(".agents/skills/rh-task/task-state.md");
+    expect(paths).toContain(".agents/skills/task/task-state.md");
   });
 
   it("routes engineering judgment through relative skill links, not startup context", () => {
@@ -95,7 +95,7 @@ describe("app-owned harness skill packaging", () => {
   });
 
   it("routes CI design conditionally through its owners without a startup preload", () => {
-    for (const name of ["delivery-engineering", "rh-epic", "rh-task"]) {
+    for (const name of ["delivery-engineering", "epic", "task"]) {
       const text = readFileSync(resolve(bundleRoot, `.agents/skills/${name}/SKILL.md`), "utf8");
       expect(text).toContain("(../ci-design/SKILL.md)");
       expect(text).toMatch(/establishing or materially changing CI/);
@@ -125,7 +125,7 @@ describe("app-owned harness skill packaging", () => {
 
   it("places intent assessment before stub publication and reconciliation before finalized state", () => {
     const lifecycle = readFileSync(
-      resolve(bundleRoot, ".agents/skills/rh-task/task-lifecycle.md"),
+      resolve(bundleRoot, ".agents/skills/task/task-lifecycle.md"),
       "utf8",
     );
     const create = lifecycle.split("## Create a new task\n")[1].split("\n## ")[0];
@@ -142,15 +142,13 @@ describe("app-owned harness skill packaging", () => {
 
   it("keeps friction sweeps record-only and removes the retired Proposed helper", () => {
     const skill = (name: string) =>
-      readFileSync(resolve(bundleRoot, `.agents/skills/rh-task/${name}`), "utf8");
+      readFileSync(resolve(bundleRoot, `.agents/skills/task/${name}`), "utf8");
     const sweep = skill("task-state.md");
     const capture = sweep.slice(sweep.indexOf("## 0."), sweep.indexOf("## 1."));
     // Behavioral boundary: a sweep never creates tickets.
     expect(capture).toContain("must not publish a ticket, reserve an ID, modify epic policy");
     expect(skill("task-lifecycle.md")).not.toContain("--status proposed");
-    expect(existsSync(resolve(bundleRoot, ".agents/skills/rh-task/e0001-proposals.md"))).toBe(
-      false,
-    );
+    expect(existsSync(resolve(bundleRoot, ".agents/skills/task/e0001-proposals.md"))).toBe(false);
   });
 
   it("keeps installed harness references out of embedded workspace docs", () => {

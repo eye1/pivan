@@ -1,6 +1,6 @@
 ## Autostart implementation — captured operator opt-in for this creation session
 
-Follow `rh-task/SKILL.md` → Unified run contract and `pivan-harness task-start --help` for the separate verified handoff, not another publication:
+Follow `task/SKILL.md` → Unified run contract and `pivan-harness task-start --help` for the separate verified handoff, not another publication:
 
 - For each eligible ticket published here, finish all creator writes, required spec/finalized creation state, checks and the final creation sweep BEFORE calling `pivan-harness task-start "<absolute-created-task-path>"`. Never republish to request launch.
 - For a requested executable chain, finish declaration and verification of ALL members under the common chain contract, then hand off only the initial task. Its opted-in start approves the unchanged declared snapshot once; never independently start downstream members. Continuation waits for canonical finalization and native settlement, with no manual registration step.

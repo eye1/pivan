@@ -198,7 +198,7 @@ so genuine competing executors still refuse while idle sources retain ownership.
 Both wrench owners delegate
 new tickets to dedicated guided creators, retaining normal complete-contract formation; no new persisted Proposed stage or
 layer/cost ceremony is introduced. Qualitative guidance points to bundled
-`rh-task/task-lifecycle.md`, not duplicated tables in each consumer.
+`task/task-lifecycle.md`, not duplicated tables in each consumer.
 
 Existing Proposed review launch/identity/cancellation code remains solely for legacy
 inspection/recovery under saved gates; retirement never approves/finalizes/starts

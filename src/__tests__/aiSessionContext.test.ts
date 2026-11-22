@@ -7,8 +7,8 @@ describe("deriveAiSessionContext", () => {
     const root =
       "/Users/example/Library/Application Support/com.pivan.app/harness-skills/digest/.agents/skills";
     const paths = [
-      `${root}/rh-task/SKILL.md`,
-      `${root}/rh-task/task-state.md`,
+      `${root}/task/SKILL.md`,
+      `${root}/task/task-state.md`,
       "/workspace/.agents/skills/custom/SKILL.md",
       "/legacy/.agents/skills/rh-task/SKILL.md",
       "/docs/skills/rh-task/SKILL.md",
@@ -33,7 +33,7 @@ describe("deriveAiSessionContext", () => {
     expect(result.contextLoads.map((load) => load.path).sort()).toEqual(paths.slice(0, 4).sort());
     expect(result.contextLoads).toContainEqual(
       expect.objectContaining({
-        name: "rh-task/task-state.md",
+        name: "task/task-state.md",
         path: paths[1],
         readCount: 1,
         size: expect.objectContaining({ lines: 2, chars: 10, bytes: 10 }),

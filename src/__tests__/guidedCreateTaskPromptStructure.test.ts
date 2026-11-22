@@ -146,7 +146,7 @@ for (const path of ["direct", "compiled asset"] as const) {
                 });
           const prereads = sections(prompt).find(({ title }) => title === "Before drafting")!;
           expect(prereads.body).toContain("`smoke-testing`");
-          expect(prereads.body).toContain("`rh-epic` → Create a new epic");
+          expect(prereads.body).toContain("`epic` → Create a new epic");
           expect(prompt).toContain("Do not create files while material details are missing");
         }
       },
@@ -262,7 +262,7 @@ for (const path of ["direct", "compiled asset"] as const) {
           "Attachment inspection and retention requirements",
         );
         expect(parts[manifestAt + 1].body).toContain(
-          "`rh-task/task-lifecycle.md` → Create a new task",
+          "`task/task-lifecycle.md` → Create a new task",
         );
         expect(prompt).not.toContain(image.name);
         const operator = parts.find(({ title }) => title.startsWith("Operator additions"))!;
@@ -274,7 +274,7 @@ for (const path of ["direct", "compiled asset"] as const) {
         if (autostartImplementation) {
           expect(parts.indexOf(handoff!)).toBeGreaterThan(manifestAt + 1);
           expect(handoff!.body).toContain("pivan-harness task-start --help");
-          expect(handoff!.body).toContain("`rh-task/SKILL.md` → Unified run contract");
+          expect(handoff!.body).toContain("`task/SKILL.md` → Unified run contract");
         } else expect(handoff).toBeUndefined();
       },
     );

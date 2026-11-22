@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Structural checks for T0149's repository-change-first ticket boundary.
 
-AGENTS.md owns the workspace rule and rh-task carries the operational version.
+AGENTS.md owns the workspace rule and task carries the operational version.
 These check that both sections exist and keep their key boundaries, not exact
 wording (T1736 removed wording pins). T1767 makes the boundary operational-first:
 workspace operations proceed, development and risky delivery need a task.
@@ -14,7 +14,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[4]
 SCAFFOLD = ROOT / "src-tauri/workspace-scaffold"
 AGENTS = SCAFFOLD / "AGENTS.md"
-RH_TASK = ROOT / "src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md"
+RH_TASK = ROOT / "src-tauri/harness-skills/.agents/skills/task/SKILL.md"
 
 
 def section(text: str, heading: str) -> str:

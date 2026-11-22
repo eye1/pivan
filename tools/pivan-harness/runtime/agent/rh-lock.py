@@ -2,7 +2,7 @@
 """
 Usage: pivan-harness lock <path-to-lock-file> [--force]
 
-Acquire or refresh a task lock (the rh-task skill's lock workflow) in one call.
+Acquire or refresh a task lock (the task skill's lock workflow) in one call.
 
 Exit codes:
   0 — lock created or updated successfully (or force-claimed)

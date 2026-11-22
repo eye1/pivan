@@ -9,14 +9,14 @@ Built-in skills are app-owned and advertised by native Pi. Resolve each `SKILL.m
 Each rule below is stated once; the linked skill owns the details.
 
 - **CLI orientation:** at the start of each new working session, run and inspect `pivan-harness --help` once before choosing operational commands. Later, use `<command> --help` when syntax is uncertain. Never guess commands or patch the installed runtime.
-- **Baseline reads:** on first use, read the advertised `rh-task/SKILL.md` and `rh-task/task-state.md` with the read tool. Seeing a skill listed is not a read. Load other helpers only for the subflow you invoke.
+- **Baseline reads:** on first use, read the advertised `task/SKILL.md` and `task/task-state.md` with the read tool. Seeing a skill listed is not a read. Load other helpers only for the subflow you invoke.
 - **Engineering reads:** read `clean-code/SKILL.md` before coding, refactoring or forming a new epic. Read `delivery-engineering/SKILL.md` before forming a new epic or choosing validation for heavy or contended work. Docs, research and bounded mechanical work are exempt until they become implementation.
-- **Reuse:** a genuine earlier read stays valid while that content is unchanged and still in context. Reread guidance that is missing, truncated, summarized, changed or uncertain. Reuse never replaces fresh task state, current controls or required sweeps. `rh-task` owns the full rule.
-- **Plugins:** on first loading a built-in, read the workspace `.agents/skills/plugins.json` if present, then its enabled matching plugin `SKILL.md` files in registry order. Plugins add guidance; the bundled skill wins conflicts unless the operator explicitly overrides.
+- **Reuse:** a genuine earlier read stays valid while that content is unchanged and still in context. Reread guidance that is missing, truncated, summarized, changed or uncertain. Reuse never replaces fresh task state, current controls or required sweeps. `task` owns the full rule.
+- **Plugins:** on first loading a built-in, read the workspace `.agents/skills/plugins.json` if present, then its enabled matching plugin `SKILL.md` files in registry order. For plugin matching, old targets `rh-epic`, `rh-gh-git`, `rh-resolve-conflicts` and `rh-task` mean `epic`, `gh-git`, `resolve-conflicts` and `task` respectively. Read each matching plugin once even if both targets occur. Plugins add guidance; the bundled skill wins conflicts unless the operator explicitly overrides.
 
 ## Task-state sweep (non-negotiable)
 
-Run the `rh-task/task-state.md` sweep before switching tasks, ending a session, after significant plan or scope decisions, and when closing or releasing a lock.
+Run the `task/task-state.md` sweep before switching tasks, ending a session, after significant plan or scope decisions, and when closing or releasing a lock.
 
 ## Files in this workspace
 
@@ -37,7 +37,7 @@ Run the `rh-task/task-state.md` sweep before switching tasks, ending a session, 
 
 - **Retained outputs** go in the primary workspace's `artifacts/<epic-id>/<task-id>/`, never only in a worktree. Legacy task `content/` folders stay readable but are not a destination. Artifacts are not protected by Git; back them up yourself if needed. Writing artifacts needs no commit or PR. See source `docs/workspace-artifacts.md`.
 - **Shared local resources** that belong to no task, such as a tool environment or stored skills, also live under `artifacts/` and are listed in `artifacts/README.md`. If that file exists, check it before installing a tool or library. When you add such a resource, record it there, creating the file if needed.
-- **Guided Create screenshots** are temporary evidence, not artifacts: each ticket's `task-scratch path <task> --category evidence --create` directory, `input-images/`, per `rh-task/task-lifecycle.md` → Create a new task. They expire with evidence retention; record their essential interpretation in text and never commit or upload them.
+- **Guided Create screenshots** are temporary evidence, not artifacts: each ticket's `task-scratch path <task> --category evidence --create` directory, `input-images/`, per `task/task-lifecycle.md` → Create a new task. They expire with evidence retention; record their essential interpretation in text and never commit or upload them.
 - **Scratch** goes only in `tmp/<epic-id>/<task-id>/` (`pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create`; Pi Bash exports `PIVAN_TASK_SCRATCH`), never in the task folder. Never blanket-delete legacy task-local tmp folders.
 - **Worktrees** are app-owned; the scheduler owns their disposal.
 
@@ -53,17 +53,17 @@ The operator is the final authority over Pivan-authored prompts, skills and proc
 
 ### Task workflow and completion
 
-Use `rh-epic` for epic scope and `rh-task` for tasks. Plan before code, update checklist and trace right after each action, and stay on the active task. Do not surface unrelated task state unprompted.
+Use `epic` for epic scope and `task` for tasks. Plan before code, update checklist and trace right after each action, and stay on the active task. Do not surface unrelated task state unprompted.
 
-Before marking a task Done, every agreed PR must be provider-confirmed merged and the remaining work complete (`rh-task` → Delivery before agent completion). Only explicit operator acceptance of this particular unfinished delivery permits completion with it; record that decision. Autonomy, Start and attribution are not that acceptance. Done is a judgment, not a certificate that tests passed, and it grants no merge, start, deploy or cleanup.
+Before marking a task Done, every agreed PR must be provider-confirmed merged and the remaining work complete (`task` → Delivery before agent completion). Only explicit operator acceptance of this particular unfinished delivery permits completion with it; record that decision. Autonomy, Start and attribution are not that acceptance. Done is a judgment, not a certificate that tests passed, and it grants no merge, start, deploy or cleanup.
 
 ### Ticket boundary
 
-A task is for **development and risky delivery**, not for operating the workspace. Requested, bounded operations need no task while they leave maintained source unchanged: workspace administration (including installing an existing skill or package as supplied, scripts included), opening, rebuilding or restarting an app from existing sources or runbooks, and read-only inspection, debugging or RCA. A Git-tracked workspace is not by itself a task trigger. `rh-task` → Ticket boundary for operational actions owns the details.
+A task is for **development and risky delivery**, not for operating the workspace. Requested, bounded operations need no task while they leave maintained source unchanged: workspace administration (including installing an existing skill or package as supplied, scripts included), opening, rebuilding or restarting an app from existing sources or runbooks, and read-only inspection, debugging or RCA. A Git-tracked workspace is not by itself a task trigger. `task` → Ticket boundary for operational actions owns the details.
 
 Create or use a task before developing or changing maintained implementation (source, scripts, configuration, workflows), substantive policy/safety/visibility decisions, approvals/safety exceptions, releases/tags, manual deploys, production changes or a separately scoped durable deliverable; bookkeeping inside an existing task needs no second task. A fix found while diagnosing stops at this boundary.
 
-A request authorizes only that bounded action. Publishing administration to `main` needs explicit publication approval and uses `pivan-harness workspace-publish` (`rh-task` → Explicit workspace maintenance).
+A request authorizes only that bounded action. Publishing administration to `main` needs explicit publication approval and uses `pivan-harness workspace-publish` (`task` → Explicit workspace maintenance).
 
 ### Harness feedback
 
@@ -74,4 +74,4 @@ The task-state sweep (Step 0) records evidenced, avoidable process drag in the t
 - **Source delivery always uses a task worktree, feature branch and PR; never directly push protected/base/shared branches.** Only approved explicit workspace maintenance through the managed `workspace-publish` exception above may persist on primary `main`; it grants no manual direct push, force push, protection or failed-guardrail bypass.
 - Keep the primary pivan-workspace checkout on **main**. Create workspace worktrees with `pivan-harness task-source-setup <task> --repo pivan-workspace --repo-path <absolute-primary>`; never create or switch feature branches in the primary. `--allow-dirty-primary` is only for classified task-state changes; unexplained changes are a stop.
 - Operational auto-commit persists task and control state, not source delivery. Explicit maintenance does not broaden automatic sync, and works with automatic sync Off. Missing command support requires separately authorized compatible adoption, never an installed patch or direct-main workaround.
-- Validation, publication, CI and merge follow `rh-task` → Unified run contract and `delivery-engineering` → Early smoke and stable-head validation.
+- Validation, publication, CI and merge follow `task` → Unified run contract and `delivery-engineering` → Early smoke and stable-head validation.

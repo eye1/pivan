@@ -169,7 +169,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
                      "src-tauri/Cargo.toml", "src-tauri/src/lib.rs", "src-tauri/src/dock_icon.m",
                      "src-tauri/capabilities/default.json", "src-tauri/icons/icon.icns",
                      "src-tauri/icons/README.md", "src-tauri/new-resource/config.json",
-                     "src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md",
+                     "src-tauri/harness-skills/.agents/skills/task/SKILL.md",
                      "src-tauri/bundled-pi-cli/package.json", "src-tauri/bundled-pi-cli/package-lock.json",
                      "src-tauri/workspace-scaffold/scaffold-ownership.json"],
             "frontend": ["vite.config.ts", "index.html", "tsconfig.app.json"],

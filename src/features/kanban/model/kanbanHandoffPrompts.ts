@@ -8,7 +8,7 @@ export const DEFAULT_KANBAN_START_RESUME_PROMPT =
   "Read checklist.md, plan.md, trace.md, and kanban.json, then complete the task end-to-end.";
 export const DEFAULT_KANBAN_START_EVIDENCE = "Created by one-click Kanban task start.";
 
-const controls = "Current saved controls and rh-task apply.";
+const controls = "Current saved controls and task apply.";
 
 export function buildKanbanPreflightResumePrompt(input: { taskId: string; runId: string }) {
   return `Resume ${input.taskId} run ${input.runId} from its linked Pi session. ${controls}`;

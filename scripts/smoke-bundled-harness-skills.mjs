@@ -37,10 +37,10 @@ const names = [
   "clean-code",
   "delivery-engineering",
   "pragmatic-engineering",
-  "rh-epic",
-  "rh-gh-git",
-  "rh-resolve-conflicts",
-  "rh-task",
+  "epic",
+  "gh-git",
+  "resolve-conflicts",
+  "task",
   "smoke-testing",
 ];
 function skill(base, name, bytes) {
@@ -61,6 +61,11 @@ for (const name of names) {
   skill(configured, name, "CONFIGURED LEGACY");
   skill(join(otherPackage, "skills"), name, "PACKAGE LEGACY");
 }
+// Old identities are independent discovered resources, not hidden aliases.
+const legacyNames = ["rh-epic", "rh-gh-git", "rh-resolve-conflicts", "rh-task"];
+const legacySkills = legacyNames.map((name) =>
+  skill(join(cwd, ".agents/skills"), name, "INDEPENDENT OLD-NAME BYTES"),
+);
 function prompt(base, name, bytes) {
   mkdirSync(base, { recursive: true });
   const path = join(base, `${name}.md`);
@@ -77,7 +82,7 @@ writeFileSync(
   JSON.stringify({
     schemaVersion: 1,
     plugins: [
-      { name: "local-plugin", path: "local-plugin/SKILL.md", extends: ["rh-task"], enabled: true },
+      { name: "local-plugin", path: "local-plugin/SKILL.md", extends: ["rh-task", "task"], enabled: true },
     ],
   }),
 );
@@ -102,6 +107,7 @@ const preserved = [
   plugin,
   registry,
   customPrompt,
+  ...legacySkills,
   ...names.map((name) => join(cwd, ".agents/skills", name, "SKILL.md")),
 ].map((path) => [path, readFileSync(path)]);
 async function load(options) {
@@ -159,6 +165,20 @@ assert.match(smokeSkill.description, /materially adjusted/);
 assert.match(smokeSkill.description, /Ordinary execution/);
 assert(result.skills.some((skill) => skill.filePath === custom));
 assert(result.skills.some((skill) => skill.filePath === plugin));
+for (const path of legacySkills) {
+  assert(result.skills.some((skill) => skill.filePath === path));
+}
+assert.equal(
+  result.skills.filter((skill) => skill.filePath.startsWith(`${packageRoot}/`)).length,
+  10,
+  "exactly ten app-owned identities, with no old-name aliases",
+);
+for (const relative of ["task/task-state.md", "epic/repo-catalog-schema.md"]) {
+  assert.deepEqual(
+    readFileSync(join(packageRoot, ".agents/skills", relative)),
+    readFileSync(join(repo, "src-tauri/harness-skills/.agents/skills", relative)),
+  );
+}
 const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json")));
 assert.deepEqual(manifest.pi.prompts, []);
 assert(!existsSync(join(packageRoot, "prompts/rh-hygiene.md")));
@@ -209,7 +229,7 @@ assert.equal(
 for (const [path, bytes] of preserved)
   assert.deepEqual(readFileSync(path), bytes, "legacy/custom/registry bytes preserved");
 assert(
-  readFileSync(join(packageRoot, ".agents/skills/rh-task/task-state.md"), "utf8").includes(
+  readFileSync(join(packageRoot, ".agents/skills/task/task-state.md"), "utf8").includes(
     "task-state",
   ),
 );
@@ -227,6 +247,8 @@ console.log(
       selected: result.skills.map((s) => ({ name: s.name, path: s.filePath })),
       collisions: result.diagnostics.filter((d) => d.type === "collision").length,
       customAndLegacyBytes: "unchanged",
+      independentOldNames: legacyNames,
+      pluginTargets: ["rh-task", "task"],
       appOwnedPrompts: 0,
       freshAndRepeatedHygienePrompt: "absent",
       independentHygienePrompt: {

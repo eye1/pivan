@@ -148,8 +148,8 @@ describe("conditional compiled Create assets", () => {
   it("routes screenshot and handoff details to existing source owners", () => {
     const assets = bundledGuidedCreatePrompts();
     for (const [asset, path, heading] of [
-      [assets.imageRetention, "rh-task/task-lifecycle.md", "Create a new task"],
-      [assets.autostartHandoff, "rh-task/SKILL.md", "Unified run contract"],
+      [assets.imageRetention, "task/task-lifecycle.md", "Create a new task"],
+      [assets.autostartHandoff, "task/SKILL.md", "Unified run contract"],
     ] as const) {
       expect(asset.content).toContain(`\`${path}\` → ${heading}`);
       const owner = readFileSync(`src-tauri/harness-skills/.agents/skills/${path}`, "utf8");

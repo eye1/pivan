@@ -30,48 +30,48 @@ const ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../harness-skills/.agents/skills/pragmatic-engineering/SKILL.md"),
     ),
     (
-        ".agents/skills/rh-epic/SKILL.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-epic/SKILL.md"),
+        ".agents/skills/epic/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/epic/SKILL.md"),
     ),
     (
-        ".agents/skills/rh-epic/repo-catalog-schema.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-epic/repo-catalog-schema.md"),
+        ".agents/skills/epic/repo-catalog-schema.md",
+        include_bytes!("../harness-skills/.agents/skills/epic/repo-catalog-schema.md"),
     ),
     (
-        ".agents/skills/rh-gh-git/SKILL.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-gh-git/SKILL.md"),
+        ".agents/skills/gh-git/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/gh-git/SKILL.md"),
     ),
     (
-        ".agents/skills/rh-resolve-conflicts/SKILL.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-resolve-conflicts/SKILL.md"),
+        ".agents/skills/resolve-conflicts/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/resolve-conflicts/SKILL.md"),
     ),
     (
-        ".agents/skills/rh-task/SKILL.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-task/SKILL.md"),
+        ".agents/skills/task/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/task/SKILL.md"),
     ),
     (
-        ".agents/skills/rh-task/checklist-schema.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-task/checklist-schema.md"),
+        ".agents/skills/task/checklist-schema.md",
+        include_bytes!("../harness-skills/.agents/skills/task/checklist-schema.md"),
     ),
     (
-        ".agents/skills/rh-task/kanban-json-schema.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-task/kanban-json-schema.md"),
+        ".agents/skills/task/kanban-json-schema.md",
+        include_bytes!("../harness-skills/.agents/skills/task/kanban-json-schema.md"),
     ),
     (
-        ".agents/skills/rh-task/kanban.schema.json",
-        include_bytes!("../harness-skills/.agents/skills/rh-task/kanban.schema.json"),
+        ".agents/skills/task/kanban.schema.json",
+        include_bytes!("../harness-skills/.agents/skills/task/kanban.schema.json"),
     ),
     (
-        ".agents/skills/rh-task/kanban-stages.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-task/kanban-stages.md"),
+        ".agents/skills/task/kanban-stages.md",
+        include_bytes!("../harness-skills/.agents/skills/task/kanban-stages.md"),
     ),
     (
-        ".agents/skills/rh-task/task-lifecycle.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-task/task-lifecycle.md"),
+        ".agents/skills/task/task-lifecycle.md",
+        include_bytes!("../harness-skills/.agents/skills/task/task-lifecycle.md"),
     ),
     (
-        ".agents/skills/rh-task/task-state.md",
-        include_bytes!("../harness-skills/.agents/skills/rh-task/task-state.md"),
+        ".agents/skills/task/task-state.md",
+        include_bytes!("../harness-skills/.agents/skills/task/task-state.md"),
     ),
     (
         ".agents/skills/smoke-testing/SKILL.md",
@@ -112,11 +112,11 @@ fn real_directory(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-const GUI_CREATION_ROUTING: &str = "GUI task creation: only a dedicated guided Create session (launched with the standard guided-create contract) creates and publishes tickets by default. In every other GUI session (ordinary, epic, task worker, repair, cockpit wrench), delegate an operator-requested new ticket with `pivan-harness task-create-session --input <JSON-file>` (see its --help): pass the existing epicId and the rough idea as data; autostartImplementation defaults to false. The creator starts in the background and the operator answers its questions by selecting it in Sidebar AI Sessions. A submitted, claimed or unknown request is not a published ticket: keep the request and session IDs and reconcile, never blindly retry. If the capability is missing, the app and runtime need a coordinated upgrade, or the operator uses New AI Session -> Create task. A generic request to create a ticket is not permission to create it directly here; only an explicit operator instruction to create in THIS session is, and then follow rh-task task creation. Record-only friction sweeps never become intake, and a delegated creator grants no Start, publication or successor consent.";
+const GUI_CREATION_ROUTING: &str = "GUI task creation: only a dedicated guided Create session (launched with the standard guided-create contract) creates and publishes tickets by default. In every other GUI session (ordinary, epic, task worker, repair, cockpit wrench), delegate an operator-requested new ticket with `pivan-harness task-create-session --input <JSON-file>` (see its --help): pass the existing epicId and the rough idea as data; autostartImplementation defaults to false. The creator starts in the background and the operator answers its questions by selecting it in Sidebar AI Sessions. A submitted, claimed or unknown request is not a published ticket: keep the request and session IDs and reconcile, never blindly retry. If the capability is missing, the app and runtime need a coordinated upgrade, or the operator uses New AI Session -> Create task. A generic request to create a ticket is not permission to create it directly here; only an explicit operator instruction to create in THIS session is, and then follow task task creation. Record-only friction sweeps never become intake, and a delegated creator grants no Start, publication or successor consent.";
 
 fn context(root: &Path) -> String {
     format!(
-        "Pivan built-in skills are app-owned at {}. Built-in skill names, and older .agents/skills/<built-in>/ references, mean this directory, not legacy workspace copies (which stay byte-for-byte untouched). Helpers resolve relative to the loaded SKILL.md. Workspace AGENTS.md owns the reading, plugin and CLI-orientation rules.\n\n{GUI_CREATION_ROUTING}\n",
+        "Pivan built-in skills are app-owned at {}. Built-in skill names, and older .agents/skills/<built-in>/ references, mean this directory, not legacy workspace copies (which stay byte-for-byte untouched). Helpers resolve relative to the loaded SKILL.md. Historical built-in names rh-epic, rh-gh-git, rh-resolve-conflicts and rh-task route respectively to epic, gh-git, resolve-conflicts and task here, including old helper references; retained generations keep their original bytes. Workspace AGENTS.md owns the reading, plugin and CLI-orientation rules.\n\n{GUI_CREATION_ROUTING}\n",
         root.join(".agents/skills").display()
     )
 }
@@ -305,7 +305,7 @@ pub(crate) fn preview_path(app_support: &Path, requested: &Path) -> Option<PathB
     let asset = parts.as_path().to_str()?;
     if !asset.starts_with(".agents/skills/")
         || !asset.ends_with(".md")
-        || !ASSETS.iter().any(|(p, _)| *p == asset)
+        || !(ASSETS.iter().any(|(p, _)| *p == asset) || retention::historical_preview_asset(asset))
     {
         return None;
     }
@@ -339,17 +339,17 @@ mod tests {
                 .count(),
             10
         );
-        assert!(root.join(".agents/skills/rh-task/task-state.md").is_file());
-        let schema = root.join(".agents/skills/rh-epic/repo-catalog-schema.md");
+        assert!(root.join(".agents/skills/task/task-state.md").is_file());
+        let schema = root.join(".agents/skills/epic/repo-catalog-schema.md");
         assert_eq!(
             preview_path(support.path(), &schema),
             Some(schema.canonicalize().unwrap())
         );
         assert_eq!(
-            fs::read(root.join(".agents/skills/rh-task/kanban-stages.md")).unwrap(),
+            fs::read(root.join(".agents/skills/task/kanban-stages.md")).unwrap(),
             ASSETS
                 .iter()
-                .find(|(path, _)| *path == ".agents/skills/rh-task/kanban-stages.md")
+                .find(|(path, _)| *path == ".agents/skills/task/kanban-stages.md")
                 .unwrap()
                 .1
         );
@@ -415,16 +415,16 @@ mod tests {
     fn editor_preview_is_finite_regular_markdown_only() {
         let support = tempfile::tempdir().unwrap();
         let root = materialize(support.path()).unwrap();
-        let helper = root.join(".agents/skills/rh-task/task-state.md");
+        let helper = root.join(".agents/skills/task/task-state.md");
         assert_eq!(
             preview_path(support.path(), &helper),
             Some(helper.canonicalize().unwrap())
         );
         assert!(preview_path(support.path(), &root.join("package.json")).is_none());
-        assert!(preview_path(support.path(), &root.join(".agents/skills/rh-task")).is_none());
+        assert!(preview_path(support.path(), &root.join(".agents/skills/task")).is_none());
         assert!(preview_path(
             support.path(),
-            &root.join(".agents/skills/rh-task/../rh-task/SKILL.md")
+            &root.join(".agents/skills/task/../task/SKILL.md")
         )
         .is_none());
         let outside = tempfile::NamedTempFile::new().unwrap();
@@ -441,7 +441,7 @@ mod tests {
     fn missing_or_changed_generation_fails_without_overwrite() {
         let support = tempfile::tempdir().unwrap();
         let root = materialize(support.path()).unwrap();
-        let skill = root.join(".agents/skills/rh-task/SKILL.md");
+        let skill = root.join(".agents/skills/task/SKILL.md");
         fs::write(&skill, "custom bytes").unwrap();
         assert!(materialize(support.path())
             .unwrap_err()
@@ -560,7 +560,7 @@ mod tests {
             .contains("not a symlink"));
         fs::remove_file(support.path().join("harness-skills")).unwrap();
         let root = materialize(support.path()).unwrap();
-        let helper = root.join(".agents/skills/rh-task/task-state.md");
+        let helper = root.join(".agents/skills/task/task-state.md");
         fs::remove_file(&helper).unwrap();
         std::os::unix::fs::symlink(outside.path(), &helper).unwrap();
         assert!(materialize(support.path()).is_err());

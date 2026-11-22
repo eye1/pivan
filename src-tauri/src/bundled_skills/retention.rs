@@ -27,17 +27,48 @@ const RETIRED_SKILL_ASSETS: [&str; 5] = [
 // with the retired skill in its original position. Recognition only: retired bytes
 // are never embedded or materialized.
 fn historical_paths() -> Vec<&'static str> {
-    let mut paths = vec![ASSETS[0].0, RETIRED_PROMPT];
-    for (path, _) in &ASSETS[1..] {
-        paths.push(*path);
-        if *path == RETIRED_SKILL_ANCHOR {
-            paths.extend(RETIRED_SKILL_ASSETS);
-        }
-        if *path == RETIRED_HELPER_ANCHOR {
-            paths.push(RETIRED_HELPER);
-        }
-    }
-    paths
+    vec![
+        "package.json",
+        RETIRED_PROMPT,
+        ".agents/skills/bash-cli/SKILL.md",
+        ".agents/skills/ci-design/SKILL.md",
+        ".agents/skills/clean-code/SKILL.md",
+        ".agents/skills/delivery-engineering/SKILL.md",
+        ".agents/skills/pragmatic-engineering/SKILL.md",
+        ".agents/skills/rh-epic/SKILL.md",
+        ".agents/skills/rh-epic/repo-catalog-schema.md",
+        RETIRED_SKILL_ANCHOR,
+        RETIRED_SKILL_ASSETS[0],
+        RETIRED_SKILL_ASSETS[1],
+        RETIRED_SKILL_ASSETS[2],
+        RETIRED_SKILL_ASSETS[3],
+        RETIRED_SKILL_ASSETS[4],
+        ".agents/skills/rh-resolve-conflicts/SKILL.md",
+        RETIRED_HELPER_ANCHOR,
+        RETIRED_HELPER,
+        ".agents/skills/rh-task/checklist-schema.md",
+        ".agents/skills/rh-task/kanban-json-schema.md",
+        ".agents/skills/rh-task/kanban.schema.json",
+        ".agents/skills/rh-task/kanban-stages.md",
+        ".agents/skills/rh-task/task-lifecycle.md",
+        ".agents/skills/rh-task/task-state.md",
+        ".agents/skills/smoke-testing/SKILL.md",
+    ]
+}
+
+fn allowed_paths() -> Vec<&'static str> {
+    historical_paths()
+        .into_iter()
+        .chain(ASSETS.iter().map(|(p, _)| *p))
+        .collect()
+}
+
+/// Preview only helpers that existed in the pre-rename current inventory.
+/// Retired fleet/Proposed helpers remain excluded as before the rename.
+pub(super) fn historical_preview_asset(asset: &str) -> bool {
+    historical_paths().contains(&asset)
+        && asset != RETIRED_HELPER
+        && !RETIRED_SKILL_ASSETS.contains(&asset)
 }
 
 pub(super) fn generation_name(name: &str) -> bool {
@@ -112,8 +143,46 @@ fn snapshot(path: &Path) -> Result<Tree, String> {
 // compiled bytes. Unknown inventories/formats fail closed for reviewed recovery.
 fn owned(path: &Path, name: &str) -> Result<(), String> {
     let mut inventory = BTreeSet::new();
-    let paths = historical_paths();
-    asset_paths_for(path, path, &mut inventory, &paths)?;
+    let allowed = allowed_paths();
+    asset_paths_for(path, path, &mut inventory, &allowed)?;
+    // Renamed inventories are complete current packages, never old/new mixtures.
+    // Retained bytes/context may differ, but their original digest must still match.
+    let canonical = inventory.contains(".agents/skills/task/SKILL.md");
+    let paths = if canonical {
+        let expected: BTreeSet<_> = ASSETS
+            .iter()
+            .map(|(p, _)| p.to_string())
+            .chain(std::iter::once("pivan-skill-context.txt".to_string()))
+            .collect();
+        if inventory != expected {
+            return Err("incomplete or mixed canonical skill inventory".into());
+        }
+        for (relative, _) in ASSETS.iter().filter(|(p, _)| p.ends_with("/SKILL.md")) {
+            let name = Path::new(relative)
+                .parent()
+                .and_then(Path::file_name)
+                .and_then(|p| p.to_str())
+                .ok_or("invalid canonical skill path")?;
+            let text = fs::read_to_string(path.join(relative)).map_err(|e| e.to_string())?;
+            let mut lines = text.lines();
+            if lines.next() != Some("---")
+                || !lines
+                    .take_while(|line| *line != "---")
+                    .any(|line| line == format!("name: {name}"))
+            {
+                return Err("canonical skill identity does not match its path".into());
+            }
+        }
+        ASSETS.iter().map(|(p, _)| *p).collect()
+    } else {
+        historical_paths()
+    };
+    if inventory
+        .iter()
+        .any(|p| p != "pivan-skill-context.txt" && !paths.contains(&p.as_str()))
+    {
+        return Err("mixed old and canonical skill inventory".into());
+    }
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(path.join("package.json")).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
@@ -122,20 +191,21 @@ fn owned(path: &Path, name: &str) -> Result<(), String> {
         || manifest["pi"]["skills"] != serde_json::json!(["./.agents/skills"])
         || manifest["pi"]["extensions"] != serde_json::json!([])
         || manifest["pi"]["themes"] != serde_json::json!([])
-        || !ASSETS
+        || !paths
             .iter()
             // Historical inventories predate these additions (including retired fleet).
             // Current-generation completeness remains enforced by validate().
-            .filter(|(p, _)| {
+            .filter(|p| {
                 p.ends_with("SKILL.md")
                     && !matches!(
-                        *p,
+                        **p,
                         ".agents/skills/smoke-testing/SKILL.md"
                             | ".agents/skills/pragmatic-engineering/SKILL.md"
                             | ".agents/skills/ci-design/SKILL.md"
                     )
+                    && !RETIRED_SKILL_ASSETS.contains(p)
             })
-            .all(|(p, _)| inventory.contains(*p))
+            .all(|p| inventory.contains(*p))
     {
         return Err("missing native resource-package ownership evidence".into());
     }
@@ -206,7 +276,7 @@ fn inventory(cache: &Path) -> Result<Vec<Generation>, String> {
         }
         let path = entry.path();
         // Bound traversal to known resource paths before capturing identities.
-        asset_paths_for(&path, &path, &mut BTreeSet::new(), &historical_paths())?;
+        asset_paths_for(&path, &path, &mut BTreeSet::new(), &allowed_paths())?;
         let tree = snapshot(&path)?;
         owned(&path, &name)
             .map_err(|e| format!("preserved ambiguous generation {}: {e}", path.display()))?;

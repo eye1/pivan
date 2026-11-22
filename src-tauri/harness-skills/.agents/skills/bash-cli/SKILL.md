@@ -7,7 +7,7 @@ description: >
   spaces/punctuation, inline Python/scripts, here-docs, generated command bodies,
   or after any retry caused by quoting, backticks,
   raw markdown, path splitting, or malformed inline scripts. Use alongside
-  `rh-gh-git` for GitHub/git-specific CLI patterns.
+  `gh-git` for GitHub/git-specific CLI patterns.
 ---
 
 # bash-cli — safe command construction
@@ -96,4 +96,4 @@ For longer or generated scripts, write a temp script under workspace-root `tmp/<
 
 ## Retry/friction signal
 
-If a command fails because raw markdown/backticks were interpreted by the shell, a path split, an option was parsed from content, or an inline script body was malformed, stop and rebuild the command using quoting, `read`, a here-doc, or a temp script before retrying. Repeated command-composition retries are candidate friction signals, not ordinary validation failures; qualify them under `rh-task/task-state.md` Step 0.
+If a command fails because raw markdown/backticks were interpreted by the shell, a path split, an option was parsed from content, or an inline script body was malformed, stop and rebuild the command using quoting, `read`, a here-doc, or a temp script before retrying. Repeated command-composition retries are candidate friction signals, not ordinary validation failures; qualify them under `task/task-state.md` Step 0.

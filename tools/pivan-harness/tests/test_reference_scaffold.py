@@ -29,7 +29,7 @@ def test_retired_docs_absent_or_customized_are_not_required_drift(tmp_path):
     assert drift(workspace).returncode == 0
     assert all(path.read_text() == "customized content" for path in (workspace / "docs").iterdir())
     (workspace / "AGENTS.md").unlink()
-    skill = workspace / ".agents/skills/rh-task/SKILL.md"
+    skill = workspace / ".agents/skills/task/SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text("old customized guidance")
     assert not (workspace / ".agents/commands").exists()

@@ -162,7 +162,7 @@ def main():
             for index in range(12):
                 for tool_name, args, failed in (
                     ("read", {"path": str(workspace / f"generated-evidence-{index}.txt"), "offset": index, "limit": 80}, False),
-                    ("read", {"path": str(workspace / f"generation-{index}/.agents/skills/rh-task/SKILL.md"), "offset": 0, "limit": None}, False),
+                    ("read", {"path": str(workspace / f"generation-{index}/.agents/skills/task/SKILL.md"), "offset": 0, "limit": None}, False),
                     ("bash", {"command": f"synthetic-command-{index} --summary"}, False),
                     ("bash", {"command": f"synthetic-failure-{index} --summary"}, True),
                 ):

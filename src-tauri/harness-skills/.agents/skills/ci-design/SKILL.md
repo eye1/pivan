@@ -17,7 +17,7 @@ copy a mature product's pipeline or special hardening.
 ## Establish the budget before the topology
 
 Use the selected repository/base's targets in the epic's repository catalog.
-[rh-epic](../rh-epic/SKILL.md#repository-catalog-ci-targets) owns their numbered-grid
+[epic](../epic/SKILL.md#repository-catalog-ci-targets) owns their numbered-grid
 convention and schema, separate from saved CI admission setup. Detailed measurements
 and status live in the grid's linked evidence, not catalog prose. If absent, ask the operator
 and record the answer there; never invent defaults or borrow another repository's.
@@ -111,7 +111,7 @@ it is not permission to hide failures or lower confidence merely for speed.
 - [delivery-engineering](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation)
   owns validation sequence and capacity-bottleneck judgment.
 - [smoke-testing](../smoke-testing/SKILL.md) owns smoke design.
-- [rh-task](../rh-task/SKILL.md#unified-run-contract) owns waiting, merge and failure
-  handling; [rh-gh-git](../rh-gh-git/SKILL.md) owns commands.
+- [task](../task/SKILL.md#unified-run-contract) owns waiting, merge and failure
+  handling; [gh-git](../gh-git/SKILL.md) owns commands.
 - The epic's repository catalog owns saved CI setup and targets; repository docs
   own exact commands. This advisory guide adds no budget gate or execution authority.

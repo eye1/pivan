@@ -34,9 +34,16 @@ EPICS = ROOT / "epics"
 AGENTS = ROOT / "AGENTS.md"
 # Complete app-owned identity set, verified against packaged assets by tests.
 BUNDLED_SKILL_NAMES = frozenset({
-    "bash-cli", "ci-design", "clean-code", "delivery-engineering", "pragmatic-engineering", "rh-epic",
-    "rh-gh-git", "rh-resolve-conflicts", "rh-task", "smoke-testing",
+    "bash-cli", "ci-design", "clean-code", "delivery-engineering", "pragmatic-engineering", "epic",
+    "gh-git", "resolve-conflicts", "task", "smoke-testing",
 })
+# Existing ordered registries keep their bytes and old base associations.
+LEGACY_SKILL_TARGETS = {
+    "rh-epic": "epic",
+    "rh-gh-git": "gh-git",
+    "rh-resolve-conflicts": "resolve-conflicts",
+    "rh-task": "task",
+}
 PLUGIN_REGISTRY = Path("plugins.json")
 SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
 FRONTMATTER_NAME_PATTERN = re.compile(r"^name:\s*([a-z0-9][a-z0-9-]{0,62})\s*$", re.MULTILINE)
@@ -211,7 +218,7 @@ def validate_plugin_registry(root: Path = ROOT) -> list[str]:
             violations.append(f"{prefix}.extends: must list one or more scaffold skill names")
         else:
             for target in extends:
-                if target not in scaffold_skill_names:
+                if LEGACY_SKILL_TARGETS.get(target, target) not in scaffold_skill_names:
                     violations.append(f"{prefix}.extends: unknown scaffold skill {target}")
         if not isinstance(path, str):
             violations.append(f"{prefix}.path: must be a string")

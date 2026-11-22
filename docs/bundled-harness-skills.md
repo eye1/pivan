@@ -68,7 +68,7 @@ never includes or materializes it. The organisation-specific `rh-gh-git-fleet` s
 and its four helpers were retired after 0.4.0 (T1736). Older generations, which
 always contain all five assets right after `rh-gh-git/SKILL.md`, stay recognized for
 retention; a partial set fails closed. The current inventory never materializes them.
-Generic release and branch-protection techniques moved into `rh-gh-git`. Unrecognized inventories, malformed ownership, corruption or unsafe
+Generic release and branch-protection techniques moved into `gh-git`. The four current identities are `epic`, `gh-git`, `resolve-conflicts` and `task` (formerly `rh-epic`, `rh-gh-git`, `rh-resolve-conflicts` and `rh-task`). Pre-rename inventories keep their original paths and digest order; canonical inventories must contain the complete current package, never an old/new mixture. Unrecognized inventories, malformed ownership, corruption or unsafe
 links are preserved and fail preparation for reviewed recovery rather than being
 classified disposable from a hex name alone. Non-generation entries are preserved
 and reported as excluded from the cap.
@@ -100,7 +100,8 @@ disabled. Model/readiness catalog probes do not load this working-session packag
 Duplicate built-in skill names emit native collision diagnostics: the bundled path wins,
 including against legacy workspace, global and configured/package copies. Optional
 non-colliding skills remain available through normal Pi discovery and project
-trust. Pivan adds no skill installer UI, upstream patch or resource-loader host.
+trust. Independently discovered old-name skills remain ordinary user resources, not
+app-owned aliases; the rename neither deletes nor blacklists them. Pivan adds no skill installer UI, upstream patch or resource-loader host.
 The supported default is the pinned bundled Pi version; a contributor system-Pi
 override must independently demonstrate equivalent package precedence.
 
@@ -142,7 +143,7 @@ a later compatible app build/install; source delivery authorizes no install/rest
 
 ## Shared resource guidance
 
-App-owned rh-task carries the concise cross-epic smoke/resource contract, including E0005: tool-resolved evidence/disposable paths, identity-verified artifact reuse, isolated mutable build state, explicit toolchain-local exceptions and truthful evidence/disposition. Source [task scratch](task-scratch.md#explicit-recovery-and-disposable-categories) owns detailed protocols and the temporary explicit-request-only cleanup agreement. Pivan's concrete compiler-output exception shares the verified source worktree's `src-tauri/target` across supported validation/build/managed smoke, with Cargo freshness checks and cooperative same-worktree writer/run admission; it does not change runtime/evidence categories or cleanup authority. Source delivery does not update installed helpers/generations, historical packets or legacy workspace skill copies.
+App-owned task carries the concise cross-epic smoke/resource contract, including E0005: tool-resolved evidence/disposable paths, identity-verified artifact reuse, isolated mutable build state, explicit toolchain-local exceptions and truthful evidence/disposition. Source [task scratch](task-scratch.md#explicit-recovery-and-disposable-categories) owns detailed protocols and the temporary explicit-request-only cleanup agreement. Pivan's concrete compiler-output exception shares the verified source worktree's `src-tauri/target` across supported validation/build/managed smoke, with Cargo freshness checks and cooperative same-worktree writer/run admission; it does not change runtime/evidence categories or cleanup authority. Source delivery does not update installed helpers/generations, historical packets or legacy workspace skill copies.
 
 ## Smoke-design read routes
 
@@ -152,10 +153,10 @@ behavior, capture/inspection limits, precise evidence/N/A and bounded diagnosis.
 Exact commands remain repository/task recipes (for Pivan, [Dev bridge](dev-bridge.md)).
 
 Before a new epic establishes its validation/smoke approach, explicitly read the
-advertised `smoke-testing/SKILL.md`; rh-epic, delivery-engineering and both direct and
+advertised `smoke-testing/SKILL.md`; epic, delivery-engineering and both direct and
 compiled guided Create bodies carry this prerequisite. Establishing or materially
 adjusting smoke coverage, tooling or strategy also requires that read, including
-existing-epic intake and missing-recipe design via rh-task/delivery-engineering.
+existing-epic intake and missing-recipe design via task/delivery-engineering.
 Ordinary execution reads/uses its established applicable recipe, not full design for
 every run or all engineering intake. Non-software concerns can be explicitly N/A;
 docs/nonvisual work can use stronger textual evidence with justified screenshot N/A.
@@ -173,12 +174,12 @@ policy alignment is implied; any shared E0001 alignment is separately owned.
 The focused [ci-design skill](../src-tauri/harness-skills/.agents/skills/ci-design/SKILL.md)
 owns budget-first, risk-selected CI layers, honest complete-run measurement and
 measured parallelism. Read it when establishing or materially changing CI, including
-Optimize CI and applicable new-epic CI design. delivery-engineering, rh-epic, rh-task
+Optimize CI and applicable new-epic CI design. delivery-engineering, epic, task
 and the shared guided Create body route that read; both prompt renderers use the
 same body. Ordinary runs use established recipes without a full-design preread or
 new targets questionnaire. Reuse and ordered-plugin rules below still apply.
 
-[rh-epic's convention](../src-tauri/harness-skills/.agents/skills/rh-epic/SKILL.md#repository-catalog-ci-targets)
+[epic's convention](../src-tauri/harness-skills/.agents/skills/epic/SKILL.md#repository-catalog-ci-targets)
 owns advisory free-text targets in the epic's repository catalog, separate from
 saved CI admission setup. Optimize CI uses those repository-selected targets and
 asks the operator when absent; no universal time/cost default or budget gate is
@@ -202,7 +203,7 @@ lessons cover YAGNI's implementation/delay/carrying/repair costs, simple design,
 wrong-abstraction alternatives and end-to-end feedback; references are attribution,
 not required external reads.
 
-The existing [task creation helper](../src-tauri/harness-skills/.agents/skills/rh-task/task-lifecycle.md#intent-first-engineering-formation)
+The existing [task creation helper](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#intent-first-engineering-formation)
 owns proportionate intent/preserved-workflow assessment, inspected responsibility
 placement and clarification of unresolved material choices before specification.
 Shared guided Create blocks route both direct and compiled launch prompts there,
@@ -215,7 +216,7 @@ proves availability, not future agent compliance or installed-app adoption.
 
 ## Standing-document authoring
 
-[rh-task → Changing a documented rule](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#changing-a-documented-rule)
+[task → Changing a documented rule](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#changing-a-documented-rule)
 owns how a task writes down a changed rule or contract in repository documentation,
 epic `repos.json` catalogs and maintained guidance. It sits in the skill entry so that
 implementation sessions meet it, not only task creation; the lifecycle helper's
@@ -227,7 +228,7 @@ or required read of its own, and it does not ask for existing documents to be re
 Use the advertised native Pi `SKILL.md` location; resolve helpers relative to its
 directory, not the process working directory. Resolve historical built-in
 `.agents/skills/<name>/...` references the same way. On first use, genuinely read
-required `rh-task` and `task-state.md` guidance with the read tool; discovery does
+required `task` and `task-state.md` guidance with the read tool; discovery does
 not count. A prior skill/helper read satisfies an applicable prerequisite only
 while its content remains usable and unchanged in current context. Ordinary
 replies, handoffs, replay and actual Resume are not themselves reread triggers.
@@ -257,6 +258,10 @@ then enabled matching plugin `SKILL.md` files in registry order. Reuse requires
 usable unchanged baseline and ordered plugin guidance with known selected-workspace
 and registry provenance; read changed or uncertain registry/plugin guidance before
 acting. Baseline retention cannot make unknown workspace/plugin state current.
+For matching, `rh-epic`, `rh-gh-git`, `rh-resolve-conflicts` and `rh-task` targets
+are equivalent to `epic`, `gh-git`, `resolve-conflicts` and `task` respectively.
+Read each matching plugin once in registry order even if both targets are listed;
+existing registry/plugin bytes are not migrated. Unknown targets still fail validation.
 Resolve plugin paths against the workspace skill tree. Baseline conflict/override policy is
 unchanged. Validation accepts extensions of every bundled base while rejecting
 name collisions, malformed entries and paths escaping the selected workspace.
@@ -270,7 +275,7 @@ operator approval; independent skills need no registry entry.
 
 ## Friction capture and explicit intake (T1381)
 
-Bundled `rh-task/task-state.md` owns qualification and record-only task-local
+Bundled `task/task-state.md` owns qualification and record-only task-local
 friction capture, regardless of severity/recurrence. Sweeps neither publish work
 nor interrupt implementation for improvement approval. Explicit wrench/friction-scan
 intake evaluates evidence/ownership/duplicates and uses ordinary complete Not started
@@ -359,7 +364,7 @@ dev-app, packaged-asset and installed-app evidence must be reported separately.
 
 ## Task attachment retirement (T1717)
 
-Source-owned rh-task guidance/scaffold routes new retained task inputs and
+Source-owned task guidance/scaffold routes new retained task inputs and
 outputs, including text, to selected-primary-workspace artifacts. Submitted guided
 Create screenshots instead (T1738, changing only that part of T1717) use
 each canonical ticket's resolver-returned evidence `input-images/`, expiring with

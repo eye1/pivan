@@ -11,8 +11,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[4]
 BUNDLE = ROOT / "src-tauri/harness-skills"
-RH_TASK = BUNDLE / ".agents/skills/rh-task/SKILL.md"
-RH_TASK_LIFECYCLE = BUNDLE / ".agents/skills/rh-task/task-lifecycle.md"
+RH_TASK = BUNDLE / ".agents/skills/task/SKILL.md"
+RH_TASK_LIFECYCLE = BUNDLE / ".agents/skills/task/task-lifecycle.md"
 
 
 def section(text: str, heading: str) -> str:

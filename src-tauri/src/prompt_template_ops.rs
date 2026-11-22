@@ -142,9 +142,18 @@ mod tests {
             };
             assert_eq!(read.content.as_bytes(), std::fs::read(path).unwrap());
         }
+        for name in ["epic", "gh-git", "resolve-conflicts", "task"] {
+            let key = format!("pivan-bundled://harness-skills/.agents/skills/{name}/SKILL.md");
+            let read = read_built_in_asset(key).unwrap();
+            assert!(read.content.starts_with(&format!("---\nname: {name}\n")));
+            assert!(read_built_in_asset(format!(
+                "pivan-bundled://harness-skills/.agents/skills/rh-{name}/SKILL.md"
+            ))
+            .is_err());
+        }
         for key in [
             "",
-            "../rh-task/SKILL.md",
+            "../task/SKILL.md",
             "/etc/passwd",
             "pivan-bundled://harness-skills/package.json",
             "pivan-bundled://harness-skills/pivan-skill-context.txt",

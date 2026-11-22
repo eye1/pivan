@@ -49,7 +49,7 @@ and operator agree a plan in conversation, a tool can save it and a view can sho
 it, without the view starting to grade or veto plans. Explicitly requested editing or
 automation is legitimate scope; do not reject it merely because another task did.
 [clean-code](../clean-code/SKILL.md#separation-of-concerns-first) owns boundary design;
-[task formation](../rh-task/task-lifecycle.md#intent-first-engineering-formation)
+[task formation](../task/task-lifecycle.md#intent-first-engineering-formation)
 owns the procedure, not a new semantic validator.
 
 ## Recognize the detour and choose a better alternative
@@ -135,7 +135,7 @@ are recognition aids, not permission to change another system's policy.
 
 [clean-code](../clean-code/SKILL.md) owns structure, responsibility boundaries and
 test design; [delivery-engineering](../delivery-engineering/SKILL.md) owns small
-batches, flow and validation sequencing. [rh-task](../rh-task/SKILL.md#material-scope-changes-require-operator-approval)
+batches, flow and validation sequencing. [task](../task/SKILL.md#material-scope-changes-require-operator-approval)
 and task/repository policy own scope approval, execution and safety gates.
 Use those rules rather than create another workflow. This guide authorizes no
 runtime veto, check removal, policy change or failed-guardrail bypass.

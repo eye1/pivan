@@ -208,6 +208,34 @@ class TestPluginRegistry(unittest.TestCase):
             self.assertEqual(mod.validate_plugin_registry(root), [])
             self.assertEqual(registry.read_bytes(), before)
 
+    def test_old_and_new_targets_remain_valid_without_registry_or_custom_mutation(self):
+        expected = {"rh-epic": "epic", "rh-gh-git": "gh-git",
+                    "rh-resolve-conflicts": "resolve-conflicts", "rh-task": "task"}
+        self.assertEqual(mod.LEGACY_SKILL_TARGETS, expected)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_minimal_core(root)
+            skills = root / ".agents/skills"
+            plugin = skills / "local-plugin/SKILL.md"
+            plugin.parent.mkdir()
+            plugin.write_text("---\nname: local-plugin\ndescription: Local guidance\n---\n")
+            legacy = skills / "rh-task/SKILL.md"
+            legacy.parent.mkdir()
+            legacy.write_text("---\nname: rh-task\ndescription: Independent legacy\n---\n")
+            registry = skills / "plugins.json"
+            for old, new in expected.items():
+                for targets in ([old], [new], [old, new]):
+                    entry = {"name": "local-plugin", "path": "local-plugin/SKILL.md",
+                             "extends": targets, "enabled": True}
+                    registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
+                    before = {p: p.read_bytes() for p in (plugin, legacy, registry)}
+                    self.assertEqual(mod.validate_plugin_registry(root), [])
+                    self.assertEqual({p: p.read_bytes() for p in before}, before)
+            entry["extends"] = ["rh-unknown"]
+            registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [entry]}))
+            self.assertTrue(any("unknown scaffold skill rh-unknown" in v
+                                for v in mod.validate_plugin_registry(root)))
+
     def test_additive_bases_are_extendable_but_their_names_are_reserved(self):
         for base in ("pragmatic-engineering", "ci-design"):
             with self.subTest(base=base), tempfile.TemporaryDirectory() as tmp:
@@ -261,7 +289,7 @@ class TestPluginRegistry(unittest.TestCase):
             skills = root / ".agents" / "skills"
             (skills / "pivan-local-rh-task-output-budget").mkdir(parents=True)
             (skills / "pivan-local-rh-task-output-budget" / "SKILL.md").write_text(
-                "---\nname: pivan-local-rh-task-output-budget\ndescription: Extends rh-task.\n---\n\n# Plugin\n",
+                "---\nname: pivan-local-rh-task-output-budget\ndescription: Extends task.\n---\n\n# Plugin\n",
                 encoding="utf-8",
             )
             (skills / "independent-skill").mkdir(parents=True)
@@ -270,7 +298,7 @@ class TestPluginRegistry(unittest.TestCase):
                 encoding="utf-8",
             )
             (skills / "plugins.json").write_text(
-                '{"schemaVersion":1,"plugins":[{"name":"pivan-local-rh-task-output-budget","path":"pivan-local-rh-task-output-budget/SKILL.md","extends":["rh-task"],"enabled":true,"origin":"E0001/T0999"}]}',
+                '{"schemaVersion":1,"plugins":[{"name":"pivan-local-rh-task-output-budget","path":"pivan-local-rh-task-output-budget/SKILL.md","extends":["task"],"enabled":true,"origin":"E0001/T0999"}]}',
                 encoding="utf-8",
             )
 
@@ -282,13 +310,13 @@ class TestPluginRegistry(unittest.TestCase):
             write_minimal_core(root)
             skills = root / ".agents" / "skills"
             (skills / "plugins.json").write_text(
-                '{"schemaVersion":1,"plugins":[{"name":"rh-task","path":"../outside/SKILL.md","extends":["unknown"],"enabled":"yes"}]}',
+                '{"schemaVersion":1,"plugins":[{"name":"task","path":"../outside/SKILL.md","extends":["unknown"],"enabled":"yes"}]}',
                 encoding="utf-8",
             )
 
             violations = mod.validate_plugin_registry(root)
 
-            self.assertTrue(any("must not collide with scaffold skill rh-task" in item for item in violations))
+            self.assertTrue(any("must not collide with scaffold skill task" in item for item in violations))
             self.assertTrue(any("unknown scaffold skill unknown" in item for item in violations))
             self.assertTrue(any("enabled: must be boolean" in item for item in violations))
             self.assertTrue(any("contained relative */SKILL.md path" in item for item in violations))
@@ -323,7 +351,7 @@ class TestCoreHarnessFiles(unittest.TestCase):
             write_minimal_core(root)
             (root / ".agents" / "skills").rmdir()
             self.assertEqual(mod.validate_core_harness_files(root), [])
-            legacy = root / ".agents/skills/rh-task/SKILL.md"
+            legacy = root / ".agents/skills/task/SKILL.md"
             legacy.parent.mkdir(parents=True)
             legacy.write_text("customized old bytes")
             self.assertEqual(mod.validate_core_harness_files(root), [])

@@ -88,7 +88,7 @@ describe("app-owned prompt corpus", () => {
     expect(multi?.confirmation).toBeUndefined();
   });
   it("routes Kanban planning, spec, execution, Resume and review to one readable stage owner", () => {
-    const skills = "src-tauri/harness-skills/.agents/skills/rh-task";
+    const skills = "src-tauri/harness-skills/.agents/skills/task";
     const guide = readFileSync(join(skills, "kanban-stages.md"), "utf8");
     expect(guide).toMatch(/\| Validation\s+\|/);
     expect(guide).toMatch(/\| Delivery\s+\|/);
@@ -111,23 +111,19 @@ describe("app-owned prompt corpus", () => {
           keys,
           Object.fromEntries(keys.map((key) => [key, "fixture"])),
         ),
-      ).toContain("rh-task/kanban-stages.md");
+      ).toContain("task/kanban-stages.md");
     }
   });
   it("routes completion policy without replacing attributed runtime capability", () => {
     const skills = "src-tauri/harness-skills/.agents/skills";
-    const owner = readFileSync(join(skills, "rh-task/SKILL.md"), "utf8");
+    const owner = readFileSync(join(skills, "task/SKILL.md"), "utf8");
     const boundary = owner.split("### Delivery before agent completion\n")[1].split("\n### ")[0];
     expect(boundary).toMatch(/every PR required for the agreed delivery is merged/);
     expect(boundary).toMatch(/Only the operator may explicitly accept completion/);
     expect(boundary).toMatch(/cannot self-accept[\s\S]*actor-name attribution or silence/);
     expect(boundary).toContain("not runtime PR-state admission");
     expect(boundary).toContain("no historical completion rewrite or automatic closer");
-    for (const relative of [
-      "rh-task/task-lifecycle.md",
-      "rh-task/task-state.md",
-      "rh-gh-git/SKILL.md",
-    ]) {
+    for (const relative of ["task/task-lifecycle.md", "task/task-state.md", "gh-git/SKILL.md"]) {
       expect(readFileSync(join(skills, relative), "utf8")).toContain(
         "#delivery-before-agent-completion",
       );
@@ -149,7 +145,7 @@ describe("app-owned prompt corpus", () => {
     // The dispatcher routes to the owner; the owner states the rule.
     expect(rendered).toContain("Scheduler-owned worktree disposal");
     const skills = "src-tauri/harness-skills/.agents/skills";
-    const owner = readFileSync(join(skills, "rh-task/SKILL.md"), "utf8");
+    const owner = readFileSync(join(skills, "task/SKILL.md"), "utf8");
     expect(owner).toContain("### Scheduler-owned worktree disposal");
     expect(owner).toContain("Do not initiate task-worktree deletion");
   });
@@ -230,12 +226,12 @@ describe("app-owned prompt corpus", () => {
       "Diagnosis and bounded necessary repair",
       "Early smoke and stable-head validation",
       "Checklist phase authoring",
-      "`rh-task/kanban-stages.md`",
+      "`task/kanban-stages.md`",
     ]) {
       expect(prepared.prompt).toContain(route);
     }
     const lifecycle = readFileSync(
-      "src-tauri/harness-skills/.agents/skills/rh-task/task-lifecycle.md",
+      "src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md",
       "utf8",
     );
     expect(lifecycle).toContain("### Checklist phase authoring");
@@ -312,7 +308,7 @@ describe("app-owned prompt corpus", () => {
     // Stored handoff facts only (no model reads them): identity plus the controls pointer.
     for (const resume of resumes) {
       expect(resume).toContain(task.id);
-      expect(resume).toContain("rh-task apply");
+      expect(resume).toContain("task apply");
     }
     expect(
       await buildWorkspaceKanbanInterruptedResumePrompt({ taskId: task.id, runId: "fixture-run" }),

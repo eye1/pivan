@@ -205,8 +205,8 @@ def main():
     message = third["request"]["message"]
     for route in (
         "task-scratch path <absolute-new-task-path> --category evidence --create",
-        "`rh-task/task-lifecycle.md` → Create a new task",
-        "`rh-task/SKILL.md` → Unified run contract",
+        "`task/task-lifecycle.md` → Create a new task",
+        "`task/SKILL.md` → Unified run contract",
         "pivan-harness task-start --help",
     ):
         assert route in message, route
