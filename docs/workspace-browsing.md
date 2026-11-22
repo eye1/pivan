@@ -16,6 +16,12 @@ Loading/error/retry and true-empty states are distinct. There is no filesystem
 scan, source acquisition, provider session, watcher or mutation menu. Tree disclosure
 and catalog state are local to this single panel; existing tab intent remains uiPrefs.
 
+## Epic notes
+
+New epics include an empty shared `notes.md` beside `epic.md` and `INDEX.md`. The expanded epic's **notes.md** action uses the normal Markdown editor/save/reopen/external-refresh lifecycle; no schema or headings are required. Missing legacy notes produce a normal file error, never automatic creation or migration. Backfill must be explicitly scoped and missing-only; opening or upgrading the app does not do it.
+
+Assistants read notes only when relevant or requested and tolerate missing or empty files. Requested note edits are ordinary workspace administration; ideas do not authorize task creation or execution. Historical personal `ideas/` is unchanged. [Native sync](integration-event-sources.md#native-git-sync) treats epic-root notes as authored operational state.
+
 ## Public contracts and composition
 
 - `features/workspace/index.ts` is the public refresh/list/reveal/hydration command

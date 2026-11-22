@@ -1,0 +1,130 @@
+# CI infrastructure and local-CI diagnostics
+
+← [Development/testing](development-testing.md) · [Source guide](pivan-overview.md)
+
+Read this when changing the CI runner, classifier, environment isolation, toolchain
+preflight or hosted jobs, or when attributing local-CI and Rust test time. Ordinary
+feature work uses the commands and completion contract in
+[Validation](development-testing.md#validation) and does not need this page.
+
+## Owners
+
+[`ci.yaml`](../.github/workflows/ci.yaml), `scripts/local-full-ci.sh`, `scripts/local_full_ci_applicability.py`, `scripts/ci_path_classifier.py`, `scripts/required_ci.py` and their tests under `scripts/tests/`. Inspect source before changing behavior; code is not authority to waive policy.
+
+## Required CI
+
+The always-run `Required CI` job is the repository's completion verdict. Classification must succeed with explicit boolean outputs; every selected dependency (including each concrete Node/Rust matrix member, found by attempt-scoped job discovery) must succeed, and every inactive group must be skipped with positive classification evidence. Missing, failed, cancelled, neutral, ambiguous, stale or incomplete evidence fails it. Making it a required context is a separate settings operation (`Required CI` from GitHub Actions app `15368` on `codexa-bh/pivan:main`); the verdict does not prove future workflow edits keep their validation meaning.
+
+Merge admission does not read workflow bytes or classifiers: it uses the [saved repository CI setup](pivan-harness-cli.md#saved-repository-ci-setup) plus fresh exact-head/current-attempt results. CI=no is hosted N/A, not a pass. No old-head or old-attempt pass transfers, and unreviewed PR code never authorizes its own merge. Historical per-job coverage readers keep their own reviewed input bindings.
+
+## Routine push topology and caches
+
+**Topology.** One Node member (version, formatting, ESLint, production knip, TypeScript, Vite build), three Vitest shards (`npm test -- --shard=N/3`), two Linux harness batches plus a status-only `Harness tooling (Linux)` gate, one Rust format/guardrails/Clippy member and one strict-warning serial Rust tests member (which also links the normal binary). Classification runs scaffold and release-fragment checks under their own flags. Fewer runners does not imply faster CI.
+
+**Caches.** npm is keyed on `package-lock.json` (never `node_modules`). Rust uses `actions-rust-lang/setup-rust-toolchain@v2` (v2.0.1, rust-cache v2.9.3) caching `src-tauri/target` with separate routine-matrix and nightly-macOS keys, never cross-OS reuse; `RUSTFLAGS` are declared before cache lookup. A healthy full-match warm run compiles zero third-party crates. A full-match hit followed by third-party compilation and `Cache up-to-date` is the known regression signature: check the printed key, compile lines and save/restore result, not the hit alone. A cache hit never replaces validation.
+
+## Release-metadata fast path
+
+`Change scope / Repository checks` compares Git trees (feature branch from `merge-base(origin/main, head)`, or main's `event.before..head`). Only coherent increasing `x.y.z` edits to the five version manifests/lockfiles plus optional `RELEASE_NOTES.md`/`release-notes/**/*.md` qualify, with all other content, modes and identities significant. The job checks all five version mirrors without npm or Cargo; invalid mirrors fail it, and anything else keeps normal coverage. The output is `release_metadata_only`, not docs-only, and local profiles get no metadata exemption. Main-history N/A that would require guessing `event.before` reports unavailable.
+
+## Exact-path domain exceptions
+
+`scripts/check-rust-backend-guardrails.py` and `scripts/tests/test_rust_backend_guardrails.py` are Rust-domain; `scripts/coverage.sh` is frontend-domain. These are exact paths, not prefixes. Cross-domain local changes select full; hosted recognized changes select the job union (`full_ci=true` means source-impacting, not all jobs). Unknown scripts, classifier/runner changes and discovery failures stay conservative.
+
+## Local validation environment
+
+The runner resolves its checkout, then clears inherited Pi routing (workspace/repository/worktree roots, task/epic/repo identity, GUI/channel routing, harness Python/runtime/package overrides, every `PIVAN_SOURCE_*`) and `BASH_ENV` for child suites, keeping `TMPDIR`, compiler/cache overrides and unrelated `PIVAN_*` build controls. A captured `PIVAN_HARNESS_PYTHON` is exposed through an invocation-owned `python3`-only PATH adapter. Classification scratch is invocation-owned and cleaned up. Bytecode is suppressed; existing untracked `*.pyc` is ignored, not deleted. A shell startup hook that already ran cannot be undone. Portable test fixtures validate one compatible Git once per pytest session and use a Git-only PATH entry; selection failure fails the suite.
+
+## Test suites
+
+**Harness tests.** Portable CI uses Python 3.12 with `scripts/pivan-python-requirements.txt` (plus `scripts/python-dead-code-requirements.txt` for scanner fixtures). Linux push runs two batches with four workers each (`-p scripts.harness_test_batches --harness-batch=1|2 -n 4 --dist=worksteal`); assignment is deterministic and file-cohesive, new files always enroll and nothing is cached. Both batches must succeed for the gate. The local final profile runs `python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal` (pytest-xdist 3.8.0, execnet 2.1.2); final profiles preflight `pytest --version` and `--numprocesses` with the selected Python and fail with setup guidance, never a serial or ambient-Python fallback, and never install modules. `tools/pivan-harness/tests/ci/test_local_ci_regressions.py` exposes the local-CI unittest methods to xdist; the standalone `python3 -m unittest scripts.tests.<module>` commands still work. An aggregate green with skipped harness jobs is not Python-pass evidence.
+
+**Frontend tests.** `tooling/vitest-node-tests.ts` selects reviewed browser-free suites for the Node project; all other files enroll in the DOM project. Keep the root `include` unset (Vite concatenates arrays, duplicating DOM suites). `tooling/vitest-sequencer.ts` balances shards by measured cost hints; unknown files always enroll and hints never exclude tests. The `.vitest-cache` is worktree-local timing data only; never share it between worktrees. In Vitest 5, `list --filesOnly` only globs: prove shard enrollment from executed JSON reports.
+
+## Final profiles
+
+- Every source-impacting final profile first runs `python3 scripts/check_python_dead_code.py` (hosted: once in classification when `full_ci=true`); see [dead code](dead-code.md#python-production-only-ratchet).
+- Frontend: cacheless `format:js`, ESLint, TypeScript/Vite build, Vitest, `knip --production`, release-note validation.
+- Rust: rustfmt, backend guardrails, Clippy, build, serial tests, `cargo-udeps`, release-note validation.
+- Harness: portable pytest, Bash syntax, source CLI diagnostics, release-note validation.
+- Full: all non-coverage domain stages (Rust format and both backend guardrail commands first) plus `./build-prod.sh --bundles app`, without DMG generation.
+
+Missing prerequisites fail the profile: install them and rerun, never claim a pass from partial evidence.
+
+Rust/full final profiles preflight the nightly toolchain before npm or builds, resolving tools with `rustup which --toolchain` (no Cargo proxy symlinks needed). `UDEPS_TOOLCHAIN` defaults to `nightly-2026-06-06`; only nightly children get `RUSTUP_TOOLCHAIN`/`RUSTC`/`RUSTDOC`. Cargo compiler-cache wrappers are tested with a tiny offline compile; fix incompatible wrappers rather than bypass them. The preflight never installs tools. Suggested setup when authorized:
+
+```bash
+rustup toolchain install nightly-2026-06-06 -c rust-src
+rustup run nightly-2026-06-06 cargo install cargo-udeps --locked --version 0.1.61
+```
+
+## Nightly macOS
+
+Nightly macOS validation runs at 02:00 UTC, separate from push, as additional evidence only, without coverage. `scripts/nightly_macos_gate.py` skips only with positive proof that the newest successful macOS baseline is current or an ancestor differing only in documentation prose (embedded Markdown under `src-tauri/` counts as relevant); anything uncertain runs, and manual dispatch always runs. The job assembles the unsigned app (`./build-prod.sh --bundles app`), then `scripts/nightly_macos_selection.py python|rust` runs risk-selected native-behavior tests and fails on an empty selection or missing required cases; every Rust file with macOS `cfg` needs a selection owner. No artifacts are uploaded; this is not launch smoke or release verification. The [standard PKG and support DMG](installer.md#support-artifacts-and-troubleshooting) and [release runbook](release-notes.md#releaseversion-cut-runbook) checks are separate.
+
+## Routine Linux dependency deadlines
+
+Per-job caps: classification/repository checks 5 minutes; Node and harness batches 20; harness gate 5; Rust checks and tests 30; Rust toolchain/cache setup step 5. Native-dependency Rust members start the Linux package provisioner in parallel with Rust toolchain/cache setup and join its result before any build, Clippy or test; Format/guardrails (no native compilation) run before the join. Only the provisioner's real zero exit and a successful Rust action admit Cargo; a lost supervisor/result, foreign state or either failure refuses.
+
+`scripts/prepare-ci-linux-deps.sh` runs only as root in Linux GitHub Actions, with no arguments or overrides: 360-second aggregate budget (7-minute step backstop), 120 s primary and 180 s alternate acquisition, 30 s HTTP timeouts with one APT retry. It copies recognized official Ubuntu sources (Azure archive, archive/security, `<region>.ec2.archive.ubuntu.com`) into private directories without touching `/etc/apt` or the APT sandbox, resolves the runner's mirror manifest to one explicit primary, and fails closed on unsupported or unsafe sources. Only diagnosed transport errors or whole-acquisition timeouts allow one retry from official hosts; trust/hash/authentication/configuration/missing-package failures never fall back. The install transaction is never retried, locks are never deleted, and cancellation exits nonzero. Failures report a bounded category (for example `transport`, `aggregate-deadline`, `unsupported-source`, `package-verification`) without echoing raw URLs or credentials. Inspect the category and job log, then repair or rerun only under existing authorization; never relax trust or bypass checks. A workflow-version change selects all domains and never inherits a prior pass.
+
+## Local runtime diagnostics
+
+Fast/final/focused runs emit additive stderr lines such as `Local CI timing: stage=Portable harness tests elapsed=212s outcome=passed status=0` and a `total elapsed=...` line. Existing stdout, headings and success semantics remain; redirect `2>&1` to retain timings with command logs. A failed preflight/stage reports its original status; caught HUP/INT/TERM reports `interrupted`, never a pass. Timings use shell-native integer wall-clock seconds (coarse resolution, susceptible to clock adjustments), without starting another interpreter per stage. Initialization and cleanup are included; argument-usage exits before setup are not profiled.
+
+For attribution, use the [isolated focused runner](development-testing.md#isolated-focused-checks-and-failure-recovery) with `python3 -m pytest tools/pivan-harness/tests -q --durations=30`. Compare the same revision/profile, toolchain, host load and cache warmth, and retain an independent whole-run measurement such as `/usr/bin/time -p npm run ci:local-full`. Pytest durations expose setup/call/teardown cost; a nested suite appears as one call, so profile its explicit child test modules when needed. A faster focused suite does not establish sufficient final coverage or whole-run gain by itself; use the [adaptive validation rationale](development-testing.md#adaptive-validation-and-parallel-worktrees), retaining any explicit full-profile gate.
+
+### Serial Rust test-cost attribution
+
+Routine hosted **Rust Tests** wraps its existing complete, serial Cargo invocation
+once with `scripts/rust_test_timing.py`. It streams ordinary stdout/stderr and adds
+a bounded slow-window ranking to the log and Actions step summary. Stable libtest's
+native `--report-time` remains nightly-only; this helper does not enable it, change
+capture, rerun individual cases, or change local fast/full/nightly profiles.
+
+For an isolated compiler-writing diagnostic, [admit the checkout](development-testing.md#checkout-local-compiler-reuse-and-admission) first:
+
+```bash
+git rev-parse HEAD
+git status --short
+rustc --version
+/bin/bash scripts/local-full-ci.sh --focused -- /bin/bash -ec '
+  . scripts/cargo_worktree.sh
+  pivan_cargo_admit "$(command -v python3)" "$(pwd -P)"
+  RUSTFLAGS="-D warnings -W unreachable-pub" python3 scripts/rust_test_timing.py -- \
+    cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+'
+```
+
+Optional `--report <existing-directory>/timing.json` before `--` writes bounded
+machine-readable evidence (managed work uses canonical task scratch evidence).
+Keep source SHA plus dirty inputs, Rust version, OS/load/cache warmth and suite
+selection with the result. Hosted output includes source/run/attempt/platform;
+setup logs identify the toolchain. Unknown cache warmth is explicitly unavailable.
+
+**Read the ranking as serial output windows, not native test-body durations.**
+Monotonic time between observed completions includes dispatch and pipe/logging
+latency. Every nonignored case completed in one read shares that interval: a
+buffered cheap+expensive pair is one named family, not a fabricated expensive
+cheap test. Up to 20 windows and 8 names per window are shown, with population and
+family identity. Same-read work has unavailable duration, never zero. If all output
+is buffered together, individual attribution is unavailable. A tiny printed cost
+means below displayed resolution, not free work. The parser expects ordinary
+serial libtest pretty output; quiet/JSON/custom harnesses are unsupported.
+
+Selected/observed/pass/fail/ignored counts and complete/incomplete state are
+separate from costs. Active or unobserved work after interruption has no completed
+duration. Cargo's preparation message, observed suite intervals and whole child
+elapsed are separate, overlapping boundaries: startup/build/gaps/observer overhead
+cannot be exactly partitioned. Queue/setup/other jobs/final-verdict time still
+belongs to the provider's complete CI boundary. This adds observability, not a
+speedup claim. Compare warm controlled fixtures to estimate perturbation, not
+unmatched whole-suite runs.
+
+Child failures retain their status; cancellation forwards to and reaps the owned
+process group. A successful child with unknown/mismatched/incomplete output or a
+report-write failure exits2, never silently certifying attribution. Raw diagnostics
+remain only in normal command/Actions logs; the new report repeats parsed identities
+and counts, not captured fixture output or environment dumps. Run direct fixtures
+with `python3 -m unittest scripts.tests.test_rust_test_timing`; they are also enrolled
+in the ordinary portable harness suite.

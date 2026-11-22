@@ -164,16 +164,17 @@ Pivan is built with Tauri 2, React 19, TypeScript, Redux Toolkit, Vite and Rust.
 
 These are written for agent sessions and contributors: exact and dense, not introductory.
 
-| Need                                                          | Guide                                                          |
-| ------------------------------------------------------------- | -------------------------------------------------------------- |
-| Source and behavior entry point                               | [Source guide](docs/pivan-overview.md)                         |
-| Code ownership and runtime map                                | [Codebase guide](docs/agent-codebase-guide.md)                 |
-| Preparation, validation, CI, diagnostics and contribution PRs | [Development/testing](docs/development-testing.md)             |
-| Guidance for changing the interface and its wording           | [UI design and copy](docs/ui-design-and-copy.md)               |
-| Redux/state boundaries, backpressure, opt-in perf tracing     | [State architecture](docs/state-architecture.md)               |
-| Pi RPC, watcher, and native-git event contracts               | [Integration event sources](docs/integration-event-sources.md) |
-| Bridge, screenshots, performance/memory diagnostics           | [Dev bridge](docs/dev-bridge.md)                               |
-| Blank windows, HMR storms, cursor jumps, stale ports          | [Gotchas](docs/gotchas.md)                                     |
-| Release-note fragments and release cuts                       | [Release-note workflow](docs/release-notes.md)                 |
+| Need                                                      | Guide                                                          |
+| --------------------------------------------------------- | -------------------------------------------------------------- |
+| Source and behavior entry point                           | [Source guide](docs/pivan-overview.md)                         |
+| Code ownership and runtime map                            | [Codebase guide](docs/agent-codebase-guide.md)                 |
+| Preparation, validation and contribution PRs              | [Development/testing](docs/development-testing.md)             |
+| CI internals and local-CI diagnostics                     | [CI infrastructure](docs/ci-infrastructure.md)                 |
+| Guidance for changing the interface and its wording       | [UI design and copy](docs/ui-design-and-copy.md)               |
+| Redux/state boundaries, backpressure, opt-in perf tracing | [State architecture](docs/state-architecture.md)               |
+| Pi RPC, watcher, and native-git event contracts           | [Integration event sources](docs/integration-event-sources.md) |
+| Bridge, screenshots, performance/memory diagnostics       | [Dev bridge](docs/dev-bridge.md)                               |
+| Blank windows, HMR storms, cursor jumps, stale ports      | [Gotchas](docs/gotchas.md)                                     |
+| Release-note fragments and release cuts                   | [Release-note workflow](docs/release-notes.md)                 |
 
 Checklist and Kanban file formats ship with the bundled `task` skill: [checklist schema](src-tauri/harness-skills/.agents/skills/task/checklist-schema.md), [Kanban JSON schema](src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md).

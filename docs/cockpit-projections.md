@@ -227,16 +227,33 @@ streaming laziness and dispatch/failure semantics. This establishes a derived-ca
 lifetime repair, not complete heap collection, physical memory savings, attribution
 of production multi-GiB growth or prevention of every WebKit termination.
 
-## Local smoke screenshot projection (T1180)
+## Tab rail and availability
+
+`features/cockpit/domain/taskCockpitShell.ts` owns the rail (`COCKPIT_TABS`,
+`deriveCockpitTabAvailability`, `visibleCockpitTabs`, `resolveActiveCockpitTab`).
+The order is Session, Indicators, Plan, Tech Spec, Checklist, Trace, Friction, Smoke,
+Diff, Git, Debug, Details.
 
 Unassigned sessions show only Session, Indicators, Diff and Debug. Task-only tabs
 follow the live session's effective assignment, not Sidebar selection or catalog
-availability. An unavailable saved tab projects Session without changing saved user
-intent; the Session dock stays mounted. Assigned sessions retain the full rail, with
-Tech Spec conditional on readable content (including empty content).
+availability. Assigned sessions show the full rail except four conditional tabs:
 
-Smoke is available after Friction for assigned sessions, including empty tasks.
-It projects the Cockpit task identity, not Sidebar selection. Nonpersisted `uiPrefs`
+- **Tech Spec** needs readable content (including empty content).
+- **Friction** and **Smoke** appear only while the task has friction entries or
+  screenshots. A source known to be empty hides its tab. While a source is unknown
+  (loading, hidden document, listing error) its tab stays available only if it is the
+  selected one, so a viewing operator is never ejected and a loading rail does not
+  flicker the tab in.
+- **Git** appears once the task records at least one repository feature branch
+  (`taskHasRecordedFeatureBranch`): recorded presence only, not proof that a checkout
+  or comparison is ready.
+
+An unavailable saved tab projects Session without rewriting the saved user intent;
+the Session dock stays mounted.
+
+## Local smoke screenshot projection (T1180)
+
+Smoke projects the Cockpit task identity, not Sidebar selection. Nonpersisted `uiPrefs`
 remembers a selected filename and gallery/detail presentation per open numeric Cockpit session, guarded by its RPC,
 workspace and task identity (T1494). User navigation writes that single owner through
 a current-registration/context check; removal, unregister, remapping and task/workspace
