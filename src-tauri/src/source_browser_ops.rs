@@ -210,15 +210,6 @@ pub(crate) fn execute(request: SourceRequest) -> Result<serde_json::Value, Strin
     execute_with_roots(request, &repositories, &worktrees)
 }
 
-#[cfg(test)]
-pub(crate) fn execute_storage_fixture(
-    request: SourceRequest,
-    repositories: &Path,
-    worktrees: &Path,
-) -> Result<serde_json::Value, String> {
-    execute_with_roots(request, repositories, worktrees)
-}
-
 fn execute_with_roots(
     request: SourceRequest,
     repositories: &Path,
@@ -226,3 +217,8 @@ fn execute_with_roots(
 ) -> Result<serde_json::Value, String> {
     source_browser::execute(&NativeSource, request, repositories, worktrees)
 }
+
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::execute_storage_fixture;

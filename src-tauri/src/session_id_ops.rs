@@ -34,37 +34,10 @@ impl SessionIdState {
             sessions.retain(|_, v| v != uuid);
         }
     }
-
-    #[cfg(test)]
-    pub(crate) fn has_rpc_session(&self, numeric_id: u32) -> bool {
-        self.rpc_sessions
-            .lock()
-            .map(|sessions| sessions.contains_key(&numeric_id))
-            .unwrap_or(false)
-    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+mod tests;
 
-    #[test]
-    fn test_rpc_session_registration_and_removal() {
-        let state = SessionIdState::default();
-
-        let first = state.register_rpc_session("uuid-1");
-        let second = state.register_rpc_session("uuid-2");
-
-        assert_eq!(first, 1);
-        assert_eq!(second, 2);
-        assert!(state.has_rpc_session(first));
-        assert!(state.has_rpc_session(second));
-
-        state.remove_rpc_session("uuid-1");
-        assert!(!state.has_rpc_session(first));
-        assert!(state.has_rpc_session(second));
-
-        state.remove_rpc_session("missing");
-        assert!(state.has_rpc_session(second));
-    }
-}
+#[cfg(test)]
+mod test_support;

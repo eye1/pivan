@@ -2056,39 +2056,6 @@ fn decoded_stream_item(line: &str) -> StreamItem {
     }
 }
 
-#[cfg(test)]
-fn handle_stdout_line<R: Runtime>(
-    line: &str,
-    emitter: &EventLoopEmitter<R>,
-    tool_call_acc: &mut ToolCallAccumulator,
-    pending_file_edits: &mut PendingFileEditMap,
-) -> Option<bool> {
-    struct Projection<'a, R: Runtime> {
-        emitter: &'a EventLoopEmitter<R>,
-        tools: &'a mut ToolCallAccumulator,
-        edits: &'a mut PendingFileEditMap,
-    }
-    impl<R: Runtime> EventSink for Projection<'_, R> {
-        fn publish(&mut self, event: PiRpcEvent) {
-            self.emitter.handle_event(event, self.tools, self.edits);
-        }
-        fn status(&mut self, status: &str) {
-            self.emitter.emit_status(status);
-        }
-    }
-    match decoded_stream_item(line) {
-        StreamItem::Event(event) => pi_live::project(
-            event,
-            &mut Projection {
-                emitter,
-                tools: tool_call_acc,
-                edits: pending_file_edits,
-            },
-        ),
-        _ => None,
-    }
-}
-
 fn remove_session_handle(
     state: &Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     session_id: &str,
@@ -2142,3 +2109,8 @@ mod start_tests;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+use test_support::handle_stdout_line;

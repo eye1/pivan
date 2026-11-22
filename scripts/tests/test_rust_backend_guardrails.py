@@ -5,6 +5,8 @@ import copy
 import contextlib
 import io
 import re
+import shutil
+import sys
 from pathlib import Path
 import subprocess
 import tempfile
@@ -831,6 +833,116 @@ class CoreBoundaryTests(unittest.TestCase):
             self.assertEqual(len(guard.check_ops_boundaries()), 1)
             (src / "example_ops.rs").write_text('mod tests;\nmod production;\n')
             self.assertEqual(guard.nested_test_modules(), set())
+
+
+class TestPlacementTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+
+    def source(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def check_placement(self, entry):
+        placement = guard.TestPlacement(list(self.root.rglob('*.rs')), [entry])
+        return sorted(placement.violations)
+
+    def test_embedded_implementations_report_locations_and_remedy(self):
+        entry = self.source('lib.rs', '''// leading comment
+#[cfg(test)] mod helpers { fn helper() {} }
+#[cfg(test)] mod tests { #[test] fn example() {} }
+#[allow(dead_code)] /* gap */ #[cfg(all(unix, test))] pub(crate) fn helper() {}
+#[cfg(test)] struct Fixture {}
+#[cfg(test)] impl Fixture {}
+#[cfg(test)] const VALUE: u8 = 1;
+#[test] fn direct() {}
+#[tokio::test(flavor = "current_thread")] async fn external_attribute() {}
+#[cfg_attr(unix, async_std::test)] async fn conditional_attribute() {}
+impl Production { #[cfg(test)] fn helper(&self) {} }
+''')
+        violations = self.check_placement(entry)
+        self.assertEqual(len(violations), 10, violations)
+        for line in range(2, 12):
+            self.assertTrue(any(f'lib.rs:{line}:' in v and 'external' in v for v in violations), violations)
+
+    def test_hooks_cfg_union_and_literals_are_not_tests(self):
+        entry = self.source('lib.rs', '''/* /* #[test] fn fake() {} */ */
+const TEXT: &str = r###"#[cfg(test)] mod helpers { { \" }"###;
+#[cfg(any(test, unix))] mod platform { fn ordinary() {} }
+#[cfg(test)] use support::hook;
+#[cfg(test)] mod support;
+struct Record { #[cfg(test)] value: bool }
+enum Kind { #[cfg(test)] Mock, Real }
+fn run() -> bool {
+    #[cfg(test)] let result = hook();
+    match Kind::Real {
+        #[cfg(test)] Kind::Mock => result,
+        Kind::Real => false,
+    }
+}
+''')
+        self.source('support.rs', 'pub(super) fn hook() -> bool { true }')
+        self.assertEqual(self.check_placement(entry), [])
+
+    def test_only_explicit_reachability_exempts_nested_files(self):
+        entry = self.source('lib.rs', '#[cfg(test)] mod support;\n')
+        self.source('support.rs', 'mod children;')
+        self.source('support/children.rs', '#[test] fn nested() {}')
+        self.assertEqual(self.check_placement(entry), [])
+        entry.write_text('''#[cfg(test)] mod support;
+#[cfg(any(test, unix))] #[path = "support/children.rs"] mod production_tests;
+''')
+        self.assertRegex('\n'.join(self.check_placement(entry)), r'children\.rs:1: test definition')
+        self.source('new_tests.rs', '#[cfg(test)] fn standalone() {}')
+        self.assertRegex('\n'.join(self.check_placement(entry)), r'new_tests\.rs:1: test-only fn')
+
+    def test_unsupported_module_routes_fail_closed(self):
+        entry = self.source('lib.rs', '''#[cfg(test)] #[path = "../escape.rs"] mod helper;
+#[cfg_attr(unix, path = "x.rs")] mod x;
+#[cfg(test)] mod missing;
+''')
+        self.source('x.rs', '')
+        result = '\n'.join(self.check_placement(entry))
+        self.assertIn('lib.rs:1: module path must stay', result)
+        self.assertIn('lib.rs:2: conditional cfg/path', result)
+        self.assertIn('lib.rs:3: missing/ambiguous module', result)
+
+    def test_command_rejects_new_implementation_then_accepts_external_equivalent(self):
+        root = SCRIPT.parents[1]
+        self.source('scripts/check-rust-backend-guardrails.py', SCRIPT.read_text())
+        tauri = root / 'src-tauri'
+        for name in ('src', 'crates'):
+            shutil.copytree(tauri / name, self.root / 'src-tauri' / name)
+        for name in ('Cargo.toml', 'Cargo.lock', 'build.rs', 'backend-ownership.json'):
+            self.source('src-tauri/' + name, (tauri / name).read_text())
+        # A new file under an existing owner, not a special inventory entry.
+        owner = self.root / 'src-tauri/src/app_paths.rs'
+        with owner.open('a') as stream:
+            stream.write('\nmod placement_probe;\n')
+        probe = self.source('src-tauri/src/app_paths/placement_probe.rs', '''#[cfg(test)] mod checks { #[test] fn sample() {} }
+#[cfg(test)] fn fake_result() -> bool { true }
+''')
+        command = [sys.executable, str(self.root / 'scripts' / SCRIPT.name)]
+        invalid = subprocess.run(command, text=True, capture_output=True, cwd=self.root)
+        self.assertEqual(invalid.returncode, 1, invalid.stdout + invalid.stderr)
+        self.assertIn('placement_probe.rs:1: inline test-only module checks', invalid.stderr)
+        self.assertIn('placement_probe.rs:2: test-only fn implementation', invalid.stderr)
+        probe.write_text('''#[cfg(test)] mod checks;
+#[cfg(test)] use checks::fake_result;
+fn probe() -> bool {
+    #[cfg(test)] { return fake_result(); }
+    #[cfg(not(test))] { false }
+}
+''')
+        self.source('src-tauri/src/app_paths/placement_probe/checks.rs',
+                    '#[test] fn sample() {}\npub(super) fn fake_result() -> bool { true }\n')
+        valid = subprocess.run(command, text=True, capture_output=True, cwd=self.root)
+        self.assertEqual(valid.returncode, 0, valid.stdout + valid.stderr)
+        self.assertIn('Rust backend guardrails passed', valid.stdout)
 
 
 if __name__ == "__main__":

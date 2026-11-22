@@ -9,25 +9,6 @@ use std::path::{Component, Path};
 use std::time::{Duration, SystemTime};
 mod inventory;
 
-#[cfg(test)]
-type DeleteEffect = fn(&Path) -> std::io::Result<()>;
-#[cfg(test)]
-thread_local! {
-    static DELETE_EFFECT: std::cell::Cell<Option<DeleteEffect>> = const { std::cell::Cell::new(None) };
-}
-#[cfg(test)]
-pub(crate) fn with_delete_effect<R>(effect: DeleteEffect, run: impl FnOnce() -> R) -> R {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            DELETE_EFFECT.set(None);
-        }
-    }
-    assert!(DELETE_EFFECT.replace(Some(effect)).is_none());
-    let _reset = Reset;
-    run()
-}
-
 pub(crate) fn remove_storage_entry(path: &Path, directory: bool) -> std::io::Result<()> {
     #[cfg(test)]
     if let Some(effect) = DELETE_EFFECT.get() {
@@ -188,3 +169,10 @@ pub(crate) fn begin_workspace_delete(workspace: &Path, target: &Path) -> Result<
     leases.push(exclusive);
     Ok(leases)
 }
+
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::with_delete_effect;
+#[cfg(test)]
+use test_support::DELETE_EFFECT;

@@ -43,11 +43,6 @@ impl Monitor for NativeMonitor<'_> {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus {
-    application::query_harness_ci_status(workspace_root, &mut NativeMonitor { cancelled: None })
-}
-
 pub(crate) fn query_ci_monitor_snapshot(request: CiMonitorStartRequest) -> CiMonitorSnapshot {
     query_ci_monitor_snapshot_cancellable(request, None)
 }
@@ -61,3 +56,8 @@ pub(crate) fn query_ci_monitor_snapshot_cancellable(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::query_harness_ci_status;

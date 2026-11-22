@@ -470,3 +470,431 @@ fn checked_allocations_cannot_cross_json_integer_precision() {
     assert!(scan.categories[0].allocated_bytes.is_none());
     assert_eq!(scan.categories[0].status, "unavailable");
 }
+
+const MAX_ENTRIES: usize = 2_000_000;
+
+pub(super) const MAX_TIME: Duration = Duration::from_secs(60);
+
+// Test-only legacy proof inputs ensure observation never depends on deletion permission.
+#[allow(dead_code)]
+#[derive(Clone, Debug)]
+struct ProofTarget {
+    path: PathBuf,
+    device: u64,
+    inode: u64,
+}
+
+#[allow(dead_code)]
+pub(super) struct Proof {
+    targets: Vec<ProofTarget>,
+    pub complete: bool,
+}
+
+struct Scan<'a> {
+    cancelled: &'a AtomicBool,
+    started: Instant,
+    entries: usize,
+    max_entries: usize,
+    max_time: Duration,
+    shared: HashMap<(u64, u64), (Node, usize, u8)>,
+    disposable_visited: bool,
+    seen: HashSet<(u64, u64)>,
+    tmp: PathBuf,
+    categories: [Category; 6],
+}
+
+impl Scan<'_> {
+    fn issue(&mut self, category: usize) {
+        self.reason(category, "unsafe-or-unreadable");
+    }
+    fn reason(&mut self, category: usize, reason: &'static str) {
+        let row = &mut self.categories[category];
+        if row.status == "complete" {
+            row.status = "partial";
+        }
+        row.issues = row.issues.saturating_add(1);
+        if !row.reasons.contains(&reason) {
+            row.reasons.push(reason);
+        }
+    }
+    fn exhausted(&mut self, category: usize) {
+        let reason = if self.cancelled.load(Ordering::Acquire) {
+            "cancelled"
+        } else if self.entries >= self.max_entries {
+            "entry-budget"
+        } else {
+            "time-budget"
+        };
+        self.reason(category, reason);
+    }
+    fn available(&self) -> bool {
+        !self.cancelled.load(Ordering::Acquire)
+            && self.entries < self.max_entries
+            && self.started.elapsed() < self.max_time
+    }
+    fn count(&mut self, node: Node, category: usize) {
+        self.disposable_visited |= category == 4;
+        // Defer multi-link non-directory blocks, never discover additional paths.
+        if !node.directory && node.links > 1 {
+            let entry = self
+                .shared
+                .entry(node.identity())
+                .or_insert((node, category, 0));
+            entry.2 |= 1 << category;
+            // Display order is canonical: Disposable precedes Other within tmp.
+            if category < entry.1 {
+                entry.1 = category;
+            }
+            return;
+        }
+        if !self.seen.insert(node.identity()) {
+            return;
+        }
+        self.add(node, category);
+    }
+    fn add(&mut self, node: Node, category: usize) {
+        let row = &mut self.categories[category];
+        let bytes = row
+            .allocated_bytes
+            .and_then(|n| node.blocks.and_then(|b| n.checked_add(b)))
+            .filter(|n| *n <= MAX_BYTES);
+        row.allocated_bytes = bytes;
+        if bytes.is_none() {
+            row.status = "unavailable";
+            self.reason(category, "numeric-overflow");
+        }
+    }
+    fn finish_shared(&mut self) {
+        let complete = self.categories.iter().all(|c| c.status == "complete");
+        for (_, (node, category, mask)) in std::mem::take(&mut self.shared) {
+            if complete {
+                self.add(node, category);
+            } else {
+                for i in 0..6 {
+                    if mask & (1 << i) != 0 {
+                        self.reason(i, "shared-links-unresolved");
+                    }
+                }
+            }
+        }
+    }
+    fn walk(&mut self, file: &File, path: &Path, category: usize, device: u64, depth: usize) {
+        if !self.available() {
+            self.exhausted(category);
+            return;
+        }
+        if depth > MAX_DEPTH {
+            self.reason(category, "depth-bound");
+            return;
+        }
+        let node = match Node::file(file) {
+            Ok(n) if n.device == device => n,
+            _ => {
+                self.issue(category);
+                return;
+            }
+        };
+        let category = if category == 5 && physical_disposable(&self.tmp, path) {
+            4
+        } else {
+            category
+        };
+        if self.seen.contains(&node.identity()) {
+            return;
+        }
+        self.count(node, category);
+        let entries = match Directory::new(file) {
+            Ok(d) => d,
+            Err(_) => {
+                self.issue(category);
+                return;
+            }
+        };
+        loop {
+            if !self.available() {
+                self.exhausted(category);
+                break;
+            }
+            let name = match entries.next() {
+                Ok(Some(n)) => n,
+                Ok(None) => break,
+                Err(_) => {
+                    self.issue(category);
+                    break;
+                }
+            };
+            self.entries += 1;
+            let name_c = match CString::new(name.as_bytes()) {
+                Ok(n) => n,
+                Err(_) => {
+                    self.issue(category);
+                    continue;
+                }
+            };
+            let child = match Node::at(file.as_raw_fd(), &name_c) {
+                Ok(n) => n,
+                Err(_) => {
+                    self.issue(category);
+                    continue;
+                }
+            };
+            if child.device != device {
+                self.issue(category);
+                continue;
+            }
+            if child.directory {
+                match open_at(file.as_raw_fd(), &name_c) {
+                    Ok(child_fd)
+                        if Node::file(&child_fd)
+                            .is_ok_and(|n| n.identity() == child.identity()) =>
+                    {
+                        self.walk(&child_fd, &path.join(name), category, device, depth + 1)
+                    }
+                    _ => self.issue(category),
+                }
+            } else {
+                self.count(child, category);
+            }
+        }
+    }
+    fn root(&mut self, path: &Path, category: usize) {
+        if !self.available() {
+            self.exhausted(category);
+            return;
+        }
+        match pin(path) {
+            Ok(file) => match Node::file(&file) {
+                Ok(n) => self.walk(&file, path, category, n.device, 0),
+                Err(_) => self.unavailable(category),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(_) => self.unavailable(category),
+        }
+    }
+    fn unavailable(&mut self, category: usize) {
+        self.categories[category].allocated_bytes = None;
+        self.categories[category].status = "unavailable";
+        self.reason(category, "unsafe-or-unreadable");
+    }
+    fn catalog(&mut self, root: &Path, category: usize) {
+        if !self.available() {
+            self.exhausted(category);
+            return;
+        }
+        let file = match pin(root) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+            Err(_) => {
+                self.unavailable(category);
+                return;
+            }
+        };
+        self.candidates(
+            &file,
+            root,
+            root,
+            category,
+            if category == 0 { 1 } else { 2 },
+        );
+    }
+    fn candidates(
+        &mut self,
+        file: &File,
+        path: &Path,
+        root: &Path,
+        category: usize,
+        levels: usize,
+    ) {
+        let dir = match Directory::new(file) {
+            Ok(d) => d,
+            Err(_) => {
+                self.issue(category);
+                return;
+            }
+        };
+        let device = match Node::file(file) {
+            Ok(n) => n.device,
+            Err(_) => {
+                self.issue(category);
+                return;
+            }
+        };
+        loop {
+            if !self.available() {
+                self.exhausted(category);
+                break;
+            }
+            let name = match dir.next() {
+                Ok(Some(n)) => n,
+                Ok(None) => break,
+                Err(_) => {
+                    self.issue(category);
+                    break;
+                }
+            };
+            self.entries += 1;
+            let Ok(name_c) = CString::new(name.as_bytes()) else {
+                self.issue(category);
+                continue;
+            };
+            let Ok(node) = Node::at(file.as_raw_fd(), &name_c) else {
+                self.issue(category);
+                continue;
+            };
+            if !node.directory {
+                continue;
+            }
+            if node.device != device {
+                self.issue(category);
+                continue;
+            }
+            let child = path.join(name);
+            let child_file = match open_at(file.as_raw_fd(), &name_c) {
+                Ok(f) if Node::file(&f).is_ok_and(|n| n.identity() == node.identity()) => f,
+                _ => {
+                    self.issue(category);
+                    continue;
+                }
+            };
+            if levels > 1 {
+                self.candidates(&child_file, &child, root, category, levels - 1);
+            } else if pivan_domain::source_browser::checkout_at_depth(
+                &child,
+                root,
+                if category == 0 { 1 } else { 2 },
+            ) && CString::new(".git")
+                .ok()
+                .and_then(|name| Node::at(child_file.as_raw_fd(), &name).ok())
+                .is_some_and(|git| git.directory || git.regular)
+            {
+                self.walk(&child_file, &child, category, device, 0);
+            }
+        }
+    }
+}
+
+pub(super) fn measure(
+    workspace: &Path,
+    repositories: Option<&Path>,
+    worktrees: Option<&Path>,
+    proof: Result<Proof, String>,
+    cancelled: &AtomicBool,
+) -> [Category; 6] {
+    measure_with_limit(
+        workspace,
+        repositories,
+        worktrees,
+        proof,
+        cancelled,
+        MAX_ENTRIES,
+    )
+}
+
+fn measure_with_limit(
+    workspace: &Path,
+    repositories: Option<&Path>,
+    worktrees: Option<&Path>,
+    proof: Result<Proof, String>,
+    cancelled: &AtomicBool,
+    max_entries: usize,
+) -> [Category; 6] {
+    measure_with_budget(
+        workspace,
+        repositories,
+        worktrees,
+        proof,
+        cancelled,
+        ([0, 1, 2, 3, 5], max_entries, MAX_TIME),
+    )
+}
+
+fn measure_with_budget(
+    workspace: &Path,
+    repositories: Option<&Path>,
+    worktrees: Option<&Path>,
+    _proof: Result<Proof, String>,
+    cancelled: &AtomicBool,
+    (order, max_entries, max_time): ([usize; 5], usize, Duration),
+) -> [Category; 6] {
+    let mut scan = Scan {
+        cancelled,
+        started: Instant::now(),
+        entries: 0,
+        max_entries,
+        max_time,
+        shared: HashMap::new(),
+        disposable_visited: false,
+        seen: HashSet::new(),
+        tmp: workspace.join("tmp"),
+        categories: std::array::from_fn(|_| Category::unknown()),
+    };
+    let data = [
+        workspace.join("epics"),
+        workspace.join("artifacts"),
+        workspace.join("tmp"),
+    ];
+    let mut roots: Vec<&Path> = data.iter().map(PathBuf::as_path).collect();
+    roots.extend(repositories);
+    roots.extend(worktrees);
+    // Reject lexical overlap before opening/enumerating any root. Pin additionally
+    // refuses alias ancestors, so canonical overlap cannot hide behind a symlink.
+    let unsafe_topology = roots.iter().any(|p| {
+        !p.is_absolute()
+            || *p == Path::new("/")
+            || p.components()
+                .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+    }) || roots.iter().enumerate().any(|(i, a)| {
+        roots
+            .iter()
+            .skip(i + 1)
+            .any(|b| a.starts_with(b) || b.starts_with(a))
+    });
+    if unsafe_topology {
+        for i in 0..6 {
+            scan.unavailable(i);
+        }
+        return scan.categories;
+    }
+    for category in order {
+        if !scan.available() {
+            scan.exhausted(category);
+            if category == 5 {
+                scan.exhausted(4);
+            }
+            continue;
+        }
+        scan.categories[category] = Category::empty();
+        if category == 5 {
+            scan.categories[4] = Category::empty();
+        }
+        match category {
+            0 | 1 => {
+                if let Some(root) = if category == 0 {
+                    repositories
+                } else {
+                    worktrees
+                } {
+                    scan.catalog(root, category);
+                } else {
+                    scan.unavailable(category);
+                }
+            }
+            2 => scan.root(&data[0], 2),
+            3 => scan.root(&data[1], 3),
+            5 => scan.root(&data[2], 5),
+            _ => unreachable!("native storage work order"),
+        }
+    }
+    if !scan.disposable_visited && scan.categories[5].status != "complete" {
+        // No current carve was measured: an incomplete dependency is not a zero reading.
+        scan.categories[4].allocated_bytes = None;
+        scan.categories[4].status = "unavailable";
+    }
+    // Both outputs depend on a complete tmp traversal, including carved descendants.
+    if scan.categories[4].status != "complete" || scan.categories[5].status != "complete" {
+        scan.reason(4, "scratch-split-incomplete");
+        scan.reason(5, "scratch-split-incomplete");
+    }
+    scan.finish_shared();
+    scan.categories
+}

@@ -1129,6 +1129,36 @@ target/dev/build dependencies, and nested production checks. They resolve local
 dummy crates and never execute unsafe code. Run them with
 `python3 -m unittest scripts.tests.test_rust_backend_guardrails`.
 
+### Test placement
+
+Keep unit tests and movable test-only functions, types, impls, constants and
+support in explicit owner-local test modules. Declare them with `#[cfg(test)]`
+(or a cfg provably false when `test` is false) and use ordinary Rust resolution,
+for example `mod tests;` in `owner.rs` and the body in `owner/tests.rs`. Keep the
+module name when moving a test so Cargo discovery and filters stay stable. Use
+literal `#[path]` only where existing module layout requires it. Core purity
+checks still apply to both production and test files.
+
+Production files may hold these external declarations, minimal cfg-gated imports
+or re-exports, and hooks tied to production structure or execution: a gated
+field, variant or match arm, or a gated statement or branch at an instrumentation
+or substitution point. For example, single-instance tests observe the lock wait
+at its actual decision point; test-only operation variants need matching arms;
+the app-operation fixture lookup and managed-Git fallback select substitutes at
+existing routing points. Git comparison and storage deletion retain only the
+in-body invocation of test state implemented elsewhere. Do not widen production
+visibility or put tests inside inline wrapper modules.
+
+The placement check follows external modules and descendants from production and
+test contexts. A route that can compile with `test=false` (including
+`any(test, unix)`) cancels the exemption. Unclassified files are checked as
+production even if named `*_tests.rs`. The check handles comments, literals,
+multiple attributes, explicit `#[test]`, `#[tokio::test]`, `#[async_std::test]`
+and `#[tauri::async_test]`; it does not infer tests from names, expand macros or
+interpret arbitrary attribute aliases. Conditional cfg/path attributes affecting
+placement are refused rather than guessed. The existing local and hosted backend
+guardrail entrypoints report the path, line and extraction remedy.
+
 ## Capability ownership inventory
 
 The inventory is [`src-tauri/backend-ownership.json`](../src-tauri/backend-ownership.json)

@@ -91,23 +91,6 @@ impl<F: FnMut(&Path) -> Result<RemoteCiCommandResult, String>> Observation
     }
 }
 
-#[cfg(test)]
-fn query_remote_ci_monitor_observation_with_runner<
-    F: FnMut() -> Result<RemoteCiCommandResult, String>,
->(
-    request: RemoteCiMonitorStartRequest,
-    mut run_observer: F,
-    retry_delay: Duration,
-) -> RemoteCiMonitorObservation {
-    application::query_with_runner(
-        request,
-        &mut NativeObservation {
-            run: move |_: &Path| run_observer(),
-            retry_delay,
-        },
-    )
-}
-
 pub(crate) fn query_remote_ci_monitor_observation(
     request: RemoteCiMonitorStartRequest,
 ) -> RemoteCiMonitorObservation {
@@ -163,3 +146,8 @@ pub(crate) fn control_merge(workspace: &Path, payload: &Value) -> Result<Value, 
 mod repair_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+use test_support::query_remote_ci_monitor_observation_with_runner;
