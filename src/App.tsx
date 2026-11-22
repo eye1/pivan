@@ -33,6 +33,7 @@ import { useTaskRetention } from "./app/hooks/useTaskRetention";
 import { useTaskSuccessors } from "./features/kanban/events/useTaskSuccessors";
 import { useCreatorRequests } from "./features/session-launch/hooks/useCreatorRequests";
 import { useStartupGateState } from "./features/onboarding/hooks/useStartupGateState";
+import { useStartupWorkspaceDrift } from "./features/preferences/hooks/useStartupWorkspaceDrift";
 
 function App() {
   const dispatch = useAppDispatch();
@@ -44,6 +45,7 @@ function App() {
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
   const startupGate = useStartupGateState(workspace?.root);
+  useStartupWorkspaceDrift(workspace?.root);
   const mainAppAllowed = Boolean(workspace);
   const showStartupReadiness = !workspace;
   const { sidebarWidth, workspaceLayoutRef, startSidebarResize } = useShellLayout();

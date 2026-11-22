@@ -215,7 +215,7 @@ reopening or changing roots invalidates late continuations. Checking clears earl
 results. Not checked, checking, clean, drift and unavailable remain distinct;
 unknown/error never means clean. Healthy status stays one compact row; actionable
 details expand explicitly and show at most eight owned paths or a bounded error.
-There is no global slice, startup scan/banner or Settings duplication.
+After the first selected workspace is available, a separate launch-local read-only observation emits at most one transient warning for confirmed missing or changed owned files, directing to About. Root changes or disposal retire pending results; errors and invalid reports produce no warning. This observation does not gate startup, change selection, or replay on About checks or later workspace switches. There is no global drift slice, persistent banner or Settings duplication.
 
 The typed `check_workspace_template_drift` command checks the requested root against
 native selection before/after observation. It reuses embedded scaffold ownership and

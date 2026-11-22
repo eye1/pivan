@@ -873,7 +873,7 @@ pub(crate) struct WorkspaceOwnedTemplateDriftReport {
     changed_required_files: Vec<String>,
 }
 
-/// About-only observation: no extras enumeration, selection, setup or auth effects.
+/// Read-only observation: no extras enumeration, selection, setup or auth effects.
 pub(crate) fn run_workspace_template_check(
     workspace_path: &str,
 ) -> Result<WorkspaceOwnedTemplateDriftReport, String> {

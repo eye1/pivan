@@ -69,6 +69,14 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
         return undefined;
       case "scan_current_workspace":
         return workspace;
+      case "check_workspace_template_drift":
+        expect(args).toEqual({ workspacePath: workspace.root });
+        return {
+          workspaceRoot: workspace.root,
+          checkedRequiredFileCount: 2,
+          missingRequiredFiles: [],
+          changedRequiredFiles: [],
+        };
       case "get_workspace_git_background":
         expect(args).toBeUndefined();
         return {

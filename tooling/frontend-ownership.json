@@ -398,6 +398,7 @@
       "src/features/monitoring/ui/WorkspaceCiIndicator.tsx"
     ],
     "preferences": [
+      "src/features/preferences/hooks/useStartupWorkspaceDrift.ts",
       "src/features/preferences/ui/SchedulerDialog.tsx",
       "src/features/preferences/ui/AboutDialog.tsx",
       "src/features/preferences/ui/AppSettingsModal.tsx",
