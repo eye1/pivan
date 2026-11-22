@@ -73,11 +73,11 @@ it("T0214 legacy corrections never authorize strict unknown commands or executab
     f.root,
     "home/Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills",
   );
-  mkdirSync(join(bundled, "rh-task"), { recursive: true });
-  writeFileSync(join(bundled, "rh-task/task-state.md"), "# owned fixture\n");
+  mkdirSync(join(bundled, "task"), { recursive: true });
+  writeFileSync(join(bundled, "task/task-state.md"), "# owned fixture\n");
   vi.stubEnv("PIVAN_BUILTIN_SKILLS_ROOT", bundled);
   const trace = `pivan-harness trace append '${f.workspace}/epics/E0001-demo/T0214-repair/trace.md' --note 'Took ~100ms' --bullet '~2m.'`;
-  const read = `rg -n -- '^#' '${bundled}/rh-task/task-state.md'`;
+  const read = `rg -n -- '^#' '${bundled}/task/task-state.md'`;
   const stdinTrace = `pivan-harness trace append '${f.workspace}/epics/E0001-demo/T0219-repair/trace.md' --stdin <<'TRACE_BODY'\n- Reviewed inputs (~247 MB); literal data.\nTRACE_BODY`;
   for (const command of [trace, read, stdinTrace]) {
     f.publish("baseline");
@@ -156,12 +156,12 @@ it("T0214 bundled preflight never overrides strict canonical symlink checks", as
     f.root,
     "home/Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills",
   );
-  mkdirSync(join(bundled, "rh-task"), { recursive: true });
+  mkdirSync(join(bundled, "task"), { recursive: true });
   const privacy = join(f.root, "home/Library/Messages");
   mkdirSync(privacy, { recursive: true });
   const outside = join(privacy, "owned-fixture.md");
   writeFileSync(outside, "never opened by a tool\n");
-  const helper = join(bundled, "rh-task/task-state.md");
+  const helper = join(bundled, "task/task-state.md");
   symlinkSync(outside, helper);
   vi.stubEnv("PIVAN_BUILTIN_SKILLS_ROOT", bundled);
   f.publish("strict");

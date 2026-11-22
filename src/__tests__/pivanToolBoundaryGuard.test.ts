@@ -41,7 +41,7 @@ describe("pivanToolBoundaryGuard", () => {
     const bundledSkillsRoot =
       "/Users/eyeone/Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills";
     const bundled = { ...roots, bundledSkillsRoot };
-    const path = `${bundledSkillsRoot}/rh-task/task-state.md`;
+    const path = `${bundledSkillsRoot}/task/task-state.md`;
     for (const tool of ["read", "grep", "find", "ls"]) {
       expect(decideToolCall(tool, { path }, bundled)).toEqual({ action: "allow" });
     }
@@ -50,7 +50,7 @@ describe("pivanToolBoundaryGuard", () => {
     }
     for (const invalid of [
       `${bundledSkillsRoot}/../../../../other/file.md`,
-      `${bundledSkillsRoot}-sibling/rh-task/SKILL.md`,
+      `${bundledSkillsRoot}-sibling/task/SKILL.md`,
       bundledSkillsRoot.replace("/.agents/skills", ""),
     ]) {
       expect(decideToolCall("read", { path: invalid }, bundled).action).toBe("block");
@@ -298,7 +298,7 @@ describe("pivanToolBoundaryGuard", () => {
     const trace = `pivan-harness trace append "\${PIVAN_TASK_PATH}/trace.md" --note 'Measured ~0.25s' --bullet 'Capture took ~100ms.'`;
     const bundledSkillsRoot = `${roots.home}/Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills`;
     const bundled = { ...bound, bundledSkillsRoot };
-    const helper = `${bundledSkillsRoot}/rh-task/task-state.md`;
+    const helper = `${bundledSkillsRoot}/task/task-state.md`;
     const read = `rg -n -- '^## ' "${helper}"`;
 
     it.each([

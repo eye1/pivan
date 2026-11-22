@@ -1,5 +1,5 @@
 ---
-name: rh-epic
+name: epic
 description: >
   Pivan epic and cross-epic status operating guide. TRIGGER when: the user
   asks to list/switch/create epics, resolve an epic selector, show cross-epic
@@ -7,7 +7,7 @@ description: >
   that names an epic.
 ---
 
-# rh-epic — epic and status workflow
+# epic — epic and status workflow
 
 Epics group task folders under `epics/E000N-<name>/`. The workspace `README.md` is the canonical epic index. Each epic has `epic.md` and `INDEX.md`; `epics/<epic>/repos.json`, when present, is the per-epic repo router.
 
@@ -47,7 +47,7 @@ Selecting an epic or creating an ordinary task in an existing epic does not need
 
    It writes `epic.md`, `INDEX.md` and the README row, validates them, then commits and pushes to `origin/main`. Record the returned epic ID, path and commit in task state.
 
-4. **Create the first task** with `pivan-harness create-task-stub` (see `rh-task` → Create a new task).
+4. **Create the first task** with `pivan-harness create-task-stub` (see `task` → Create a new task).
 
 ## Repository catalog CI targets
 

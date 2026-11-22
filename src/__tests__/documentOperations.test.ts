@@ -62,7 +62,7 @@ function fixture() {
 describe("framework-independent document operations", () => {
   it("opens app-owned bundled skill helpers read-only and rejects saves without touching custom skills", async () => {
     const f = fixture();
-    const path = `/fixture/home/Library/Application Support/com.pivan.app/harness-skills/${"a".repeat(64)}/.agents/skills/rh-task/task-state.md`;
+    const path = `/fixture/home/Library/Application Support/com.pivan.app/harness-skills/${"a".repeat(64)}/.agents/skills/task/task-state.md`;
     f.files.set(path, "bundled helper");
     await f.operations.open({ path, source: "project" }, f.state);
     const tab = Object.values(f.tabs)[0];

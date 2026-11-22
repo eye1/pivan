@@ -55,7 +55,7 @@ describe("buildHarnessSyncRepairPrompt", () => {
     expect(prompt).toContain("Changed file 1 path: README.md");
     expect(prompt).not.toContain("trace.md");
     expect(prompt).toContain("re-check live git and workspace state before changing anything");
-    expect(prompt).toContain("`rh-resolve-conflicts`");
+    expect(prompt).toContain("`resolve-conflicts`");
     expect(prompt).toContain("no file contents, diffs, secrets or long logs");
     expect(prompt).toContain(
       "docs/git-workflows.md#retained-content-publication-and-primary-reconciliation",

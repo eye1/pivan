@@ -134,7 +134,7 @@ describe("registered live guard", () => {
       "/Users/fixture/Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills";
     vi.stubEnv("PIVAN_BUILTIN_SKILLS_ROOT", bundled);
     const trace = `node '/fixture/capture.mjs' > '/fixture/output.json'\npivan-harness trace append "\${PIVAN_TASK_PATH}/trace.md" --note 'Timing' --bullet 'Took ~100ms.'`;
-    const read = `rg -n -- '^## ' '${bundled}/rh-task/task-state.md'`;
+    const read = `rg -n -- '^## ' '${bundled}/task/task-state.md'`;
     const live = session();
     const evaluate = (command: string) => live.evaluate({ toolName: "bash", input: { command } });
     expect(evaluate(trace)).toBeUndefined();
@@ -151,7 +151,7 @@ describe("registered live guard", () => {
       block: true,
     });
     expect(evaluate(`${trace}; ls /Users`)).toMatchObject({ block: true });
-    expect(evaluate(`${read}; rm '${bundled}/rh-task/task-state.md'`)).toMatchObject({
+    expect(evaluate(`${read}; rm '${bundled}/task/task-state.md'`)).toMatchObject({
       block: true,
     });
     // Same task spelling in ambient environment cannot substitute for native proof.

@@ -1,4 +1,4 @@
-# rh-task helper — task lifecycle
+# task helper — task lifecycle
 
 Read only the section for the flow you are running. Closing reads both [close judgment](#close-judgment-and-independent-obligations) and [close ceremony](#close-ceremony).
 

@@ -74,14 +74,14 @@ describe("dispatcher prompt structure and routing", () => {
   it("routes policy to the owning skill sections, which exist", () => {
     const prompt = renderSingleCardDispatcherPrompt(template, { task, metadata: null, runId: "r" });
     const routes: [string, string, string][] = [
-      ["rh-task", "SKILL.md", "Unified run contract"],
-      ["rh-task", "SKILL.md", "Material scope changes"],
-      ["rh-task", "SKILL.md", "Diagnosis and bounded necessary repair"],
-      ["rh-task", "SKILL.md", "Delivery before agent completion"],
-      ["rh-task", "SKILL.md", "Scheduler-owned worktree disposal"],
+      ["task", "SKILL.md", "Unified run contract"],
+      ["task", "SKILL.md", "Material scope changes"],
+      ["task", "SKILL.md", "Diagnosis and bounded necessary repair"],
+      ["task", "SKILL.md", "Delivery before agent completion"],
+      ["task", "SKILL.md", "Scheduler-owned worktree disposal"],
       ["delivery-engineering", "SKILL.md", "Early smoke and stable-head validation"],
       ["smoke-testing", "SKILL.md", "Recording screenshot evidence"],
-      ["rh-task", "task-lifecycle.md", "Close ceremony"],
+      ["task", "task-lifecycle.md", "Close ceremony"],
     ];
     for (const [skill, file, section] of routes) {
       expect(prompt).toContain(section);
@@ -93,7 +93,7 @@ describe("dispatcher prompt structure and routing", () => {
         `${skill}/${file} → ${section}`,
       ).toBe(true);
     }
-    for (const skill of ["clean-code", "bash-cli", "rh-gh-git", "smoke-testing"]) {
+    for (const skill of ["clean-code", "bash-cli", "gh-git", "smoke-testing"]) {
       expect(prompt).toContain(`\`${skill}\``);
     }
   });
@@ -139,7 +139,7 @@ describe("dispatcher prompt structure and routing", () => {
       .split("### Existing worker and operator-directed starts\n")[1]
       .split("\n## 2.")[0];
     expect(section).not.toContain("{{");
-    expect(section).toContain("`rh-task/SKILL.md` → Unified run contract");
+    expect(section).toContain("`task/SKILL.md` → Unified run contract");
     expect(section).toContain("pivan-harness task-start --help");
     expect(section).toContain("--operator-message latest");
     expect(section).toContain("--approve-chain");

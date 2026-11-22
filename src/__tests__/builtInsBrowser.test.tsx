@@ -49,9 +49,9 @@ const assets: BuiltInAsset[] = [
     relativePath: "clean-code/SKILL.md",
   },
   {
-    key: "pivan-bundled://harness-skills/.agents/skills/rh-task/task-state.md",
+    key: "pivan-bundled://harness-skills/.agents/skills/task/task-state.md",
     category: "skill",
-    relativePath: "rh-task/task-state.md",
+    relativePath: "task/task-state.md",
   },
   {
     key: "pivan-bundled://harness-prompts/kanban-dispatcher.md",
@@ -174,7 +174,7 @@ it("opens full literal skill/helper/template source, reuses immutable identity a
   expect(Object.keys(store.getState().tabs.byId)).toHaveLength(2);
   // Disclosure/visit is not document intent.
   fireEvent.click(screen.getByText("clean-code"));
-  fireEvent.click(screen.getByText("rh-task"));
+  fireEvent.click(screen.getByText("task"));
   for (const { asset, content } of corpus) {
     fireEvent.click(screen.getByRole("button", { name: asset.relativePath.split("/").pop() }));
     await waitFor(() =>

@@ -112,8 +112,8 @@ const bundled = join(
   home,
   "Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills",
 );
-mkdirSync(join(bundled, "rh-task"), { recursive: true });
-const helper = join(bundled, "rh-task/task-state.md");
+mkdirSync(join(bundled, "task"), { recursive: true });
+const helper = join(bundled, "task/task-state.md");
 writeFileSync(helper, "## Owned synthetic guidance\n");
 Object.assign(process.env, {
   BASH_ENV: join(fixture, "context.sh"),

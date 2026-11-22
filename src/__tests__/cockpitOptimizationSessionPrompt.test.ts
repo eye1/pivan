@@ -45,7 +45,7 @@ function activity(): PiRpcActivityEntry[] {
       type: "tool-use",
       id: `ctx-${i}`,
       name: "read",
-      input: { path: `/generation-${i}/.agents/skills/rh-task/SKILL.md`, offset: 0, limit: 40 },
+      input: { path: `/generation-${i}/.agents/skills/task/SKILL.md`, offset: 0, limit: 40 },
       ts: i * 10000 + 2,
     },
     {

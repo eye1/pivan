@@ -2,7 +2,7 @@
 
 Read when planning/creating/specifying a Kanban task, executing or resuming one,
 or reviewing readiness/delivery. Resolve this helper relative to the advertised
-`rh-task/SKILL.md`, never a legacy workspace copy. Non-Kanban work gains no record,
+`task/SKILL.md`, never a legacy workspace copy. Non-Kanban work gains no record,
 scheduler or extra workflow.
 
 ## Choose purpose, not operational status

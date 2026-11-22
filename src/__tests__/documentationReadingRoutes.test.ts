@@ -7,11 +7,11 @@ const routeOwners = [
   "docs/pivan-overview.md",
   "docs/development-testing.md",
   "docs/bundled-harness-skills.md",
-  `${bundle}/rh-task/SKILL.md`,
-  `${bundle}/rh-task/task-state.md`,
-  `${bundle}/rh-task/task-lifecycle.md`,
+  `${bundle}/task/SKILL.md`,
+  `${bundle}/task/task-state.md`,
+  `${bundle}/task/task-lifecycle.md`,
   `${bundle}/delivery-engineering/SKILL.md`,
-  `${bundle}/rh-gh-git/SKILL.md`,
+  `${bundle}/gh-git/SKILL.md`,
 ];
 const slug = (heading: string) =>
   heading

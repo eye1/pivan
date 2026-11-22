@@ -1,7 +1,7 @@
 # JSON Repository Catalog Schema v1
 
-The canonical [repository catalog schema](../src-tauri/harness-skills/.agents/skills/rh-epic/repo-catalog-schema.md)
-ships with `rh-epic`. It defines the bounded versioned JSON router, unchanged inner
+The canonical [repository catalog schema](../src-tauri/harness-skills/.agents/skills/epic/repo-catalog-schema.md)
+ships with `epic`. It defines the bounded versioned JSON router, unchanged inner
 saved CI setup and numbered advisory target objects. `pivan-harness repo-catalog
 verify <path>...` is read-only; `validate-harness` checks existing catalogs and
 `create-epic` refuses invalid supplied catalogs before writing. Absent catalogs

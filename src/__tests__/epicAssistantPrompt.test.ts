@@ -48,9 +48,9 @@ describe("buildEpicAssistantPrompt", () => {
     const text = prompt();
     for (const route of [
       "AGENTS → Ticket boundary",
-      "`rh-task/task-lifecycle.md` → Create a new task",
-      "`rh-task/kanban-stages.md`",
-      "`rh-task` → Repo-changing execution",
+      "`task/task-lifecycle.md` → Create a new task",
+      "`task/kanban-stages.md`",
+      "`task` → Repo-changing execution",
     ]) {
       expect(text).toContain(route);
     }

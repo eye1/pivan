@@ -12,7 +12,7 @@ actual worker outcomes survive. The session must explain accepted unfinished del
 Done is neither a passing-test certificate nor a merged-PR claim.
 
 This describes **runtime capability**, not permission for an agent to self-accept
-unfinished delivery. [Agent completion policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion)
+unfinished delivery. [Agent completion policy](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#delivery-before-agent-completion)
 requires current confirmation that every agreed delivery PR merged and remaining
 agreed work is complete, unless the operator explicitly accepts this particular
 unfinished delivery. Record that genuine decision/source and obligations; autonomy,

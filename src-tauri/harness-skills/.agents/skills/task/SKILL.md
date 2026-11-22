@@ -1,5 +1,5 @@
 ---
-name: rh-task
+name: task
 description: >
   Pivan task lifecycle and task-state operating guide. TRIGGER when: the user
   asks to list, activate, create, iterate, release, persist, verify, close, or
@@ -10,7 +10,7 @@ description: >
   scope.
 ---
 
-# rh-task — Pivan task workflow
+# task — Pivan task workflow
 
 Task truth lives in the task folder: `plan.md` (intent, scope, acceptance), `checklist.md` (current state and work), `trace.md` (history), plus `tech-spec.md` when applicable and `friction.md` when findings exist. Read them to resume; write them to persist.
 
@@ -48,7 +48,7 @@ Before the first edit to source, tests, scripts, schemas, build/config or packag
 
 ## Task selection and activation
 
-With a known task path (`epics/E000N-<epic>/TNNNN-slug/`), use it directly; read `INDEX.md` only for listing, creation or ambiguous selectors. A bare number becomes `TNNNN`; `E000N/TNNNN` first resolves the epic via `rh-epic`.
+With a known task path (`epics/E000N-<epic>/TNNNN-slug/`), use it directly; read `INDEX.md` only for listing, creation or ambiguous selectors. A bare number becomes `TNNNN`; `E000N/TNNNN` first resolves the epic via `epic`.
 
 Readiness checks confirm the target, not packet completeness: a missing plan, trace or spec can be the work itself. Readiness is never Start consent. Stop/Pause, worker ownership and successor consent are separate controls.
 
@@ -168,7 +168,7 @@ A failing local check or smoke blocks delivery, not authorized diagnosis or repa
 
 ## Repo-changing execution
 
-Load `rh-gh-git` before the first git or PR step.
+Load `gh-git` before the first git or PR step.
 
 - Source and other non-exempt repository changes use the repo's feature-branch workflow and open or update PRs by default; local-only prep must be explicit. Branch from a freshly fetched remote base. Dirty state or unexplained branch drift is a stop before implementation.
 - Set up the worktree with `pivan-harness task-source-setup <task-path>` (add `--repo <name>` when the epic has several repos). After a partial setup or refusal, inspect the returned paths and saved facts before repeating; never delete or repoint aliases to force success.

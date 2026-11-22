@@ -158,11 +158,11 @@ def write_workspace(ws: Path) -> None:
         shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, ws / "scripts" / "agent" / name)
 
     for rel in [
-        "rh-task/SKILL.md",
-        "rh-task/task-state.md",
-        "rh-task/task-lifecycle.md",
-        "rh-epic/SKILL.md",
-        "rh-resolve-conflicts/SKILL.md",
+        "task/SKILL.md",
+        "task/task-state.md",
+        "task/task-lifecycle.md",
+        "epic/SKILL.md",
+        "resolve-conflicts/SKILL.md",
     ]:
         path = ws / ".agents" / "skills" / rel
         path.parent.mkdir(parents=True, exist_ok=True)

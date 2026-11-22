@@ -448,7 +448,7 @@ class TestLocalCiToolchain(unittest.TestCase):
             ["src-tauri/tauri.conf.json"],
             ["src-tauri/src/web_inspector.m", "docs/guide.md"],
             ["src-tauri/bundled-pi-cli/package-lock.json"],
-            ["src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md"],
+            ["src-tauri/harness-skills/.agents/skills/task/SKILL.md"],
             ["vite.config.ts"],
             ["src/App.tsx"],
             ["src-tauri/crates/pivan-domain/src/lib.rs"],

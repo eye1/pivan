@@ -6,7 +6,7 @@ preservation of saved QA/review/deploy HITL gates on explicit Resume.
 ## Five-stage projection and compatible writes (T1612)
 
 The board projects five ordered stages: Intake, Implementation, Validation,
-Delivery and Done. [The task stage guide](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-stages.md)
+Delivery and Done. [The task stage guide](../src-tauri/harness-skills/.agents/skills/task/kanban-stages.md)
 owns semantic selection and boundary examples; planner/Create/spec, execution,
 Resume and review routes load it conditionally for Kanban work.
 
@@ -155,13 +155,13 @@ and a failed refresh marks retained facts last known; neither becomes clean or z
 
 Both Kanban and Cockpit use the shared Details renderer: **General info** retains the former Operator next step contents and places **Created with Pivan** and **Implemented with Pivan** after Last updated and Run ID. The unchanged Task resources section immediately precedes Workspace and branch context. Missing version evidence displays Unknown; there is no read-time mutation or historical backfill.
 
-The [schema contract](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md#pivan-version-provenance-t1502) owns both optional nullable root strings. Creation captures the creating harness distribution once; confirmed Start and successful explicit exact-session Resume obtain the running app's native About.version through the existing outer service composition. First known values survive later runs and ordinary writers. A newly observed legacy Resume is prospective provenance, not proof of its original historical implementation. These facts grant no lifecycle/start/merge authority; existing ownership, controls, expected-content and partial-write semantics remain unchanged.
+The [schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#pivan-version-provenance-t1502) owns both optional nullable root strings. Creation captures the creating harness distribution once; confirmed Start and successful explicit exact-session Resume obtain the running app's native About.version through the existing outer service composition. First known values survive later runs and ordinary writers. A newly observed legacy Resume is prospective provenance, not proof of its original historical implementation. These facts grant no lifecycle/start/merge authority; existing ownership, controls, expected-content and partial-write semantics remain unchanged.
 
 ## Planner model and clean model labels (T1509)
 
 The shared Kanban/Cockpit Task brief summary places **Planner model** then **Execution model** after Execution time. Known values show only `provider/model`; absent/unresolvable evidence shows Unknown. The presentation recognizes only the existing App Settings default, explicit Start override and Pi current model suffixes, preserving punctuation in real IDs. Raw execution facts/warnings remain unchanged. The summary reflows with pane width and long values wrap. Adjacent version/info/resource behavior remains unchanged.
 
-The [planner schema contract](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md#planner-model-provenance-t1509) owns the optional nullable field, original-attempt capture and live native binding. Canonical creation snapshots the exact guided session's actual model before reservation/publication retries, then the original committed object retains it across delayed receipts, pending reconciliation, cost updates and later model switches/Start/Resume. No read-time default/backfill, model-selection change, approval or Start effect is introduced; old/unavailable evidence remains Unknown. Source merge is not installed adoption.
+The [planner schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#planner-model-provenance-t1509) owns the optional nullable field, original-attempt capture and live native binding. Canonical creation snapshots the exact guided session's actual model before reservation/publication retries, then the original committed object retains it across delayed receipts, pending reconciliation, cost updates and later model switches/Start/Resume. No read-time default/backfill, model-selection change, approval or Start effect is introduced; old/unavailable evidence remains Unknown. Source merge is not installed adoption.
 
 ## New-task configuration validation (T1469)
 
@@ -209,7 +209,7 @@ matching participants are required, and installing/restarting remains separately
 ## Checklist progress reminders (T1751)
 
 Task runs should tick each checklist item as soon as it is finished
-([rh-task → Active execution rhythm](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#active-execution-rhythm)).
+([task → Active execution rhythm](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#active-execution-rhythm)).
 To make drift visible, `kanban-transition`, `trace append`, `task-pr` (after it
 reports a PR) and `task-finalize` print an advisory after their own result, but only
 for a `🟡 In progress` task with `kanban.json` and a readable checklist with eligible
@@ -301,7 +301,7 @@ Current Stop/Pause, exclusion and independent gates still bind only affected act
 all agreed delivery and explicit unfinished-acceptance requirements remain unchanged.
 
 Normal execution routes cumulative scope/workflow decisions to the already-required
-[rh-task material-scope boundary](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#material-scope-changes-require-operator-approval).
+[task material-scope boundary](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#material-scope-changes-require-operator-approval).
 The session judges materiality and obtains scoped operator consent through existing
 operator input/needs-operator controls; there is no new classifier, schema or approval
 state machine. Bounded adaptation/diagnosis/necessary repair remains autonomous inside
@@ -566,7 +566,7 @@ Moved to [evidence](evidence/kanban-workflows.md#change-impact-probe-and-obsolet
 
 ## Kanban record operations and history
 
-[`rh-task/kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md) owns the field contract; this section owns record operations and history.
+[`task/kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md) owns the field contract; this section owns record operations and history.
 
 ### Supported-only validation after T1182
 

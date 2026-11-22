@@ -119,7 +119,7 @@ BUILTIN_HELP = {
     "script-tests": ("script-tests", "Retired: run pytest from a source checkout (see docs/development-testing.md)."),
     "calc-proposal-cost": ("calc-proposal-cost", "Retired with the Proposed/cost-table workflow."),
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
-    "docs": ("docs", "Retired: reference schemas now live in the bundled rh-task skill directory."),
+    "docs": ("docs", "Retired: reference schemas now live in the bundled task skill directory."),
 }
 # Old command names that still run under their new name (not listed or suggested).
 ALIASES = {"pr-smoke-assets": "smoke-evidence"}
@@ -147,10 +147,10 @@ hint when missing, expired or unreadable. JSON is indented on a terminal or with
 
 
 def retired_docs() -> str:
-    # The schemas ship with the bundled rh-task skill so models read them directly.
+    # The schemas ship with the bundled task skill so models read them directly.
     skills = os.environ.get("PIVAN_BUILTIN_SKILLS_ROOT")
-    location = (str(Path(skills) / "rh-task") if skills
-                else "the directory of the advertised rh-task/SKILL.md")
+    location = (str(Path(skills) / "task") if skills
+                else "the directory of the advertised task/SKILL.md")
     return (
         f"{CLI_NAME}: docs is retired; nothing was read or changed.\n"
         f"Read checklist-schema.md, kanban-json-schema.md or kanban.schema.json directly in {location}.\n"

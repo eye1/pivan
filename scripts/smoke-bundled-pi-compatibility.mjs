@@ -309,7 +309,7 @@ try {
   assert(messages.data.messages.some((message) => message.content === text));
   const commands = await request("get_commands");
   assert.equal(commands.success, true);
-  assert(commands.data.commands.some((command) => command.name === "skill:rh-task"));
+  assert(commands.data.commands.some((command) => command.name === "skill:task"));
   const invalid = await request("set_model", {
     provider: "unavailable-fixture",
     modelId: "missing",

@@ -536,15 +536,12 @@ describe("kanbanScheduler", () => {
     for (const prompt of [bundled, synchronous]) {
       const boundary = workerBoundary(prompt)!;
       expect(boundary).not.toMatch(/{{|}}/);
-      expect(boundary).toContain("`rh-task/SKILL.md` → Unified run contract");
+      expect(boundary).toContain("`task/SKILL.md` → Unified run contract");
       expect(boundary).toContain("pivan-harness task-start --help");
       expect(boundary).toContain("task-start <absolute-target-path> --operator-message latest");
       expect(boundary).toContain("--approve-chain --operator-message latest");
       expect(boundary).toContain("--revoke");
-      const owner = readFileSync(
-        "src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md",
-        "utf8",
-      );
+      const owner = readFileSync("src-tauri/harness-skills/.agents/skills/task/SKILL.md", "utf8");
       expect(owner).toContain("## Unified run contract\n");
     }
   });

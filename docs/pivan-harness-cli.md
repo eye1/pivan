@@ -96,11 +96,11 @@ Saved CI semantics are unchanged; all consumers require the JSON catalog.
 
 ## Offline reference documents
 
-Retired by T1743. The checklist and Kanban schemas ship with the bundled `rh-task`
-skill: [`checklist-schema.md`](../src-tauri/harness-skills/.agents/skills/rh-task/checklist-schema.md),
-[`kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md)
-and [`kanban.schema.json`](../src-tauri/harness-skills/.agents/skills/rh-task/kanban.schema.json).
-Agents read them with the read tool next to the advertised `rh-task/SKILL.md`, which
+Retired by T1743. The checklist and Kanban schemas ship with the bundled `task`
+skill: [`checklist-schema.md`](../src-tauri/harness-skills/.agents/skills/task/checklist-schema.md),
+[`kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md)
+and [`kanban.schema.json`](../src-tauri/harness-skills/.agents/skills/task/kanban.schema.json).
+Agents read them with the read tool next to the advertised `task/SKILL.md`, which
 lists them under Helper refs. `workspace-hygiene.md` was retired: its advice to run
 removal commands conflicted with scheduler-owned worktree disposal; use
 `worktree-audit --help` and `dev-process-audit --help`.
@@ -660,7 +660,7 @@ behavior are unchanged. Notification Open alone changes navigation.
 ### `kanban-transition`
 
 `pivan-harness kanban-transition <task-path> --phase <phase> --next-action "..." --evidence "..."`
-moves stages (`implementation`/Coding, `validation`/QA, `delivery`/Review/PR; aliases `coding`/`qa`/`review-pr`) or sets operational presets that keep the saved lane. [Stage semantics](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-stages.md) own selection and non-authority. After `updated ...` it may print the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751). Manual execution needs all of `--lane`, `--substate` and a canonical `--run-state` (`pending` or a missing run-state refuses). `done` keeps the stage with Done evidence pending; it is not lifecycle finalization, chain approval or launch.
+moves stages (`implementation`/Coding, `validation`/QA, `delivery`/Review/PR; aliases `coding`/`qa`/`review-pr`) or sets operational presets that keep the saved lane. [Stage semantics](../src-tauri/harness-skills/.agents/skills/task/kanban-stages.md) own selection and non-authority. After `updated ...` it may print the advisory [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751). Manual execution needs all of `--lane`, `--substate` and a canonical `--run-state` (`pending` or a missing run-state refuses). `done` keeps the stage with Done evidence pending; it is not lifecycle finalization, chain approval or launch.
 
 `--bookkeeping --next-action "..." --evidence "..."` is descriptive only: it needs an existing valid schema-v1 record, `--lane`/`--substate` may only reaffirm current values, and it changes only `lastUpdated`, `handoffNextAction`, `handoffEvidence` and one appended same-lane transition (`--timestamp`, `--transition-note` customize it). It also works on a Done/Complete task whose checklist agrees (history reason prefixed `bookkeeping —`, attribution kept); Cancelled, Done-evidence-pending and disagreeing states refuse. It cannot combine with phase, run-state, outcome, resume-prompt, repository or PR flags, and grants no execution or close authority.
 
@@ -1187,7 +1187,7 @@ Intake/Ready defaults, null scheduler/owner and the creating distribution's opti
 `createdWithPivanVersion`. It is enrolled with the task directory before publication;
 planning-cost enrichment and exact publication retries/reconciliation preserve it.
 No implementation version is inferred at creation. See
-[Pivan version provenance](../src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md#pivan-version-provenance-t1502)
+[Pivan version provenance](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#pivan-version-provenance-t1502)
 for deterministic version sources, Unknown and first confirmed implementation capture.
 
 Ordinary publication retains helper-owned creator/UTC timestamp/navigation,
@@ -1196,7 +1196,7 @@ identity/recovery and unrelated-state protections. A receipt is publication, not
 approval or Start consent; this command never starts a worker. Task-state sweeps
 record friction only; explicit intake uses canonical creation without mandatory
 layer/cost tables, calculator or joint approval. Qualitative layer guidance lives
-in bundled `rh-task/task-lifecycle.md`.
+in bundled `task/task-lifecycle.md`.
 
 Existing Proposed records remain visible/inspectable and non-startable, with saved
 approval requirements read from their own packets (the legacy `e0001-proposals.md`

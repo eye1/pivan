@@ -176,4 +176,4 @@ These are written for agent sessions and contributors: exact and dense, not intr
 | Blank windows, HMR storms, cursor jumps, stale ports          | [Gotchas](docs/gotchas.md)                                     |
 | Release-note fragments and release cuts                       | [Release-note workflow](docs/release-notes.md)                 |
 
-Checklist and Kanban file formats ship with the bundled `rh-task` skill: [checklist schema](src-tauri/harness-skills/.agents/skills/rh-task/checklist-schema.md), [Kanban JSON schema](src-tauri/harness-skills/.agents/skills/rh-task/kanban-json-schema.md).
+Checklist and Kanban file formats ship with the bundled `task` skill: [checklist schema](src-tauri/harness-skills/.agents/skills/task/checklist-schema.md), [Kanban JSON schema](src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md).

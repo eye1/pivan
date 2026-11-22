@@ -103,7 +103,7 @@ Retained large outputs, privacy protections and backup retirement: [Workspace ar
 ## Optional managed workflows
 
 For contributions managed by Pivan, task procedure stays in workspace AGENTS and
-advertised rh-task/task-state/rh-gh-git; read checklist + applicable tech-spec and
+advertised task/task-state/gh-git; read checklist + applicable tech-spec and
 relevant trace delta, then plan for referenced rationale. Built-ins/helpers resolve
 at advertised native Pi paths, not legacy workspace copies.
 [Bundled skills](bundled-harness-skills.md) owns precedence/plugins/compatibility.
@@ -114,7 +114,7 @@ Product contracts are separate: [source worktrees](pivan-harness-cli.md#source-s
 [foreground CI and retired-handoff compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
 [starts/chains](task-successors.md), [attributed completion](terminal-evidence.md#attributed-completion-t1229),
 and [scheduler retention](task-scratch.md#automatic-terminal-task-retention).
-For managed execution, [rh-task's unified run contract](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#unified-run-contract)
+For managed execution, [task's unified run contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract)
 owns publication, foreground CI waiting and checked merge; the
 [saved CI setup contract](pivan-harness-cli.md#saved-repository-ci-setup) owns how
 the reviewed epic catalog's CI yes/no and trusted checks are read. In short: targeted
@@ -124,7 +124,7 @@ exact-head, current-attempt success of every required check from its trusted pro
 contradictory setup and real provider/review/protection refusals are gates; a wait
 timeout is not abandonment, there is no unattended fallback, and post-merge main stays asynchronous.
 
-[Agent completion policy](../src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md#delivery-before-agent-completion)
+[Agent completion policy](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#delivery-before-agent-completion)
 requires every agreed PR merged and remaining work complete, unless the operator
 explicitly accepts this particular unfinished delivery. Done certifies no evidence or
 subsequent action. Preserve failures, stronger saved obligations and scoped-update

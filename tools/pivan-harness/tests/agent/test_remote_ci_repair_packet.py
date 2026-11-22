@@ -86,7 +86,7 @@ def test_generated_repair_keeps_pending_delivery_unfinished_without_operator_exc
     assert "unless the operator explicitly accepts this particular unfinished delivery" in checklist
     assert "pending feature CI leaves this task unfinished" in checklist
     assert "progressing timeout alone is not a session-end gate" in checklist
-    assert "rh-task/SKILL.md#delivery-before-agent-completion" in spec
+    assert "task/SKILL.md#delivery-before-agent-completion" in spec
     assert "Only explicit operator acceptance" in spec
     assert "autonomy, Start, actor attribution and runner acknowledgment are not acceptance" in spec
     assert "Retain foreground ownership through useful bounded task-ci-wait observations" in spec

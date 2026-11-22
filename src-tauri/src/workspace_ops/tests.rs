@@ -260,7 +260,7 @@ fn bundled_skill_preview_keeps_workspace_mutations_and_system_open_restricted() 
     let support = pivan_app_support_dir().unwrap();
     fs::create_dir_all(&support).unwrap();
     let root = crate::bundled_skills::materialize(&support).unwrap();
-    let helper = root.join(".agents/skills/rh-task/task-state.md");
+    let helper = root.join(".agents/skills/task/task-state.md");
     let path = helper.to_str().unwrap();
     let before = fs::read_to_string(&helper).unwrap();
     assert_eq!(read_workspace_file(path.to_string()).unwrap(), before);
@@ -1484,6 +1484,7 @@ fn test_create_workspace_scaffold_validates_and_uses_local_git_only() {
     assert!(!target.join(".agents/skills/bash-cli/SKILL.md").exists());
     assert!(!target.join(".agents/skills/clean-code/SKILL.md").exists());
     assert!(!target.join(".agents/skills/rh-task/SKILL.md").exists());
+    assert!(!target.join(".agents/skills/task/SKILL.md").exists());
     assert!(target.join(".agents/skills/plugins.json").is_file());
     assert!(!target.join("docs").exists());
     let scaffold_index_path = target.join("epics/E0001-harness-improvements/INDEX.md");

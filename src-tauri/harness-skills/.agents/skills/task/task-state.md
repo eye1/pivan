@@ -1,4 +1,4 @@
-# rh-task helper — task-state sweep
+# task helper — task-state sweep
 
 Run before switching tasks, ending a session or releasing a lock, after significant plan or scope decisions, and first when closing. Read the current task files and controls before writing. Kanban tasks also follow [stage semantics](kanban-stages.md).
 

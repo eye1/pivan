@@ -500,7 +500,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(result.prompt).toContain("No written idea");
     expect(result.prompt).toContain(staged.tempPath);
     expect(result.prompt).not.toContain(image.tempPath);
-    expect(result.prompt).toContain("`rh-task/task-lifecycle.md` → Create a new task");
+    expect(result.prompt).toContain("`task/task-lifecycle.md` → Create a new task");
     expect(configureTaskAutostart).toHaveBeenCalledWith(result.rpcSessionId, true, undefined);
     expect(closeSessionMock).not.toHaveBeenCalled();
   });

@@ -68,7 +68,7 @@ describe("five compatible Kanban stages", () => {
       }),
       buildKanbanInterruptedResumePrompt({ taskId: "T1612", runId: "fixture" }),
     ])
-      expect(prompt).toContain("rh-task apply");
+      expect(prompt).toContain("task apply");
   });
   it.each([true, false])("describes the exact continuation input (sent %s)", (autoPromptSent) => {
     const prompt = buildKanbanCleanSessionResumePrompt({

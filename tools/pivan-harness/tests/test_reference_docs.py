@@ -1,4 +1,4 @@
-"""Retired `docs` built-in and the bundled rh-task schema contracts (T1743)."""
+"""Retired `docs` built-in and the bundled task schema contracts (T1743)."""
 from __future__ import annotations
 
 import json
@@ -12,7 +12,7 @@ import pytest
 
 PACKAGE = Path(__file__).resolve().parents[1]
 ROOT = PACKAGE.parents[1]
-RH_TASK = ROOT / "src-tauri/harness-skills/.agents/skills/rh-task"
+RH_TASK = ROOT / "src-tauri/harness-skills/.agents/skills/task"
 SCHEMA = RH_TASK / "kanban.schema.json"
 
 
@@ -35,10 +35,10 @@ def test_retired_docs_refuses_without_effects_and_points_to_skill(installed, tmp
     before = sorted(path.relative_to(installed).as_posix() for path in installed.rglob("*"))
     result = run(installed, tmp_path, "docs", *args)
     assert result.returncode == 1 and result.stdout == ""
-    assert "docs is retired" in result.stderr and "rh-task/SKILL.md" in result.stderr
+    assert "docs is retired" in result.stderr and "task/SKILL.md" in result.stderr
     skills = tmp_path / "skills root"
     located = run(installed, tmp_path, "docs", *args, PIVAN_BUILTIN_SKILLS_ROOT=str(skills))
-    assert str(skills / "rh-task") in located.stderr
+    assert str(skills / "task") in located.stderr
     assert not (installed / "reference_docs.py").exists() and not (installed / "references").exists()
     assert before == sorted(path.relative_to(installed).as_posix() for path in installed.rglob("*"))
     assert not list(tmp_path.glob("docs*"))
@@ -53,7 +53,7 @@ def test_bundled_references_are_registered_and_discoverable_from_skill():
     skill = (RH_TASK / "SKILL.md").read_text()
     for name in ("checklist-schema.md", "kanban-json-schema.md", "kanban.schema.json"):
         assert (RH_TASK / name).is_file()
-        assert f'".agents/skills/rh-task/{name}"' in native
+        assert f'".agents/skills/task/{name}"' in native
         assert name in skill
     assert "pivan-harness docs" not in skill
     assert not (RH_TASK / "workspace-hygiene.md").exists()
@@ -61,7 +61,7 @@ def test_bundled_references_are_registered_and_discoverable_from_skill():
 
 def test_bundled_v1_schema_keeps_known_contracts_and_allows_opaque_additions():
     schema = json.loads(SCHEMA.read_text())
-    assert schema["$id"].endswith("src-tauri/harness-skills/.agents/skills/rh-task/kanban.schema.json")
+    assert schema["$id"].endswith("src-tauri/harness-skills/.agents/skills/task/kanban.schema.json")
     assert schema["additionalProperties"] is True
     for name, definition in schema["$defs"].items():
         if definition.get("type") == "object":

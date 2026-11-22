@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regression checks for T0147's E0001-owned merge-triggered CI/CD boundary.
 
-The rh-task run contract must keep these concepts; exact wording is not pinned (T1736).
+The task run contract must keep these concepts; exact wording is not pinned (T1736).
 """
 
 from pathlib import Path
@@ -9,7 +9,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[4]
-RH_TASK = ROOT / "src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md"
+RH_TASK = ROOT / "src-tauri/harness-skills/.agents/skills/task/SKILL.md"
 
 
 def run_contract() -> str:
