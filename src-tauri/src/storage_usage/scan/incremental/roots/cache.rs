@@ -40,31 +40,10 @@ struct Scope {
 pub(super) struct Faults {
     _marker: (),
 }
-#[cfg(test)]
-#[derive(Default)]
-pub(super) struct Faults {
-    pub point: Option<&'static str>,
-}
 #[cfg(not(test))]
 impl Faults {
     fn check(&self, _point: &str) -> Result<(), &'static str> {
         Ok(())
-    }
-}
-#[cfg(test)]
-impl Faults {
-    fn check(&self, point: &str) -> Result<(), &'static str> {
-        if self.point == Some(point) {
-            Err(match point {
-                "write" => "cache-write",
-                "sync" => "cache-sync",
-                "rename" => "cache-rename",
-                "directory-sync" => "cache-directory-sync",
-                _ => "cache-write",
-            })
-        } else {
-            Ok(())
-        }
     }
 }
 struct SlotHeader {
@@ -326,10 +305,6 @@ impl Cache {
                 .filter_map(|(k, r)| r.sample.as_ref().map(|s| (k.as_str(), s))),
         )?;
         Ok(())
-    }
-    #[cfg(test)]
-    pub(super) fn load(&mut self) -> Result<BTreeMap<String, Record>, &'static str> {
-        self.load_cancelled(&AtomicBool::new(false))
     }
     pub(super) fn load_cancelled(
         &mut self,
@@ -619,3 +594,8 @@ impl Cache {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+pub(super) use test_support::Faults;

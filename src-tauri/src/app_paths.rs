@@ -36,13 +36,6 @@ fn should_ignore_home_env_for_app_support(home: &Path) -> bool {
     home == Path::new("/var/root") && current_process_uid().is_some_and(|uid| uid != 0)
 }
 
-#[cfg(test)]
-fn current_process_uid() -> Option<u32> {
-    *process_uid_override_slot()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 #[cfg(all(unix, not(test)))]
 fn current_process_uid() -> Option<u32> {
     Some(unsafe { libc::getuid() as u32 })
@@ -51,14 +44,6 @@ fn current_process_uid() -> Option<u32> {
 #[cfg(all(not(unix), not(test)))]
 fn current_process_uid() -> Option<u32> {
     None
-}
-
-#[cfg(test)]
-fn current_account_home_dir() -> Option<PathBuf> {
-    account_home_override_slot()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone()
 }
 
 #[cfg(all(unix, not(test)))]
@@ -82,62 +67,6 @@ fn current_account_home_dir() -> Option<PathBuf> {
     None
 }
 
-#[cfg(test)]
-fn account_home_override_slot() -> &'static Mutex<Option<PathBuf>> {
-    static SLOT: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
-    SLOT.get_or_init(|| Mutex::new(None))
-}
-
-#[cfg(test)]
-fn process_uid_override_slot() -> &'static Mutex<Option<u32>> {
-    static SLOT: OnceLock<Mutex<Option<u32>>> = OnceLock::new();
-    SLOT.get_or_init(|| Mutex::new(None))
-}
-
-#[cfg(test)]
-pub(crate) struct AccountHomeOverrideGuard(Option<PathBuf>);
-
-#[cfg(test)]
-pub(crate) fn set_account_home_override(home: Option<PathBuf>) -> AccountHomeOverrideGuard {
-    let mut slot = account_home_override_slot()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let previous = slot.clone();
-    *slot = home;
-    AccountHomeOverrideGuard(previous)
-}
-
-#[cfg(test)]
-impl Drop for AccountHomeOverrideGuard {
-    fn drop(&mut self) {
-        *account_home_override_slot()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = self.0.take();
-    }
-}
-
-#[cfg(test)]
-pub(crate) struct ProcessUidOverrideGuard(Option<u32>);
-
-#[cfg(test)]
-pub(crate) fn set_process_uid_override(uid: Option<u32>) -> ProcessUidOverrideGuard {
-    let mut slot = process_uid_override_slot()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let previous = *slot;
-    *slot = uid;
-    ProcessUidOverrideGuard(previous)
-}
-
-#[cfg(test)]
-impl Drop for ProcessUidOverrideGuard {
-    fn drop(&mut self) {
-        *process_uid_override_slot()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = self.0.take();
-    }
-}
-
 pub(crate) fn pivan_repositories_root() -> Option<PathBuf> {
     if let Some(root) = env::var_os("PIVAN_REPOSITORIES_ROOT").filter(|value| !value.is_empty()) {
         return Some(PathBuf::from(root));
@@ -153,39 +82,11 @@ pub(crate) fn pivan_worktrees_root() -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_support::{env_guard, EnvVarGuard};
+mod tests;
 
-    #[test]
-    fn missing_home_uses_account_home_and_unknown_home_stays_unresolved() {
-        let _environment = env_guard();
-        let _home = EnvVarGuard::set("HOME", "");
-        let account = tempfile::tempdir().unwrap();
-        let account_override = set_account_home_override(Some(account.path().to_path_buf()));
-        assert_eq!(
-            pivan_app_support_dir(),
-            Some(account.path().join(PIVAN_APP_SUPPORT_RELATIVE_DIR))
-        );
-        drop(account_override);
-        assert_eq!(pivan_app_support_dir(), None);
-        assert_eq!(pivan_repositories_root(), None);
-        assert_eq!(pivan_worktrees_root(), None);
-    }
-
-    #[test]
-    fn explicit_roots_do_not_require_a_home() {
-        let _environment = env_guard();
-        let _home = EnvVarGuard::set("HOME", "");
-        let _repositories = EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", "/fixture/repositories");
-        let _worktrees = EnvVarGuard::set("PIVAN_WORKTREE_ROOT", "/fixture/worktrees");
-        assert_eq!(
-            pivan_repositories_root(),
-            Some(PathBuf::from("/fixture/repositories"))
-        );
-        assert_eq!(
-            pivan_worktrees_root(),
-            Some(PathBuf::from("/fixture/worktrees"))
-        );
-    }
-}
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+use test_support::{current_account_home_dir, current_process_uid};
+#[cfg(test)]
+pub(crate) use test_support::{set_account_home_override, set_process_uid_override};

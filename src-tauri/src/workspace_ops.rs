@@ -313,11 +313,6 @@ pub(crate) fn create_workspace_file(
     )
 }
 
-#[cfg(test)]
-pub(crate) fn delete_storage_fixture(root: &Path, path: &Path) -> Result<(), String> {
-    files::delete_entry(&NativeWorkspace, root, &path.to_string_lossy())
-}
-
 pub(crate) fn delete_workspace_entry(path: String) -> Result<(), String> {
     let root = current_workspace_root()?;
     files::delete_entry(&NativeWorkspace, &root, &path)
@@ -372,12 +367,6 @@ pub(crate) fn ensure_workspace_path(
 fn scan_workspace(root_path: PathBuf) -> Result<WorkspaceSummary, String> {
     let repositories_root = pivan_repositories_root()
         .ok_or_else(|| "HOME is required unless PIVAN_REPOSITORIES_ROOT is set".to_string())?;
-    scan_workspace_from_roots(root_path, &repositories_root)
-}
-
-#[cfg(test)]
-fn scan_workspace(root_path: PathBuf) -> Result<WorkspaceSummary, String> {
-    let repositories_root = root_path.join("canonical-repositories");
     scan_workspace_from_roots(root_path, &repositories_root)
 }
 
@@ -558,36 +547,6 @@ fn clear_runtime_workspace_root() {
     *runtime_workspace_slot()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
-}
-
-#[cfg(test)]
-pub(crate) struct RuntimeWorkspaceRootGuard {
-    previous: Option<PathBuf>,
-}
-
-#[cfg(test)]
-impl RuntimeWorkspaceRootGuard {
-    pub(crate) fn clear() -> Self {
-        let previous = runtime_workspace_root();
-        clear_runtime_workspace_root();
-        Self { previous }
-    }
-
-    pub(crate) fn set(path: &Path) -> Self {
-        let previous = runtime_workspace_root();
-        set_runtime_workspace_root(path.to_path_buf());
-        Self { previous }
-    }
-}
-
-#[cfg(test)]
-impl Drop for RuntimeWorkspaceRootGuard {
-    fn drop(&mut self) {
-        match self.previous.take() {
-            Some(previous) => set_runtime_workspace_root(previous),
-            None => clear_runtime_workspace_root(),
-        }
-    }
 }
 
 pub(crate) fn pivan_worktree_root_info() -> PivanWorktreeRootInfo {
@@ -824,11 +783,6 @@ fn validate_workspace_candidate(path: &Path) -> WorkspaceValidationResult {
         markers,
         errors,
     }
-}
-
-#[cfg(test)]
-fn finalize_cloned_workspace(target: PathBuf) -> Result<WorkspaceCloneResult, String> {
-    lifecycle::finalize_clone(&NativeWorkspace, target)
 }
 
 fn default_clone_remote_options() -> Vec<WorkspaceCloneRemoteOption> {
@@ -1348,3 +1302,10 @@ mod lifecycle_tests;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::{delete_storage_fixture, RuntimeWorkspaceRootGuard};
+#[cfg(test)]
+use test_support::{finalize_cloned_workspace, scan_workspace};

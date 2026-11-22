@@ -8,6 +8,7 @@ would be overkill.
 
 from __future__ import annotations
 
+from bisect import bisect_left
 import json
 import re
 import subprocess
@@ -105,7 +106,7 @@ def load_inventory(text: str) -> dict:
     return json.loads(text, object_pairs_hook=unique)
 
 
-def rust_tokens(text: str) -> list[str]:
+def rust_tokens(text: str, offsets: list[int] | None = None) -> list[str]:
     """Lex source, not expanded Rust. Keep literals opaque for #[path] handling."""
     tokens = []
     i = 0
@@ -132,6 +133,8 @@ def rust_tokens(text: str) -> list[str]:
             if depth:
                 raise ValueError('unterminated block comment')
             continue
+        if offsets is not None:
+            offsets.append(i)
         raw = re.match(r'(?:br|cr|r)(\#*)"', text[i:])
         if raw:
             end = text.find('"' + raw[1], i + raw.end())
@@ -684,28 +687,192 @@ def check_composition() -> list[str]:
     return violations
 
 
-def nested_test_modules() -> set[Path]:
-    """Recognize explicit cfg(test) external modules, not test-like filenames.
+TEST_ITEM_KINDS = {'fn', 'struct', 'enum', 'union', 'impl', 'const', 'static', 'type', 'trait', 'extern', 'macro'}
+ASYNC_TEST_ATTRIBUTES = {('tokio', '::', 'test'), ('async_std', '::', 'test'),
+                         ('tauri', '::', 'async_test')}
 
-    Explicit top-level test support is also test-only. An ordinary declaration
-    of the same file cancels exemption; a test-like filename alone grants nothing.
-    """
-    tests: set[Path] = set()
-    production: set[Path] = set()
-    declaration = re.compile(r'(?:#\[path\s*=\s*"([^"\n]+)"\]\s*)?(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;')
-    for parent in list(TAURI_SRC.rglob("*.rs")) + list(CORE.rglob("*.rs")):
-        text = parent.read_text()
-        for match in declaration.finditer(text):
-            base = parent.parent if parent.name in ("lib.rs", "main.rs", "mod.rs") else parent.with_suffix("")
-            candidate = parent.parent / match[1] if match[1] else base / (match[2] + ".rs")
-            if not candidate.exists() and not match[1]:
-                candidate = base / match[2] / "mod.rs"
-            prefix = text[:match.start()].rstrip()
-            if prefix.endswith("#[cfg(test)]"):
-                tests.add(candidate)
+
+def test_attribute(attribute: list[str]) -> bool:
+    """Recognize only known test attributes, including conditional application."""
+    if attribute[:2] == ['cfg_attr', '(']:
+        start = 2
+        i = start
+        arguments = []
+        while i < len(attribute) - 1:
+            if attribute[i] in ('(', '[', '{'):
+                i = group_end(attribute, i)
+            elif attribute[i] == ',':
+                arguments.append(attribute[start:i])
+                start = i + 1
+            i += 1
+        return any(test_attribute(part) for part in [*arguments, attribute[start:i]][1:])
+    head = tuple(attribute[:attribute.index('(')] if '(' in attribute else attribute)
+    return head == ('test',) or head in ASYNC_TEST_ATTRIBUTES
+
+
+class TestPlacement:
+    """Check spelling and module reachability, independently of the capability graph."""
+
+    def __init__(self, paths: list[Path], roots: list[Path]):
+        self.sources = set(paths)
+        self.routes = set()
+        self.visiting = set()
+        self.production = set()
+        self.tests = set()
+        self.violations = set()
+        self.parsed = {}
+        for path in roots:
+            if path in self.sources:
+                self.load(path, path.parent, False)
+        # Unknown or newly added files cannot claim a filename exemption. Visit
+        # conventional parents before descendants in disconnected source units.
+        for path in sorted(paths, key=lambda p: (len(p.parts), p.name == 'mod.rs', p)):
+            if path not in self.production and path not in self.tests:
+                directory = path.parent if path.name == 'mod.rs' else path.with_suffix('')
+                self.load(path, directory, False)
+
+    def load(self, path: Path, directory: Path, test_only: bool):
+        route = (path, directory, test_only)
+        if path in self.visiting:
+            self.violations.add(f'{path}: cyclic module route; test placement cannot be verified')
+            return
+        if route in self.routes:
+            return
+        self.routes.add(route)
+        # Paths are admitted only from the recursive source inventory, which
+        # does not descend into symlink directories. The checkout's own parent
+        # can be reached through a system alias (e.g. macOS /var).
+        if path not in self.sources or path.is_symlink():
+            self.violations.add(f'{path}: module source is outside discovered Rust sources or symlinked')
+            return
+        (self.tests if test_only else self.production).add(path)
+        self.visiting.add(path)
+        try:
+            if path not in self.parsed:
+                offsets = []
+                text = path.read_text()
+                tokens = rust_tokens(text, offsets)
+                newlines = [match.start() for match in re.finditer(r'\n', text)]
+                self.parsed[path] = tokens, offsets, newlines
+            tokens, _, _ = self.parsed[path]
+            self.scan(path, directory, path.parent, test_only, 0, len(tokens), True)
+        except (OSError, ValueError, RecursionError) as error:
+            self.violations.add(f'{path}: unsupported test placement syntax: {error}')
+        finally:
+            self.visiting.remove(path)
+
+    def report(self, path: Path, index: int, message: str):
+        _, offsets, newlines = self.parsed[path]
+        line = bisect_left(newlines, offsets[index]) + 1
+        self.violations.add(f'{path}:{line}: {message}')
+
+    def external_module(self, directory, literal_directory, name, attributes):
+        paths = [a for a in attributes if a[:1] == ['path']]
+        if not paths:
+            candidates = [directory / (name + '.rs'), directory / name / 'mod.rs']
+            found = [path for path in candidates if path in self.sources]
+            if len(found) != 1:
+                raise ValueError(f'missing/ambiguous module {name}; declare one source file')
+            path = found[0]
+            return path, (path.parent if path.name == 'mod.rs' else path.with_suffix(''))
+        if len(paths) != 1 or len(paths[0]) != 3 or paths[0][1] != '=':
+            raise ValueError('unsupported module path attribute')
+        value = json.loads(paths[0][2])
+        if not isinstance(value, str) or Path(value).is_absolute() or '..' in Path(value).parts:
+            raise ValueError('module path must stay inside its source directory')
+        path = literal_directory / value
+        return path, path.parent
+
+    def scan(self, path, directory, literal_directory, test_only, start, end, module_scope):
+        tokens, _, _ = self.parsed[path]
+        i = start
+        while i < end:
+            item = i
+            attributes = []
+            while tokens[i:i+2] == ['#', '[']:
+                stop = group_end(tokens, i+1)
+                attributes.append(tokens[i+2:stop])
+                i = stop + 1
+            if tokens[i:i+3] == ['#', '!', '[']:
+                stop = group_end(tokens, i+2)
+                if not test_only and cfg_test_only(tokens[i+3:stop]):
+                    self.report(path, i, 'test-only inner cfg must instead use an external cfg-gated module declaration')
+                i = stop + 1
+                continue
+            if i >= end:
+                if attributes:
+                    raise ValueError('attribute has no item')
+                return
+            if tokens[i] == 'pub':
+                i += 1
+                if tokens[i:i+1] == ['(']:
+                    i = group_end(tokens, i) + 1
+            while tokens[i:i+1] in (['unsafe'], ['async'], ['default']) or tokens[i:i+2] == ['const','fn']:
+                i += 1
+            if i >= end:
+                return
+            token = tokens[i]
+            gated = any(cfg_test_only(a) for a in attributes)
+            if any(a[:1] == ['cfg_attr'] and {'path', 'cfg'}.intersection(a) for a in attributes):
+                self.report(path, item, 'conditional cfg/path attributes are unsupported for test placement')
+            if not test_only and any(test_attribute(a) for a in attributes):
+                self.report(path, item, 'test definition: move it to an external #[cfg(test)] module')
+            if token == 'mod' and i+2 < end and re.fullmatch(r'[^\W\d]\w*', tokens[i+1]):
+                name, delimiter = tokens[i+1:i+3]
+                try:
+                    if delimiter == ';':
+                        child, child_dir = self.external_module(directory, literal_directory, name, attributes)
+                        self.load(child, child_dir, test_only or gated)
+                        i += 3
+                        continue
+                    if delimiter == '{':
+                        if gated and not test_only:
+                            self.report(path, item, f'inline test-only module {name}: extract its body to an external module file')
+                        if any(a[:1] == ['path'] for a in attributes):
+                            raise ValueError('path attributes on inline modules are unsupported')
+                        stop = group_end(tokens, i+2)
+                        child_dir = directory / name
+                        self.scan(path, child_dir, child_dir, test_only or gated, i+3, stop, True)
+                        i = stop + 1
+                        continue
+                    raise ValueError(f'unsupported module declaration {name}')
+                except ValueError as error:
+                    self.report(path, item, str(error))
+            # Macro token trees are opaque; cfg-gated module-level invocations
+            # must still be separated, unlike statements inside a production body.
+            macro = i
+            while tokens[macro+1:macro+2] == ['::'] and macro+2 < end:
+                macro += 2
+            if tokens[macro+1:macro+2] == ['!'] and re.fullmatch(r'[^\W\d]\w*', token):
+                opening = macro + (3 if token == 'macro_rules' else 2)
+                if opening < end and tokens[opening] in ('(', '[', '{'):
+                    if gated and not test_only and (module_scope or token == 'macro_rules'):
+                        self.report(path, item, 'test-only macro implementation: move it to an external #[cfg(test)] module')
+                    i = group_end(tokens, opening) + 1
+                    continue
+            if gated and not test_only and token in TEST_ITEM_KINDS:
+                self.report(path, item, f'test-only {token} implementation: move it to an external #[cfg(test)] module')
+            elif gated and not test_only and module_scope and token != 'use':
+                self.report(path, item, f'unsupported test placement syntax near {token!r}; extract into an external #[cfg(test)] module')
+            if token == '{':
+                stop = group_end(tokens, i)
+                self.scan(path, directory, literal_directory, test_only, i+1, stop, False)
+                i = stop + 1
+            elif token in ('(', '['):
+                i = group_end(tokens, i) + 1
             else:
-                production.add(candidate)
-    return tests - production
+                i += 1
+
+
+def test_placement(paths: list[Path]) -> TestPlacement:
+    roots = [TAURI_SRC / 'lib.rs', TAURI_SRC / 'main.rs', BUILD_RS,
+             *(CORE / name / 'src/lib.rs' for name in CORE_NAMES)]
+    return TestPlacement(paths, roots)
+
+
+def nested_test_modules() -> set[Path]:
+    placement = test_placement([*TAURI_SRC.rglob('*.rs'), *CORE.rglob('*.rs')])
+    return placement.tests - placement.production
 
 
 def check_core_sources(core: Path = CORE) -> list[str]:
@@ -969,7 +1136,9 @@ def check_native_diagnostics_boundaries(paths: list[Path]) -> list[str]:
 def main() -> int:
     rust_paths = sorted(TAURI_SRC.rglob("*.rs")) + sorted(CORE.rglob("*.rs")) + [BUILD_RS]
     violations = []
-    test_modules = nested_test_modules()
+    placement = test_placement(rust_paths)
+    violations.extend(sorted(placement.violations))
+    test_modules = placement.tests - placement.production
     violations.extend(check_forbidden_production_patterns(
         [p for p in rust_paths if p not in test_modules]))
     try:
@@ -985,7 +1154,10 @@ def main() -> int:
     violations.extend(check_workspace_policy_copies(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_source_watch_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_git_inspection_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
-    violations.extend(check_git_sync_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
+    # Apply the existing production-only sync policy check to the same source
+    # contexts after its formerly inline test bindings move to a child file.
+    violations.extend(check_git_sync_boundaries(
+        sorted(p for p in TAURI_SRC.rglob('*.rs') if p not in test_modules)))
     violations.extend(check_readiness_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_pi_history_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_pi_live_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))

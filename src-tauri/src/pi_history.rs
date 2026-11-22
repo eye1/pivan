@@ -27,36 +27,6 @@ pub(crate) fn pi_agent_dir() -> Result<std::path::PathBuf, String> {
     Ok(Path::new(&home).join(".pi/agent"))
 }
 
-#[cfg(test)]
-struct NativeSettings {
-    path: PathBuf,
-}
-#[cfg(test)]
-impl pivan_application::pi_history::settings::SettingsStore for NativeSettings {
-    fn read(&self) -> Result<String, String> {
-        fs::read_to_string(&self.path).map_err(|e| format!("Failed to read settings.json: {e}"))
-    }
-    fn write(&self, content: &str) -> Result<(), String> {
-        fs::write(&self.path, content).map_err(|e| format!("Failed to write settings.json: {e}"))
-    }
-}
-#[cfg(test)]
-pub(crate) fn read_settings_json() -> Result<String, String> {
-    pivan_application::pi_history::settings::read_settings_json(&NativeSettings {
-        path: pi_agent_dir()?.join("settings.json"),
-    })
-}
-#[cfg(test)]
-pub(crate) fn write_settings_key(key: &str, value: &JsonValue) -> Result<(), String> {
-    pivan_application::pi_history::settings::write_settings_key(
-        &NativeSettings {
-            path: pi_agent_dir()?.join("settings.json"),
-        },
-        key,
-        value,
-    )
-}
-
 /// App-owned global controls use Pi's proper-lockfile directory convention.
 /// Never steal a lock: a busy/stale lock is a surfaced error, not overwrite authority.
 struct ControlSettingsLock(PathBuf);
@@ -1083,3 +1053,8 @@ mod log_origin_tests;
 mod story_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::{read_settings_json, write_settings_key};

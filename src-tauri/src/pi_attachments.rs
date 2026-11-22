@@ -184,14 +184,6 @@ impl Drop for GuidedImages {
 pub(crate) struct PromptImages(Vec<GuidedImages>);
 
 impl PromptImages {
-    #[cfg(test)]
-    pub(crate) fn source_paths(&self) -> Vec<String> {
-        self.0
-            .iter()
-            .flat_map(|batch| batch.manifest().iter().map(|image| image.temp_path.clone()))
-            .collect()
-    }
-
     pub(crate) fn prepare_prompt(
         &mut self,
         message: &str,
@@ -266,3 +258,6 @@ pub(crate) fn prompt_images_from_temp_files(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod test_support;

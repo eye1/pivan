@@ -1,0 +1,62 @@
+use super::*;
+
+pub(super) fn current_process_uid() -> Option<u32> {
+    *process_uid_override_slot()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+pub(super) fn current_account_home_dir() -> Option<PathBuf> {
+    account_home_override_slot()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+fn account_home_override_slot() -> &'static Mutex<Option<PathBuf>> {
+    static SLOT: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+    SLOT.get_or_init(|| Mutex::new(None))
+}
+
+fn process_uid_override_slot() -> &'static Mutex<Option<u32>> {
+    static SLOT: OnceLock<Mutex<Option<u32>>> = OnceLock::new();
+    SLOT.get_or_init(|| Mutex::new(None))
+}
+
+pub(crate) struct AccountHomeOverrideGuard(Option<PathBuf>);
+
+pub(crate) fn set_account_home_override(home: Option<PathBuf>) -> AccountHomeOverrideGuard {
+    let mut slot = account_home_override_slot()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = slot.clone();
+    *slot = home;
+    AccountHomeOverrideGuard(previous)
+}
+
+impl Drop for AccountHomeOverrideGuard {
+    fn drop(&mut self) {
+        *account_home_override_slot()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = self.0.take();
+    }
+}
+
+pub(crate) struct ProcessUidOverrideGuard(Option<u32>);
+
+pub(crate) fn set_process_uid_override(uid: Option<u32>) -> ProcessUidOverrideGuard {
+    let mut slot = process_uid_override_slot()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = *slot;
+    *slot = uid;
+    ProcessUidOverrideGuard(previous)
+}
+
+impl Drop for ProcessUidOverrideGuard {
+    fn drop(&mut self) {
+        *process_uid_override_slot()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = self.0.take();
+    }
+}
