@@ -97,6 +97,14 @@ serializers may discard them: installation is separately authorized, and rollbac
 needs inspected persisted state plus a reviewed compatible strategy. Never delete
 unknown data automatically or patch installed runtimes to force compatibility.
 
+## Task-run duration and legacy deadline
+
+Task runs have no Pivan-imposed wall-clock deadline. Start and explicit Resume are governed by unfinished work, real interruption/recovery, Stop/Pause and policy gates, not elapsed task duration. Request, process, network, bridge and CI-probe timeouts remain technical safeguards.
+
+Schema-v1 `scheduler.deadline` is optional inert legacy input (including malformed values), never an active metadata field. Normal frontend, native and helper metadata serialization omits it; validation does not mutate files. Historical timeout outcomes, traces and execution evidence remain unchanged and readable, and stopped tasks require explicit Resume rather than automatic restart.
+
+The dispatcher renderer rejects obsolete constraints in the app-owned compiled corpus with a source-correction/rebuild diagnostic. It never aligns or edits workspace prompt copies. Already-delivered session prompts and historical tasks remain unchanged; operators receive new corpus bytes through a subsequent app update.
+
 ## Current QA failure projection (T1629)
 
 The QA failed card badge reflects a current failed guardrail status or the explicit

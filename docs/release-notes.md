@@ -9,7 +9,7 @@ Feature/docs tasks read only [Close-time checklist](#close-time-checklist-for-ag
 - `package.json` `version` is canonical; `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and the Pivan entry in `src-tauri/Cargo.lock` mirror it.
 - `src-tauri/build.rs` injects `PIVAN_APP_VERSION` for the About dialog.
 - `npm run version:check` checks the three manifests; the release cut and production build already run it. It does not alone prove both lockfile mirrors.
-- Hosted CI's [content-proven release-metadata route](development-testing.md#ci-infrastructure-reference) checks all five mirrors in its required lightweight classification job. Only exact owned version edits plus Markdown note promotion qualify; dependency/config/source changes keep normal coverage. Invalid or ambiguous candidate mirrors fail that job. This is not a local-suite, build, signing or artifact-verification waiver. Compatible packaged merge-evaluator adoption is separate from source delivery.
+- Hosted CI's [content-proven release-metadata route](ci-infrastructure.md#release-metadata-fast-path) checks all five mirrors in its required lightweight classification job. Only exact owned version edits plus Markdown note promotion qualify; dependency/config/source changes keep normal coverage. Invalid or ambiguous candidate mirrors fail that job. This is not a local-suite, build, signing or artifact-verification waiver. Compatible packaged merge-evaluator adoption is separate from source delivery.
 
 ## Close-time checklist for agents
 

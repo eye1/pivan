@@ -166,6 +166,6 @@ Readiness verifies; installation/explicit repair provisions. Startup never silen
 - [State](state-architecture.md): Redux and intent/fact separation.
 - [Events](integration-event-sources.md): RPC/watch/native sync; removed PTY/HTTP paths.
 - [Harness CLI](pivan-harness-cli.md): installed implementation/commands.
-- [Development/testing](development-testing.md): preparation, validation, CI and contributor PRs.
+- [Development/testing](development-testing.md): preparation, validation and contributor PRs; [CI infrastructure](ci-infrastructure.md) for CI internals.
 - [Dev bridge](dev-bridge.md): launch, fixture isolation, captures and smoke.
 - [Sources browser](sources-browser.md): on-demand browsing/refresh.

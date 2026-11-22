@@ -88,8 +88,8 @@ and [format](../release-notes/README.md). Scaffold/runtime/workspace alignment r
 [scaffold ownership](bundled-harness-skills.md#scaffold-ownership-and-drift).
 Failure diagnosis uses [focused checks](development-testing.md#isolated-focused-checks-and-failure-recovery).
 CI runner/classifier/isolation/toolchain changes additionally read the complete
-[CI infrastructure reference](development-testing.md#ci-infrastructure-reference),
-[runtime diagnostics](development-testing.md#local-runtime-diagnostics) and current hosted jobs.
+[CI infrastructure](ci-infrastructure.md) page, including its
+[runtime diagnostics](ci-infrastructure.md#local-runtime-diagnostics), and current hosted jobs.
 
 Release/version/sign/package/publish work reads [version ownership](release-notes.md#app-version-source-of-truth),
 fragments and the **complete nested release runbook**:
@@ -152,7 +152,7 @@ Code changes first read codebase [Source map](agent-codebase-guide.md#source-map
 - **Guided Create/prompts/receipts/handoff/successor:** [Guided routing](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing), [Publication receipts](integration-event-sources.md#explicit-guided-task-publication-receipts) and touched handoff/successor children; [Task chains](task-successors.md) for start/continuation. `src/features/session-launch/prompts/`, `src/features/kanban/prompts/`, `src/__tests__/guidedTaskCreation.test.ts`, `src/__tests__/kanbanScheduler.test.ts`.
 - **Task/CLI/lifecycle helpers:** [CLI reference](pivan-harness-cli.md) for the touched command, plus [source worktrees](pivan-harness-cli.md#source-setup-and-worktree-contracts), [PR publication](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes), [checked merge](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync), [Kanban workflows](kanban-workflows.md), [task chains](task-successors.md), [completion](terminal-evidence.md) and [scratch retention](task-scratch.md) as applicable. `tools/pivan-harness/cli.py`, `tools/pivan-harness/runtime/agent/`, `tools/pivan-harness/tests/agent/test_rh_task_pr_merge.py`, `src/features/kanban/`.
 - **Remote CI monitoring:** [Monitoring workflows](monitoring-workflows.md) (contracts, protected-branch health), its [disposable fixture](dev-bridge/git-ci-fixtures.md#protected-branch-monitoring-t1625) and state [Monitoring boundary](state-architecture.md#monitoring-boundary). `tools/pivan-harness/runtime/agent/branch_health_latest.py`, `tools/pivan-harness/tests/agent/test_branch_health_latest.py`, `src/features/monitoring/`.
-- **CI:** [technical reference](development-testing.md#ci-infrastructure-reference), [diagnostics](development-testing.md#local-runtime-diagnostics), focused recovery and current hosted jobs; [Local CI history](local-ci-history.md) only for history changes. `scripts/local-full-ci.sh`, `scripts/ci_path_classifier.py`, `scripts/local_full_ci_applicability.py`, their tests in `scripts/tests/`, `.github/workflows/ci.yaml`.
+- **CI:** [technical reference](ci-infrastructure.md), [diagnostics](ci-infrastructure.md#local-runtime-diagnostics), focused recovery and current hosted jobs; [Local CI history](local-ci-history.md) only for history changes. `scripts/local-full-ci.sh`, `scripts/ci_path_classifier.py`, `scripts/local_full_ci_applicability.py`, their tests in `scripts/tests/`, `.github/workflows/ci.yaml`.
 - **Backend/transport:** relevant [capability/dependency contract](backend-architecture.md), plus state/event routes when publishing frontend facts. `src-tauri/src/transport.rs`, `src-tauri/crates/`, capability-local tests.
 - **Release/build/sign/package/publish:** complete release route above; SETUP if tools unavailable. `scripts/release_full.py`, `scripts/collect_release_note_fragments.py`; fragment `--check` and runbook artifact assertions, no promised dedicated release-helper test.
 
