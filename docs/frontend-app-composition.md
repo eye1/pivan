@@ -21,8 +21,9 @@ Node/Pi runtime remain separate; this work changes no native implementation.
 - `App.tsx`, Sidebar and EditorArea wire named feature APIs. Native window dragging
   goes through `services/window.ts`; primary-button admission remains in App.
   `useAppListeners`, `useAppLifecycle` and `useShellLayout` retain their mount,
-  keyboard, resize and disposal responsibilities. No wrapper lifecycle or extra
-  provider was introduced.
+  keyboard, resize and disposal responsibilities. The preferences-owned startup
+  workspace drift observer is composed at App lifetime, independently of About.
+  No wrapper lifecycle or extra provider was introduced.
 - `surfaces/PiSessionPanel.tsx` is the session-launch provider API. Its portal,
   context and draft ownership remain stable across Cockpit/Kanban navigation.
 - Cross-feature IO stays in the existing app-owned command/event adapters:

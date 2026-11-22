@@ -7,7 +7,7 @@ type DriftState =
   | { status: "checked"; report: WorkspaceTemplateDriftReport }
   | { status: "unavailable"; error: string };
 
-// Single About-surface lifetime. No persistence, startup fan-out or workspace writes.
+// Single About-surface lifetime. No persistence or workspace writes.
 export function useWorkspaceDriftCheck(root: string | null) {
   const [state, setState] = useState<DriftState>({ status: "not-checked" });
   const [revision, setRevision] = useState(0);
