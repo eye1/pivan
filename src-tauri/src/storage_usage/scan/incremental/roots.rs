@@ -690,7 +690,7 @@ impl RootSession {
         cancelled: &AtomicBool,
     ) -> Cycle {
         let cache =
-            crate::workspace_ops::pivan_app_support_dir().map(|p| p.join("storage-usage-cache"));
+            crate::app_paths::pivan_app_support_dir().map(|p| p.join("storage-usage-cache"));
         self.cycle_with_clock(
             workspace,
             generation,

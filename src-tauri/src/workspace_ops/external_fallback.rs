@@ -1,8 +1,6 @@
 //! Narrow eligibility for explicit system-app handoff; never grants file reads.
-use super::{
-    current_workspace_root, ensure_workspace_or_worktree_preview_path, pivan_app_support_dir,
-    pivan_repositories_root, pivan_worktrees_root, NativeWorkspace,
-};
+use super::{current_workspace_root, ensure_workspace_or_worktree_preview_path, NativeWorkspace};
+use crate::app_paths::{pivan_app_support_dir, pivan_repositories_root, pivan_worktrees_root};
 use pivan_application::workspace::files::FileRead;
 use std::path::{Component, Path, PathBuf};
 

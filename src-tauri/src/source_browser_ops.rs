@@ -101,7 +101,7 @@ use base64::Engine;
 use pivan_application::source_browser::{self, SourceAccess};
 use pivan_domain::source_browser::SourceRequest;
 
-use crate::workspace_ops::{pivan_repositories_root, pivan_worktrees_root};
+use crate::app_paths::{pivan_repositories_root, pivan_worktrees_root};
 use pivan_domain::workspace::files::FileTreeEntry;
 
 struct NativeSource;

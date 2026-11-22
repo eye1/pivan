@@ -1,3 +1,7 @@
+use crate::app_paths::{
+    pivan_app_support_dir, pivan_app_support_home_dir, pivan_repositories_root,
+    pivan_worktrees_root, PIVAN_APP_SUPPORT_RELATIVE_DIR, PIVAN_WORKTREES_DIR_NAME,
+};
 mod adapters;
 pub(crate) mod storage_change;
 pub(crate) use storage_change::{begin_storage_change, remove_storage_entry};
@@ -23,8 +27,6 @@ use pivan_domain::workspace::lifecycle::{
 };
 use serde::Serialize;
 use std::env;
-#[cfg(all(unix, not(test)))]
-use std::ffi::CStr;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -36,11 +38,8 @@ use pivan_domain::workspace::{WorkspaceCurrentUser, WorkspaceSummary};
 // Durable persistence for the operator-selected workspace root. Stored under the
 // macOS app-support directory so a Finder/Spotlight launch (no env var, no
 // nested cwd) still remembers the workspace across relaunches.
-const PIVAN_APP_SUPPORT_RELATIVE_DIR: &str = "Library/Application Support/com.pivan.app";
 const LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR: &str = "Library/Application Support/com.repohub.gui";
 const WORKSPACE_STATE_FILE_NAME: &str = "workspace.json";
-const PIVAN_REPOSITORIES_DIR_NAME: &str = "repositories";
-const PIVAN_WORKTREES_DIR_NAME: &str = "worktrees";
 const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize Pivan workspace scaffold";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -591,148 +590,6 @@ impl Drop for RuntimeWorkspaceRootGuard {
     }
 }
 
-/// Absolute path of the durable workspace-selection state file, or `None` when
-/// the current user's home directory cannot be resolved.
-pub(crate) fn pivan_app_support_dir() -> Option<PathBuf> {
-    pivan_app_support_home_dir().map(|home| home.join(PIVAN_APP_SUPPORT_RELATIVE_DIR))
-}
-
-fn pivan_app_support_home_dir() -> Option<PathBuf> {
-    let env_home = env_home_dir();
-    if let Some(home) = env_home.as_ref() {
-        if !should_ignore_home_env_for_app_support(home) {
-            return Some(home.clone());
-        }
-    }
-    current_account_home_dir().or(env_home)
-}
-
-fn env_home_dir() -> Option<PathBuf> {
-    env::var_os("HOME")
-        .filter(|home| !home.is_empty())
-        .map(PathBuf::from)
-}
-
-fn should_ignore_home_env_for_app_support(home: &Path) -> bool {
-    home == Path::new("/var/root") && current_process_uid().is_some_and(|uid| uid != 0)
-}
-
-#[cfg(test)]
-fn current_process_uid() -> Option<u32> {
-    *process_uid_override_slot()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-#[cfg(all(unix, not(test)))]
-fn current_process_uid() -> Option<u32> {
-    Some(unsafe { libc::getuid() as u32 })
-}
-
-#[cfg(all(not(unix), not(test)))]
-fn current_process_uid() -> Option<u32> {
-    None
-}
-
-#[cfg(test)]
-fn current_account_home_dir() -> Option<PathBuf> {
-    account_home_override_slot()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone()
-}
-
-#[cfg(all(unix, not(test)))]
-fn current_account_home_dir() -> Option<PathBuf> {
-    unsafe {
-        let passwd = libc::getpwuid(libc::getuid());
-        if passwd.is_null() || (*passwd).pw_dir.is_null() {
-            return None;
-        }
-        let home = CStr::from_ptr((*passwd).pw_dir);
-        if home.to_bytes().is_empty() {
-            None
-        } else {
-            Some(PathBuf::from(home.to_string_lossy().into_owned()))
-        }
-    }
-}
-
-#[cfg(all(not(unix), not(test)))]
-fn current_account_home_dir() -> Option<PathBuf> {
-    None
-}
-
-#[cfg(test)]
-fn account_home_override_slot() -> &'static Mutex<Option<PathBuf>> {
-    static SLOT: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
-    SLOT.get_or_init(|| Mutex::new(None))
-}
-
-#[cfg(test)]
-fn process_uid_override_slot() -> &'static Mutex<Option<u32>> {
-    static SLOT: OnceLock<Mutex<Option<u32>>> = OnceLock::new();
-    SLOT.get_or_init(|| Mutex::new(None))
-}
-
-#[cfg(test)]
-struct AccountHomeOverrideGuard(Option<PathBuf>);
-
-#[cfg(test)]
-fn set_account_home_override(home: Option<PathBuf>) -> AccountHomeOverrideGuard {
-    let mut slot = account_home_override_slot()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let previous = slot.clone();
-    *slot = home;
-    AccountHomeOverrideGuard(previous)
-}
-
-#[cfg(test)]
-impl Drop for AccountHomeOverrideGuard {
-    fn drop(&mut self) {
-        *account_home_override_slot()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = self.0.take();
-    }
-}
-
-#[cfg(test)]
-struct ProcessUidOverrideGuard(Option<u32>);
-
-#[cfg(test)]
-fn set_process_uid_override(uid: Option<u32>) -> ProcessUidOverrideGuard {
-    let mut slot = process_uid_override_slot()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let previous = *slot;
-    *slot = uid;
-    ProcessUidOverrideGuard(previous)
-}
-
-#[cfg(test)]
-impl Drop for ProcessUidOverrideGuard {
-    fn drop(&mut self) {
-        *process_uid_override_slot()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = self.0.take();
-    }
-}
-
-pub(crate) fn pivan_repositories_root() -> Option<PathBuf> {
-    if let Some(root) = env::var_os("PIVAN_REPOSITORIES_ROOT").filter(|value| !value.is_empty()) {
-        return Some(PathBuf::from(root));
-    }
-    pivan_app_support_dir().map(|dir| dir.join(PIVAN_REPOSITORIES_DIR_NAME))
-}
-
-pub(crate) fn pivan_worktrees_root() -> Option<PathBuf> {
-    if let Some(root) = env::var_os("PIVAN_WORKTREE_ROOT").filter(|value| !value.is_empty()) {
-        return Some(PathBuf::from(root));
-    }
-    pivan_app_support_dir().map(|dir| dir.join(PIVAN_WORKTREES_DIR_NAME))
-}
-
 pub(crate) fn pivan_worktree_root_info() -> PivanWorktreeRootInfo {
     let root = pivan_worktrees_root().unwrap_or_else(|| {
         PathBuf::from(PIVAN_APP_SUPPORT_RELATIVE_DIR).join(PIVAN_WORKTREES_DIR_NAME)
@@ -775,20 +632,10 @@ fn persist_workspace_selection(path: &Path) -> Result<(), String> {
         "{{\n  \"workspaceRoot\": {}\n}}\n",
         json_string(&path.display().to_string())
     );
-    let tmp_path = state_path.with_extension("json.tmp");
-    fs::write(&tmp_path, payload).map_err(|err| {
+    crate::atomic_file::replace(&state_path, payload.as_bytes()).map_err(|error| {
         format!(
-            "Failed to write workspace state {}: {}",
-            tmp_path.display(),
-            err
-        )
-    })?;
-    fs::rename(&tmp_path, &state_path).map_err(|err| {
-        let _ = fs::remove_file(&tmp_path);
-        format!(
-            "Failed to commit workspace state {}: {}",
-            state_path.display(),
-            err
+            "Failed to write workspace state {}: {error}",
+            state_path.display()
         )
     })?;
     Ok(())

@@ -1,3 +1,4 @@
+use crate::app_paths::{pivan_app_support_dir, pivan_repositories_root, pivan_worktrees_root};
 use crate::pi_attachments::prompt_images_from_temp_files;
 use crate::pi_history::pi_agent_dir;
 use crate::pi_runtime;
@@ -453,7 +454,9 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     }
     let workspace_root = current_workspace_root()?;
     let ownership = ownership::Ownership::acquire(
-        &pivan_app_support_root().join("pi-worker-ownership"),
+        &pivan_app_support_dir()
+            .ok_or("Cannot resolve home directory for Pivan app support")?
+            .join("pi-worker-ownership"),
         session_id,
     )?;
     if let Some(path) = session_file_path {
@@ -582,13 +585,13 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         let guard_config = tool_boundary_guard.lock().map_err(|e| e.to_string())?.config_path();
         let guard_path = materialize_pivan_tool_boundary_guard()?;
         materialize_pivan_session_catalog(&guard_path.with_file_name("pivanSessionCatalog.ts"))?;
-        let skill_package = crate::bundled_skills::materialize(&pivan_app_support_root())?;
+        let skill_package = crate::bundled_skills::materialize(&pivan_app_support_dir().ok_or("Cannot resolve home directory for Pivan app support")?)?;
         let task_created_channel = if !self.startup.notification_only
             && (session_file_path.is_some()
                 || crate::task_created::producer_supports_receipts(&harness_runtime_root))
         {
             crate::task_created::Channel::provision(
-                &pivan_app_support_root().join("task-created-receipts"),
+                &pivan_app_support_dir().ok_or("Cannot resolve home directory for Pivan app support")?.join("task-created-receipts"),
                 &default_session_dir_for_cwd(&workspace_root)?,
                 &workspace_root,
                 session_id,
@@ -616,7 +619,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             None
         } else {
             crate::task_start::Channel::provision(
-                &pivan_app_support_root().join("task-start-channels"),
+                &pivan_app_support_dir().ok_or("Cannot resolve home directory for Pivan app support")?.join("task-start-channels"),
                 &workspace_root,
                 session_id,
                 shell_context.as_ref().and_then(|c| c.task_path.as_deref()),
@@ -665,8 +668,8 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         command_args.extend(pi_rpc_command_args(&guard_path, &skill_package));
         append_claude_code_extension(&mut command_args, crate::claude_code_subscription::enabled()?, resource_dir.as_deref())?;
 
-        let repositories_root = pivan_repositories_root();
-        let worktree_root = pivan_worktree_root();
+        let repositories_root = pivan_repositories_root().ok_or("Cannot resolve home directory for Pivan app support")?;
+        let worktree_root = pivan_worktrees_root().ok_or("Cannot resolve home directory for Pivan app support")?;
         let shell_context_path = materialize_pi_rpc_shell_context(
             session_id,
             numeric_id,
@@ -1013,7 +1016,9 @@ fn format_pi_spawn_error(error: std::io::Error) -> String {
 }
 
 fn materialize_pivan_tool_boundary_guard() -> Result<PathBuf, String> {
-    let guard_dir = pivan_app_support_root().join("pi-extensions");
+    let guard_dir = pivan_app_support_dir()
+        .ok_or("Cannot resolve home directory for Pivan app support")?
+        .join("pi-extensions");
     fs::create_dir_all(&guard_dir).map_err(|error| {
         format!(
             "Failed to create Pivan Pi extension directory {}: {error}",
@@ -1031,24 +1036,6 @@ fn materialize_pivan_tool_boundary_guard() -> Result<PathBuf, String> {
     Ok(guard_dir.join("pivanBoundaryRuntime.mjs"))
 }
 
-pub(crate) fn pivan_app_support_root() -> PathBuf {
-    Path::new(&home_dir()).join("Library/Application Support/com.pivan.app")
-}
-
-fn pivan_repositories_root() -> PathBuf {
-    std::env::var_os("PIVAN_REPOSITORIES_ROOT")
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| pivan_app_support_root().join("repositories"))
-}
-
-fn pivan_worktree_root() -> PathBuf {
-    std::env::var_os("PIVAN_WORKTREE_ROOT")
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| pivan_app_support_root().join("worktrees"))
-}
-
 fn materialize_pi_rpc_shell_context(
     session_id: &str,
     numeric_id: u32,
@@ -1057,7 +1044,9 @@ fn materialize_pi_rpc_shell_context(
     worktree_root: &Path,
     context: &Option<PiRpcShellContextInput>,
 ) -> Result<PathBuf, String> {
-    let context_dir = pivan_app_support_root().join("pi-rpc-shell-contexts");
+    let context_dir = pivan_app_support_dir()
+        .ok_or("Cannot resolve home directory for Pivan app support")?
+        .join("pi-rpc-shell-contexts");
     fs::create_dir_all(&context_dir).map_err(|error| {
         format!(
             "Failed to create Pi RPC shell-context directory {}: {error}",
@@ -1116,8 +1105,10 @@ pub(crate) fn update_pi_rpc_shell_context(
     }
 
     let workspace_root = current_workspace_root()?;
-    let repositories_root = pivan_repositories_root();
-    let worktree_root = pivan_worktree_root();
+    let repositories_root =
+        pivan_repositories_root().ok_or("Cannot resolve home directory for Pivan app support")?;
+    let worktree_root =
+        pivan_worktrees_root().ok_or("Cannot resolve home directory for Pivan app support")?;
     write_pi_rpc_shell_context_file(
         &path,
         &workspace_root,
@@ -1556,10 +1547,6 @@ fn clean_shell_value(value: Option<&str>) -> Option<&str> {
 
 fn shell_single_quote(value: &str) -> String {
     value.replace('\'', "'\\''")
-}
-
-fn home_dir() -> String {
-    std::env::var("HOME").unwrap_or_else(|_| "/".to_string())
 }
 
 // ── Gap-closure helpers (file-based operations) ──

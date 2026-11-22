@@ -749,15 +749,41 @@ fn pivan_root_env_defaults_use_app_owned_roots() {
     let _home = HomeGuard::set(home.path());
 
     assert_eq!(
-        pivan_repositories_root(),
+        pivan_repositories_root().unwrap(),
         home.path()
             .join("Library/Application Support/com.pivan.app/repositories")
     );
     assert_eq!(
-        pivan_worktree_root(),
+        pivan_worktrees_root().unwrap(),
         home.path()
             .join("Library/Application Support/com.pivan.app/worktrees")
     );
+}
+
+#[test]
+fn session_support_without_any_home_returns_a_resolution_error() {
+    let _env_guard = env_guard();
+    let _home = EnvVarGuard::set("HOME", "");
+    let _account_home = crate::app_paths::set_account_home_override(None);
+    assert!(materialize_pivan_tool_boundary_guard()
+        .unwrap_err()
+        .contains("Cannot resolve home directory"));
+}
+
+#[test]
+fn session_support_uses_account_home_when_non_root_home_drifts() {
+    let _env_guard = env_guard();
+    let account_home = tempdir().unwrap();
+    let _home = HomeGuard::set(Path::new("/var/root"));
+    let _account_home =
+        crate::app_paths::set_account_home_override(Some(account_home.path().to_path_buf()));
+    let _uid = crate::app_paths::set_process_uid_override(Some(501));
+
+    let guard_path = materialize_pivan_tool_boundary_guard().unwrap();
+    let support = pivan_app_support_dir().unwrap();
+    assert!(support.starts_with(account_home.path()));
+    assert_eq!(guard_path.parent().unwrap(), support.join("pi-extensions"));
+    assert!(guard_path.is_file());
 }
 
 #[test]

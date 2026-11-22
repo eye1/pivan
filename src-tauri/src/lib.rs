@@ -1,5 +1,7 @@
 //! Native composition: modules, managed state, plugins, registration and startup.
 mod app_operations;
+mod app_paths;
+mod atomic_file;
 mod bundled_skills;
 mod ci_monitor_ops;
 mod claude_code_subscription;
@@ -103,7 +105,7 @@ fn start_workspace_runtime(
 pub fn run() {
     let builder = lifecycle_diagnostics::configure(
         tauri::Builder::default(),
-        pi_rpc_ops::pivan_app_support_root(),
+        app_paths::pivan_app_support_dir(),
     );
     let app = builder
         .register_uri_scheme_protocol(

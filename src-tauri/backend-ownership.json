@@ -2,6 +2,15 @@
   "schemaVersion": 2,
   "owners": [
     {
+      "capability": "native-support",
+      "layer": "outer",
+      "role": "Leaf mechanisms any native capability may use: app-owned path resolution and durable whole-file replacement. References no other native capability.",
+      "units": [
+        "src/app_paths",
+        "src/atomic_file"
+      ]
+    },
+    {
       "capability": "pi-live",
       "layer": "outer",
       "role": "Child/pipe/lock/channel/session identity and event adapters, plus native-generated Bash startup byte binding and bounded literal-effect manifest publication; Pi owns provider execution. No task launch, mode consent or independent execution authority.",
@@ -501,18 +510,6 @@
     }
   ],
   "nativeOpsEdges": {
-    "src/claude_code_subscription.rs": {
-      "workspace_ops": "Resolve only installation-wide app-support storage for the opt-in preference."
-    },
-    "src/task_cleanup_preferences.rs": {
-      "workspace_ops": "Resolve installation-wide app-support configuration storage only; no selected-workspace or retention effects."
-    },
-    "src/storage_usage/scan/incremental/roots.rs": {
-      "workspace_ops": "Resolve the owned derived-cache location, never measured-content mutation or ancestor discovery."
-    },
-    "src/storage_usage.rs": {
-      "workspace_ops": "Resolve configured managed source roots without frontend path authority."
-    },
     "src/managed_git_tools.rs": {
       "workspace_ops": "Read selected workspace for canonical diagnostic store routing only; no Git mutation or task ownership admission."
     },
@@ -622,7 +619,7 @@
     "outer:ci-maintenance": {
       "outer:native-platform": "CI monitors and the retention sweep publish bounded inactive-lifetime and actual sweep facts; no scheduler, delegation, provider, wake/admission or deletion authority flows from diagnostics.",
       "outer:readiness": "Typed bounded helper transport, executable/child-environment observation and managed Git/gh selection; no readiness command dependency or task launch authority.",
-      "outer:workspace": "Resolve the native app-support home for installation-wide atomic preferences and fresh configured/selected-root or scaffold-drift observations; no cached authorization or scheduler effects."
+      "outer:workspace": "Fresh configured/selected-root or scaffold-drift observations; no cached authorization or scheduler effects."
     },
     "outer:composition": {
       "outer:ci-maintenance": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
@@ -672,15 +669,14 @@
     },
     "outer:readiness": {
       "outer:resource-admission": "T1429 retention-only native transport observations use shared pinned no-follow maintenance storage after helper termination; no lifecycle or deletion authority is added and the helper ledger is never written here.",
-      "outer:workspace": "Resolve installation-wide settings storage and fresh selected-root observations for diagnostic store routing; no workspace mutation, task ownership or session authority."
+      "outer:workspace": "Fresh selected-root observations for diagnostic store routing; no workspace mutation, task ownership or session authority."
     },
     "outer:source-browser": {
       "outer:readiness": "Typed bounded worktree-only lifecycle helper transport; Python retains destructive admission authority and retention policy.",
       "outer:workspace": "Fresh configured roots and owner-local pre-effect metadata notification through the admitted Sources deletion boundary; no cached authorization."
     },
     "outer:storage-usage": {
-      "outer:native-platform": "Publish independent measurement lifetime and actual complete/partial/cancelled outcomes.",
-      "outer:workspace": "Resolve current configured managed source roots and the app-owned derived-cache directory outside measured roots; never scan ancestors."
+      "outer:native-platform": "Publish independent measurement lifetime and actual complete/partial/cancelled outcomes."
     },
     "outer:task-authority": {
       "outer:readiness": "Typed bounded helper transport, installed runtime identity and managed Git/gh selection for task evidence, publication and exact merge control; not task launch authority.",

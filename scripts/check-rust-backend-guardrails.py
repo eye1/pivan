@@ -76,17 +76,22 @@ def crate_layer(rel: str) -> str:
 
 
 def implicit_pair(source: str, target: str) -> bool:
-    """Inward references need no entry: outer -> core, application:X -> domain:X."""
+    """Inward references and outer -> native-support need no entry."""
     source_layer, source_capability = source.split(":", 1)
     target_layer, target_capability = target.split(":", 1)
     if source_layer == "outer":
-        return target_layer in ("domain", "application")
+        return target_layer in ("domain", "application") or target == "outer:native-support"
     return (source_layer, target_layer) == ("application", "domain") and source_capability == target_capability
 
 
 def core_to_outer(source: str, target: str) -> bool:
     """Domain/application never reference native modules, whatever the inventory says."""
     return not source.startswith("outer:") and target.startswith("outer:")
+
+
+def native_support_to_outer(source: str, target: str) -> bool:
+    """Native support is a leaf, even when an outward pair is declared."""
+    return source == "outer:native-support" and target.startswith("outer:") and target != source
 
 
 def load_inventory(text: str) -> dict:
@@ -508,6 +513,8 @@ class CapabilityGraph:
                     continue
                 if core_to_outer(source, target):
                     errors.append(f'{source} -> {target}: core-to-outer capability pair cannot be declared')
+                elif native_support_to_outer(source, target):
+                    errors.append(f'{source} -> {target}: native-support-to-outer capability pair cannot be declared')
                 elif implicit_pair(source, target):
                     errors.append(f'{source} -> {target}: implicit inward capability pair must not be declared')
                 if not isinstance(reason, str) or not reason.strip():
@@ -517,6 +524,8 @@ class CapabilityGraph:
         for (source, target), files in sorted(self.observed.items()):
             if core_to_outer(source, target):
                 problem = 'forbidden core-to-outer capability edge'
+            elif native_support_to_outer(source, target):
+                problem = 'forbidden native-support-to-outer capability edge'
             elif implicit_pair(source, target) or target in declared.get(source, {}):
                 continue
             else:
@@ -584,6 +593,19 @@ def check_forbidden_production_patterns(paths: list[Path]) -> list[str]:
                 violations.append(
                     f"{rel}:{number}: forbidden production Rust pattern `{match.group('pattern').strip()}`"
                 )
+    return violations
+
+
+def check_app_support_literal(paths: list[Path]) -> list[str]:
+    """The app-owned support path has one production definition."""
+    tests = nested_test_modules()
+    violations = []
+    for path in paths:
+        if path == TAURI_SRC / 'app_paths.rs' or path in tests:
+            continue
+        for number, line in production_lines(path):
+            if 'com.pivan.app' in line:
+                violations.append(f'{path.relative_to(ROOT)}:{number}: app-support path literal belongs in src/app_paths.rs')
     return violations
 
 
@@ -957,6 +979,7 @@ def main() -> int:
         violations.extend(CapabilityGraph(ROOT / 'src-tauri', inventory).check())
     except (OSError, ValueError, TypeError, KeyError) as error:
         violations.append(f"cannot verify backend ownership: {error}")
+    violations.extend(check_app_support_literal(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_composition())
     violations.extend(check_core_sources())
     violations.extend(check_workspace_policy_copies(sorted(TAURI_SRC.rglob("*.rs"))))
