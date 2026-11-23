@@ -54,7 +54,7 @@ files are under `.agents/skills/<name>/` inside that generation.
 and cannot establish bundled-name authority. Pivan instead uses Pi's native local
 package resource interface, `--extension <native-resource-package>`: CLI package skills
 precede discovered and configured skills. The package explicitly declares **zero
-executable extensions**, prompts and themes, and ten skills; the explicit empty arrays
+executable extensions**, prompts and themes, and eleven skills; the explicit empty arrays
 stop conventional package discovery from adding prompts. `--no-extensions` and the
 separately explicit Pivan tool-boundary guard remain in force, and unrelated extension
 discovery stays disabled.
@@ -224,15 +224,17 @@ not future model compliance.
   owns proportionate intent assessment, responsibility placement and clarification of
   unresolved material choices before specification. Shared guided Create blocks route
   both direct and compiled launch prompts there, then to whole-packet reconciliation.
-- **Standing documents.** [task → Changing a documented rule](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#changing-a-documented-rule)
-  owns how a task writes down a changed rule in repository documentation, epic
-  `repos.json` catalogs and maintained guidance. It sits in the skill entry so that
-  implementation sessions meet it; it has no checker, gate or required read of its own.
+- **[`documentation`](../src-tauri/harness-skills/.agents/skills/documentation/SKILL.md)**
+  owns where written knowledge goes, suggested sizes for each kind of document and
+  task-packet file, and how a changed rule is written down. Read it before writing
+  or changing docs, skills, prompts, `AGENTS.md`, epic guidance or a task packet;
+  the workspace `AGENTS.md`, `task` and the guided Create body carry that trigger.
+  It is authoring guidance with no checker or gate.
 - **Friction.** `task/task-state.md` owns qualification and record-only task-local
   friction capture, regardless of severity or recurrence. Sweeps neither publish work
   nor interrupt implementation for improvement approval. Explicit wrench or
   friction-scan intake evaluates evidence, ownership and duplicates and uses ordinary
-  complete Not started creation; `task-lifecycle.md` owns where improvements belong.
+  complete Not started creation; `documentation` owns the choice of layer for a remedy.
 - **Smoke resources.** `task` carries the cross-epic smoke/resource contract:
   tool-resolved evidence and disposable paths, identity-verified artifact reuse and
   isolated mutable build state. [Task scratch](task-scratch.md#explicit-recovery-and-disposable-categories)
@@ -251,7 +253,7 @@ After `npm run bundled-pi:prepare`, run:
 npm run smoke:bundled-skills -- /absolute/task-scratch/fresh-resource-fixture
 ```
 
-The pinned native loader fixture checks all ten skill paths/bytes against global,
+The pinned native loader fixture checks all eleven skill paths/bytes against global,
 workspace, configured and package collisions; preserves custom/plugin and legacy
 bytes; and verifies zero executable extensions, no app-owned prompts and
 resource-free probes. It also proves that an independent same-name custom prompt is

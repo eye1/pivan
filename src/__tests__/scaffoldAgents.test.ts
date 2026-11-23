@@ -16,6 +16,7 @@ describe("app-owned harness skill packaging", () => {
       "ci-design",
       "clean-code",
       "delivery-engineering",
+      "documentation",
       "epic",
       "gh-git",
       "pragmatic-engineering",
@@ -121,6 +122,36 @@ describe("app-owned harness skill packaging", () => {
     const native = readFileSync(resolve(bundleRoot, "../src/bundled_skills.rs"), "utf8");
     const context = native.slice(native.indexOf("fn context("), native.indexOf("fn asset_paths"));
     expect(context).not.toContain("ci-design");
+  });
+
+  it("routes documentation guidance through its consumers without a startup preload", () => {
+    const read = (path: string) =>
+      readFileSync(resolve(bundleRoot, ".agents/skills", path), "utf8");
+    for (const consumer of ["task/SKILL.md", "task/task-lifecycle.md"]) {
+      expect(read(consumer), consumer).toContain("(../documentation/SKILL.md");
+    }
+    const text = read("documentation/SKILL.md");
+    expect(text).not.toMatch(/\/Users\/|epics\/E\d{4}/);
+    // One owner: the moved packet rules are not restated in the lifecycle helper.
+    expect(read("task/task-lifecycle.md")).not.toContain("Execution outcome and guardrails");
+    for (const match of text.matchAll(/\]\((\.\.\/[^)#]+)(?:#([^)]*))?\)/g)) {
+      const target = readFileSync(
+        resolve(bundleRoot, ".agents/skills/documentation", match[1]),
+        "utf8",
+      );
+      if (match[2]) {
+        const anchors = [...target.matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) =>
+          heading
+            .toLowerCase()
+            .replace(/[^a-z0-9 -]/g, "")
+            .replace(/ /g, "-"),
+        );
+        expect(anchors, match[1]).toContain(match[2]);
+      }
+    }
+    const native = readFileSync(resolve(bundleRoot, "../src/bundled_skills.rs"), "utf8");
+    const context = native.slice(native.indexOf("fn context("), native.indexOf("fn asset_paths"));
+    expect(context).not.toContain("documentation");
   });
 
   it("places intent assessment before stub publication and reconciliation before finalized state", () => {

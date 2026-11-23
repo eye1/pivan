@@ -36,6 +36,7 @@ const names = [
   "ci-design",
   "clean-code",
   "delivery-engineering",
+  "documentation",
   "pragmatic-engineering",
   "epic",
   "gh-git",
@@ -170,8 +171,8 @@ for (const path of legacySkills) {
 }
 assert.equal(
   result.skills.filter((skill) => skill.filePath.startsWith(`${packageRoot}/`)).length,
-  10,
-  "exactly ten app-owned identities, with no old-name aliases",
+  11,
+  "exactly eleven app-owned identities, with no old-name aliases",
 );
 for (const relative of ["task/task-state.md", "epic/repo-catalog-schema.md"]) {
   assert.deepEqual(

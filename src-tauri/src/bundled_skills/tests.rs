@@ -10,7 +10,7 @@ fn complete_baseline_is_readable_repeatable_and_content_preserving() {
             .iter()
             .filter(|(p, _)| p.ends_with("SKILL.md"))
             .count(),
-        10
+        11
     );
     assert!(root.join(".agents/skills/task/task-state.md").is_file());
     let schema = root.join(".agents/skills/epic/repo-catalog-schema.md");
@@ -35,6 +35,11 @@ fn complete_baseline_is_readable_repeatable_and_content_preserving() {
     assert_eq!(
         preview_path(support.path(), &ci),
         Some(ci.canonicalize().unwrap())
+    );
+    let documentation = root.join(".agents/skills/documentation/SKILL.md");
+    assert_eq!(
+        preview_path(support.path(), &documentation),
+        Some(documentation.canonicalize().unwrap())
     );
     let judgment = root.join(".agents/skills/pragmatic-engineering/SKILL.md");
     assert_eq!(
@@ -126,7 +131,12 @@ fn missing_or_changed_generation_fails_without_overwrite() {
 
 #[test]
 fn additive_skill_damage_is_rejected_without_repairing_bytes() {
-    for name in ["smoke-testing", "pragmatic-engineering", "ci-design"] {
+    for name in [
+        "smoke-testing",
+        "pragmatic-engineering",
+        "ci-design",
+        "documentation",
+    ] {
         for damage in ["changed", "missing", "symlink"] {
             let support = tempfile::tempdir().unwrap();
             let root = materialize(support.path()).unwrap();

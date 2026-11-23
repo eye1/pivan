@@ -98,7 +98,7 @@ Pick an option for each question, or choose **Other** and type your own answer. 
 
 Take these seriously. This is the cheapest point to correct a misunderstanding.
 
-When the questions are answered, the session writes the task: a plan, a checklist and, for larger work, a technical specification. A card appears in the **Intake** column of the board. Read the plan before you start the task. If it is wrong, say so in the same session and it will be revised.
+When the questions are answered, the session writes the task: a plan, a checklist and, when the change needs a technical contract, a technical specification. A card appears in the **Intake** column of the board. Read the plan before you start the task. If it is wrong, say so in the same session and it will be revised.
 
 **Autostart implementation**, at the bottom left of the dialog, starts the task as soon as it is planned. Untick it for your first task, so that you can read the plan before anything is built. Pivan remembers the choice.
 
