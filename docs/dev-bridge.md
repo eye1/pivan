@@ -130,7 +130,7 @@ Use `scripts/dev_bridge.sh` instead of hand-written `curl` for routine work. Run
 
 `scripts/dev_bridge.sh help <command>` gives one command's purpose, arguments, defaults, limits, example and result. `scripts/dev_bridge.sh help results` gives the response envelope, exit statuses, timeouts and bridge modes. Help is local and contacts no app.
 
-Selector, click, key, scroll and value commands deliver synthetic DOM events, never trusted native input. `send-pi-input` can depend on model/API availability unless the input is local, such as `/name`.
+Selector, click, key, scroll and value commands deliver synthetic DOM events, never trusted native input. The raw `press-arrow-selector` command accepts `requireFocus: true` to refuse unless its selected target is the actual `document.activeElement`; it does not move focus. `send-pi-input` can depend on model/API availability unless the input is local, such as `/name`.
 
 If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrapper exits non-zero. Inspect the result error: native permission refusals also surface as command failures, not necessarily failed UI assertions. If no frontend result arrives before `responseTimeoutMs`/`timeoutMs`, it returns HTTP `504`; that is a missing acknowledgement, not proof of an assertion failure or that an effect did not occur. Preserve the original body/log before further commands. `capture-self` is available in production capture-only mode and writes an in-app DOM-rendered PNG without macOS Screen Recording.
 
