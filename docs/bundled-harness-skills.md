@@ -220,6 +220,11 @@ not future model compliance.
   policy and tests that preserve the wrong behavior, and supplies simpler
   alternatives. It is not an enforcement workflow or permission to remove checks.
   `clean-code` and `delivery-engineering` link to it and keep their own ownership.
+- **Task execution.** The [task entry](../src-tauri/harness-skills/.agents/skills/task/SKILL.md)
+  keeps the frequent run and completion contract. Its action-specific headings
+  require only the applicable section of [execution details](../src-tauri/harness-skills/.agents/skills/task/task-execution.md).
+  Existing entry anchors remain routes, not copies of the moved rules. The helper
+  is part of the same compiled, browsable resource generation; it is not a startup preload.
 - **Task formation.** The [task creation helper](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#intent-first-engineering-formation)
   owns proportionate intent assessment, responsibility placement and clarification of
   unresolved material choices before specification. Shared guided Create blocks route

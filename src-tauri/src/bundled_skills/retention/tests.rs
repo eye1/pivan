@@ -38,6 +38,7 @@ fn seed_inventory_with_retired(
     digest.update(format!("{}{suffix}", context(Path::new("<generation-root>"))).as_bytes());
     let mut assets: Vec<_> = ASSETS
         .iter()
+        .filter(|(p, _)| *p != LATER_CANONICAL_HELPER)
         .map(|(p, b)| {
             (
                 pre_rename_path(p),
@@ -334,15 +335,27 @@ fn renamed_retained_generation_uses_original_bytes_not_current_compiled_bytes() 
     );
 }
 
-// A canonical generation published before the documentation skill was bundled:
-// today's bytes without that skill, named by its own original digest.
-fn seed_pre_documentation_canonical(support: &Path) -> (PathBuf, String) {
+// Model a retained canonical inventory with its own digest, not the current name.
+fn seed_canonical_without(support: &Path, omitted: &[&str]) -> (PathBuf, String) {
     let root = materialize(support).unwrap();
-    fs::remove_dir_all(root.join(".agents/skills/documentation")).unwrap();
+    for relative in omitted {
+        let asset = root.join(relative);
+        if relative.ends_with("/SKILL.md") {
+            fs::remove_dir_all(asset.parent().unwrap()).unwrap();
+        } else {
+            fs::remove_file(asset).unwrap();
+        }
+    }
+    // Earlier inventories also carry earlier content, not today's compiled bytes.
+    let skill = root.join(".agents/skills/task/SKILL.md");
+    let mut retained_bytes = fs::read(&skill).unwrap();
+    retained_bytes.extend_from_slice(b"\nRetained pre-helper canonical revision\n");
+    fs::write(&skill, retained_bytes).unwrap();
     let mut digest = Sha256::new();
     digest.update(b"pivan-skill-generation-v1\0");
     digest.update(context(Path::new("<generation-root>")).as_bytes());
-    for (relative, bytes) in ASSETS.iter().filter(|(p, _)| *p != LATER_CANONICAL_SKILL) {
+    for (relative, _) in ASSETS.iter().filter(|(p, _)| !omitted.contains(p)) {
+        let bytes = fs::read(root.join(relative)).unwrap();
         digest.update(relative.as_bytes());
         digest.update([0]);
         digest.update((bytes.len() as u64).to_be_bytes());
@@ -353,6 +366,44 @@ fn seed_pre_documentation_canonical(support: &Path) -> (PathBuf, String) {
     fs::rename(&root, &retained).unwrap();
     fs::write(retained.join("pivan-skill-context.txt"), context(&retained)).unwrap();
     (retained, name)
+}
+
+fn seed_pre_documentation_canonical(support: &Path) -> (PathBuf, String) {
+    seed_canonical_without(support, &[LATER_CANONICAL_SKILL, LATER_CANONICAL_HELPER])
+}
+
+#[test]
+fn canonical_generation_before_execution_helper_is_preserved() {
+    let support = tempfile::tempdir().unwrap();
+    let (old, name) = seed_canonical_without(support.path(), &[LATER_CANONICAL_HELPER]);
+    owned(&old, &name).unwrap();
+    assert!(validate(&old).is_err(), "history is not current inventory");
+    let skill = old.join(".agents/skills/task/SKILL.md");
+    let before = fs::read(&skill).unwrap();
+    let current = materialize(support.path()).unwrap();
+    assert_ne!(current, old);
+    assert!(old.join(LATER_CANONICAL_SKILL).is_file());
+    assert!(!old.join(LATER_CANONICAL_HELPER).exists());
+    assert!(current.join(LATER_CANONICAL_HELPER).is_file());
+    assert_eq!(fs::read(&skill).unwrap(), before);
+    assert_eq!(
+        preview_path(support.path(), &skill),
+        Some(skill.canonicalize().unwrap())
+    );
+    assert_eq!(materialize(support.path()).unwrap(), current);
+}
+
+#[test]
+fn execution_helper_without_its_preceding_skill_is_not_historical() {
+    let support = tempfile::tempdir().unwrap();
+    let (old, name) = seed_canonical_without(support.path(), &[LATER_CANONICAL_SKILL]);
+    let helper = old.join(LATER_CANONICAL_HELPER);
+    let before = fs::read(&helper).unwrap();
+    assert!(owned(&old, &name)
+        .unwrap_err()
+        .contains("unknown additive canonical helper inventory"));
+    assert!(materialize(support.path()).is_err());
+    assert_eq!(fs::read(&helper).unwrap(), before);
 }
 
 #[test]

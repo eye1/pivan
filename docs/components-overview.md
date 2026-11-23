@@ -81,7 +81,7 @@ Rust dependencies point inward: native adapters/Tauri transport → capability a
 
 Here, **LLM session** means the model working through Pi's local model/tool loop: the provider returns model responses, while Pi executes local tools. **Harness** is shorthand for cooperating owners, not one all-powerful process: the CLI implements supported helper procedures; the app owns orchestration and UI projection. The session interprets current operator intent and task/workspace/run guidance. Saved controls govern their named effects until explicitly changed through supported paths; generated prompts and observations are not consent.
 
-This is the current **source contract**, following attributed completion, explicit native-bound delayed-merge session handoff, action-scoped continuation, mechanical launch readiness and certification-default retirement. Source delivery does not establish installed capability or end-to-end behavioral verification. Use matching app/runtime/guidance; old or mixed participants may still refuse affected operations. See [completion compatibility](terminal-evidence.md#attributed-completion-t1229), [artifact-free defaults](terminal-evidence.md#retired-terminal-evidence-reports-t1743) and [operation controls](app-operations.md#wire-contract-v1). No install, historical-task rewrite or new permission is implied.
+This is the current **source contract**. [Completion compatibility](terminal-evidence.md#attributed-completion-t1229), [artifact-free defaults](terminal-evidence.md#retired-terminal-evidence-reports-t1743) and [operation controls](app-operations.md#wire-contract-v1) own their detailed boundaries; [runtime delivery](#runtime-dependencies-and-delivery) distinguishes source changes from installed capability.
 
 ### Responsibility matrix
 
@@ -150,6 +150,12 @@ Both app and legacy CLI observation are fact-only. Confirmed merge enrolls base 
 | Project/operator prerequisites                                                    | SDKs/compilers/tools/environments and provider/Git credentials depend on project. Rust/Cargo builds Pivan, not normal installed use; credentials are not installed |
 
 Readiness verifies; installation/explicit repair provisions. Startup never silently installs/updates tools. App-bundle installation alone does not provision the operational runtime. The [installer reference](installer.md) and [runtime layout](pivan-harness-cli.md#canonical-package-layout) own versions, paths, repair and authentication.
+
+Source delivery does not establish installed capability or end-to-end behavioral
+verification. Use matching app/runtime/guidance; old or mixed participants may still
+refuse affected operations. No install, historical-task rewrite or new permission
+is implied. [Bundled guidance adoption](bundled-harness-skills.md) covers skill and
+prompt generations specifically.
 
 ## Boundaries to keep visible
 

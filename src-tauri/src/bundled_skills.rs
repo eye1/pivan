@@ -70,6 +70,10 @@ const ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../harness-skills/.agents/skills/task/kanban-stages.md"),
     ),
     (
+        ".agents/skills/task/task-execution.md",
+        include_bytes!("../harness-skills/.agents/skills/task/task-execution.md"),
+    ),
+    (
         ".agents/skills/task/task-lifecycle.md",
         include_bytes!("../harness-skills/.agents/skills/task/task-lifecycle.md"),
     ),

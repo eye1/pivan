@@ -1,12 +1,12 @@
 # Pivan — Agent Codebase Guide
 
-After [`pivan-overview.md`](pivan-overview.md), read only the sections you need. This guide owns the source map, the ownership rules and the routes from an area of the code to the guide that holds its contract. It does not hold behavior contracts itself: when a rule about a feature changes, edit that feature's guide, not this file. Inspect current source and matching tests for exact filenames. See [components](components-overview.md) for the system diagram and [backend architecture](backend-architecture.md) for Rust contracts, crate direction, Tauri composition and checked ownership.
+After [`pivan-overview.md`](pivan-overview.md), read only the sections you need. This guide owns the source map and routes from an area of code to its ownership and behavior contracts. It does not hold behavior contracts itself: when a rule about a feature changes, edit that feature's guide, not this file. Inspect current source and matching tests for exact filenames. See [components](components-overview.md) for the system diagram and [backend architecture](backend-architecture.md) for Rust contracts, crate direction, Tauri composition and checked ownership.
 
 ## Runtime and build boundary
 
-**Stack:** React 19 + TypeScript + Vite, Redux Toolkit, Monaco editor, react-arborist, react-markdown, Tauri 2, Rust, Vitest, and Cargo-based Rust validation. Development needs Node.js/npm and Rust/Cargo; see [contributor setup](development-testing.md#gui-contributor-setup).
-
-**Production:** macOS, an externally available `node` runtime, and managed Git/gh with enforced minimum versions ([installer reference](installer.md#managed-git-and-gh)). Pivan bundles a pinned Pi CLI package for GUI RPC sessions but intentionally bundles neither Node nor npm. A system `pi` CLI is optional and can be selected for GUI development/testing with `PIVAN_PI_RPC_SOURCE=system`.
+Use [contributor setup](development-testing.md#gui-contributor-setup) for the development
+stack and optional system-Pi selection; [runtime dependencies](components-overview.md#runtime-dependencies-and-delivery)
+and the [installer reference](installer.md#managed-git-and-gh) own production tools and version requirements.
 
 ## Source map
 
@@ -72,53 +72,25 @@ Each area has one contract guide; read it, and its state boundary where one exis
 
 ## Ownership rules
 
-| Area                           | Owns                                                   | Must not own                                        |
-| ------------------------------ | ------------------------------------------------------ | --------------------------------------------------- |
-| Feature `domain/`              | Pure decisions and values                              | Clock, packages, UI, state, services, effects       |
-| Feature `application/`         | Effect sequencing behind injected capabilities         | Frameworks, adapters, direct transport              |
-| Feature `model/`               | Pure projections and serializers; may read the clock   | IO, npm packages, browser/timer/process globals     |
-| Feature outer layers           | Framework, Redux and transport glue for the feature    | Other features' private modules                     |
-| `app/`, `App.tsx`              | Shell composition and cross-feature wiring             | Domain state, feature policy, transport logic       |
-| `shared/`                      | Genuinely reused leaf contracts and presentation       | Feature policy or app implementation                |
-| `services/`                    | Typed `invoke()`/listen wrappers                       | React state, orchestration, business policy         |
-| `store/`                       | Redux state, selectors, listeners, thunks              | UI intent mixed with runtime facts                  |
-| Retained UI folders            | Top-level shells, app-level UI, one lifecycle per hook | Cross-surface policy, runtime facts, transport      |
-| Retained pure folders          | Pure logic and parsing                                 | React, JSX, side effects                            |
-| Rust `lib.rs`                  | Plugin/state wiring, setup, command registration       | Capability policy, transport payload definitions    |
-| Rust transport                 | Command/wire mappings, static capability wiring        | Inner policy or new authority                       |
-| Rust native support            | App-owned paths, durable whole-file replacement        | Capability policy, references to other capabilities |
-| Rust adapters                  | Native effects, observations, resource lifetime        | Copies of migrated inner policy                     |
-| Rust application/domain crates | Capability use cases/ports, pure values and policy     | Tauri, native I/O, clocks, process or env reads     |
-
-Feature outer layers are `adapters/`, `state/`, `hooks/`, `ui/` and `events/`. The retained UI folders are `surfaces/`, `components/` and `hooks/`; the retained pure folders are `lib/` and `parsers/`. Native support is `app_paths.rs` and `atomic_file.rs`. [State architecture](state-architecture.md) owns the Redux rules; [feature boundaries](frontend-feature-boundaries.md#allowed-graph) owns the exact import rules for each layer.
-
-Practical defaults:
-
-- Prefer feature-local `ui/` and `hooks/` for feature UI/lifecycles; retained surface pieces may use `components/`. Split when a surface gains a second lifecycle.
-- A feature needs only the layers it has real logic for: do not create a layer folder for one small function; keep it beside its only consumer or in the nearest existing layer. Only genuinely reused contracts belong in shared ownership. Add appropriate Vitest coverage.
-- Adding files within a declared feature requires no ownership-list edit. Outside-feature paths still need explicit assignments; public/dependency/purity permissions always remain explicit.
-- Before writing a low-level path or file mechanism inside a native capability, use native support, or extend it when two capabilities need the same mechanism.
-- New Tauri calls go through `services/`; do not call raw `invoke()` from components.
-- External Pi/watcher/native events write domain facts, never UI intent: only user gestures own task/tab/session selection and cockpit visibility.
-- Update specialized docs instead of duplicating their details here.
+Before changing code, read [Source ownership](source-ownership.md#ownership-rules):
+it owns the cross-layer responsibility matrix and practical defaults.
+This route is required for code changes, including existing packet prerequisites.
+Then follow the feature/state routes above for the affected behavior.
 
 ## App surfaces and runtime model
 
-```text
-┌──────────────┬────────────────────────────────────────┐
-│   Sidebar    │         Editor / Cockpit / Kanban       │
-│ tasks/files/ │   Cockpit Session tab hosts Pi Harness  │
-│ diff/pi tabs │                                        │
-└──────────────┴────────────────────────────────────────┘
-```
+Read the owning contract for the surface you change; inspect its source for current
+field names rather than treating this router as a second behavior specification.
 
-- **Sidebar:** Tasks, Files, Diff and AI Sessions views; the width is user-resizable and persisted. Files composes independent Workspace, on-demand [Sources](sources-browser.md) and Built-ins roots.
-- **EditorArea:** editable project files, read-only task artifacts, read-only git/agent diffs, the singleton live cockpit tab and the Kanban landing surface. `OpenTab` is a discriminated union in `shared/editorTabs.ts`; render by `kind`, not by string-matching IDs. Diff surfaces use static React tables and fail closed to metadata for large payloads.
-- **Cockpit:** a singleton user-driven surface. Its Session tab hosts the live or selected Pi Harness UI; the other tabs are read-only projections of the live Pi RPC session and task artifacts. Visibility is `uiPrefsSlice.cockpitVisible`; harness events must not open, hide or retarget it ([A14](state-architecture.md#architecture-rules-a10-a15)). [Cockpit projections](cockpit-projections.md) owns the tab rail and its availability rules.
-- **Pi RPC:** each Pi tab starts `pi --mode rpc` through Rust `pi_rpc_start_session`. The backend assigns a numeric cockpit session ID for GUI state; the Pi RPC UUID remains the stdin/RPC routing key. There is no embedded terminal: no PTY commands, xterm surface, terminal-output events or shell tab list.
-- **Task assignment:** Kanban-started sessions store explicit task context in `harnessSlice.piRpcSessionContextByCockpitId[sid]`; Cockpit selectors prefer the current `sessionsSlice.byId[sid].taskPath`, with launch context as fallback. The [assignment and activation matrix](integration-event-sources.md#task-assignment-and-activation) owns same-session switches and `.lock` watcher activation.
-- **Workspace model:** `scan_current_workspace` returns `WorkspaceSummary` with epics, their tasks and the direct children of the canonical repositories root; it does not scan `<workspace>/repos`. Rescans run at startup, on focus and on watcher events. [Workspace scanning](backend-architecture.md#task-metadata-and-workspace-scanning-t0978) owns status and progress parsing.
-- **Restart:** a full native-app restart begins with blank task selection and the editor on Kanban. Persisted UI state is limited to preference-like values; do not add localStorage keys for active task, epic, session or tab selection. See [localStorage persistence](state-architecture.md#localstorage-persistence) and the narrow [frontend-only recovery path](frontend-reset-recovery.md).
+| Surface or lifecycle                        | Contract owner                                                                                                                                    |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sidebar, Workspace, Sources and Built-ins   | [Workspace browsing](workspace-browsing.md), [Sources](sources-browser.md), [built-in browser](bundled-harness-skills.md#read-only-browser-t1708) |
+| Editor tabs and diff rendering              | [Editor documents](editor-documents.md), [Git workflows](git-workflows.md)                                                                        |
+| Cockpit visibility, tabs and projections    | [Cockpit projections](cockpit-projections.md), [state rules](state-architecture.md#architecture-rules-a10-a15)                                    |
+| Pi launch, transport and session identities | [Session launch](session-launch-workflows.md), [Pi event contract](integration-event-sources.md#pi-rpc-cockpit-events)                            |
+| Task assignment and activation              | [Assignment matrix](integration-event-sources.md#task-assignment-and-activation)                                                                  |
+| Workspace discovery and refresh             | [Workspace scanning](backend-architecture.md#task-metadata-and-workspace-scanning-t0978)                                                          |
+| Native restart and frontend-only recovery   | [Persistence](state-architecture.md#localstorage-persistence), [frontend recovery](frontend-reset-recovery.md)                                    |
 
 ## Removed runtime paths
 

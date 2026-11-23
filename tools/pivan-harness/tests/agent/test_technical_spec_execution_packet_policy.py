@@ -24,6 +24,8 @@ class TechnicalSpecExecutionPacketPolicyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.rh_task = RH_TASK.read_text(encoding="utf-8")
+        cls.execution = RH_TASK.with_name("task-execution.md").read_text(encoding="utf-8")
+        cls.documentation = DOCUMENTATION.read_text(encoding="utf-8")
         cls.lifecycle = RH_TASK_LIFECYCLE.read_text(encoding="utf-8")
         cls.packet = DOCUMENTATION.read_text(encoding="utf-8").split("## Task packet\n", 1)[1].split("\n## ", 1)[0]
 
@@ -71,20 +73,25 @@ class TechnicalSpecExecutionPacketPolicyTests(unittest.TestCase):
                 self.assertIn(route, self.packet)
 
     def test_activation_and_deviation_sections_exist(self) -> None:
-        activation = section(self.rh_task, "## Task selection and activation")
+        for heading, anchor in (
+            ("## Task selection and activation", "task-selection-and-activation"),
+            ("### Bounded implementation deviation", "bounded-implementation-deviation"),
+        ):
+            with self.subTest(heading=heading):
+                self.assertIn(f"task-execution.md#{anchor}", section(self.rh_task, heading))
+        activation = section(self.execution, "## Task selection and activation")
         self.assertIn("tech-spec.md", activation)
-        self.assertIn("### Bounded implementation deviation", self.rh_task)
         self.assertIn(
             "#material-scope-changes-require-operator-approval",
-            section(self.rh_task, "### Bounded implementation deviation"),
+            section(self.execution, "## Bounded implementation deviation"),
         )
 
     def test_skill_entry_routes_documented_rule_changes(self) -> None:
-        # The entry that implementation sessions read keeps the rule in one
-        # sentence and routes the rest to the documentation skill.
+        # The entry routes authoring to its owner instead of duplicating the rule.
         owner = section(self.rh_task, "## Changing a documented rule")
         self.assertIn("../documentation/SKILL.md", owner)
-        self.assertIn("rule in force now", owner)
+        self.assertIn("before changing docs", owner)
+        self.assertIn("State the rule in force", self.documentation)
         self.assertNotIn("### Nonredundant packet authoring", self.lifecycle)
 
 

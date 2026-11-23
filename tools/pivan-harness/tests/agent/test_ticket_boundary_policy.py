@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[4]
 SCAFFOLD = ROOT / "src-tauri/workspace-scaffold"
 AGENTS = SCAFFOLD / "AGENTS.md"
 RH_TASK = ROOT / "src-tauri/harness-skills/.agents/skills/task/SKILL.md"
+EXECUTION = RH_TASK.with_name("task-execution.md")
 
 
 def section(text: str, heading: str) -> str:
@@ -25,12 +26,18 @@ class TicketBoundaryPolicyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.agents = section(AGENTS.read_text(encoding="utf-8"), "### Ticket boundary")
-        cls.rh_task = section(
-            RH_TASK.read_text(encoding="utf-8"), "## Ticket boundary for operational actions"
-        )
-        cls.rh_task_publication = section(
-            RH_TASK.read_text(encoding="utf-8"), "## Explicit workspace maintenance"
-        )
+        cls.entry = RH_TASK.read_text(encoding="utf-8")
+        execution = EXECUTION.read_text(encoding="utf-8")
+        cls.rh_task = section(execution, "## Ticket boundary for operational actions")
+        cls.rh_task_publication = section(execution, "## Explicit workspace maintenance")
+
+    def test_entry_requires_the_action_specific_owners(self) -> None:
+        for heading, anchor in (
+            ("## Ticket boundary for operational actions", "ticket-boundary-for-operational-actions"),
+            ("## Explicit workspace maintenance", "explicit-workspace-maintenance"),
+        ):
+            with self.subTest(heading=heading):
+                self.assertIn(f"task-execution.md#{anchor}", section(self.entry, heading))
 
     def test_both_owners_define_the_boundary(self) -> None:
         self.assertIn("tracked", self.agents)

@@ -44,3 +44,30 @@ projection change. Codecs keep their outer dependencies.
 Inventory completeness/stale-edge tests, TypeScript, resolved-import scans and production
 knip guard against reintroducing removed lib/UI/thunk paths. Prompt aliases still used by
 compatibility checks live at their feature-owned locations.
+
+## Historical provenance
+
+Historical provenance only, not a prerequisite or a source of execution authority.
+The current guide owns behavior and compatibility requirements.
+
+### Execution ownership
+
+T0995 separated execution coordination, presentation and native authority, including
+preservation of saved QA/review/deploy HITL gates on explicit Resume.
+
+### Schema restoration and selected-workspace migration
+
+T1131 restored the tracked tree from pre-T1045 commit
+`9b7dab05288c1bb819c70aba09e0dd95fd39e6f6`, with enumerated safety, declaration,
+release-history and test-tool exceptions.
+
+T1182 converted the selected workspace's 41 completed schema2/3 records through a
+separately reviewed, reversible data PR, then removed T1140/T1176 historical display
+and timing projections. Converted records used ordinary task metadata for Done
+details, recorded PRs and stored-start analytics. The mapping preserved failed CI
+and retained running/blocked scheduler facts; it granted no Start/Resume, cleanup,
+ownership, passing-check or release authority.
+
+T1686 removed duplicated operational declarations and warnings from checklists.
+The current ownership split is stated in
+[Task state and schema compatibility](../kanban-workflows.md#task-state-and-schema-compatibility).
