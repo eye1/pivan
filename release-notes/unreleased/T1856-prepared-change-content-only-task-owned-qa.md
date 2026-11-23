@@ -1,6 +1,6 @@
 ---
 task: T1856
-pr: pending
+pr: 1145
 category: Changed
 release_note_required: true
 ---
