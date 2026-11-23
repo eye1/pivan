@@ -164,6 +164,8 @@ Resume has no model/thinking override controls and rejects old override effects 
 
 **Already open.** Histories open in a Sidebar/Cockpit tab (current `activeSessionPath`, or a selected-resume tab's launch target until RPC identity is known) are disabled rows with a visible, accessible **Already open** reason. Closing the last tab restores eligibility without refetch. Selection/Start and the post-resolver handoff both recheck current membership. This is frontend duplicate prevention, not a cross-window or native file lock.
 
+**Recorded-session shortcut.** Task Details can resume its recorded history directly; `useRecordedSessionResume` reuses this exact-file availability and open-membership recheck and the same `openPiSession` selected-history launch, so the dialog and shortcut share one behavior. Behavior and reasons: [Kanban workflows](kanban-workflows.md).
+
 Ordinary preference values are render-captured. Guided defaults are sampled at their
 original await boundaries. Guided thinking warning labels use only explicit model
 overrides; ordinary labels may include the saved default. These differences are

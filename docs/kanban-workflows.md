@@ -139,7 +139,15 @@ boxes. Below the group's two-row minimum width only that group scrolls horizonta
 (keyboard-focusable while it overflows), never the whole Details pane. The group
 minimums in `100-kanban.css` come from measured title widths; recheck them when a
 title changes. Last outcome, AI session and Evidence keep their own full/medium
-layout.
+layout. The AI session value carries a compact **Resume** button (Kanban and Cockpit
+Details; absent outside a session shell) that launches the recorded
+`scheduler.piSessionPath` exactly like New AI Session → Resume (same ordinary
+launch, preferences and Session landing). It is a history resume, independent of
+**Resume task run** and task lifecycle. It is disabled with an accessible reason
+while the exact-file lookup runs (**Checking…**), when the history is already open in
+any tab (**Already open**), or when the file is missing or the lookup fails
+(**Session file unavailable**, **Session lookup failed**); click rechecks both before
+launching, and one launch is in flight per recorded file.
 
 Resource rows use local compact spacing. Same-repository allocations (T1793) are
 ordinary metadata rows with one name and distinct literal feature branches. Details

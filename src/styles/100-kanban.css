@@ -426,6 +426,20 @@
   overflow-wrap: anywhere;
 }
 
+.kanban-ai-session-value,
+.kanban-ai-session-resume {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kanban-ai-session-value > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .kanban-detail-field-noisy dd,
 .kanban-detail-compact-group dd,
 .kanban-detail-metadata-grid dd,

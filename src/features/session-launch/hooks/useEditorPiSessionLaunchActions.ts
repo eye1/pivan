@@ -17,17 +17,8 @@ import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../../monitoring/pr
 import type { HarnessDivergenceIndicatorView } from "../../../shared/git";
 import { useAppDispatch } from "../../../store/hooks";
 import { startGuidedCreateTaskSession } from "../../../store/thunks/guidedTaskCreationThunks";
-import { userTabActivated } from "../../editor/state/tabsSlice";
-import {
-  cockpitRailPanelSet,
-  sidebarViewChanged,
-  userCockpitShown,
-} from "../../../store/slices/uiPrefsSlice";
-import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
 import { openResumeSessionPaths } from "../domain/resumeAvailability";
-
-type OpenPiSession = PiSessionShellContextValue["openPiSession"];
-type OrdinaryPiSessionOptions = NonNullable<Parameters<OpenPiSession>[0]>;
+import { useStartOrdinaryPiSession, type OpenPiSession } from "./useStartOrdinaryPiSession";
 
 export type EditorPiSessionLaunchActionsInput = {
   workspaceRoot: string;
@@ -98,17 +89,7 @@ export function useEditorPiSessionLaunchActions({
   const [showLocalHarnessCheckRepairSession, setShowLocalHarnessCheckRepairSession] =
     useState(false);
 
-  const startOrdinaryPiSession = useCallback(
-    (options: OrdinaryPiSessionOptions = {}) => {
-      hideKanbanBoard();
-      dispatch(sidebarViewChanged("pi-sessions"));
-      dispatch(cockpitRailPanelSet("session"));
-      dispatch(userCockpitShown());
-      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-      openPiSession({ showCockpit: true, ...options });
-    },
-    [dispatch, hideKanbanBoard, openPiSession],
-  );
+  const startOrdinaryPiSession = useStartOrdinaryPiSession(openPiSession, hideKanbanBoard);
 
   const harnessRepairLifetime = useRepairDialogLifetime();
   const localRepairLifetime = useRepairDialogLifetime();

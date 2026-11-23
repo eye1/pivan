@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useStore } from "react-redux";
 import type { RootState } from "../../../store/store";
 import { openResumeSessionPaths } from "../domain/resumeAvailability";
-import { mergePiSessionTabs, type PiSessionTabInfo } from "../domain/shellModel";
+import type { PiSessionTabInfo } from "../domain/shellModel";
 import type {
   GuidedCreateTaskIntake,
   GuidedCreateTaskTemplateId,
@@ -13,6 +13,7 @@ import {
 } from "../../../lib/guidedTaskCreation";
 import type { NewPiSessionMode } from "../../../lib/newPiSessionModes";
 import { piRpcResolveSessionPath } from "../../../services/piRpc";
+import { isResumeSessionOpenNow as isResumeSessionOpenNowInState } from "../hooks/resumeSessionOpenNow";
 import { useResumePicker } from "../hooks/useResumePicker";
 import type { EpicSummary, WorkspaceSummary } from "../../../types";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
@@ -111,19 +112,9 @@ export function NewPiSessionModeDialog({
   }, [openTabs]);
 
   function isResumeSessionOpenNow(path: string) {
-    const state = store.getState();
-    const registered = state.harness.piRpcSessionIds.flatMap((cockpitSessionId) => {
-      const sessionId = state.harness.piRpcSessionIdByCockpitId[cockpitSessionId];
-      return sessionId ? [{ sessionId, cockpitSessionId }] : [];
-    });
-    // Registration may arrive in the same microtask as path resolution, before React commits.
-    // Local pending tabs remain shell-owned; removed registered tabs must not linger here.
-    const local = (currentOpenTabs.current ?? NO_OPEN_TABS).filter(
-      (tab) =>
-        tab.cockpitSessionId === null ||
-        state.harness.piRpcSessionIds.includes(tab.cockpitSessionId),
-    );
-    return openResumeSessionPaths(mergePiSessionTabs(registered, local), state.piRpc.sessions).has(
+    return isResumeSessionOpenNowInState(
+      store.getState(),
+      currentOpenTabs.current ?? NO_OPEN_TABS,
       path,
     );
   }

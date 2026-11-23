@@ -293,6 +293,7 @@
       "src/features/session-launch/adapters/sessionNaming.ts",
       "src/features/session-launch/domain/shellModel.ts",
       "src/features/session-launch/hooks/useEditorPiSessionLaunchActions.ts",
+      "src/features/session-launch/hooks/useRecordedSessionResume.ts",
       "src/features/session-launch/hooks/usePiSessionShell.ts",
       "src/features/session-launch/hooks/useCreatorRequests.ts",
       "src/features/session-launch/state/openCreatorSession.ts",
