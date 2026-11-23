@@ -60,7 +60,7 @@ export function buildDiagnosticSummary(
   ].join("\n");
 }
 
-export type RuntimeToolGroupId = "provided" | "detected";
+type RuntimeToolGroupId = "provided" | "detected";
 
 export type RuntimeToolPresentation = {
   tool: RuntimeToolDiagnostic;
@@ -102,7 +102,7 @@ const UNKNOWN_ORIGIN_LABELS: Record<string, string> = {
 
 const NOT_BUNDLED_TOOL_IDS: ReadonlySet<RuntimeToolDiagnostic["id"]> = new Set(["node", "npm"]);
 
-export function presentRuntimeTool(tool: RuntimeToolDiagnostic): RuntimeToolPresentation {
+function presentRuntimeTool(tool: RuntimeToolDiagnostic): RuntimeToolPresentation {
   const providedLabel = PROVIDED_ORIGIN_LABELS[tool.source];
   if (providedLabel) {
     return { tool, group: "provided", originLabel: providedLabel, notBundled: false };
@@ -140,7 +140,7 @@ export function groupRuntimeTools(tools: RuntimeToolDiagnostic[]): RuntimeToolGr
     .filter((group) => group.tools.length > 0);
 }
 
-export function runtimeToolCopyLines(tools: RuntimeToolDiagnostic[]) {
+function runtimeToolCopyLines(tools: RuntimeToolDiagnostic[]) {
   return groupRuntimeTools(tools).flatMap((group) => [
     `${group.title}:`,
     ...group.tools.map(

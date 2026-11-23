@@ -1,13 +1,47 @@
 import { describe, expect, it } from "vitest";
-import type { RuntimeToolDiagnostic } from "../shared/diagnostics";
+import type { AboutInfo, RuntimeToolDiagnostic } from "../shared/diagnostics";
 import {
+  buildDiagnosticSummary,
   formatRuntimeTool,
   groupRuntimeTools,
-  presentRuntimeTool,
-  runtimeToolCopyLines,
 } from "../features/preferences/domain/aboutSummary";
 
+// Classify one row through the public grouping seam the dialog and copy use.
+function presentRuntimeTool(row: RuntimeToolDiagnostic) {
+  const found = groupRuntimeTools([row])
+    .flatMap((group) => group.tools)
+    .find((item) => item.tool === row);
+  if (!found) throw new Error(`row ${row.id} not presented`);
+  return found;
+}
+
 // Labels match the native collector's row() mapping.
+const ABOUT_INFO: AboutInfo = {
+  appName: "Pivan",
+  packageName: "pivan",
+  version: "0.5.1",
+  buildMode: "development",
+  commitSha: null,
+  uiReloadCount: 0,
+  workspaceRoot: "/ws",
+  devInstanceId: null,
+  devPort: null,
+  devBridgePort: null,
+  os: "macos",
+  arch: "aarch64",
+  pid: 1,
+  piRuntime: {
+    activeSource: "bundled",
+    overrideSource: null,
+    bundledPackage: "@earendil-works/pi-coding-agent",
+    bundledExpectedVersion: "0.85.1",
+    bundled: { status: "available", path: null, version: "0.85.1", reason: null },
+    system: { status: "missing", path: null, version: null, reason: null },
+    node: { status: "available", path: null, version: "v22.23.4", reason: null },
+    npmRole: "npm is not required at runtime",
+  },
+} as unknown as AboutInfo;
+
 const LABELS: Record<RuntimeToolDiagnostic["id"], string> = {
   node: "External Node",
   python: "Python",
@@ -128,15 +162,27 @@ describe("About runtime tool presentation", () => {
   });
 
   it("copies exactly the grouped, ordered presentation shown in the dialog", () => {
-    const lines = runtimeToolCopyLines(MIXED);
-    expect(lines[0]).toBe("Pivan-provided:");
-    expect(lines[1]).toBe("  Git: Pivan-managed · available · version 2.55.0 · /Library/Pivan/git");
-    expect(lines[2]).toBe(
+    const summary = buildDiagnosticSummary(
+      ABOUT_INFO,
+      null,
+      [],
+      MIXED,
+      null,
+      "Workspace selection: none",
+    );
+    const lines = summary.split("\n");
+    const start = lines.indexOf("Runtime CLI tools:") + 1;
+    const groupLines = lines.slice(start, start + 2 + MIXED.length + 1);
+    expect(groupLines[0]).toBe("Pivan-provided:");
+    expect(groupLines[1]).toBe(
+      "  Git: Pivan-managed · available · version 2.55.0 · /Library/Pivan/git",
+    );
+    expect(groupLines[2]).toBe(
       "  Python: Pivan-managed · available · version Python 3.12.9 · /Library/Pivan/python",
     );
-    expect(lines[lines.indexOf("Not Pivan-provided:")]).toBe("Not Pivan-provided:");
-    const npmIndex = lines.findIndex((line) => line.startsWith("  npm:"));
-    expect(lines[npmIndex - 1]).toMatch(/^ {2}External Node:/);
-    expect(lines[npmIndex]).toContain("not bundled with Pivan");
+    expect(groupLines[groupLines.indexOf("Not Pivan-provided:")]).toBe("Not Pivan-provided:");
+    const npmIndex = groupLines.findIndex((line) => line.startsWith("  npm:"));
+    expect(groupLines[npmIndex - 1]).toMatch(/^ {2}External Node:/);
+    expect(groupLines[npmIndex]).toContain("not bundled with Pivan");
   });
 });
