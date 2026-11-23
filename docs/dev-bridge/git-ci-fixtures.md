@@ -4,7 +4,9 @@
 
 Read this page when a task changes Remote CI monitoring or repair, the Scheduler report, native Git background sync or Git comparison. Each fixture runs on the [disposable launcher](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures); its fixture, isolation, readiness, stop and capture rules apply unchanged, and so does the [evidence contract](../dev-bridge.md#smoke-evidence-contract). None of these fixtures contacts a live provider or starts a worker.
 
-## Protected-branch monitoring (T1625)
+<a id="protected-branch-monitoring-t1625"></a>
+
+## Protected-branch monitoring
 
 The explicit `--source-harness --branch-health-fixture` opt-in substitutes only
 synthetic read-only GitHub responses for the actual source app/helper/store/native/UI.
@@ -15,7 +17,7 @@ at a live workspace. The launcher pins the in-source driver and refuses source o
 marker aliases/incompatible mode. It starts no Pi worker and has no live-provider
 fallback.
 
-The normal fixture oracle is definition-led latest workflow/ref execution (T1678):
+The normal fixture oracle is definition-led latest workflow/ref execution:
 no tip/event/history debt, external checks or new automatic finite results. Original packet/catalog/legacy history
 and frozen results must still hash identically. Result-null contexts show
 Unassessed, including the six pending contexts in `--incremental-monitor`.
@@ -56,14 +58,14 @@ trusted native input, installed adoption or live incident repair.
 
 All modes extend this one driver; there is no second fixture framework.
 
-**`setup <fresh-root> --task-scoped` (T1639)** creates synthetic open/recent/expired references, an eligible
+**`setup <fresh-root> --task-scoped`** creates synthetic open/recent/expired references, an eligible
 404, exact committed primary/main no-CI setup, unknown/no-runs setup and independent
 schedule/manual/PR/PR-target scopes. Use `provider-state` failure/recovered to check
 independent recovery. An optional zoned `provider-time` file controls only the
 synthetic observation clock: advancing it beyond the original task's real Closed at
 plus 72h must retain unresolved links in storage, outside the current widget, and not poll/recover them.
 
-**`setup <fresh-root> --correction` (T1644)** combines 270 undated terminal references, archival404, exact no-CI with sentinel
+**`setup <fresh-root> --correction`** combines 270 undated terminal references, archival404, exact no-CI with sentinel
 private provenance, seven persisted feature-push failures, empty-association PR
 rows and healthy protected main/release refs. Run enough native observations for
 bounded reconciliation to converge: zero current alarms/unavailable, one monitored
@@ -74,7 +76,7 @@ contrasts; a refusal beside healthy rows remains partial (Unavailable), never a 
 Inspect wide/constrained/scrolled captures, complete current rows and Copy, concise ARIA,
 keyboard/Close and independent local Check. No provider writes or worker launches.
 
-**`setup <fresh-root> --current-report` (T1652)** supplies >256 rotating
+**`setup <fresh-root> --current-report`** supplies >256 rotating
 references, canonical Cancelled plus nested historical Proposed metadata, a separate
 ambiguous canonical-status input, 196 excluded contexts/seven retained failures,
 zero-reference archival identity and five eligible repositories. Global incomplete
@@ -82,7 +84,7 @@ selection must remain truthful while unrelated archival repositories stay absent
 healthy protected main/release rows remain useful. Observe multiple batches/restart;
 assert historical/task bytes unchanged and no excluded detail/recovery reads. Failure
 and coverage scenarios contrast genuine protected adversity with useful healthy rows.
-It also has (T1658) ordered updated chronology and distinct named report workflows. A fresh
+It also has ordered updated chronology and distinct named report workflows. A fresh
 healthy observation followed by unchanged observations/restart can compare actual
 provider reads in `provider-reads.jsonl` (one record per provider request, not internal
 fixture delegation). With `--current-report`, set `provider-main-state` to `rerun`
@@ -93,12 +95,12 @@ failure through newer pending/provider refusal and proves ordered same-scope rec
 Inspect the named workflow links, adverse/pending links and the complete copied payload. These remain
 synthetic read-only provider scenarios, not real GitHub performance/input evidence.
 
-**`provider-main-state=mixed-verdicts` (T1662)** on the current-report fixture: passed push **CI** beside independently failed scheduled **Nightly macOS
+**`provider-main-state=mixed-verdicts`** on the current-report fixture: passed push **CI** beside independently failed scheduled **Nightly macOS
 Validation** on the same main revision. The report must show exactly those two
 links, failed nightly first, with each own verdict also in complete Copy. Other
 selector modes retain the multi-link and release recovery scenarios.
 
-**Grouped provider queries (T1659):** the marked fixture uses the provider's additive grouped-query
+**Grouped provider queries:** the marked fixture uses the provider's additive grouped-query
 seam. `provider-batches.jsonl` records exact requested endpoint groups, while
 `provider-reads.jsonl` still counts each logical evidence read. Set
 `provider-batch-refusal` to `example/report-alpha` to refuse only its main effective
@@ -114,7 +116,7 @@ not curl process count or GitHub service latency. Separate source-pinned executa
 adapter measurements must count actual gh/curl/local Git processes and preserve
 identical successful discovery windows; never time a no-work refusal as a speedup.
 
-**`setup <fresh-root> --incremental-monitor` (T1669)** includes the current report plus 2,340 packets, one malformed reference and six
+**`setup <fresh-root> --incremental-monitor`** includes the current report plus 2,340 packets, one malformed reference and six
 finite requests. Use multiple actual helper processes over the same private store,
 not one reused Provider object. `provider-observations.jsonl` records owning helper
 PID/request/payload, loaded source hashes, phase times and its own logical endpoints
@@ -133,7 +135,7 @@ capture showing 180s start spacing; do not add needless live nine-minute sleeps.
 Synthetic executable gh/curl measurements remain separate from this injected native
 fixture and from real GitHub latency. No real repair publication/Start is exercised.
 
-**`provider-main-state=historical` / `historical-rerun` (T1675)** on the
+**`provider-main-state=historical` / `historical-rerun`** on the
 current-report/incremental fixture: earlier-revision failed run80 is recovered
 by current CI while failed run81 belongs to an unresolved independent producer.
 Repeated fresh helpers must retain both original facts with zero historical detail
@@ -165,11 +167,13 @@ state to inspect the complete report. Source helper/native
 fixtures and fake-clock regressions separately prove finite-result/clock cleanup
 boundaries; no fixture result proves real GitHub, trusted input or installed adoption.
 
-## Deterministic owning Remote CI Repair (T1545)
+<a id="deterministic-owning-remote-ci-repair-t1545"></a>
+
+## Deterministic owning Remote CI Repair
 
 Use the fixed source-only `--rpc-fixture remote-ci-repair` with `--source-harness`.
 It requires the same exact disposable marker as task-ready and substitutes only
-provider query/Pi transport. T1663 seeds a receipt-less protected scheduled failure
+provider query/Pi transport. It seeds a receipt-less protected scheduled failure
 beside passed push CI on the same main SHA, with a separate repository observation
 reference containing no failed-run receipt. Actual monitor/store/native/helper/catalog
 verification, local-bare-origin canonical publication, exact native Start commitment,
@@ -198,7 +202,7 @@ chosen second epic and normal positive prompt ACK. A duplicate gesture choosing 
 different epic retains the same owner without another worker. Stale/higher-attempt
 and recovered-after-observation inputs refuse rather than manufacture new failure
 or Start authority. The default scenario's complete emitted packets retain duplicate-label job IDs and the
-aggregate failure. T1682's `--no-jobs` mode first contrasts ordinary job inspection,
+aggregate failure. The `--no-jobs` mode first contrasts ordinary job inspection,
 provider-unavailable and genuine page/job-bound refusals with no allocations, then
 exercises explicit no-job diagnosis, unavailable cause/exact run link, normal owning
 packet/publication/Start and retained duplicates with no invented jobs. Changed newer
@@ -221,7 +225,9 @@ GitHub/Pi behavior, trusted native input nor installed adoption. Separate dispos
 resource fixtures prove owning receipts/categories/closure and nonexclusive reuse
 refusal without live resource deletion.
 
-## Scheduler presentation smoke (T1247)
+<a id="scheduler-presentation-smoke-t1247"></a>
+
+## Scheduler presentation smoke
 
 On a disposable development/full-bridge app, `raw '{"type":"scheduler-smoke"}'`
 seeds fixed frontend observation cells visibly attributed `[fixture]`: process success,
@@ -249,7 +255,9 @@ No scanner/cache/job/worker executes. Files provenance variants can use the exis
 fixture-only Redux dispatch seam. These UI examples must be paired with isolated native
 cache/resource fixtures, not claimed as native incident reproduction or installed behavior.
 
-## Native Git background smoke (T1264)
+<a id="native-git-background-smoke-t1264"></a>
+
+## Native Git background smoke
 
 The disposable launcher forwards only the explicit `VITE_PIVAN_DEV_NATIVE_GIT_SYNC`
 opt-in in addition to its existing build/tool environment. Default development
@@ -265,7 +273,9 @@ fixture, disconnect, change operational files, and verify native outcome plus
 local Git refs/content before reconnecting. A held fixture Git hook can prove Off
 or root replacement permits admitted cleanup but denies obsolete follow-up pull.
 
-## Git comparison provider fixture (T1633)
+<a id="git-comparison-provider-fixture-t1633"></a>
+
+## Git comparison provider fixture
 
 For credential-free comparison smoke, add `--git-comparison-fixture` to the
 ordinary disposable start command. It requires the exact AGENTS marker

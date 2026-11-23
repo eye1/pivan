@@ -1,4 +1,6 @@
-# Frontend public contracts (T1019)
+<a id="frontend-public-contracts-t1019"></a>
+
+# Frontend public contracts
 
 The checked [ownership inventory](../tooling/frontend-ownership.json) admits named
 public modules, not whole directories. Private ownership derives from declared

@@ -96,7 +96,7 @@ Saved CI semantics are unchanged; all consumers require the JSON catalog.
 
 ## Offline reference documents
 
-Retired by T1743. The checklist and Kanban schemas ship with the bundled `task`
+This command is retired. The checklist and Kanban schemas ship with the bundled `task`
 skill: [`checklist-schema.md`](../src-tauri/harness-skills/.agents/skills/task/checklist-schema.md),
 [`kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md)
 and [`kanban.schema.json`](../src-tauri/harness-skills/.agents/skills/task/kanban.schema.json).
@@ -105,7 +105,7 @@ lists them under Helper refs. `workspace-hygiene.md` was retired: its advice to 
 removal commands conflicted with scheduler-owned worktree disposal; use
 `worktree-audit --help` and `dev-process-audit --help`.
 
-`pivan-harness docs ...` (any arguments) now prints that location on stderr and exits
+`pivan-harness docs ...` (any arguments) prints that location on stderr and exits
 1 without reading or changing anything, and is not offered as a typo suggestion.
 `help docs` explains the retirement. Older installed harnesses still serve the
 previous packaged copies until a compatible installer is adopted; workspace copies
@@ -115,9 +115,11 @@ are never touched.
 
 Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON interface, rather than agent command arguments or private script paths. See [App operational interface](app-operations.md) for the complete caller/effect matrix, wire schema, deadlines, cancellation and installer compatibility. Existing agent commands, help, exits and diagnostics remain supported. `kanban-remote-ci observe --workspace <exact-Git-workspace>` is fact-only protected-branch observation; unattended handoff/execution is retired. Checked foreground delivery and explicit legacy inspect/revoke remain separate.
 
-## Protected-branch monitoring enrollment (T1625)
+<a id="protected-branch-monitoring-enrollment-t1625"></a>
 
-`task-pr` outcomes and `task-finalize` tails (through the internal remote-CI registration script; the public `kanban-remote-ci` command is retired in T1743) enroll a durable workspace-owned repository plus optional finite task/PR revision context. Their version-1 receipt names `monitoring: "protected-branches"`, repository, association ID, generation and whether registration changed state. It is not hosted coverage, merge approval or task success. Duplicate activity coalesces canonical provider identity; new task activity does not append an indefinite historical alarm.
+## Protected-branch monitoring enrollment
+
+`task-pr` outcomes and `task-finalize` tails (through the internal remote-CI registration script; the public `kanban-remote-ci` command is retired) enroll a durable workspace-owned repository plus optional finite task/PR revision context. Their version-1 receipt names `monitoring: "protected-branches"`, repository, association ID, generation and whether registration changed state. It is not hosted coverage, merge approval or task success. Duplicate activity coalesces canonical provider identity; new task activity does not append an indefinite historical alarm.
 
 The internal observe entry (`rh-kanban-remote-ci.py observe`, used by the app's `remote-ci.observe`) accepts `--workspace`, not a task selector. Its explicit version-2 result contains task-reference eligibility, actual protection anchors and definition-led latest non-PR workflow/ref executions, retained frozen/pending finite contexts, scoped evidence/attempt times, summary and diagnostics. Registration receipts remain version 1. State lives under the exact selected workspace Git directory at `pivan-branch-health/state.json`; validated v1 state is upgraded without resetting facts, while malformed/unsupported/unavailable identity refuses. The app's observe operation with `refreshMetadata` (internally `observe --workspace <root> --refresh-metadata`) explicitly invalidates eligible metadata under the same single-flight and provider/time bounds; the native requested-run entry coalesces that intent at its next admitted start. No flag bypasses observation ownership or certifies a check.
 
@@ -127,8 +129,8 @@ Explicit saved hosted-CI gates keep their independently provider-bound workflow/
 
 ## Exact delayed merge handoff
 
-Retired by T1602; this heading is a compatibility anchor. Direct unattended execution
-refuses without new effects, and the `task-merge` CLI command itself is retired (T1743).
+Retired; this heading is a compatibility anchor. Direct unattended execution
+refuses without new effects, and the `task-merge` CLI command itself is retired.
 Strict historical v1/v2 records stay readable through the app's native merge-control operation, preserving unknown/in-flight outcomes without replay or rollback
 claims. Old running participants can still complete previously issued requests;
 source delivery is not installed adoption or live revocation authority.
@@ -248,15 +250,15 @@ remains registered asynchronous monitoring, not this command's default target.
 
 ## Installed command
 
-`pivan-harness` is the stable command surface. Each session works in exactly one workspace: the Pivan session's `PIVAN_WORKSPACE_ROOT` (always set for Pi processes and Bash calls), otherwise the workspace selected in the app (`workspaceRoot` in the app's `workspace.json`). The current directory is never searched, and a configured but invalid source is refused rather than skipped. Without a workspace, commands that need one fail with `no Pivan workspace: run from a Pivan session (PIVAN_WORKSPACE_ROOT) or select a workspace in the Pivan app`. `bootstrap`, `task-ci-wait`, `task-create-session` and every `<command> --help`/`-h` run without a workspace (bootstrap then checks its current directory for first-time setup). An undocumented `--workspace <path>` override exists for tests, scripts and nested helper calls (T1743).
+`pivan-harness` is the stable command surface. Each session works in exactly one workspace: the Pivan session's `PIVAN_WORKSPACE_ROOT` (always set for Pi processes and Bash calls), otherwise the workspace selected in the app (`workspaceRoot` in the app's `workspace.json`). The current directory is never searched, and a configured but invalid source is refused rather than skipped. Without a workspace, commands that need one fail with `no Pivan workspace: run from a Pivan session (PIVAN_WORKSPACE_ROOT) or select a workspace in the Pivan app`. `bootstrap`, `task-ci-wait`, `task-create-session` and every `<command> --help`/`-h` run without a workspace (bootstrap then checks its current directory for first-time setup). An undocumented `--workspace <path>` override exists for tests, scripts and nested helper calls.
 
-The launcher uses only Pivan's package-owned Python 3.12 at `/Library/Pivan/python/bin/python3` (never Homebrew, `PATH` or system Python) and fails with reinstall/repair guidance if it is missing or not 3.12. `pivan-harness --version` and `doctor` report the product version, runtime source, selected workspace and Python/runtime paths. `doctor` prints one line per area (version/source, package, Python, workspace, git/gh, git operation records) and a `Problems:` list with fixes, or `No problems found.`; it exits 1 when any problem is listed. `doctor --json` prints the full report with the same exit status; other options are refused (T1743).
+The launcher uses only Pivan's package-owned Python 3.12 at `/Library/Pivan/python/bin/python3` (never Homebrew, `PATH` or system Python) and fails with reinstall/repair guidance if it is missing or not 3.12. `pivan-harness --version` and `doctor` report the product version, runtime source, selected workspace and Python/runtime paths. `doctor` prints one line per area (version/source, package, Python, workspace, git/gh, git operation records) and a `Problems:` list with fixes, or `No problems found.`; it exits 1 when any problem is listed. `doctor --json` prints the full report with the same exit status; other options are refused.
 
 **Help.** New LLM working sessions read `pivan-harness --help` once before choosing commands; later command help is as needed. No arguments, `-h`, `--help` and `help` show the same grouped catalog without workspace discovery or dispatch. `pivan-harness <command> --help` (or `help <command>`) shows one command and always names it `pivan-harness <command>`, never a script path (tested for the whole catalog). `help` for `help`, `version`, `doctor` and `app` (and the retired `docs`/`run`) needs no workspace; for other commands it equals `<command> --help`. An unknown command exits 1 with up to three close-match suggestions. Retired commands (`docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree`, `task-merge`, `kanban-remote-ci`, `kanban-terminal-state`, `terminal-evidence`, `scan-open-kanban`, `task-content`, `script-tests`, `calc-proposal-cost`) are not listed; `reserve-task-id` refuses and points to `create-task-stub`. `app` is the [machine-facing JSON interface](app-operations.md). Help is presentation only: it changes no dispatch, arguments, admission or authority. Script mappings live in the source `cli.py` dispatch map and the [operational file manifest](#operational-file-manifest). See [session boundaries](bundled-harness-skills.md#initial-cli-orientation).
 
-Named commands are the only dispatch route (the former `run <path>` entry refuses, T1743). Child exit codes and output pass through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, `PIVAN_HARNESS_PACKAGE_ROOT`, `PIVAN_HARNESS_VERSION` and `PIVAN_HARNESS_PYTHON` so nested helpers reuse the selected interpreter.
+Named commands are the only dispatch route (the former `run <path>` entry refuses). Child exit codes and output pass through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, `PIVAN_HARNESS_PACKAGE_ROOT`, `PIVAN_HARNESS_VERSION` and `PIVAN_HARNESS_PYTHON` so nested helpers reuse the selected interpreter.
 
-**`validate-harness`.** Help wins over any mixed operational flags and runs no validation or writes. Repeatable `--scope <epic-or-task>` (`E0005`, `E0005-pivan`, `epics/...` or an absolute path) scopes INDEX/Kanban audits; each value resolves once, and unknown/ambiguous/non-epic values or unknown options exit 2 without validating. `--repair-generated-progress` repairs generated summaries then validates strictly; `--local-check-noise-policy` applies the Kanban local-check warning policy. Without scope, `CHANGED_EPICS`, then `CHANGED_DIRS`, then GitHub Actions change discovery select touched epics; otherwise audits are workspace-wide. The core pass always validates the full workspace (the standalone `validate-harness-core` is retired, T1743).
+**`validate-harness`.** Help wins over any mixed operational flags and runs no validation or writes. Repeatable `--scope <epic-or-task>` (`E0005`, `E0005-pivan`, `epics/...` or an absolute path) scopes INDEX/Kanban audits; each value resolves once, and unknown/ambiguous/non-epic values or unknown options exit 2 without validating. `--repair-generated-progress` repairs generated summaries then validates strictly; `--local-check-noise-policy` applies the Kanban local-check warning policy. Without scope, `CHANGED_EPICS`, then `CHANGED_DIRS`, then GitHub Actions change discovery select touched epics; otherwise audits are workspace-wide. The core pass always validates the full workspace (the standalone `validate-harness-core` is retired).
 
 Examples:
 
@@ -312,8 +314,8 @@ installed tooling or authorize broad live repair.
 
 ## Summary synchronization and guided handoff
 
-`sync-progress <epic-slug> <task-id>` derives and writes summaries once. T1471
-retires the workspace-effect admission owner and its T1470-only contention recovery;
+`sync-progress <epic-slug> <task-id>` derives and writes summaries once. The retired
+workspace-overlap effect admission and its contention recovery are absent;
 there is no replacement lock, sleep/backoff or transient classification. Real
 parsing/validation/storage/write failures and partial effects propagate without replay.
 
@@ -327,7 +329,7 @@ and publication without submitting a request. Once a request exists, replay only
 reads its actual outcome: no more sync, publication or launch retry, and
 unknown/claimed is not started.
 
-Older installed T1470 participants may still perform their narrowly classified
+Older installed workspace-overlap participants may still perform their narrowly classified
 admission recovery; source delivery does not upgrade them or authorize installation
 or restart. Never classify a content/validation failure as transient merely because
 an old workspace-effect Busy source has been retired.
@@ -356,7 +358,9 @@ pivan-harness task-source-setup "$PIVAN_TASK_PATH" --repo pivan-workspace --repo
 
 New default branches use verified canonical epic/task identity: `epics/E0001-tools/T0208-example` produces `e0001-t0208-example`, independent of selected epic or repository name. Source setup passes the full task path to allocation and ownership binding. Explicit branches and prefixes retain their supported semantics; established current feature records, exclusively owned registered worktrees and repository-verified source aliases are reused unchanged. Missing PR-associated branch identity, duplicate same-branch allocations, ambiguous defaults and unknown/nonexclusive reuse refuse rather than adopting ownership. Multiple distinct branches for the same task/repository are supported with explicit selection below. Repeat source setup also preserves the saved repository base unless `--base` is supplied; PR/CI metadata and aliases are not renamed or repointed. Use a full task path when the same short selector exists across epics.
 
-### Recovering and selecting allocations (T1791)
+<a id="recovering-and-selecting-allocations-t1791"></a>
+
+### Recovering and selecting allocations
 
 Use the same supported command after managed worktree disposal:
 
@@ -418,7 +422,7 @@ upgrade rather than mixing writers or manually removing safety evidence.
 
 Without canonical context, bare-selector compatibility may still create an unbound worktree; names alone cannot claim a task. Explicit `--branch-prefix` remains a caller choice (prefix plus task basename), not a second inferred epic. Existing branches, worktree paths and receipts are never migrated automatically.
 
-The internal worktree helper behind `task-source-setup` (the former public `task-worktree` command, retired in T1743) creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, creates `.metadata_never_index` at root/repo parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/path. Legacy-root scans are bounded migration/cleanup only.
+The internal worktree helper behind `task-source-setup` (the retired public `task-worktree` command) creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, creates `.metadata_never_index` at root/repo parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/path. Legacy-root scans are bounded migration/cleanup only.
 
 Primary dirt is classified without staging, cleanup or content inheritance. Unrelated untracked files (including task inputs/outputs) proceed automatically; exact root checklist/plan/trace/tech-spec/friction/Kanban/lock files under existing committed task packets and generated-only README/epic INDEX rows or epic status changes also proceed. Both staged and unstaged summary boundaries must be generated-only; human prose, deletes/renames and arbitrary tracked source/config/docs remain explicit classification gates. Diagnostics show category counts and at most ten escaped, width-bounded path entries; source setup preserves these diagnostics, including on success. The feature checkout starts from the requested committed base, never primary dirt.
 
@@ -481,7 +485,7 @@ pivan-harness task-pr-merge --repo /path/to/source-worktree --pr 42 \
 ```
 
 This additive **foreground** command does not grant merge authority. Apply current
-caller/task/repository gates first. Unattended merging is retired; the `task-merge` command is retired too (T1743). This command neither changes historical
+caller/task/repository gates first. Unattended merging is retired; the `task-merge` command is retired too. This command neither changes historical
 controls, scheduler state, task lifecycle nor CI enrollment. Source
 publication does not install the command: compatible installer adoption is separate.
 
@@ -635,7 +639,7 @@ stage without printing package-index credentials.
 Pivan-launched local CI captures the managed interpreter before scrubbing session
 routing, then uses a scratch Python-only adapter for probes and nested tests.
 A stale managed runtime fails actionably, never via ambient fallback. Validation
-and readiness do not provision dependencies. Normal operators receive this change
+and readiness do not provision dependencies. Operators receive compatible source changes
 through a later released installer upgrade/repair, not an app-only rebuild.
 
 ## Background guided Create session
@@ -733,7 +737,7 @@ not adopted or repaired with chmod.
 
 A stable reference is **physical store path + operationId**, not a PID or a task
 copy of the record. One collision-resistant 32-hex operation ID identifies one actual Git process
-or one attempted helper index-lock interval (T1408 below); never both.
+or one attempted [helper index-lock interval](#helper-held-index-lock-intervals); never both.
 Adapter-routed nested children receive distinct IDs and optional parent references.
 Use the installed read-only single-ID route:
 
@@ -742,7 +746,7 @@ pivan-harness git-record <32-hex-operation-id>
 pivan-harness doctor --json
 ```
 
-`git-record` returns JSON `{availability: "available", store, record, observation}` and exit 0. Output is one compact line when piped and indented on a terminal or with `--pretty` (same document); `git-record --help` explains where IDs come from (T1743).
+`git-record` returns JSON `{availability: "available", store, record, observation}` and exit 0. Output is one compact line when piped and indented on a terminal or with `--pretty` (same document); `git-record --help` explains where IDs come from.
 The additive `observation.terminalOutcome` is `observed` or `unobserved` from the saved
 lifecycle, and `processActivity` is always `not-assessed`: a running snapshot does not
 assert current liveness. Existing schema-v1 snapshots remain unchanged. Lookup returns
@@ -813,7 +817,9 @@ an unwritten start observation; an exactly replaced start can be reconciled firs
 Conflicting revisions/unsafe records are not adopted or overwritten. Helper
 interval updates keep their separate, non-retrying lifecycle.
 
-### Native coverage and current index-lock observations (T1407)
+<a id="native-coverage-and-current-index-lock-observations-t1407"></a>
+
+### Native coverage and current index-lock observations
 
 `managed_git_tools::command("git")` preserves native Command configuration and
 streaming through the same signal-aware supervisor, using the already selected
@@ -872,12 +878,14 @@ remain historical/unknown. Missing optional fields support older producers safel
 Helper intervals use the same canonical owner and never upgrade candidate correlation
 into verified ownership.
 
-### Helper-held index-lock intervals (T1408)
+<a id="helper-held-index-lock-intervals-t1408"></a>
+
+### Helper-held index-lock intervals
 
 `task_completion.index_lock` records one attempted admission in the same store, with
 producer `helper-index-lock`, category `index-lock`, ordinary repository/context/parent
 fields and a `helper` object. Its closed `purpose` is `content-status`, `content-commit`,
-`task-finalize`, `task-finalize-dry-run` or `unspecified`; content purposes remain readable historical values, not new producers after T1717. Explicit caller task and available
+`task-finalize`, `task-finalize-dry-run` or `unspecified`; content purposes remain readable historical values, not current producers. Explicit caller task and available
 session/call context are facts, not authorization. `helper.process` contains the helper's
 PID/birth/boot; `git` remains unobserved. Each actual adapter-routed Git child keeps its
 own record and scoped `parentOperationId`. A context-local copied environment is reset
@@ -910,48 +918,24 @@ provenance bytes, another lock descriptor/protocol, acquisition retry, lifecycle
 content publication or broader release authority. Original close/inode-check/unlink and
 historical private-index reconciliation retain their actual effect facts; retirement never rewrites history.
 
-### Bounded task-content inspection (T1431)
+<a id="bounded-task-content-inspection-t1431"></a>
 
-Historical implementation reference only: T1717 removes these attachment inspections and commit production; current completion retains independent Git/HEAD/index/writer safety in `task_completion`. The following describes older participants, not current close prerequisites.
+### Bounded task-content inspection
 
-Content inspection and its immediately-before-write recheck remain inside the
-same exclusive index-lock interval. Global `status --porcelain=v1 -z
---untracked-files=all --ignored=no` keeps tracked/staged rename pairs and ordinary
-untracked destinations on both sides of the task-content boundary. A separate
-`status --porcelain=v1 -z --untracked-files=all --ignored -- <owned-content>`
-inventories owned ignored files, including a wholly ignored content directory.
-It is unnecessary when the no-follow content snapshot contains no working files;
-global tracked evidence still includes deletions from missing content directories.
-Neither query recursively inventories unrelated ignored scratch. A pathspec-only
-replacement for global move evidence would be unsafe and is not used.
-
-Hidden index flags, symlinks/gitlinks, clean-filter byte hashes, HEAD/index/content
-snapshots, foreign writer exclusion and both inspections are unchanged. Completion
-tails remain under the original lock; no live-lock deletion, timeout-based recovery
-or process termination is added. Nonignored global untracked candidates and owned
-content can still be large; Git calls retain their existing timeouts.
-
-Disposable actual-finalizer measurement with 200,000 unrelated ignored files
-reduced each global status result from 3,669,014 to 14 bytes and the observed
-lock-held interval from 3.190 to 2.639 seconds. These are workload-specific samples,
-not timing guarantees or an explanation of every second of the earlier live
-73.311/51.547-second finalizer intervals. Those helpers released normally. The
-original partial-index stale writer remains unidentified; faster inspection is not
-proof that all future leftovers are eliminated. Source delivery alone does not
-change an installed helper or running app.
+Historical attachment inspection and workload-specific measurements: see [retained history](evidence/pivan-harness-cli.md#contract-wording-provenance). This is not a current prerequisite.
 
 ### Cumulative managed coverage and explicit limits
 
-| Surface                                                                                                | Canonical recording / attribution                                                                                      |
-| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| Managed CLI and Pi Bash actual Git                                                                     | One managed-adapter process record per actual execution (T1406)                                                        |
-| Inherited gh/hook/nested Git                                                                           | Separate child record only when actually adapter-routed; parent references where available                             |
-| Native sync/manual execution and read-only inspection                                                  | Same embedded recorder, native producer (T1407); background operations do not invent task ownership                    |
-| Native image/object/streaming, workspace initialization, task publication checks                       | Existing native Command boundary; publication supplies its known task                                                  |
-| Content status/commit and finalizer/dry-run/refused/partial helper intervals                           | One helper interval across distinct Git children, explicit object/process facts and candidate-only correlation (T1408) |
-| Selection/version/internal identity probes                                                             | Intentionally excluded; no recursion or caller Trace2 pollution                                                        |
-| External Git, explicit executable, replaced/scrubbed PATH, hook exec-path bypass                       | No guaranteed record; missing provenance is unknown                                                                    |
-| Unsupported routing, absent context/start/boot/holder inspection, pruned/corrupt/full/unwritable store | Explicit uncertainty/unavailable; neither exhaustive tracing nor creator/release authority                             |
+| Surface                                                                                                | Canonical recording / attribution                                                                              |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Managed CLI and Pi Bash actual Git                                                                     | One managed-adapter process record per actual execution                                                        |
+| Inherited gh/hook/nested Git                                                                           | Separate child record only when actually adapter-routed; parent references where available                     |
+| Native sync/manual execution and read-only inspection                                                  | Same embedded recorder, native producer; background operations do not invent task ownership                    |
+| Native image/object/streaming, workspace initialization, task publication checks                       | Existing native Command boundary; publication supplies its known task                                          |
+| Content status/commit and finalizer/dry-run/refused/partial helper intervals                           | One helper interval across distinct Git children, explicit object/process facts and candidate-only correlation |
+| Selection/version/internal identity probes                                                             | Intentionally excluded; no recursion or caller Trace2 pollution                                                |
+| External Git, explicit executable, replaced/scrubbed PATH, hook exec-path bypass                       | No guaranteed record; missing provenance is unknown                                                            |
+| Unsupported routing, absent context/start/boot/holder inspection, pruned/corrupt/full/unwritable store | Explicit uncertainty/unavailable; neither exhaustive tracing nor creator/release authority                     |
 
 This is identified managed coverage, not OS-wide interception or historical incident
 attribution. Rollback preserves readable records.
@@ -1002,7 +986,7 @@ rules. Canonical single-ID lookup remains available/unavailable under the same
 schema-v1 contract; missing/pruned/unwritten records never mean no effect.
 
 Managed Git retains argument boundaries, cwd, inherited streams and process
-group. The requested CLI/Pi child now defaults **unset** `GIT_OPTIONAL_LOCKS` to
+group. The requested CLI/Pi child defaults **unset** `GIT_OPTIONAL_LOCKS` to
 `0`, not merely its internal identity probes. This suppresses Git's optional-lock-aware
 refreshes even for mixed/unknown commands without claiming they are read-only.
 Git 2.55.0's worktree `diff` refresh path does **not** consult optional locks. Native
@@ -1038,42 +1022,15 @@ synthetic exit. A post-replace sync failure may leave readable terminal bytes bu
 still degraded durability/health. No repair populates historical missing outcomes. Rollback may disable producers but
 must preserve readable records.
 
-#### Investigating unexplained lock leftovers (T1424)
+<a id="investigating-unexplained-lock-leftovers-t1424"></a>
 
-A recording admission failure is not evidence that the recorder created a Git
-lock: that store never opens the Git lock. Disposable helper crash fixtures prove
-that death after exclusive acquisition (including before the acquired snapshot)
-can leave an empty lock; normal same-inode release and foreign replacement
-preservation remain separately tested. Killing an actual backing Git while
-`update-index --index-info` awaits stdin can also leave its empty lock. A subsequent
-contending add fails without changing that object, HEAD, index bytes or remote ref.
-Killing only the managed supervisor is different: the Git child can continue and
-release normally when input closes. Neither experiment attributes a past incident.
+#### Investigating unexplained lock leftovers
 
-For the 2026-10-26 reported lock, the original creator and recurring root cause
-remain unresolved: historical operation IDs/raw logs were unavailable, and an
-unchanged inode plus no current holder cannot identify a historical creator.
-No automatic cleanup or sync recovery is established. On recurrence, retain the
-exact operation references and canonical single-ID/doctor results, observation
-ID/time and physical lock identity, and already-available process exit/crash facts
-before any separately authorized recovery. Compare recorded PID/birth/boot and
-helper acquired object facts only as candidates. Keep external/unrecorded Git,
-interrupted acquisition/release and pruned/unwritten records explicitly unknown.
-If that evidence is insufficient, reproduce a specific interruption scenario in a
-disposable repository; do not add global tracing, infer ownership from age, or
-remove a live lock. A fresh absence observation is history, not sync success.
+Historical lock incidents and controlled interruption experiments: see [retained history](evidence/pivan-harness-cli.md#contract-wording-provenance). This is not a current prerequisite.
 
-T1479's 2026-10-31 follow-up found retained operation
-`6034d22708c5414aae197f1a737f9323` at revision 1/running, category diff, without
-caller context or a terminal outcome. Its start was temporally near the reported
-empty lock creation; this does not prove creator, purpose or interruption. The
-operator-reported exact-inode recovery is separate historical evidence and was
-not repeated. Disposable tests now prove the Pi context gap, optional-refresh
-policy and finite terminal recovery mechanisms; they cannot recover the original
-argv/environment or explain that historical lock. Original attribution remains
-unresolved; no historical record is rewritten.
+<a id="explicit-index-lock-inspection-and-recovery-t1706"></a>
 
-## Explicit index-lock inspection and recovery (T1706)
+## Explicit index-lock inspection and recovery
 
 Passive background snapshots, `git-record` and doctor never delete locks. The
 separate supported CLI first inspects an exact physical checkout:
@@ -1085,7 +1042,7 @@ pivan-harness git-index-lock recover --checkout /exact/physical/checkout \
   --expect '<fresh confirmation from inspect>' --confirm-remove-lock
 ```
 
-`git-index-lock --help` leads with this purpose and two-step flow before the limitations; JSON is indented on a terminal and one line when piped (T1743). Inspection is read-only and allocates no confirmation store. Its short-lived
+`git-index-lock --help` leads with this purpose and two-step flow before the limitations; JSON is indented on a terminal and one line when piped. Inspection is read-only and allocates no confirmation store. Its short-lived
 confirmation (60 seconds) binds checkout, Git/common directory, active physical
 index, parent and lock device/inode/type/ownership/metadata. Linked worktrees and
 in-root alternate indexes use Git's actual routing, including physical index
@@ -1177,7 +1134,7 @@ Failure semantics are fail-closed: the helper requires the primary workspace che
 `create-task-stub <epic-path> <slug> --title "<title>" [--json] [--allow-pending]`
 publishes an ordinary task stub for complete expansion and finalized Not started
 intake, including E0001 improvement/friction-scan tasks. Stubs are always Not started;
-the inert `--status` option was removed (T1743), so any `--status ...` is rejected as an
+the inert `--status` option was removed, so any `--status ...` is rejected as an
 unknown argument before publication locking, reservation, fetch, filesystem/Git writes
 or receipt effects, even in E0001. Exit codes: 0 published, 1 failed, 2 pending,
 3 uncertain (2/3 only with `--allow-pending`; finish with `--reconcile`).
@@ -1200,7 +1157,7 @@ in bundled `task/task-lifecycle.md`.
 
 Existing Proposed records remain visible/inspectable and non-startable, with saved
 approval requirements read from their own packets (the legacy `e0001-proposals.md`
-helper was retired in T1736).
+helper is retired).
 There is no automatic conversion or historical rewrite. Older installed helpers
 may still offer the retired production mode; report that compatibility limit,
 never patch installed bytes or use a manual-writer fallback.
@@ -1226,7 +1183,7 @@ for existing local commits; another task stub is not a publication workaround.
 The explicit Remote CI Repair UI uses narrow [app operations](app-operations.md#deterministic-owning-remote-ci-repair-t1545),
 not a new agent command or guided LLM planner. It expands the complete ordinary
 packet at this same canonical reservation/publication boundary and validates it
-before exposure. T1663's protected-run-v2 logical records bind canonical workspace,
+before exposure. Protected-run-v2 logical records bind canonical workspace,
 provider repository/numeric identity and run/positive attempt/whole-run scope across
 concurrent clicks, epic choices, pending publication and restart. An original task
 receipt is neither required nor fabricated. Active epic/catalog/declared clone and
@@ -1242,7 +1199,7 @@ merge performs no installed update, historical migration or live repair.
 ## Task creation index-lock recovery
 
 Canonical creation and native managed mutation share the Git-common-directory
-`pivan-creation-mutation.lock` advisory flock (T1533), in addition to the native
+`pivan-creation-mutation.lock` advisory flock, in addition to the native
 app mutex and per-origin publication lock. Acquisition precedes mutable admission;
 workspace/lock identity and native root/preference/generation are rechecked after
 waiting. Helper acquisition is bounded to ten seconds; native interactive waits
@@ -1412,7 +1369,7 @@ no worker started. Never copy receipts, clear claims, or blindly retry an uncert
 launch. Missing/unsupported capability requires a coordinated app/runtime upgrade
 (or supported manual recovery), not another launch API.
 
-The `task-ready` command is retired (T1743) and refuses without effects: creators use
+The `task-ready` command is retired and refuses without effects: creators use
 `task-start <task>` (the same handoff), and read-only target inspection is the app's
 `task.ready-verify` operation. The internal `rh-task-ready.py` logic remains for both.
 `origin-channel-missing` means the creator
@@ -1452,22 +1409,24 @@ Workspace guidance must use `--stdin` only after compatible runtime/guidance ado
 
 ## Draft terminal evidence declarations
 
-Retired in T1743 together with "Opt-in structured terminal readiness": the
+Retired together with "Opt-in structured terminal readiness": the
 `terminal-evidence` command refuses without effects. See
 [retired terminal evidence reports](terminal-evidence.md#retired-terminal-evidence-reports-t1743).
 
 ## Opt-in structured terminal readiness
 
-Retired in T1743 (see above); these headings remain only as link anchors.
+Retired (see above); these headings remain only as link anchors.
 
-## Explicit workspace maintenance publication (T1740)
+<a id="explicit-workspace-maintenance-publication-t1740"></a>
+
+## Explicit workspace maintenance publication
 
 `workspace-publish` is explicit managed persistence for operator-approved exact-path
 maintenance in the selected primary workspace. It needs no task, task lock,
 worker, feature worktree or PR. The conversation-aware agent owns approval and
 maintenance suitability; edit or install approval alone is not publication approval.
 File extensions/keywords are not authorization. Maintenance includes an existing
-custom skill/package installed as supplied (T1767), scripts and dependency metadata
+custom skill/package installed as supplied, scripts and dependency metadata
 included: name each file with `--path`; regular and executable files keep their mode.
 Developing or changing source/scripts/config/workflows and policy/safety/visibility
 decisions keep their task/PR and independent safety gates; publication never
@@ -1503,7 +1462,7 @@ not rollback. Ordinary hooks, non-force Git and provider protections remain inta
 Automatic sync admission/preferences are unchanged; explicit publication works
 with automatic sync Off and never asks background sync to finish a partial result.
 
-`workspace-publish --help` gives the purpose, approval responsibility, publish/observe/resume examples, result states and exit codes; JSON is indented on a terminal and one line when piped (T1743). JSON results carry `state`, `commit`, `paths`, `localCreated`, `pushAttempted`,
+`workspace-publish --help` gives the purpose, approval responsibility, publish/observe/resume examples, result states and exit codes; JSON is indented on a terminal and one line when piped. JSON results carry `state`, `commit`, `paths`, `localCreated`, `pushAttempted`,
 `indexReconciled`, `remote`, `ref`, `operationIds`, `failure` and `nextAction`:
 
 - `no-op`: no commit/push created; `refused`: no admitted publication effect.
@@ -1546,7 +1505,7 @@ pivan-harness task-content status /absolute/workspace/epics/E0005-example/T0001-
 pivan-harness task-content commit /absolute/workspace/epics/E0005-example/T0001-example
 ```
 
-Retired by T1717 (and handled inside the CLI dispatcher since T1743, no longer listed);
+Retired and handled inside the CLI dispatcher, not listed as a command;
 this compatibility heading and both command spellings remain for old callers. Both return exit 3 with `RESULT: retired` and the canonical primary
 workspace `artifacts/<epic>/<task>/` destination. They do not inspect attachments,
 copy/migrate files, create directories, commit, reconcile staging or use the network.
@@ -1574,7 +1533,7 @@ rewrite historical packets, or infer install/restart/release authority.
 
 `task-scratch path <task> [--create]` and root exports/source aliases stay compatible. Add `--category evidence|disposable` for finite canonical children. Creation exclusively registers new private directories with exact scoped inode/type/birth and marker proof; existing unclassified named data refuses adoption. Read-only resolution never creates metadata. Unknown categories/escapes/foreign or redirected identities refuse. Allocation/reuse uses a short exclusive canonical task-inode lease, shared with scratch deletion, rather than maintenance single-flight; unrelated tasks remain concurrent. Temporary task contention waits internally for at most five seconds (capped 50ms intervals); exhaustion reports operation/resource, elapsed/budget and holder unknown. Permanent proof/filesystem errors are not retried and interrupts release descriptors. Both categories share the root transaction domain; verification grants no indefinite use lease or age extension. Matching allocator/cleanup adoption with old operations settled is required; concurrent mixed-version scratch operations are unsupported, without receipt migration or installed patch authority.
 
-`task-scratch preserve` was retired earlier and removed in T1743; select necessary failed/reproduction data into evidence with its purpose instead.
+`task-scratch preserve` is removed; select necessary failed/reproduction data into evidence with its purpose instead.
 
 `task-scratch hygiene <task> [--json] [--recovery-justification <JSON>]` is bounded read-only exact-task inspection. Exit 0 allows warnings, 2 identifies positively proven substantial generated misplacement, and 3 reports unknown/incomplete scope or proof, not a blanket close veto. It never allocates, follows source aliases, clears historical markers or cleans data. See [warning-first hygiene](task-scratch.md#warning-first-pre-close-hygiene) for Cargo/Node tree and corroborated Mach-O exact-member group proof, shared budgets, placement-separated accounting and invocation-scoped recovery bindings. Declared binary hashes are not independently verified byte equality; unsupported or incomplete proof remains nonblocking unknown.
 
@@ -1648,7 +1607,7 @@ validation) warns about Done-checklist/non-Done-or-incomplete Kanban independent
 read-only, non-certifying and nonblocking, including explicitly labeled out-of-scope
 observations; existing schema/reverse-direction errors remain errors.
 
-The former `kanban-terminal-state` command is retired (T1743); its read-only structural
+The former `kanban-terminal-state` command is retired; its read-only structural
 inspection stays internal (used by other helpers) with compatible
 strict/soft exit and RESULT spellings. `close-eligible` is not approval or proof of validation.
 It no longer classifies success/failure prose, queries PR providers or consumes optional
@@ -1675,7 +1634,7 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                       | `dev-process-audit`                                              |
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                      | `kanban-json-validate`                                           |
 | Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`                                        | `kanban-pr-disposition`                                          |
-| Shared advisory (T1751), no command of its own | `runtime/agent/checklist_reminder.py`                                           | used by `kanban-transition`, `trace`, `task-pr`, `task-finalize` |
+| Shared advisory, no command of its own         | `runtime/agent/checklist_reminder.py`                                           | used by `kanban-transition`, `trace`, `task-pr`, `task-finalize` |
 | Former source compatibility entry point        | `runtime/agent/kanban_transition.py`                                            | `kanban-transition`                                              |
 | `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                                      | `lock`                                                           |
 | `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                                  | `pi-session-friction-scan`                                       |
@@ -1698,48 +1657,7 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 
 ## Test and fixture manifest (25 files)
 
-Historical record of the original scripts/ test migration; some listed files were later removed (e.g. the proposal-cost calculator tests in T1743).
-
-The original 20 paths moved from `scripts/tests/` to `tools/pivan-harness/tests/`:
-
-1. `agent/test_merge_triggered_deploy_policy.py`
-2. `agent/test_rh_calc_proposal_cost.py`
-3. `agent/test_rh_checklist_verify.py`
-4. `agent/test_rh_create_task_stub.py`
-5. `agent/test_rh_dev_process_audit.py`
-6. `agent/test_rh_index_audit.py`
-7. `agent/test_rh_kanban_json_validate.py`
-8. `agent/test_rh_kanban_terminal_state.py`
-9. `agent/test_rh_lock.py`
-10. `agent/test_rh_pi_session_friction_scan.py`
-11. `agent/test_rh_plan_checklist_lint.py`
-12. `agent/test_rh_reserve_task_id.py`
-13. `agent/test_rh_sync_progress.py`
-14. `agent/test_rh_task_finalize.py`
-15. `agent/test_rh_task_pr.py`
-16. `agent/test_rh_validate_harness.py`
-17. `agent/test_ticket_boundary_policy.py`
-18. `ci/test_harness_workflow.py`
-19. `ci/test_validate_harness_generated_progress_repair.py`
-20. `fixtures/rh-calc-proposal-cost-example.json`
-
-Five more joined that migrated set (adding task in brackets):
-
-21. `test_worktree_paths.py` (T560)
-22. `agent/test_rh_worktree_audit.py` (T560)
-23. `agent/test_rh_trace.py` (T560)
-24. `agent/test_rh_create_epic.py` (T161)
-25. `agent/test_rh_task_source_setup.py` (T825)
-
-Later suites outside the numbered record:
-
-- `agent/test_workspace_operational_publish.py` and `agent/test_workspace_publish_recovery.py`
-  (T1740): source/copied public CLI, real bare-origin publication/isolation, literal paths,
-  hook/race refusals and original-commit recovery.
-- `agent/test_checklist_reminder.py` (T1751): the advisory checklist reminder; per-command
-  regressions live in the existing trace, task-pr, finalize and prompt-helper suites.
-
-Policy tests read the still-app-maintained workspace scaffold copies of workspace-owned rules. CLI/package tests add explicit/cwd workspace discovery, source-clone independence, dispatch/exit parity, resource discovery, launcher collision, and version diagnostics coverage.
+Original test migration inventory: see [retained history](evidence/pivan-harness-cli.md#contract-wording-provenance). This is not a current prerequisite.
 
 ## Caller and dependency cutover
 

@@ -1,6 +1,6 @@
 # Frontend feature boundaries
 
-T0977 established the feature foundation; T1003 closes the whole-frontend migration.
+Feature ownership and the whole-frontend composition boundary are enforced across the browser inventory.
 The machine-readable owner declarations, outside-feature file assignments and public
 contracts live in `tooling/frontend-ownership.json`, with no temporary cross-owner
 exemptions. Files under `src/features/<name>/` derive ownership from a declared
@@ -10,55 +10,67 @@ Tests and `src/piExtensions/**` are explicitly outside the browser inventory.
 [App composition](frontend-app-composition.md) owns the final app/platform/shared
 map, type/runtime distinction, connected evidence and change-impact probes.
 
-## Public contract contraction (T1019)
+<a id="public-contract-contraction-t1019"></a>
 
-[Public contracts](frontend-public-contracts.md) records every retained module's actual
-foreign consumer class/rationale, the 131 → 111 permission contraction and repeated
-chain probes. Start intent now has three type-only definitions instead of exposing
-the scheduler facade. Twenty unused public modules and two unused owner admissions
-are private again; direct feature UI/provider/state composition remains supported.
+## Public contract contraction
+
+[Public contracts](frontend-public-contracts.md) owns retained modules' actual foreign
+consumer rationale; its evidence page retains permission-contraction history and
+chain probes. Start intent has three type-only definitions, not a public scheduler
+facade. Modules and owner admissions without actual foreign consumers are private;
+direct feature UI/provider/state composition remains supported.
 Inventory tests require actual foreign consumers and exact observed owner dependencies,
 with real-config rejection fixtures for all retired paths. No runtime wrapper or
 behavior change is introduced.
 
-## Session events (T0991)
+<a id="session-events-t0991"></a>
 
-Session event routing and reconciliation now live behind the framework-independent
+## Session events
+
+Session event routing and reconciliation live behind the framework-independent
 `src/features/session-events/application/index.ts` API, with explicit outer adapters
 at `src/features/session-events/index.ts`. See [session event workflows](session-event-workflows.md)
 for state lifetimes, capability contracts, protected behavioral evidence, approved
 stale-completion correction and exact successor compatibility responsibilities.
 
-## Session launch (T0992)
+<a id="session-launch-t0992"></a>
+
+## Session launch
 
 [Session launch workflows](session-launch-workflows.md) owns ordinary/guided launch,
 close/readiness lifetimes, preference sequencing, naming adapters and intake/prompt
 routing. Its application/domain contracts are framework-free. The operator-approved
 late-start-after-close correction suppresses frontend follow-ups only; native ownership
 and all other compatibility remain unchanged. Exact public modules and successor
-composition edges are recorded in the ownership inventory. T1443 adds two narrow
-public consumers: app-mounted `useCreatorRequests` and notification-gesture
+composition edges are recorded in the ownership inventory. Two narrow public
+consumers support background creator delegation: app-mounted `useCreatorRequests` and notification-gesture
 `openCreatorSession`. Request reconciliation stays launch-owned/private; the
 notification is a serialized session target, not a generic action framework.
 
-## Session interaction (T0993)
+<a id="session-interaction-t0993"></a>
+
+## Session interaction
 
 [Session interaction](session-interaction.md) owns input/auth/hydration workflows,
 transcript/questionnaire view models, local UI/hooks and the original Redux session
 state. Shared activity records no longer depend on Redux types. Cancellation during
-pending auth listener registration now suppresses late startup and disposes its
+pending auth listener registration suppresses late startup and disposes its
 listener under explicit operator approval; already-admitted credential operations
 retain their semantics. Existing connected stories, direct workflow tests and
 native-adapter contract fixtures distinguish frontend evidence from native authority.
 
-## Kanban workflows (T0995)
+<a id="kanban-workflows-t0995"></a>
+
+## Kanban workflows
 
 [Kanban workflows](kanban-workflows.md) owns Start/Resume coordination, narrow
 capabilities, real codecs, feature-local board/state/event adapters, exact await
 failure semantics and connected/durable evidence boundaries. Saved Resume HITL gates
 are preserved under explicit operator approval. Native admission remains unchanged.
 
-## Cockpit projections (T0996)
+<a id="cockpit-projections-t0996"></a>
+
+## Cockpit projections
 
 [Cockpit projections](cockpit-projections.md) owns artifact reads/activation capabilities,
 pure parsing/activity/inspection projections, feature-local UI and explicit user commands.
@@ -66,7 +78,9 @@ Shared session/diff facts retain one state owner; app composition binds workspac
 receipt, naming and Kanban effects without a public feature cycle. The only approved
 behavior correction rejects late activation after origin removal or RPC remapping.
 
-## Workspace browsing (T0997)
+<a id="workspace-browsing-t0997"></a>
+
+## Workspace browsing
 
 [Workspace browsing](workspace-browsing.md) owns Workspace/Sources UI, file-entry and
 selection state, public refresh/reveal commands, pure watcher routes and keyed
@@ -75,7 +89,9 @@ selected-workspace retention lifetime are app composition. Operator-approved
 instance cleanup cancels queued work and isolates stale disposers; no other behavior
 or native authority changes. Exact successor edges remain in the checked inventory.
 
-## Editor documents (T0998)
+<a id="editor-documents-t0998"></a>
+
+## Editor documents
 
 [Editor documents](editor-documents.md) owns document capability workflows, pure
 routing/view models, tabs/recents state and document UI. Shared parsers/renderers and
@@ -84,7 +100,9 @@ The operator-approved autosave correction preserves newer local text/dirty state
 an older save completes. Connected, use-case and native-adapter evidence remain distinct
 from disposable native smoke. Exact compatibility edges and public APIs are checked.
 
-## Git workflows (T0999)
+<a id="git-workflows-t0999"></a>
+
+## Git workflows
 
 [Git workflows](git-workflows.md) owns explicit status/sync/scheduling capabilities,
 feature-local Redux/UI and pure inventory/failure policy. Native services and stale
@@ -92,7 +110,9 @@ process cleanup remain platform-owned; shared Git contracts and app-level file-e
 composition keep the public graph acyclic. Existing timing, diagnostics, mutation
 gates, state lifetimes and protected connected outcomes are unchanged.
 
-## Onboarding workflows (T1000)
+<a id="onboarding-workflows-t1000"></a>
+
+## Onboarding workflows
 
 [Onboarding workflows](onboarding-workflows.md) owns pure readiness/action gates,
 explicit prepare/confirm capabilities, form/lifecycle adapters and diagnostics.
@@ -100,7 +120,9 @@ Review generations reject superseded scaffold results and disposal suppresses
 frontend follow-ups under explicit operator approval. Existing native operations,
 confirmation, auth distinctions and single form-state ownership remain unchanged.
 
-## Monitoring workflows (T1001)
+<a id="monitoring-workflows-t1001"></a>
+
+## Monitoring workflows
 
 [Monitoring workflows](monitoring-workflows.md) owns separate framework-free local
 and remote subscription lifetimes, pure diagnostic/view projections and existing
@@ -112,16 +134,20 @@ publication or Start authority. Connected snapshot/recovery/disposal stories and
 production-adapter fixtures retain behavior and distinguish frontend history
 callbacks from native persistence.
 
-## Preferences and diagnostics (T1002)
+<a id="preferences-and-diagnostics-t1002"></a>
+
+## Preferences and diagnostics
 
 [Preferences and diagnostics](preferences-diagnostics.md) owns pure preference/export
 projections, ordinary diagnostic copy and feature-local Settings/About/memory UI.
 Shared-consumer projections/codecs live in `shared/diagnostics/`; the single Redux
 owner and shared instrumentation/browser/native adapters remain explicit outer
-contracts. T1285 removes About-only reclaim/clipboard export workflows; automated
+contracts. About-only reclaim/clipboard export workflows are absent; automated
 bridge export and explicit Inspector opt-in retain their privacy and native gates.
 
-## Pilot contract and authority
+<a id="pilot-contract-and-authority"></a>
+
+## Eligibility contract and authority
 
 - `src/features/kanban/domain/index.ts`: framework-free eligibility inputs/results,
   ordered reasons and active/operator-gate run classification.
@@ -131,8 +157,8 @@ bridge export and explicit Inspector opt-in retain their privacy and native gate
 - `src/shared/taskCreation.ts`: pure creation-state contract used by Kanban and guided
   creation. Missing/legacy state remains finalized unless exactly `creating`.
 - `features/kanban/model/kanbanScheduler.ts` retains traceability and reconciliation
-  projections, not eligibility ownership. T0995 migrated the remaining workflow owners
-  and removed `lib/taskCreationState.ts` after all consumers switched to the shared contract.
+  projections, not eligibility ownership. The shared creation contract is the sole
+  owner; the removed `lib/taskCreationState.ts` must not be recreated.
 
 Eligibility is explanatory UI policy, never native admission. No commands, metadata,
 reason strings, selection state, prompts or persisted formats change. The native
@@ -191,12 +217,11 @@ Moved to [evidence](evidence/frontend-feature-boundaries.md#representative-chang
 
 ## Ongoing maintenance
 
-The terminal composition task removes the migration ledger. Future changes update
-feature owner declarations, explicit outside-tree assignments and named public
-contracts, and retain connected anchors. Adding a file inside a declared feature
-needs no ownership-list edit; all files still enter coverage and graph checks. Owner tickets: session events T0991, session launch
-T0992, session interaction T0993, Kanban T0995, cockpit T0996, workspace T0997, editor
-T0998, Git T0999, onboarding T1000, monitoring T1001, preferences/diagnostics T1002,
-and enumerated app/platform/shared composition T1003. The last ticket is not an
-unassigned cleanup bucket. Revert the pilot before consumers land; afterward use
-reverse-order rollback or a compatible forward fix. No data migration is needed.
+Update feature owner declarations, explicit outside-tree assignments and named
+public contracts, and retain connected anchors. Adding a file inside a declared
+feature needs no ownership-list edit; all files still enter coverage and graph checks.
+The named feature owners above own their contracts. App owns bootstrap/store/provider
+and cross-feature wiring; platform owns transport/environment mechanics; shared owns
+reused leaves. None is an unassigned cleanup bucket, and no temporary migration ledger
+remains. Roll back dependent source changes in reverse order or use a compatible
+forward fix; do not migrate persisted data for a source-ownership change.

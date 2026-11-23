@@ -1,9 +1,9 @@
 # Editor documents and presentation
 
-T0998 separates document decisions/IO sequencing from Redux, Monaco and Markdown
-presentation. It also fixes the operator-approved pre-existing autosave race where
-an older completion replaced newer unsaved keystrokes. Native writes and backend
-semantics are unchanged.
+The editor feature separates document decisions/IO sequencing from Redux, Monaco
+and Markdown presentation. Autosave acknowledgments preserve newer unsaved keystrokes
+when an older save completes (an operator-approved correction). Native writes and
+backend semantics retain their own contracts.
 
 ## Ownership and API
 
@@ -28,8 +28,8 @@ semantics are unchanged.
   [editor composition](frontend-app-composition.md#editor-composition-responsibilities-t1018)
   records its connected evidence and shell boundary. MarkdownPreviewPane chooses structured
   versus fallback rendering. RecentsPickerModal retains keyboard/selection behavior.
-- `shared/editorTabs.ts`: shared OpenTab discriminants and view snapshot format; the root
-  DTO barrel re-exports them for existing consumers. Edit revision is separate transient
+- `shared/editorTabs.ts`: shared OpenTab discriminants and view snapshot format;
+  consumers import this shared leaf directly. Edit revision is separate transient
   slice metadata, not a new OpenTab wire field or duplicate text buffer.
 - `shared/documents/`, `shared/ui/`, `shared/rendering/`: shared checklist/trace parsing
   and rendering, Markdown search, Mermaid lazy/sanitized rendering, static diff rows and
@@ -43,13 +43,15 @@ The checked inventory declares all public state/selector/UI contracts and an acy
 feature graph pointing **toward editor**, never editor back into Workspace/Cockpit.
 Shared renderer modules carry no feature navigation/IO policy. Exact remaining outer
 edges (root store/hooks, preferences, native wrappers, formatting and shared UI) are
-listed in `tooling/frontend-ownership.json`; T1003 owns final app/platform/shared
-composition, T1002 retains preferences, and T0999 owns the existing Git URL resolver.
+listed in `tooling/frontend-ownership.json`: app owns composition, platform owns
+transport, shared owns reused leaves, Preferences owns its UI, and Git owns the URL resolver.
 No directory-wide dependency exclusion was introduced. A13–A17 rules continue at moved
 paths, including shared renderer UI/logic; inward/private/type-import rejection fixtures
 exercise the real ESLint configuration.
 
-## Immutable built-in documents (T1708)
+<a id="immutable-built-in-documents-t1708"></a>
+
+## Immutable built-in documents
 
 `openBuiltInAsset(key)` reads only enrolled compiled text and opens/reuses a distinct
 `built-in` tab. The logical `pivan-bundled://` identity is not a filesystem path.
@@ -64,7 +66,9 @@ watchers, disk refresh, Sources acquisition or OS fallback. Save rejects their k
 independently of the UI flag. Stale/aborted reads cannot replace newer navigation
 or a changed workspace; existing dirty physical tabs remain untouched.
 
-## Editor return navigation (T1236)
+<a id="editor-return-navigation-t1236"></a>
+
+## Editor return navigation
 
 EditorArea exposes Editor after Cockpit/Kanban, with command-only ⌘7. Its selected
 state projects a document, read-only log preview or explicit empty Editor, not the
@@ -91,9 +95,11 @@ reading disk, granting editability or touching content/mode/view snapshots. The
 active selector suppresses Cockpit fallback only for that explicit empty marker;
 normal file, Cockpit and Kanban gestures leave it. Closed tabs are never reopened.
 
-## Recent positions after frontend reset (T1393)
+<a id="recent-positions-after-frontend-reset-t1393"></a>
 
-The bounded recents owner now receives actual cursor/scroll metadata from the active
+## Recent positions after frontend reset
+
+The bounded recents owner receives actual cursor/scroll metadata from the active
 editor: Monaco events coalesce for 250 ms without reading draft text; the existing
 preview/release snapshot event supplies the same small position projection.
 Reopening moves the recent entry without erasing its position. A keyed explicit
@@ -136,11 +142,13 @@ The existing explicit active-Markdown refresh path and open-request timing are p
 they are not claimed to acquire the bulk-refresh generation contract. No broad concurrency
 or native atomicity claim follows from this extraction.
 
-## Read-only tool log previews (T1185)
+<a id="read-only-tool-log-previews-t1185"></a>
+
+## Read-only tool log previews
 
 Tool-input/output path buttons in Cockpit Session and Debug (formerly AI Trace)
-use public `openFile` project opening, shared with the workspace and Sources trees
-(T1240). Project paths whose final extension is `.log` (case-insensitive) delegate
+use public `openFile` project opening, shared with the workspace and Sources trees.
+Project paths whose final extension is `.log` (case-insensitive) delegate
 to the existing `userOpenLogPreview`; other recognized files retain normal text,
 Markdown, image, catalog-checkout and system-app routing, including ordinary-reader
 rejections. Recognition preserves the original text and performs no IO, and tool
@@ -159,7 +167,7 @@ selection reopen through the same read-only log route; closed previews start On,
 while retained previews keep their snapshot and Auto-refresh choice (including Off). Rejected,
 unavailable, canceled and stale opens do not enroll/reorder recents; passive snapshot
 refresh never records visits. Existing recent entries remain when a path later fails.
-Logs highlight Editor and participate in same-session Editor/⌘7 recall (T1550).
+Logs highlight Editor and participate in same-session Editor/⌘7 recall.
 Return reuses the retained preview, lifetime, snapshot and view without an initial
 tail read or changing Auto-refresh. Off remains Off; On resumes through the existing
 visible-preview refresh controller. Viewed error previews remain recallable with
@@ -175,7 +183,7 @@ state or probes files, and incomplete streaming operands wait for a terminator.
 
 Simple `.log` operands retain recorded PIVAN values and proven straight-line
 bindings across newline, `;`, `&&` and pipeline boundaries independently of CLI
-names (T1271). Unrelated status assignments such as `result=$?` do not erase log
+names. Unrelated status assignments such as `result=$?` do not erase log
 bindings. Explicit reassignment uses the proven new value, or removes the affected
 binding when unsupported; later ordinary commands never restore stale origin.
 `printf` assignment mode (including quoted/expanded `-v`) and unproven options

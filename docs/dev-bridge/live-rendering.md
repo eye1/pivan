@@ -6,7 +6,7 @@ Read this page when a task changes frame-dependent behavior (animation, follow, 
 
 ## Explicitly authorized visible window
 
-**`--present-window`** (explicitly authorized visible runs, T1515) makes only the development window visible and focused without background throttling; it may take focus. The receipt records `presentWindow`. Readiness still does not prove visibility: use the read-only [rendering observation](#bounded-rendering-observation-development-only), then the scenario assertions and captures. `scroll-selector` emits a synthetic scroll and is not a read-only substitute.
+**`--present-window`** (explicitly authorized visible runs) makes only the development window visible and focused without background throttling; it may take focus. The receipt records `presentWindow`. Readiness still does not prove visibility: use the read-only [rendering observation](#bounded-rendering-observation-development-only), then the scenario assertions and captures. `scroll-selector` emits a synthetic scroll and is not a read-only substitute.
 
 ## Bounded rendering observation (development-only)
 
@@ -73,7 +73,7 @@ or forced layout cannot certify frame-dependent behavior.
 | `capture-self` and inspected PNG                                  | Current DOM-rendered appearance of the targeted app                                     | Native presentation, trusted input or live frame progress           |
 | Real frame callbacks and scenario assertions                      | Observed frame progress and the exercised behavior, such as resize-follow/pause/resume  | Every interaction, or correctness in another instance/configuration |
 
-CSS/HTML-hidden elements, `document.visibilityState`, `document.hasFocus()`, native app-hidden/on-screen facts and actual frame progress are separate observations. Nonzero geometry or an on-screen native window guarantees none of the others. Stock `get-dom-stats` uses element hidden/style checks and DOM counts; its `visible` fields are not document visibility telemetry. Stock `get-window-bounds` reads geometry only. `scroll-selector` now returns `documentVisibility` alongside geometry; it still emits a synthetic scroll even when offsets are omitted. The development-only `get-rendering-status` provides bounded actual callbacks and document focus/visibility without events. There is no stock native present/show/focus endpoint or arbitrary-JavaScript evaluator. Do not invent one via `raw`.
+CSS/HTML-hidden elements, `document.visibilityState`, `document.hasFocus()`, native app-hidden/on-screen facts and actual frame progress are separate observations. Nonzero geometry or an on-screen native window guarantees none of the others. Stock `get-dom-stats` uses element hidden/style checks and DOM counts; its `visible` fields are not document visibility telemetry. Stock `get-window-bounds` reads geometry only. `scroll-selector` returns `documentVisibility` alongside geometry; it still emits a synthetic scroll even when offsets are omitted. The development-only `get-rendering-status` provides bounded actual callbacks and document focus/visibility without events. There is no stock native present/show/focus endpoint or arbitrary-JavaScript evaluator. Do not invent one via `raw`.
 
 ### Bounded decision sequence
 
@@ -91,15 +91,22 @@ CSS/HTML-hidden elements, `document.visibilityState`, `document.hasFocus()`, nat
 4. **Try only supported, hypothesis-driven recovery.** Correct a proven fixture/selector/readiness/identity mistake and re-exercise the unchanged assertion. If launch state is suspect and relaunch is authorized, retain evidence, stop only the owned instance through its live supervisor, then use a fresh disposable instance with distinct free ports and verify readiness/identity again. Never restart the operator app or kill by stored PID/name. Fresh launch is an isolation experiment, not a promised visibility fix. One unchanged retry needs evidence of transient timing/infrastructure; deterministic failures need diagnosis, not reruns to green. Stop unchanged loops and stop when no useful safe hypothesis remains; keep missing frame telemetry and unsupported recovery explicit.
 5. **Escalate only the unresolved required invariant after supported investigation.** If required assertions passed, finish quietly with exact limits, not a manual-visibility handoff. Otherwise name the still-failed invariant and why missing live/native evidence is necessary. Request manual visibility of the exact owned dev instance only when that is the supported next hypothesis and current policy permits seeking it, or an explicitly accepted fallback/blocker under the active task policy. Include instance/workspace/ports and current live ownership (or that it was stopped), tested revision/configuration, failed assertion, attempts/results, original error/log/DOM and inspected capture references, unavailable telemetry and the exact next action. Manual visibility alone is not a pass or an accepted fallback: after it changes, recheck the same failed scenario assertions (for changed follow: real resize/growth/follow, scrollback-pause, bottom-resume and adjacent outer-scroll behavior). Failed required smoke still blocks delivery unless the applicable authority explicitly accepts a disposition; do not silently substitute static evidence. Retain original failures even after recovery.
 
-### Observed macOS case and remaining gap (T1513)
+<a id="observed-macos-case-and-remaining-gap-t1513"></a>
 
-T1513 (2026-11-03) obtained working stock capture/dispatch/scroll/layout while temporary read-only diagnostics reported a hidden, unfocused document with zero animation callbacks. Native inspection separately reported app-hidden false and a main window on-screen; that did not prove WebView visibility. The live follow owner, [`useToolPreviewFollow.ts`](../../src/features/session-interaction/hooks/useToolPreviewFollow.ts), schedules `requestAnimationFrame` and reacts to `ResizeObserver`; its [unit tests](../../src/__tests__/PiToolPreviewFollow.test.tsx) stub those clocks/metrics and do not certify macOS rendering. A temporary native `window.show` experiment failed with HTTP `409`, `core:window:allow-show`; this was not a stock bounds/capture command, and no permission bypass was used. No operator clicking was established as the cause.
+### Observed macOS case and remaining gap
 
-The base [`tauri.conf.json`](../../src-tauri/tauri.conf.json) sets `backgroundThrottling: "disabled"`, but [`launch-dev.sh`](../../launch-dev.sh) omits it in its generated replacement window array. A fresh diagnostic run explicitly retaining that setting still produced hidden/zero-frame live-follow failure: omission is not a sufficient explanation or proven fix. A later fresh run combining temporary startup `visible=true`, `focus=true`, `alwaysOnTop=true` and disabled throttling reported visible/focused state and **16 real frame callbacks**. Unchanged Edit/Write resize-follow, manual pause and resume assertions then passed without manual operator action; subsequent cap/Debug checks passed too. Original failures were retained and temporary source edits removed.
+Historical macOS observations, failed experiments and their limits are retained in
+[rendering history](../evidence/documentation-contract-history.md#contract-wording-provenance).
+Temporary visibility/focus/frame fields on `get-dom-stats` are not shipped commands.
+Use the supported `--present-window`, `scroll-selector.documentVisibility` and
+`get-rendering-status` routes above; none guarantees frame progress or isolates a
+universal visibility fix. Unit clocks and DOM captures do not certify macOS live
+rendering. If required live progress still fails, retain original failures and
+report the boundary; do not silently substitute static evidence or change permissions.
 
-Those `get-dom-stats` visibility/focus/frame fields and startup edits were **temporary T1513 diagnostics**, not shipped fields on that command. T1515 subsequently adds the explicit disposable `--present-window` startup option described above; it is not a runtime show/focus endpoint or a guarantee of frame progress. The later `scroll-selector.documentVisibility` readback is supported, but is not a frame-progress probe. The combined result isolates neither a sole causal flag nor a universal fix, and is not a copy-paste recovery step. T1520 adds the bounded `get-rendering-status` observation, not launch-config parity or a universal visibility fix; this recipe grants no code/config/capability changes. If the opt-in still does not produce visible live progress, report that boundary honestly rather than promising presentation or silently substituting static evidence. Preserve the source task's durable evidence summary; expiring local logs are not a new smoke pass for this documentation.
+<a id="native-snapshot-feasibility-decision-t1520"></a>
 
-## Native snapshot feasibility decision (T1520)
+## Native snapshot feasibility decision
 
 **Defer replacement; retain labeled `self-dom`.** Current capture uses html2canvas
 with clone-only color normalization, then the native PNG validator/atomic writer;
@@ -128,7 +135,7 @@ is source/API inspection, **not an implemented or tested snapshot**.
 - A future experiment must bind the same caller/window/native identity, output path,
   method label and errors, with no desktop capture/TCC, show/focus or arbitrary native
   invoke expansion. An in-process API is not evidence of macOS permission behavior.
-  Adding/expanding Objective-C completion/encoding support is outside this ticket.
+  Adding/expanding Objective-C completion/encoding support requires separately scoped work.
   Do not silently fall back and label DOM reconstruction native; preserve failures
   and request any necessary accepted fallback under active smoke policy.
 

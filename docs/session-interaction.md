@@ -1,12 +1,14 @@
-# Session interaction (T0993)
+<a id="session-interaction-t0993"></a>
+
+# Session interaction
 
 ## Characterization and protected boundaries
 
-Baseline `4983d288`: seven specified seed suites pass (158 tests). Auth/picker/session
-coverage adds 103 existing passes; two new delayed-listener cases expose login starting
-after Cancel/unmount. Operator approved the bounded frontend lifetime correction;
-its 14 controller cases now pass. No native credential writes or cancellation guarantees
-are inferred from service doubles.
+Auth cancellation/unmount suppresses late frontend startup and disposes a listener
+whose registration finishes afterward (an operator-approved lifetime protection).
+Service doubles establish no native credential-write or cancellation guarantee.
+[Characterization history](evidence/session-interaction.md#contract-wording-provenance)
+retains the original revision, failing delayed-listener cases and test counts.
 
 - `PiSessionPanel.test.tsx`: real provider, input controller, transcript/questionnaire
   model/UI, reducers and draft owner. Native RPC and event ingress replaced. Connected
@@ -27,7 +29,9 @@ are inferred from service doubles.
 - Typed RPC/auth service tests check production serialization against mocked Tauri;
   those are adapter contracts, not native/durable integrity evidence.
 
-## Auth response settlement (T0986)
+<a id="auth-response-settlement-t0986"></a>
+
+## Auth response settlement
 
 A prompt-response invoke acknowledges the write, not the next UI state. A provider
 may emit the next prompt or completion before that acknowledgment returns. The
@@ -44,9 +48,11 @@ UI, workflow and transport contracts remain covered. This is the operator-approv
 frontend correction accompanying the behavior-preserving Rust auth extraction;
 it does not change native prompt matching or credential semantics.
 
-## Remote CI notification readiness (T1041)
+<a id="remote-ci-notification-readiness-t1041"></a>
 
-Retired by T1625. `/ci-notifications-ready` and stale readiness/control routes
+## Remote CI notification readiness
+
+`/ci-notifications-ready` and stale readiness/control routes are retired and
 refuse new effects; protected-branch observations do not resume historical sessions
 or send task-history prompts. The candidate/executor/storage worker is removed,
 while existing ledgers, claims, receipts and uncertain effects remain untouched,
@@ -58,7 +64,9 @@ matching adoption. Source delivery does not install/restart the operator app, al
 history or grant repair/Start/successor consent. Explicit repair and ordinary Resume
 retain their independent native gates.
 
-## Questionnaire detection allocation cost (T1239)
+<a id="questionnaire-detection-allocation-cost-t1239"></a>
+
+## Questionnaire detection allocation cost
 
 Ordinary assistant history without an accepted protocol-type literal or a backslash
 returns before fence extraction and JSON decoding. Escaped JSON keys/type values,
@@ -105,10 +113,12 @@ repopulating released or replaced entries, including close/reopen during a read.
 The recovered string remains available for ordinary text selection; last disclosure
 release drops its full body from Redux/DOM.
 
-## Model choices and authentication presentation (T1727)
+<a id="model-choices-and-authentication-presentation-t1727"></a>
+
+## Model choices and authentication presentation
 
 The shared model picker groups the known `claude-code` and `openai-codex` routes
-as Subscription, presented first whenever nonempty (T1739). Incoming order within
+as Subscription, presented first whenever nonempty. Incoming order within
 each group and first-seen order among other groups are preserved, including late
 arrivals and Refresh. Other OAuth routes remain separate without a billing claim;
 explicit API-key metadata and missing/ambient auth retain their own groups.
@@ -129,7 +139,7 @@ setting once on demand (cached CLI presence only), never assumes unknown means O
 and reports read failure without an automatic retry loop.
 
 One workspace/integration-revision context is retained for the frontend app session
-(T1733), without elapsed-time expiry or persistence across frontend reset/app restart.
+without elapsed-time expiry or persistence across frontend reset/app restart.
 Successful per-source results, including empty catalogs, survive dialog close/reopen
 and are shared across fieldsets/Settings. They remain presentation-only historical
 choices, never proof of current access. No startup-wide discovery or polling is added.
@@ -162,7 +172,9 @@ fresh authoritative reads, not UI-cache certification. A vanished explicit overr
 keeps its provider/model payload and a visible unverified warning; it cannot silently
 become an unset override. Planning/implementation consent remains independent.
 
-## Screenshot paste and readable sources (T1383)
+<a id="screenshot-paste-and-readable-sources-t1383"></a>
+
+## Screenshot paste and readable sources
 
 Shared Sidebar/Cockpit chat suppresses accompanying clipboard paths and prose when
 supported images are pasted; existing draft text and text-only paste remain unchanged.
@@ -193,12 +205,14 @@ Verified task copies survive session disposal but expire with existing scratch c
 Never commit/upload images; keep essential interpretation in durable task text and keep
 submitted images separate from smoke `screenshots/`.
 
-## Per-session tool-boundary guard (T1486)
+<a id="per-session-tool-boundary-guard-t1486"></a>
+
+## Per-session tool-boundary guard
 
 The visibly labeled **Tool-boundary guard** checkbox at the far right of the outer
 Cockpit header controls only the originating live string RPC identity, including
 taskless sessions. Its native label also activates the enabled checkbox exactly once.
-Complete help and Copy open on 1000 ms widget hover or immediate focus (T1552),
+Complete help and Copy open on 1000 ms widget hover or immediate focus,
 without a separate info button, native-title duplication, focus theft or checkbox
 writes. The disabled label remains a keyboard help target; the enabled checkbox is
 the label's only sequential keyboard stop. Copy/Close/Escape do not toggle it.
@@ -214,13 +228,15 @@ surviving confirmed value without a write or replacement worker. Atomic config
 replacement and extension next-call reads retain fail-protected classification;
 disabling this guard does not authorize filesystem access or enable cache warming.
 
-Internal, explicit per-live-session baseline/shadow/strict modes (T1518) do not
+Internal, explicit per-live-session baseline/shadow/strict modes do not
 change this checkbox or the baseline default. The native-owned config and generated
 startup contract bind the existing Bash delegate before execution; unknown/error
 strict decisions do not downgrade to baseline. [Support, replay, limits and rollback](tool-boundary-guard.md)
 own the finite parser envelope and nonvisual validation recipe.
 
-## Thinking and global Pi configuration (T1261)
+<a id="thinking-and-global-pi-configuration-t1261"></a>
+
+## Thinking and global Pi configuration
 
 The Session status-bar thinking indicator opens a dedicated model-aware picker for
 that originating session. It uses correlated `set_thinking_level`, never a global
@@ -283,9 +299,9 @@ launch APIs are reused, not reimplemented. The old moved owners have no source/t
 consumers; no runtime compatibility wrappers were left. Slice/auth type re-exports
 remain only where mixed imports have real consumers; unused model re-exports were removed.
 
-Remaining outer composition edges name T1003: shared store/root DTO/typed RPC and
-UI utilities; T0996 owns cockpit inspection/selected-resume projection and T0998 owns
-file navigation. Tool-boundary guard service/thunk remains its existing frontend
+App composes the shared store/root contracts and cross-feature wiring; platform
+owns typed RPC and shared owns reused UI utilities. Cockpit owns inspection and
+selected-resume projection; Editor owns file navigation. Tool-boundary guard service/thunk remains its existing frontend
 adapter, not a native authority migration. The event hook remains the predecessor's
 published React lifecycle seam; moving Redux state does not relocate event ingestion.
 Feature-private/inward rejection and valid controls supplement all prior A13–A15,

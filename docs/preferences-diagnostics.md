@@ -1,4 +1,6 @@
-# Preferences and diagnostics (T1002, T1285)
+<a id="preferences-and-diagnostics-t1002-t1285"></a>
+
+# Preferences and diagnostics
 
 ## Ownership and contracts
 
@@ -36,7 +38,9 @@ lower-bound truncation. Older callers have null ownership, not zero. Logical UTF
 slots can overlap/alias; intentionally open review snapshots may outlive sessions.
 Neither is a physical-memory or leak claim. See [memory export interpretation](dev-bridge/diagnostics.md#production-memory-diagnostic-export).
 
-### Passive session-shell observations (T1239)
+<a id="passive-session-shell-observations-t1239"></a>
+
+### Passive session-shell observations
 
 `lib/sessionShellLifetime.ts` is a platform-owned, document-local weak observer,
 not Redux or UI state. The session-launch hook registers committed summaries and
@@ -48,7 +52,9 @@ See [bounds and interpretation](dev-bridge/diagnostics.md#passive-session-shell-
 noncollection is inconclusive, evictions/resets are not reclamation, and counts
 are not bytes, reference paths or a leak/prevention verdict.
 
-### Model and thinking defaults (T1729)
+<a id="model-and-thinking-defaults-t1729"></a>
+
+### Model and thinking defaults
 
 Settings prepares future-process model choices while open through the existing
 [shared preparation resource](session-interaction.md#model-choices-and-authentication-presentation-t1727).
@@ -65,11 +71,13 @@ compatibility is exercised by `KanbanStartTaskDialog.test.tsx` and
 `KanbanBoardPane.test.tsx`. No live-worker catalog, launch verification or task-chain
 authority is derived from prepared choices.
 
-## Deliberate toolbar details (T1530)
+<a id="deliberate-toolbar-details-t1530"></a>
+
+## Deliberate toolbar details
 
 Full widget-owned details open on 1000 ms hover or immediate keyboard
-focus (T1552), without moving focus or adding info icons. Native titles are suppressed.
-Memory is the deliberate modal exception (T1556): click/Enter/Space on its native
+focus, without moving focus or adding info icons. Native titles are suppressed.
+Memory is the deliberate modal exception: click/Enter/Space on its native
 button opens centered **Memory details**, never hover or focus alone. It uses the
 app backdrop, themed header/close and bounded scrolling, remaining open through
 pointer departure and live data updates. Header close, Escape or backdrop click
@@ -90,7 +98,9 @@ Close/Escape restore opener focus without reopening; outside pointer preserves
 its target action. Repair and other primary actions keep their existing
 confirmation and identity checks; merely reading or copying details initiates none.
 
-## Memory indicator visibility and current-run history (T1347)
+<a id="memory-indicator-visibility-and-current-run-history-t1347"></a>
+
+## Memory indicator visibility and current-run history
 
 App Settings → Display → **Show memory indicator** controls only toolbar/modal
 presentation. It defaults shown; the single `uiPrefs.memoryIndicatorVisible` boolean
@@ -110,7 +120,7 @@ at the cutoff, capped at 361 minute-cadence points. Slow collection, failures an
 sleep can produce fewer points; no catch-up values are fabricated. Expiry continues
 while hidden, failed or pending. Cache/collection-time provenance, birth-identity
 reset, last-good values, stale graph suppression and recovery remain unchanged.
-The numeric history now belongs to native process memory, not the React document:
+The numeric history belongs to native process memory, not the React document:
 main-document resets recover it through the existing serialized memory snapshot,
 then ordinary polling continues. A full native restart starts empty. No samples or
 markers are written to disk/localStorage; only visibility persists. An additive
@@ -147,7 +157,9 @@ indicator/Settings/EditorArea tests prove hidden startup, pending success/failur
 repeated toggles, no sample storage, modal disposal, copy/Escape and navigation.
 Short isolated live smoke verifies presentation, not a real-time six-hour soak.
 
-### Separate Pi/tools footprint (T1525)
+<a id="separate-pitools-footprint-t1525"></a>
+
+### Separate Pi/tools footprint
 
 Memory details groups **CLI processes** as a smaller third physical-footprint metric
 beside Backend and Frontend, explicitly **not included in total**. A Pi-only fallback
@@ -170,11 +182,13 @@ privilege, disk state, process-management or export-schema change is introduced.
 Native/domain fixtures cover scope, churn and cost; connected MemoryIndicator tests
 protect copy/ARIA, independent freshness, hidden/unmount behavior and primary exclusion.
 
-## Scheduler execution visibility (T1247)
+<a id="scheduler-execution-visibility-t1247"></a>
+
+## Scheduler execution visibility
 
 The toolbar Scheduler dialog is **observation-only**. While open (and only then) it reads `get_scheduler_observations` plus process-memory frontend facts every two seconds in a completion-delayed loop. Opening, reading, Close and Escape never request a poll, scan, sync, cleanup, merge, worker or preference change, and it never mounts Git's effectful background projection.
 
-**Rows**, in fixed order (activity never reorders or hides them): Workspace state validation → automatic workspace Git → Remote CI → task worktree/scratch cleanup → stale dev-process cleanup → storage estimates → native lifecycle heartbeat → memory sampling → **Task launch queue**. There is no Network recovery job (T1573). Grouping is presentation, not eligibility, cadence or priority. What each row means:
+**Rows**, in fixed order (activity never reorders or hides them): Workspace state validation → automatic workspace Git → Remote CI → task worktree/scratch cleanup → stale dev-process cleanup → storage estimates → native lifecycle heartbeat → memory sampling → **Task launch queue**. There is no Network recovery job. Grouping is presentation, not eligibility, cadence or priority. What each row means:
 
 - **Workspace state validation** (`local-check`): validates local harness/task state and repairs generated summaries; no worktree deletion or hosted CI.
 - **Remote CI**: immediate, then at least 180 s between starts (57 s of work leaves 123 s); lower requested intervals clamp to 180 s; an overrun gets one opportunity without overlap or catch-up.
@@ -196,7 +210,9 @@ Quiet-turn status checks have no Scheduler presentation, including running, fail
 
 **Ownership.** `shared/schedulerObservations.ts` owns the framework-free contract, bounded registry and inventory projection; `lib/schedulerObservations.ts` is the frontend process-memory adapter; native `scheduler_observations.rs` owns native facts, copied by the Tauri command without IO. This is diagnostic memory, not Redux UI intent, job authority or persisted history: one current attempt and latest completion per job/scope, at most 32 retired scopes, no prompts, tool inputs or raw provider output. Generation/attempt identity rejects stale results. Starts are recorded after owner eligibility checks (automatic Git after mutex, preference, generation and resource admission). Observation can never change job results, timers, cancellation, notifications or authority. The development/full bridge `scheduler-smoke` seeds `[fixture]`-attributed presentation facts only; production rejects it.
 
-## Scheduled cleanup settings (T1569)
+<a id="scheduled-cleanup-settings-t1569"></a>
+
+## Scheduled cleanup settings
 
 Settings presents four whole-hour expiration fields and saves changed, valid policies
 after a short typing pause. A dismissal flushes a valid pending draft; writes are
@@ -243,7 +259,9 @@ an explicit opt-in; process exit resets it. Context menus remain unchanged.
 Native bridge status and identity-bound disable-only revocation work with About
 closed. See the [verified native capture protocol and privacy limits](web-inspector-memory-capture.md).
 
-## Claude Code subscription (T1716)
+<a id="claude-code-subscription-t1716"></a>
+
+## Claude Code subscription
 
 The feature-local `ClaudeCodeSubscriptionSection` uses one acknowledged native
 `uiPrefs.claudeCode` projection and typed service/thunk IO, never browser persistence

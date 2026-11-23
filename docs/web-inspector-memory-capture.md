@@ -94,14 +94,16 @@ HOME/catalog/history and auto-sync off. Fresh HOME alone does not prevent Git fr
 finding an enclosing repository. Fixture success proves tool mechanics, not the
 safety of capturing a high-memory production target or a reproduction of its leak.
 
-## Verified capture evidence (T1034)
+<a id="verified-capture-evidence-t1034"></a>
 
-T1034 demonstrated operator-assisted release Memory/heap capture and public
-snapshot comparison on Safari/macOS 26.6.2. T1035/T1239/T1368 subsequently qualified
-CLI heap, Memory-only and inactive-snapshot modes on that version pair, with
-portable contracts and separate native acceptance. Detailed CLI behavior and
-known incomplete-cleanup cases remain in [the specialist reference](web-inspector-cli.md#maintainers-and-proof).
-These are historical capability checks, not current-version or production-recovery proof.
+## Verified capture evidence
+
+[Retained capture history](evidence/documentation-contract-history.md#contract-wording-provenance)
+records operator-assisted and CLI heap, Memory-only and inactive-snapshot evidence
+on Safari/macOS 26.6.2, including incomplete-cleanup cases. These are historical
+capability checks, not current-version or production-recovery proof. Current steps
+and native acceptance requirements remain in the
+[specialist reference](web-inspector-cli.md#maintainers-and-proof).
 
 ## Maintainer boundary
 

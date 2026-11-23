@@ -1,4 +1,6 @@
-# Frontend-only reset recovery (T1393)
+<a id="frontend-only-reset-recovery-t1393"></a>
+
+# Frontend-only reset recovery
 
 A replacement frontend document can reattach surviving sessions in the current
 workspace and recover a small amount of prior navigation. This is **not Resume**:
@@ -61,7 +63,9 @@ credited until an explicit matching completion after recovery. New post-mount us
 surface intent wins over delayed restore. Workspace changes discard the old
 checkpoint and recovered UI projections, never terminate the native processes.
 
-## Diagnostic-only memory observations (T1472)
+<a id="diagnostic-only-memory-observations-t1472"></a>
+
+## Diagnostic-only memory observations
 
 Memory sampling, including hidden-indicator collection and repeated high readings,
 never requests document replacement, admission or session/process control. The former
@@ -77,8 +81,7 @@ already running installed app.
 
 ## Attachment boundary
 
-The attachment also reads the handle-owned confirmed tool-boundary guard value
-(T1486). It does not publish an enabled default: an existing off worker stays off,
+The attachment also reads the handle-owned confirmed tool-boundary guard value. It does not publish an enabled default: an existing off worker stays off,
 whereas an actual native Start/Resume creates a new enabled config. This value is
 transient session state, never checkpoint/localStorage data.
 
@@ -96,7 +99,7 @@ original-entry cut, serialized in measurement → recovery lock order without IO
 accumulator/sequence mutation. It neither recounts attempts nor reloads saved metadata.
 Native measurement generations fence timing baselines across same-path identity changes.
 Current confirmed phases resume at attachment time, never at the saved wall-clock
-boundary. No reset-gap duration is charged to any phase. T1527 separately restores validated
+boundary. No reset-gap duration is charged to any phase. Explicit Resume/reconnect separately restores validated
 numeric phase coverage on explicit Resume/reconnect across native restart through
 `session-timing/v1/`; it does not broaden this checkpoint's navigation lifetime.
 An additive numeric observed/durable-restored marker distinguishes unavailable coverage

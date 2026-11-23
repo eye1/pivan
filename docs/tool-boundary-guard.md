@@ -1,4 +1,6 @@
-# Parser-backed tool boundary (T1518)
+<a id="parser-backed-tool-boundary-t1518"></a>
+
+# Parser-backed tool boundary
 
 The default remains the existing Pivan guard. A session may explicitly opt into
 **shadow** comparison or **strict** parser-backed checks. There is no AI verdict,
@@ -28,8 +30,8 @@ permission for an agent to change another session. Use the same exact target and
 never grants filesystem or other action authority. Installation/operator-app restart
 and real task/worker/safety controls remain separately authorized.
 
-- **Baseline:** current legacy enforcement and existing Bash delegate. T0214 narrows
-  the two data/reader false positives described below; no mode rollout is implied.
+- **Baseline:** current legacy enforcement and existing Bash delegate, including
+  the bounded trace-data and guidance-reader exceptions below; no mode rollout is implied.
 - **Shadow:** legacy enforcement only; new decisions are advisory. At most 500
   comparisons per session, with bounded aggregate reason/matrix entries in local
   Pi history. No raw command/input/environment is added by comparison reporting.
@@ -124,7 +126,9 @@ document/edit content is never parsed as shell. Other tool schemas gain no autho
 Legacy denials still win, including data-only false positives outside the narrow
 recognition below.
 
-### Legacy trace data and bundled guidance lookup (T0214)
+<a id="legacy-trace-data-and-bundled-guidance-lookup-t0214"></a>
+
+### Legacy trace data and bundled guidance lookup
 
 Direct `pivan-harness trace append` recognizes numeric approximations (`~100ms`,
 `~0.25s`, `~2m`, `~1h`) only in whole quoted `--note`/`--bullet` arguments targeting
@@ -138,7 +142,9 @@ no exemption; heredocs gain only the narrow stdin recognition below. Only the nu
 and sibling commands remain checked. Rich prose should still use the trace helper's
 `--body-file` transport when it exceeds this small envelope.
 
-#### Literal trace stdin body (T0219)
+<a id="literal-trace-stdin-body-t0219"></a>
+
+#### Literal trace stdin body
 
 The documented `pivan-harness trace append <canonical task trace> --stdin` transport
 treats the body of exactly one **single-quoted** heredoc (`<<'TAG'`, identifier tag,
@@ -200,7 +206,7 @@ The manifest declares one exact `sourceRoot`, basename-only JSONL `sources` with
 before loading bodies (at most 8MiB). Optional `baselineRoots` requires explicit context provenance:
 `recorded-contemporaneous` or `declared-reconstruction-not-contemporaneous`.
 Never invent contemporaneous roots from today's configuration. The replay uses the
-current legacy comparator (now T0214), not frozen b60c85b4 bytes: label newly produced
+current legacy comparator, including the trace/guidance exceptions, not frozen b60c85b4 bytes: label newly produced
 reports with the actual source revision/behavior. Historical reports are unchanged. Missing baseline
 inputs are reported unreplayable; a declared reconstruction is conditional only.
 
@@ -245,7 +251,7 @@ shadow aggregates, then verifies strict/error/refusal/off/warming/explicit rollb
 It does not contact a provider, create a real task worker, or launch/restart the
 operator app. Keep live shadow within the task's three-session/500-call authorization.
 `scripts/check-tool-boundary-roots.mjs <fresh-native-export> <new-report>` separately
-exercises inert registered root regressions plus T0214 trace/guidance and T0219 stdin trace preflight
+exercises inert registered root regressions plus trace/guidance and stdin trace preflight
 positives, defensive refusals and independent strict-unknown refusal, without
 executing Bash or enabling shadow comparison. This does not consume or extend the bounded live-shadow workload.
 Screenshot: not applicable—nonvisual runtime behavior; retain actual logs/hashes,

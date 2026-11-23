@@ -1,6 +1,6 @@
 # Session event workflows
 
-T0991 owns frontend event ingestion and reconciliation, not session launch, native
+The session-events feature owns frontend event ingestion and reconciliation, not session launch, native
 admission, task creation, Git operations or UI navigation authority.
 
 ## Public API and state ownership
@@ -83,7 +83,7 @@ settlement, statistics and turn-done Git effects remain deduplicated. Disconnect
 disposal and authoritative settlement discard request correlation. This is frontend
 reconciliation, not an extra compact request, provider retry or installed-app proof.
 
-There is no receipt/readiness interval or Scheduler producer (removed by T1571). A private native
+There is no receipt/readiness interval or Scheduler producer. A private native
 channel-directory owner emits `pi-rpc:publication-available` hints (session identity and
 availability only), never receipts or Start permission. The listener is installed before
 the initial drain; native installs its watcher before authoritative reconciliation. One
@@ -107,7 +107,7 @@ monotonic latch so saturation cannot swallow them or the only directory-move hin
 portable callback ordering and the unchanged two-second replacement assertion are tested;
 macOS tests compile this exact inbox through a dev-only dependency, not a runtime watcher.
 
-Scheduler now presents **Quiet-turn status checks** only. Per-session current/prior failures,
+Scheduler presents **Quiet-turn status checks** only. Per-session current/prior failures,
 unknowns and disclosure/focus behavior remain observation-only. Publication/handoff failures
 stay in originating Session diagnostics, not a fabricated recurring job. Older apps keep
 their old polling behavior; publication-v1 helper records and standalone CLI are unchanged.
@@ -129,35 +129,36 @@ cannot start a new readiness reconciliation. This is frontend follow-up suppress
 not cancellation or rollback of native/thunk work already admitted; those owners retain
 their identity/stale-read/admission checks.
 
-## Enforced dependencies and migration handoff
+<a id="enforced-dependencies-and-migration-handoff"></a>
+
+## Enforced dependencies and current composition
 
 `tooling/frontend-ownership.json` declares owners, outside-feature assignments and
 exact permissions. Session-event files derive ownership from their declared feature
 folder and remain in complete browser coverage/graph checks. Domain/application use only
 own inward modules and checked pure leaves. Existing reused DTOs/diagnostic/name helpers
-are explicitly pure-shared in place; the diff wire contract moved to
-`types/piRpcDiff.ts` so `types/piRpc.ts` does not import mixed `types.ts`.
-`shared/piThinkingLevel.ts` is the leaf normalization contract. The root diff type
-re-export preserves existing callers; no obsolete event-router compatibility facade
-remains. Existing A14 event-only and transport restrictions cover every new event
+are explicitly pure-shared in place; `types/piRpcDiff.ts` owns the diff wire
+contract, so `types/piRpc.ts` does not import mixed `types.ts`.
+`shared/piThinkingLevel.ts` is the leaf normalization contract. Consumers import
+these leaves directly; no root diff re-export or obsolete event-router
+compatibility facade remains. Existing A14 event-only and transport restrictions cover every new event
 adapter and application owner; pure-shared files also reject ambient effects. The
 response hotspot exemption was removed, not copied or enlarged.
 
 Exact outer compatibility edges remain, not inward exemptions:
 
-| Adapter               | Existing owner retained                                                 | Migration responsibility                                                 |
-| --------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Facts                 | Pi RPC/harness/session/diff reducers                                    | T0993 session presentation, T0996 cockpit; final store composition T1003 |
-| Effects               | task receipts/readiness, guided evidence, planning/scheduler cost       | T0992 launch, T0995 Kanban, T0996 cockpit; final wiring T1003            |
-| Effects               | Git flush/start/status, network diagnostics                             | T0999 Git, T1001 monitoring; final wiring T1003                          |
-| Subscriptions/context | typed transport, profiling, Redux and browser clock                     | T1003 platform/app composition                                           |
-| Presentation          | existing local data callbacks and command-response focus acknowledgment | T0993 interaction                                                        |
+| Adapter                                            | Current owner and wiring                                                                                                                              |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Facts                                              | Session-interaction owns Pi RPC presentation state; shared harness/session/diff reducers keep their sole owners, registered by app store composition. |
+| Effects: receipts/readiness, guided evidence, cost | Session-launch, Kanban and Cockpit public APIs; app-owned harness thunks bind cross-feature effects.                                                  |
+| Effects: Git flush/start/status and diagnostics    | Git public commands/state and typed platform transport; shared workspace-sync admission remains separate from Monitoring's CI facts.                  |
+| Subscriptions/context                              | Platform typed transport/profiling, app React lifetime and erased Redux contract; the supplied browser clock stays outer.                             |
+| Presentation                                       | Session-interaction callbacks and command-response focus acknowledgment.                                                                              |
 
-The ledger names T1003 for final removal of these composition edges; the table names
-which public feature APIs its wiring must eventually use. New migrated inward code
-cannot use that ledger to import legacy modules. No successor must recreate deleted
+These are checked current composition contracts, not promised future removals.
+Inward code cannot import outer adapters through a historical ledger. Do not recreate deleted
 `hooks/piRpcEventRouter`, `hooks/piRpcResponseHandlers`, `hooks/piRpcEventRouting` or
-`lib/piRpcToolMetadata`; policy now belongs to this feature.
+`lib/piRpcToolMetadata`; policy belongs to this feature.
 
 ## Behavioral evidence and change-impact probe
 

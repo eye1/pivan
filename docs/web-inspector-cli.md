@@ -124,7 +124,7 @@ acknowledges detach. Native snapshots may collect/allocate; dispatched native
 work cannot be cancelled by a CLI cancellation request or Inspector revocation.
 An empty isolated success does not qualify an already-large production heap.
 The longer completion observation and specific timeout diagnostics have portable
-regression coverage. T1368 also qualified development and release archive/cleanup
+regression coverage. Historical acceptance also qualified development and release archive/cleanup
 on the supported Safari/macOS pair: one camera and one archived snapshot each,
 with stop/configuration restore/native revocation/detach acknowledged. Development
 and release exports were 59,239,903 and 4,798,513 bytes respectively; separate bounded
@@ -313,36 +313,7 @@ isolated release and development captures after changing the native route; Memor
 mode additionally needs actual Memory-only exports and cancellation cleanup, not
 heap fixtures with snapshot records removed.
 
-T1035 exercised real CLI-driven release and development exports on the version
-pair above: selected A3/B6/C9, nine native graphs, two declared pauses, preserved
-prior graph hashes and stable app/WebContent cohorts. Development completed all
-stop/configuration-restore/revocation/detach acknowledgments in 42.7 seconds.
-An earlier release cleanup race was retained as incomplete and independently
-rechecked without another snapshot; its fix has a regression test. Task-local
-manifests retain exact hashes, source fingerprints and process-stop evidence.
-No production leak, installed-app release or historical retainer result is claimed.
-
-T1239 additionally qualified Memory-only capture on the same Safari/macOS pair:
-actual disposable development/release exports contained 31/30 in-window Memory
-samples over approximately 15 seconds, one excluded leading sample each, no heap
-records/requests, and successful stop/restore/revocation/detach. Both builds also
-refused capture before native opt-in and completed cooperative cancellation during
-recording without forcing an export. Incidental network/script/frame records were
-present despite disabled corresponding selectable instruments and are counted,
-not disclosed in summaries. The first strict-parser refusal is retained separately
-from corrected-source captures; a prior heap-mode focus refusal likewise remains
-historical evidence. These fixtures prove capture mechanics, not the safety of
-profiling an already-high-memory production process or prevention of its growth.
-
-The subsequent modal-independent native bridge was qualified separately at
-`5c40f667f9738322f710e314903237be9eadea18` on isolated development and release
-builds. About was closed before admission and stayed closed through capture and
-cleanup. The CLI refused default-off capture; the native bridge refused
-stale-identity and unknown-field requests. Rejected mutations left enabled state
-unchanged. Memory-only exports
-contained 31/30 in-window samples, no explicit heap requests, and complete
-stop/restore/revocation/detach. Both cooperative cancellation scenarios produced
-no export and acknowledged all cleanup, followed by separate native disabled
-readback. Release smoke included a populated synthetic document. Owned fixtures
-were stopped. This qualifies the automation path, not a production memory fix or
-permission to update/restart the installed app.
+[Historical native acceptance](evidence/documentation-contract-history.md#contract-wording-provenance)
+retains the real CLI heap/Memory-only exports, hashes, process cohorts, durations,
+refusals and incomplete-cleanup cases. Those tests qualify capture mechanics, not a
+production memory fix, installed-app release or permission to update/restart it.

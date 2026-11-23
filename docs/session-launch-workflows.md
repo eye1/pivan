@@ -1,9 +1,9 @@
 # Session launch workflows
 
-T0992 owns frontend ordinary launch/close/resume coordination and guided Create
+The session-launch feature owns frontend ordinary launch/close/resume coordination and guided Create
 launch, not native admission/process ownership, Kanban execution, or transcript/auth.
 
-Background creator delegation (T1443): [public input, lifetime and authority](task-create-session.md). `useCreatorRequests` reconciles native facts through the existing guided thunk without landing navigation or a success readiness notification; the user selects the registered creator in Sidebar AI Sessions. Manual Create remains foreground. Request defaults ignore the remembered autostart Boolean.
+Background creator delegation: [public input, lifetime and authority](task-create-session.md). `useCreatorRequests` reconciles native facts through the existing guided thunk without landing navigation or a success readiness notification; the user selects the registered creator in Sidebar AI Sessions. Manual Create remains foreground. Request defaults ignore the remembered autostart Boolean.
 
 ## Public contracts and single owners
 
@@ -38,7 +38,7 @@ Background creator delegation (T1443): [public input, lifetime and authority](ta
   declaration and Start configuration; image retention and captured-opt-in handoff
   remain independent conditional tails. Categories and launch semantics are unchanged.
 
-Known epic grouping (T1680) and display type (T1714: epic/creator/task/other) are
+Known epic grouping and display type (epic/creator/task/other) are
 optional native display metadata, independent of the Pi-owned name and transient
 launch authority. Native context changes and correlated saved
 identity observations publish a bounded, atomic sidecar bound to canonical workspace,
@@ -70,10 +70,10 @@ it through a capability rather than importing Redux into the workflow. Selected
 history publishes recorded activity/diffs before awaiting inferred-task artifact IO,
 so pending task reads cannot withhold valid historical edits. A cancelled launch
 rejects late history publication; activation keeps its own originating-session guards
-and error propagation. Event listener readiness still comes from T0991's real event
+and error propagation. Event listener readiness comes from session-events' real event
 subscription through the panel callback.
 
-Cross-owner admission is tight (T1019) without changing these internal APIs. Application
+Cross-owner admission is limited to named public modules, independently of internal APIs. Application
 workflows, the preference-composition index, presentation parts, guided thunk and
 feature-local intake helpers have only owning-feature/test callers and are not
 public imports. Existing naming/preference adapters, context/provider, shell status
@@ -90,7 +90,9 @@ workspace identity refuses with visible recovery. The dialog request/cancel and
 cleanup callbacks retain their isolated, catalog-free scopes; each role's authority
 and ordinary default precedence remain unchanged.
 
-## Callback capture lifetime (T1239)
+<a id="callback-capture-lifetime-t1239"></a>
+
+## Callback capture lifetime
 
 The provider composes `useRenamePiSession` and `useOpenPiSession` from
 `hooks/usePiSessionShellActions.ts`. Each hook creates its memoized callback in a
@@ -175,7 +177,9 @@ intentional compatibility, not a generic all-purpose launcher abstraction.
 
 Closing a tab or disposing the provider cancels the frontend launch lifetime (operator-approved): checks after each awaited start, name, preference, readiness and history step suppress later requests and publication, so a late successful startup cannot resurrect a closed tab, re-register its cockpit or send configuration RPCs. Listener readiness cannot revive a cancelled lifetime. This suppresses frontend follow-ups only; it does not cancel or roll back admitted native work.
 
-## Improvement intake and historical review (T1381)
+<a id="improvement-intake-and-historical-review-t1381"></a>
+
+## Improvement intake and historical review
 
 Compiled guided-create Markdown, its TypeScript fallback/category guidance and both
 Cockpit widget-analysis and selected-entry proposal prompt owners use ordinary finalized Not started intake,

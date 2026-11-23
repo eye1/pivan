@@ -28,3 +28,38 @@ and teardown. Linux compilation cannot prove Cocoa registration. Disposable macO
 app smoke separately observes startup/observer identity, native heartbeat and
 deliberate document reload with unchanged boot. Simulated notifications/reloads
 are explicitly not physical sleep, an overnight reproduction or prevention proof.
+
+## Contract wording provenance
+
+Separated during T1863 from baseline `b92ab7fc9cc0770c39eef9b30bfae02e2ec280d8`. Original excerpts
+retain constraints, reasons, examples, measurements and qualifications, including
+obsolete ownership promises. They do not amend the current guide.
+
+### 1. docs/session-lifecycle-diagnostics.md — Bounded local journal (baseline L49)
+
+``````````text
+Production-enabled `pivan.lifecycle.v2` observations (T1220) exist so unattended
+incidents do not require the operator to remember a reset timestamp:
+``````````
+
+### 2. docs/session-lifecycle-diagnostics.md — Reading an unattended incident (baseline L110)
+
+``````````text
+**Delivery limitation:** T1220 logging is an investigative increment, not a proven
+fix for recurring resets. A merged source PR does not change the running installed
+app. A separately authorized release/install is needed before future production
+incidents can contain these fields/events. Do not retrospectively attribute an old
+incident to a newly published release.
+``````````
+
+### 3. docs/session-lifecycle-diagnostics.md — Closed-session derived-cache reduction (T1239) (baseline L118)
+
+``````````text
+Closing a session now refreshes the Cockpit's module-level bulk artifact and
+hydrated diff results even when the view is hidden/unmounted. See the
+[read-model lifetime contract](cockpit-projections.md#bulk-derived-result-lifetime-t1239).
+This addresses a demonstrated post-close retention path without altering primary
+session cleanup, native worker ownership, recovery or genuine-crash reload fallback.
+It does not establish how much the path contributed to production memory growth,
+force GC, guarantee physical reclamation or certify overnight reset prevention.
+``````````

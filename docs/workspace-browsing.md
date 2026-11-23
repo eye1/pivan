@@ -1,11 +1,13 @@
 # Workspace browsing and watcher ownership
 
-T0997 groups Workspace/Sources browsing, file-entry operations, task selection and
+The workspace feature groups Workspace/Sources browsing, file-entry operations, task selection and
 controlled trees in `src/features/workspace/`. Existing Redux slice names, action
 payloads and state owners are unchanged. No new persistence, recursive source
 watching, native cancellation or backend admission is introduced.
 
-## Built-in asset browsing (T1708)
+<a id="built-in-asset-browsing-t1708"></a>
+
+## Built-in asset browsing
 
 Files uses one row: Workspace, Sources, Built-ins. Home/End and wrapping arrows
 select/focus all three panes. Built-ins lazily lists the running build's finite
@@ -53,7 +55,7 @@ Assistants read notes only when relevant or requested and tolerate missing or em
   its disposer: an old disposer cannot unsubscribe its replacement. Partially
   registered transport subscriptions are released if registration fails.
   Transient native scope derives from existing Git consumers, open Workspace
-  scratch files and visibly expanded physical scratch directories (T1694); Sources never supplies interest. Serialized control lifetime
+  scratch files and visibly expanded physical scratch directories; Sources never supplies interest. Serialized control lifetime
   rejects obsolete requests/cleanup, and macOS explicit vnode registration excludes
   generated/source descendants before delivery. Native typed partial admission
   excludes supported bounded alias previews from watch planning without an error;
@@ -73,13 +75,15 @@ The checked inventory lists only public leaves with real external consumers.
 Workspace slices/selectors are public where app reducer composition needs them;
 file-entry and Sources thunks remain private. Legacy root DTO/store hooks,
 preferences, editor/Git commands, platform services and shared presentation helpers
-remain **exact** inventory edges, not blanket feature exclusions. T0998 owns editor
-capabilities, T0999 Git, T1000 onboarding, T1001 monitoring, T1002 preferences and
-T1003 final app/platform/shared wiring. The `parsers/index.ts` compatibility barrel
-still serves unmigrated callers; workspace internals import their model or exact
-parser leaf directly, not that barrel. No old moved source module remains.
+remain **exact** inventory edges, not blanket feature exclusions. Editor, Git,
+Onboarding, Monitoring and Preferences own their named feature APIs; app owns
+cross-feature wiring, platform owns typed transport and shared owns reused leaves.
+The mixed `parsers/index.ts` barrel is removed. Consumers import the public Workspace
+model or exact shared parser leaf directly; no moved-source forwarding module remains.
 
-## Workspace listing freshness (T1694)
+<a id="workspace-listing-freshness-t1694"></a>
+
+## Workspace listing freshness
 
 Files → Workspace has an accessible **Refresh Workspace files** action beside Search.
 It rereads the root (which has no expandable row) and visible expanded directories,
@@ -117,7 +121,9 @@ bursts, slow reads/final follow-up, stale lifetimes, manual busy/error handling,
 no-follow refusal and independent owners. Actual macOS smoke separately proves vnode
 behavior and inspected changed/adjacent rendering; mocks are not OS-event evidence.
 
-## Files storage estimates (T1512)
+<a id="files-storage-estimates-t1512"></a>
+
+## Files storage estimates
 
 **Presentation.** One shared footer sits below both Files panes and can scroll itself on very small windows; tree virtualization uses the real available height. Rows are, in canonical order, **Main repos**, **Worktrees**, **Task files** (`epics/`), **Artifacts** (`artifacts/`), **Disposable scratches** and **Other scratches**. Main repos and Worktrees cover configured source checkouts app-wide; the other four cover the selected workspace. Rows sort by observed bytes descending (including partial, retained and stale readings); unknown readings follow measured zero, and ties keep canonical order. Six decorative bars share a linear scale based on the largest reading, not disk capacity; unknown tracks are dashed, distinct from measured zero. No Stale/Retained/Partial captions, age hints or timestamp history are shown; accessible row diagnostics keep quality and reasons. Pane interaction never requests scans.
 
@@ -129,7 +135,7 @@ behavior and inspected changed/adjacent rendering; mocks are not OS-event eviden
 
 **Traversal safety.** The scanner pins physical roots and descends descriptor-relatively with no-follow and device checks; checkouts need a physical `.git` entry. Symlinks contribute their own blocks, never target data. Hard-linked files are counted once, in the earliest canonical category, using a bounded ledger (best effort under concurrent change). Identity, placement and parent links are revalidated between yields; unsafe or replaced units are rejected without discarding unrelated progress, and overlapping roots are unavailable. Work is cooperative and bounded (cold scope larger than maintenance; per-root cursors resume across opportunities), and resource pressure produces explicit incomplete/unknown facts, never complete totals or unbounded queues. Traversal never writes measured content.
 
-**Freshness.** Completed roots are reused without traversal; one serialized owner advances root cursors fairly. Roots go dirty when their saved mutable stamp or immediate-entry fingerprint changes (T1645, T1650), so removing a disposable child or changing Main repos/Worktrees/Task files/Artifacts top-level entries is noticed without waiting for the lifecycle refresh; deeper edits wait for periodic refresh. Bounded hints from task metadata and worktree receipts age active roots after 15 minutes, unknown owners after 6 hours and closed roots after 24 hours (closure gets one 30-minute final refresh). Hints never change membership, permissions or retention.
+**Freshness.** Completed roots are reused without traversal; one serialized owner advances root cursors fairly. Roots go dirty when their saved mutable stamp or immediate-entry fingerprint changes, so removing a disposable child or changing Main repos/Worktrees/Task files/Artifacts top-level entries is noticed without waiting for the lifecycle refresh; deeper edits wait for periodic refresh. Bounded hints from task metadata and worktree receipts age active roots after 15 minutes, unknown owners after 6 hours and closed roots after 24 hours (closure gets one 30-minute final refresh). Hints never change membership, permissions or retention.
 
 **Deletion coordination.** Native Sources/Workspace deletion, worktree removal and scratch cleanup notify the affected measured root before effects: they take a nonblocking exclusive directory-inode lease (ancestors shared, outer to inner), advance its stamp and hold the lease through the effect. Sampling takes only short shared observations at start/commit, never across a walk. Contention or identity failure refuses before deletion; original filesystem errors stay failed regardless of measurement. These hints grant no cleanup authority.
 

@@ -5,7 +5,9 @@ Explicit Resume preserves saved QA/review/deploy HITL gates. Historical changes
 are recorded in [Kanban history](evidence/kanban-workflows.md), not as amendments
 to the contracts below.
 
-## Five-stage projection and compatible writes (T1612)
+<a id="five-stage-projection-and-compatible-writes-t1612"></a>
+
+## Five-stage projection and compatible writes
 
 The board projects five ordered stages: Intake, Implementation, Validation,
 Delivery and Done. [The task stage guide](../src-tauri/harness-skills/.agents/skills/task/kanban-stages.md)
@@ -70,7 +72,9 @@ This schema1 flow reconciles only proven cancellation-only pending replacement; 
 It retains cancelled history and asynchronous ownership, not synthetic success,
 new schema fields, a recovery subsystem or permission to reset failed schedulers.
 
-## Schema-v1 additive compatibility (T1281)
+<a id="schema-v1-additive-compatibility-t1281"></a>
+
+## Schema-v1 additive compatibility
 
 Supported v1 readers validate required known keys and recognized values, not an
 exact key set. Additional keys at the root and recognized nested objects are
@@ -105,7 +109,9 @@ Schema-v1 `scheduler.deadline` is optional inert legacy input (including malform
 
 The dispatcher renderer rejects obsolete constraints in the app-owned compiled corpus with a source-correction/rebuild diagnostic. It never aligns or edits workspace prompt copies. Already-delivered session prompts and historical tasks remain unchanged; operators receive new corpus bytes through a subsequent app update.
 
-## Current QA failure projection (T1629)
+<a id="current-qa-failure-projection-t1629"></a>
+
+## Current QA failure projection
 
 The QA failed card badge reflects a current failed guardrail status or the explicit
 current substates `QA failed`, `Validation failed`, `Failed guardrail`, and
@@ -114,7 +120,9 @@ handoff, history and worker outcomes do not establish a current QA failure; abse
 of the badge does not mean QA passed. CI, worker, guardrail details and continuation
 retain their independent facts and controls.
 
-## Card hints and deliberate details (T1530)
+<a id="card-hints-and-deliberate-details-t1530"></a>
+
+## Card hints and deliberate details
 
 Cards use the concise **Open task details.** hint instead of concatenating Goal,
 Notes, next action, lane/status or internal paths into hover prose. Nested slug and
@@ -123,10 +131,12 @@ in accessible status text and the existing Details/artifact route. The task-spec
 card summary and its source projections are unchanged. Card opening, independent
 Start/Resume/Review controls and their safety gates retain their owners and behavior.
 
-## Task Details and version provenance (T1502)
+<a id="task-details-and-version-provenance-t1502"></a>
+
+## Task Details and version provenance
 
 Both Details consumers show the complete selected brief from the additive native
-`briefSources` candidates (T1715), using the existing excerpt-based source choice
+`briefSources` candidates, using the existing excerpt-based source choice
 and normalization. Board cards keep their compact summaries; older summaries
 without full candidates retain their available text. Details omit only the Run
 state display, preserving scheduler facts, costs, execution time and controls.
@@ -149,7 +159,7 @@ any tab (**Already open**), or when the file is missing or the lookup fails
 (**Session file unavailable**, **Session lookup failed**); click rechecks both before
 launching, and one launch is in flight per recorded file.
 
-Resource rows use local compact spacing. Same-repository allocations (T1793) are
+Resource rows use local compact spacing. Same-repository allocations are
 ordinary metadata rows with one name and distinct literal feature branches. Details
 derive a presentation-only allocation identity from that pair (never persisted): PR/CI
 evidence keeps each record's own base and PRs, qualified by branch only when a name
@@ -157,7 +167,7 @@ repeats. Task resources shows one primary clone per repository and each exactly
 corroborated worktree with a visible branch line; a missing allocation stays unavailable
 rather than borrowing a sibling or primary path.
 
-**Workspace and branch context** (T1822) is the single section after Task resources
+**Workspace and branch context** is the single section after Task resources
 for zero, one or many allocations. It has one Refresh Git context control and shared
 freshness/error status, then one entry per recorded allocation using the same structure
 regardless of count: repository and literal feature branch, base branch and PR count
@@ -173,13 +183,17 @@ Both Kanban and Cockpit use the shared Details renderer: **General info** retain
 
 The [schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#pivan-version-provenance-t1502) owns both optional nullable root strings. Creation captures the creating harness distribution once; confirmed Start and successful explicit exact-session Resume obtain the running app's native About.version through the existing outer service composition. First known values survive later runs and ordinary writers. A newly observed legacy Resume is prospective provenance, not proof of its original historical implementation. These facts grant no lifecycle/start/merge authority; existing ownership, controls, expected-content and partial-write semantics remain unchanged.
 
-## Planner model and clean model labels (T1509)
+<a id="planner-model-and-clean-model-labels-t1509"></a>
+
+## Planner model and clean model labels
 
 The shared Kanban/Cockpit Task brief summary places **Planner model** then **Execution model** after the Execution field. Known values show only `provider/model`; absent/unresolvable evidence shows Unknown. The presentation recognizes only the existing App Settings default, explicit Start override and Pi current model suffixes, preserving punctuation in real IDs. Raw execution facts/warnings remain unchanged. The summary reflows with pane width and long values wrap. Adjacent version/info/resource behavior remains unchanged.
 
 The [planner schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#planner-model-provenance-t1509) owns the optional nullable field, original-attempt capture and live native binding. Canonical creation snapshots the exact guided session's actual model before reservation/publication retries, then the original committed object retains it across delayed receipts, pending reconciliation, cost updates and later model switches/Start/Resume. No read-time default/backfill, model-selection change, approval or Start effect is introduced; old/unavailable evidence remains Unknown. Source merge is not installed adoption.
 
-## New-task configuration validation (T1469)
+<a id="new-task-configuration-validation-t1469"></a>
+
+## New-task configuration validation
 
 Generic schema validation intentionally accepts nullable historical workflow and
 autonomy fields. New creators separately run
@@ -198,7 +212,9 @@ by nulling configuration. Native claims, Stop/Pause, worker exclusion and all
 saved gates remain independent. See [CLI contract](pivan-harness-cli.md).
 New bundled instructions/flags require compatible installed adoption separately.
 
-## Recorded PR delivery feedback (T1280)
+<a id="recorded-pr-delivery-feedback-t1280"></a>
+
+## Recorded PR delivery feedback
 
 Canonical Done cards with explicitly recorded `open`/`OPEN` PRs show one persistent
 **Done · PR open** badge. Its accessible label/tooltip lists repository/PR identities
@@ -222,7 +238,9 @@ it unless explicitly replaced/cleared. Use the supported [descriptive CLI writer
 for one existing repository/PR, including after Done. No migration/backfill occurs;
 matching participants are required, and installing/restarting remains separately authorized.
 
-## Checklist progress reminders (T1751)
+<a id="checklist-progress-reminders-t1751"></a>
+
+## Checklist progress reminders
 
 Task runs should tick each checklist item as soon as it is finished
 ([task → Active execution rhythm](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#active-execution-rhythm)).
@@ -247,10 +265,12 @@ reflects the pre-close state. Missing, non-UTF-8 or unaddressable checklists are
 silent; an internal error is at most one stderr note. `checklist`, `sync-progress`
 and `checklist verify` are unchanged.
 
-## Proposed ticket review (T1148)
+<a id="proposed-ticket-review-t1148"></a>
 
-This is **legacy-only inspection/recovery** for existing Proposed records. T1381
-retired new Proposed publication and intake ceremony; improvement sessions now
+## Proposed ticket review
+
+This is **legacy-only inspection/recovery** for existing Proposed records. New
+Proposed publication and its intake ceremony are retired; improvement sessions
 publish ordinary finalized Not started tasks. No review action originates a new
 proposal or automatically converts/approves a historical one.
 
@@ -279,15 +299,17 @@ Start/dispatcher eligibility and Resume traceability independently refuse Propos
 Unknown/newer-schema warning records do not gain a Review or execution action.
 No approval journal, state migration or automatic task worker is introduced.
 
-## Exact queued merge controls (T1230)
+<a id="exact-queued-merge-controls-t1230"></a>
 
-Task Details has no merge inspection/delegation/revocation controls (T1425).
+## Exact queued merge controls
+
+Task Details has no merge inspection/delegation/revocation controls.
 It retains repository PR/check links, remote runs/history, pending ownership,
 revoked and in-flight/unknown facts without calling every registered PR queued.
 Raw errors remain visible. No Pivan acknowledgment means the authorized delivery
 session still owns the next action, not an invented operator approval step.
 
-There is no unattended merge production or execution (retired by T1602). The authorized delivery
+There is no unattended merge production or execution. The authorized delivery
 session keeps ownership through useful bounded `task-ci-wait` observations,
 checked merge and provider confirmation, then normal completion. A progressing
 timeout is not a mandatory session end or operator gate; main CI stays asynchronous.
@@ -297,7 +319,9 @@ without replay, migration or an executable runner promise. No replacement advanc
 panel is added. Stop/Pause and all independent gates remain. Facts never navigate,
 grant, launch or certify delivery.
 
-## Dispatcher instruction hierarchy (T1484)
+<a id="dispatcher-instruction-hierarchy-t1484"></a>
+
+## Dispatcher instruction hierarchy
 
 The dispatcher presents six stages: current run/controls, packet and immediate work,
 conditional validation/recovery, conditional delivery, boundary-only stops/reporting,
@@ -357,8 +381,9 @@ not update the installed app. Resource prose follows the current
 - `features/kanban/model/`: checked projection layer for serializers, projections and
   text builders such as the handoff prompts. The clock and Intl are allowed; IO is not.
   It is not pure domain, and its non-React/JSX restrictions apply.
-- `features/kanban/prompts/`: outer renderers that read workspace templates. Prompt
-  literals and legacy deadline handling remain.
+- `features/kanban/prompts/`: outer renderers for the app-owned compiled corpus and
+  synchronous compatibility shell described above. Workspace prompt copies are not
+  fallback templates; legacy deadline diagnostics retain their owner.
 - `src/shared/kanban.ts`: one pure schema-v1 contract used by workspace, monitoring,
   cockpit and Kanban. Consumers import it directly; dead root DTO re-exports are gone.
 - `src/services/taskReady.ts`, `taskStart.ts`, `taskSuccessor.ts`: typed native invoke
@@ -370,14 +395,13 @@ introduced. The existing prompt compatibility aggregation is app composition rat
 than a reverse session-launch → Kanban feature dependency. Kanban uses public session
 launch preference adapters and session interaction fact actions.
 
-Remaining exact outer edges are recorded per file: cockpit activation and harness
-facts (T0996), workspace refresh/service DTOs (T0997), git projections (T0999), and
-shared root/store/platform composition (T1003). The ledger assigns final reconciliation
-to T1003; these earlier owners may remove their edges as their public APIs arrive.
-Task-created/retention transport and lifetime remain in their existing locations;
-this change does not rewrite receipt/recovery or retention protocols.
+App composition binds cockpit activation and shared harness facts, Workspace's public
+refresh API, Git projections and platform services through the checked named public
+contracts. Shared root/store contracts and platform transport have explicit owners in
+`tooling/frontend-ownership.json`; there is no pending migration ledger. Task-created
+receipt/recovery and retention protocols retain their own transport and lifetime owners.
 
-T1019 exposes only the three Start gesture types through `domain/startIntent.ts` for
+Kanban exposes only the three Start gesture types through `domain/startIntent.ts` for
 app command composition. The mixed scheduler facade is private; its duplicate prompt
 builder alias is removed in favor of the existing template owner. Eligibility modules
 remain available within Kanban and to direct tests, not as unused foreign permissions.
@@ -395,7 +419,7 @@ for consumer rationale and repeated protocol/editor probes.
 | Successor begin → connecting → native launch                                                                  | Revocation prevents launch. Once launch is attempted, errors are uncertain: retain the exclusion claim, never retry automatically.                                                                                                                                                                              |
 | Numeric link write → refresh → name → model/thinking                                                          | Link is durable before prompt acceptance. Operator-message explicit choices require positive acknowledgements and effective-state confirmation or stop before task input; other origins and omitted defaults retain nonfatal fallback warnings.                                                                 |
 | Connected/registered facts → user landing → task activation → initial prompt/running facts → input            | Original publication order remains. Only the outer user adapter translates landing; background reconciliation retains navigation.                                                                                                                                                                               |
-| Correlated positive initial prompt preflight → guarded checklist lifecycle write → workspace/artifact refresh | T1412: confirmed Start promotes the current root checklist to In progress before later bookkeeping, without a model edit/watcher. Rejected/unconfirmed input never promotes.                                                                                                                                    |
+| Correlated positive initial prompt preflight → guarded checklist lifecycle write → workspace/artifact refresh | Confirmed Start promotes the current root checklist to In progress before later bookkeeping, without a model edit/watcher. Rejected/unconfirmed input never promotes.                                                                                                                                           |
 | Latest metadata/trace read → running template/write → persistence assertion → refresh → release               | Startup is not reported complete without its existing persistence invariant. Release failure keeps the existing rejection behavior.                                                                                                                                                                             |
 | Resume strict saved-record read → local path → interrupted prompt → exact-file launch/history/name            | Missing/unsupported metadata or missing local history fails before launching. Existing name is retained; legacy unnamed sessions persist Pi N.                                                                                                                                                                  |
 | Resume registration/activation → conditional minimal input → metadata/trace write                             | Assistant/question history suppresses auto-input. Otherwise exactly `Continue from where you left off.` follows exact-file launch. Saved gates are preserved (approved correction).                                                                                                                             |
@@ -408,7 +432,9 @@ and before awaiting task artifacts or sending continuation input. The fresh work
 scan supplies relative-path resolution. Kanban keeps its explicit task assignment;
 it does not use picker task inference or reconstruct diffs from current disk/Git.
 
-### Confirmed Start lifecycle (T1412)
+<a id="confirmed-start-lifecycle-t1412"></a>
+
+### Confirmed Start lifecycle
 
 All manual, guided, shared and successor Starts use one lifecycle promotion owner in
 `runWorkflows.ts`. The session adapter waits for the exact session/command/request-ID
@@ -440,7 +466,9 @@ prove disk atomicity, consent validity or a live provider outcome.
 
 Moved to [evidence](evidence/kanban-workflows.md#behavioral-evidence).
 
-## Unfinished-task Resume availability (T1025)
+<a id="unfinished-task-resume-availability-t1025"></a>
+
+## Unfinished-task Resume availability
 
 Resume candidates use task lifecycle, valid recorded linkage and absence of the
 linked live worker, not interruption prose or a scheduler-outcome allowlist.
@@ -459,7 +487,7 @@ The board, Cockpit detail, dispatcher status/navigation and both Resume admissio
 checks share the current-worker resolver. Besides the recorded RPC/cockpit link,
 it recognizes one connected registration whose current native-observed absolute
 transcript path exactly equals the task's recorded path. Ordinary selected-file
-Resume allocates new RPC/cockpit IDs without rewriting scheduler metadata (T1746).
+Resume allocates new RPC/cockpit IDs without rewriting scheduler metadata.
 No basename, label, assignment, selected-tab or path-alias inference is used;
 foreign/forked paths and ambiguous registrations do not establish a live link.
 A known different current transcript also invalidates an otherwise matching stale
@@ -483,13 +511,15 @@ existing exact-file continuation, retained name/history, prompt suppression and
 saved HITL gates remain authoritative. Connected tests replace only external IO;
 disposable visual smoke separately verifies cold-mount availability.
 
-## Action-scoped explicit continuation (T1231)
+<a id="action-scoped-explicit-continuation-t1231"></a>
+
+## Action-scoped explicit continuation
 
 Explicit Start (including a native operator-message request) does not use blocked
 engineering status, failed guardrails, missing delivery approval or past attempt
 counts as a worker veto. Automatic guided/successor paths retain bounded automatic
 eligibility. The shared ready helper accepts finalized unfinished Not started,
-In progress and Blocked tasks; remaining packet-quality checks belong to T1232.
+In progress and Blocked tasks; [mechanical launch readiness](#mechanical-launch-readiness) owns target/file safety rather than packet quality.
 No repair keyword, bypass flag or action classifier exists.
 
 Native exact task/transcript leases and uncertain startup claims are unchanged.
@@ -508,7 +538,9 @@ clears claims or adopts a live session. Rollback preserves transcripts and curre
 controls and must reconcile any live/uncertain worker first; prefer a compatible
 forward fix rather than erase observations to satisfy an old reader.
 
-## Plain-language stop explanations (T1260)
+<a id="plain-language-stop-explanations-t1260"></a>
+
+## Plain-language stop explanations
 
 When a task session intentionally stops unfinished or needs operator input, its
 explanation assumes the operator has not read the trace. It leads with the task's
@@ -530,7 +562,9 @@ renderer. Rendering tests and dev-app prompt inspection establish delivery, not
 a guarantee of future model compliance. Already-delivered prompts/transcripts
 remain historical; source merge does not update the installed operator app.
 
-## Mechanical launch readiness (T1232)
+<a id="mechanical-launch-readiness-t1232"></a>
+
+## Mechanical launch readiness
 
 The shared app/helper verifier checks the canonical target and actual consumed
 file/representation safety, not packet completeness. Optional plan/trace/spec,
@@ -549,7 +583,9 @@ Provider-free real-app coverage adds `--mechanical-readiness` to
 packet bytes and digest, then actual Start creates missing trace and exact-session
 Resume retains adjacent unsupported records. Inspect captures separately.
 
-## Semantic session compatibility (T1017)
+<a id="semantic-session-compatibility-t1017"></a>
+
+## Semantic session compatibility
 
 Five operations cover the existing wire seam: `readCurrentModel`, `setModel`,
 `setSessionName`, `resumeSession` and `readSessionName`. The adapter preserves the
@@ -562,15 +598,8 @@ confirmation request, retry or recovery behavior was introduced. Resume accepts 
 `resume_session` and `switch_session` acknowledgements. Transport rejection context
 and error identity remain unchanged.
 
-Baseline at `84063272272f449eda5aa3ca228c354b65e7fdd1`: 14 protected workflow,
-connected, transport, UI and architecture/composition suites passed 478 tests.
-`kanbanSessionOperations.test.ts` runs the real adapter **and** RPC service with only
-native invoke/listen and time replaced. It checks payloads, aliases, parsed values,
-rejections, default/explicit timeouts and listener cleanup. Direct workflow tests now
-use semantic model/name values; their existing failure outcomes remain protected.
-The connected Start → Resume test keeps the production adapter and verifies exact
-session-command order/count alongside saved gates, Redux facts and task identity.
-Its service/filesystem replacements still do not prove native admission or disk durability.
+[Semantic-session test history](evidence/kanban-workflows.md#contract-wording-provenance)
+retains the baseline revision, suite counts and adapter/connected-test limits.
 
 ### Follow-up change-impact probes
 
@@ -584,9 +613,11 @@ Moved to [evidence](evidence/kanban-workflows.md#change-impact-probe-and-obsolet
 
 [`task/kanban-json-schema.md`](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md) owns the field contract; this section owns record operations and history.
 
-### Supported-only validation after T1182
+<a id="supported-only-validation-after-t1182"></a>
 
-Strict and local Check sweeps require schema1. Schema2/3 archives no longer have a separate validator, in-memory projection or manual-removal admission path. The selected workspace's 41 completed legacy records were converted through a reviewed data PR before runtime retirement, preserving failed CI, scheduler claims, starts, transitions, policies and PRs. Full preimages and hash-bound rollback mapping remain outside task discovery under `archives/kanban/T1182/`; they are not current execution or delivery evidence.
+### Supported-only validation
+
+Strict and local Check sweeps require schema1. Schema2/3 archives have no separate validator, in-memory projection or manual-removal admission path. [Migration history](evidence/kanban-workflows.md#schema-restoration-and-selected-workspace-migration) retains the selected-workspace conversion and rollback provenance; it is not current execution or delivery evidence.
 
 Unsupported versions and malformed known records fail closed regardless of terminal status, scope or local-check noise policy. Unknown fields alone are compatible. A discriminator-only change cannot admit legacy journals or overrides as v1 authority. No automatic migration or evidence rewriting occurs. `historicalExecutionEvidence[].value` remains opaque retained v1 evidence.
 

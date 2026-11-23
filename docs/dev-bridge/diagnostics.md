@@ -101,7 +101,9 @@ Interpretation guidance:
 - An explicitly open agent-diff review tab can intentionally retain snapshots after its source session registry is cleared. A nonzero review counter is not automatically a leak. These observations narrow ownership hypotheses; they are neither a heap census nor proof of a memory fix. No Inspector opt-in, live recording or forced GC is required by this export.
 - Stable WebKit plateaus are not proof of a leak. File a follow-up leak-fix task only when repeated exports or profiler runs show bounded-repro growth and a contained source owner.
 
-### Passive session-shell lifetime observations (T1239)
+<a id="passive-session-shell-lifetime-observations-t1239"></a>
+
+### Passive session-shell lifetime observations
 
 The additive `sessionShellLifetime` field is a low-allocation alternative to a
 full heap snapshot when checking whether old summary/callback objects can be

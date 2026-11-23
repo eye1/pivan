@@ -16,7 +16,9 @@ parsing dependencies; core chrono disables default/clock features.
 Do not move TypeScript, Python/Bash harness or Pi-owned policy here to fill layers.
 Not every operation needs every layer, a trait or duplicate wire models.
 
-## Git-sync capability contract (T0975)
+<a id="git-sync-capability-contract-t0975"></a>
+
+## Git-sync capability contract
 
 Wiring is static: `src/lib.rs` registers the existing sync commands and delegates
 through `run_git_job` to `src/git_ops.rs`. Native `sync_workspace_on_pi_start`
@@ -55,15 +57,17 @@ rename parsing, orphan-lock filesystem checks and status-only Git diff inspectio
 remain outer responsibilities. New decisions are not serialized or durable
 mutation permits. There is no cached authorization, shortened lease, moved
 subprocess mutation, new recovery attempt or protocol. History reads and
-cause-first error copy are diagnostic-only (T1402), not eligibility or retry authority.
-Retry/recovery sequencing lives in the application capability below (T0982);
+cause-first error copy are diagnostic-only, not eligibility or retry authority.
+Retry/recovery sequencing lives in [Git synchronization execution](#git-synchronization-execution);
 concrete Git operations and summary-helper execution remain native.
 
 ### Behavioral evidence and local reasoning
 
 Moved to [evidence](evidence/backend-architecture.md#git-sync-capability-contract-t0975--behavioral-evidence-and-local-reasoning).
 
-## Task metadata and workspace scanning (T0978)
+<a id="task-metadata-and-workspace-scanning-t0978"></a>
+
+## Task metadata and workspace scanning
 
 Static wiring: the existing `lib.rs::scan_current_workspace` command delegates to
 `workspace_ops::scan_current_workspace`. Selected-root resolution stays there;
@@ -119,7 +123,7 @@ Repeated reads are intentionally preserved, not replaced by an atomic snapshot
 or cached authorization. Scanning has no write capability and does not change
 selection, task-start authority or resource lifetimes.
 
-Task summaries also carry additive read-only `briefSources` (T1715): complete
+Task summaries also carry additive read-only `briefSources`: complete
 cleaned checklist Goal/Notes and plan Goal/Approach text. Existing excerpt fields
 retain their 220-character/first-paragraph semantics. The frontend selects from
 those unchanged excerpts once, using the matching full candidate only in Details;
@@ -130,7 +134,9 @@ command, persisted task field or lifecycle/state owner is introduced.
 
 Moved to [evidence](evidence/backend-architecture.md#task-metadata-and-workspace-scanning-t0978--evidence-and-local-reasoning).
 
-## Workspace lifecycle and bounded files (T0979)
+<a id="workspace-lifecycle-and-bounded-files-t0979"></a>
+
+## Workspace lifecycle and bounded files
 
 Static wiring remains `lib.rs` → `workspace_ops` / `prompt_template_ops` →
 application `workspace::{lifecycle, files}` → `workspace_ops/adapters.rs` /
@@ -181,16 +187,18 @@ no duplicate DTOs. The scan capability above is reused by lifecycle selection.
 `workspace_selection_diagnostics.rs` remains outer-only: actual filesystem read
 outcomes, OS errors, bounded process-local snapshots and legacy restoration are
 storage-adapter evidence. Reads/rejected operations preserve unknown workspace.json
-fields; successful selection has always replaced that file with workspaceRoot,
-not merged unknown fields. No migration or backfill behavior was added. Watcher
+fields; successful selection replaces that file with workspaceRoot rather than
+merging unknown fields. There is no migration or backfill. Watcher
 replacement and maintenance cancellation stay in Tauri composition with unchanged
-ordering; source browser/watch lifecycle belongs to T0980.
+ordering; [Source browsing and watch routing](#source-browsing-and-watch-routing) owns its lifecycle.
 
 ### Evidence and local reasoning
 
 Moved to [evidence](evidence/backend-architecture.md#workspace-lifecycle-and-bounded-files-t0979--evidence-and-local-reasoning).
 
-## Epic-local guidance discovery (T1008)
+<a id="epic-local-guidance-discovery-t1008"></a>
+
+## Epic-local guidance discovery
 
 `epic_task_template_ops.rs` owns bounded native enumeration, current selected-root
 comparison, canonical containment, non-symlink file checks and capped UTF-8 reads.
@@ -202,7 +210,9 @@ Epic-local guidance remains distinct from app-owned compiled fixed GUI prompts. 
 filesystem tests and pure parser tests supplement frontend snapshot/race tests;
 see [authoring and diagnostics](epic-task-templates.md) for the supported format.
 
-## Source browsing and watch routing (T0980)
+<a id="source-browsing-and-watch-routing-t0980"></a>
+
+## Source browsing and watch routing
 
 Static wiring: `lib.rs::source_browser` retains off-thread execution and delegates
 through `source_browser_ops::NativeSource` to application `source_browser::execute`.
@@ -232,7 +242,7 @@ unavailable state into the unchanged event name/kind; unavailable means no event
 The native delivery closure emits the existing `{path, kind}` payload and logs
 failures. Scope classification cannot register watchers or write files.
 
-Explicit shallow physical `tmp` directory interests (T1694) default to empty
+Explicit shallow physical `tmp` directory interests default to empty
 on the existing typed control boundary. Parent-first admission refuses aliases,
 non-directories and foreign/traversal paths; missing targets contribute only surviving
 lexical ancestor inodes for recreation. `collect_plan` shares exact directory/ancestor
@@ -282,7 +292,9 @@ before partial registration. There is no broad-observer fallback. See the [event
 
 Moved to [evidence](evidence/backend-architecture.md#source-browsing-and-watch-routing-t0980--evidence-and-local-reasoning).
 
-## Read-only storage observation (T1512)
+<a id="read-only-storage-observation-t1512"></a>
+
+## Read-only storage observation
 
 `storage_usage.rs` owns selected-workspace serial scheduling, cancellation,
 monotonic cooldown, generation rejection and bounded in-memory snapshots. Read-only
@@ -378,7 +390,9 @@ unchanged deletion-proof meaning for compatibility, not display membership.
 own accounting and transient sample compatibility. Source delivery neither installs a compatible runtime nor grants
 cleanup, category adoption or operator-app control.
 
-## Read-only Git inspection (T0981)
+<a id="read-only-git-inspection-t0981"></a>
+
+## Read-only Git inspection
 
 Static wiring remains `lib.rs` → `git_ops` / `git_image` → application
 `git_inspection`. Domain owns the existing serde result values (same camelCase,
@@ -416,9 +430,11 @@ port in the core.
 
 Moved to [evidence](evidence/backend-architecture.md#read-only-git-inspection-t0981--evidence-local-reasoning-and-coexistence).
 
-## Git synchronization execution (T0982)
+<a id="git-synchronization-execution-t0982"></a>
 
-The outer Git-local `src/git_background.rs` (T1264) is the selected-workspace owner:
+## Git synchronization execution
+
+The outer Git-local `src/git_background.rs` is the selected-workspace owner:
 one condition-variable worker, bounded hint/deadline state, and read-only
 `get_workspace_git_background` / `workspace-git-background` snapshots. Native
 workspace startup/selection/clear/reset and preference get/set reconcile the owner;
@@ -437,7 +453,7 @@ application `git_sync::{execution, manual}` → `git_ops/sync.rs::NativeSync`.
 Native sync retains `GIT_SYNC_LOCK`, selected-root lookup and the resource lease
 around the **entire** synchronous use case. Manual commits share that same app-local
 mutex through their mutation interval, releasing it before pinned response reads.
-A helper-shared Git-common-directory creation-mutation flock (T1533) surrounds
+A helper-shared Git-common-directory creation-mutation flock surrounds
 native managed mutations, with root/preference/generation revalidation after waiting.
 Background work skips a busy owner; manual/interactive acquisition stays bounded.
 The pending-publication child acquires the flock itself under the native mutex, so
@@ -457,7 +473,7 @@ process, filesystem, runtime environment or lease implementation leaks inward.
 - Application owns pull/no-op/refusal precedence, operational path selection,
   main alignment, three push attempts, best-effort fetch/abort, twenty rebase
   continuation iterations, generated-only classification, regeneration and
-  stage ordering. It consumes the pilot's distinct pending/local-ahead policy.
+  stage ordering. It consumes the distinct pending/local-ahead policy described above.
   Native Git argument construction, two-tip diff interpretation, status-only
   file evidence and process/error conversion retain their original behavior.
 - Mixed authored/generated conflicts refuse **before** checkout, regeneration
@@ -481,7 +497,9 @@ process, filesystem, runtime environment or lease implementation leaks inward.
 
 Moved to [evidence](evidence/backend-architecture.md#git-synchronization-execution-t0982--evidence-local-reasoning-and-remaining-indirection).
 
-### Consumer bounds without new ports (T1021)
+<a id="consumer-bounds-without-new-ports-t1021"></a>
+
+### Consumer bounds without new ports
 
 Effect-taking functions in `application/git_sync/execution.rs` declare only the
 `SyncEffects` roles they use: `GitMutation`, `SummaryWorkspace` and/or `WorkspacePaths`.
@@ -500,7 +518,9 @@ discovery needs connected fixtures. For unsafe-ahead refusal, read
 Real-Git stories in `git_ops.rs` and core ordered-effect tests cover refusal, retry,
 partial effects and leases.
 
-## Runtime readiness and operational adapters (T0983)
+<a id="runtime-readiness-and-operational-adapters-t0983"></a>
+
+## Runtime readiness and operational adapters
 
 Static wiring remains `lib.rs` → `prerequisite_ops::{NativePrerequisites,
 NativePiReadiness}` → application `readiness` → focused native probes. Shared
@@ -543,22 +563,26 @@ remains opaque to the use case; only source/path report identity enters policy.
 
 Moved to [evidence](evidence/backend-architecture.md#runtime-readiness-and-operational-adapters-t0983--evidence-local-reasoning-and-coexistence).
 
-## Persisted Pi history, settings, attachments and diffs (T0984)
+<a id="persisted-pi-history-settings-attachments-and-diffs-t0984"></a>
+
+## Persisted Pi history, settings, attachments and diffs
 
 Static wiring: `lib.rs` commands and file-only RPC interception delegate to `pi_history` / `pi_attachments`, then application `pi_history` storage capabilities. Live `pi_rpc_ops` reuses the same prompt-image reader and shared `pi_protocol` decoding. Shared serde values keep their fields, nulls and omissions. These capabilities have no event emitter, live state, process or sync authority.
 
 - **`HistoryRead`** opens a read-only `HistoryCursor`. The application owns stop-message inclusion, tail bounding and hydration selection; the native cursor keeps physical line numbers and skips malformed/unsupported records. Tool hydration matches line number **or** message ID, then checks type, tool ID and block index (a stale line may win over a different ID: legacy behavior). Operator hydration requires every supplied line/message fact to agree. User entries carry a reference and SHA-256 of the displayed text after attachment-context redaction. Additive reply companions: `operatorEntries` (compact user references before the tail, which the frontend prepends), `editEntries` (correlated successful edit/write pairs with prompt context, for Cockpit reconstruction) and `savedSettings` (provider-qualified model and thinking along the last-entry parent chain, captured before startup can append fallbacks; settings-only history counts as absent). None rewrites bytes, reads current files/Git as history, or is a second store.
 - **`SessionCatalog`** keeps legacy list/name/history readers (at most 30 candidates before metadata reads) separate from the New AI Session picker. The picker uses durable records in `pi_history/catalog.rs`: schema v1 at `HOME/.pi/agent/pivan-session-catalog-v1/records/<sha256(exact UTF-8 absolute path)>.json` with `schemaVersion`, `path`, nullable `sessionId`, nullable authoritative `name` (null clears), bounded `fallback` and nullable `cwd`, never messages or authority. HOME matches native `pi_agent_dir`, independent of `PI_CODING_AGENT_DIR`. Discovery enumerates regular files under `HOME/.pi/agent/sessions` by mtime (exact-path tie order); complete records mean zero transcript reads, and only a missing record triggers full extraction plus create-only durable repair (a racing live replacement wins). Invalid existing records are errors, not repairs. 100-row continuations are bound to query, membership and displayed facts, and changed views refuse with Retry. Matching is trimmed, case-insensitive and literal; Resume reads its explicit file and never resolves by name. Complete records are not freshness-checked on append, so a failed live rename can leave a stale name. `pi_history/picker.rs` keeps scoped native generation/gate admission; development builds log one non-secret read-accounting line per request.
-- **`pi_session_grouping`** owns optional display-only epic/type sidecars under Pi's agent directory, validated by workspace/path/header/device/inode and current epic membership and written atomically under a directory-inode lock with monotonic generations. Live context and saved-path observations record known associations (revoked on identity change/close). The history reply adds an optional `savedEpicGrouping`; failures stay diagnostic. The four-value display category (T1714) comes from a separate optional startup input. V2 reads and upgrades v1 epic-only facts; strict old writers refuse v2 rather than erasing it. No task, launch role, prompt, credentials or consent is stored. See [launch placement](session-launch-workflows.md#public-contracts-and-single-owners).
-- **`SettingsStore`** resolves one global settings path per operation. App Settings exposes six typed boolean controls (T1261); the domain maps canonical nested Pi keys, rejects malformed content and preserves unknown keys and model/thinking defaults. Native holds Pi's `settings.json.lock` for the whole read/modify/write (never stealing a busy lock) and replaces atomically, preserving permissions. Only a genuinely missing file starts empty. Thinking commands go to live RPC, never to the settings file.
-- **`AttachmentStorage`** exposes opaque decoded images and sizes. The application checks supported MIME before decode, then empty/50 MiB bounds. The native app-owned temp child is pinned and verified; untrusted sources open no-follow; writes and session cleanup are descriptor-relative and exclusive, removing partial writes; deletion revalidates the root and never removes foreign files. See the [screenshot path contract](session-launch-workflows.md#screenshot-intake). Ordinary prompt batches reuse the guided image-copy primitive (T1383) and keep UI history human-only without rewriting transcripts.
+- **`pi_session_grouping`** owns optional display-only epic/type sidecars under Pi's agent directory, validated by workspace/path/header/device/inode and current epic membership and written atomically under a directory-inode lock with monotonic generations. Live context and saved-path observations record known associations (revoked on identity change/close). The history reply adds an optional `savedEpicGrouping`; failures stay diagnostic. The four-value display category comes from a separate optional startup input. V2 reads and upgrades v1 epic-only facts; strict old writers refuse v2 rather than erasing it. No task, launch role, prompt, credentials or consent is stored. See [launch placement](session-launch-workflows.md#public-contracts-and-single-owners).
+- **`SettingsStore`** resolves one global settings path per operation. App Settings exposes six typed boolean controls; the domain maps canonical nested Pi keys, rejects malformed content and preserves unknown keys and model/thinking defaults. Native holds Pi's `settings.json.lock` for the whole read/modify/write (never stealing a busy lock) and replaces atomically, preserving permissions. Only a genuinely missing file starts empty. Thinking commands go to live RPC, never to the settings file.
+- **`AttachmentStorage`** exposes opaque decoded images and sizes. The application checks supported MIME before decode, then empty/50 MiB bounds. The native app-owned temp child is pinned and verified; untrusted sources open no-follow; writes and session cleanup are descriptor-relative and exclusive, removing partial writes; deletion revalidates the root and never removes foreign files. See the [screenshot path contract](session-launch-workflows.md#screenshot-intake). Ordinary prompt batches reuse the guided image-copy primitive and keep UI history human-only without rewriting transcripts.
 - **`pi_rpc_diff`** decodes raw Pi argument aliases and numbered diff lines; domain `pi_history::diff` projects replacements and hunks with Unicode byte caps and truthful provenance (tool-result context is never shown as a full file). `pi_protocol` owns shared decoding and diagnostic redaction, including resolving relative tool paths against the selected workspace. Command discovery is outer-only: shallow `.agents/commands/*.md`, first H1, native order, legacy `.claude` ignored.
 
 ### Evidence, local reasoning and coexistence
 
 Moved to [evidence](evidence/backend-architecture.md#persisted-pi-history-settings-attachments-and-diffs-t0984--evidence-local-reasoning-and-coexistence).
 
-## Live Pi lifecycle (T0985)
+<a id="live-pi-lifecycle-t0985"></a>
+
+## Live Pi lifecycle
 
 Static wiring: `lib.rs` retains the registered start/send/abort/close commands.
 `pi_rpc_ops.rs` supplies native startup, process installation, command-channel and
@@ -606,7 +630,7 @@ filesystem, thread or lock type enters the application contracts.
   byte thresholds and authoritative final arguments. Event delivery remains
   best-effort; failed delivery cannot acquire task authority or change cleanup.
   The adapter has no navigation, launch or channel-settlement capability.
-- **Optional subscription provider (T1716):** the native `claude_code_subscription`
+- **Optional subscription provider:** the native `claude_code_subscription`
   adapter owns only atomic app-wide enable storage and one startup passive CLI-presence
   observation with explicit unavailable-only Recheck. Future live processes append the
   exact pinned bundled extension only while enabled, preserving `--no-extensions`,
@@ -638,13 +662,12 @@ filesystem, thread or lock type enters the application contracts.
   receipts remain for retention safety. `session_id_ops.rs` stays outer-only:
   atomic allocation/map locking has no independent policy to extract.
   `tool_boundary_guard.rs` owns each live session’s independent atomic config file
-  (T1486). Preparation initializes enabled before spawn; installation attaches its
+  . Preparation initializes enabled before spawn; installation attaches its
   lifetime to the exact handle before worker startup/initial prompt. Targeted
   read/set commands resolve only that live string RPC ID; failed publication
   retains the confirmed value. Drop disposes only that session’s temporary directory.
   No app-global preference/hydration, persistence or restart authority remains.
-  T1518 adds optional baseline/shadow/strict mode publication on that same exact
-  native target. The startup writer publishes an exact-byte effect manifest;
+  Optional baseline/shadow/strict mode publication uses that same exact native target. The startup writer publishes an exact-byte effect manifest;
   `tool_boundary_context.rs` owns its native mechanism. The combined materialized
   extension passes an explicit guard closure to the existing Bash delegate after
   spawn-hook effects and before local exec. [Guard contract](tool-boundary-guard.md)
@@ -663,7 +686,9 @@ No new data schema, resource deletion, provider call or UI intent is authorized.
 
 Moved to [evidence](evidence/backend-architecture.md#live-pi-lifecycle-t0985--evidence-and-local-reasoning).
 
-## Provider authentication (T0986)
+<a id="provider-authentication-t0986"></a>
+
+## Provider authentication
 
 Static wiring: the six unchanged registered `pi_auth_ops` commands call application
 `pi_auth::{list, login, logout, start_login, respond_prompt, cancel}`. Domain owns
@@ -707,12 +732,14 @@ the focused registry. `NativeAuthStream` feeds decoded records to application `r
 
 Moved to [evidence](evidence/backend-architecture.md#provider-authentication-t0986--evidence-local-reasoning-and-coexistence).
 
-## Task publication, start and continuation authority (T0987)
+<a id="task-publication-start-and-continuation-authority-t0987"></a>
+
+## Task publication, start and continuation authority
 
 Static wiring remains `lib.rs` / `task_start_ops.rs` → native channels and ledger
 transactions → application `task_authority::{publication, ready, start, successor}`.
 Domain `task_authority` owns the existing strict serde evidence values; no duplicate
-wire models, schema changes or persisted permission tokens were introduced.
+wire models or persisted permission tokens exist.
 
 - **Publication:** application validates schema, registered origin/workspace,
   sequence/time bounds, historical association, canonical path and Git publication
@@ -722,8 +749,8 @@ wire models, schema changes or persisted permission tokens were introduced.
   its original Git object path. Two separate clock observations remain intentional.
 - **Readiness:** only the live consent-gated creation channel calls `ready::verify`.
   It revalidates immutable publication, helper directory-binding digest and chain
-  snapshot before approval. T1232 removes packet quality and generated-progress
-  admission: optional plan/trace/spec/INDEX are not consumed or hashed. Safe
+  snapshot before approval. Readiness checks target/file safety, not packet quality
+  or generated progress: optional plan/trace/spec/INDEX are not consumed or hashed. Safe
   checklist/optional supported Kanban, active creator/lifecycle/lock exclusions
   remain mechanical inputs; lint stays separately invoked. Native launch consumers
   share this verifier, not an editorial certificate.
@@ -758,13 +785,15 @@ wire models, schema changes or persisted permission tokens were introduced.
   and process-group receipts. Neither warrants a duplicate inner lease. Live-session
   access/Tauri dispatch remains outer; no navigation capability enters the core.
   `tool_boundary_guard.rs` remains the app-owned preference-file adapter described
-  under T0985, not task-start permission policy.
+  under [Live Pi lifecycle](#live-pi-lifecycle), not task-start permission policy.
 
 ### Evidence and local reasoning
 
 Moved to [evidence](evidence/backend-architecture.md#task-publication-start-and-continuation-authority-t0987--evidence-and-local-reasoning).
 
-## CI monitoring, local history and retention (T0988)
+<a id="ci-monitoring-local-history-and-retention-t0988"></a>
+
+## CI monitoring, local history and retention
 
 Static wiring remains the registered `lib.rs` commands → native `ci_monitor_ops`,
 `remote_ci_ops`, `local_ci_history` and `task_retention_ops` adapters → separate
@@ -811,15 +840,19 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
 
 Moved to [evidence](evidence/backend-architecture.md#ci-monitoring-local-history-and-retention-t0988--evidence-local-reasoning-and-coexistence).
 
-## Native diagnostics and platform services (T0989)
+<a id="native-diagnostics-and-platform-services-t0989"></a>
+
+## Native diagnostics and platform services
 
 Static wiring remains `lib.rs` → `transport::get_memory_snapshot` → `memory_ops`.
 Domain `native_diagnostics` owns plain process/usage facts, Pi/defunct classification
 and stable-cohort validation. No native handles, Tauri, clock reads, process/cache
-state or FFI enters the core. T1285 removes About's exclusive stale-child cleanup
-command, application effect port/result and memory-reclaim restart adapter/handoff;
-there is no alternate cleanup/restart entrypoint. Ordinary Pi session shutdown and
-workspace effect coordination remain independently owned; production startup has no singleton gate.
+state or FFI enters the core. About has no exclusive stale-child cleanup command,
+application effect port/result or memory-reclaim restart adapter/handoff; there is
+no alternate diagnostic cleanup/restart entrypoint. Ordinary Pi session shutdown
+and workspace coordination remain independently owned. Production startup uses
+[process-lifetime singleton admission](git-workflows.md#production-singleton-admission-t1471),
+not the retired workspace-overlap coordination.
 
 - **Sampling:** domain `stable_values` requires unchanged cohort/service and start
   identities, rejects failed/missing/duplicate measurements and retains the first
@@ -827,8 +860,8 @@ workspace effect coordination remain independently owned; production startup has
   kill/wait, public macOS rusage ABI and unsupported-platform errors. `memory_ops`
   owns collection serialization, real clocks, 30/5-second cache TTLs and timestamped
   wire snapshot assembly. Primary versus optional helper failure remains unchanged.
-  T1525 adds an independent tooltip-only Pi/tools observation: domain `pi_tree` and
-  `stable_pi_total` validate bounded current-app ancestry and birth stability; the
+  An independent tooltip-only Pi/tools observation uses domain `pi_tree` and
+  `stable_pi_total` to validate bounded current-app ancestry and birth stability; the
   native adapter reuses direct rusage and one additional bounded table cut. It is
   never admitted to primary caches/history and cannot invalidate primary success.
   See [scope, budgets and UI semantics](preferences-diagnostics.md#separate-pitools-footprint-t1525).
@@ -853,9 +886,9 @@ Explicit outer-only owners (not incomplete inner migrations):
 | `state_log.rs`               | Diagnostic filesystem adapter: real date, environment routing, 10 MiB rotation, ten-file pruning, append/flush lock and release/force exposure. Rotation-before-write-lock ordering and partial failures remain unchanged; no new persistence abstraction.                                    |
 | `webview_origin.rs`          | Tauri asset resolver and HTTP/CSP/header encoding. Framework resolver owns asset path handling; fixed origin, missing 404 and invalid-header omission stay unchanged. No new filesystem asset reader or permission policy.                                                                    |
 | `dev_bridge.rs`              | Loopback HTTP, bounded request/result correlation, Tauri events and debug/full/capture-only exposure are transport mechanics. No additional command or production exposure.                                                                                                                   |
-| `dock_icon.m`, `../build.rs` | Objective-C/AppKit icon lifetime, native compilation and build resource wiring; no domain policy. `lib.rs` remains registration/composition (final reconciliation T0990).                                                                                                                     |
+| `dock_icon.m`, `../build.rs` | Objective-C/AppKit icon lifetime, native compilation and build resource wiring; no domain policy. `lib.rs` owns registration/composition.                                                                                                                                                     |
 
-This outer composition has two narrow native bridge routes (T1239):
+This outer composition has two narrow native bridge routes:
 `web-inspector-status` and disable-only `web-inspector-revoke`. The bridge obtains
 fresh app birth identity through `memory_ops::current_app_identity` (no cache or
 process discovery), validates a closed identity-bound request, and delegates only
@@ -871,23 +904,23 @@ inspection-enable route or generic production invocation. About can be closed.
 
 Moved to [evidence](evidence/backend-architecture.md#native-diagnostics-and-platform-services-t0989--evidence-and-local-reasoning).
 
-## Final composition and local reasoning (T0990)
+<a id="final-composition-and-local-reasoning-t0990"></a>
+
+## Final composition and local reasoning
 
 `lib.rs` owns modules, managed-state registration, plugins, the invoke registry,
 window/menu/dock setup and selected-workspace runtime wiring. `main.rs` calls
 `run` only after production singleton admission (development omits that guard).
-Process-lifetime admission is minimal (T1471, replacing T1441's overlap-only coordination);
-normal release and dev-isolation process smoke remain required. `transport.rs` owns the unchanged
+Process-lifetime admission is minimal; workspace-overlap-only coordination is retired.
+Normal release and dev-isolation process smoke remain required. `transport.rs` owns the unchanged
 Tauri command signatures, off-thread delegation, wire responses and static
 cross-capability wiring. Its About payload is deliberately outer: it contains
 build/environment/runtime diagnostics rather than an inner business model.
 `test_support.rs` is reachable only through explicit `cfg(test)` registration;
 no inner API exports process/environment fixtures.
 
-All shared values now import their actual domain owner directly, rather than
-passing through native re-export facades. The historical references to T0990
-import reconciliation below are resolved by this completion; no temporary
-production migration adapter remains. Native selected-root, canonical-path,
+Shared values import their actual domain owner directly, not native re-export
+facades. No temporary production migration adapter remains. Native selected-root, canonical-path,
 Git-diff, live-session/channel and scheduler adapters remain necessary effects.
 Their capability-pair dependencies and justification are checked, not a universal
 exception for `workspace_ops`. Native Pi/start-channel authority remains explicit:
@@ -896,14 +929,14 @@ not through command transport or a service locator.
 
 Inputs/results/errors/effect ordering for each capability are documented above.
 Tauri names, argument names and registration order are pinned against the merged
-predecessor in `src-tauri/command-contract.json` (91 commands), with the T1701 optional picker argument explicitly added to the existing snapshot command; omitted arguments retain the predecessor behavior. Native connected
+snapshot in `src-tauri/command-contract.json`. The snapshot command's optional picker argument preserves default behavior when omitted. Native connected
 serialization/failure tests supplement this static registration regression.
 Existing command/event bodies, resource/lock lifetimes and managed-state setup
 are preserved; the original connected transport tests moved without changing
 assertions. This is not a protocol version, UI-intent or persistence change.
 
 The `remote_ci_repair_task` command takes optional `run_locator` and `epic_path`
-arguments (T1663). Its strict registration/argument
+arguments. Its strict registration/argument
 snapshot is intentionally updated for that approved protected-run boundary;
 old task-bound inputs refuse new effects. All other command entries and the
 strict equality guard remain unchanged.
@@ -912,18 +945,17 @@ The final Git-sync investigation starts at `lib.rs` registration, then
 `transport::sync_workspace_on_pi_start` → native `git_ops` admission → application
 `git_sync::execution` and domain paths. Unsafe local-ahead refusal can be explained
 and tested in the core; the two-tip observation, exact diagnostic and retained
-partial effects still need the native adapter/real-Git story. Compared with the
-pilot, execution policy is not mixed with process mechanisms. Compared with
-T0989, explicit transport adds one named file but removes root/type re-export
-indirection. The same trade-off holds for the other capability investigations
+partial effects still need the native adapter/real-Git story. Execution policy
+and process mechanisms have separate owners; transport wiring is explicit rather
+than hidden behind root/type re-export facades. The same reasoning applies to the other capability investigations
 above: OS errors, transaction/lock ownership and external helper policy still
 require adapter reading. No speed or stronger atomicity claim is made.
 
-## Native Pi/task-start seam (T1020)
+<a id="native-pitask-start-seam-t1020"></a>
 
-Before: `task_start_ops → pi_rpc_ops::RpcGlobalState` and
-`pi_rpc_ops → task_start_ops::{StartClaim, channel}` formed a reciprocal dependency.
-After:
+## Native Pi/task-start seam
+
+The native registry/start-authority graph is acyclic at the protected seam:
 
 ```text
 transport::StartAuthority → task_start::StartClaim
@@ -933,7 +965,7 @@ pi_rpc_ops → task_start::{StartClaim, Channel} → application::task_authority
 pi_rpc_ops::delegation → task_start::Channel::{renew_delegation, link_successor}
 ```
 
-Creator delegation renewal (T1763) lives in `pi_live/delegation.rs`. Each handle
+Creator delegation renewal lives in `pi_live/delegation.rs`. Each handle
 records the identity commands it has written. The stdout loop correlates Pi's
 success response for the newest one. Renewal then provisions a delegation-only
 channel outside the registry lock and installs it only while that generation and
@@ -963,10 +995,12 @@ registry/channel lock scope, claim precedence, refusal with protected bytes, poi
 locks, and owned-child cleanup after process-record failure. Existing raw-driver,
 transport and successor stories remain. Exact ops edges plus focused negative
 fixtures reject returning command-transport dependencies and a reverse dependency
-from native task-start authority into the registry. T1022 additionally resolves
-non-ops names and import/re-export routes, as described below.
+from native task-start authority into the registry. [Capability reference enforcement](#capability-reference-enforcement)
+resolves non-ops names and import/re-export routes as well.
 
-## Capability reference enforcement (T1022)
+<a id="capability-reference-enforcement-t1022"></a>
+
+## Capability reference enforcement
 
 `CapabilityGraph` in `scripts/check-rust-backend-guardrails.py` starts at the native
 library/binary and both core crate roots. Actual external/inline `mod` declarations,
@@ -1080,8 +1114,8 @@ The older `nativeOpsEdges` stays as an independent, stricter suffix-token ratche
 (including same-capability ops references); it is not a second ownership map.
 It is not removed until separate replacement coverage justifies that migration.
 
-Before T1022, non-ops dependencies such as a newly named authority/command module
-could evade the ops token rule. Fixtures now demonstrate rejection for direct,
+The capability-reference graph covers non-ops authority/command modules that the
+independent ops-token ratchet does not cover. Fixtures demonstrate rejection for direct,
 grouped/renamed/qualified, nested and multi-hop re-export routes, while allowing
 same-owner helpers, inward references, repeated references on a declared pair and
 the native claim seam. They also protect cfg unions, comments/literals, basename

@@ -19,6 +19,5 @@ Legacy Progress fields are tolerated but ignored. Readers/verification do not wr
 sync regenerates summaries without modifying checklists, creation omits the field,
 and finalization changes authorized status without writing a percentage.
 
-The one-time workspace migration that removed live Progress metadata (T1037) is
-complete; its tooling was retired in T1743. Remaining legacy fields in historical
+Live Progress metadata has no migration tool. Remaining legacy fields in historical
 checklists are left as-is.

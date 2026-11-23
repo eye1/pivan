@@ -10,19 +10,19 @@ The chart never resolves transitions, reads session stores or filesystem dates,
 or writes a migration. Exact and approved estimated timestamps are displayed
 identically; provenance is retained separately for review.
 
-## Migrated records use ordinary v1 timing (T1182)
+<a id="migrated-records-use-ordinary-v1-timing-t1182"></a>
 
-The selected workspace's 41 completed schema2/3 records were converted through a
-separate reviewed data PR before retiring the historical display/timing DTOs.
-Full byte-exact preimages and an input/output manifest remain outside live task
-discovery under `archives/kanban/T1182/`. There is no runtime migration or second
-analytics path. Other unsupported records retain metadata warnings and strict
-write/execution refusal; archive files are never loaded as current authority.
+## Migrated records use ordinary v1 timing
+
+Converted records use the ordinary v1 analytics path, with no runtime migration
+or second display/timing DTO. [Conversion history](evidence/documentation-contract-history.md#contract-wording-provenance)
+retains the 41-record migration, preimage/manifest location and reviewed sample.
+Unsupported records retain metadata warnings and strict write/execution refusal;
+archive files are never loaded as current authority.
 
 Ordinary v1 completion uses the latest valid Done transition by RFC3339 instant
-before lazy trace fallback. Stored starts, transitions, PRs and running/blocked
-scheduler claims were preserved, including failed CI. T1107's previously excluded
-stored start now contributes its explicitly approved 45h57m59s sample. Missing,
+before lazy trace fallback. Stored starts, transitions, PRs, failed CI and running/blocked scheduler claims
+retain their independent facts. Missing,
 invalid or inverted starts remain exclusions; completion bars, future-date guards,
 units and the five-sample floor are unchanged. Per-task details use the same path.
 Timing is not validation, closure, ownership, launch or deletion authority.
@@ -32,7 +32,9 @@ source merge is not an app installation. Rollback requires matching converted
 outputs/current ownership and the archived preimages with a compatible runtime,
 not blind overwrite of legitimate observations made after conversion.
 
-## Completion evidence (T1449)
+<a id="completion-evidence-t1449"></a>
+
+## Completion evidence
 
 Successful checklist status is required. The latest valid `toLane: Done`
 transition still wins by offset-aware RFC3339 instant, including genuine reclose;

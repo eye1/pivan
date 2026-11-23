@@ -1,6 +1,8 @@
 # Attributed completion and retired terminal evidence reports
 
-## Attributed completion (T1229)
+<a id="attributed-completion-t1229"></a>
+
+## Attributed completion
 
 Completion belongs to the operator or authorized session, not this reporting protocol.
 `task-finalize --capabilities` reports the supported operation;
@@ -22,7 +24,7 @@ rationale parser, report requirement or automatic post-merge closer is added.
 Legitimate no-PR tasks gain no PR requirement; ordinary merge need not wait for
 post-merge main CI, installation or release. Independent task-specific gates remain.
 
-The internal terminal-state inspection (the `kanban-terminal-state` command was retired in T1743) is read-only structural inspection, not admission. Its
+The internal terminal-state inspection (the `kanban-terminal-state` command is retired) is read-only structural inspection, not admission. Its
 legacy `RESULT: close-eligible` spelling means supported saved representation only.
 The finalizer does not call it. Frontend handoff records no longer classify prose or
 require PR sentences/selectors. Unattended merging is retired. Bounded foreground CI observation and checked
@@ -94,11 +96,12 @@ adoption. Roll back app/runtime/guidance together only after reviewing
 already-authored completion state. Prefer forward-fix if old readers would reinterpret
 it; never manufacture passing certificates or delete adverse evidence for rollback.
 
-## Retired terminal evidence reports (T1743)
+<a id="retired-terminal-evidence-reports-t1743"></a>
+
+## Retired terminal evidence reports
 
 The optional `pivan-harness terminal-evidence` report protocol (record, validate,
-activate, adopt, assess) and its internal modules were removed in T1743: no skill or
-prompt used it, completion never depended on it, and only two closed historical tasks
-carry `terminal-evidence.json` / `terminal-readiness.json`. Those files remain readable
-as plain history; nothing reads or acts on them. Record validation, smoke and delivery
-evidence in the task trace and PR instead. The command now refuses without effects.
+activate, adopt, assess) and its internal modules are removed. Existing
+`terminal-evidence.json` / `terminal-readiness.json` files remain readable as plain
+history; nothing reads or acts on them and completion does not depend on them. Record validation, smoke and delivery
+evidence in the task trace and PR instead. The command refuses without effects.

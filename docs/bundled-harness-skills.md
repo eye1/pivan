@@ -20,7 +20,9 @@ running sessions, historical packets, legacy workspace copies or custom resource
 it authorizes no install, restart, rollout or cleanup. Report source, dev-app,
 packaged-asset and installed-app evidence separately.
 
-## Read-only browser (T1708)
+<a id="read-only-browser-t1708"></a>
+
+## Read-only browser
 
 Files → Built-ins exposes the current compiled Markdown skill/helper inventory and
 GUI prompt templates before any session exists. `list_built_in_assets` and

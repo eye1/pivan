@@ -5,7 +5,9 @@
 exercises detection, valid controls and file routing through ESLint itself; the same tests run in the
 normal Vitest CI shards. A green source baseline alone does not prove rejection.
 
-## Resolved feature ownership (T0977)
+<a id="resolved-feature-ownership-t0977"></a>
+
+## Resolved feature ownership
 
 `frontend-boundaries/imports` in the real flat config checks browser production imports
 against `tooling/frontend-ownership.json`, including type-only imports, re-exports,
@@ -48,55 +50,55 @@ see [feature boundaries](frontend-feature-boundaries.md) for APIs, inventory rat
 exact migration debt and connected behavioral evidence. The exact development-only
 `tooling/frontend-boundaries.mjs` is excluded from production knip, not source code.
 
-Per-feature enforcement (task that introduced it in brackets):
+Per-feature enforcement:
 
-**Session (T0991):** real-config session domain/application type/barrel rejection probes and
+**Session:** real-config session domain/application type/barrel rejection probes and
 valid pure DTO/domain controls. Every session event adapter and application owner is
 covered by the event-only rule. Approved pure-shared leaves inherit ambient-effect
 and React/JSX restrictions directly from the checked inventory; no blanket exemption
 was added. The old response complexity hotspot was removed after separating state
 projection. See [session workflows](session-event-workflows.md) for exact ownership.
 
-**Interaction (T0993):** inward type/barrel and private-import rejection with valid
+**Interaction:** inward type/barrel and private-import rejection with valid
 shared/domain controls. Relocated UI/hooks/state keep A13–A15/transport/view-handle
 checks; image attachment preparation retains its old non-React helper restriction.
 ActivityFeed/PiActivityEntry retain the same exact-file complexity baseline at their
 new locations, with no threshold increase or directory-wide exception. Shared pure
 activity/model contracts inherit ambient-effect and React/JSX checks.
 
-**Kanban (T0995):** real-config application outward/type-import rejection, event-only
+**Kanban:** real-config application outward/type-import rejection, event-only
 ready/start/successor reconciliation controls and relocated UI raw-transport probes.
 Feature model helpers retain their previous non-React/JSX restrictions without claiming
 ambient-effect purity. Shared schema contracts are pure leaves; native admission wrappers
 remain platform services. See [Kanban workflows](kanban-workflows.md).
 
-**Workspace (T0997):** domain/application type/barrel rejection and valid narrow
+**Workspace:** domain/application type/barrel rejection and valid narrow
 route/capability controls. Workspace UI/state/models retain previous transport,
 A13–A15, view-handle and non-React restrictions. The exact relocated
 `app/events/fileWatcher.ts` retains whole-file fact-only enforcement. Shared epic
 colours and task identity inherit pure-shared effect restrictions; no thresholds
 or directory exclusions were weakened. See [Workspace browsing](workspace-browsing.md).
 
-**Editor (T0998):** domain/application/private-IO rejection with valid command/model
+**Editor:** domain/application/private-IO rejection with valid command/model
 controls. Moved shared UI keeps component-export and raw-transport guards; shared
 rendering keeps non-React/JSX restrictions. Shared tab DTOs, document parsers and
 path/edit-window models inherit inward/ambient-effect checks. The editor public graph
 has no reverse dependency on its feature consumers. See [Editor documents](editor-documents.md).
 
-**Monitoring (T1001):** domain/application type/re-export/private-import rejection
+**Monitoring:** domain/application type/re-export/private-import rejection
 and valid shared-wire/pure-projection controls. Moved UI/hooks/state retain existing
 transport, A13–A15 and component-export checks; monitoring domain gains inward and
 ambient-effect checks rather than merely retaining the former non-React rule.
-Native services remain platform adapters. Exact T1003 shell/platform/shared edges
+Native services remain platform adapters. Exact named shell/platform/shared edges
 are inventoried, not blanket exclusions. See [Monitoring workflows](monitoring-workflows.md).
 
-**Preferences (T1002):** domain/application outward/type/re-export/browser rejection
+**Preferences:** domain/application outward/type/re-export/browser rejection
 and valid shared-diagnostic controls, plus private workflow and relocated UI transport
 probes. Pure memory/payload helpers gain inward enforcement; Settings/About/indicators
 retain existing UI rules. Browser sampling/instrumentation remains explicitly outer,
 not falsely classified pure. See [Preferences and diagnostics](preferences-diagnostics.md).
 
-**Public entrypoints (T1019):** no unused public-entrypoint or owner-dependency permissions. The inventory
+**Public entrypoints:** no unused public-entrypoint or owner-dependency permissions. The inventory
 suite requires a foreign production consumer for every admitted public module and
 exact equality between declared and resolved feature dependencies. Real-config probes
 reject each retired module through type/value imports, type/value re-exports, import
@@ -173,7 +175,9 @@ development entrypoint, not a production import root. The real-config Vitest
 suite executes the module and would fail if its registration/import broke;
 production source dead-code checks remain unchanged.
 
-## Pure logic and transport boundaries (T875)
+<a id="pure-logic-and-transport-boundaries-t875"></a>
+
+## Pure logic and transport boundaries
 
 `no-restricted-imports` rejects `react` and `react/*` (including automatic JSX
 runtime subpaths and type-only imports) in `src/{lib,parsers}/**/*.{ts,tsx}` and
@@ -201,7 +205,9 @@ re-exports/call graphs are deliberately not tracked. This bounded lexical rule
 replaces the old name-only component selector; there is no name-only fallback.
 Use typed services rather than exploiting analysis limits.
 
-## External-event ownership (T875)
+<a id="external-event-ownership-t875"></a>
+
+## External-event ownership
 
 The harness thunk route, `app/events/**/*.{ts,tsx}`, Pi RPC subscription → event
 router → response handler chain and feature event directories listed above are
@@ -229,34 +235,24 @@ actual exported flat config and checks that literal file routes exist, including
 nested pattern arrays. It skips negations and glob/brace/character-class patterns;
 it does not prove that globs match every current owner.
 
-Source measurement on `ca1171ff566800bc674abe8c115882fcda1bfd59` found one required
-local remediation: `useDevBridge.captureSelfScreenshot` now delegates transport
+`useDevBridge.captureSelfScreenshot` delegates transport
 to `writeSelfScreenshot` in the existing `services/devBridgeEvents.ts` owner.
 DOM capture stays in the hook; command, payload, result, rejection and loading
 behavior are preserved. Contract tests and live `capture-self` smoke cover this
 path. Source lint needs no exceptions or broad refactor deferrals for these
-boundaries. No new tooling module or production dead-code exclusion was added.
+boundaries. [Measurement provenance](evidence/documentation-contract-history.md#contract-wording-provenance)
+retains the source revision and remediation history; there is no production dead-code exclusion.
 
-## T873 incremental candidate measurement
+<a id="t873-incremental-candidate-measurement"></a>
 
-Measured with installed ESLint 10 / typescript-eslint 8 / SonarJS 4 against base
-`3cc84279375be90faaf349056b37015be21a2a56` plus the custom-rule repair. ESLint read
-492 source/test files; candidate rules applied to production TS/TSX only, with
-`src/__tests__/` excluded. Each candidate used `error` and default options.
-No existing thresholds or hotspot overrides were raised.
+## Incremental candidate enforcement
 
-| Candidate                           | Findings | Decision and review                                                                                                                                                                                                                                                                                                       |
-| ----------------------------------- | -------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sonarjs/no-inverted-boolean-check` |        0 | Enable: makes negated equality checks explicit; focused rejected/accepted fixtures verify actual enforcement, not only configuration.                                                                                                                                                                                     |
-| `sonarjs/no-element-overwrite`      |        0 | Enable: catches consecutive repeated collection keys/indices, a plausible copy/paste data-loss bug; positive/negative fixtures verify it.                                                                                                                                                                                 |
-| `no-promise-executor-return`        |        2 | Defer: both are intentional timer scheduling expressions whose timer IDs are ignored, not failed Promise resolution. `useCommitAndPushAction.ts:52` (`handleCommitAndPushAll`) and `useDevBridge.ts:33` (`sleep`). Braced callbacks could remove the style findings in a future focused change; no behavior defect found. |
-| `no-template-curly-in-string`       |        6 | Reject for this repo-wide pass: intentional shell interpolation text at `pivanToolBoundaryGuard.ts:572` (two), `:587`, and `kanbanDispatcherPrompt.ts:35`, `:51`, `:106`. These are literal command/prompt placeholders, not missed JS interpolation.                                                                     |
-| `sonarjs/no-identical-functions`    |        1 | Defer: `CockpitGeneralWidgets.tsx:36` (`LongestToolCallBody`) repeats `LargestToolResultBody` at line 21. True duplicated JSX, no broken ownership or runtime defect established. A focused shared-body extraction could reduce duplication, but is not necessary to repair architecture enforcement.                     |
-| `sonarjs/no-nested-switch`          |        0 | Defer: blanket syntax restriction without a demonstrated defect or maintainability benefit in current source.                                                                                                                                                                                                             |
-
-Zero findings does not establish universal absence of noise. The two enabled
-rules have focused controls, no baseline suppressions and no remediation cost.
-T873 itself needed no runtime source changes or app-window screenshot. T875 adds
-real forbidden/allowed ESLint probes plus clean source lint and live screenshot
-transport smoke for its local remediation. Revert the scoped config/tooling/test
-change to roll back enforcement; no migration is involved.
+The enabled candidate rules are `sonarjs/no-inverted-boolean-check` and
+`sonarjs/no-element-overwrite`, with focused rejected/accepted controls and no
+baseline suppressions or raised thresholds.
+[Candidate measurement history](evidence/documentation-contract-history.md#contract-wording-provenance)
+retains all six candidates, counts, exact revision, examples and deferred/rejected
+reasons. Zero findings is not universal absence of noise. Source lint, rule fixtures
+and native screenshot-transport smoke prove different boundaries; no runtime-source
+change or screenshot is implied by a configuration-only measurement. Roll back the
+scoped config/tooling/test change without a persisted-data migration.

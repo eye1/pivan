@@ -305,5 +305,5 @@ explicit TERM only for separately authorized owned processes. Never broadly kill
 apps or delete directories; Git worktrees and children containing `.git` are preserved.
 For task resources use [scheduler ownership](task-scratch.md#automatic-terminal-task-retention),
 not model-initiated worktree removal/retention apply. Read-only worktree inventory is
-available through `pivan-harness worktree-audit` (read-only; removal options were dropped in T1743).
+available through `pivan-harness worktree-audit` (read-only; no removal options).
 An inventory is not cleanup permission.

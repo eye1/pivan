@@ -25,11 +25,13 @@ production callers. Native Git/file operations remain native.
 
 `task_retention_ops` additionally owns `retention.sweep` (`task-local-resource-deletion` and `origin-branch-deletion` effects), with `retention.inspect` as a read-only domain operation. They resolve candidates only from the selected workspace, never frontend-supplied deletion paths. See [terminal-task retention](task-scratch.md#automatic-terminal-task-retention) for eligibility, admission, ownership and evidence-expiry rules. Scheduling does not depend on Pi or Remote CI readiness. Open/resume sweeps are immediate; subsequent sweeps run one hour after completion. Lifecycle/CI hints and eligibility deadlines never accelerate cleanup or grant deletion authority.
 
-## Storage proof observation (T1512)
+<a id="storage-proof-observation-t1512"></a>
+
+## Storage proof observation
 
 `storage.disposable-inventory` remains a legacy read-only compatibility operation
 with an empty payload and no permitted effects. The native storage display no
-longer calls it (T1543): physical folder membership is observed in its existing
+longer calls it: physical folder membership is observed in its existing
 safe traversal, not inferred from deletion permission. The operation reuses the reviewed category
 proof semantics, including exact genuine historical markers without a retention override. It only enumerates the exact selected-workspace private category
 registration directory (at most 16,384 entries/five seconds), reusing current
@@ -106,7 +108,7 @@ UI, new cleanup settings or general arbitrary-path API is added. A manifest is n
 live-effect authority. See [registration reconciliation and scope](task-scratch.md#automatic-terminal-task-retention).
 
 Native operations and portable capabilities have no `remote-ci.execute-delegation`
-or `remote-ci.merge-handoff` (removed by T1602). Old requests refuse with no effects,
+or `remote-ci.merge-handoff`. Old requests refuse with no effects,
 including direct helper attempts. Native/application observation has no executor
 port, ignores old helper identities, and never merges or starts a session.
 Ordinary foreground delivery uses bounded `task-ci-wait` and the independently
@@ -122,11 +124,11 @@ The result names the task/request/repository/PR/head/base, generation, current
 state, control history, `inFlight` and acknowledgment message. History is bounded
 at 128 events; retained histories are never rewritten to make new effect capacity. Capacity never authorizes deleting history or replaying a merge.
 
-Task Details exposes no merge-delegation controls (T1425). Legacy controls
+Task Details exposes no merge-delegation controls. Legacy controls
 and v2 handoffs remain inspectable/revocable through genuine chat, which reuses live
 native operator-message membership, not editable message files:
 the native `remote-ci.merge-control` operation; the former `pivan-harness task-merge`
-CLI command is retired (T1743) because unattended merging is gone and these records are inert. The model interprets the operator's actual intent;
+CLI command is retired because unattended merging is gone and these records are inert. The model interprets the operator's actual intent;
 generated prompts and tool output never supply consent. Native acknowledgment
 names the queued effect; unknown/timeout is not acknowledgment or permission to
 retry. No new session, launch ledger or foreground-work consent ritual is added.
@@ -139,15 +141,17 @@ provider observations only; an already-issued external request can still complet
 Source retirement is not installed adoption, live drain/revocation or rollback.
 See [compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
 
-## Deterministic owning Remote CI Repair (T1545)
+<a id="deterministic-owning-remote-ci-repair-t1545"></a>
 
-Repair starts only from a failed protected-run link in Remote CI (T1663), with an operator-chosen owning epic (canonical Done owners included, T1688); observation never calls these operations.
+## Deterministic owning Remote CI Repair
+
+Repair starts only from a failed protected-run link in Remote CI, with an operator-chosen owning epic (canonical Done owners included); observation never calls these operations.
 
 **`remote-ci.repair-inspect`** (no effects) takes only string `runLocator` (serialized `protected-run-v2`: repository and numeric ID, workflow ID/path/name, event/ref/head/run/positive attempt). It returns current `runId`, `attempt`, `headSha`, `scope: protected-run-v2`, one literal serialized `selection`, identical verified-only `epics` and `availableEpics`, required `destinationDiagnostics: {epicPath, label, kind: "setup-required"|"unavailable", message}[]` and `failures[]` (`jobId`, authoritative `name`, `jobUrl`, `conclusion`), normalized by job ID (successful/skipped jobs are not failures).
 
 - Catalog clone fetch/push identity, exact primary Git root and provider repository/workflow/run/event/head/actually-protected ref/complete attempt jobs must agree, with final attempt, repository and protected-tip rechecks after pagination. PR events and unprotected feature contexts refuse.
 - At most 64 failed jobs and 16,000 serialized characters; excess refuses the whole snapshot. Missing, non-failed, unavailable, stale or ambiguous evidence refuses. Provider reads share the bounded attempt owner and a 45-second budget, with no network fallback.
-- **No-job runs (T1682).** A provider-complete `total_count=0, jobs=[]` on a freshly verified adverse run returns `failures: []` plus exactly `runFailure: {kind: "no-jobs", status: "completed", conclusion: "failure"|"timed_out"|"action_required", runUrl: <canonical run URL>, cause: null}`, frozen in `selection` too; native rejects bare empty or contradictory unions. No cause is inferred and no jobs are invented. A nonempty inventory without eligible failures, missing counts and partial inventories still refuse.
+- **No-job runs.** A provider-complete `total_count=0, jobs=[]` on a freshly verified adverse run returns `failures: []` plus exactly `runFailure: {kind: "no-jobs", status: "completed", conclusion: "failure"|"timed_out"|"action_required", runUrl: <canonical run URL>, cause: null}`, frozen in `selection` too; native rejects bare empty or contradictory unions. No cause is inferred and no jobs are invented. A nonempty inventory without eligible failures, missing counts and partial inventories still refuse.
 - Inspection errors offer a no-task/no-worker refresh. A newer running, adverse or successful attempt is described without rebinding the selected attempt.
 
 **Epic choice.** Only fully verified candidates are selectable: declared clone/provider identity plus committed clean primary/main saved-CI setup must match the failed repository and exact branch/base. Exactly one candidate may preselect; zero or several need an explicit choice. Unrelated active epics are excluded, there is no default epic and no catalog write. Diagnostics (at most 100, messages up to 512 characters) explain nonselectable matches; verified lists are unique-path, identical and at most 100. Missing diagnostics, mismatched lists or unknown kinds refuse. CI=no contradicting the base's actual failed run refuses to the setup owner. Inspection and Cancel never reopen epics.
@@ -186,7 +190,7 @@ The native boundary owns bounded subprocess lifetime and bounded diagnostics.
 Workspace and task readiness use 10 seconds; local Check/summary regeneration/cleanup use 120
 seconds; remote sweeps/delegation use 180 seconds. Remote observation additionally
 limits provider work to 150 seconds per sweep and 45 seconds per task, clipping each
-30-second maximum read to remaining time (T1307). Exhaustion preserves retained
+30-second maximum read to remaining time. Exhaustion preserves retained
 requests/history and reports deferred unavailable observations without blind replay;
 subsequent normal sweeps rotate toward the tail. Optional rerun-safe terminal-job
 reuse never caches admission/control or grants delegation. The unchanged hard
@@ -210,7 +214,7 @@ For isolated contributor smoke, debug builds accept an absolute
 builds ignore it. Mutation smoke must use fixture GitHub/signal adapters, never
 unrelated real PRs or processes.
 
-Terminal evidence is not an app-operation or Pi preparation prerequisite (T1233).
+Terminal evidence is not an app-operation or Pi preparation prerequisite.
 The retired creation initializer/descriptor/global report handshake has no alternate
 legacy admission route. Optional utilities refuse only their own damaged input;
 absent/present/damaged historical records remain unchanged through ordinary work.
@@ -218,8 +222,8 @@ Existing app wire, task identity/publication, Start, target/writer/worker and pr
 controls still protect their concrete operations, including unknown mutating formats.
 No new universal capability handshake replaces the removed one.
 
-New app/new runtime is the supported pair. For mechanical launch readiness
-(T1232), pair the source helper/native participants: existing content-digest ready
+New app/new runtime is the supported pair. For mechanical launch readiness,
+pair the source helper/native participants: existing content-digest ready
 requests are retained and rejected as incompatible target bindings, never migrated
 or replayed. Old participants may still refuse packet gaps; report that limitation,
 not a legacy-helper fallback. Public command/DTO shapes remain unchanged. New app/old runtime
@@ -234,5 +238,5 @@ new representation rather than interpreting it through A3. The generation-bearin
 execution payload intentionally rejects old callers, with no legacy merge fallback.
 Drain or revoke queued controls before rollback; restore matching readers or forward-fix
 rather than erase control/history. An external merge cannot be rolled back by metadata. A later compatible
-unified installer is required for operator delivery. This task does not install,
+unified installer is required for operator delivery. This interface grants no authority to install,
 release, restart the operator app or align other workspaces.

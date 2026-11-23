@@ -42,13 +42,15 @@ into one metadata-refresh intent at the next admitted opportunity. Neither timer
 sync. Missing workspace stops its lifetime; empty remote enrollment does not stop
 workspace observation or mean CI passed.
 
-## Protected-branch health (T1625)
+<a id="protected-branch-health-t1625"></a>
+
+## Protected-branch health
 
 ### Enrollment and canonical identity
 
 Task/PR activity enrolls repository identity with optional finite attribution, not
 an indefinite task alarm. Routine polling is limited by read-only task-reference
-eligibility (T1639), not perpetual/cold polling: any canonically open referencing task, or a
+eligibility, not perpetual/cold polling: any canonically open referencing task, or a
 Done/Cancelled task with an actual valid zoned **Closed at** less than 72 elapsed
 hours ago. Exactly 72 hours expires; missing, invalid or future closure dates do
 not qualify. No mtime/first-seen fallback or historical backfill exists. Union all
@@ -62,7 +64,7 @@ unambiguous repository identity. No prose/clone/epic-wide catalog presence is a 
 reference. Failed/no-follow/replaced reads retain last-good input with diagnostics;
 unknown is not an empty healthy view. Terminal packets without Closed at are
 cached authoritative exclusions, without reading unnecessary repository metadata;
-rotating reads notice reopening or a newly supplied canonical closure. The monitor-only reader (T1652) recognizes one canonical `## Status:` while ignoring subordinate `**Status:**` only under Notes → Original proposal metadata; competing canonical/other status declarations still refuse. Shared lifecycle close/write/retention admission is unchanged. A bounded derived `taskReferenceErrors` map records first-invalid attempts separately from valid last-good references, without inventing status or membership. Successful rereads and authoritative removal clear errors; old stores default to an empty map. Unvisited/invalid input keeps global selection incomplete but never assigns relevance to an unassociated repository. Known relevant failed reads retain uncertainty; a positive independent reference wins union membership. Removed authoritative references and closure
+rotating reads notice reopening or a newly supplied canonical closure. The monitor-only reader recognizes one canonical `## Status:` while ignoring subordinate `**Status:**` only under Notes → Original proposal metadata; competing canonical/other status declarations still refuse. Shared lifecycle close/write/retention admission is unchanged. A bounded derived `taskReferenceErrors` map records first-invalid attempts separately from valid last-good references, without inventing status or membership. Successful rereads and authoritative removal clear errors; old stores default to an empty map. Unvisited/invalid input keeps global selection incomplete but never assigns relevance to an unassociated repository. Known relevant failed reads retain uncertainty; a positive independent reference wins union membership. Removed authoritative references and closure
 are noticed in finite fair sweeps, without restarting the monitor. The archival
 identity seed remains read-only and creates no retroactive results/notifications.
 
@@ -88,7 +90,7 @@ Aliases are monitoring facts, not permission to rewrite saved merge setup.
 
 ### Current revision and retained failure
 
-Normal monitoring is **latest execution reporting** (T1678), not a protected-tip/
+Normal monitoring is **latest execution reporting**, not a protected-tip/
 event/history audit. Current identity is numeric/canonical repository,
 workflow ID and actual protected ref, including release paths. This is not proof
 of current HEAD, delivered revision, job coverage or repository-wide health.
@@ -112,7 +114,7 @@ PR/PR-target, foreign/fork and feature scopes cannot supply a winner. Numeric
 repository/head identity, exact ref/workflow/path/run/revision, positive current
 attempt and safe actual URL remain bound. Per-workflow run_number and creation
 chronology order observed executions; update time never promotes an old rerun.
-The operator explicitly accepted empirical newest-first collection ordering (T1678):
+The operator explicitly accepted empirical newest-first collection ordering:
 GitHub's endpoint documentation does not guarantee it. Observed inversion,
 duplicate/conflicting identity, changing totals and incomplete acquisition refuse.
 An unseen out-of-order newer run remains the disclosed accepted limitation, not a
@@ -165,7 +167,7 @@ not a convenient older green. There is no run-age window, per-event recovery
 queue, job/log scan, ancestry comparison or finite-certification reservation.
 
 Metadata has an accepted 30-minute lifetime and observation starts are spaced at
-least 180 seconds apart (T1669). The private optional `monitorMetadata` schema2 binds canonical/numeric repository
+least 180 seconds apart. The private optional `monitorMetadata` schema2 binds canonical/numeric repository
 and aliases, actual protected refs, current definition ID/name/path/state and
 ref-specific path presence. It survives helper/app restart without extending TTL
 on reads. Old schema1 is a cache miss, not evidence migration. Limits remain 64
@@ -249,9 +251,9 @@ write; all evidence remains intact. Old participants refuse v2; corrupt/unknown
 versions never reset to green. Matching helper/native/frontend adoption is required.
 
 The widget appears only for current relevant protected failures or explicit
-monitoring errors (T1674); healthy, pending-only, empty and uncertainty-only states have no
+monitoring errors; healthy, pending-only, empty and uncertainty-only states have no
 widget. Observation and retained evidence continue independently, and hidden is not
-a success claim. While visible, the complete-report contract (T1652) applies: the widget
+a success claim. While visible, the complete-report contract applies: the widget
 shows only a concise status and the **complete current
 report**: repository/protected branch, result, last check, safe run link(s). A pure
 feature-owned projection supplies both rendering and the complete clipboard text,
@@ -299,7 +301,7 @@ summary shortcut or persistent projection cache is used. Workspace switch/unmoun
 the timer and clears foreign facts.
 
 New task activity may still enroll a delivered-PR/requested-revision context, but
-there is no new automatic finite certification (T1678). Normal polling does not
+there is no new automatic finite certification. Normal polling does not
 call `attribute_tasks`, reserve certification time or mutate pending/frozen results.
 Task Details shows result-null contexts as **Unassessed**, never a promise of an
 automatic retry or a certificate derived from workflow green. No new on-demand
@@ -318,7 +320,9 @@ Grouping and raw receipt details are unchanged; historical success is not a fini
 revision result. Done, merged, empty requests and enrollment alone never imply
 checked=true. Historical records have no Repair affordance; exact failed protected-run actions belong to the current report, without inventing historical provenance.
 
-## Equivalent post-merge enrollment (T1609)
+<a id="equivalent-post-merge-enrollment-t1609"></a>
+
+## Equivalent post-merge enrollment
 
 Ordinary direct/PR/finalizer registration returns a durable repository-enrollment
 receipt and optional finite context. Duplicate activity coalesces; it does not
@@ -332,7 +336,9 @@ binding, immutable `enrollmentIdentity`, additive required checks and typed cove
 receipts remain where those separate consumers require them. Unknown/ambiguous
 identity refuses, and raw historical receipts are never retrofitted.
 
-## Concurrent close and observation persistence (T1444)
+<a id="concurrent-close-and-observation-persistence-t1444"></a>
+
+## Concurrent close and observation persistence
 
 Routine branch observation writes only its Git-private state, not historical
 Kanban. Finalization and explicit legacy registration/control writes retain their
@@ -348,7 +354,9 @@ retry or reaccept lifecycle. [Attributed completion](terminal-evidence.md#attrib
 owns that ceremony. Per-file atomic writes are not a multi-file transaction or
 worker/merge certificate.
 
-## Exact revocable unattended merge (T1230)
+<a id="exact-revocable-unattended-merge-t1230"></a>
+
+## Exact revocable unattended merge
 
 This is a compatibility anchor, not a handoff recipe. No new v1 grant/v2 handoff,
 background executor or timeout fallback exists. Native/application observers have
@@ -370,13 +378,15 @@ not installed workflow classifiers. Real protection/review/provider refusals bin
 Branch green, enrollment and historical coverage waive none of these controls.
 
 Strict legacy v1/v2 controls/history stay readable and inert. The native merge-control
-operation retains generation/head/native-origin/CAS controls; the `task-merge` CLI command is retired (T1743).
+operation retains generation/head/native-origin/CAS controls; the `task-merge` CLI command is retired.
 Marked/in-flight/unknown external effects require provider observation, never replay
 or a rollback claim. A confirmed merge does not authorize retrospective task-history
 rewrites; explicit current enrollment can record its finite context. Already-running
 old participants may still finish an external effect; source delivery cannot undo it.
 
-## Registered asynchronous failure lifecycle (T1192)
+<a id="registered-asynchronous-failure-lifecycle-t1192"></a>
+
+## Registered asynchronous failure lifecycle
 
 Lifecycle judgment, engineering validation, worker result, provider CI and action
 consent are independent. Explicit Start/Resume can authorize diagnosis despite
@@ -387,7 +397,9 @@ Ordinary agent close requires all agreed delivery PRs confirmed merged and remai
 work complete unless the operator explicitly accepts that particular unfinished
 delivery. No lifecycle state grants merge, repair, Start, release or cleanup.
 
-## Incremental obligation resolution (T1238)
+<a id="incremental-obligation-resolution-t1238"></a>
+
+## Incremental obligation resolution
 
 This section is retained **independent historical per-job hosted coverage**, not
 routine branch monitoring or current checked-merge admission. Its consumers include
@@ -404,7 +416,9 @@ inputs, changed shared inputs, incomplete topology and missing failed-job replac
 refuse. Input equality is not revision inclusion. Conditional skips remain raw skips
 and require the applicable original/replacement proof; no synthetic jobs are added.
 
-### Successful same-run reruns (T1373)
+<a id="successful-same-run-reruns-t1373"></a>
+
+### Successful same-run reruns
 
 `remote_ci_attempts.py` binds exact repository/workflow/run/head/branch, positive
 attempt and complete attempt-scoped jobs. Nullable legacy attempts require unique
@@ -415,7 +429,9 @@ Same-repository PR runs need actual `head_repository`; forks/unknown events and
 `pull_request_target` refuse. Distinct runs require creation order and inclusion.
 Later adverse attempts cannot borrow older success.
 
-### Complementary incremental repair witnesses (T1297)
+<a id="complementary-incremental-repair-witnesses-t1297"></a>
+
+### Complementary incremental repair witnesses
 
 An actual intermediate passing job can satisfy its own earlier failure only with
 supported input, complete matrix/job identity, single-attempt/order and inclusion
@@ -425,7 +441,9 @@ Frozen [repair cohort](../tools/pivan-harness/tests/fixtures/incremental-repair-
 and [captured incidents](../tools/pivan-harness/tests/fixtures/remote-ci-incidents.md)
 retain their provenance, not new current-task alarm obligations.
 
-### Canonical coverage reader compatibility (T1275)
+<a id="canonical-coverage-reader-compatibility-t1275"></a>
+
+### Canonical coverage reader compatibility
 
 Legacy v1 `coverage` contains version, required SHA, timezone-aware created time,
 required checks and optional exact feature/merge/PR binding. Typed readers preserve
@@ -433,10 +451,12 @@ it and compatible opaque data; absent witnesses stay absent. Representation is n
 proof, consent or success. Ordinary metadata writers preserve original timing and
 adverse/unknown fields; no render-time or historical recovery migration occurs.
 
-## Explicit Remote CI Repair (T1250)
+<a id="explicit-remote-ci-repair-t1250"></a>
+
+## Explicit Remote CI Repair
 
 Repair is an explicit ordinary owning task, not a branch-monitor effect. It is
-offered as an adjacent Repair action on each exact failed protected-run link (T1663),
+offered as an adjacent Repair action on each exact failed protected-run link,
 in place of receipt-bound Task Details/feature repair. Passed/pending/unavailable
 links get none; parent/job entries positively bound to one run lead to its whole-run
 owner. Preserve each link's verdict/order/href and complete report Copy; action/picker
@@ -449,7 +469,7 @@ reset on a fresh inspection and never change global settings. They remain live G
 intent, forwarded only to normal Kanban Start before its initial prompt, not part of
 the inspection token, publication payload or deterministic repair key. Nested picker
 Escape returns to repair selection without dismissing the report; cancelling repair
-before the final gesture publishes/starts nothing. Canonical Done owners are admissible (T1688) without
+before the final gesture publishes/starts nothing. Canonical Done owners are admissible without
 reopening them during inspection; unrelated active epics are not options. Exact failed branch selects
 the saved base, including slash-containing branches, never a default-main fallback.
 Single verified catalog candidate may preselect; multiple/zero never default to an
@@ -463,7 +483,7 @@ final attempt/protection/repository rechecks and bounded snapshots remain mandat
 No original task/receipt is required or fabricated. PR/feature/unprotected, stale,
 recovered, ambiguous, partial or incompatible input refuses before affected effects.
 A complete empty job inventory on an adverse run is distinct from unavailable
-inventory (T1682): an explicit bounded no-job run failure (cause unavailable) can form the
+inventory: an explicit bounded no-job run failure (cause unavailable) can form the
 ordinary owning task. The existing picker names the failed attempt, links exact run
 diagnostics and offers the same explicit epic/Create and start/Cancel controls. No
 startup cause, job identity, passing result or rerun authority is invented. Newer
@@ -497,14 +517,16 @@ run, diagnose/dispose the run-level failure instead of iterating nonexistent job
 An empty inventory or one passing job does not prove run-wide repair. Focused-first sufficient validation and ordinary affected
 platform/build/smoke gates bind. Production/UI/native/config/resource changes need
 appropriate integration evidence; emergency status waives none. A workflow
-rerun is authorized only by the conditional scheduled-workflow post-fix verification (T1757): for a
+rerun is authorized only by the conditional scheduled-workflow post-fix verification: for a
 scheduled workflow, after the correction is on the affected branch, the worker may start one fresh
 same-workflow run on that fixed branch and must prove its relevant coverage succeeded and the warning
 cleared. Cancellation, arbitrary reruns, release/deploy, installed patch/restart, historical migration
 or cleanup do not follow.
 See [typed repair operations](app-operations.md#deterministic-owning-remote-ci-repair-t1545).
 
-## Remote failure notifications (T1041)
+<a id="remote-failure-notifications-t1041"></a>
+
+## Remote failure notifications
 
 The task-history candidate/executor/storage worker and scheduler callback are
 removed from the active source path. Branch failures do not feed old notification
@@ -515,7 +537,9 @@ replayed, reset or retroactively settled. Retained native historical-session saf
 adapters do not revive notification delivery. Old installed participants require
 separately authorized compatible adoption; source delivery is not installation.
 
-## Repair diagnostic presentation (T1485)
+<a id="repair-diagnostic-presentation-t1485"></a>
+
+## Repair diagnostic presentation
 
 The maintained pure `lib/repairDiagnosticPresentation.ts` formatter treats supplied
 headings/fences/placeholder-looking content as indented literal data, substitutes
@@ -526,7 +550,9 @@ distinct. Current limits include eight failed/pending local checks, eight remote
 requirements, twelve sync files and 2,400-unit errors. This is presentation, not
 security enforcement or ticket/Start/delivery authority; live rechecks still bind.
 
-## Deliberate indicator details (T1530)
+<a id="deliberate-indicator-details-t1530"></a>
+
+## Deliberate indicator details
 
 Existing widget-owned nonmodal details open after 1000 ms hover or immediately on
 keyboard focus without invoking an action. Pointer/focus travel has 1200 ms grace;
@@ -552,52 +578,70 @@ Moved to [evidence](evidence/monitoring-workflows.md#compatibility-rollout-and-e
 
 The following compatibility headings preserve existing links. Their historical
 routine task-alarm orchestration, count projections and restart-settlement claims
-were replaced by protected-branch health above (T1625); they describe no current
+were replaced by protected-branch health above; they describe no current
 runtime behavior. Original fixture
 captures/provenance remain unchanged. Independent per-job/attempt/coverage contracts
 remain at their named owners, not as an active historical task alarm engine.
 
-### Local Remote CI validator reuse (T1390)
+<a id="local-remote-ci-validator-reuse-t1390"></a>
+
+### Local Remote CI validator reuse
 
 Legacy explicit readers reuse code only, validating fresh records. Routine branch
 observation does not scan/validate every old Kanban; no validator-result cache.
 
-### Outcome-based historical alarm retirement (T1465)
+<a id="outcome-based-historical-alarm-retirement-t1465"></a>
+
+### Outcome-based historical alarm retirement
 
 Outcome-only legacy proof remains for independently retained readers; there is no
 ordinary historical alarm retirement writer, retrospective bridge or task counter.
 It is not independent per-job coverage or current checked-merge approval.
 
-### Proven pending replacement (T1164)
+<a id="proven-pending-replacement-t1164"></a>
+
+### Proven pending replacement
 
 Retained readers preserve positive identity/order rules. Current branch pending and
 retained adverse facts are owned by the new reducer, not task metadata updates.
 
-### Superseded CI evidence parity (T1225)
+<a id="superseded-ci-evidence-parity-t1225"></a>
+
+### Superseded CI evidence parity
 
 Moved to [evidence](evidence/monitoring-workflows.md#retired-historical-orchestration-anchors--superseded-ci-evidence-parity-t1225).
 
-### Stranded feature reconciliation (T1245)
+<a id="stranded-feature-reconciliation-t1245"></a>
+
+### Stranded feature reconciliation
 
 Removed from routine observation. Old feature failures remain historical; unrelated
 base/nightly green cannot invent original provider evidence or current branch debt.
 
-### Captured real-data proof reconciliation (T1255)
+<a id="captured-real-data-proof-reconciliation-t1255"></a>
+
+### Captured real-data proof reconciliation
 
 Frozen exact provider receipts remain test inputs for surviving proof readers.
 Metadata-only exact lookup is not complete attempt/job proof or retrospective repair.
 
-### Current-cohort cancellation applicability (T1265)
+<a id="current-cohort-cancellation-applicability-t1265"></a>
+
+### Current-cohort cancellation applicability
 
 Independent coverage retains original/replacement applicability checks and actual
 matrix obligations. Cancelled/skipped alone is not passing evidence.
 
-### Recovered-CI alarm diagnostics (T1460)
+<a id="recovered-ci-alarm-diagnostics-t1460"></a>
+
+### Recovered-CI alarm diagnostics
 
 Old per-request diagnostic/count production is removed. New rows distinguish actual
 current branch state, retained failure, recovery pending and unavailable evidence.
 
-### Workflow-startup repair (T1378)
+<a id="workflow-startup-repair-t1378"></a>
+
+### Workflow-startup repair
 
 Retained zero-job binding requires exact push/repository/head/branch/single-attempt
 and canonical workflow ID/path/name plus complete zero jobs. A path-as-name startup
