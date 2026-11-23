@@ -42,7 +42,8 @@ describe("buildEpicAssistantPrompt", () => {
     );
     expect(section).toContain("read its checklist, plan and trace");
     // Step 6 may offer a prepared change, but only on confirmation.
-    expect(section).toMatch(/offer to prepare it[\s\S]*only after the operator confirms/);
+    expect(section).toMatch(/offer to prepare its content[\s\S]*only after the operator confirms/);
+    expect(section).toContain("building, testing and CI belong to that task");
     expect(text).toContain("preparation, not Start");
   });
 

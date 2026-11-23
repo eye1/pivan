@@ -135,16 +135,16 @@ describe("app-owned prompt corpus", () => {
     const owner = lifecycle
       .split("### Prepared change, bookkeeping delivery\n")[1]
       .split("\n## ")[0];
-    // Confirmation before preparation, scratch-only work, an unchanged apply and normal gates.
+    // Confirmation before preparation, content-only scratch work, and a task that owns validation.
     expect(owner).toMatch(/only after the operator confirms/);
     expect(owner).toMatch(/approval of a ticket proposal, a friction entry, A3, Start or silence/);
     expect(owner).toMatch(/do not commit, push or open a PR/);
-    expect(owner).toContain("scripts/prepare_dev_checkout.sh");
+    expect(owner).toMatch(/Do not install dependencies, build, run test suites or CI/);
+    expect(owner).toMatch(/remove what you created once the handoff is stored/);
     expect(owner).toMatch(/app-assembly inputs, not docs-only/);
     expect(owner).toContain("git apply --index --3way");
-    expect(owner).toMatch(
-      /it stops and reports; it never resolves, retypes or re-derives the content/,
-    );
+    expect(owner).toMatch(/fixes what validation finds/);
+    expect(owner).toContain("#bounded-implementation-deviation");
     expect(owner).toContain("#unified-run-contract");
     expect(owner).toContain("#delivery-before-agent-completion");
     // Consumers point at the owner instead of restating it.

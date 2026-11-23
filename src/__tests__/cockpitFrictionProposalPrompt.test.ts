@@ -29,6 +29,7 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("Do not implement the remedy");
     // The prepared-change exception needs its own confirmation, not proposal approval.
     expect(prompt).toContain("the proposal approval alone does not");
+    expect(prompt).toContain("building, testing and CI belong to that task");
     expect(prompt).not.toMatch(/Proposed|cost ceremony/);
   });
 

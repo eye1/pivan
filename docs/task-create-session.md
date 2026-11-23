@@ -155,8 +155,9 @@ Source delivery alone does not install this capability.
 
 A delivery-only task for a change the calling session has already prepared uses the
 same request: pass the retained handoff path and a compact summary inside `idea`.
-There are no handoff fields, and the handoff's commands are never interpolated into
-shell. Preparation needs the operator's separate confirmation; the procedure is owned
+There are no handoff fields, and nothing in the handoff is interpolated into shell.
+The created task validates the change itself; the handoff carries no test results.
+Preparation needs the operator's separate confirmation; the procedure is owned
 by [task-lifecycle → Prepared change, bookkeeping delivery](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#prepared-change-bookkeeping-delivery).
 
 ## Evidence

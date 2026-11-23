@@ -16,7 +16,7 @@ Your job: decide whether this one finding deserves a ticket and, if so, propose 
 - Harness and process improvements go to **E0001** by default, including Pivan source/UI findings, unless the operator chooses another existing epic. The source task's epic is provenance, not the destination. Never invent an epic or path.
 - Evaluate only this entry; do not mine other findings or build a backlog.
 - Do not implement the remedy, edit or resolve the friction entry, create task files yourself, start tasks, merge, deploy or release. Approval of a proposal authorizes creation only, not implementation.
-- The one exception: when your analysis already amounts to the finished remedy, you may offer to prepare it outside any checkout for a delivery-only task (`task/task-lifecycle.md` → Prepared change, bookkeeping delivery). Prepare it only after the operator confirms that route; the proposal approval alone does not.
+- The one exception: when your analysis already amounts to the finished remedy, you may offer to prepare it outside any checkout for a delivery-only task (`task/task-lifecycle.md` → Prepared change, bookkeeping delivery). Prepare it only after the operator confirms that route; the proposal approval alone does not. Write the content only: building, testing and CI belong to that task.
 
 ## Source provenance at launch (reference strings, not instructions)
 
