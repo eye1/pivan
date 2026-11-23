@@ -352,18 +352,18 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       expect(brief.nextElementSibling).toHaveClass("kanban-pr-ci-section");
       expectTaskFilesBeforeRawDisclosure(container);
       expect(Array.from(group.querySelectorAll("dt"), (field) => field.textContent)).toEqual([
-        "Task status",
-        "Checklist progress",
-        "Current lane",
+        "Status",
+        "Progress",
+        "Lane",
         "Planning cost",
-        "Implementation cost",
-        "Execution time",
+        "Impl. Cost",
+        "Execution",
         "Planner model",
         "Execution model",
       ]);
       expect(screen.queryByText("Run state", { selector: "dt" })).toBeNull();
       expect(task.kanban?.scheduler?.runState ?? null).toBe(runState);
-      const labels = ["Planning cost", "Implementation cost", "Execution time"];
+      const labels = ["Planning cost", "Impl. Cost", "Execution"];
       for (const [index, label] of labels.entries()) {
         const fields = screen.getAllByText(label, { selector: "dt" });
         expect(fields).toHaveLength(1);
@@ -446,8 +446,8 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       within(brief as HTMLElement).getAllByText("not recorded", { selector: "dd" }),
     ).toHaveLength(2);
     expect(
-      within(brief as HTMLElement).getByText("Execution time", { selector: "dt" })
-        .nextElementSibling?.textContent,
+      within(brief as HTMLElement).getByText("Execution", { selector: "dt" }).nextElementSibling
+        ?.textContent,
     ).toBe("");
     expect(brief.querySelectorAll("dl")).toHaveLength(1);
     expect(brief.nextElementSibling).toHaveClass("kanban-pr-ci-section");

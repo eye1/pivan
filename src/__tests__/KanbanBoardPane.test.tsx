@@ -365,7 +365,7 @@ describe("KanbanBoardPane", () => {
     expect(screen.getByText("metadata-parser")).toBeDefined();
     const projectionCard = screen.getByText("projection-board").closest("article")!;
     expect(within(projectionCard).queryByText("Lane")).toBeNull();
-    expect(within(projectionCard).queryByText("Task status")).toBeNull();
+    expect(within(projectionCard).queryByText("Status")).toBeNull();
     expect(within(projectionCard).queryByText("Active")).toBeNull();
     expect(within(projectionCard).queryByText("Not started")).toBeNull();
     expect(screen.getByLabelText("Implementation lane")).toBeDefined();
@@ -1305,12 +1305,12 @@ describe("KanbanBoardPane", () => {
     ).toBeNull();
     expect(indicatorGroup!.tagName).toBe("DL");
     expect(Array.from(indicatorGroup!.querySelectorAll("dt")).map((el) => el.textContent)).toEqual([
-      "Task status",
-      "Checklist progress",
-      "Current lane",
+      "Status",
+      "Progress",
+      "Lane",
       "Planning cost",
-      "Implementation cost",
-      "Execution time",
+      "Impl. Cost",
+      "Execution",
       "Planner model",
       "Execution model",
     ]);
@@ -1332,9 +1332,7 @@ describe("KanbanBoardPane", () => {
     ]) {
       expect(within(detail).getAllByText(label, { selector: "dt" })).toHaveLength(1);
     }
-    expect(
-      within(indicatorGroup!).getByText("Execution time").nextElementSibling,
-    ).toBeEmptyDOMElement();
+    expect(within(indicatorGroup!).getByText("Execution").nextElementSibling).toBeEmptyDOMElement();
     expect(within(detail).queryByText("Run state", { selector: "dt" })).toBeNull();
     expect(indicatorGroup!.textContent).toContain("not recorded");
     expect(executionModelField.closest(".kanban-detail-summary-group")).toBe(indicatorGroup);
@@ -1465,9 +1463,7 @@ describe("KanbanBoardPane", () => {
     const card = screen.getByText("execution-time-fixture").closest("article")!;
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByText("Execution time").nextElementSibling?.textContent).toBe(
-      expected,
-    );
+    expect(within(detail).getByText("Execution").nextElementSibling?.textContent).toBe(expected);
   });
 
   it("surfaces completed multi-repo PR and CI evidence in a dedicated Details section", async () => {
@@ -1555,9 +1551,9 @@ describe("KanbanBoardPane", () => {
         name: "https://github.com/example-org/km-repo-tasks/pull/157",
       }),
     ).toHaveAttribute("href", "https://github.com/example-org/km-repo-tasks/pull/157");
-    expect(
-      within(detail).getByText("Current lane").closest(".kanban-detail-field")?.textContent,
-    ).toContain("Done");
+    expect(within(detail).getByText("Lane").closest(".kanban-detail-field")?.textContent).toContain(
+      "Done",
+    );
     expect(within(evidenceList).getAllByRole("listitem")).toHaveLength(2);
     expect(
       within(detail).getAllByRole("link", {

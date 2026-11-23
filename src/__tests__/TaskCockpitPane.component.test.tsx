@@ -1019,9 +1019,7 @@ describe("TaskCockpitPane — with data", () => {
       uiPrefs: { activeCockpitRailPanel: "details" },
     });
     const detail = screen.getByLabelText("Cockpit task detail");
-    expect(within(detail).getByText("Execution time").nextElementSibling?.textContent).toBe(
-      expected,
-    );
+    expect(within(detail).getByText("Execution").nextElementSibling?.textContent).toBe(expected);
   });
 
   it("renders shared Kanban task detail content in the Details tab for the live task", async () => {
@@ -1123,7 +1121,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(executionModelField.querySelector("dd")?.textContent).toBe("openai/gpt-5.5");
     expect(within(detail).queryByText("Run state", { selector: "dt" })).toBeNull();
     const planningCostField = field("Planning cost");
-    const implementationCostField = field("Implementation cost");
+    const implementationCostField = field("Impl. Cost");
     const ciMonitorField = within(detail).getByRole("group", { name: "CI monitor" });
     const piSessionField = field("AI session");
     expect(executionModelField.parentElement).toHaveClass("kanban-detail-summary-group");
@@ -1141,12 +1139,12 @@ describe("TaskCockpitPane — with data", () => {
     expect(implementationCostField.closest(".kanban-detail-summary-group")).toBe(indicatorGroup);
     expect(executionModelField.closest(".kanban-detail-summary-group")).toBe(indicatorGroup);
     expect(Array.from(indicatorGroup!.querySelectorAll("dt")).map((el) => el.textContent)).toEqual([
-      "Task status",
-      "Checklist progress",
-      "Current lane",
+      "Status",
+      "Progress",
+      "Lane",
       "Planning cost",
-      "Implementation cost",
-      "Execution time",
+      "Impl. Cost",
+      "Execution",
       "Planner model",
       "Execution model",
     ]);
@@ -1167,9 +1165,7 @@ describe("TaskCockpitPane — with data", () => {
     ]) {
       expect(within(detail).getAllByText(label, { selector: "dt" })).toHaveLength(1);
     }
-    expect(
-      within(indicatorGroup!).getByText("Execution time").nextElementSibling,
-    ).toBeEmptyDOMElement();
+    expect(within(indicatorGroup!).getByText("Execution").nextElementSibling).toBeEmptyDOMElement();
     expect(planningCostField.textContent).toContain("$0.004567");
     expect(implementationCostField.textContent).toContain("$0.004321");
     expect(planningCostField.classList.contains("kanban-detail-field-medium")).toBe(false);

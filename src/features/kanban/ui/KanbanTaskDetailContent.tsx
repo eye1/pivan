@@ -273,16 +273,16 @@ export function KanbanTaskDetailContent({
           />
         </div>
         <DetailBoxGroup label="Task summary fields" className="kanban-detail-summary-group">
-          <DetailField label="Task status">{metadataText(task.statusText, "unknown")}</DetailField>
-          <DetailField label="Checklist progress">{task.progressPercent ?? 0}%</DetailField>
-          <DetailField label="Current lane">{currentLaneLabel(card)}</DetailField>
+          <DetailField label="Status">{metadataText(task.statusText, "unknown")}</DetailField>
+          <DetailField label="Progress">{task.progressPercent ?? 0}%</DetailField>
+          <DetailField label="Lane">{currentLaneLabel(card)}</DetailField>
           <DetailField label="Planning cost">
             {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
           </DetailField>
-          <DetailField label="Implementation cost">
+          <DetailField label="Impl. Cost">
             {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
           </DetailField>
-          <DetailField label="Execution time">
+          <DetailField label="Execution">
             {formatTaskDetailsExecutionTime(deriveTaskExecutionTimeDurationMs(task))}
           </DetailField>
           <DetailField label="Planner model">{formatTaskModel(metadata?.plannerModel)}</DetailField>
