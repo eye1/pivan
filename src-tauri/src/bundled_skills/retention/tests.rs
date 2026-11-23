@@ -63,6 +63,8 @@ fn seed_inventory_with_retired(
             && (*p != ".agents/skills/pragmatic-engineering/SKILL.md" || skills >= 10)
             && (*p != ".agents/skills/ci-design/SKILL.md" || skills >= 11)
             && (*p != ".agents/skills/rh-epic/repo-catalog-schema.md" || skills >= 12)
+            // Pre-rename history never contained the later canonical-only skill.
+            && *p != LATER_CANONICAL_SKILL
     });
     // Preserve original positions for fleet-era fixtures; post-retirement history
     // omits the complete set. Counts above retain their historical additive labels.
@@ -330,6 +332,65 @@ fn renamed_retained_generation_uses_original_bytes_not_current_compiled_bytes() 
         fs::read_to_string(retained.join(".agents/skills/task/SKILL.md")).unwrap(),
         mismatched
     );
+}
+
+// A canonical generation published before the documentation skill was bundled:
+// today's bytes without that skill, named by its own original digest.
+fn seed_pre_documentation_canonical(support: &Path) -> (PathBuf, String) {
+    let root = materialize(support).unwrap();
+    fs::remove_dir_all(root.join(".agents/skills/documentation")).unwrap();
+    let mut digest = Sha256::new();
+    digest.update(b"pivan-skill-generation-v1\0");
+    digest.update(context(Path::new("<generation-root>")).as_bytes());
+    for (relative, bytes) in ASSETS.iter().filter(|(p, _)| *p != LATER_CANONICAL_SKILL) {
+        digest.update(relative.as_bytes());
+        digest.update([0]);
+        digest.update((bytes.len() as u64).to_be_bytes());
+        digest.update(bytes);
+    }
+    let name = format!("{:x}", digest.finalize())[..12].to_string();
+    let retained = root.parent().unwrap().join(&name);
+    fs::rename(&root, &retained).unwrap();
+    fs::write(retained.join("pivan-skill-context.txt"), context(&retained)).unwrap();
+    (retained, name)
+}
+
+#[test]
+fn canonical_generation_without_the_later_documentation_skill_is_preserved() {
+    let support = tempfile::tempdir().unwrap();
+    let (old, name) = seed_pre_documentation_canonical(support.path());
+    owned(&old, &name).unwrap();
+    assert!(validate(&old).is_err(), "history is not current inventory");
+    let asset = old.join(".agents/skills/task/SKILL.md");
+    let before = fs::read(&asset).unwrap();
+    let current = materialize(support.path()).unwrap();
+    assert_ne!(current, old);
+    assert!(current.join(LATER_CANONICAL_SKILL).is_file());
+    assert!(!old.join(".agents/skills/documentation").exists());
+    assert_eq!(fs::read(&asset).unwrap(), before);
+    assert_eq!(
+        preview_path(support.path(), &asset),
+        Some(asset.canonicalize().unwrap())
+    );
+    assert_eq!(
+        inventory(&support.path().join("harness-skills"))
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(materialize(support.path()).unwrap(), current);
+}
+
+#[test]
+fn canonical_generation_missing_any_other_skill_is_not_historical() {
+    let support = tempfile::tempdir().unwrap();
+    let (old, name) = seed_pre_documentation_canonical(support.path());
+    fs::remove_file(old.join(".agents/skills/smoke-testing/SKILL.md")).unwrap();
+    assert!(owned(&old, &name)
+        .unwrap_err()
+        .contains("incomplete or mixed canonical skill inventory"));
+    assert!(materialize(support.path()).is_err());
+    assert!(old.join(".agents/skills/task/SKILL.md").is_file());
 }
 
 #[test]

@@ -34,8 +34,8 @@ EPICS = ROOT / "epics"
 AGENTS = ROOT / "AGENTS.md"
 # Complete app-owned identity set, verified against packaged assets by tests.
 BUNDLED_SKILL_NAMES = frozenset({
-    "bash-cli", "ci-design", "clean-code", "delivery-engineering", "pragmatic-engineering", "epic",
-    "gh-git", "resolve-conflicts", "task", "smoke-testing",
+    "bash-cli", "ci-design", "clean-code", "delivery-engineering", "documentation",
+    "pragmatic-engineering", "epic", "gh-git", "resolve-conflicts", "task", "smoke-testing",
 })
 # Existing ordered registries keep their bytes and old base associations.
 LEGACY_SKILL_TARGETS = {

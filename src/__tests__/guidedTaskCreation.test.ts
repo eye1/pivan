@@ -557,6 +557,8 @@ function expectTechnicalSpecGuidance(prompt: string) {
   expect(prompt).toContain("Technical specification: not applicable — <reason>");
   expect(prompt).toContain("`task` → Bounded implementation deviation");
   expect(prompt).toContain("Early smoke and stable-head validation");
+  expect(prompt).toContain("`documentation/SKILL.md` → Task packet");
+  expect(prompt).toContain("A small change gets no spec");
 }
 
 function expectRefactoringEngineeringPrereads(prompt: string) {

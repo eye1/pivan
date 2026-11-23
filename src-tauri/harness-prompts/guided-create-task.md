@@ -46,10 +46,10 @@ Once complete, do not ask for a separate final approval: create the task.
 
 ## Writing the packet
 
-Follow `task/task-lifecycle.md` → Create a new task, Nonredundant packet authoring, Checklist phase authoring and Whole-packet reconciliation. In short:
+Read `documentation/SKILL.md` → Task packet, then follow `task/task-lifecycle.md` → Create a new task, Checklist phase authoring and Whole-packet reconciliation. In short:
 
-- `plan.md` holds the contract once (problem, outcome, scope/non-goals, acceptance, strategy, analyzed context, overlap result, constraints, risks, assumptions); `checklist.md` holds actionable phases; `trace.md` holds history. Write the checklist Goal as the task outcome, not generic document-ownership explanations; retain normal navigation links.
-- Implementation tasks get `tech-spec.md` with the ten standard sections (see task-lifecycle step 5), implementation-ready where proven and with bounded open decisions where not. Exempt tasks record `Technical specification: not applicable — <reason>`.
+- Size the packet to the change. `plan.md` holds the contract once (problem, outcome, scope/non-goals, acceptance, decisions and their reasons, constraints and risks). Give the overlap result and the entry points a coder needs in a line or two, not a log of what you read. `checklist.md` holds actionable phases; `trace.md` holds history. Write the checklist Goal as the task outcome, not generic document-ownership explanations; retain normal navigation links.
+- A small change gets no spec: docs-only work, guidance or prompt wording, research, a mechanical change, delivery of a prepared change, or one that is localized, reversible and clear in intent. Record `Technical specification: not applicable — <reason>`. Write `tech-spec.md` only when the coder needs a technical contract, with only the sections that have task-specific content.
 - Cite standing policy by its owner instead of copying it: `task` → Unified run contract, Diagnosis and bounded necessary repair, Delivery before agent completion; `delivery-engineering` → Early smoke and stable-head validation; the epic `repos.json` CI setup. Write only genuine task-specific deviations or stronger obligations, once, with their source.
 - Give the coder bounded deviation authority (`task` → Bounded implementation deviation) and the approved batch boundary; material expansion must stop for approval.
 - Before setting `**Task creation state:** finalized`, reconcile the whole packet with the accepted conversation.

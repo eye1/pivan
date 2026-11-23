@@ -112,7 +112,7 @@ You keep the best part: deciding what to build.
 
 Every task moves through the same five stages, which are also the columns of the Kanban board.
 
-1. **Create.** You describe what you want in a sentence or a screenshot. A planning session asks about anything unclear and writes the task: a plan with scope and acceptance criteria, a checklist of phases, and a technical spec when the task changes code. The task waits in Intake until you start it. Alternatively, talk the idea and its design through with the epic assistant; the task is created at the end of that conversation.
+1. **Create.** You describe what you want in a sentence or a screenshot. A planning session asks about anything unclear and writes the task: a plan with scope and acceptance criteria, a checklist of phases, and a technical spec when the change needs a technical contract. The task waits in Intake until you start it. Alternatively, talk the idea and its design through with the epic assistant; the task is created at the end of that conversation.
 2. **Implement.** Starting a task opens an agent session in a separate Git worktree, so parallel tasks do not collide. The session reads the task files and the bundled engineering skills, then does the work and ticks off the checklist as it goes.
 3. **Validate.** The session checks the result against the acceptance criteria with tests and, where the risk justifies it, a smoke run of the real product with screenshots.
 4. **Deliver.** The change goes out as a pull request. It merges only after the required CI checks pass on that exact commit.
@@ -127,7 +127,7 @@ The design is deliberately simple: state in files, history in Git, a plan before
 ### A project that stays workable as it grows
 
 - **The problem:** the agent lacks context, state is scattered across chat histories, and your own picture of the project fades.
-- **What Pivan does:** each task is a folder of plain files: `plan.md`, `checklist.md`, `trace.md` and, for code changes, `tech-spec.md`. They live in a Git repository you own, called the workspace. A session resumes from these files, so work survives a closed session, a new model or a compacted context. Because the record is plain text, an agent can search years of decisions with ordinary tools such as `grep`.
+- **What Pivan does:** each task is a folder of plain files: `plan.md`, `checklist.md`, `trace.md` and, for changes that need a technical contract, `tech-spec.md`. They live in a Git repository you own, called the workspace. A session resumes from these files, so work survives a closed session, a new model or a compacted context. Because the record is plain text, an agent can search years of decisions with ordinary tools such as `grep`.
 - **Where you see it:** the task details dialog, and the Plan, Tech Spec, Checklist and Trace tabs in the Cockpit.
 - **The limit:** Pivan records every decision but does not draw you a map of the codebase. The record is only as good as the plans and traces written into it.
 

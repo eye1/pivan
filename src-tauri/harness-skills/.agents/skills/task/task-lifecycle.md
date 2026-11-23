@@ -25,11 +25,11 @@ All intake, including harness improvements in E0001 from friction and learnings,
 
    Never reserve a second ID, renumber, or adopt a matching manual ticket. Do not Start a task whose publication is not verified. Details: source [task publication recovery](https://github.com/codexa-bh/pivan/blob/main/docs/pivan-harness-cli.md#task-publication-recovery).
 
-3. **Write `plan.md`** before the checklist: goal/problem, desired outcome, scope and non-goals, acceptance criteria, analyzed context, constraints, risks, assumption resolutions and high-level strategy. Not the granular checklist, not the code-level spec. For Kanban tasks read [stage semantics](kanban-stages.md); stages describe purpose and grant no Start.
-4. **Decide on `tech-spec.md`.** Required when the task changes tracked implementation: source, tests, scripts, configuration, workflows, schemas, build/install or packaged runtime behavior (mixed tasks included). Docs-only, research/audit/report and bounded mechanical tasks are exempt: write `Technical specification: not applicable — <reason>` in the checklist instead.
-5. **Write the spec** (when required), linking back to checklist and plan, with sections: Execution outcome and guardrails; Current behavior and evidence; Target files and symbols; Required behavior; Interfaces and data shapes; Edge cases and rejected cases; Tests and validation; Compatibility, rollout, and observability; Open technical decisions; Coder deviation authority. Unused sections say `Not applicable — <reason>`. Don't invent unproven code details; material ambiguity is a clarification blocker. Tests and validation name task-specific tests, commands and smoke scenarios and point to standing defaults ([delivery-engineering](../delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation), [unified run contract](SKILL.md#unified-run-contract), [diagnosis and repair](SKILL.md#diagnosis-and-bounded-necessary-repair)) instead of restating them. State a genuinely stronger task obligation once, with its source.
+3. **Write `plan.md`** before the checklist, sized to the change: [documentation → Task packet](../documentation/SKILL.md#task-packet) owns what each packet file holds, what to leave out and how large it should be. For Kanban tasks read [stage semantics](kanban-stages.md); stages describe purpose and grant no Start.
+4. **Decide on `tech-spec.md`** with that guide. A small change gets a plan and a checklist only: write `Technical specification: not applicable — <reason>` in the checklist. Write a spec when the coder needs a technical contract the plan and the code do not give.
+5. **Write the spec** (when needed), linking back to checklist and plan, with only the guide's sections that have task-specific content. A material ambiguity is a clarification blocker, not something to invent.
 6. **Status:** `🟡 Not started` by default; `🟡 In progress` only when the operator explicitly asks to start now and all gates pass.
-7. **Write `checklist.md`** with the canonical heading, navigation, status block (keep the helper's `**Created by:**` line), goal and phases (see [phase authoring](#checklist-phase-authoring)). Do not duplicate the plan (see [nonredundant authoring](#nonredundant-packet-authoring)). Link the spec or record the exemption. Do [whole-packet reconciliation](#whole-packet-reconciliation) before setting `**Task creation state:** finalized`.
+7. **Write `checklist.md`** with the canonical heading, navigation, status block (keep the helper's `**Created by:**` line), goal and phases (see [phase authoring](#checklist-phase-authoring)). Do not duplicate the plan. Link the spec or record that there is none. Do [whole-packet reconciliation](#whole-packet-reconciliation) before setting `**Task creation state:** finalized`.
 8. **Leave it unstarted.** If Kanban metadata is created, use Dispatcher-managed / A3 defaults, keep explicit choices and saved HITL gates, and leave scheduler/owner/run fields null. Then verify:
 
    ```bash
@@ -55,19 +55,6 @@ A proportionate reasoning sequence, not a form or approval ceremony:
 
 Use [pragmatic-engineering](../pragmatic-engineering/SKILL.md) for speculative mechanisms and hidden policy, [clean-code](../clean-code/SKILL.md#separation-of-concerns-first) for responsibility design, and [delivery-engineering](../delivery-engineering/SKILL.md#small-batch-planning-and-scope-alarms) for batch size and scope alarms.
 
-### Nonredundant packet authoring
-
-Each substantive fact or rule has one owner; link to it instead of restating it:
-
-- `plan.md` — intent, scope, non-goals, acceptance and rationale.
-- `tech-spec.md` — the task-specific technical contract.
-- `checklist.md` — actionable steps and current work.
-- `trace.md` — execution history and evidence.
-
-A checklist Goal describes the task's intended outcome, not generic explanations of which document owns which information. Keep normal applicable document links in packet navigation, and retain task-specific references that help define the outcome.
-
-Generic policy (validation sequence, publication/CI/merge, diagnosis and repair, resources, Start, completion) stays in its skill, doc or `repos.json`. Packets cite it and state only genuine task-specific deviations or stronger obligations, once, with their source. A task that changes that standing policy follows [changing a documented rule](SKILL.md#changing-a-documented-rule). Keep concrete examples, unique constraints and justified exceptions; never delete required content to save space. Repeated words and short links are not redundancy. This is authoring guidance, not a size limit or a reason to rewrite old packets.
-
 ### Whole-packet reconciliation
 
 Before finalizing, compare the whole plan, spec and checklist with the accepted conversation, not just the latest summary. Carry over the intended change, unchanged behavior, scope and non-goals, settled choices, rejected proposals, operator corrections and bounded open decisions into their owning sections. Never resurrect a rejected proposal or drop a constraint while shortening. Resolve contradictions first. A coder should not need the original conversation to understand the agreed boundary. Structural verification checks representation, not semantic agreement.
@@ -82,7 +69,7 @@ Before finalizing, compare the whole plan, spec and checklist with the accepted 
 
 ### Where improvements belong
 
-When proposing a harness or guidance improvement, choose the cheapest suitable layer: universal workspace policy in `AGENTS.md`, frequent reusable guidance in the relevant skill, rare detail in an on-demand helper or doc, deterministic behavior in code and tests. Consumers get short pointers, not copies. Harness and process improvements are created as ordinary tasks in **E0001 (harness improvements)**, usually from friction findings and session learnings.
+Harness and process improvements are created as ordinary tasks in **E0001 (harness improvements)**, usually from friction findings and session learnings. Choose the cheapest suitable layer for the remedy with [documentation → Choosing the layer](../documentation/SKILL.md#choosing-the-layer).
 
 ### Requested executable chains
 
@@ -106,7 +93,7 @@ An epic assistant or a Cockpit friction session sometimes analyzes a change so d
    - the release-note fragment text, or the no-note reason;
    - the smoke evidence, or why a screenshot is not applicable;
    - content deliberately dropped, decisions left open, and any further delivery such as a selected-workspace alignment PR.
-4. **Delegate creation** with `pivan-harness task-create-session`, passing the handoff path and a compact summary as idea data. The task packet links the handoff instead of copying it. App defaults apply unless the operator chooses models or autostart.
+4. **Delegate creation** with `pivan-harness task-create-session`, passing the handoff path and a compact summary as idea data. The task packet links the handoff instead of copying it, and is a small one: a plan and a checklist, no spec. App defaults apply unless the operator chooses models or autostart.
 5. **The delivery task** checks the patch hash and base, applies the patch unchanged (`git apply --index --3way`) and compares every changed file with its prepared copy. On a conflict, a mismatch or a difference after a later base sync it stops and reports; it never resolves, retypes or re-derives the content, and the operator decides. It then adds the supplied release note, prepares dependencies, runs the named checks on its own head and delivers under the [unified run contract](SKILL.md#unified-run-contract). If a check shows the content needs correcting, it reports rather than editing. The preparer's results waive nothing: smoke, impact review, gates and [delivery before completion](SKILL.md#delivery-before-agent-completion) still apply.
 
 ## Start a new iteration

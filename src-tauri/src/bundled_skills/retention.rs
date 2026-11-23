@@ -15,6 +15,9 @@ const RETIRED_SKILL_ANCHOR: &str = ".agents/skills/rh-gh-git/SKILL.md";
 // that predate it lack it; when present it sits directly after rh-task/SKILL.md.
 const RETIRED_HELPER_ANCHOR: &str = ".agents/skills/rh-task/SKILL.md";
 const RETIRED_HELPER: &str = ".agents/skills/rh-task/e0001-proposals.md";
+// Bundled after the rename to canonical names: canonical generations published
+// before it lack it, and stay recognized through their original digest.
+const LATER_CANONICAL_SKILL: &str = ".agents/skills/documentation/SKILL.md";
 const RETIRED_SKILL_ASSETS: [&str; 5] = [
     ".agents/skills/rh-gh-git-fleet/SKILL.md",
     ".agents/skills/rh-gh-git-fleet/bulk-config-patterns.md",
@@ -152,12 +155,16 @@ fn owned(path: &Path, name: &str) -> Result<(), String> {
         let expected: BTreeSet<_> = ASSETS
             .iter()
             .map(|(p, _)| p.to_string())
+            .filter(|p| p != LATER_CANONICAL_SKILL || inventory.contains(LATER_CANONICAL_SKILL))
             .chain(std::iter::once("pivan-skill-context.txt".to_string()))
             .collect();
         if inventory != expected {
             return Err("incomplete or mixed canonical skill inventory".into());
         }
-        for (relative, _) in ASSETS.iter().filter(|(p, _)| p.ends_with("/SKILL.md")) {
+        for (relative, _) in ASSETS
+            .iter()
+            .filter(|(p, _)| p.ends_with("/SKILL.md") && inventory.contains(*p))
+        {
             let name = Path::new(relative)
                 .parent()
                 .and_then(Path::file_name)
@@ -202,6 +209,7 @@ fn owned(path: &Path, name: &str) -> Result<(), String> {
                         ".agents/skills/smoke-testing/SKILL.md"
                             | ".agents/skills/pragmatic-engineering/SKILL.md"
                             | ".agents/skills/ci-design/SKILL.md"
+                            | LATER_CANONICAL_SKILL
                     )
                     && !RETIRED_SKILL_ASSETS.contains(p)
             })

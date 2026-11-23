@@ -54,7 +54,7 @@ Readiness checks confirm the target, not packet completeness: a missing plan, tr
 
 1. Before switching away from a previously active task, run its task-state sweep and delete its `.lock`. Do not infer "active" from same-owner locks.
 2. Lock the task with `pivan-harness lock <task>/.lock`, even if the lock looks like yours; this refreshes it.
-3. Read task state. For implementation tasks with `tech-spec.md`, the checklist plus spec are the execution packet; without a spec (exempt or older tasks) use checklist, plan and trace. On resume also read the latest trace entries. Open `plan.md` and wider docs when the packet points there or a decision needs them.
+3. Read task state. When the task has a `tech-spec.md`, the checklist plus spec are the execution packet; without one (small or older tasks) use checklist, plan and trace. On resume also read the latest trace entries. Open `plan.md` and wider docs when the packet points there or a decision needs them.
 4. If `epics/<epic>/repos.json` exists, read it in full.
 5. Retained task inputs, attachments and outputs go in the primary workspace's `artifacts/<epic>/<task>/` (see [workspace artifacts](https://github.com/codexa-bh/pivan/blob/main/docs/workspace-artifacts.md)); legacy task `content/` stays readable. Exception: screenshots submitted to guided Create are temporary evidence, not artifacts; see [create](task-lifecycle.md#create-a-new-task) step 9.
 6. Summarize the current state briefly, then do the next unfinished checklist item unless a real gate blocks it.
@@ -78,13 +78,7 @@ Run the [task-state sweep](task-state.md) before switching tasks, ending a sessi
 
 ## Changing a documented rule
 
-When your work changes a rule or contract that a standing document already states, rewrite the passage that states it so that it reads as the rule in force now. This covers repository documentation and epic `repos.json` catalogs as well as skills and other maintained guidance. Do not append a paragraph that describes what a task changed, such as "T0123 extends the above": the reader then has to work out the current rule from the old text plus every later delta.
-
-- **Keep everything that still holds.** Carry over each constraint, reason, example and exception that remains true, and remove only what the change makes false. Fold in earlier amendments to the same rule while you are there; if they conflict, settle which one applies from the history or ask, and do not guess. The aim is one readable statement, not a shorter document, and a rule about a new subject still gets its own passage.
-- **Record history where history is kept.** What changed, when and for which task belongs in `trace.md`, the PR or a changelog. Adding entries there is correct, and task IDs are fine in them.
-- **Link the authority for an exception.** When an exception rests on a decision made elsewhere, state the exception as it applies now and link the decision (a task, PR or policy section) instead of retelling how it was reached.
-
-Apply this to the passages your task changes, and check it when you review the branch before publishing. It governs how a change is written down, not whether the change is allowed. It is not a reason to rewrite other documents and it adds no approval step. Task packets follow [nonredundant packet authoring](task-lifecycle.md#nonredundant-packet-authoring).
+Before you write or change repository documentation, skills, prompts, `AGENTS.md`, epic guidance or a task packet, read [documentation](../documentation/SKILL.md): it owns where each fact belongs, how large each document should be and what to leave out. The rule that matters most during implementation: when your work changes a rule a document already states, rewrite that passage so it reads as the rule in force now. Do not append a paragraph describing what your task changed; history goes in `trace.md`, the PR or release notes. Check this when you review the branch before publishing.
 
 ## Explicit workspace maintenance
 
@@ -178,7 +172,7 @@ Load `gh-git` before the first git or PR step.
 
 ### Bounded implementation deviation
 
-With a tech spec, you may deviate from proposed files, functions or local design when the repository shows a safer, simpler or more correct way that stays within goal, scope, acceptance and gates. Record minor adaptations in the next update; update `tech-spec.md` before finishing a phase for a material technical-contract change. Documenting a delta is not operator approval for it: changes to scope, acceptance, unapproved public behavior, policy/safety boundaries or deploy authority follow [material-scope approval](#material-scope-changes-require-operator-approval).
+You may deviate from the files, functions or local design a packet proposes when the repository shows a safer, simpler or more correct way that stays within goal, scope, acceptance and gates. Record minor adaptations in the next update; for a material technical-contract change, update `tech-spec.md` (the plan when the task has no spec) before finishing the phase. Documenting a delta is not operator approval for it: changes to scope, acceptance, unapproved public behavior, policy/safety boundaries or deploy authority follow [material-scope approval](#material-scope-changes-require-operator-approval).
 
 ### Shared smoke/resource placement
 
