@@ -57,7 +57,7 @@ For each explicitly selected file, record original relative path, destination,
 size and SHA-256; verify originals, copy exclusively into the canonical selected
 workspace, then verify the destination before removing any tracked original in a
 feature PR. Identical destinations may be reused; collisions/changed bytes stop.
-For the explicitly authorized paired selected-workspace migration (T1717/T1718),
+For the explicitly authorized paired selected-workspace migration,
 hash-verified primary-workspace copies, preserved Git history and documented recovery
 replace the independent-backup prerequisite; independent backup is optional. Preserve
 source/recovery data until local copies and Git recovery are verified. This is not
@@ -103,11 +103,13 @@ Native composer/session cleanup owns only its temporary staging, never task-spec
 evidence copies or retained artifacts. Task copies outlive that cleanup and handoff
 only until ordinary scheduler-owned scratch expiry; no image-specific hold is added.
 
-Submitted guided Create images are therefore temporary evidence, not retained artifacts (T1738);
-nothing else in the T1717 artifact rule changes. Genuine retained attachments, existing artifact copies and historical links remain
+Submitted guided Create images are therefore temporary evidence, not retained artifacts;
+the artifact rule otherwise remains unchanged. Genuine retained attachments, existing artifact copies and historical links remain
 unchanged; no migration or cleanup is implied.
 
-## Backup retirement (T1684)
+<a id="backup-retirement-t1684"></a>
+
+## Backup retirement
 
 Pivan provides no artifact backup: automatic/manual transfers, Settings,
 status/recovery, Scheduler enrollment, AI setup help, and both `artifact-backup`

@@ -1,6 +1,6 @@
 # Cockpit projections and artifact workflows
 
-Cockpit is a read-model/presentation consumer of task and session facts (T0996).
+Cockpit is a read-model/presentation consumer of task and session facts.
 It does not own native admission, Pi ingestion, Git transport or task publication.
 Pending task activation is rejected (operator-approved) after the originating
 session is unregistered or its RPC mapping changes.
@@ -30,11 +30,10 @@ compatibility exports; new inward contracts use leaf shared types.
 The shared `AiTraceControl`/`MessageTraceControl` leaf components express an inspection
 callback, not Cockpit navigation. Session interaction consumes them without importing
 Cockpit UI. Shared legacy task-association/inference helpers serve launch/resume and
-receipt composition; they are not duplicated inside Cockpit. The aggregate parser
-barrel remains app composition for unmigrated consumers; Cockpit's artifact renderers
-import their own parser directly.
+receipt composition; they are not duplicated inside Cockpit. Cockpit's artifact renderers import their own parser directly; shared document
+parsers serve other consumers without an aggregate compatibility barrel.
 
-The outer header accepts a thin session-control slot (T1486). The far-right
+The outer header accepts a thin session-control slot. The far-right
 Tool-boundary guard checkbox consumes the session-interaction owner, not task
 assignment or preferences; it remains available with “No live task.” Status, lane
 and progress stay in the existing left title block. No live target means no control.
@@ -60,7 +59,7 @@ refresh loaded path-matched artifacts in all registered sessions, plus the exist
 live-session fallback, without changing selection, tabs or cockpit visibility.
 
 Confirmed task Start explicitly refreshes the canonical workspace summary and the
-originating session's checklist artifact after guarded lifecycle persistence (T1412).
+originating session's checklist artifact after guarded lifecycle persistence.
 The existing In progress → Active badge projection consumes those facts; no shadow
 status, model edit, navigation or watcher delivery is required. Refresh retains the
 same per-artifact/task/RPC/registration stale-result rejection described above.
@@ -146,7 +145,9 @@ presentation builder supplies full/compact size and duration rows; correlation o
 metric-specific name precedence, thresholds, measurements, compact identities and
 bounded preview/detail policies remain independent and unchanged.
 
-### Targeted widget analysis (T1728)
+<a id="targeted-widget-analysis-t1728"></a>
+
+### Targeted widget analysis
 
 Five accessible list-header actions analyze largest files, context loads, longest
 calls, largest non-read results and failures. The common pure widget prompt owner
@@ -178,7 +179,9 @@ its own action, including when its count badge is absent. No summary-strip/per-r
 analysis action is added. File opening, AI Trace controls and Friction proposals keep
 their existing owners. See [launch isolation](session-launch-workflows.md#improvement-intake-and-historical-review-t1381).
 
-## Captured Diff categories (T1634)
+<a id="captured-diff-categories-t1634"></a>
+
+## Captured Diff categories
 
 Diff projects captured session edits, not a complete disk or Git comparison. One
 visible-files selector drives its badge, list, edit totals and selection fallback.
@@ -186,7 +189,7 @@ Worktree, Scratch and Task are independent filters; only Worktree starts
 enabled. `uiPrefs.cockpitDiffFilters` is shared across Cockpit sessions for this app
 run, allows all off and is never persisted. Selected paths stay per session.
 
-Keyboard (T1765, repaired by T1782): activating a primary filename control
+Keyboard: activating a primary filename control
 (including its nested text) focuses that row without scrolling, including on macOS
 WebKit. With a file row focused, unmodified ↑/↓ selects the adjacent rendered row
 and focuses it, exactly like a click, via a list-scoped handler
@@ -209,7 +212,9 @@ an empty result. There is no Diff follow/pin mode; shared edit tabs/All edits re
 unchanged. Raw captured facts are retained independently for ingestion and lifetime
 regressions; filtering never rewrites history or grants file-read authority.
 
-## Bulk derived-result lifetime (T1239)
+<a id="bulk-derived-result-lifetime-t1239"></a>
+
+## Bulk derived-result lifetime
 
 The module-level artifact and session-file selectors retain their latest computed
 result even when the Cockpit has no mounted consumer. Reselect's weak memoization
@@ -255,11 +260,13 @@ availability. Assigned sessions show the full rail except four conditional tabs:
 An unavailable saved tab projects Session without rewriting the saved user intent;
 the Session dock stays mounted.
 
-## Local smoke screenshot projection (T1180)
+<a id="local-smoke-screenshot-projection-t1180"></a>
+
+## Local smoke screenshot projection
 
 Smoke projects the Cockpit task identity, not Sidebar selection. Nonpersisted `uiPrefs`
 remembers a selected filename and gallery/detail presentation per open numeric Cockpit session, guarded by its RPC,
-workspace and task identity (T1494). User navigation writes that single owner through
+workspace and task identity. User navigation writes that single owner through
 a current-registration/context check; removal, unregister, remapping and task/workspace
 replacement invalidate affected bookmarks. Idle and artifact clearing are not closure.
 Rail switches, Cockpit unmount and switching still-open sessions preserve independent
@@ -272,7 +279,7 @@ Editing, modified/composing keys and other surfaces are not intercepted. Mode su
 rail/Cockpit remounts alongside the filename; scroll is a mounted-view mechanic only.
 A session/context-keyed active viewer owns only disposable image resources; a single
 Cockpit-local metadata hook supplies both the positive-only Smoke total badge and the
-viewer (T1195).
+viewer.
 Serialized discovery refreshes 2 seconds after settlement across selected tabs
 while the Cockpit is mounted and document-visible. Missing/changed context,
 listing failure and hiding clear the count; late or hidden results are rejected.
@@ -316,15 +323,17 @@ Moved to [evidence](evidence/cockpit-projections.md#protected-evidence-boundarie
 
 Moved to [evidence](evidence/cockpit-projections.md#representative-change-impact-probe).
 
-## Exact remaining integration seams
+<a id="exact-remaining-integration-seams"></a>
 
-The inventory records every retained outer-to-legacy import, not directory exemptions.
-Workspace scan/read/reveal integration is consumed pending T0997; tab/Markdown link and
-edit-window presentation pending T0998; Git selection/status/diff transport and
-`taskGitState` pending T0999; CI detail facts pending T1001; preference UI intent pending
-T1002. T1003 owns root DTO/hooks/shared presentation, parser aggregation, shared Redux
-logging registration and final app composition. Existing other-feature removal owners
-remain unchanged. No T0996 compatibility edge is left unowned.
+## Current integration owners
+
+The checked inventory records named public imports, not directory exemptions or
+pending ticket assignments. Workspace owns scan/read/reveal APIs; Editor owns tabs,
+Markdown links and shared edit-window presentation; Git owns selection/status/diff
+projections; Monitoring owns CI facts; Preferences owns preference UI intent. App
+composition binds these APIs, root/store contracts and shared Redux logging.
+Platform owns typed native transport; shared leaves own reused DTOs and presentation.
+Cockpit imports its artifact parsers directly; the mixed parser barrel is removed.
 
 The shared session/harness/diff reducers were deliberately not moved under Cockpit:
 Kanban, session events and session launch also publish those facts. Putting them under

@@ -1,6 +1,6 @@
 # Claude Code subscription integration
 
-Pivan bundles the [Pi maintainers' extension](https://github.com/earendil-works/pi-claude-code), pinned to commit `d5b5e04c314d3452d357174d16d10dda34daa2d2` (package `@earendil-works/pi-claude-code` 0.1.0, MIT). It is **Off by default**. No runtime package installation or arbitrary extension discovery is enabled. Bundled Pi 1.5.2 remains the host. T1789 applies checked source-owned build-time corrections against that exact pin: cloned historical CLI system messages omit rejected per-message `output_config`, and existing stream events preserve upstream SSE chunk timing/provenance without tagging CLI/final replay. Top-level request settings, saved carriers, auth and transport routing remain unchanged. Preparation verifies exact upstream inputs and corrected output digests; packaged inventory verifies the corrected bytes. There is no installed-runtime patch or dependency upgrade.
+Pivan bundles the [Pi maintainers' extension](https://github.com/earendil-works/pi-claude-code), pinned to commit `d5b5e04c314d3452d357174d16d10dda34daa2d2` (package `@earendil-works/pi-claude-code` 0.1.0, MIT). It is **Off by default**. No runtime package installation or arbitrary extension discovery is enabled. Bundled Pi 1.5.2 remains the host. The bundle applies checked source-owned build-time corrections against that exact pin: cloned historical CLI system messages omit rejected per-message `output_config`, and existing stream events preserve upstream SSE chunk timing/provenance without tagging CLI/final replay. Top-level request settings, saved carriers, auth and transport routing remain unchanged. Preparation verifies exact upstream inputs and corrected output digests; packaged inventory verifies the corrected bytes. There is no installed-runtime patch or dependency upgrade.
 
 ## Enable and apply
 
@@ -25,12 +25,11 @@ authentication or launch authorization. Explicit unavailable selections remain v
 and retained for launch verification. [Preparation lifetime](session-interaction.md#model-choices-and-authentication-presentation-t1727)
 owns reuse, cancellation and freshness limits. The full warning below is unchanged.
 
-The pin's fallback catalog can map an older model ID to a moving CLI alias. Real
-T1789 testing found Pi's fallback Haiku4.5 selection reaching upstream Haiku5.5;
-that mismatch also affects Pi's recorded price metadata and model-specific replay
-capabilities. Explicit discovered Haiku5.5 was reconciled with its upstream response
-and completed the tested scenarios. The replay correction is not a catalog/alias
-routing fix, and Pi's selected label alone is not actual-service model proof.
+The pin's fallback catalog can map an older model ID to a moving CLI alias, which
+also affects recorded price metadata and model-specific replay capabilities.
+The replay correction is not a catalog/alias routing fix, and Pi's selected label
+alone is not actual-service model proof. [Real-service observations](evidence/documentation-contract-history.md#contract-wording-provenance)
+retain the tested Haiku4.5/Haiku5.5 mismatch and reconciled explicit selection.
 
 ## Privacy, quota and limitations
 

@@ -1,7 +1,7 @@
 # Pivan — State Architecture
 
 **Date:** 2026-06-22
-**Task:** T370 — compact state architecture guide
+Current state, event and persistence contracts.
 
 This is the canonical agent-facing guide for Pivan Redux/state work. Read Quick rules and A10–A15 before changing state, then only the touched boundary and applicable selector/action/persistence/backpressure/testing sections selected by the [quickstart](pivan-overview.md#behavior-routes-and-code-evidence). Cross-cutting or uncertain state ownership expands to all relevant sections, then the complete guide if needed. The feature boundary sections here canonically own state constraints; specialist links own feature contracts. Open current source and matching tests for field-level truth, not a prose inventory. Code/doc disagreement requires investigation.
 
@@ -68,7 +68,7 @@ Thunks may dispatch multiple actions only for multi-fact IO transactions, such a
 
 <a id="a14--harness-updates-per-session-data-user-updates-ui-state-the-two-layers-never-cross-t057"></a>
 
-### A14 — Harness updates per-session data; user updates UI state. The two layers never cross. (T057)
+### A14 — Harness updates per-session data; user updates UI state. The two layers never cross.
 
 Pi RPC, file-watcher, native git, and backend events write only domain/session facts such as:
 
@@ -114,7 +114,9 @@ are bounded syntactic enforcement, not whole-app semantic or interprocedural ana
 
 Violating this contract creates mystery cascades: an external event changes a view the user did not request, a component effect reacts, and more dispatches follow. Keep the boundary strict.
 
-### A15 — Controlled-view pattern: view libraries are driven one-way from Redux (T080)
+<a id="a15--controlled-view-pattern-view-libraries-are-driven-one-way-from-redux-t080"></a>
+
+### A15 — Controlled-view pattern: view libraries are driven one-way from Redux
 
 View libraries with internal state are controlled projections of Redux.
 
@@ -145,7 +147,7 @@ exemptions. Shared preference/diagnostic projections do not depend on feature po
 
 ## Preference and diagnostic boundary
 
-T1030's automatic workspace sync preference is a native-persisted value with one
+The automatic workspace sync preference is a native-persisted value with one
 `uiPrefs.workspaceAutoSync` projection (selected root, acknowledged snapshot,
 request ID and apply/error facts). `workspaceAutoSyncThunks` owns IO; the shared
 selector denies unresolved/applying/error/wrong-root state and combines the choice
@@ -153,7 +155,7 @@ with the dev safety gate. Async native get/set is not a reducer/localStorage wri
 Request identities reject late results; switching roots cannot reuse another root's
 choice. Settings, watcher and explicit Pi effects consume this same projection.
 
-T1716's Claude Code enable choice has one app-wide native-persisted value and one
+The Claude Code enable choice has one app-wide native-persisted value and one
 `uiPrefs.claudeCode` acknowledgment/request/operation/error projection. It is not
 browser-persisted or workspace-scoped. Passive Settings reads return the native
 lifetime's startup presence observation, not a new CLI/auth/catalog probe. Explicit
@@ -161,7 +163,7 @@ unavailable-only Recheck and confirmed revision-checked saves use typed thunk IO
 late replies cannot retire newer requests. Failed saves preserve the acknowledgment,
 not phantom success. Toggle changes never express model/session/task UI intent.
 
-T1569 cleanup expiration has one installation-wide `uiPrefs.cleanup` acknowledged
+Cleanup expiration has one installation-wide `uiPrefs.cleanup` acknowledged
 native policy/revision and request/operation/error projection. It is not browser-persisted
 or scoped to the selected workspace. Typed service/thunk IO owns read/save; request
 identity rejects stale reads, and an in-flight save excludes overlapping IO. A failed
@@ -184,10 +186,10 @@ Kanban eligibility is a pure read-only decision through
 `features/kanban/index.ts`. Board/detail/Start callers share this policy; it neither
 owns Redux state nor replaces native admission. See
 [feature boundaries](frontend-feature-boundaries.md) for the tested dependency graph,
-real/replaced story boundary and successor owners. A13–A15 restrictions also route
+real/replaced story boundary and current composition owners. A13–A15 restrictions also route
 through feature UI/hooks/state/event directories; domain cannot import the store.
 
-Kanban Start/Resume sequencing now lives in `features/kanban/application/` behind
+Kanban Start/Resume sequencing lives in `features/kanban/application/` behind
 narrow capabilities. `features/kanban/state/kanbanThunks.ts` composes existing state
 owners and translates user landing; `features/kanban/events/` never dispatches UI
 intent. See [Kanban workflows](kanban-workflows.md) for failure ordering and the
@@ -219,10 +221,10 @@ and app composition owns Git/Cockpit/CI effects. Instance disposal cancels queue
 frontend refreshes and cannot stop a replacement; already-started native work is
 not cancelled. Retention stays an app selected-workspace lifetime adapter.
 
-`workspace.storageUsage` (T1512) is the sole transient frontend projection of
+`workspace.storageUsage` is the sole transient frontend projection of
 native measured-content-read-only storage snapshots and transport errors. The app-lifetime passive
 reader rejects disposed/foreign/old-generation IO; panes only render it. Native
-workspace lifetime, not React mounts or observation reads, owns scans and T1566's
+workspace lifetime, not React mounts or observation reads, owns scans and the
 scope-bound derived cache/lifecycle policy. Renderer state remains transient; no UI
 refresh or persistence scheduler is introduced. Details:
 [Files storage estimates](workspace-browsing.md#files-storage-estimates-t1512).
@@ -274,7 +276,7 @@ shadow of live inventory; closing removes them. Resources remains on live invent
 ## Monitoring boundary
 
 [Monitoring workflows](monitoring-workflows.md) owns the existing local Check,
-and remote CI slices under `features/monitoring/state/`. T1573 retires the transient
+and remote CI slices under `features/monitoring/state/`. There is no transient
 network outage/recovery slice after removing its timer and badge; original failures
 remain in Git/CI diagnostics rather than a global connectivity projection. Independent capability
 lifetimes publish facts only; hooks own React/clock integration. The selected-workspace remote lifetime is independent of old active-request keys;
@@ -443,7 +445,7 @@ before tab intent. Up to 64 bounded numeric timing observations recover only for
 matching live RPC/path/native-generation identities. Open clock boundaries never
 survive: uncaptured/reset gaps remain unmeasured and pending Idle is not completion.
 This same-native checkpoint adds no disk/localStorage state or measurement accumulator.
-A separate numeric timing sidecar (T1527) restores trustworthy saved-session coverage on
+A separate numeric timing sidecar restores trustworthy saved-session coverage on
 explicit Resume, not navigation; Unknown remains a derived session-activity-Total remainder.
 No drafts or physical file tabs reopen, no replacement worker is
 started, and full native restart remains blank. Recovery also suppresses automatic

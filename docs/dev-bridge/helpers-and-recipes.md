@@ -44,7 +44,7 @@ The helper validates the wizard/prerequisite/Pi-readiness path, invalid-folder h
 ## Tooltip focus and Escape smoke (full bridge only)
 
 ```bash
-# Memory is a deliberate modal, unlike other hover/focus status-widget popovers (T1556).
+# Memory is a deliberate modal, unlike other hover/focus status-widget popovers.
 scripts/dev_bridge.sh focus-selector '.memory-indicator' 0
 scripts/dev_bridge.sh assert-selector 'button.memory-indicator[aria-expanded="false"]'
 scripts/dev_bridge.sh assert-selector 'body:not(:has(.status-details-toggle))'

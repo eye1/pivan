@@ -28,13 +28,13 @@ SCENARIO_PAGE_BYTE_LIMIT = 48_000
 
 
 def prose(text):
-    return re.sub(r"^```[^\n]*\n.*?^```\s*$", "", text, flags=re.M | re.S)
+    return re.sub(r"^(`{3,})[^\n]*\n.*?^\1`*\s*$", "", text, flags=re.M | re.S)
 
 
 def anchors(text):
-    """GitHub-style ATX heading IDs, including duplicate heading suffixes."""
+    """GitHub-style ATX heading IDs and explicit compatibility anchor aliases."""
     counts = {}
-    result = set()
+    result = set(re.findall(r'''<a\s+id=["']([^"']+)["']\s*></a>''', prose(text)))
     for heading in re.findall(r"^#{1,6}\s+(.+?)\s*#*\s*$", prose(text), re.M):
         heading = re.sub(r"\[([^]]+)\]\([^)]*\)", r"\1", heading)
         slug = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
@@ -143,3 +143,12 @@ def test_documented_smoke_helper_options_match_source_interface(tmp_path):
 def test_navigation_checker_detects_fragment_and_duplicate_heading_ids():
     assert anchors("# Alpha `beta`\n## Alpha beta\n```md\n# Not a heading\n```\n") == {"alpha-beta", "alpha-beta-1"}
     assert "missing" not in anchors("## Present\n")
+
+
+def test_navigation_checker_recognizes_real_aliases_but_not_archived_markdown():
+    text = ('<a id="old-contract-t0123"></a>\n\n## Current contract\n'
+            '````markdown\n<a id="not-a-route"></a>\n# Old heading\n'
+            '[Archived link](missing.md)\n```sh\nexample\n```\n````\n')
+    assert anchors(text) == {"old-contract-t0123", "current-contract"}
+    assert "missing.md" not in prose(text)
+    assert "not-a-route" not in prose(text)

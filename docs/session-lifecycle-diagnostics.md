@@ -46,7 +46,7 @@ restarts, not cleared at startup. Older `pivan.lifecycle.v1` records remain read
 and coexist until ordinary rotation. Retention duration depends on event volume;
 there is no guaranteed number of days or complete crash history.
 
-Production-enabled `pivan.lifecycle.v2` observations (T1220) exist so unattended
+Production-enabled `pivan.lifecycle.v2` observations exist so unattended
 incidents do not require the operator to remember a reset timestamp:
 
 | Field                           | Meaning                                                                                                                                                            |
@@ -107,15 +107,17 @@ can provide additional renderer/process facts when authorized. Never automate ho
 sleep or mutate an installed operator session merely to gather evidence. Follow
 actual tool-access restrictions; do not use another access route to bypass a denial.
 
-**Delivery limitation:** T1220 logging is an investigative increment, not a proven
+**Delivery limitation:** the lifecycle journal is investigative logging, not a proven
 fix for recurring resets. A merged source PR does not change the running installed
 app. A separately authorized release/install is needed before future production
 incidents can contain these fields/events. Do not retrospectively attribute an old
 incident to a newly published release.
 
-## Closed-session derived-cache reduction (T1239)
+<a id="closed-session-derived-cache-reduction-t1239"></a>
 
-Closing a session now refreshes the Cockpit's module-level bulk artifact and
+## Closed-session derived-cache reduction
+
+Closing a session refreshes the Cockpit's module-level bulk artifact and
 hydrated diff results even when the view is hidden/unmounted. See the
 [read-model lifetime contract](cockpit-projections.md#bulk-derived-result-lifetime-t1239).
 This addresses a demonstrated post-close retention path without altering primary
@@ -123,7 +125,9 @@ session cleanup, native worker ownership, recovery or genuine-crash reload fallb
 It does not establish how much the path contributed to production memory growth,
 force GC, guarantee physical reclamation or certify overnight reset prevention.
 
-## UI callback lexical lifetime (T1239)
+<a id="ui-callback-lexical-lifetime-t1239"></a>
+
+## UI callback lexical lifetime
 
 Tree sizing, Cockpit tab repacking and the stable Kanban filter toggle create
 callbacks in narrow top-level invocation scopes, outside their components' broader

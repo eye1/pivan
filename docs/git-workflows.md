@@ -1,10 +1,12 @@
-# Git workflows (T0999 / T1264)
+<a id="git-workflows-t0999--t1264"></a>
+
+# Git workflows
 
 <a id="frontend-git-workflows-t0999"></a>
 
 Git status, diff, synchronization policy and presentation live in `src/features/git/`.
-Native commands remain in `services/git.ts` (platform). T1030 adds local automatic
-sync preferences and native root/revision admission; Git algorithms, path eligibility,
+Native commands remain in `services/git.ts` (platform). Automatic sync uses local preferences and fresh native root/revision admission;
+Git algorithms, path eligibility,
 inspection and explicit manual commands remain unchanged. See the [automatic sync
 contract](integration-event-sources.md#native-git-sync).
 
@@ -23,7 +25,7 @@ contract](integration-event-sources.md#native-git-sync).
   local notice state are unchanged.
 - `domain/gitInventory.ts`, `gitSync.ts`, `taskGitState.ts`: pure inventory,
   workspace-path classification and task projections. `nativeGitSyncFailurePolicy.ts`
-  remains the real pure failure decision owner, now private to Git workflows.
+  is the pure failure decision owner, private to Git workflows.
 - `nativeSync.ts`: build/environment adapter, deliberately not an inward policy file.
 - `shared/git.ts` owns shared wire/diagnostic/view types; `types/gitPreview.ts` is a
   shared preview contract. Root `types.ts` retains its used wire-type exports.
@@ -34,7 +36,7 @@ Workspace's URL-resolution hook moved with its sole feature consumer; typed nati
 Git transport did not move. `app/commands/fileEntryThunks.ts` owns the existing
 cross-feature create/delete sequencing (Workspace IO, Editor tabs, Git selection),
 preventing a Git/Workspace cycle. Its two modal imports remain exact app-composition
-edges assigned to T1003, not hidden cross-feature exemptions.
+edges assigned to named app/platform/shared owners, not hidden cross-feature exemptions.
 
 ## Runtime contracts
 
@@ -100,7 +102,7 @@ facts; UI commands in `state/explicitCleanup.ts` have no new cooldown.
 rejects stale root/revision/generation/sequence, and recovers facts on remount without
 mutating Git. Native retained outcomes preserve warning precedence, failure thresholds,
 network visibility, and quiet skipped results; explicit Pi path clearing is unchanged.
-Optional read-only `lockObservation` facts (T1407) flow through those same lifetimes
+Optional read-only `lockObservation` facts flow through those same lifetimes
 and status completion, including Off. Native pre-IO sequence reservation and frontend
 root/revision/generation/sequence admission reject stale observations. Redux retains
 historical errors and operation-ID references; selectors reconcile only matching
@@ -130,9 +132,11 @@ service calls followed by current status/diff refresh, not wrapper-only use case
 
 <a id="overlapping-production-instances-t1441"></a>
 
-## Cockpit branch and local comparisons (T1633)
+<a id="cockpit-branch-and-local-comparisons-t1633"></a>
 
-**What it shows.** Cockpit Git shows **Uncommitted** then **Committed** inside each repository, independent of the Sidebar's path-only HEAD/disk preview. The inventory (clean roots included) matches the recorded repository and exact case-sensitive feature branch; duplicate roots or contradictory targets are never chosen arbitrarily. Same-repository allocations with different feature branches are separate roots, each with its own base; a missing one shows as an incomplete allocation (T1793). Counts are unique paths per repository. Uncommitted offers HEAD → index, index → disk and untracked content separately; unsaved editor buffers are not disk observations. Reveal uses read-only Files navigation and grants no edit or mutation authority.
+## Cockpit branch and local comparisons
+
+**What it shows.** Cockpit Git shows **Uncommitted** then **Committed** inside each repository, independent of the Sidebar's path-only HEAD/disk preview. The inventory (clean roots included) matches the recorded repository and exact case-sensitive feature branch; duplicate roots or contradictory targets are never chosen arbitrarily. Same-repository allocations with different feature branches are separate roots, each with its own base; a missing one shows as an incomplete allocation. Counts are unique paths per repository. Uncommitted offers HEAD → index, index → disk and untracked content separately; unsaved editor buffers are not disk observations. Reveal uses read-only Files navigation and grants no edit or mutation authority.
 
 **Initial file.** A review with no selection adopts the first displayed row as soon as the Git panel is visible and a row is available: expanded roots in display order, Uncommitted before Committed, within the current Show more limit. Local rows can default before provider results arrive; once a row is selected, later results never change it. The default goes through the same selection path as a click, so it reads only that row and never Reveals. Any existing selection wins, including one that is collapsed out of view or temporarily unavailable; a hidden panel selects and reads nothing; an empty, errored or fully collapsed list keeps the "Pick a changed file" prompt.
 
@@ -142,7 +146,7 @@ service calls followed by current status/diff refresh, not wrapper-only use case
 
 **Badge.** The selected Cockpit task keeps one bounded metadata context active even with Git closed, so its tab keeps the Git icon and caption. The badge shows the positive sum of unique paths across associated roots, with a compact `+` when incomplete (not an exact total or estimate). Unknown and observed-zero states show no badge. Only a visible Git panel with a selected comparison reads file content; other tasks' detached contexts stay quiet.
 
-**State and lifetime.** `useTaskComparisons` owns acquisition lifetime; `gitSlice` owns transient review contexts, semantic root/path/rename/scope selection, request/revision identities and accepted facts. The current panel survives same-task tab switches (T1646), and the four most recent reviews survive remount and task A-B-A (T1657) without keeping heavy panels; eviction means a cold reopen. A review is identified by workspace root/generation, task and sorted checkout/base/feature association; replacing the association or resetting the workspace invalidates it. Detach retires request IDs, so old metadata/content can never publish into a reopened review. Returning revalidates while keeping accepted content with its own provenance. List and viewer scroll positions are restored once from the last measurable viewport (hidden WebKit elements report zero), without scroll-to-Redux callbacks.
+**State and lifetime.** `useTaskComparisons` owns acquisition lifetime; `gitSlice` owns transient review contexts, semantic root/path/rename/scope selection, request/revision identities and accepted facts. The current panel survives same-task tab switches, and the four most recent reviews survive remount and task A-B-A without keeping heavy panels; eviction means a cold reopen. A review is identified by workspace root/generation, task and sorted checkout/base/feature association; replacing the association or resetting the workspace invalidates it. Detach retires request IDs, so old metadata/content can never publish into a reopened review. Returning revalidates while keeping accepted content with its own provenance. List and viewer scroll positions are restored once from the last measurable viewport (hidden WebKit elements report zero), without scroll-to-Redux callbacks.
 
 **Freshness.** Selected reads are serial; stale A-B-A results never publish. Pending reads keep the previous viewer; a failed root keeps only its last-known observation; failed content keeps accepted bytes with their own provenance; authoritative disappearance is distinct from acquisition failure. Comparisons are invalidated by relevant inventory changes, accepted Pi edit facts and exact watcher metadata hints (`metadataPaths` are routing strings, not permissions), never by focus, unrelated inventory or other checkouts. Hints rescan only affected roots; a selected comparison rereads on path, metadata, status or HEAD/branch change, and unchanged status never proves unchanged bytes. Bursts coalesce in a 50 ms quiet window (at most 250 ms delay) with one follow-up during IO. Opening, return and explicit Refresh Git revalidate everything and may query the provider; ordinary hints reuse provider facts for the same head. There is no polling. Arbitrary external unstaged edits without an admitted edit fact need a manual refresh.
 
@@ -156,7 +160,9 @@ service calls followed by current status/diff refresh, not wrapper-only use case
 
 **Code.** Parsing and provider binding: application `git_comparison`; DTOs: domain; native effects: `git_ops/comparison.rs`.
 
-## Production singleton admission (T1471)
+<a id="production-singleton-admission-t1471"></a>
+
+## Production singleton admission
 
 Ordinary production startup admits one Pivan per machine user before starting the
 runtime or workspace effects. A second executable launch refuses without stopping,
@@ -178,7 +184,7 @@ exits normally. It does not use LaunchServices, which loses that parent/environm
 binding. A failed spawn is reported, not a successful restart.
 Unsafe storage requires inspection, not automatic stale-file deletion.
 
-T1441-only workspace-effect transactions, inherited descriptors, command supervisors
+Overlap-only workspace-effect transactions, inherited descriptors, command supervisors
 and cross-instance Git/backup/process/retention cadence have been retired. Existing
 native Git mutex/background scheduling, optional-index-write suppression, immutable
 manual commit reporting, real Git index locks, task-content snapshots/index interval,
@@ -187,10 +193,10 @@ and retention maintenance fences remain independent. Backup/process cleanup reta
 their existing per-app opt-ins, single-flight and cooldown owners. Legacy deferred
 results remain non-success observations, not proof of a transfer/sweep/recovery.
 
-**Mixed-version limit:** an already-running T1441 overlap-enabled app does not honor
+**Mixed-version limit:** an already-running legacy overlap-enabled app does not honor
 the restored guard. New code cannot retroactively exclude it or its effects. Avoid
 simultaneous conflicting operations until a separately authorized compatible upgrade;
-this task neither kills/adopts old apps nor deletes their coordination files.
+source delivery neither kills/adopts old apps nor deletes their coordination files.
 Source merge/build is not installation, rollout or operator-app restart proof.
 Arbitrary external Git/tools are outside app admission and retain their own safety.
 
@@ -199,7 +205,7 @@ Arbitrary external Git/tools are outside app admission and retain their own safe
 Operator-approved exact-path workspace maintenance may use the named
 [`workspace-publish` command](pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740)
 without a new task/worktree/PR, including an epic reference edit, tracked `.gitkeep`
-removal or an existing package installed as supplied (T1767). Approval must cover
+removal or an existing package installed as supplied. Approval must cover
 publication, not just editing or installing. The agent judges intent;
 the tool enforces literal selection, isolated whole-file commits, current target and
 zero-unpublished-ancestor admission, native-shared writer exclusion and real remote
@@ -214,8 +220,8 @@ task-content and ignored local-only artifacts are not revived or reclassified.
 
 ## Retained-content publication and primary reconciliation
 
-This is legacy-history recovery, not a prospective attachment workflow. T1717
-retired `task-content` commit production and the content cleanliness close gate;
+This is legacy-history recovery, not a prospective attachment workflow. `task-content`
+commit production and the content cleanliness close gate are retired;
 new task inputs/attachments/outputs, including small text, use primary-workspace
 [artifacts](workspace-artifacts.md) without Git effects. Do not create a new local
 content commit as a prerequisite for this recipe. Existing local-ahead content

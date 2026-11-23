@@ -31,7 +31,7 @@ Allocation/reuse retries only temporary task-flock contention internally for at 
 
 Guided Create submitted screenshots also use each canonical ticket's resolver-returned `evidence/input-images/`, independently of inherited task context. Verify exclusive copies, size/SHA-256 readback, actual image inspection, task-relative checklist/spec links and ignored/untracked storage before readiness. They outlive composer/session staging cleanup and handoff only until configured evidence/default expiry; links may later break, so retain essential interpretation/provenance in durable task text. Keep generated smoke in `evidence/screenshots/`; inputs are not smoke proof. Genuine retained attachments still use [artifacts](workspace-artifacts.md). Existing historical image copies are not migrated. No new clock, hold or model cleanup is introduced.
 
-Compact logs, diagnostic/source/artifact receipts, necessary reproduction inputs and inspected PNGs belong in `evidence/`; rebuildable app/executable copies, build/staging and temporary runtime/data copies belong in `disposable/`. Tooling selects paths; do not invent them or duplicate an entire bulky run into evidence. Successful producers persist compact evidence before existing owned disposal. Failure, unknown effects or incomplete settlement do not change allocation class: genuine disposable data keeps its six-hour lifetime after canonical closure. Deliberately select necessary failure/reproduction inputs into evidence with truthful bounded purpose before closure; do not copy an entire runtime/cache or invent evidence preservation from a receipt. Original failure, cleanup errors and process-settlement facts remain independent and truthful. The former `task-scratch preserve` entry point was removed in T1743.
+Compact logs, diagnostic/source/artifact receipts, necessary reproduction inputs and inspected PNGs belong in `evidence/`; rebuildable app/executable copies, build/staging and temporary runtime/data copies belong in `disposable/`. Tooling selects paths; do not invent them or duplicate an entire bulky run into evidence. Successful producers persist compact evidence before existing owned disposal. Failure, unknown effects or incomplete settlement do not change allocation class: genuine disposable data keeps its six-hour lifetime after canonical closure. Deliberately select necessary failure/reproduction inputs into evidence with truthful bounded purpose before closure; do not copy an entire runtime/cache or invent evidence preservation from a receipt. Original failure, cleanup errors and process-settlement facts remain independent and truthful. The former `task-scratch preserve` entry point is removed.
 
 The exact historical `preserve-recovery-v1\n` marker on a fully proven genuine disposable allocation is non-authoritative metadata, not a seven-day override. Default verification, resolution, scheduled observation/effect rechecks and legacy proof inventory accept it without changing marker/registration bytes. The old `allow_preserved` read keyword is inert. Empty markers remain valid; arbitrary/truncated/oversized content, evidence-category tokens, missing/foreign/replaced/nonprivate/hardlinked proof still refuse classification. The token alone never supplies ownership or purpose.
 
@@ -119,7 +119,7 @@ Origin discovery inventories the exact verified repository's live heads. Within 
 2. Without an exact record, an adjacent complete epic/task pair such as `e0005-t1459-feature` or `repair/E0005-T1459/old` may resolve only against existing canonical tasks with verified current repository/origin association. Epic and task tokens separated by words are never independently combined; conflicting, embedded, malformed or partial pairs retain.
 3. Legacy short names use only an unambiguous repository-backed task association. Tokens are case-insensitive `tNNNN` with exactly four digits and non-ASCII-alphanumeric separators or string boundaries on both sides: `t1459-feature` and `feature/T1459/old` qualify; `unrelatedt1459`, `t14590`, `t1459word` do not. Same-short-ID cross-epic ambiguity without an exact/full association retains.
 
-Names are fallback evidence, never a task record, ownership receipt or deletion authorization. Closure/age, current controls, inventory bounds and exact observed-SHA effects remain independent. Older named branches remain discoverable after the current feature name changes; scheduled discovery does not reconstruct PR/session history. Ambiguous old repair refs need separately authorized exact-case reconciliation through supported tooling based on real task/repository evidence; if unavailable, retain and report, never backfill guessed metadata or treat a merged PR alone as deletion permission. Missing essential base metadata on the selected owner still refuses that candidate; unrelated incomplete rows are isolated by the separate T1548 contract above. This naming/association change does not backfill or remediate legacy metadata.
+Names are fallback evidence, never a task record, ownership receipt or deletion authorization. Closure/age, current controls, inventory bounds and exact observed-SHA effects remain independent. Older named branches remain discoverable after the current feature name changes; scheduled discovery does not reconstruct PR/session history. Ambiguous old repair refs need separately authorized exact-case reconciliation through supported tooling based on real task/repository evidence; if unavailable, retain and report, never backfill guessed metadata or treat a merged PR alone as deletion permission. Missing essential base metadata on the selected owner still refuses that candidate; unrelated incomplete rows follow the bounded association contract above. This naming/association change does not backfill or remediate legacy metadata.
 
 ### Concrete deletion safeguards
 
@@ -128,8 +128,8 @@ Names are fallback evidence, never a task record, ownership receipt or deletion 
 Scheduled scratch traversal may add only the owner-write bit to an already opened, identity-verified same-user read-only directory, so owned copied-package probes with `0555` parents and `0444` files can expire. This is preparation under existing exact disposal authority, not a chmod-on-EACCES retry: regular files are never made writable, aliases are not followed, and mount/replacement checks remain. Foreign ownership, attached ACLs (including Linux default ACLs), filesystem flags, special mode bits or unavailable protection inspection refuse preparation; no ACL/flag clearing or privilege fallback exists. Earlier removals or prepared directories can survive a later failure: reports stay failed/partial, not rolled back or fully reclaimed. Siblings continue and only the next ordinary hourly opportunity may reconsider surviving resources under fresh proof. A missing/replaced category marker or invalid content still refuses early category deletion; failure never grants reclassification. Shared manual/legacy cleanup and worktree-residual traversal do not opt into permission preparation.
 
 Before scratch recursive effects, cleanup advances/fsyncs the freshly pinned
-canonical task scratch root's mtime under the existing exclusive task-inode lease
-(T1645). This is a measurement dirty hint for storage, not eligibility, an effect
+canonical task scratch root's mtime under the existing exclusive task-inode lease.
+This is a measurement dirty hint for storage, not eligibility, an effect
 journal or proof of removed bytes. Same-owner/no-follow/protection checks refuse
 rather than relaxing permissions for the hint. It covers nested partial mutation
 with surviving directories and interrupted/lost replies before later sweep phases.
@@ -144,8 +144,8 @@ Removal uses guarded `git worktree remove --force --force -- <verified-absolute-
 
 Before an already-admitted physical worktree effect, its owner also pins the
 same writable same-owner directory inode, takes nonblocking EX, advances/fsyncs
-its mutable stamp and holds the descriptor through Git or residual traversal
-(T1650). Native storage sample start/commit briefly take SH, never a walk-long
+its mutable stamp and holds the descriptor through Git or residual traversal.
+Native storage sample start/commit briefly take SH, never a walk-long
 lease. Busy/changed/protected notification refuses before effects without relaxing
 permissions or flags. This covers surviving-root deep partial failures and lost
 replies; it neither subtracts allocation nor turns a failed removal into success.
@@ -164,11 +164,15 @@ itself remains read-only toward measured contents; this protocol grants no clean
 
 The only remote mutation is one exact expected-SHA compare-delete against the observed pinned origin. Concurrent advancement/recreation survives the lease. A command-only isolated transport remote with no fetch mapping prevents collateral tracking-ref/config mutation (including Git 2.56 URL mapping); namespace collisions refuse. Never delete/rewrite local heads, tracking refs, config, task/history or CI facts. Confirm actual absence before reporting deletion. Server refusal with unchanged head is failed; ref advancement is skipped/preserved; independent absence is not newly deleted. Started/uncertain effects remain durably journaled. A later hourly opportunity reconciles original authoritative presence/absence before any subsequent attempt; no same-sweep replay. Cancellation cannot claim rollback of an already-started effect.
 
-### Device-independent durable identity (T1754)
+<a id="device-independent-durable-identity-t1754"></a>
+
+### Device-independent durable identity
 
 OS device numbers are mount observations that change across reboot/remount, so a **saved** device is evidence only. Manual/shared owner receipts, retention smoke scopes, participant receipts, branch-health workspace bindings, repair-request keys, Pi grouping sidecars and saved `device:inode` Start/successor/publication bindings compare inode (plus type and birth when both sides have it); receipts written without birth stay readable. Short-lived descriptor, mount-boundary and race checks inside one operation still compare the live device and inode. Legacy device-keyed repair records and grouping sidecars are found by bounded lookup, never rewritten on read; conflicting candidates refuse for exact-target reconciliation. Compatibility grants no Start, merge, repair or deletion authority.
 
-### Device-independent scheduled ownership (T1475)
+<a id="device-independent-scheduled-ownership-t1475"></a>
+
+### Device-independent scheduled ownership
 
 Scheduled proofs use `["scheduled-inode-birth-v1", inode, type, birth-time]` in the exact canonical workspace/task and configured worktree namespace, corroborated by primary/common-Git/admin topology and current competing claims. This is not a global inode identifier or permission by pathname. Inode/type/birth replacement, foreign scope, symlinks and current mount boundaries still refuse. Native/Python flock and open-descriptor comparisons retain contemporaneous device observations solely for current-operation coordination, not durable ownership.
 
@@ -192,7 +196,7 @@ pivan-harness task-retention inspect
 ```
 
 Cleanup itself runs only through the app scheduler (`retention.sweep`); the former
-`task-retention apply` CLI entry was removed in T1743.
+`task-retention apply` has no CLI entry.
 
 Native Settings owns atomic, revision-checked `task-cleanup.json` in the installation app-support directory (`Library/Application Support/com.pivan.app` beneath the resolved HOME/account home). Schema 1 requires a revision and complete `policy` with `worktreeSeconds`, `disposableScratchSeconds`, `evidenceScratchSeconds`, and `originBranchSeconds`; each must be a whole-hour integer from 3,600 to 315,360,000 seconds. Unrelated top-level settings survive saves. Absence alone uses defaults without writing; invalid/unreadable/unsupported configuration is preserved and blocks affected disposal, not silently reset. Native and Python share HOME/account-home resolution, including ignoring `/var/root` for a nonroot account. A helper reads the file once for both sweep and standalone inspection, returning `effectivePolicy`; no policy payload or arbitrary path is added to the strict app-operation wire. A matching app/helper is required; older runtimes ignore these settings and may use hardcoded periods after downgrade.
 
@@ -223,7 +227,7 @@ Source delivery does not repair the installed helper or remove existing incident
 Undated terminal scratch is expected to remain retained by scheduled inspection. For a separately authorized exact task, the existing explicit closure-resolution writer above can use bounded committed current-lifecycle owner provenance; creation time, Git commit time, mtime, observation time and worker fields are not substitutes. Split owner writes can be provable, but ambiguous events, unavailable/truncated history or evidence predating a reopen must be reconciled or retained. Reaffirming an undated terminal task must not stamp now. Inspecting historical proof is not writing a recovered clock, and proof for one task never authorizes bulk backfill or cleanup of another.
 
 Forward [Remote CI Repair](monitoring-workflows.md#explicit-remote-ci-repair-t1250)
-now creates an ordinary owning task. Its explicit task-source-setup/categorized
+creates an ordinary owning task. Its explicit task-source-setup/categorized
 scratch and own canonical closure use these same rules; original-task closure
 cannot expire a new active repair's allocations. This does not convert historical
 unowned sessions or upgrade nonexclusive receipts through reuse. Exact old owner/

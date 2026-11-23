@@ -1,4 +1,6 @@
-# Onboarding workflows (T1000)
+<a id="onboarding-workflows-t1000"></a>
+
+# Onboarding workflows
 
 ## Ownership and entrypoints
 
@@ -28,28 +30,27 @@
   platform-owned with identical command names, payloads and native report semantics.
 - Public `diagnostics.ts` retains the timestamped in-memory snapshot for About; it
   is effectful, not domain. The native setup/readiness DTOs live in
-  `shared/onboarding.ts` and are re-exported by the existing root type facade.
+  `shared/onboarding.ts`; consumers import that leaf directly.
 
 Other features consume only named public entries. Preferences/About may read the
 public diagnostics/readiness types; onboarding uses the public session-interaction
 Pi auth dialog. Native workspace selection remains authoritative; the existing App
 callback consumes the selected summary through the workspace API. Exact remaining
-root DTO/format/typed-service edges are attributed to final platform/shared
-composition T1003 in `tooling/frontend-ownership.json`. There are no T1000 legacy
+root DTO/format/typed-service edges belong to named app/platform/shared owners
+in `tooling/frontend-ownership.json`. There are no onboarding legacy
 edges or old onboarding forwarding modules. Shared selection diagnostics DTOs remain
 at their existing path as an approved pure shared contract.
 
 ## Lifetime and approved behavior corrections
 
-T1000's pre-extraction connected tests reproduced two defects; the operator explicitly
-approved changing only these outcomes:
+The operator-approved lifetime protections apply to these outcomes:
 
-1. A late initial scaffold review could overwrite a newer destination plan while
-   leaving the new path displayed. Review generations now reject superseded results
-   (and stale errors); confirmation cannot admit an invalidated snapshot.
-2. A confirmed clone completing after wizard unmount could fetch setup state and
-   call `onWorkspaceReady`. Disposed workflows now suppress frontend follow-up IO,
-   facts and callbacks; hook-owned picker/check/readiness completions are also ignored.
+1. Review generations reject superseded scaffold results and stale errors, so a
+   late review cannot overwrite a newer destination plan. Confirmation cannot admit
+   an invalidated snapshot.
+2. Disposed workflows suppress frontend follow-up IO, facts and `onWorkspaceReady`
+   callbacks after clone completion; hook-owned picker/check/readiness completions
+   are also ignored after disposal.
 
 Already-admitted native work is not cancelled or rolled back. A frontend generation
 is not native freshness, authorization or atomicity: native confirmation revalidation

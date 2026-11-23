@@ -1,4 +1,6 @@
-# Frontend app composition (T1003)
+<a id="frontend-app-composition-t1003"></a>
+
+# Frontend app composition
 
 The feature migration is complete. `tooling/frontend-ownership.json` declares feature
 owners and explicit assignments outside `src/features/`. Within a declared feature,
@@ -8,7 +10,7 @@ type exactly once, including retained `services/`, `store/`, `hooks/` and `lib/`
 modules and feature-owned adapters outside the feature tree. Explicit entries cannot
 be duplicate/conflicting, stale or redundant with derived ownership. Named public,
 app, state-type and purity permissions remain separate and require existing files. There is no temporary per-caller import ledger. Tests and the
-Node/Pi runtime remain separate; this work changes no native implementation.
+Node/Pi runtime remain separate from browser ownership; native implementation has its own backend inventory.
 
 ## Composition and lifetime
 
@@ -23,7 +25,7 @@ Node/Pi runtime remain separate; this work changes no native implementation.
   `useAppListeners`, `useAppLifecycle` and `useShellLayout` retain their mount,
   keyboard, resize and disposal responsibilities. The preferences-owned startup
   workspace drift observer is composed at App lifetime, independently of About.
-  No wrapper lifecycle or extra provider was introduced.
+  There is no wrapper lifecycle or extra provider.
 - `surfaces/PiSessionPanel.tsx` is the session-launch provider API. Its portal,
   context and draft ownership remain stable across Cockpit/Kanban navigation.
 - Cross-feature IO stays in the existing app-owned command/event adapters:
@@ -43,7 +45,9 @@ is enforced for type imports and re-exports as well as value imports. Shared and
 platform modules cannot depend on feature policy or app implementation (only outer
 Redux adapters may reference the erased state contract).
 
-## Native Edit menu routing (T1337)
+<a id="native-edit-menu-routing-t1337"></a>
+
+## Native Edit menu routing
 
 The existing app lifecycle installs `hooks/nativeEditMenu.ts`. Working predefined
 Cut/Copy/Paste remain native, including the composer’s normal paste/attachment
@@ -64,7 +68,9 @@ distinct evidence. Complete history checks before DOM self-capture: its cloned
 document/iframe can perturb WebKit history, so capture is not a neutral history
 observation.
 
-## Editor composition responsibilities (T1018)
+<a id="editor-composition-responsibilities-t1018"></a>
+
+## Editor composition responsibilities
 
 `surfaces/EditorArea.tsx` still composes the shell, active keyed tab, shortcuts,
 launch dialogs and status/preferences surfaces. It no longer implements diff rows
@@ -94,16 +100,20 @@ keys, DOM wrappers/classes and keyboard/native subscriptions are unchanged.
 Board-only Redux reads subscribe with the board adapter; no native subscription
 moves. The existing portal changes host across surface navigation, so textarea DOM
 identity is not promised; draft continuity is. No new store, persistence or feature
-dependency edge was added. The inventory admits only the two new feature views;
+dependency edge is required. The inventory admits only the named feature views;
 Kanban composition remains app-owned rather than a new feature-to-app entrypoint.
 
 ### Connected evidence and change-impact probes
 
 Moved to [evidence](evidence/frontend-app-composition.md#editor-composition-responsibilities-t1018--connected-evidence-and-change-impact-probes).
 
-## Public contract follow-up (T1019)
+<a id="public-contract-follow-up-t1019"></a>
 
-EditorKanban now imports the three Start-intent types directly from
+<a id="public-contract-follow-up"></a>
+
+## Public Start-intent contract
+
+EditorKanban imports the three Start-intent types directly from
 `features/kanban/domain/startIntent.ts`, not the mixed scheduler facade. The scheduler
 is private after removing a duplicate prompt compatibility import/re-export. No
 provider, callback signature, Redux owner or UI markup changed. Unused launch and
@@ -114,7 +124,7 @@ abstraction costs and qualitative reassessment.
 
 ## Shared and platform ownership
 
-Native invoke/listen wrappers stay under `services/`, now uniformly platform-owned.
+Native invoke/listen wrappers under `services/` are uniformly platform-owned.
 Browser storage, profiling, capture and DOM diagnostic sampling are platform
 mechanics, not pure policy. Shared UI/hooks may use React/browser mechanics; only
 explicit `pureShared` modules are admitted to inward layers and checked as pure.
@@ -127,7 +137,7 @@ Settings/About-specific workflows, sparkline/pressure policy and UI remain in th
 preferences feature. Shared model/thinking labels no longer reach through launch
 adapters to discover their contract.
 
-Root `types.ts` now defines workspace/task/browser-tree records only. Consumers use
+Root `types.ts` defines workspace/task/browser-tree records only. Consumers use
 `shared/editorTabs`, `shared/cockpitFacts`, `shared/git`, `shared/monitoring`,
 `shared/onboarding`, `shared/taskArtifacts` and `types/piRpcDiff` directly. The old
 mixed parser barrel is removed; consumers use shared document parsers, path/status

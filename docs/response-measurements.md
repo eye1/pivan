@@ -1,17 +1,20 @@
-# Shared response delivery indicators (T1203)
+<a id="shared-response-delivery-indicators-t1203"></a>
+
+# Shared response delivery indicators
 
 Session's CLI status bar retains `ResponseMeasurementIndicators` beside its left
 status label and `SessionIndicatorSet` on the right, with unchanged model/settings,
-context, turns, cost and Elapsed interactions. Cockpit Indicators (formerly General)
-now has compact statistics with a timing donut/legend, not the former live-status row. Its `general`
+context, turns, cost and Elapsed interactions. Cockpit Indicators has compact statistics with a timing donut/legend, not a live-status row. Its `general`
 tab identity and widget grid/inspection are unchanged. Cockpit consumes originating
 RPC-session selectors; it never ingests or owns measurements.
 
-## Hint and detail presentation (T1530)
+<a id="hint-and-detail-presentation-t1530"></a>
+
+## Hint and detail presentation
 
 Incidental hover hints are short authored explanations, not clipped definitions.
 Indicators retains concise metric/timing hints, but no Measurement details or Timing
-details disclosure or replacement help control (T1538). Measurement definitions and
+details disclosure or replacement help control. Measurement definitions and
 coverage remain documented below.
 Response delivery chips similarly open their full definition deliberately, retaining
 live BPE versus final provider-usage distinctions and the full execution identity.
@@ -43,7 +46,7 @@ versus zero semantics change. Numeric updates do not announce help on every tick
   final provider usage nor repeated accumulated tool previews enter it. The Session
   CLI shows Live only when this numeric estimate is available, including valid or
   rounded zero during silence; it never shows an empty `Live —` chip.
-- No Last chip, disclosure or empty slot is projected (T1641), even when numeric
+- No Last chip, disclosure or empty slot is projected, even when numeric
   Live is unavailable. Completed text token counts and matching positive text
   start/end intervals remain collected independently for compatible saved-summary
   recovery, not the corrected Indicators Output denominator. Initial wait before
@@ -97,7 +100,9 @@ page visibility stop it for hidden docks/windows; clocks never dispatch provider
 facts. Both status regions wrap; labels retain units/approximation and tooltips
 explain bases. There are no per-tick live-region announcements.
 
-## Live tool execution timer (T1268)
+<a id="live-tool-execution-timer-t1268"></a>
+
+## Live tool execution timer
 
 Session's left-hand status region also shows one `Executing Ns` timer, even when model
 measurement facts are absent. When both are present, execution precedes the response
@@ -118,7 +123,9 @@ tool and this basis. Feed tool rows have no live timers and no time-based STALE 
 actual running/streaming/result/error routes and AI Trace inspection remain intact.
 Existing model-rate formulas and completed timing statistics are unchanged.
 
-## Completed tool duration (T1440)
+<a id="completed-tool-duration-t1440"></a>
+
+## Completed tool duration
 
 Completed tool rows prefer Pi 1.5.0 `durationMs`: monotonic elapsed time around the
 tool's `execute()` call, including thrown failures but excluding argument preparation
@@ -139,9 +146,11 @@ wall-clock totals, replace response measurements, alter ranking thresholds or ch
 cost accounting. History reads preserve original transcript bytes. Synthetic fixture
 smoke proves mapping/presentation, not real execution latency or installed adoption.
 
-## Numbers-only session statistics (T1223)
+<a id="numbers-only-session-statistics-t1223"></a>
 
-**Layout.** Indicators (not the compact Session status bar) shows metrics in compact three-column tracks: Cost/Cache hit/Calls, then Avg first/Output/Nohup calls (T1534), then optional Compactions and Operator replies (sharing a row when they fit). A coordinated timing region centers reported Total in a five-category donut with the legend Model wait → Model stream → Tool execute → Operator wait → Unknown (T1495/T1611). Regions sit side by side when wide and reflow as whole regions when narrow; values stay on one line. Operator wait appears only in timing. Total first, Response, measurement-coverage counts, pending annotations and Retries/Failures are collected but not rendered. Short hints are available on pointer/focus, without per-tick announcements or a storage-status caption.
+## Numbers-only session statistics
+
+**Layout.** Indicators (not the compact Session status bar) shows metrics in compact three-column tracks: Cost/Cache hit/Calls, then Avg first/Output/Nohup calls, then optional Compactions and Operator replies (sharing a row when they fit). A coordinated timing region centers reported Total in a five-category donut with the legend Model wait → Model stream → Tool execute → Operator wait → Unknown. Regions sit side by side when wide and reflow as whole regions when narrow; values stay on one line. Operator wait appears only in timing. Total first, Response, measurement-coverage counts, pending annotations and Retries/Failures are collected but not rendered. Short hints are available on pointer/focus, without per-tick announcements or a storage-status caption.
 
 **Definitions.**
 
@@ -149,15 +158,17 @@ smoke proves mapping/presentation, not real execution latency or installed adopt
 - **Avg first**: known request-preparation-to-first-text/tool-argument waits (including preceding thinking) divided by their count. Old any-output samples never enter it. Below an hour it shows tenths (`37.6s`, `1m 08.4s`), from an hour whole minutes (`1h 00m`); measured zero is `0s`, none measured is `—`. Total first-output wait is a subset of model-response time, which stops before tools, backoff, questions or compaction and is not session elapsed time.
 - **Output**: the aggregate tok/s of all measured non-thinking output (text plus raw tool-call arguments), as a ratio of sums, never a mean of call rates: 60 tokens over 3 s plus 40 over 1 s is `(60 + 40) / (3 + 1) = 25 tok/s`. Thinking, model wait and tool execution are excluded; it covers accumulated live measurements, not the whole saved transcript. Unmeasurable output is never counted as zero.
 
-**Output basis.** For **Claude Code**, the pinned producer stamps each upstream SSE chunk on receipt (`streamTiming: { basis: anthropicSse, receivedMs }`), so identified text/tool streams can give an **approximate upstream-stream rate** (`upstreamChunks`); without these facts Output is `—` (T1789). **Other identified providers** use native chunk receipts (`nativeChunks`). Missing or uncorrelated provider identity is `unknown` and unavailable. The basis is `modelOutput.rateBasis` (`upstreamStream`, `nativeDelivery`, `generationUnavailable`, `unknown`), decided from the identified assistant start and validated source facts, never from labels or plausibility; a basis change starts a fresh, explicitly partial epoch without resetting Calls, First or Live.
+**Output basis.** For **Claude Code**, the pinned producer stamps each upstream SSE chunk on receipt (`streamTiming: { basis: anthropicSse, receivedMs }`), so identified text/tool streams can give an **approximate upstream-stream rate** (`upstreamChunks`); without these facts Output is `—`. **Other identified providers** use native chunk receipts (`nativeChunks`). Missing or uncorrelated provider identity is `unknown` and unavailable. The basis is `modelOutput.rateBasis` (`upstreamStream`, `nativeDelivery`, `generationUnavailable`, `unknown`), decided from the identified assistant start and validated source facts, never from labels or plausibility; a basis change starts a fresh, explicitly partial epoch without resetting Calls, First or Live.
 
 **Measured population.** Per content block, tokens present at the first nonempty receipt are excluded, and the remaining bounded cl100k estimate is divided by the first-to-last receipt interval (estimates 5 at 1000 ms, 9 at 1500 ms, 15 at 2000 ms give 10 tokens / 1 s). Single-chunk or same-timestamp blocks contribute nothing, so no eligible interval shows `—`; several deltas from one upstream chunk cannot manufacture an interval, while source-tagged chunks keep their real interval even when batched later. There is no cap, padding, smoothing or minimum duration, so closely spaced receipts can give high rates. Reliably observed failed/cancelled/interrupted output counts; repeated finals or late usage never recount. Broken boundaries, identity, backwards time or incomplete population invalidate the affected epoch; for qualified upstream streams a temporarily negative estimate is excluded (tokens and time together) rather than clamped. An unchanged trustworthy estimate over a positive interval is known `0 tok/s`.
 
 **Sampling and storage.** The existing 10-second visibility-aware sampler samples the token/time pair and its basis together; render batching and phase clocks do not change it. DEV builds expose `data-output-tokens`, `data-output-receipt-ms` and `data-output-sampled-at`. Output decode pairs are runtime-only: legacy/restored histories give `—`, never an old-arithmetic fallback, and same-native attachment can reuse a validated snapshot. Counters update at semantic boundaries without history scans; the latest 200 numeric records are kept in a FIFO, and eviction never subtracts lifetime totals. Retry ordinals deduplicate within a cycle.
 
-**Persistence.** Native `response-measurements/v1/` holds versioned atomic numeric snapshots keyed by a SHA-256 of transcript path, workspace and session-header ID. Text-only rates use envelope v3 in `<identity-hash>.text.json` (T1626); the legacy `<identity-hash>.json` is left unchanged and read only when the v3 file is absent. Corrupt or unsupported data stays unavailable and is never overwritten. Only explicit saved-session associations restore snapshots, after validating paths, schema, bounds and consistency; unsaved sessions get no invented history. One native worker serializes restore and coalesced writes; epoch checks reject stale restores, and a pending attempt saved at shutdown becomes incomplete on reopen. New/switch/fork identities stay isolated; clearing activity keeps statistics; deleting a provider session leaves no reconstructed summary. All counts are observations since collection began.
+**Persistence.** Native `response-measurements/v1/` holds versioned atomic numeric snapshots keyed by a SHA-256 of transcript path, workspace and session-header ID. Text-only rates use envelope v3 in `<identity-hash>.text.json`; the legacy `<identity-hash>.json` is left unchanged and read only when the v3 file is absent. Corrupt or unsupported data stays unavailable and is never overwritten. Only explicit saved-session associations restore snapshots, after validating paths, schema, bounds and consistency; unsaved sessions get no invented history. One native worker serializes restore and coalesced writes; epoch checks reject stale restores, and a pending attempt saved at shutdown becomes incomplete on reopen. New/switch/fork identities stay isolated; clearing activity keeps statistics; deleting a provider session leaves no reconstructed summary. All counts are observations since collection began.
 
-## Recorded Nohup calls (T1534)
+<a id="recorded-nohup-calls-t1534"></a>
+
+## Recorded Nohup calls
 
 Nohup calls counts unique recorded Bash tool identities whose string `command`
 contains the case-sensitive bounded marker `(^|[^A-Za-z0-9_.-])nohup(?=$|[^A-Za-z0-9_.-])`.
@@ -181,10 +192,11 @@ unknown inputs renders `—`, while known empty available activity renders `0`.
 Missing selected-session data also renders `—`. Only a positive count is a native
 button: it explicitly inspects the most recent proven exact ID through existing AI
 Trace. Previous/Next stays unfiltered; new activity never pins automatically.
-Session/path/history-generation guards reject obsolete gestures. No replacement
-Measurement details UI is introduced after T1538.
+Session/path/history-generation guards reject obsolete gestures. There is no replacement Measurement details UI.
 
-## Session-wide cache hit rate (T1320)
+<a id="session-wide-cache-hit-rate-t1320"></a>
+
+## Session-wide cache hit rate
 
 Indicators shows **Cache hit** immediately after Cost; the compact Session bar
 is unchanged. It is `100 × cacheRead / (input + cacheRead + cacheWrite)`, using Pi's
@@ -204,7 +216,7 @@ The focusable pill has a concise cache-input hint; the formula, basis and refres
 Usage is one transient Redux session fact, independent of display-activity clearing
 and native call-statistics retention. Pi session ID/path checks reject known foreign
 stats; the native stats adapter preserves Pi identity separately from the outer
-RPC transport identity (T1329). Identity changes and disconnect clear availability
+RPC transport identity. Identity changes and disconnect clear availability
 until matching stats arrive. The Redux path guard also rejects a late old-path callback after a resume
 path update. Workflow disposal prevents late publication. Older/missing usage stays
 unavailable rather than fabricating zero or deriving cache counts from cost.
@@ -214,7 +226,9 @@ available recorded session usage, not "since measurement collection began". It
 neither proves complete provider accounting nor measures cache effectiveness as a
 provider benchmark. No extra polling, provider requests or persistence are added.
 
-## Saved-session compactions (T1339)
+<a id="saved-session-compactions-t1339"></a>
+
+## Saved-session compactions
 
 Indicators groups **Compactions** with the scalar metrics, before timing, only for a known positive integer;
 zero, invalid and unavailable evidence adds no entry. The compact Session bar and
@@ -244,7 +258,9 @@ the pill; count validity does not depend on token-usage validity. Connection,
 session-change, completed-step, successful-compaction and settlement snapshots
 refresh this observation; it is not a continuously live counter.
 
-## Saved-session operator messages (T1487)
+<a id="saved-session-operator-messages-t1487"></a>
+
+## Saved-session operator messages
 
 Indicators groups **Operator replies** with the scalar metrics, after Compactions when present, only when
 `sessionUserMessageCount - 1 > 0`. The optional wire scalar is raw **U**, the count
@@ -270,7 +286,9 @@ Selected saved-session startup requests a new state/stats snapshot **after** his
 and preference restoration completes; startup snapshots rejected during restoration
 cannot be the only observation. This also applies to a fresh app/native process.
 
-## Current-connection exclusive timing totals (T1292)
+<a id="current-connection-exclusive-timing-totals-t1292"></a>
+
+## Current-connection exclusive timing totals
 
 Idle, Model wait, Model stream and Tool execute remain canonical session Redux facts,
 shared through a sibling selector and a pure supplied-clock transition/projection.
@@ -285,7 +303,7 @@ Batching latency is not provider timing precision, and consecutive batches never
 backdate phase transitions across already-applied facts. No transcript scans or
 hot-path IO are added. Streaming snapshots/chunks do not accumulate again within the same phase.
 
-- Idle counts completed connected operator waits only (T1305). Initial connection
+- Idle counts completed connected operator waits only. Initial connection
   readiness is excluded. Settlement/abort starts a pending between-run wait, committed
   once on the next canonical run. The user-input activity receipt records intent,
   not a correlated accepted RPC response, so it is not itself a completion boundary.
@@ -307,7 +325,7 @@ hot-path IO are added. Streaming snapshots/chunks do not accumulate again within
 Semantic boundaries settle the preceding known category once; Idle portions remain
 bounded pending facts until explicit completion, never a projected live delta. A local
 visibility-aware timing-only sampler projects other current live phases; it dispatches nothing.
-Routine presentation refreshes have a 10-second minimum interval (T1604), independent of
+Routine presentation refreshes have a 10-second minimum interval, independent of
 fact collection, checkpoints and the separate Session response indicator clock. Parent/token
 updates retain a leading deadline and latest trailing inputs. Phase transitions, each completed
 LLM attempt (including calls inside an active run), confirmed tool completions, retries,
@@ -324,7 +342,7 @@ unanswered question and begins a fresh pending connected between-run wait; termi
 error discards pending Idle and is unmeasured until credible new facts.
 
 Total and Session Elapsed share the complete applicable first-to-last credible activity
-span (T1568), independent of the bounded restored display history. Native history computes
+span, independent of the bounded restored display history. Native history computes
 its additive range before the <=400-entry tail in the existing read pass, respecting the
 selected branch and inclusive cutoff. Original wall-clock provenance excludes physical
 line-number fallbacks. Invalid/reversed or ambiguous ranges and legacy missing companions
@@ -335,8 +353,8 @@ or explicit post-native-restart Resume reconstructs it from original history; fu
 still starts blank until explicit Resume. Formatting retains unbounded hours. This is an
 activity wall span, not continuous uptime, provider work or a sum of measured phases. Cost keeps the existing snapshot and
 two-decimal dollars. Phase totals recover from lightweight `session-timing/v1/` native
-snapshots (T1527), separate from response-measurement statistics and Pi transcripts.
-T1611 writes envelope v2 with an optional validated stream-only thinking/text/argument
+snapshots, separate from response-measurement statistics and Pi transcripts.
+The writer uses envelope v2 with an optional validated stream-only thinking/text/argument
 split on the same identity/revision/cut; strict v1 remains readable as coarse-only history.
 They are not historically backfilled and may differ from both this activity interval
 and restored native call statistics. Exact canonical transcript/workspace/header identity,
@@ -364,7 +382,9 @@ Cost/cache recover only from matching authoritative stats;
 unavailable Cost remains unavailable rather than fabricated zero. The bases and partial
 coverage are documented here; missing epochs render unavailable, measured zeros zero.
 
-### Timing donut presentation (T1488)
+<a id="timing-donut-presentation-t1488"></a>
+
+### Timing donut presentation
 
 The original chart projects supported thinking out of raw Model stream into Model wait
 exactly once, preserving Total/execution/completed operator waits. Legacy `idle` storage
@@ -372,7 +392,7 @@ keys remain unchanged; visible copy is Operator wait. The chart's accessible des
 identifies partial, unsplit output without implying an exact historical split.
 
 Slices normalize the four observed durations (Model wait, Model stream, Tool execute,
-Operator wait) plus **Unknown** to their displayed sum, not session activity Total (T1495/T1527/T1568).
+Operator wait) plus **Unknown** to their displayed sum, not session activity Total.
 For valid Total and known coverage, Unknown is `max(0, Total - sum(known))`.
 It may include offline/unobserved intervals and is **not measured active work**.
 Legacy/missing coverage shows known categories unavailable and all valid Total as Unknown.
@@ -393,7 +413,7 @@ are bounded by adjacent arc lengths so they do not erase tiny slices; a single 1
 has no artificial boundary.
 
 Only complete valid components and a positive valid Total can show the muted note.
-T1604 compares phase coverage at the accepted activity range's exact end, not at the
+The discrepancy check compares phase coverage at the accepted activity range's exact end, not at the
 later UI clock. The cutoff must be at/after the current phase boundary and no later than
 the sample time, with a complete valid range agreeing with Total. If it predates that
 boundary, historical per-phase decomposition is unavailable: the accessible chart description
@@ -404,7 +424,7 @@ use the sampled full observations. The warning alone uses common-cutoff coverage
 legacy direct consumers without range provenance retain their existing comparison.
 Both `abs(wait + stream + tool + idle + unknown - total) >= 60_000` milliseconds AND
 `abs(wait + stream + tool + idle + unknown - total) / total > 0.02` must hold before display
-rounding (T1500). Under 60 seconds and exactly 2% or below hide it, in either
+rounding. Under 60 seconds and exactly 2% or below hide it, in either
 direction. Exactly 60 seconds qualifies only above 2%; this is a discrepancy floor,
 not a minimum session age. The note reports the unchanged absolute difference
 duration and percentage; a just-above boundary may display 2.0%. A compact reserved
@@ -415,7 +435,7 @@ differs by 12s (~0.879%), so no note appears. With 1m 18s completed Idle, shares
 the four-category sum of 24m 15s and the note reports 1m 30s (6.6%); reported Total
 stays 22m 45s. Measurements are never adjusted to fit the chart.
 
-T1567 omits every valid duration below raw 2,000ms from both legend and slices;
+The chart omits every valid duration below raw 2,000ms from both legend and slices;
 exactly 2,000ms remains eligible. Unknown is still derived from the full unfiltered
 observations; hidden known time never becomes additional Unknown. Surviving durations
 normalize to their displayed sum for arc, row and disclosure percentages. Reported
@@ -430,9 +450,11 @@ known overruns still use the unchanged absolute/relative discrepancy thresholds.
 Zero/missing/invalid Total suppresses the percentage note, but valid
 positive known components may still show relative shares. Unsafe derived geometry/ratios
 fall back without changing measurements. Phase reconnect/reset and collection semantics remain unchanged; the timing-only presentation
-cadence and disclosure continuity follow T1604 above. Display retention does not shorten Total.
+cadence and disclosure continuity follow the visibility-aware sampler above. Display retention does not shorten Total.
 
-### Timing attribution and Indicators presentation (T1611, T1630)
+<a id="timing-attribution-and-indicators-presentation-t1611-t1630"></a>
+
+### Timing attribution and Indicators presentation
 
 Indicators shows one timing donut alongside metrics and context composition. Its legend
 shows durations; normalized percentages remain in accessible hover/focus tooltips.
@@ -449,7 +471,9 @@ Execution > active question > compaction/wait > output precedence remains sessio
 Numeric fine/coarse snapshots recover together once, with no open clock/reset/offline
 backfill, transcript reconstruction or per-token IO. Source delivery does not install it.
 
-## Estimated current-context composition (T1510)
+<a id="estimated-current-context-composition-t1510"></a>
+
+## Estimated current-context composition
 
 Indicators places compact Context composition beside metrics and the original timing
 region; they reflow together without changing the Session usage bar. It follows the selected
@@ -457,9 +481,9 @@ Cockpit RPC identity, including taskless sessions, not Sidebar task selection.
 Every in-range numeric share uses **total model capacity** as denominator. Pi's
 current `contextUsage.tokens` supplies occupied space; cumulative usage/cost never
 does. Empty is capacity minus occupied space in the last validated observation.
-T1515 retains that aggregate and its original sampling time during activity,
+The context owner retains that aggregate and its original sampling time during activity,
 refresh, missing/null post-compaction usage, failure and timeout, with a genuine
-read-unavailable warning and accessible region estimation description. T1557/T1593 keep
+read-unavailable warning and accessible region estimation description. The presentation keeps
 Stale and Updating in hidden accessible metadata only, without visible labels or routine
 refresh header space. Never-known updating stays visibly Unavailable without an Updating suffix.
 Retained Empty is the old sample's remainder, not a new measurement. Before any accepted sample, shares
@@ -507,12 +531,12 @@ partial. Provider conversion/formatting, opaque thinking and image normalization
 remain uncertain. Redux retains aggregate weights, freshness and compact reason
 codes only, never another message list, schema body or image payload.
 
-Context composition is a deterministic squarified treemap (T1519, which replaced a
-donut) of the existing rounded capacity shares, without a visible heading. Positive
+Context composition is a deterministic squarified treemap of the rounded capacity
+shares, without a visible heading. Positive
 categories receive proportional rectangle areas with stable category colors and
-thin separators; zero categories receive no invented area. T1567 ranks positive
+thin separators; zero categories receive no invented area. The projection ranks positive
 projected shares, including Free, by descending value with canonical category ties.
-Both tiles and the single-column legend retain the top four (T1745). The full-size
+Both tiles and the single-column legend retain the top four. The full-size
 120px-wide treemap and 12px legend preserve readable values and accessible disclosures;
 on constrained layouts the legend can use the available width below the chart. One fifth Other
 category aggregates the remainder only above 0.1% of chart capacity; exactly 0.1%
@@ -525,20 +549,20 @@ unavailable data uses one dash row and a neutral nonnumeric placeholder rather t
 Tiny tiles rely on the legend instead of crowded in-tile labels. The region retains
 its accessible Context composition name; adjacent timing keeps its donut.
 
-There is no visible Used summary or header (T1539). The region's
+There is no visible Used summary or header. The region's
 accessible description retains the concise estimated/partial qualifier, occupancy-scaling
 meaning and true over-capacity occupancy; unavailable warnings and
 overflow/loadout exceptions remain visible. There is no routine Updating row or its
-layout footprint (T1593); freshness state, retained samples and refresh cadence are unaffected.
-There is no visible Stale wording (T1557),
+layout footprint; freshness state, retained samples and refresh cadence are unaffected.
+There is no visible Stale wording,
 including no prefix on retained read failures; Read unavailable still communicates failure.
 No replacement prominent caption is added.
-Each positive tile and surviving legend row retains T1526's category disclosure with
+Each positive tile and surviving legend row has a category disclosure with
 the same one-decimal capacity share (or unknown dash). Surviving definition-list rows
 remain keyboard-focusable chart equivalents; descriptions remain available without
 hover, Escape dismisses the short tooltip, and changed samples dismiss old details,
 including when a formerly positive row becomes hidden zero.
-There is no persistent heuristic paragraph (removed by T1515); detailed heuristics
+There is no persistent heuristic paragraph; detailed heuristics
 live here, not in a replacement tooltip. Timing's chart/legend uses intrinsic column sizing
 beside context; constrained summaries reflow/stack without hiding values or changing
 timing/counter/Session usage-bar semantics.

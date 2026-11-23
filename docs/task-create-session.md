@@ -1,4 +1,6 @@
-# Delegated GUI task creation (T1443)
+<a id="delegated-gui-task-creation-t1443"></a>
+
+# Delegated GUI task creation
 
 Non-Create GUI sessions delegate authorized new tickets to an attendable background
 **guided Create** session. Successful startup is quiet and the caller remains
@@ -93,7 +95,9 @@ transient Redux notifications.
   Workspace replacement rejects stale delivery/follow-ups. An already admitted
   creator is not automatically closed when its advisory caller stops.
 
-### After fork, new, clone, switch or resume (T1763)
+<a id="after-fork-new-clone-switch-or-resume-t1763"></a>
+
+### After fork, new, clone, switch or resume
 
 Every identity-changing command revokes the conversation's creator capability
 **before** it reaches Pi. Native writes a private revocation marker, so the helper
