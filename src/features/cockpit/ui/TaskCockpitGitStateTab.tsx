@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import type {
   GitChangedFile,
   GitComparison,
@@ -136,7 +136,19 @@ function readViewport(list: HTMLElement | null, preview: HTMLElement | null) {
   };
 }
 
+export type GitOpeningFocus = {
+  active: boolean;
+  pending: boolean;
+  contextId?: string;
+  hadRoots?: boolean;
+};
+
+function completeOpeningFocus(opening: GitOpeningFocus) {
+  opening.pending = false;
+}
+
 type GitTabProps = {
+  openingFocusRef?: RefObject<GitOpeningFocus>;
   view: TaskGitStateView;
   taskPath: string;
   roots: { root: string; base: string }[];
@@ -166,11 +178,14 @@ function TaskCockpitGitStatePanel({
   onRevealFile,
   active = true,
   comparison,
+  openingFocusRef,
 }: GitTabProps & { comparison: Comparison }) {
   const { contextId, context, refresh, changeReview, saveViewport, select } = comparison;
   const listRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLElement>(null);
   const restored = useRef<{ list?: string; viewer?: string }>({});
+  const localOpeningFocus = useRef<GitOpeningFocus>({ active: false, pending: false });
+  const openingFocus = openingFocusRef ?? localOpeningFocus;
   // Imperative fallback only: hidden WebKit DOM reports zero, not its last
   // visible position. No scroll callback publishes to the retained review.
   const lastVisible = useRef<{
@@ -257,6 +272,45 @@ function TaskCockpitGitStatePanel({
     restore();
     captureViewport();
   }, [active, contextId, selectedKey, context, captureViewport]);
+
+  // One opportunity per visible activation, not per selection or observation.
+  // Keep the epoch across StrictMode effect replay; cleanup only removes listeners.
+  useLayoutEffect(() => {
+    const opening = openingFocus.current;
+    if (!active) {
+      opening.active = false;
+      opening.pending = false;
+      return;
+    }
+    if (!opening.active) {
+      opening.active = true;
+      opening.pending = true;
+    } else if (opening.contextId !== contextId && opening.hadRoots) {
+      opening.pending = false;
+    }
+    opening.contextId = contextId;
+    opening.hadRoots = roots.length > 0;
+    const cancel = () => {
+      opening.pending = false;
+    };
+    document.addEventListener("focusin", cancel, true);
+    document.addEventListener("pointerdown", cancel, true);
+    document.addEventListener("keydown", cancel, true);
+    return () => {
+      document.removeEventListener("focusin", cancel, true);
+      document.removeEventListener("pointerdown", cancel, true);
+      document.removeEventListener("keydown", cancel, true);
+    };
+  }, [active, contextId, openingFocus, roots.length]);
+  useLayoutEffect(() => {
+    if (!active || !openingFocus.current.pending || !selectedKey) return;
+    const row = listRef.current?.querySelector<HTMLButtonElement>(
+      '[data-file-nav-row][aria-pressed="true"]',
+    );
+    if (!row) return;
+    completeOpeningFocus(openingFocus.current);
+    row.focus({ preventScroll: true });
+  });
 
   return (
     <div
