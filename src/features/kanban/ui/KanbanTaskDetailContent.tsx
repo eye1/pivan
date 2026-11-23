@@ -34,6 +34,7 @@ import {
 import { formatTaskModel } from "../model/modelIdentity";
 import { CardSignalBadges } from "./KanbanCardView";
 import { selectKanbanSessionPaths } from "../state/kanbanSessionSelectors";
+import { AiSessionResume } from "./KanbanAiSessionField";
 import { DetailBoxGroup } from "./DetailBoxGroup";
 import { TaskResourceSection } from "./TaskResourceSection";
 import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";
@@ -472,7 +473,14 @@ export function KanbanTaskDetailContent({
             {metadataText(scheduler?.lastOutcome)}
           </DetailField>
           <DetailField label="AI session" className="kanban-detail-field-medium">
-            {metadataText(scheduler?.piSession ?? traceability.reason)}
+            <span className="kanban-ai-session-value">
+              <span>{metadataText(scheduler?.piSession ?? traceability.reason)}</span>
+              <AiSessionResume
+                sessionPath={scheduler?.piSessionPath}
+                sessionName={scheduler?.piSessionName}
+                reasonId={`kanban-ai-session-resume-reason-${task.id}`}
+              />
+            </span>
           </DetailField>
           <DetailField
             label="Evidence"

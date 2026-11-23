@@ -26,7 +26,8 @@ vi.mock("../services/workspace", () => ({
   ...workspace.mocks,
   listTaskScreenshots: vi.fn(async () => []),
 }));
-vi.mock("../features/session-launch/hooks/usePiSessionShell", () => ({
+vi.mock("../features/session-launch/hooks/usePiSessionShell", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../features/session-launch/hooks/usePiSessionShell")>()),
   usePiSessionShell: () => shell.value,
 }));
 vi.mock("../surfaces/PiSessionPanel", () => ({

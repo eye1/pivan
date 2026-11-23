@@ -204,7 +204,8 @@ vi.mock("../features/cockpit/hooks/useCockpitAutoSelect", () => ({
   useCockpitAutoSelect: vi.fn(() => null),
 }));
 
-vi.mock("../features/session-launch/hooks/usePiSessionShell", () => ({
+vi.mock("../features/session-launch/hooks/usePiSessionShell", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../features/session-launch/hooks/usePiSessionShell")>()),
   usePiSessionShell: () => shell.value,
 }));
 
