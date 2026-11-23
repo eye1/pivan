@@ -1019,9 +1019,7 @@ describe("TaskCockpitPane — with data", () => {
       uiPrefs: { activeCockpitRailPanel: "details" },
     });
     const detail = screen.getByLabelText("Cockpit task detail");
-    expect(within(detail).getByText("Execution").nextElementSibling?.textContent).toBe(
-      expected,
-    );
+    expect(within(detail).getByText("Execution").nextElementSibling?.textContent).toBe(expected);
   });
 
   it("renders shared Kanban task detail content in the Details tab for the live task", async () => {
@@ -1167,9 +1165,7 @@ describe("TaskCockpitPane — with data", () => {
     ]) {
       expect(within(detail).getAllByText(label, { selector: "dt" })).toHaveLength(1);
     }
-    expect(
-      within(indicatorGroup!).getByText("Execution").nextElementSibling,
-    ).toBeEmptyDOMElement();
+    expect(within(indicatorGroup!).getByText("Execution").nextElementSibling).toBeEmptyDOMElement();
     expect(planningCostField.textContent).toContain("$0.004567");
     expect(implementationCostField.textContent).toContain("$0.004321");
     expect(planningCostField.classList.contains("kanban-detail-field-medium")).toBe(false);

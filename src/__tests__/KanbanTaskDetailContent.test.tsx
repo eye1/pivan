@@ -446,8 +446,8 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       within(brief as HTMLElement).getAllByText("not recorded", { selector: "dd" }),
     ).toHaveLength(2);
     expect(
-      within(brief as HTMLElement).getByText("Execution", { selector: "dt" })
-        .nextElementSibling?.textContent,
+      within(brief as HTMLElement).getByText("Execution", { selector: "dt" }).nextElementSibling
+        ?.textContent,
     ).toBe("");
     expect(brief.querySelectorAll("dl")).toHaveLength(1);
     expect(brief.nextElementSibling).toHaveClass("kanban-pr-ci-section");
