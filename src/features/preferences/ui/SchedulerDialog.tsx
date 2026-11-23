@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAppSelector } from "../../../store/hooks";
-import { selectMaintenanceSessionLabels } from "../../../store/selectors/harnessSelectors";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import {
-  projectSessionMaintenance,
   storageExecutionLabel,
   type JobObservation,
   type projectSchedulerRows,
@@ -273,173 +271,6 @@ function JobRow({ row }: { row: SchedulerRow }) {
     </article>
   );
 }
-type MaintenanceEntry = ReturnType<typeof projectSessionMaintenance>["review"][number];
-function maintenanceLabel(instance: string, labels: Record<string, string>) {
-  if (instance.startsWith("[fixture]")) return instance;
-  const short = instance.length > 16 ? `${instance.slice(0, 6)}…${instance.slice(-6)}` : instance;
-  return labels[instance] ?? `Session context unavailable · ${short}`;
-}
-function MaintenanceEntry({
-  entry,
-  labels,
-}: {
-  entry: MaintenanceEntry;
-  labels: Record<string, string>;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const { cell, check, needsReview } = entry;
-  const label = maintenanceLabel(cell.instance, labels);
-  const detailId = `maintenance-${encodeURIComponent(entry.key)}`;
-  return (
-    <div className={`scheduler-session-instance${needsReview ? " scheduler-review" : ""}`}>
-      <div className="scheduler-job-heading">
-        <span>
-          <strong>{label}</strong> · {check.label}
-          {needsReview && (
-            <strong
-              className={
-                cell.latest?.outcome === "failure" ? "scheduler-result--failure" : undefined
-              }
-            >
-              {cell.latest?.outcome === "failure"
-                ? " · Recorded failure"
-                : " · Evidence unavailable"}
-            </strong>
-          )}
-          {cell.current && " · Check running now"}
-        </span>
-        <button
-          className="scheduler-disclosure"
-          aria-label={`${expanded ? "Hide details" : "Details"}: ${label} — ${check.label}`}
-          aria-expanded={expanded}
-          aria-controls={detailId}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? "Hide details" : "Details"}
-        </button>
-      </div>
-      <div id={detailId} hidden={!expanded}>
-        {expanded && (
-          <dl>
-            <div>
-              <dt>Full session ID</dt>
-              <dd>{cell.instance}</dd>
-            </div>
-            <div>
-              <dt>Monitoring eligibility</dt>
-              <dd>
-                {cell.active ? "Eligible owner" : "Owner not eligible"} (not an execution verdict)
-              </dd>
-            </div>
-            <div>
-              <dt>Current check</dt>
-              <dd>
-                {cell.current
-                  ? `Running · started ${timestamp(cell.current.startedAt)}`
-                  : "No check running"}
-              </dd>
-            </div>
-            <div>
-              <dt>Latest completion</dt>
-              <dd>
-                {cell.latest ? (
-                  <Completion attempt={cell.latest} instance="workspace" />
-                ) : (
-                  "No completed check recorded; history may be absent or reset. Cause and health unknown."
-                )}
-                {cell.latest?.outcome === "cancelled" &&
-                  " · Cancellation reason not recorded (unknown)."}
-                {cell.latest?.outcome === "success" &&
-                  " · Maintenance check completed successfully; not task success/progress, session responsiveness or overall health."}
-                {needsReview &&
-                  " · Detailed reason and response deadline unavailable in this snapshot. Review the existing Session diagnostics; this is not a task-failure verdict or recovery control."}
-              </dd>
-            </div>
-          </dl>
-        )}
-      </div>
-    </div>
-  );
-}
-function SessionMaintenance({ rows, loading }: { rows: SchedulerRow[]; loading: boolean }) {
-  const labels = useAppSelector(selectMaintenanceSessionLabels);
-  const group = projectSessionMaintenance(rows);
-  // Surface-only mechanics. Observation refresh never writes navigation or execution intent.
-  const [expanded, setExpanded] = useState(false);
-  const renderEntry = (entry: MaintenanceEntry) => (
-    <MaintenanceEntry key={entry.key} entry={entry} labels={labels} />
-  );
-  return (
-    <article className="scheduler-job scheduler-maintenance" aria-label="Quiet-turn status checks">
-      <div className="scheduler-job-heading">
-        <h3>
-          <button
-            className="scheduler-disclosure"
-            aria-expanded={expanded}
-            aria-controls="session-maintenance-checks"
-            onClick={() => setExpanded(!expanded)}
-          >
-            <span aria-hidden="true">{expanded ? "▾" : "▸"}</span> Quiet-turn status checks
-          </button>
-        </h3>
-        <strong>
-          {loading
-            ? "Observations loading…"
-            : group.running.length
-              ? `${group.running.length} status ${group.running.length === 1 ? "check" : "checks"} running`
-              : "No status check running"}
-        </strong>
-      </div>
-      {!loading && (
-        <p className="scheduler-attention">
-          <strong className={group.failureCount ? "scheduler-result--failure" : undefined}>
-            {group.failureCount
-              ? `${group.failureCount} recorded status-check failures`
-              : group.observationCount
-                ? "No recorded status-check failures"
-                : "No status-check observations recorded"}
-          </strong>
-          {group.unavailableCount > 0 && ` · ${group.unavailableCount} unavailable results`}
-        </p>
-      )}
-      <p>
-        Checks quiet running Pi turns; only a matching inactive reply can settle a turn. This never
-        restarts or replays work and does not measure task progress or health.
-      </p>
-      {group.review.map(renderEntry)}
-      {group.running.filter((entry) => !entry.needsReview).map(renderEntry)}
-      <div id="session-maintenance-checks" hidden={!expanded}>
-        {expanded &&
-          group.checks.map((check) => (
-            <article
-              className="scheduler-check"
-              key={check.id}
-              aria-label={`${check.label} details`}
-            >
-              <h4>{check.label}</h4>
-              <p>{check.description}</p>
-              <dl>
-                <div>
-                  <dt>Cadence / trigger</dt>
-                  <dd>{check.schedule}</dd>
-                </div>
-              </dl>
-              {group.eligible
-                .filter((entry) => entry.check.id === check.id && !entry.cell.current)
-                .map(renderEntry)}
-              {!check.instances.length && (
-                <p>
-                  {loading
-                    ? "Observations loading…"
-                    : "No completed check recorded; no owner observations available."}
-                </p>
-              )}
-            </article>
-          ))}
-      </div>
-    </article>
-  );
-}
 export function SchedulerDialog({ onClose }: { onClose: () => void }) {
   const root = useAppSelector((state) => state.workspace.summary?.root ?? null);
   const { rows, error } = useSchedulerObservations(root);
@@ -480,16 +311,11 @@ export function SchedulerDialog({ onClose }: { onClose: () => void }) {
         </h2>
         {error && <p role="status">{error}</p>}
         <div className="scheduler-list" tabIndex={0} aria-label="Recurring background jobs">
-          {rows.map((row) => {
-            if (row.id !== "session-liveness") return <JobRow row={row} key={row.id} />;
-            return (
-              <SessionMaintenance
-                key="session-maintenance"
-                rows={rows}
-                loading={error === "Loading native collection…"}
-              />
-            );
-          })}
+          {rows
+            .filter((row) => row.id !== "session-liveness")
+            .map((row) => (
+              <JobRow row={row} key={row.id} />
+            ))}
         </div>
         <div className="artifact-actions modal-actions">
           <button ref={close} className="secondary-button compact-button" onClick={onClose}>

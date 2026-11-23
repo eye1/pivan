@@ -6,34 +6,6 @@ import { editSourceFromDiffRecordSource } from "../../shared/diffRecords";
 
 export const selectLiveCockpitSessionId = (s: RootState) => s.harness.liveCockpitSessionId;
 
-/** Read-only attribution: never join a stale context using only a reused cockpit number. */
-export const selectMaintenanceSessionLabels = createSelector(
-  [
-    (s: RootState) => s.harness.piRpcSessionIds,
-    (s: RootState) => s.harness.piRpcSessionIdByCockpitId,
-    (s: RootState) => s.harness.piRpcSessionLabelByCockpitId,
-    (s: RootState) => s.harness.piRpcSessionContextByCockpitId,
-  ],
-  (ids, rpcIds, labels, contexts): Record<string, string> => {
-    const result: Record<string, string> = {};
-    for (const id of new Set(ids)) {
-      const rpc = rpcIds[id];
-      if (!rpc || Object.values(rpcIds).filter((value) => value === rpc).length !== 1) continue;
-      const context = contexts[id];
-      if (context && (context.rpcSessionId !== rpc || context.cockpitSessionId !== id)) continue;
-      const task =
-        context?.rpcSessionId === rpc && context.cockpitSessionId === id
-          ? [context.taskId, context.taskSlug].filter(Boolean).join(" — ")
-          : "";
-      const label = labels[id]?.trim();
-      if (task || label)
-        result[rpc] =
-          `${task || label}${task && label && !task.includes(label) ? ` · ${label}` : ""} · session ${id}`;
-    }
-    return result;
-  },
-);
-
 /** Current connections include idle/no-turn Resume; retained tabs/activity alone are not live. */
 export const selectActivePiRpcCockpitSessionIds = createSelector(
   [

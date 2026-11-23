@@ -233,8 +233,9 @@ starts a job or creates a worker/request. Production rejects it; capture-only tr
 also denies it. Native rows still read actual native memory. Use these labeled fixtures
 for representative rendering, not as proof those operations ran. Repeated seeding replaces
 the same labeled cells; exit the owned smoke app afterward. The mixed session outcomes test
-Quiet-turn status checks' failure-preserving collapsed summary and per-session expanded detail;
-fixtures do not certify actual publication delivery or quiet-check execution. First inspect actual unseeded
+that quiet-turn content remains absent from Scheduler on refresh and reopen, even with running
+checks and retained failures. Fixtures do not certify actual publication delivery or quiet-check
+execution. First inspect actual unseeded
 native/frontend facts and verify opening/reopening only reads snapshots. Exercise Close,
 Escape, scrolling, Settings and About; inspect captures and retain textual local records.
 

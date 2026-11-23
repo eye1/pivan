@@ -1,20 +1,21 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { SchedulerDialog } from "../features/preferences/ui/SchedulerDialog";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary } from "./factories/index";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import { observeJob } from "../lib/schedulerObservations";
-import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
+import { observeJob, readFrontendSchedulerObservations } from "../lib/schedulerObservations";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 afterEach(() => vi.useRealTimers());
-it("distinguishes loading/empty, labels, cancellation and unavailable review while omitting routine history without effects", async () => {
+
+it("omits quiet-turn content during loading, empty, running and completed refresh/reopen without affecting observations", async () => {
   vi.useFakeTimers();
   let resolve!: (value: unknown[]) => void;
   invoke
+    .mockReset()
     .mockImplementationOnce(
       () =>
         new Promise((done) => {
@@ -22,83 +23,78 @@ it("distinguishes loading/empty, labels, cancellation and unavailable review whi
         }),
     )
     .mockResolvedValue([]);
+  const root = "/quiet-turn-absence";
   const store = createTestStore();
-  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/attention-fixture" })));
-  const view = renderWithProviders(<SchedulerDialog onClose={vi.fn()} />, { store });
-  expect(screen.getByText("Observations loading…")).toBeInTheDocument();
-  expect(screen.queryByText("No recorded status-check failures")).not.toBeInTheDocument();
-  await act(async () => resolve([]));
-  expect(screen.getByText("No status-check observations recorded")).toBeInTheDocument();
-  const rpc = "long-rpc-session-identity-123456789";
-  const cancelledRpc = "cancelled-session";
-  const cancelled = observeJob("session-liveness", "/attention-fixture", cancelledRpc);
-  const never = observeJob("session-liveness", "/attention-fixture", rpc);
-  const unavailable = observeJob(
-    "session-liveness",
-    "/attention-fixture",
-    "retired-long-session-987654321",
-  );
-  const history = observeJob("session-liveness", "/attention-fixture", "routine-history-owner");
-  try {
-    cancelled.finish(cancelled.start(), "cancelled");
-    never.start();
-    unavailable.finish(unavailable.start(), "unavailable");
-    unavailable.active(false);
-    history.finish(history.start(), "cancelled");
-    history.active(false);
-    store.dispatch(
-      piRpcSessionRegistered({ cockpitSessionId: 42, rpcSessionId: rpc, label: "T1430 review" }),
-    );
-    await act(async () => vi.advanceTimersByTimeAsync(2000));
-    const group = within(screen.getByRole("article", { name: "Quiet-turn status checks" }));
-    expect(group.getByText("1 status check running")).toBeInTheDocument();
-    expect(group.getByText("No recorded status-check failures")).toBeInTheDocument();
-    expect(group.getByText(/1 unavailable results/)).toBeInTheDocument();
-    expect(group.getByText(/Evidence unavailable/)).toBeInTheDocument();
-    expect(group.getByText(/Session context unavailable · retire…654321/)).toBeInTheDocument();
-    expect(group.queryByText("routine-history-owner")).not.toBeInTheDocument();
-    fireEvent.click(group.getByRole("button", { name: "Quiet-turn status checks" }));
-    expect(group.getAllByText(/T1430 review · session 42/)).toHaveLength(1);
-    fireEvent.click(
-      group.getByRole("button", {
-        name: "Details: Session context unavailable · cancel…ession — Quiet-turn status checks",
-      }),
-    );
-    expect(group.getByText(/Cancellation reason not recorded \(unknown\)/)).toBeInTheDocument();
-    expect(group.getByText(cancelledRpc)).toBeInTheDocument();
-    fireEvent.click(
-      group.getByRole("button", {
-        name: "Details: T1430 review · session 42 — Quiet-turn status checks",
-      }),
-    );
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root })));
+  const renderDialog = () => renderWithProviders(<SchedulerDialog onClose={vi.fn()} />, { store });
+  const assertAbsent = () => {
+    const dialog = screen.getByRole("dialog", { name: "Scheduler" });
+    expect(dialog).not.toHaveTextContent(/quiet.turn|status.check|quiet-session/i);
+    expect(screen.queryByRole("article", { name: /Quiet-turn/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Quiet-turn|Details:/ })).not.toBeInTheDocument();
     expect(
-      group.getByText(/No completed check recorded; history may be absent or reset/),
-    ).toBeInTheDocument();
-    const assertNoRoutineHistory = () => {
-      expect(group.queryByText(/Routine inactive history/i)).not.toBeInTheDocument();
-      expect(
-        group.queryByText(/Session context unavailable · routin…-owner/),
-      ).not.toBeInTheDocument();
-      expect(document.getElementById("session-maintenance-history")).toBeNull();
-    };
-    assertNoRoutineHistory();
+      dialog.querySelector(
+        ".scheduler-maintenance, .scheduler-session-instance, #session-maintenance-checks",
+      ),
+    ).toBeNull();
+    expect(screen.getAllByRole("article")).toHaveLength(9);
+    expect(screen.getByRole("article", { name: "Task launch queue" })).toBeInTheDocument();
+  };
+  const refresh = async () => {
     await act(async () => vi.advanceTimersByTimeAsync(2000));
-    assertNoRoutineHistory();
+    assertAbsent();
+  };
+  const view = renderDialog();
+  expect(screen.getByText("Loading native collection…")).toBeInTheDocument();
+  assertAbsent();
+  await act(async () => resolve([]));
+  assertAbsent();
+  const observer = observeJob("session-liveness", root, "quiet-session");
+  const peer = observeJob("session-liveness", root, "quiet-session-peer");
+  try {
+    const disclosure = screen.getByRole("button", { name: "Storage diagnostics" });
+    fireEvent.click(disclosure);
+    for (const outcome of ["success", "failure", "cancelled", "unavailable"] as const) {
+      observer.finish(observer.start(), outcome);
+      peer.finish(peer.start(), "success");
+      const retained = readFrontendSchedulerObservations().find(
+        (cell) => cell.instance === "quiet-session",
+      );
+      expect(retained?.latest?.outcome).toBe(outcome);
+      await refresh();
+      expect(
+        readFrontendSchedulerObservations().find((cell) => cell.instance === "quiet-session"),
+      ).toEqual(retained);
+      expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    }
+    observer.finish(observer.start(), "failure");
+    observer.start(); // A current attempt and retained failure must both stay unexposed.
+    await refresh();
+    observer.active(false);
+    await refresh();
+    invoke.mockRejectedValue(new Error("native unavailable"));
+    await refresh();
+    expect(screen.getByText(/Native collection unavailable/)).toBeInTheDocument();
+    const beforeClose = readFrontendSchedulerObservations();
     view.unmount();
-    const reopened = renderWithProviders(<SchedulerDialog onClose={vi.fn()} />, { store });
+    const reopened = renderDialog();
     await act(async () => Promise.resolve());
-    const reopenedGroup = screen.getByRole("article", { name: "Quiet-turn status checks" });
-    expect(reopenedGroup).not.toHaveTextContent(/Routine inactive history|routin…-owner/i);
-    expect(reopenedGroup).toHaveTextContent(/does not measure task progress or health/);
+    assertAbsent();
+    expect(readFrontendSchedulerObservations()).toEqual(beforeClose);
+    expect(screen.getByRole("button", { name: "Storage diagnostics" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
     reopened.unmount();
+    const reads = invoke.mock.calls.length;
+    await act(async () => vi.advanceTimersByTimeAsync(20_000));
+    expect(invoke).toHaveBeenCalledTimes(reads);
     expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
       true,
     );
   } finally {
     view.unmount();
-    cancelled.dispose();
-    never.dispose();
-    unavailable.dispose();
-    history.dispose();
+    observer.dispose();
+    peer.dispose();
   }
 });

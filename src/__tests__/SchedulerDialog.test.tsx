@@ -33,7 +33,7 @@ function renderDialog(onClose = vi.fn(), root: string | null = "/scheduler-fixtu
   if (root) store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root })));
   return { ...renderWithProviders(<SchedulerDialog onClose={onClose} />, { store }), onClose };
 }
-it("renders all definitions and actual facts collected with the modal closed; reopen/read/dispose request only snapshots", async () => {
+it("renders visible jobs and actual facts collected with the modal closed; reopen/read/dispose request only snapshots", async () => {
   const observer = observeJob("task-reconcile", "/scheduler-fixture");
   observer.finish(observer.start(), "failure");
   const view = renderDialog();
@@ -53,7 +53,7 @@ it("renders all definitions and actual facts collected with the modal closed; re
   expect(
     within(screen.getByRole("article", { name: "Task launch queue" })).getByText("failure"),
   ).toBeInTheDocument();
-  expect(screen.getAllByRole("article")).toHaveLength(10); // Recovery and backup retired.
+  expect(screen.getAllByRole("article")).toHaveLength(9); // Quiet-turn checks stay background-only.
   expect(screen.getByRole("article", { name: "Storage usage estimates" })).toHaveTextContent(
     "Opening Files or Scheduler never requests a scan",
   );
@@ -319,7 +319,7 @@ it.each([null, NaN, Infinity])(
 );
 it("uses the same duration for frontend facts and leaves no-completion rows unchanged", async () => {
   const now = vi.spyOn(Date, "now");
-  const observer = observeJob("session-liveness", "/scheduler-fixture", "[fixture] frontend");
+  const observer = observeJob("task-reconcile", "/scheduler-fixture", "[fixture] frontend");
   try {
     now.mockReturnValue(1000);
     const attempt = observer.start();
@@ -331,16 +331,12 @@ it("uses the same duration for frontend facts and leaves no-completion rows unch
     await waitFor(() =>
       expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Quiet-turn status checks" }));
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Details: [fixture] frontend — Quiet-turn status checks",
-      }),
-    );
-    const group = within(screen.getByRole("article", { name: "Quiet-turn status checks" }));
+    const group = within(screen.getByRole("article", { name: "Task launch queue" }));
     expect(await group.findByText(/· executed in 7s 120ms/)).toBeInTheDocument();
-    expect(group.getByText(/Maintenance check completed successfully/)).toBeInTheDocument();
-    expect(group.getByText(/Check running now/)).toBeInTheDocument();
+    expect(group.getByText("Running")).toBeInTheDocument();
+    expect(group.getByText("Current queue check").nextElementSibling).toHaveTextContent(
+      "[fixture] frontend",
+    );
     expect(
       screen.queryByRole("article", { name: "Session receipt reconciliation" }),
     ).not.toBeInTheDocument();
@@ -408,7 +404,7 @@ it("explains process-only safe cleanup and diagnostic heartbeat without overstat
     true,
   );
 });
-it("keeps the three summaries compact without losing quiet-turn limitations", () => {
+it("keeps the cleanup summaries compact", () => {
   renderDialog();
   const summaries = [
     within(screen.getByRole("article", { name: "Stale dev-process cleanup" })).getByText(
@@ -417,17 +413,11 @@ it("keeps the three summaries compact without losing quiet-turn limitations", ()
     within(
       screen.getByRole("article", { name: "Task worktree, scratch and origin cleanup" }),
     ).getByText(/removes eligible closed-task/i),
-    within(screen.getByRole("article", { name: "Quiet-turn status checks" })).getByText(
-      /checks quiet running Pi turns/i,
-    ),
   ];
   for (const summary of summaries) {
     // A short summary, not the previous policy paragraphs (49–89 words).
     expect(summary.textContent!.trim().split(/\s+/).length).toBeLessThan(40);
   }
-  expect(summaries[2]).toHaveTextContent(/only a matching inactive reply can settle a turn/i);
-  expect(summaries[2]).toHaveTextContent(/never restarts or replays work/i);
-  expect(summaries[2]).toHaveTextContent(/does not measure task progress or health/i);
 });
 it.each([true, false])(
   "omits both intro lines with valid dialog labeling and workspace filtering (workspace selected: %s)",
@@ -449,7 +439,7 @@ it.each([true, false])(
     expect(screen.queryByText(/^Scope:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/No workspace selected/)).not.toBeInTheDocument();
     expect(dialog.querySelector("#scheduler-description, .scheduler-scope")).toBeNull();
-    expect(screen.getAllByRole("article")).toHaveLength(10);
+    expect(screen.getAllByRole("article")).toHaveLength(9);
     await waitFor(() =>
       expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
     );
@@ -493,7 +483,6 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     "Native lifecycle heartbeat",
     "Memory snapshot sampling",
     "Task launch queue",
-    "Quiet-turn status checks",
   ];
   const assertOrder = () =>
     expect(screen.getAllByRole("article").map((row) => row.getAttribute("aria-label"))).toEqual(
@@ -564,92 +553,6 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     queue.dispose();
   }
 });
-it("keeps mixed session failures visible collapsed, exposes each instance and preserves expansion on refresh", async () => {
-  vi.useFakeTimers();
-  const now = vi.spyOn(Date, "now").mockReturnValue(1000);
-  const failed = observeJob("session-liveness", "/scheduler-fixture", "[fixture] failed-session");
-  const peer = observeJob("session-liveness", "/scheduler-fixture", "[fixture] successful-session");
-  const live = observeJob("session-liveness", "/scheduler-fixture", "[fixture] live-session");
-  const foreign = observeJob("session-liveness", "/other", "[fixture] foreign-session");
-  try {
-    failed.finish(failed.start(), "failure");
-    failed.active(false);
-    now.mockReturnValue(900);
-    peer.finish(peer.start(), "success");
-    live.finish(live.start(), "failure");
-    live.start();
-    foreign.finish(foreign.start(), "failure");
-    const view = renderDialog();
-    await act(async () => {
-      await Promise.resolve();
-    });
-    const group = within(screen.getByRole("article", { name: "Quiet-turn status checks" }));
-    const disclosure = group.getByRole("button", { name: "Quiet-turn status checks" });
-    expect(disclosure).toHaveAttribute("aria-expanded", "false");
-    expect(group.getByText("2 recorded status-check failures")).toBeInTheDocument();
-    expect(group.getByText("1 status check running")).toBeInTheDocument();
-    expect(group.getAllByText(/Recorded failure/)).toHaveLength(2);
-    expect(group.getByText(/failed-session/)).toBeInTheDocument();
-    expect(group.getByText(/Check running now/)).toHaveTextContent("Recorded failure");
-    expect(
-      group.queryByRole("button", { name: /Routine inactive history/ }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("article", { name: "Session receipt reconciliation" }),
-    ).not.toBeInTheDocument();
-    fireEvent.click(disclosure);
-    expect(disclosure).toHaveAttribute("aria-expanded", "true");
-    expect(document.getElementById(disclosure.getAttribute("aria-controls")!)).not.toHaveAttribute(
-      "hidden",
-    );
-    const receipts = within(
-      group.getByRole("article", { name: "Quiet-turn status checks details" }),
-    );
-    fireEvent.click(
-      group.getByRole("button", {
-        name: "Details: [fixture] failed-session — Quiet-turn status checks",
-      }),
-    );
-    expect(group.getByText("failure")).toHaveClass("scheduler-result--failure");
-    expect(group.getByText(/Owner not eligible/)).toBeInTheDocument();
-    expect(receipts.getByText(/successful-session/)).toBeInTheDocument();
-    expect(
-      group.getByText(/Detailed reason and response deadline unavailable/),
-    ).toBeInTheDocument();
-    expect(group.queryByText(/foreign-session/)).not.toBeInTheDocument();
-    expect(group.getAllByText(/never restarts or replays work/i)).toHaveLength(2);
-    invoke.mockRejectedValue(new Error("native unavailable"));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000);
-    });
-    expect(disclosure).toHaveAttribute("aria-expanded", "true");
-    expect(group.getByText("2 recorded status-check failures")).toBeInTheDocument();
-    expect(
-      group.getByRole("button", { name: /^Hide details: \[fixture\] failed-session/ }),
-    ).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText(/Native collection unavailable/)).toBeInTheDocument();
-    view.unmount();
-    const reopened = renderDialog();
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(screen.getByRole("button", { name: "Quiet-turn status checks" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-    expect(screen.getByText("2 recorded status-check failures")).toBeInTheDocument();
-    reopened.unmount();
-    expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
-      true,
-    );
-  } finally {
-    failed.dispose();
-    peer.dispose();
-    live.dispose();
-    foreign.dispose();
-    now.mockRestore();
-  }
-});
 it("cycles forward/reverse through disclosure, retains modal closure and restores opener focus", async () => {
   const opener = document.createElement("button");
   document.body.append(opener);
@@ -660,16 +563,9 @@ it("cycles forward/reverse through disclosure, retains modal closure and restore
   );
   const close = screen.getByRole("button", { name: "Close" });
   const list = screen.getByLabelText("Recurring background jobs");
-  const disclosure = screen.getByRole("button", { name: "Quiet-turn status checks" });
+  const disclosure = screen.getByRole("button", { name: "Storage diagnostics" });
   const assertTabCycle = () => {
-    const controls = [
-      list,
-      screen.getByRole("button", { name: "Storage diagnostics" }),
-      ...within(screen.getByRole("article", { name: "Quiet-turn status checks" })).getAllByRole(
-        "button",
-      ),
-      close,
-    ];
+    const controls = [list, disclosure, close];
     for (const [index, from] of controls.entries()) {
       for (const shiftKey of [false, true]) {
         from.focus();

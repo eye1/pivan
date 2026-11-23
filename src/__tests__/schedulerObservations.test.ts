@@ -2,17 +2,19 @@ import { describe, expect, it } from "vitest";
 import {
   createObservationRegistry,
   projectSchedulerRows,
-  projectSessionMaintenance,
   SCHEDULER_JOBS,
   type JobObservation,
 } from "../shared/schedulerObservations";
 
-describe("Session maintenance projection", () => {
+describe("Background quiet-turn observations", () => {
   const project = (
     registry: ReturnType<typeof createObservationRegistry>,
     root: string | null = "/A",
     available = true,
-  ) => projectSessionMaintenance(projectSchedulerRows(registry.snapshot(), root, available));
+  ) =>
+    projectSchedulerRows(registry.snapshot(), root, available).find(
+      ({ id }) => id === "session-liveness",
+    )!;
 
   it("retains independent quiet-check failures with newer peer success", () => {
     const registry = createObservationRegistry();
@@ -33,40 +35,35 @@ describe("Session maintenance projection", () => {
     );
     sameCheckPeer.finish(sameCheckPeer.start(), "success");
     const snapshot = registry.snapshot();
-    expect(project(registry)).toMatchObject({ failureCount: 1, monitoringCount: 3, running: [] });
-    expect(project(registry).review.map(({ cell }) => cell.instance)).toEqual(["session-old"]);
+    const old = () =>
+      project(registry).instances.find(({ instance }) => instance === "session-old");
+    expect(project(registry)).toMatchObject({
+      activeCount: 3,
+      running: [],
+      latest: { attempt: { outcome: "success" } },
+    });
+    expect(old()?.latest?.outcome).toBe("failure");
     failed.start();
-    expect(project(registry).failureCount).toBe(1);
-    expect(project(registry).running).toHaveLength(1);
-    expect(project(registry).review[0].cell.current).not.toBeNull();
+    expect(project(registry).running.map(({ instance }) => instance)).toEqual(["session-old"]);
+    expect(old()).toMatchObject({ current: { outcome: null }, latest: { outcome: "failure" } });
     failed.finish(
       registry.snapshot().find((cell) => cell.instance === "session-old")!.current!.id,
       "failure",
     );
     failed.active(false);
-    expect(project(registry)).toMatchObject({ failureCount: 1, running: [] });
-    expect(project(registry).history).toHaveLength(0);
-    expect(
-      project(registry)
-        .checks.find((row) => row.id === failedJob)
-        ?.instances.find((cell) => cell.instance === "session-old")?.active,
-    ).toBe(false);
+    expect(project(registry)).toMatchObject({ activeCount: 2, running: [] });
+    expect(old()).toMatchObject({ active: false, current: null, latest: { outcome: "failure" } });
     failed.active(true);
     failed.finish(failed.start(), "success");
-    expect(project(registry).failureCount).toBe(0); // Not an indefinite failure ledger.
+    expect(old()?.latest?.outcome).toBe("success"); // Not an indefinite failure ledger.
     expect(snapshot[0].latest?.outcome).toBe("failure");
   });
 
   it("keeps inactive/never-run/cancelled/unavailable distinct, pure and scoped through A→B→A", () => {
     const registry = createObservationRegistry();
-    expect(project(registry)).toMatchObject({
-      failureCount: 0,
-      monitoringCount: 0,
-      running: [],
-      observationCount: 0,
-    });
+    expect(project(registry)).toMatchObject({ activeCount: 0, running: [], instances: [] });
     const receipts = registry.observe("session-liveness", "/A", "a", "15s", () => 1);
-    expect(project(registry).eligible[0].cell.latest).toBeNull();
+    expect(project(registry).instances[0]).toMatchObject({ active: true, latest: null });
     receipts.finish(receipts.start(), "cancelled");
     const live = registry.observe("session-liveness", "/A", "b", "15s", () => 1);
     live.finish(live.start(), "unavailable");
@@ -74,21 +71,33 @@ describe("Session maintenance projection", () => {
     live.active(false);
     const original = registry.snapshot();
     const group = project(registry, "/A", false);
-    expect(group.history.map(({ cell }) => cell.latest?.outcome)).toEqual(["cancelled"]);
-    expect(group.review.map(({ cell }) => cell.latest?.outcome)).toEqual(["unavailable"]);
-    expect(group.unavailableCount).toBe(1);
-    expect(group.failureCount).toBe(0);
+    expect(group.activeCount).toBe(0);
+    expect(group.instances.map(({ instance, latest }) => [instance, latest?.outcome])).toEqual([
+      ["a", "cancelled"],
+      ["b", "unavailable"],
+    ]);
     expect(registry.snapshot()).toEqual(original);
     registry.retireWorkspace("/A");
     const foreign = registry.observe("session-liveness", "/B", "foreign", "15s", () => 2);
     foreign.finish(foreign.start(), "failure");
     for (const root of [null, "/A", "/B", "/A"]) {
-      expect(project(registry, root).failureCount).toBe(root === "/B" ? 1 : 0);
+      const scoped = project(registry, root).instances;
       expect(
-        project(registry, root)
-          .checks.flatMap((row) => row.instances)
-          .every((cell) => cell.workspaceRoot === root),
-      ).toBe(true);
+        scoped.map(({ workspaceRoot, instance, latest }) => [
+          workspaceRoot,
+          instance,
+          latest?.outcome,
+        ]),
+      ).toEqual(
+        root === "/B"
+          ? [["/B", "foreign", "failure"]]
+          : root === "/A"
+            ? [
+                ["/A", "a", "cancelled"],
+                ["/A", "b", "unavailable"],
+              ]
+            : [],
+      );
     }
   });
 });
@@ -99,18 +108,18 @@ it("counts distinct workspace/session monitoring while preserving check attempts
   const b = registry.observe("session-liveness", "/A", "second", "15s", () => 1);
   a.start();
   b.start();
-  const rows = projectSchedulerRows(registry.snapshot(), "/A", true);
-  const original = structuredClone(rows);
-  const group = projectSessionMaintenance(rows);
-  expect(group.monitoringCount).toBe(2);
-  expect(group.running).toHaveLength(2);
-  expect(group.eligible).toHaveLength(2);
-  expect(group.history).toHaveLength(0);
-  expect(rows).toEqual(original);
+  const snapshot = registry.snapshot();
+  const row = projectSchedulerRows(snapshot, "/A", true).find(
+    ({ id }) => id === "session-liveness",
+  )!;
+  expect(row.activeCount).toBe(2);
+  expect(row.running.map(({ instance }) => instance)).toEqual(["first", "second"]);
+  expect(row.instances).toHaveLength(2);
+  expect(snapshot).toEqual(registry.snapshot());
   expect(
-    projectSessionMaintenance(projectSchedulerRows(registry.snapshot(), null, true))
-      .observationCount,
-  ).toBe(0);
+    projectSchedulerRows(snapshot, null, true).find(({ id }) => id === "session-liveness")
+      ?.instances,
+  ).toEqual([]);
 });
 
 describe("scheduler execution facts", () => {
