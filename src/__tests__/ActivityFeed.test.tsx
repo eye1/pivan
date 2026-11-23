@@ -508,6 +508,11 @@ describe("ActivityFeed", () => {
     expect(getByText("Initial prompt")).toBeTruthy();
     expect(entry).not.toBeNull();
     expect(entry?.hasAttribute("open")).toBe(true);
+    const summary = entry!.querySelector("summary")!;
+    expect(summary.textContent).toContain("Initial prompt");
+    expect(summary.textContent).toContain(`3 lines · ${prompt.length} chars`);
+    expect(summary.textContent).not.toContain("Pivan Kanban task-run session");
+    expect(entry!.querySelector(".pi-initial-prompt-body")?.textContent).toContain("Task: T0175");
     expect(container.textContent).not.toContain("Copy prompt");
     expect(container.textContent).toContain("Kanban dispatcher prompt sent to Pi RPC · workflow-1");
     expect(container.textContent).toContain("Pivan Kanban task-run session");
@@ -542,8 +547,11 @@ describe("ActivityFeed", () => {
     expect(getByText("Initial prompt")).toBeTruthy();
     expect(entry).not.toBeNull();
     expect(entry?.hasAttribute("open")).toBe(false);
-    // Summary still shows truncated preview (collapsed, no body)
-    expect(container.textContent).toContain("Pivan Kanban task-run session");
+    const summary = entry!.querySelector("summary")!;
+    expect(summary.textContent).toContain("Initial prompt");
+    expect(summary.textContent).toContain(`3 lines · ${prompt.length} chars`);
+    expect(summary.textContent).not.toContain("Pivan Kanban task-run session");
+    expect(container.textContent).not.toContain("Pivan Kanban task-run session");
     expect(container.textContent).not.toContain("Copy prompt");
 
     fireEvent.click(entry!.querySelector("summary")!);
@@ -1965,7 +1973,8 @@ describe("ActivityFeed", () => {
     // Body content not mounted yet
     expect(container.querySelector(".pi-initial-prompt-body .pi-entry-markdown")).toBeNull();
     expect(container.querySelector(".pi-initial-prompt-body .pi-entry-pre")).toBeNull();
-    expect(container.textContent).toContain("buried content");
+    expect(entry!.querySelector("summary")?.textContent).not.toContain("buried content");
+    expect(container.textContent).not.toContain("buried content");
 
     // Open it
     fireEvent.click(entry!.querySelector("summary")!);

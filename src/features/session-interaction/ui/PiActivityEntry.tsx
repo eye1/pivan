@@ -23,12 +23,6 @@ function piPromptMeta(text: string): string {
   return `${lines} ${lines === 1 ? "line" : "lines"} · ${text.length} chars`;
 }
 
-function truncatePromptPreview(text: string, maxChars = 180): string {
-  const normalized = text.replace(/\s+/g, " ").trim();
-  if (normalized.length <= maxChars) return normalized;
-  return `${normalized.slice(0, maxChars).trimEnd()}…`;
-}
-
 // ── Entry props ──
 
 export interface EntryProps {
@@ -376,9 +370,6 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             <>
               <span className="pi-tool-icon">🚀</span>
               <strong>Initial prompt</strong>
-              <span className="pi-tool-detail pi-tool-detail-text">
-                {truncatePromptPreview(entry.text)}
-              </span>
               <span className="pi-tool-meta">{piPromptMeta(entry.text)}</span>
             </>
           }
