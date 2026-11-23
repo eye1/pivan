@@ -4,7 +4,7 @@ import {
   readFrontendSchedulerObservations,
   seedSchedulerSmoke,
 } from "../lib/schedulerObservations";
-import { projectSchedulerRows, projectSessionMaintenance } from "../shared/schedulerObservations";
+import { projectSchedulerRows } from "../shared/schedulerObservations";
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 afterEach(() => vi.unstubAllEnvs());
@@ -228,9 +228,13 @@ it("denies production fixtures and bounds dev seeding without native calls", () 
     ["session-liveness", "[fixture] quiet inactive failure", false, "failure", false],
     ["session-liveness", "[fixture] never run", true, null, false],
   ]);
-  const group = projectSessionMaintenance(projectSchedulerRows(cells, "/fixture", false));
-  expect(group).toMatchObject({ failureCount: 2, monitoringCount: 3 });
-  expect(group.running).toHaveLength(1);
-  expect(group.review).toHaveLength(2);
+  const quietTurn = projectSchedulerRows(cells, "/fixture", false).find(
+    ({ id }) => id === "session-liveness",
+  );
+  expect(quietTurn?.activeCount).toBe(3);
+  expect(quietTurn?.running.map(({ instance }) => instance)).toEqual(["[fixture] running"]);
+  expect(quietTurn?.instances.filter(({ latest }) => latest?.outcome === "failure")).toHaveLength(
+    2,
+  );
   expect(invoke).not.toHaveBeenCalled();
 });

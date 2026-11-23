@@ -322,47 +322,6 @@ export const SCHEDULER_JOBS = [
   },
 ] as const;
 
-/** Presentation only: current work and retained evidence are independent, not health verdicts. */
-export function projectSessionMaintenance(rows: ReturnType<typeof projectSchedulerRows>) {
-  const checks = rows.filter((row) => row.id === "session-liveness");
-  const entries = checks.flatMap((check) =>
-    check.instances.map((cell) => ({
-      key: JSON.stringify([check.id, cell.workspaceRoot, cell.instance]),
-      check,
-      cell,
-      needsReview:
-        cell.latest !== null &&
-        (cell.latest.outcome === "failure" ||
-          cell.latest.outcome === "unavailable" ||
-          cell.latest.outcome === null),
-    })),
-  );
-  const monitoring = new Set(
-    entries
-      .filter(({ cell }) => cell.active)
-      .map(({ cell }) => JSON.stringify([cell.workspaceRoot, cell.instance])),
-  );
-  return {
-    checks,
-    monitoringCount: monitoring.size,
-    running: entries.filter(({ cell }) => cell.current !== null),
-    review: entries.filter(({ needsReview }) => needsReview),
-    eligible: entries.filter(({ cell, needsReview }) => cell.active && !needsReview),
-    history: entries.filter(
-      ({ cell, needsReview }) => !cell.active && !cell.current && !needsReview,
-    ),
-    failureCount: entries.filter(({ cell }) => cell.latest?.outcome === "failure").length,
-    unavailableCount: entries.filter(
-      ({ cell }) =>
-        cell.latest !== null &&
-        cell.latest.outcome !== "failure" &&
-        cell.latest.outcome !== "success" &&
-        cell.latest.outcome !== "cancelled",
-    ).length,
-    observationCount: entries.length,
-  };
-}
-
 export function projectSchedulerRows(
   observations: JobObservation[],
   workspaceRoot: string | null,
