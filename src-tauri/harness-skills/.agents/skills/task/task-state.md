@@ -30,7 +30,7 @@ Append findings only to the task's `friction.md`, creating it on the first findi
 
 ### Non-examples
 
-Requests and preferences, deliberate scope changes, normal clarification, ordinary coding or debugging uncertainty, bounded validation, one-off typos and transient external failures are not findings by themselves. Repetition or a correction alone proves no reusable defect.
+Requests and preferences, deliberate scope changes, normal clarification, ordinary coding or debugging uncertainty, bounded validation, one-off typos and transient external failures are not findings by themselves. A simple failure to apply guidance already loaded in the session belongs in ordinary trace, not friction. A finding may still qualify when it exposes a concrete gap, contradiction, or usability problem in guidance or tooling; describe that problem rather than restating existing guidance. Repetition or a correction alone proves no reusable defect.
 
 ### Record-only boundary
 
