@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
+import { StrictMode } from "react";
 import { createTestStore, makeKanbanMetadata, makeWorkspaceSummary } from "./factories";
 import { TaskCockpitTabs } from "../features/cockpit/ui/TaskCockpitShell";
 import {
@@ -1195,7 +1196,7 @@ describe("comparison context safety", () => {
 describe("initial file default (T1839)", () => {
   const pressed = () =>
     screen
-      .getAllByRole("button", { pressed: true })
+      .queryAllByRole("button", { pressed: true })
       .map((button) => button.getAttribute("aria-label"));
   const props = (active = true, roots = [{ root: "/repo", base: "main" }]) => (
     <Provider stabilityCheck="always" store={defaultStore}>
@@ -1225,9 +1226,290 @@ describe("initial file default (T1839)", () => {
       entry,
     );
     expect(screen.queryByText("Pick a changed file")).toBeNull();
-    // Defaulting is not navigation: no Reveal and no focus move.
+    // Opening focus is not navigation and must not reveal the file.
     expect(defaultReveal).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole("button", { pressed: true }));
+  });
+
+  it("opens on the selected row and navigates from actual focus to the matching preview", async () => {
+    vi.mocked(observeGitComparison).mockResolvedValue(observation());
+    vi.mocked(readGitComparisonFile).mockImplementation(async (_comparison, selected) => ({
+      original: `before ${selected.scope}`,
+      modified: `after ${selected.scope}`,
+      notice: null,
+    }));
+    render(props());
+    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
+    expect(document.activeElement).toBe(screen.getByRole("button", { pressed: true }));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    await waitFor(() => expect(pressed()).toEqual(["same.txt · Index → Disk"]));
+    await waitFor(() =>
+      expect(screen.getByTestId("comparison-content")).toHaveTextContent("after unstaged"),
+    );
+    expect(defaultReveal).not.toHaveBeenCalled();
+  });
+
+  it("refocuses a retained non-first selection on return without stealing focus on refresh", async () => {
+    vi.mocked(observeGitComparison).mockResolvedValue(observation());
+    vi.mocked(readGitComparisonFile).mockImplementation(async (_comparison, selected) => ({
+      original: `before ${selected.scope}`,
+      modified: `after ${selected.scope}`,
+      notice: null,
+    }));
+    const view = render(
+      <>
+        <button type="button">Other tab</button>
+        {props()}
+      </>,
+    );
+    await screen.findByRole("button", { name: "same.txt · Index → Disk" });
+    fireEvent.click(screen.getByRole("button", { name: "same.txt · Index → Disk" }));
+    await waitFor(() => expect(pressed()).toEqual(["same.txt · Index → Disk"]));
+    view.rerender(
+      <>
+        <button type="button">Other tab</button>
+        {props(false)}
+      </>,
+    );
+    screen.getByRole("button", { name: "Other tab" }).focus();
+    view.rerender(
+      <>
+        <button type="button">Other tab</button>
+        {props(true)}
+      </>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole("button", { pressed: true }));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    await waitFor(() => expect(pressed()).toEqual(["same.txt · Merge-base → HEAD"]));
+    await waitFor(() =>
+      expect(screen.getByTestId("comparison-content")).toHaveTextContent("after branch"),
+    );
+    const refresh = screen.getByRole("button", { name: "Refresh Git" });
+    refresh.focus();
+    const readsBeforeRefresh = vi.mocked(observeGitComparison).mock.calls.length;
+    fireEvent.click(refresh);
+    await waitFor(() =>
+      expect(vi.mocked(observeGitComparison).mock.calls.length).toBeGreaterThan(readsBeforeRefresh),
+    );
+    expect(document.activeElement).toBe(refresh);
+  });
+
+  it("focuses after delayed metadata and navigates from that focus", async () => {
+    const pending = deferred<GitComparison>();
+    vi.mocked(observeGitComparison).mockReturnValue(pending.promise);
+    vi.mocked(readGitComparisonFile).mockImplementation(async (_comparison, selected) => ({
+      original: `before ${selected.scope}`,
+      modified: `after ${selected.scope}`,
+      notice: null,
+    }));
+    render(props());
+    await act(async () => pending.resolve(observation()));
+    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
+    expect(document.activeElement).toBe(screen.getByRole("button", { pressed: true }));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    await waitFor(() => expect(pressed()).toEqual(["same.txt · Index → Disk"]));
+    await waitFor(() =>
+      expect(screen.getByTestId("comparison-content")).toHaveTextContent("after unstaged"),
+    );
+  });
+
+  it("cancels delayed opening focus when the operator moves elsewhere", async () => {
+    const pending = deferred<GitComparison>();
+    vi.mocked(observeGitComparison).mockReturnValue(pending.promise);
+    render(
+      <>
+        <button type="button">Elsewhere</button>
+        {props()}
+      </>,
+    );
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    elsewhere.focus();
+    await act(async () => pending.resolve(observation()));
+    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("does not steal focus when repository association arrives after interaction", async () => {
+    vi.mocked(observeGitComparison).mockResolvedValue(observation());
+    const view = render(
+      <>
+        <button type="button">Elsewhere</button>
+        {props(true, [])}
+      </>,
+    );
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    elsewhere.focus();
+    view.rerender(
+      <>
+        <button type="button">Elsewhere</button>
+        {props()}
+      </>,
+    );
+    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("cancels pending focus when an existing association is replaced", async () => {
+    const pending = deferred<GitComparison>();
+    vi.mocked(observeGitComparison)
+      .mockReturnValueOnce(pending.promise)
+      .mockImplementation(async (root) => observation({ root }));
+    const view = render(
+      <>
+        <button type="button">Elsewhere</button>
+        {props(true, [{ root: "/repo", base: "main" }])}
+      </>,
+    );
+    await waitFor(() => expect(observeGitComparison).toHaveBeenCalled());
+    view.rerender(
+      <>
+        <button type="button">Elsewhere</button>
+        {props(true, [{ root: "/second", base: "main" }])}
+      </>,
+    );
+    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
     expect(document.activeElement).toBe(document.body);
+    await act(async () => pending.resolve(observation()));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("does not focus a hidden panel when delayed data arrives", async () => {
+    const pending = deferred<GitComparison>();
+    vi.mocked(observeGitComparison).mockReturnValue(pending.promise);
+    const view = render(
+      <>
+        <button type="button">Other tab</button>
+        {props()}
+      </>,
+    );
+    view.rerender(
+      <>
+        <button type="button">Other tab</button>
+        {props(false)}
+      </>,
+    );
+    const other = screen.getByRole("button", { name: "Other tab" });
+    other.focus();
+    await act(async () => pending.resolve(observation()));
+    expect(document.activeElement).toBe(other);
+  });
+
+  it("returns to the selected root and scope when paths repeat", async () => {
+    vi.mocked(observeGitComparison).mockImplementation(async (root) => observation({ root }));
+    const roots = [
+      { root: "/repo", base: "main" },
+      { root: "/second", base: "main" },
+    ];
+    const view = render(
+      <>
+        <button type="button">Other tab</button>
+        {props(true, roots)}
+      </>,
+    );
+    const second = within(await screen.findByRole("region", { name: "/second" }));
+    const selected = await second.findByRole("button", { name: "same.txt · Index → Disk" });
+    fireEvent.click(selected);
+    view.rerender(
+      <>
+        <button type="button">Other tab</button>
+        {props(false, roots)}
+      </>,
+    );
+    screen.getByRole("button", { name: "Other tab" }).focus();
+    view.rerender(
+      <>
+        <button type="button">Other tab</button>
+        {props(true, roots)}
+      </>,
+    );
+    expect(document.activeElement).toBe(selected);
+    expect(selected).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps a collapsed retained selection without focusing another row", async () => {
+    vi.mocked(observeGitComparison).mockImplementation(async (root) => observation({ root }));
+    const roots = [
+      { root: "/repo", base: "main" },
+      { root: "/second", base: "main" },
+    ];
+    const view = render(
+      <>
+        <button type="button">Other tab</button>
+        {props(true, roots)}
+      </>,
+    );
+    const second = within(await screen.findByRole("region", { name: "/second" }));
+    fireEvent.click(second.getByRole("button", { name: "same.txt · Index → Disk" }));
+    await waitFor(() =>
+      expect(
+        defaultStore.getState().git.comparisonContexts[
+          Object.keys(defaultStore.getState().git.comparisonContexts)[0]
+        ].selected?.root,
+      ).toBe("/second"),
+    );
+    fireEvent.click(second.getByRole("button", { name: /Collapse/ }));
+    view.rerender(
+      <>
+        <button type="button">Other tab</button>
+        {props(false, roots)}
+      </>,
+    );
+    const other = screen.getByRole("button", { name: "Other tab" });
+    other.focus();
+    view.rerender(
+      <>
+        <button type="button">Other tab</button>
+        {props(true, roots)}
+      </>,
+    );
+    expect(document.activeElement).toBe(other);
+    expect(pressed()).toEqual([]);
+  });
+
+  it("does not replace or focus an unavailable retained selection", async () => {
+    vi.mocked(observeGitComparison).mockResolvedValue(observation());
+    const view = render(
+      <>
+        <button type="button">Other tab</button>
+        {props()}
+      </>,
+    );
+    await screen.findByTestId("comparison-content");
+    view.rerender(
+      <>
+        <button type="button">Other tab</button>
+        {props(false)}
+      </>,
+    );
+    const contextId = Object.keys(defaultStore.getState().git.comparisonContexts)[0];
+    const missing = { root: "/repo", entry: { ...entry, path: "missing.txt" } };
+    act(() => defaultStore.dispatch(comparisonFileSelected({ contextId, selected: missing })));
+    const other = screen.getByRole("button", { name: "Other tab" });
+    other.focus();
+    view.rerender(
+      <>
+        <button type="button">Other tab</button>
+        {props(true)}
+      </>,
+    );
+    expect(document.activeElement).toBe(other);
+    expect(pressed()).toEqual([]);
+    expect(defaultStore.getState().git.comparisonContexts[contextId].selected).toEqual(missing);
+  });
+
+  it("does not repeat opening focus during StrictMode replay or later refresh", async () => {
+    vi.mocked(observeGitComparison).mockResolvedValue(observation());
+    render(<StrictMode>{props()}</StrictMode>);
+    await waitFor(() => expect(pressed()).toEqual(["same.txt · HEAD → Index"]));
+    expect(document.activeElement).toBe(screen.getByRole("button", { pressed: true }));
+    const refresh = screen.getByRole("button", { name: "Refresh Git" });
+    refresh.focus();
+    const reads = vi.mocked(observeGitComparison).mock.calls.length;
+    fireEvent.click(refresh);
+    await waitFor(() =>
+      expect(vi.mocked(observeGitComparison).mock.calls.length).toBeGreaterThan(reads),
+    );
+    expect(document.activeElement).toBe(refresh);
   });
 
   it("prefers the first Uncommitted row and keeps it when provider results arrive later", async () => {

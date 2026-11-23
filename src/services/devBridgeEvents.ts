@@ -32,6 +32,7 @@ export type DevBridgeCommand = RequestFields &
         selector?: string;
         index?: number;
         key?: "ArrowUp" | "ArrowDown";
+        requireFocus?: boolean;
       }
     | { type: "select-text"; selector?: string; index?: number; text?: string }
     | { type: "set-input-value"; selector?: string; index?: number; value?: string }

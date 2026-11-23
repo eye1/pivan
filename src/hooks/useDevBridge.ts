@@ -36,6 +36,17 @@ import {
   getMemoryDiagnosticOwnershipStats,
 } from "../lib/memoryDiagnosticExport";
 
+function arrowFocusError(key: unknown, requireFocus: unknown, target: HTMLElement): string | null {
+  if (key !== "ArrowUp" && key !== "ArrowDown")
+    return "press-arrow-selector requires ArrowUp or ArrowDown";
+  if (requireFocus !== undefined && typeof requireFocus !== "boolean") {
+    return "press-arrow-selector requireFocus must be boolean";
+  }
+  return requireFocus && document.activeElement !== target
+    ? "press-arrow-selector target is not the active element"
+    : null;
+}
+
 async function captureProtectedReport(expectedInstance: string): Promise<DevBridgeResult> {
   if (!import.meta.env.DEV) return fail("Protected report smoke is development-only");
   const about = await getAboutInfo();
@@ -517,13 +528,10 @@ export function useDevBridge() {
               ? { ok: true, selector, index, focused: true }
               : fail(`${type} focus did not land on target`, { index });
           }
-          if (
+          const focusError =
             type === "press-arrow-selector" &&
-            command.key !== "ArrowUp" &&
-            command.key !== "ArrowDown"
-          ) {
-            return fail(`${type} requires ArrowUp or ArrowDown`);
-          }
+            arrowFocusError(command.key, command.requireFocus, target);
+          if (focusError) return fail(focusError, { index });
           const key = type === "press-arrow-selector" ? command.key : "Escape";
           const event = new KeyboardEvent("keydown", {
             key,

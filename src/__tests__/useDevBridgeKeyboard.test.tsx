@@ -409,6 +409,32 @@ describe("full bridge keyboard commands", () => {
     expect(listener).toHaveBeenCalledOnce();
   });
 
+  it("can require the addressed arrow target to be the actual active element", async () => {
+    const buttons = document.querySelectorAll<HTMLButtonElement>(".target");
+    buttons[0].focus();
+    const request = {
+      type: "press-arrow-selector",
+      selector: ".target",
+      index: 1,
+      key: "ArrowDown",
+      requireFocus: true,
+    };
+    expect(await command(request)).toMatchObject({
+      ok: false,
+      error: "press-arrow-selector target is not the active element",
+    });
+    buttons[1].focus();
+    expect(await command(request)).toMatchObject({
+      ok: true,
+      keyDispatched: "ArrowDown",
+      isTrusted: false,
+    });
+    expect(await command({ ...request, requireFocus: "yes" })).toMatchObject({
+      ok: false,
+      error: "press-arrow-selector requireFocus must be boolean",
+    });
+  });
+
   it("does not claim application handling when no listener acts", async () => {
     expect(await command({ type: "press-escape-selector", selector: "#plain" })).toMatchObject({
       ok: true,

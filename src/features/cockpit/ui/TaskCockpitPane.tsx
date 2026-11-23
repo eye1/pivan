@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ComponentProps } from "react";
+import { useCallback, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useCockpitDiffRoot } from "../hooks/useCockpitDiffRoot";
 import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
 import { ManualPiSessionDialog } from "../../../components/ManualPiSessionDialog";
@@ -71,7 +71,7 @@ import { selectSmokeScreenshotSelection } from "../../../store/selectors/uiPrefs
 import { chooseSmokeScreenshot } from "../../../store/thunks/smokeScreenshotThunks";
 import { useSmokeScreenshotList } from "../hooks/useSmokeScreenshotList";
 import { TaskCockpitDiffTab } from "./TaskCockpitDiffTab";
-import { TaskCockpitGitStateTab } from "./TaskCockpitGitStateTab";
+import { TaskCockpitGitStateTab, type GitOpeningFocus } from "./TaskCockpitGitStateTab";
 import { useTaskComparisons } from "../../git/hooks/useTaskGitInventory";
 import { TaskCockpitHeader, TaskCockpitTabs } from "./TaskCockpitShell";
 import { SessionToolBoundaryGuard } from "../../session-interaction/ui/SessionToolBoundaryGuard";
@@ -114,10 +114,15 @@ function useAiToolGroupChange() {
 
 const NO_COMPARISON_ROOTS: ReturnType<typeof taskComparisonRoots> = [];
 
-function RetainedGitPanel(props: ComponentProps<typeof TaskCockpitGitStateTab>) {
+function RetainedGitPanel({
+  associationKey,
+  ...props
+}: ComponentProps<typeof TaskCockpitGitStateTab> & { associationKey: string }) {
   const active = props.active ?? true;
+  // Preserve the one-shot opening across association-driven panel remounts.
+  const openingFocus = useRef<GitOpeningFocus>({ active: false, pending: false });
   const [opened, setOpened] = useState(active);
-  // A one-way lazy mount, reset by the task/association key at the owner.
+  // A one-way lazy mount per task; association changes remount the inner panel.
   if (active && !opened) setOpened(true);
   if (!active && !opened) return null;
   return (
@@ -126,7 +131,7 @@ function RetainedGitPanel(props: ComponentProps<typeof TaskCockpitGitStateTab>) 
       hidden={!active}
       style={!active ? { display: "none" } : undefined}
     >
-      <TaskCockpitGitStateTab {...props} />
+      <TaskCockpitGitStateTab key={associationKey} {...props} openingFocusRef={openingFocus} />
     </section>
   );
 }
@@ -329,11 +334,10 @@ export function TaskCockpitPane() {
     comparison.context,
     taskGitStateView.status === "loading",
   );
-  const gitPanelKey = JSON.stringify([
-    workspaceRoot,
-    cockpitTaskPath,
+  const gitPanelKey = JSON.stringify([workspaceRoot, cockpitTaskPath]);
+  const gitAssociationKey = JSON.stringify(
     [...comparisonRoots].sort((a, b) => a.root.localeCompare(b.root)),
-  ]);
+  );
   const aiSessionContext = useMemo(
     () => deriveAiSessionContext(piRpcActivityLog),
     [piRpcActivityLog],
@@ -679,6 +683,7 @@ export function TaskCockpitPane() {
       {hasTaskFeatureBranch && (
         <RetainedGitPanel
           key={gitPanelKey}
+          associationKey={gitAssociationKey}
           view={taskGitStateView}
           taskPath={cockpitTaskPath ?? ""}
           roots={comparisonRoots}
