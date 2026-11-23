@@ -1576,7 +1576,7 @@ rewrite historical packets, or infer install/restart/release authority.
 
 `task-scratch preserve` was retired earlier and removed in T1743; select necessary failed/reproduction data into evidence with its purpose instead.
 
-`task-scratch hygiene <task> [--json] [--recovery-justification <JSON>]` is bounded read-only exact-task inspection. Exit 0 allows warnings, 2 identifies positively proven substantial generated misplacement, and 3 reports unknown/incomplete scope or proof, not a blanket close veto. It never allocates, follows source aliases, clears historical markers or cleans data. See [warning-first hygiene](task-scratch.md#warning-first-pre-close-hygiene) for signatures, budgets, accounting and exact invocation-scoped recovery bindings.
+`task-scratch hygiene <task> [--json] [--recovery-justification <JSON>]` is bounded read-only exact-task inspection. Exit 0 allows warnings, 2 identifies positively proven substantial generated misplacement, and 3 reports unknown/incomplete scope or proof, not a blanket close veto. It never allocates, follows source aliases, clears historical markers or cleans data. See [warning-first hygiene](task-scratch.md#warning-first-pre-close-hygiene) for Cargo/Node tree and corroborated Mach-O exact-member group proof, shared budgets, placement-separated accounting and invocation-scoped recovery bindings. Declared binary hashes are not independently verified byte equality; unsupported or incomplete proof remains nonblocking unknown.
 
 ## Attributed task completion
 
@@ -1608,7 +1608,7 @@ payload/replay sizes before publication. Actual reads stop at cap plus one senti
 and refuse excess before parse; larger histories never manufacture completion authority.
 See [record budgets and matching adoption](task-successors.md#encoded-record-budgets).
 
-For each new close attempt, including dry-run, the finalizer runs [warning-first scratch hygiene](task-scratch.md#warning-first-pre-close-hygiene) once before lifecycle writes. Only positively proven substantial generated misplacement without justified recovery adds a refusal; ordinary warnings, unknown proof and incomplete/failed inspection do not certify or veto completion. Optional `--recovery-justification <JSON>` binds one current reported tree and its retained purpose, not a blanket waiver or persistent bit. Prior accepted Done/tail recovery and `--resolve-closure` skip hygiene; closure clocks and independent gates are unchanged.
+For each new close attempt, including dry-run, the finalizer runs [warning-first scratch hygiene](task-scratch.md#warning-first-pre-close-hygiene) once before lifecycle writes. Only positively proven substantial generated misplacement without justified recovery adds a refusal; ordinary warnings, unknown proof and incomplete/failed inspection do not certify or veto completion. Optional `--recovery-justification <JSON>` binds selected current reported trees or exact executable-member groups and their retained purposes, not an enclosing directory, blanket waiver or persistent bit. Group selectors/snapshots bind the complete current membership, identities, placement and observed build/provenance; unrelated positive misplacement still refuses. Prior accepted Done/tail recovery and `--resolve-closure` skip hygiene; closure clocks and independent gates are unchanged.
 
 The finalizer checks canonical task identity, supported mutation shape, writer ownership
 and concurrent changes. The completion owner retains exact primary/main Git-root,

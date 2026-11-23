@@ -707,7 +707,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--resolve-closure", action="store_true", help="explicitly resolve an existing terminal task's historical closure from committed owner evidence only; no synthetic date, tails or cleanup")
     parser.add_argument("--dry-run", action="store_true", help="evaluate without writing final checklist/Kanban/sync/lock changes")
-    parser.add_argument("--recovery-justification", help="bounded invocation-scoped exact-tree recovery JSON for first-close scratch hygiene; no persistent waiver")
+    parser.add_argument("--recovery-justification", help="bounded invocation-scoped exact-tree/group recovery JSON for first-close scratch hygiene; no persistent waiver")
     return parser
 
 

@@ -24,7 +24,7 @@ ATTENTION = 300 * 1024 * 1024
 SUBSTANTIAL = 128 * 1024 * 1024
 LIMITS = dict(seconds=5, entries=50000, directoryEntries=4096, depth=32,
               probeBytes=8 * 1024 * 1024, probeFileBytes=16384,
-              findings=40, largest=20, candidates=20)
+              findings=40, largest=20, candidates=20, members=128)
 REMEDIATION = ("Use verified disposable storage for future rebuildable outputs; review this exact "
                "allocation and necessary recovery data under separate authority. Do not blindly "
                "delete/move data or clear a hold to pass close.")
@@ -62,6 +62,57 @@ def mount_identity(fd):
     return struct.unpack_from("=Q", result.raw, 144)[0]
 
 
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def macho_build(raw, size):
+    """Bounded observations, NOT a full-file hash or a reuse certificate.
+
+    Only thin little-endian Mach-O 64 is supported. Unknown formats are unproven;
+    malformed supported headers cannot supply positive executable proof.
+    """
+    if raw[:4] != b"\xcf\xfa\xed\xfe":
+        return None
+    if len(raw) < 32:
+        raise ValueError("truncated-mach-header")
+    _, cpu, subtype, kind, count, command_bytes, _flags, reserved = struct.unpack_from("<8I", raw)
+    if reserved:
+        raise ValueError("invalid-mach-reserved-header")
+    if kind != 2:
+        return None
+    end = 32 + command_bytes
+    if not count or count > command_bytes // 8 or end > size or end > len(raw):
+        raise ValueError("mach-command-table-unavailable")
+    offset, uuid, segments = 32, None, 0
+    for _ in range(count):
+        if offset + 8 > end:
+            raise ValueError("truncated-mach-command")
+        command, length = struct.unpack_from("<2I", raw, offset)
+        if length < 8 or length % 8 or offset + length > end:
+            raise ValueError("invalid-mach-command-bounds")
+        if command == 0x1b:  # LC_UUID
+            if length != 24 or uuid is not None or not any(raw[offset + 8:offset + 24]):
+                raise ValueError("invalid-mach-build-identity")
+            uuid = raw[offset + 8:offset + 24].hex()
+        if command == 0x80000028:  # LC_MAIN entry offset (not an address)
+            if length != 24 or struct.unpack_from("<Q", raw, offset + 8)[0] >= size:
+                raise ValueError("invalid-mach-entry-bounds")
+        if command == 0x19:  # LC_SEGMENT_64 and its section table
+            if length < 72:
+                raise ValueError("truncated-mach-segment")
+            file_offset, file_size = struct.unpack_from("<2Q", raw, offset + 40)
+            sections = struct.unpack_from("<I", raw, offset + 64)[0]
+            if length != 72 + 80 * sections or file_offset + file_size > size:
+                raise ValueError("invalid-mach-segment-bounds")
+            segments += 1
+        offset += length
+    if offset != end or not uuid or not segments:
+        raise ValueError("incomplete-mach-build-identity")
+    return dict(format="mach-o-64-le", uuid=uuid, cpu=cpu, subtype=subtype,
+                observedCommandSha256=hashlib.sha256(raw[:end]).hexdigest(), fileBytes=size)
+
+
 class Limited(ValueError):
     pass
 
@@ -73,12 +124,15 @@ class Scan:
         self.entries = self.probed = 0
         self.files, self.directories, self.proofs, self.findings = {}, {}, {}, []
         self.seen = set()
+        self.recognized_files = set()
         self.pinned = {}
         self.observed = {}
+        self.probe_identities = {}
         self.excluded = dict(aliases=0, special=0, hardlinks=0)
         self.complete = True
         self.omitted = 0
         self.omitted_candidates = 0
+        self.omitted_groups = self.omitted_members = 0
 
     def finding(self, code, path=".", detail="", severity="warning"):
         if len(self.findings) < self.limits["findings"]:
@@ -125,6 +179,7 @@ class Scan:
             opened = os.fstat(handle)
             if not stat.S_ISREG(opened.st_mode) or signature(opened) != signature(info):
                 raise ValueError("file-replaced")
+            self.probe_identities[signature(info)] = identities.descriptor(handle)
             raw = os.read(handle, amount)
             self.probed += len(raw)
             if signature(os.fstat(handle)) != signature(info):
@@ -227,9 +282,16 @@ class Scan:
                 logical, allocated = sizes(info)
                 record = dict(logicalBytes=logical, allocatedBytes=allocated, signature=signature(info), header=b"")
                 self.files[child] = record
-                # Probe only recognizer inputs, never arbitrary logs/data.
+                # Probe only recognizer inputs, never config/capability tokens or logs.
                 if info.st_nlink == 1:
-                    if name in ("package.json", ".package-lock.json"):
+                    if (name in ("receipt.json", ".synthetic-smoke-run")
+                            and ".synthetic-smoke-run" in names and "bin" in names):
+                        if info.st_size > self.limits["probeFileBytes"]:
+                            raise Limited("producer-metadata-probe-limit")
+                        record["producerRaw"] = self.probe(fd, name, info, info.st_size + 1)
+                    elif name in ("prepared-app", "release-app") or (name == "app" and child_path.parent.name == "bin"):
+                        record["nativeRaw"] = self.probe(fd, name, info, self.limits["probeFileBytes"])
+                    elif name in ("package.json", ".package-lock.json"):
                         if info.st_size <= self.limits["probeFileBytes"]:
                             raw = self.probe(fd, name, info, info.st_size + 1)
                             try:
@@ -275,6 +337,107 @@ class Scan:
             return "default-unclassified"
         name = PurePosixPath(path).parts[0]
         return self.proofs.get(name, {}).get("state", "default-unclassified")
+
+    def executable_groups(self, root, trees):
+        """Corroborate exact run members without following any receipt-supplied path."""
+        builds, runs, linked, conflicts = {}, {}, {}, set()
+        for path, record in sorted(self.files.items()):
+            self.budget()
+            if "nativeRaw" not in record:
+                continue
+            try:
+                build = macho_build(record["nativeRaw"], record["signature"][3])
+                if build:
+                    builds[path] = build
+            except ValueError as exc:
+                self.complete = False
+                self.finding("executable-proof-unknown", path, str(exc), "unknown")
+        for path, record in sorted(self.files.items()):
+            self.budget()
+            if PurePosixPath(path).name != "receipt.json" or "producerRaw" not in record:
+                continue
+            base = PurePosixPath(path).parent
+            marker_path, binary = str(base / ".synthetic-smoke-run"), str(base / "bin/app")
+            marker = self.files.get(marker_path, {})
+            if "producerRaw" not in marker or binary not in builds:
+                continue
+            try:
+                data = json.loads(record["producerRaw"])
+                run_id = data["runId"]
+                source, declared = data["sourceIdentity"], data["binarySha256"]
+                if (type(data.get("schemaVersion")) is not int or data["schemaVersion"] != 1 or not isinstance(run_id, str)
+                        or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", run_id)
+                        or base.name != "native-" + run_id
+                        or data["root"] != str(root / base)
+                        or marker["producerRaw"] != run_id.encode()
+                        or not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}:[0-9a-f]{64}", source)
+                        or not isinstance(declared, str) or not re.fullmatch(r"[0-9a-f]{64}", declared)):
+                    raise ValueError("incoherent-producer-binding")
+                build = builds[binary]
+                key = (source, declared, digest(build))
+                # A UUID collision or inconsistent declaration never combines builds.
+                collision = (source, build["uuid"])
+                prior = runs.setdefault(collision, key)
+                if prior != key:
+                    conflicts.add(collision)
+                proof = dict(receipt=path, marker=marker_path, runId=run_id,
+                             sourceIdentity=source, declaredBinarySha256=declared)
+                linked[binary] = (key, collision, proof)
+                # Optional explicit source-copy declaration. Compare only to an
+                # inventoried task-relative member; never open an asserted path.
+                copy_path = data.get("binarySource")
+                if copy_path is not None:
+                    if (not isinstance(copy_path, str) or copy_path not in builds
+                            or PurePosixPath(copy_path).name not in ("prepared-app", "release-app")
+                            or builds[copy_path] != build):
+                        raise ValueError("unproven-preparation-link")
+                    existing = linked.get(copy_path)
+                    if existing and existing[0] != key:
+                        raise ValueError("conflicting-preparation-link")
+                    linked[copy_path] = (key, collision, proof)
+            except (ValueError, UnicodeError, KeyError, TypeError, RecursionError):
+                self.complete = False
+                self.finding("producer-proof-unknown", path, "Malformed or inconsistent bounded producer/run observations.", "unknown")
+        if conflicts:
+            self.complete = False
+            self.finding("producer-build-conflict", detail="Conflicting declarations for observed source/UUID; affected members unproven.", severity="unknown")
+        grouped = {}
+        for path, (key, collision, proof) in sorted(linked.items()):
+            self.budget()
+            if collision in conflicts:
+                continue
+            # No member already owned by an existing tree contributes twice.
+            if path in self.recognized_files:
+                continue
+            state = self.classification(path)
+            grouped.setdefault((state, key), []).append((path, proof))
+        member_total = sum(len(members) for members in grouped.values())
+        if len(trees) + len(grouped) > self.limits["candidates"] or member_total > self.limits["members"]:
+            self.omitted_groups, self.omitted_members = len(grouped), member_total
+            raise Limited("candidate-output-limit" if len(trees) + len(grouped) > self.limits["candidates"] else "member-output-limit")
+        result = []
+        for (state, key), members in sorted(grouped.items()):
+            self.budget()
+            output, bindings = [], []
+            for path, proof in members:
+                self.budget()
+                record = self.files[path]
+                metadata = [self.files[proof[k]]["signature"] for k in ("receipt", "marker")]
+                identity = self.probe_identities[record["signature"]]
+                output.append(dict(path=path, identity=identity, signature=record["signature"], build=builds[path], producer=proof))
+                bindings.append([path, identity, record["signature"], builds[path], proof, metadata])
+            placement = []
+            for top in sorted({PurePosixPath(path).parts[0] for path, _ in members}):
+                proof = self.proofs.get(top, {})
+                placement.append([top, proof.get("receipt"), proof.get("marker", b"").hex()])
+            selector = digest([str(self.task.relative_to(self.workspace)), self.directories["."]["identity"],
+                               state, placement, key, bindings])
+            result.append(dict(kind="producer-copied-mach-o", id=selector,
+                               snapshot=digest([selector, bindings]), classification=state, members=output,
+                               recognizedFiles=len(members),
+                               logicalBytes=sum(self.files[p]["logicalBytes"] for p, _ in members),
+                               allocatedBytes=sum(self.files[p]["allocatedBytes"] for p, _ in members)))
+        return result
 
     def candidates(self):
         cargo, node, payloads_by_package = {}, {}, {}
@@ -333,6 +496,7 @@ class Scan:
         for kind, trees in (("cargo", cargo), ("node", node)):
             for path, files in sorted(trees.items()):
                 self.budget()
+                files = sorted(set(files) - self.recognized_files)
                 if len(files) < 3:
                     continue
                 if len(result) >= self.limits["candidates"]:
@@ -347,40 +511,54 @@ class Scan:
                                    logicalBytes=sum(self.files[p]["logicalBytes"] for p in files),
                                    allocatedBytes=sum(self.files[p]["allocatedBytes"] for p in files),
                                    recognizedFiles=len(files), classification=self.classification(path)))
+                self.recognized_files.update(files)
         return sorted(result, key=lambda row: (row["path"], row["kind"]))
 
 
 def justified(raw, report):
-    """Explicit current-tree purpose only; no prefix/root waiver or persistent bit."""
+    """Exact current tree/group purpose; no prefix waiver or persistent bit."""
     if raw is None:
         return {}
     if not isinstance(raw, str) or len(raw.encode()) > 16384:
         raise ValueError("justification exceeds 16 KiB")
     data = json.loads(raw)
-    if (not isinstance(data, dict) or set(data) != {"task", "allocations"}
-            or data["task"] != report["task"] or not isinstance(data["allocations"], list)
-            or not 1 <= len(data["allocations"]) <= 20):
-        raise ValueError("justification must bind this exact task and 1..20 generated trees")
+    if (not isinstance(data, dict) or "task" not in data
+            or not set(data) <= {"task", "allocations", "groups"}
+            or data["task"] != report["task"]
+            or not isinstance(data.get("allocations", []), list)
+            or not isinstance(data.get("groups", []), list)
+            or not 1 <= len(data.get("allocations", [])) + len(data.get("groups", [])) <= 20):
+        raise ValueError("justification must bind this exact task and 1..20 trees/groups")
     result = {}
-    for item in data["allocations"]:
+    for item in data.get("allocations", []):
         if (not isinstance(item, dict) or set(item) != {"path", "identity", "snapshot", "reason"}
                 or not isinstance(item["path"], str) or item["path"] in result
                 or not isinstance(item["reason"], str) or not 20 <= len(item["reason"].strip()) <= 1000
-                or any(ord(c) < 32 for c in item["reason"])):
+                or any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in item["reason"])):
             raise ValueError("invalid/overbroad recovery justification")
         identities.normalized(item["identity"])
         matches = [row for row in report["generatedTrees"] if all(item[k] == row[k] for k in ("path", "identity", "snapshot"))]
         if len(matches) != 1:
             raise ValueError("stale/foreign recovery tree binding")
         result[item["path"]] = item["reason"].strip()
+    for item in data.get("groups", []):
+        if (not isinstance(item, dict) or set(item) != {"id", "snapshot", "reason"}
+                or not isinstance(item["id"], str) or ("group", item["id"]) in result
+                or not isinstance(item["reason"], str) or not 20 <= len(item["reason"].strip()) <= 1000
+                or any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in item["reason"])):
+            raise ValueError("invalid/overbroad recovery group justification")
+        matches = [row for row in report["generatedGroups"] if all(item[k] == row[k] for k in ("id", "snapshot"))]
+        if len(matches) != 1:
+            raise ValueError("stale/foreign recovery group binding")
+        result[("group", item["id"])] = item["reason"].strip()
     return result
 
 
 def inspect(task, workspace=None, *, recovery_justification=None, limits=None):
     report = dict(version=1, task=None, scope="unknown", complete=False, refuseClose=False,
                   accounting="Visited unique regular-file logical bytes and st_blocks*512 allocated bytes; not APFS-exclusive reclamation. Aliases/specials excluded; hardlinks deduplicated at lexicographic first path and excluded from generated proof. Reads may update filesystem access times.",
-                  totals=None, allocations=[], largest=[], generatedTrees=[], findings=[], omittedFindings=0,
-                  omittedLargest=0, omittedGeneratedTrees=0, justificationStatus="not-supplied",
+                  totals=None, allocations=[], largest=[], generatedTrees=[], generatedGroups=[], findings=[], omittedFindings=0,
+                  omittedLargest=0, omittedGeneratedTrees=0, omittedGeneratedGroups=0, omittedMembers=0, justificationStatus="not-supplied",
                   limits=dict(LIMITS if limits is None else {**LIMITS, **limits}), remediation=REMEDIATION)
     scan = None
     try:
@@ -410,6 +588,7 @@ def inspect(task, workspace=None, *, recovery_justification=None, limits=None):
                 if len(trees) > scan.limits["candidates"]:
                     raise Limited("candidate-output-limit")
                 report["generatedTrees"] = trees
+                report["generatedGroups"] = scan.executable_groups(root, trees)
                 for name, proof in scan.proofs.items():
                     if proof["state"] != "unknown-proof":
                         with ExitStack() as category_stack:
@@ -438,6 +617,7 @@ def inspect(task, workspace=None, *, recovery_justification=None, limits=None):
                              for p, r in sorted(scan.files.items(), key=lambda item: (-item[1]["allocatedBytes"], item[0]))[:scan.limits["largest"]]]
         report["omittedLargest"] = max(0, len(scan.files) - scan.limits["largest"])
         report["omittedGeneratedTrees"] = scan.omitted_candidates
+        report["omittedGeneratedGroups"], report["omittedMembers"] = scan.omitted_groups, scan.omitted_members
         report["excluded"] = scan.excluded
         report["visitedEntries"], report["probeBytes"] = scan.entries, scan.probed
         if report["totals"]["allocatedBytes"] >= ATTENTION:
@@ -455,16 +635,17 @@ def inspect(task, workspace=None, *, recovery_justification=None, limits=None):
             # An invalid assertion is not a recovery purpose and cannot become
             # a blanket waiver of independent positive placement proof.
             scan.finding("justification-unknown", detail=str(exc)[:160], severity="unknown")
-        for tree in report["generatedTrees"]:
+        for tree in report["generatedTrees"] + report["generatedGroups"]:
             state = tree["classification"]
-            reason = purposes.get(tree["path"])
+            selector = tree.get("path", tree.get("id"))
+            reason = purposes.get(tree["path"] if "path" in tree else ("group", tree["id"]))
             tree["recoveryReason"] = reason
             tree["purposeProvenance"] = "invocation-scoped declaration" if reason else "unavailable"
             substantial = min(tree["logicalBytes"], tree["allocatedBytes"]) >= SUBSTANTIAL
             severity = "warning"
             if (substantial and scan.complete and state in ("default-unclassified", "verified-evidence") and not reason):
                 severity = "obvious-misclassification"
-            scan.finding("generated-bulk" if substantial else "small-generated-fixture", tree["path"],
+            scan.finding("generated-bulk" if substantial else "small-generated-fixture", selector,
                          f"{tree['kind']}: {tree['recognizedFiles']} recognized files, {tree['allocatedBytes']} allocated bytes; {state}.", severity)
         if not scan.complete:
             for finding in scan.findings:
@@ -494,6 +675,15 @@ def render(report):
         lines.append(f"Additional regular files outside largest list: {report['omittedLargest']}")
     if report["omittedGeneratedTrees"]:
         lines.append(f"Generated trees beyond report limit: {report['omittedGeneratedTrees']}; coverage incomplete.")
+    if report["omittedGeneratedGroups"]:
+        lines.append(f"Omitted executable groups: {report['omittedGeneratedGroups']}; omitted exact members: {report['omittedMembers']}; coverage incomplete.")
+    for group in report["generatedGroups"]:
+        lines.append(f"Executable group {group['id']}: {group['recognizedFiles']} exact members; {group['allocatedBytes']} allocated bytes; {group['classification']}; snapshot={group['snapshot']}")
+        lines.append("Proof: bounded Mach-O build observations plus same-user producer declarations; declared binary SHA is NOT independently verified; no byte-equality/reuse claim.")
+        for member in group["members"]:
+            lines.append(f"Member {json.dumps(member['path'], ensure_ascii=True)}; UUID={member['build']['uuid']}")
+        if group.get("recoveryReason"):
+            lines.append("Declared recovery: " + json.dumps(group["recoveryReason"], ensure_ascii=True))
     for row in report["findings"]:
         lines.append(f"{row['severity']} {row['code']} {json.dumps(row['path'], ensure_ascii=True)}: {json.dumps(row['detail'], ensure_ascii=True)}")
     if report["omittedFindings"]:
