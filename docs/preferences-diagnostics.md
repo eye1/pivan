@@ -9,7 +9,13 @@ and v2 export projection live in `shared/diagnostics/`, without browser, Redux,
 Tauri or clock dependencies. `shared/diagnostics.ts` owns native wire DTOs.
 
 About retains ordinary **Copy diagnostics**, dismissal, build/workspace/tool
-information, template drift and explicit Web Inspector controls. It has no memory
+information, template drift and explicit Web Inspector controls. Runtime CLI tools
+are a presentation projection in `domain/aboutSummary.ts`: Pivan-provided rows (only
+exact `Pivan-managed`, `managed` and `bundled` origins) list first under one
+"Pivan-provided" heading, and all other rows follow under "Not Pivan-provided", with
+Node then npm adjacent and marked not bundled. Copy diagnostics uses the same order and
+labels. The native collector and resolver facts are unchanged; unknown provenance is
+never shown as managed. It has no memory
 reclaim/restart or clipboard memory-export action, dedicated collector, lifecycle
 subscriptions or pressure policy. `ui/copyDiagnosticText.ts` only copies the
 ordinary diagnostic summary and reports unavailable/failed clipboard writes.

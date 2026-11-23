@@ -53,13 +53,110 @@ export function buildDiagnosticSummary(
     `Bundled Pi: ${valueOrDash(info.piRuntime.bundled.version)} at ${valueOrDash(info.piRuntime.bundled.path)}`,
     "Runtime CLI tools:",
     ...(tools
-      ? tools.map((tool) => `${tool.label}: ${formatRuntimeTool(tool)}`)
+      ? runtimeToolCopyLines(tools)
       : [toolError ? `Unavailable: ${toolError}` : "Loading…"]),
     ...startupWarningLines,
     workspaceSelectionSummary,
   ].join("\n");
 }
 
-export function formatRuntimeTool(tool: RuntimeToolDiagnostic) {
-  return `${tool.source} · ${tool.status} · ${valueOrDash(tool.version)} · ${valueOrDash(tool.path)}${tool.reason ? ` — ${tool.reason}` : ""}`;
+type RuntimeToolGroupId = "provided" | "detected";
+
+export type RuntimeToolPresentation = {
+  tool: RuntimeToolDiagnostic;
+  group: RuntimeToolGroupId;
+  originLabel: string;
+  notBundled: boolean;
+};
+
+export type RuntimeToolGroup = {
+  id: RuntimeToolGroupId;
+  title: string;
+  tools: RuntimeToolPresentation[];
+};
+
+const GROUP_TITLES: Record<RuntimeToolGroupId, string> = {
+  provided: "Pivan-provided",
+  detected: "Not Pivan-provided",
+};
+
+// Exact origin facts from the native collector and managed-tool selector. Never infer origin from a path.
+const PROVIDED_ORIGIN_LABELS: Record<string, string> = {
+  "Pivan-managed": "Pivan-managed",
+  managed: "Pivan-managed",
+  bundled: "bundled with Pivan",
+};
+
+const DETECTED_ORIGIN_LABELS: Record<string, string> = {
+  fallback: "fallback, not Pivan-managed",
+  system: "system override",
+  "app PATH": "found on app PATH",
+  "known location": "found in known location",
+  external: "external, not found",
+};
+
+const UNKNOWN_ORIGIN_LABELS: Record<string, string> = {
+  "managed / compatible fallback": "selection unavailable, provenance unknown",
+  unknown: "provenance unknown",
+};
+
+const NOT_BUNDLED_TOOL_IDS: ReadonlySet<RuntimeToolDiagnostic["id"]> = new Set(["node", "npm"]);
+
+function presentRuntimeTool(tool: RuntimeToolDiagnostic): RuntimeToolPresentation {
+  const providedLabel = PROVIDED_ORIGIN_LABELS[tool.source];
+  if (providedLabel) {
+    return { tool, group: "provided", originLabel: providedLabel, notBundled: false };
+  }
+  const originLabel =
+    DETECTED_ORIGIN_LABELS[tool.source] ??
+    UNKNOWN_ORIGIN_LABELS[tool.source] ??
+    `unrecognized origin "${tool.source}"`;
+  return {
+    tool,
+    group: "detected",
+    originLabel,
+    notBundled: NOT_BUNDLED_TOOL_IDS.has(tool.id),
+  };
+}
+
+// Node then npm stay adjacent after provided tools; other detected tools follow in input order.
+function runtimeToolSortKey(presentation: RuntimeToolPresentation) {
+  if (presentation.group === "provided") return 0;
+  if (presentation.tool.id === "node") return 1;
+  if (presentation.tool.id === "npm") return 2;
+  return 3;
+}
+
+export function groupRuntimeTools(tools: RuntimeToolDiagnostic[]): RuntimeToolGroup[] {
+  const ordered = tools
+    .map(presentRuntimeTool)
+    .sort((a, b) => runtimeToolSortKey(a) - runtimeToolSortKey(b));
+  return (Object.keys(GROUP_TITLES) as RuntimeToolGroupId[])
+    .map((id) => ({
+      id,
+      title: GROUP_TITLES[id],
+      tools: ordered.filter((presentation) => presentation.group === id),
+    }))
+    .filter((group) => group.tools.length > 0);
+}
+
+function runtimeToolCopyLines(tools: RuntimeToolDiagnostic[]) {
+  return groupRuntimeTools(tools).flatMap((group) => [
+    `${group.title}:`,
+    ...group.tools.map(
+      (presentation) => `  ${presentation.tool.label}: ${formatRuntimeTool(presentation)}`,
+    ),
+  ]);
+}
+
+export function formatRuntimeTool(presentation: RuntimeToolPresentation) {
+  const { tool, originLabel, notBundled } = presentation;
+  const details = [
+    originLabel,
+    notBundled ? "not bundled with Pivan" : null,
+    tool.status,
+    `version ${valueOrDash(tool.version)}`,
+    valueOrDash(tool.path),
+  ].filter((detail): detail is string => Boolean(detail));
+  return `${details.join(" · ")}${tool.reason ? ` — ${tool.reason}` : ""}`;
 }
