@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import {
   ActivityEntry,
   PiTextBody,
@@ -63,6 +64,27 @@ function compactActivityEntryById(activityLog: PiRpcActivityEntry[], compactId: 
   );
 }
 
+// Left/Right are ignored while focus sits in a control that owns arrow keys (text entry,
+// selects, sliders, lists, menus, scrollable focusables). Checkboxes and buttons keep them.
+const ARROW_OWNING_TARGET_SELECTOR = [
+  'input:not([type="checkbox"]):not([type="button"]):not([type="submit"]):not([type="reset"])',
+  "select",
+  "textarea",
+  '[contenteditable]:not([contenteditable="false"])',
+  '[role="textbox"], [role="combobox"], [role="listbox"], [role="menu"], [role="menubar"]',
+  '[role="radiogroup"], [role="slider"], [role="spinbutton"], [role="tablist"], [role="tree"], [role="grid"]',
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
+/** Arrow browsing applies when focus is unset or inside the cockpit, and never beside an open dialog. */
+function isAiTraceArrowScope(target: EventTarget | null, pane: HTMLElement): boolean {
+  if (document.querySelector('[aria-modal="true"]')) return false;
+  const element = target instanceof Element ? target : null;
+  if (!element || element === document.body || element === document.documentElement) return true;
+  const scope = pane.closest(".task-cockpit-pane") ?? pane;
+  return scope.contains(element) && !element.matches(ARROW_OWNING_TARGET_SELECTOR);
+}
+
 export function CockpitAiTracePane({
   aiActivityBrowser,
   aiActivityEnabledCategories,
@@ -88,6 +110,30 @@ export function CockpitAiTracePane({
   onOpenMarkdownLink,
   resolveFileReference,
 }: CockpitAiTracePaneProps) {
+  const paneRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    function handleArrowBrowse(event: KeyboardEvent) {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.isComposing ||
+        !paneRef.current
+      )
+        return;
+      if (!isAiTraceArrowScope(event.target, paneRef.current)) return;
+      const direction = event.key === "ArrowLeft" ? "older" : "newer";
+      if (direction === "older" ? !hasOlderAiMessage : !hasNewerAiMessage) return;
+      event.preventDefault();
+      browseAiMessage(direction);
+    }
+    window.addEventListener("keydown", handleArrowBrowse);
+    return () => window.removeEventListener("keydown", handleArrowBrowse);
+  }, [browseAiMessage, hasOlderAiMessage, hasNewerAiMessage]);
   function renderFilterToggle(
     label: string,
     count: number,
@@ -136,6 +182,41 @@ export function CockpitAiTracePane({
         {renderAiToolGroupToggle("write", "Write/Edit")}
         {renderAiToolGroupToggle("other", "Other tools")}
         {renderAiActivityToggle("operator", "Operator messages", aiMessageCounts.operator)}
+      </div>
+    );
+  }
+
+  function renderAiBrowseControls() {
+    const isLatestActive = isAiPinnedToLatest && (!selectedAiMessage || isShowingLatestAiMessage);
+    return (
+      <div className="task-cockpit-ai-browse-controls" aria-label="AI message browsing">
+        <button
+          type="button"
+          className="secondary-button compact-button"
+          onClick={() => browseAiMessage("older")}
+          disabled={!hasOlderAiMessage}
+          aria-label="Previous AI message"
+        >
+          Previous
+        </button>
+        <button
+          type="button"
+          className="secondary-button compact-button"
+          onClick={() => browseAiMessage("newer")}
+          disabled={!hasNewerAiMessage}
+          aria-label="Next AI message"
+        >
+          Next
+        </button>
+        <button
+          type="button"
+          className="secondary-button compact-button"
+          onClick={pinLatestAiMessage}
+          disabled={isLatestActive}
+          aria-label="Show latest AI message"
+        >
+          Latest
+        </button>
       </div>
     );
   }
@@ -287,7 +368,7 @@ export function CockpitAiTracePane({
   const selectedIsTool = selectedAiMessage?.kind === "tool";
 
   return (
-    <section className="cockpit-session-widget task-cockpit-ai-message-tab-widget">
+    <section ref={paneRef} className="cockpit-session-widget task-cockpit-ai-message-tab-widget">
       <div className="cockpit-session-widget-header">
         <div>
           <h3>AI Trace</h3>
@@ -311,20 +392,9 @@ export function CockpitAiTracePane({
               : "Assistant, thinking, tool-call, or operator activity appears here when enabled and captured."}
           </p>
         </div>
-        {aiActivityBrowser.items.length > 0 ? (
-          <div className="cockpit-session-widget-count-group" aria-label="AI message counts">
-            <span className="cockpit-session-widget-count">
-              Assistant {aiMessageCounts.assistant}
-            </span>
-            <span className="cockpit-session-widget-count">
-              Thinking {aiMessageCounts.thinking}
-            </span>
-            <span className="cockpit-session-widget-count">Tool Calls {aiMessageCounts.tool}</span>
-            <span className="cockpit-session-widget-count">
-              Operator messages {aiMessageCounts.operator}
-            </span>
-          </div>
-        ) : null}
+        {aiActivityBrowser.items.length > 0 || !isAiPinnedToLatest
+          ? renderAiBrowseControls()
+          : null}
       </div>
       {selectedAiMessage ? (
         <div
@@ -389,35 +459,6 @@ export function CockpitAiTracePane({
               aria-label="AI activity controls"
             >
               {renderAiActivityCategoryControls()}
-              <div className="task-cockpit-ai-browse-controls" aria-label="AI message browsing">
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
-                  onClick={() => browseAiMessage("older")}
-                  disabled={!hasOlderAiMessage}
-                  aria-label="Previous AI message"
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
-                  onClick={() => browseAiMessage("newer")}
-                  disabled={!hasNewerAiMessage}
-                  aria-label="Next AI message"
-                >
-                  Next
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
-                  onClick={pinLatestAiMessage}
-                  disabled={isAiPinnedToLatest && isShowingLatestAiMessage}
-                  aria-label="Show latest AI message"
-                >
-                  Latest
-                </button>
-              </div>
             </div>
           </div>
         </div>
@@ -430,16 +471,6 @@ export function CockpitAiTracePane({
           </div>
           <div className="task-cockpit-ai-message-actions task-cockpit-ai-message-empty-actions">
             {renderAiActivityCategoryControls()}
-            {!isAiPinnedToLatest && (
-              <button
-                type="button"
-                className="secondary-button compact-button"
-                onClick={pinLatestAiMessage}
-                aria-label="Show latest AI message"
-              >
-                Latest
-              </button>
-            )}
           </div>
         </>
       )}
