@@ -10,6 +10,7 @@ import { formatWorkspaceSelectionDiagnostics } from "../../onboarding/domain/wor
 import {
   buildDiagnosticSummary,
   formatRuntimeTool,
+  groupRuntimeTools,
   valueOrDash,
   warningDetails,
 } from "../domain/aboutSummary";
@@ -234,14 +235,25 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             Runtime CLI tools
           </h3>
           {tools ? (
-            <dl className="about-grid about-grid-compact" aria-label="Runtime CLI tools">
-              {tools.map((tool) => (
-                <div className="about-grid-span" key={tool.id} data-runtime-tool={tool.id}>
-                  <dt>{tool.label}</dt>
-                  <dd>{formatRuntimeTool(tool)}</dd>
+            <div className="about-runtime-groups" role="group" aria-label="Runtime CLI tools">
+              {groupRuntimeTools(tools).map((group) => (
+                <div className="about-runtime-group" key={group.id} data-runtime-group={group.id}>
+                  <h4 className="about-runtime-group-title">{group.title}</h4>
+                  <dl className="about-grid about-grid-compact">
+                    {group.tools.map((presentation) => (
+                      <div
+                        className="about-grid-span"
+                        key={presentation.tool.id}
+                        data-runtime-tool={presentation.tool.id}
+                      >
+                        <dt>{presentation.tool.label}</dt>
+                        <dd>{formatRuntimeTool(presentation)}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 </div>
               ))}
-            </dl>
+            </div>
           ) : (
             <p role="status">
               {toolError

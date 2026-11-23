@@ -318,14 +318,24 @@ describe("AboutDialog", () => {
     renderAboutDialog();
     const section = screen.getByRole("heading", { name: "Runtime CLI tools" }).closest("section")!;
     await waitFor(() => expect(section.querySelectorAll("dt")).toHaveLength(6));
-    expect(Array.from(section.querySelectorAll("dt"), (node) => node.textContent)).toEqual(
-      TOOLS.map((tool) => tool.label),
-    );
+    expect(Array.from(section.querySelectorAll("dt"), (node) => node.textContent)).toEqual([
+      "Python",
+      "Pi",
+      "Git",
+      "External Node",
+      "npm",
+      "gh",
+    ]);
+    expect(Array.from(section.querySelectorAll("h4"), (node) => node.textContent)).toEqual([
+      "Pivan-provided",
+      "Not Pivan-provided",
+    ]);
     const piSection = screen.getByRole("heading", { name: "Pi runtime" }).closest("section")!;
     expect(within(piSection).queryByText("External Node")).toBeNull();
     const lines = Array.from(section.querySelectorAll("dd"), (node) => node.textContent!);
-    expect(lines[0]).toContain(TOOLS[0].path);
-    expect(lines[5]).toContain("unavailable");
+    expect(lines[3]).toContain(TOOLS[0].path);
+    expect(lines[4]).toContain("not bundled with Pivan");
+    expect(lines[5]).toContain("fallback, not Pivan-managed");
     expect(appCssSource).toMatch(/\.about-grid dd \{[^}]*overflow-wrap: anywhere;/);
     fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
