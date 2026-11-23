@@ -1498,10 +1498,6 @@ button.task-inline-link {
   min-width: 0;
 }
 
-.task-cockpit-ai-message-tab-widget .cockpit-session-widget-count-group {
-  max-width: 100%;
-}
-
 .task-cockpit-ai-message-card {
   flex: 1;
   display: flex;

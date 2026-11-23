@@ -625,7 +625,7 @@ describe("CockpitAiTracePane", () => {
     });
 
     expect(screen.getByRole("heading", { name: "AI Trace" })).toBeTruthy();
-    expect(screen.getByLabelText("AI message counts").textContent).toContain("Assistant 2");
+    expect(screen.queryByLabelText("AI message counts")).toBeNull();
     expect(screen.getByText("Pinned to latest")).toBeTruthy();
     expect(screen.getByText("Message 1 of 2")).toBeTruthy();
 

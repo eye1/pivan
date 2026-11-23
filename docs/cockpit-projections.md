@@ -109,9 +109,13 @@ command, path or output) and is classified once per aggregated call, so input, r
 compact and streaming halves never split. Only Assistant is enabled by default; all
 choices are session-local and explicit filter changes reset the single pin to Latest.
 At least one filter of any kind stays enabled, even with no matching records. Each
-checkbox shows its captured count (the header's Tool Calls chip is the total); counts
-are independent of filters and describe captured activity, not the saved-transcript
-Indicators total. Explicit Session tool inspection pins the exact call and enables only
+checkbox shows its captured count; counts are independent of filters and describe
+captured activity, not the saved-transcript Indicators total. The header carries only
+Previous, Next and Latest, which browse the enabled filtered list. Left and Right do
+the same as Previous and Next (Left older, Right newer) while Debug is active, without
+wrapping and with the same disabled boundaries; they yield to focused text, select,
+contenteditable, arrow-owning ARIA widgets and any modifier chord, and never act while
+a dialog is open or outside the Debug pane. Explicit Session tool inspection pins the exact call and enables only
 its type, leaving the other filters as chosen. Each selected entry shows its recorded
 local date and time (the item's existing timestamp, never render or hydration time), or
 "Recorded time unavailable" for a malformed value; this is distinct from tool elapsed

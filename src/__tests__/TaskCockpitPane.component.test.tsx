@@ -2787,9 +2787,9 @@ describe("TaskCockpitPane — with data", () => {
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: "Debug" }));
-    const counts = screen.getByLabelText("AI message counts");
-    expect(counts.textContent).toContain("Assistant 2");
-    expect(counts.textContent).toContain("Thinking 1");
+    expect(screen.queryByLabelText("AI message counts")).toBeNull();
+    expect(screen.getByLabelText("Assistant 2")).toBeTruthy();
+    expect(screen.getByLabelText("Thinking 1")).toBeTruthy();
     expect(screen.getByText(/Latest assistant answer/)).toBeTruthy();
     expect(screen.queryByText(/Newer thinking trace/)).toBeNull();
   });
@@ -2801,9 +2801,8 @@ describe("TaskCockpitPane — with data", () => {
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: "Debug" }));
-    const counts = screen.getByLabelText("AI message counts");
-    expect(counts.textContent).toContain("Assistant 2");
-    expect(counts.textContent).toContain("Thinking 0");
+    expect(screen.getByLabelText("Assistant 2")).toBeTruthy();
+    expect(screen.getByLabelText("Thinking 0")).toBeTruthy();
     expect(screen.getByText(/Second assistant answer/)).toBeTruthy();
   });
 
@@ -2933,9 +2932,8 @@ describe("TaskCockpitPane — with data", () => {
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: "Debug" }));
-    const counts = screen.getByLabelText("AI message counts");
-    expect(counts.textContent).toContain("Assistant 0");
-    expect(counts.textContent).toContain("Thinking 2");
+    expect(screen.getByLabelText("Assistant 0")).toBeTruthy();
+    expect(screen.getByLabelText("Thinking 2")).toBeTruthy();
     expect(
       screen.getByText("No activity captured for the currently enabled categories."),
     ).toBeTruthy();
