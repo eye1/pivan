@@ -8,6 +8,7 @@ from test_rh_task_finalize import finish, mod
 from test_scratch_hygiene import cargo, inject_bulk, justification, snapshot
 from task_scratch import task_scratch_path
 from task_scratch_categories import resolve
+from test_scratch_executable_groups import native, native_bulk, group_justification
 import task_scratch_hygiene as hygiene
 
 
@@ -109,6 +110,47 @@ def test_concurrent_control_change_still_refuses_before_done(tmp_path, monkeypat
     result = finish(task)
     assert not result.lifecycle_persisted and result.outcome == "failed"
     assert "🟡 In progress" in (task / "checklist.md").read_text()
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_first_close_native_group_refuses_without_lifecycle_writes(tmp_path, monkeypatch, dry_run):
+    task = make_workspace(tmp_path)
+    parent = resolve(task, "evidence", create=True)
+    for n in range(1, 4):
+        native(parent, n)
+    native_bulk(monkeypatch)
+    before = snapshot(task), snapshot(parent)
+    original, calls = hygiene.inspect, []
+    def inspect(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+    monkeypatch.setattr(hygiene, "inspect", inspect)
+    result = finish(task, dry_run=dry_run)
+    assert result.outcome == "blocked" and not result.lifecycle_persisted
+    assert result.scratch_hygiene["refuseClose"] and len(calls) == 1
+    assert (snapshot(task), snapshot(parent)) == before
+    assert (task / ".lock").exists()
+
+
+@pytest.mark.parametrize("scenario", ["disposable", "justified", "unknown"])
+def test_native_diagnostic_keeps_attributed_completion_independent(tmp_path, monkeypatch, scenario):
+    task = make_workspace(tmp_path)
+    parent = resolve(task, "disposable" if scenario == "disposable" else "evidence", create=True)
+    for n in range(1, 4):
+        run = native(parent, n)
+    native_bulk(monkeypatch)
+    kwargs = {}
+    if scenario == "justified":
+        kwargs["recovery_justification"] = group_justification(hygiene.inspect(task))
+    elif scenario == "unknown":
+        (run / "receipt.json").write_text("{")
+    before = snapshot(parent)
+    result = finish(task, **kwargs)
+    assert result.outcome == "finalized" and result.lifecycle_persisted, result.blockers
+    assert not result.scratch_hygiene["refuseClose"]
+    assert snapshot(parent) == before
+    if scenario == "unknown":
+        assert not result.scratch_hygiene["complete"]
 
 
 def test_cli_parser_and_rendered_diagnostic_include_recovery_and_limits(tmp_path, capsys):

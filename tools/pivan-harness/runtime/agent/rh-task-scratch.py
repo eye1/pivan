@@ -116,7 +116,7 @@ def main():
     parser.add_argument("--create", action="store_true", help="path: create the folder (or category) if missing")
     parser.add_argument("--category", choices=("evidence", "disposable"), help="path: a category subfolder")
     parser.add_argument("--json", action="store_true", help="hygiene: structured report")
-    parser.add_argument("--recovery-justification", help="hygiene: bounded invocation-scoped exact-tree recovery JSON")
+    parser.add_argument("--recovery-justification", help="hygiene: bounded invocation-scoped exact-tree/group recovery JSON")
     args = parser.parse_args()
     try:
         selected = os.environ.get("PIVAN_WORKSPACE_ROOT")
