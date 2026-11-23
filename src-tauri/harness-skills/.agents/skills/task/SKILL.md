@@ -1,113 +1,90 @@
 ---
 name: task
 description: >
-  Pivan task lifecycle and task-state operating guide. TRIGGER when: the user
-  asks to list, activate, create, iterate, release, persist, verify, close, or
-  switch Pivan tasks; a dispatcher/Kanban prompt provides a task path; a
-  task-state sweep is required; checklist/trace/plan files need updating; or
-  repo-changing task execution needs branch/worktree/PR policy. Keep this skill
-  hot for the core task workflow and read helper refs only for the subflow in
-  scope.
+  Operate Pivan tasks: list, activate, create, iterate, release, persist,
+  verify, close or switch; maintain task files and run state sweeps. TRIGGER
+  for those requests, a supplied task path, task-state changes or repo-changing
+  task work. Read linked helpers for the action in scope.
 ---
 
 # task — Pivan task workflow
 
-Task truth lives in the task folder: `plan.md` (intent, scope, acceptance), `checklist.md` (current state and work), `trace.md` (history), plus `tech-spec.md` when applicable and `friction.md` when findings exist. Read them to resume; write them to persist.
+Read canonical task state to resume; persist decisions, work and evidence there.
+[Task state](task-state.md) owns the file roles and sweep.
 
 ## Reusing loaded guidance
 
-Read required guidance genuinely on first use. A previous read stays valid while that content is unchanged and still in context; replies, handoffs and Resume do not require rereading. Reread guidance that is missing, truncated, summarized, changed or uncertain (including a new bundled generation). Reuse never replaces fresh reads of task files and current controls, or the required sweeps.
+Read required guidance genuinely on first use. Reuse it while unchanged and usable
+in current context; replies, handoffs and Resume alone do not require rereading.
+Read again when missing, truncated, summarized, changed or uncertain, including a
+changed bundled generation. Reuse never replaces fresh task state, current controls
+or required sweeps.
 
 ## Helper refs — read on demand
 
-- `task-state.md` — the task-state sweep: friction capture, trace, checklist, progress sync.
-- `task-lifecycle.md` — read only the section for the flow you are running: [list](task-lifecycle.md#list-tasks), [create](task-lifecycle.md#create-a-new-task), [iterate](task-lifecycle.md#start-a-new-iteration), [release lock](task-lifecycle.md#release-a-task-lock), [prepared change](task-lifecycle.md#prepared-change-bookkeeping-delivery). Closing reads both [close judgment](task-lifecycle.md#close-judgment-and-independent-obligations) and [close ceremony](task-lifecycle.md#close-ceremony).
-- `kanban-stages.md` — for Kanban tasks: what each board stage means and how to move a card.
-- `checklist-schema.md` — the `checklist.md` format and what `checklist verify` checks.
-- `kanban-json-schema.md` — `kanban.json` fields and validation rules; [`kanban.schema.json`](kanban.schema.json) is the machine-readable structure.
+Resolve helpers relative to this advertised skill, never legacy workspace copies.
+Read only the section for the action you are taking:
+
+- [Task state](task-state.md): mandatory sweep, friction, trace and progress sync.
+- [Lifecycle](task-lifecycle.md): list, create, iterate, release lock and prepared
+  change; closing reads both close judgment and close ceremony.
+- [Execution details](task-execution.md): action-specific procedures routed below.
+- [Kanban stages](kanban-stages.md): stage selection before planning or moving a card.
+- [Checklist schema](checklist-schema.md): task-file format and structural verification.
+- [Kanban fields](kanban-json-schema.md) and [machine schema](kanban.schema.json).
 
 ## Task command choice
 
-At the start of each new working session, run and read `pivan-harness --help` once before choosing commands; later use `<command> --help` when syntax is uncertain. Never guess commands, and never install or patch the runtime. If a harness command behaves unexpectedly, `pivan-harness doctor --json` reports runtime and workspace readiness.
-
-For Kanban state, use `pivan-harness kanban-transition <task-path>`:
-
-- `--phase <phase>` for an authorized stage move or operational state (see `kanban-stages.md`).
-- `--bookkeeping --next-action "..." --evidence "..."` to update the next action and evidence without moving the card.
-- Manual `--lane/--substate` also needs `--run-state`.
-
-No transition grants Start, merge or close authority.
-
-**Stale Git index lock:** when your Git command fails because `index.lock` exists, run `pivan-harness git-index-lock inspect --checkout <exact checkout root>`. Only if it reports `eligible: true`, immediately run `recover` with its confirmation and `--confirm-remove-lock`, then retry your Git command once. Otherwise (not eligible, refused, partial) stop and report. Never `rm` a lock or kill processes.
-
-Check each command's result before depending on it. After a refusal, stop the dependent steps, keep the partial effects visible and reconcile saved state before retrying. Never retry blindly or report success after a refused prerequisite.
+Before choosing operational commands, read [command choice](task-execution.md#task-command-choice)
+for session orientation, canonical writers and refusal/recovery handling.
 
 ## Clean-code preread before implementation
 
-Before the first edit to source, tests, scripts, schemas, build/config or packaged behavior, read `clean-code/SKILL.md` with the read tool. Docs, research and bounded mechanical work are exempt until they become implementation.
+Read [clean-code](../clean-code/SKILL.md) before editing source, tests, scripts,
+schemas, build/config or packaged behavior. Docs, research and bounded mechanical
+work are exempt until they become implementation.
 
 ## Task selection and activation
 
-With a known task path (`epics/E000N-<epic>/TNNNN-slug/`), use it directly; read `INDEX.md` only for listing, creation or ambiguous selectors. A bare number becomes `TNNNN`; `E000N/TNNNN` first resolves the epic via `epic`.
-
-Readiness checks confirm the target, not packet completeness: a missing plan, trace or spec can be the work itself. Readiness is never Start consent. Stop/Pause, worker ownership and successor consent are separate controls.
-
-1. Before switching away from a previously active task, run its task-state sweep and delete its `.lock`. Do not infer "active" from same-owner locks.
-2. Lock the task with `pivan-harness lock <task>/.lock`, even if the lock looks like yours; this refreshes it.
-3. Read task state. When the task has a `tech-spec.md`, the checklist plus spec are the execution packet; without one (small or older tasks) use checklist, plan and trace. On resume also read the latest trace entries. Open `plan.md` and wider docs when the packet points there or a decision needs them.
-4. If `epics/<epic>/repos.json` exists, read it in full.
-5. Retained task inputs, attachments and outputs go in the primary workspace's `artifacts/<epic>/<task>/` (see [workspace artifacts](https://github.com/codexa-bh/pivan/blob/main/docs/workspace-artifacts.md)); legacy task `content/` stays readable. Exception: screenshots submitted to guided Create are temporary evidence, not artifacts; see [create](task-lifecycle.md#create-a-new-task) step 9.
-6. Summarize the current state briefly, then do the next unfinished checklist item unless a real gate blocks it.
+Before selecting, activating or resuming a task, read [selection and activation](task-execution.md#task-selection-and-activation).
+Readiness is not Start consent; existing Stop/Pause, worker and successor controls bind.
 
 ### Ordinary intake and legacy Proposed safety
 
-Every new task, including harness improvements, is created complete and `🟡 Not started` (see [create](task-lifecycle.md#create-a-new-task)). There is no Proposed stage; any historical `🔵 Proposed` record is closed history and is never started or converted.
+New tasks, including harness improvements, are complete and `🟡 Not started` under
+[creation](task-lifecycle.md#create-a-new-task). Historical `🔵 Proposed` is closed
+history, never started or converted.
 
 ## Active execution rhythm
 
-Persist as you go, not at session end: update checklist and trace whenever files, validation, branches or PRs, scope, risks or operator corrections change the approach.
+Persist changes to work, evidence, delivery facts, scope and operator decisions as
+they happen. **Tick each finished item before the next; never batch ticks at the end.**
+Finish a phase before moving on; update its spec for changed technical contracts,
+and its plan only for material approach/scope changes.
 
-**Tick each checklist item as soon as that item is finished, before starting the next one.** Never save ticks for the end of a phase or the session: a checklist ticked in one batch at the end is wrong even when every tick is true.
+Use only resolved roots and bounded output; load `bash-cli` for non-trivial shell
+work or quoting failures. [Task state](task-state.md) owns checklist/trace persistence;
+[Kanban stages](kanban-stages.md) owns current lane/state/next action. Do not create
+missing Kanban records as a fallback.
 
-- Stay within exact roots resolved from task state, `repos.json`, `PIVAN_*` variables or `task-source-setup` output; ask rather than scan parent directories.
-- Keep reads and output bounded (heading/symbol reads, counts first, capped rows and width, full logs in scratch). Load `bash-cli` before non-trivial shell construction or after a quoting failure.
-- Current lane, state and next action live only in `kanban.json`, written with `kanban-transition`. Checklist holds lifecycle status and work; trace may record history. A missing Kanban record is not a reason to create one.
-- Complete a phase's items before moving on. Update `tech-spec.md` before finishing a phase when the technical contract changed materially; change `plan.md` only for material approach or scope changes.
-
-Run the [task-state sweep](task-state.md) before switching tasks, ending a session or releasing a lock, after significant plan or scope decisions, and first when closing.
+Run the [task-state sweep](task-state.md) before switching, ending a session or
+releasing a lock, after significant plan/scope decisions, and first when closing.
 
 ## Changing a documented rule
 
-Before you write or change repository documentation, skills, prompts, `AGENTS.md`, epic guidance or a task packet, read [documentation](../documentation/SKILL.md): it owns where each fact belongs, how large each document should be and what to leave out. The rule that matters most during implementation: when your work changes a rule a document already states, rewrite that passage so it reads as the rule in force now. Do not append a paragraph describing what your task changed; history goes in `trace.md`, the PR or release notes. Check this when you review the branch before publishing.
+Read [documentation](../documentation/SKILL.md) before changing docs, skills,
+prompts, `AGENTS.md`, epic guidance or task packets. It owns placement, current-rule
+writing, history, size and publication review.
 
 ## Explicit workspace maintenance
 
-Genuine operator approval may authorize an exact-path workspace maintenance edit or supplied-package installation **and its publication** in the selected primary workspace without a new task, worktree or PR. Examples include an epic reference edit, a tracked `.gitkeep` removal or an existing custom skill installed unchanged, scripts included. Approval to edit or install alone is not publication approval. Judge suitability from the actual conversation and exact diff, not extensions, keywords, flags or a semantic tool classifier. Developing or changing source, scripts, configuration or workflows, policy/safety/visibility decisions and risky mutations retain ordinary task/PR/gates; this is not permission to label development as maintenance.
-
-Review/report the exact files and diff, then use the named managed command only:
-
-```bash
-pivan-harness workspace-publish --message "Approved maintenance" --path epics/E0005-example/content/reference.md --path epics/E0005-example/content/.gitkeep
-```
-
-Selection means the **whole working file**, including partially staged selected files; both rename endpoints must be selected. Unrelated staging/bytes stay intact. The command refuses unpublished ancestors, unsafe paths/metadata, other writers and provider/hook refusals. Primary stays on `main`; no manual `git push main`, force push, reset/stash, lock deletion or protection bypass follows. Automatic sync eligibility/preferences stay unchanged, including Off.
-
-Inspect structured results: `no-op`, `refused`, `local`, `pending`, `unknown`, `published`; only remote confirmation means published. Preserve the original SHA, operation IDs and failure. After interruption, inspect local history for its `Pivan-Workspace-Publish` marker and use `workspace-publish --observe <full-sha>` before any retry. An explicitly authorized `--resume <full-sha> --path <original-file>` pushes only that original commit, never recommits; changed ancestry requires normal reconciliation. Interrupted index reconciliation may remain unfinished even when remote publication is confirmed; inspect, never overwrite newer staging. Missing records prove nothing. See the [command contract](https://github.com/codexa-bh/pivan/blob/main/docs/pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740).
-
-This exception is managed operational persistence, not source delivery or a bypass of protections, failed guardrails, credentials, controls or target/writer/resource gates. No task/worker/lock identity is required for this operation; do not create a ticket solely to invoke it. Older runtimes need separately authorized compatible adoption, never installed patching or a direct-main fallback. T1740, and T1767 for supplied packages, prospectively change only this boundary; preserve legacy copies/history and retired task-content/artifact behavior.
+Before choosing this exception, read [maintenance eligibility and publication](task-execution.md#explicit-workspace-maintenance).
+It is not source delivery or permission for a manual direct-main push.
 
 ## Ticket boundary for operational actions
 
-A task is for development and risky delivery, not for operating the workspace. When the operator asks for it and it stays bounded, do it without a task:
-
-- **Workspace administration**, including installing an existing custom skill or package as supplied, with its scripts and dependency metadata. A Git-tracked workspace or a script inside the package is not a task trigger.
-- **App operations** from existing sources and runbooks: open, rebuild or restart, without editing maintained source. Ignored build output is not a tracked change.
-- **Inspection, debugging and bounded RCA** that leave maintained source unchanged. A fix you find is development: stop there and use its owning task, or ask about one. Alternatively, once the operator confirms, prepare it in scratch for a delivery-only task ([prepared change](task-lifecycle.md#prepared-change-bookkeeping-delivery)).
-- Read-only inspection, rerunning validation and unchanged authorized mirroring.
-
-Use a task before developing or changing maintained implementation (including authoring or modifying those scripts), a release or tag, a manual deploy or production change, a substantive policy/safety/visibility/approval decision or bypass request, or a separately scoped durable deliverable. Bookkeeping inside an existing task needs no second task. Harness improvements need their own approved E0001 task, never inline implementation.
-
-Task-free is not consent-free. A request authorizes that bounded action only: installing supplied scripts does not authorize running them, and a restart does not authorize unrelated installation, release or process termination. Publishing to `main` needs its own approval ([explicit workspace maintenance](#explicit-workspace-maintenance)).
+Before deciding whether an operation needs a task, read [the ticket boundary](task-execution.md#ticket-boundary-for-operational-actions).
+For an approved content-only handoff, read [prepared change](task-lifecycle.md#prepared-change-bookkeeping-delivery).
 
 ## Unified run contract
 
@@ -117,9 +94,9 @@ The run contract (autonomy, selected HITL gates, forbidden actions, evidence and
 
 **Publication:** sufficient targeted local checks plus current smoke permit pushing and opening or updating the PR while hosted CI runs. A full local suite is needed only for a stated reason or an explicit saved obligation.
 
-**CI setup:** the reviewed epic `repos.json` saves, per repository and base, whether hosted CI is expected (`yes`/`no`) and, for `yes`, the required checks and their trusted producer. Refresh it only on operator request (`pivan-harness task-ci-wait --discover-setup --repository <owner/name> --base <branch>` prints a candidate; see [saved CI setup](https://github.com/codexa-bh/pivan/blob/main/docs/pivan-harness-cli.md#saved-repository-ci-setup)). Use the committed primary/main catalog, never one from a feature branch. Missing, unknown or contradictory setup is a gate for its owner.
+**CI setup:** the reviewed epic `repos.json` saves, per repository and base, whether hosted CI is expected (`yes`/`no`) and, for `yes`, the required checks and their trusted producer. Refresh it only on operator request, using the [saved CI setup contract](https://github.com/codexa-bh/pivan/blob/main/docs/pivan-harness-cli.md#saved-repository-ci-setup). Use the committed primary/main catalog, never one from a feature branch. Missing, unknown or contradictory setup is a gate for its owner.
 
-**Waiting for CI:** you own it in the foreground. Run `pivan-harness task-ci-wait --task <absolute-task> --repository <owner/name> --pr <n> --head <full-sha> --base <branch>` (300 seconds per call, polling every 30). A timeout while checks are still progressing means run it again; it is not an approval or session-end gate. Diagnose failures, stalls and auth or provider errors instead of looping.
+**Waiting for CI:** you own it in the foreground. Read and use [gh-git's foreground wait procedure](../gh-git/SKILL.md#waiting-for-ci). A timeout while checks are still progressing means run it again; it is not an approval or session-end gate. Diagnose failures, stalls and auth or provider errors instead of looping.
 
 **Merge:** under A3, with no applicable Review/PR or deploy HITL gate, no explicit no-deploy policy and no task or repo prohibition, merge a clean non-draft PR with `pivan-harness task-pr-merge` (its repository-configured push-triggered CI/CD may then run; that is not a manual deployment) once every required check has succeeded for the **exact current head**. Pending, skipped or neutral is not success. `CI=no` means hosted CI is not expected; it does not mean tests passed. A changed head or base needs fresh results; the base merely moving ahead does not. Real provider, review and protection refusals bind. Post-merge main CI is monitored asynchronously and is not a close wait.
 
@@ -141,93 +118,68 @@ This is agent policy, not runtime PR-state admission or a report certificate. Do
 
 ### Material scope changes require operator approval
 
-At consequential choices, and as discoveries accumulate, compare the **whole outcome** with the plan, checklist and spec. Changes to goal or acceptance, user workflow or burden, responsibility or architecture, background behavior, safety or permissions, or a large review/reversal effort can be material, even when each step looked reasonable.
-
-1. Before implementing affected material expansion, stop and present: the baseline and the delta, why it is needed, its practical effect and risk, and the options (minimal in-scope, expansion, deferral), plus the exact approval needed. Use the operator-input transport and Kanban `needs-operator` when applicable; separable in-scope work may continue.
-2. Wait for genuine operator approval of that specific delta. Silence, denial, ambiguous consent, a self-written spec, A3/no HITL, Start/Resume or approval of the original goal do not authorize expansion.
-3. Narrow permission covers only that named work. Record its source and scope in plan/spec/trace. Changed proposals need renewed approval.
-
-Small localized task-needed adaptations, validation and clearly necessary repairs remain autonomous; unplanned files or ordinary test failures are not material by themselves. Current Stop/Pause, ownership and independent safety/human gates still bind.
+Before consequential choices or affected material expansion, read and apply
+[scope approval](task-execution.md#material-scope-changes-require-operator-approval).
 
 ### Diagnosis and bounded necessary repair
 
-A failing local check or smoke blocks delivery, not authorized diagnosis or repair.
-
-- Before asking the operator, keep the failing command or scenario, the tested head, the original logs and any inspected screenshot evidence. Isolate the surface, form a bounded hypothesis and use the repository's focused diagnostics. An unknown root cause is not ambiguous intent.
-- You may make small, localized, reviewable corrections directly needed to implement or reliably validate the approved behavior, including pre-existing adjacent bugs and deterministic test or fixture flakiness, when the intended behavior is clear. Outside the initial file list alone is not an approval gate. This grants no unrelated cleanup or [material expansion](#material-scope-changes-require-operator-approval). Record diagnosis, necessity, impact, regression coverage and revalidation; remove temporary logging.
-- Retry unchanged content once only for an evidenced transient timing or infrastructure cause, and record it. Repair deterministic failures. Keep going while you have useful new evidence and a safe next step; escalate when you don't.
-- Never skip, quarantine or weaken tests, change expectations just to pass, suppress failures, work around credentials, use unsafe branches or bypass guardrails. Ask before ambiguous behavior, public API redesign or material growth.
-- Before publishing, run new and changed tests, affected and adjacent regressions, selected guards and current smoke, review the whole branch against the base, and record why that is sufficient. A failed broad run stays failed in the record; a diagnosed environmental failure can coexist with later sufficient targeted evidence, but never with a claimed full pass.
-- Saved stronger obligations (full profile, local-only, platform, artifact, smoke) bind until their owner or the operator records a scoped update before the affected action: old and new scope, reason, authority and the earlier failure. Linux cannot prove macOS behavior.
+For failed checks or smoke, read [diagnosis and repair](task-execution.md#diagnosis-and-bounded-necessary-repair)
+before retrying or escalating; a failure blocks delivery, not authorized diagnosis.
 
 ## Repo-changing execution
 
-Load `gh-git` before the first git or PR step.
-
-- Source and other non-exempt repository changes use the repo's feature-branch workflow and open or update PRs by default; local-only prep must be explicit. Branch from a freshly fetched remote base. Dirty state or unexplained branch drift is a stop before implementation.
-- Set up the worktree with `pivan-harness task-source-setup <task-path>` (add `--repo <name>` when the epic has several repos). After a partial setup or refusal, inspect the returned paths and saved facts before repeating; never delete or repoint aliases to force success.
-- In Kanban runs, record the repository before the first source edit (`kanban-transition --repo <name> --base-branch <base> --feature-branch <branch>`). Repository records use only `name`, `baseBranch`, `featureBranch`, `deployTarget`, `pullRequests`; each PR uses only `number`, `url`, `state`, `ci`, `taskLink`. Worktree paths, SHAs, check details and logs go in trace or the PR, never in `kanban.json`.
-- Record PR metadata promptly (`--pr-number`, `--pr-url`, `--pr-state`, `--pr-ci`, `--pr-task-link`); normal publication, CI and merge belong in the Delivery stage. Keep raw PR JSON in task scratch. After merge, update each PR's state and final CI summary.
-- Afterwards report repos changed, branches, targets, PRs and validation.
+Before source setup or changes, read [repo-changing execution](task-execution.md#repo-changing-execution)
+and load `gh-git` before the first Git/PR step.
 
 ### Bounded implementation deviation
 
-You may deviate from the files, functions or local design a packet proposes when the repository shows a safer, simpler or more correct way that stays within goal, scope, acceptance and gates. Record minor adaptations in the next update; for a material technical-contract change, update `tech-spec.md` (the plan when the task has no spec) before finishing the phase. Documenting a delta is not operator approval for it: changes to scope, acceptance, unapproved public behavior, policy/safety boundaries or deploy authority follow [material-scope approval](#material-scope-changes-require-operator-approval).
+Before departing from the packet's technical approach, read [deviation limits](task-execution.md#bounded-implementation-deviation).
 
 ### Shared smoke/resource placement
 
-- Use the repository's established smoke recipe. Before establishing or materially changing smoke coverage, tooling or strategy (or when no recipe exists), read `smoke-testing/SKILL.md`.
-- Put task artifacts in task scratch via `pivan-harness task-scratch path <task> --category evidence|disposable --create`: compact logs, inspected captures and reproduction inputs are `evidence`; rebuildable app/binary/runtime bulk is `disposable`. Never infer a category from a name.
-- Never share mutable build output between worktrees. Before reusing a build, verify it matches the current source, config, dependencies and toolchain; otherwise rebuild. Before closing, keep only the failed or unknown reproduction data that cannot be rebuilt.
-- Retention periods, cleanup and recovery are owned by [task scratch docs](https://github.com/codexa-bh/pivan/blob/main/docs/task-scratch.md#automatic-terminal-task-retention); you never clean scratch yourself.
+Before allocating or reusing smoke/build resources, read [resource placement](task-execution.md#shared-smoke-and-resource-placement).
 
 ### Scheduler-owned worktree disposal
 
-Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion, worktree removal, retention apply/sweep or broad cleanup, including after Done. Keep worktrees and aliases through validation and delivery; completion deletes nothing by itself. Disposal happens a configured period after the canonical `Closed at` time; reopen the task before then to protect resources.
+Pivan's scheduler exclusively owns automatic task-worktree disposal.
+Do not initiate task-worktree deletion, worktree removal, retention apply/sweep
+or broad cleanup, including after Done.
+Keep worktrees and aliases through delivery. Completion deletes nothing; reopen
+before the configured disposal period expires to protect resources. See [retention](https://github.com/codexa-bh/pivan/blob/main/docs/task-scratch.md#automatic-terminal-task-retention).
 
 ### Worktree topology
 
-Keep the primary workspace checkout on `main` for task-state sync and the narrow [explicit maintenance exception](#explicit-workspace-maintenance), and never create or switch feature branches there, including for `pivan-workspace` itself. Create worktrees with `pivan-harness task-worktree --repo <name> --branch <branch>` (or `--repo-path <absolute-primary>` for the workspace repo) and use the paths it returns. `--allow-dirty-primary` only accepts classified task-state changes; unexplained dirt stops. If the primary is off `main`, stop before implementation.
+Before choosing a checkout, read [worktree topology](task-execution.md#worktree-topology).
 
 ### Pre-PR feature-branch sync
 
-Right before pushing or opening a PR, sync the feature branch with its base:
-
-```bash
-git fetch origin <base>
-git merge origin/<base> --no-edit
-```
-
-For `pivan-workspace` PRs, then run `pivan-harness validate-harness-core` (full workspace) or `pivan-harness validate-harness --scope <epic-or-task-dir>` (scoped INDEX/Kanban audits).
+Before publication, read [base synchronization](task-execution.md#pre-pr-feature-branch-sync).
 
 ### Manual commit boundary
 
-For source delivery, stage only reviewed deliverables; the managed [explicit maintenance command](#explicit-workspace-maintenance) owns its separate exact-path interval. Never commit operational task state (`trace.md`, `checklist.md`, `.lock`, `kanban.json`, generated `INDEX.md`/`README.md`/`epic.md` progress) to a feature branch; the operational sync on `main` owns those.
+Before staging deliverables, read [the commit boundary](task-execution.md#manual-commit-boundary).
 
 ## Lock management
 
-Refresh with `pivan-harness lock <task>/.lock` on activation. Same-owner locks may be parallel or stale and never prove which task is active. Sweep before releasing; finalization syncs before removing the lock. Force-releasing someone else's lock needs real operator authority; see [release lock](task-lifecycle.md#release-a-task-lock).
+Before acquiring or releasing a lock, read [lock management](task-execution.md#lock-management).
 
 ## Task status values
 
-`🟡 Not started`, `🟡 In progress`, `✅ Done`, `🔴 Blocked`, `❌ Cancelled`. Done is an attributed judgment (see above), not certification; cancelled folders stay.
+`🟡 Not started`, `🟡 In progress`, `✅ Done`, `🔴 Blocked`, `❌ Cancelled`.
+Done is an attributed judgment; cancelled folders stay.
 
 ## Checklist shape
 
-The format is in [checklist-schema.md](checklist-schema.md). Direct edits are fine. Tick the item or items you just finished with `checklist check`:
-
-```bash
-pivan-harness checklist list <file>
-pivan-harness checklist check <file> <phase>/<item> ...
-pivan-harness checklist verify <file>
-```
-
-Selectors use the phase number and the 1-based checkbox position from a fresh `list` (for example `2/3`). Checking a parent never completes its children. Run `verify` after every edit; it checks structure only and grants no Done.
+Before editing or checking items, read [checklist mechanics](task-execution.md#checklist-shape).
 
 ## Friction capture and task completion
 
-The task-state sweep records friction ([Step 0](task-state.md#0-friction--learning-scan-mandatory)); it never creates tickets or stops work. Close only with real authority under [delivery before completion](#delivery-before-agent-completion), following [close judgment](task-lifecycle.md#close-judgment-and-independent-obligations) and [close ceremony](task-lifecycle.md#close-ceremony): sweep, then `pivan-harness task-finalize <task> --close-authorized`.
+The [sweep](task-state.md) records qualified friction; it never creates tickets or
+stops work for improvement approval. Close only under delivery-before-completion
+above, following lifecycle [close judgment](task-lifecycle.md#close-judgment-and-independent-obligations)
+and [close ceremony](task-lifecycle.md#close-ceremony): sweep, then the authorized
+`task-finalize` flow. No completion-triggered resource deletion.
 
 ## Compatibility
 
-Older installed apps and runtimes may still behave differently (for example enforcing retired certificates or legacy merge controls, or lacking newer flags). Report such refusals as limitations; never patch installed files, bypass them, rewrite historical records or claim success. Source changes are not installed until a separately authorized install.
+For old-participant refusals, read [compatibility](task-execution.md#compatibility).

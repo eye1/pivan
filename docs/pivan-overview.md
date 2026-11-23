@@ -19,30 +19,24 @@ Those policies are not universal contributor prerequisites. No router grants act
 
 ## Guardrails before action
 
-- Never push directly to protected/base branches or bypass failed checks/review/protection.
-- External Pi/watcher/native Git events write facts, not UI intent. User gestures own
-  selection, tabs, live session and cockpit visibility. One state value has one home;
-  controlled views project Redux one-way. Read state/event routes before changes.
-- Native sync owns eligible selected-workspace operational state, not source delivery.
-  Dev sync/full production smoke are opt-in. No PTY/xterm, HTTP ingestion or hook-spawned
-  GUI lifecycle: [unsupported paths](integration-event-sources.md#unsupported-runtime-paths).
-- Iterate cheap checks/necessary build and actual smoke early under the
-  [sequencing preference](development-testing.md#early-behavior-feedback-and-stable-head-validation).
-  At final delivery sync main, review whole-branch/incoming impact, then sufficient final validation and
-  current smoke before publication. [Validation](development-testing.md#validation) and
+Read the owners for the affected action; this router does not restate their contracts:
+
+- **State and external events:** [Quick rules](state-architecture.md#quick-rules-for-state-touching-agents),
+  then the state/event routes below. [Native sync](integration-event-sources.md#native-git-sync)
+  owns operational Git effects; [unsupported paths](integration-event-sources.md#unsupported-runtime-paths)
+  owns the retired runtime boundaries.
+- **Validation and delivery:** [Validation](development-testing.md#validation),
+  [sequencing](development-testing.md#early-behavior-feedback-and-stable-head-validation),
   [focused recovery](development-testing.md#isolated-focused-checks-and-failure-recovery)
-  own technical selection/diagnostics. Failed local checks block delivery, not diagnosis;
-  no stale-head passes, blind reruns or weakened assertions.
-- Visual smoke needs inspected local images and durable textual evidence, never new
-  image commits/uploads. Docs/nonvisual use justified screenshot N/A + stronger text.
-  Only exception: the curated [README product images](dev-bridge.md#curated-product-images).
-  [Dev bridge](dev-bridge.md#smoke-evidence-contract) owns capture/readiness mechanics.
-- Manual release/deploy/production mutation and operator-app install/restart require
-  separate explicit scope/authority. Release smoke is artifact-only, no operator app
-  launch/quit/restart/install or installer opening.
-- Model availability is not provider authentication. Use non-refreshing checks for an
-  unambiguous target; catalog size is not proof. Pi owns GUI login/logout; mask keys
-  and never infer config-deletion permission. [Auth owner](backend-architecture.md#provider-authentication-t0986).
+  and [proposing a change](development-testing.md#propose-a-change).
+- **Smoke and images:** [Evidence contract](dev-bridge.md#smoke-evidence-contract),
+  including its nonvisual route, and the narrow [curated product-image exception](dev-bridge.md#curated-product-images).
+- **Release, production or operator-app effects:** the complete release route below
+  and the active scope/authority policy. [Launch modes](dev-bridge.md#launch-modes)
+  owns dev/production opt-ins; the release runbook owns artifact-only release smoke.
+- **Authentication:** [Provider authentication](backend-architecture.md#provider-authentication-t0986).
+- **Documentation:** [Documentation skill](../src-tauri/harness-skills/.agents/skills/documentation/SKILL.md)
+  owns authoring, document placement and size; the docs-only route below selects delivery reads.
 
 ## How to select and read sections
 
@@ -114,24 +108,18 @@ Product contracts are separate: [source worktrees](pivan-harness-cli.md#source-s
 [foreground CI and retired-handoff compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
 [starts/chains](task-successors.md), [attributed completion](terminal-evidence.md#attributed-completion-t1229),
 and [scheduler retention](task-scratch.md#automatic-terminal-task-retention).
-For managed execution, [task's unified run contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract)
-owns publication, foreground CI waiting and checked merge; the
-[saved CI setup contract](pivan-harness-cli.md#saved-repository-ci-setup) owns how
-the reviewed epic catalog's CI yes/no and trusted checks are read. In short: targeted
-local evidence permits publication with hosted CI pending; merge needs fresh
-exact-head, current-attempt success of every required check from its trusted producer
-(skipped/pending is not success; CI=no is hosted N/A, not tests passed); missing or
-contradictory setup and real provider/review/protection refusals are gates; a wait
-timeout is not abandonment, there is no unattended fallback, and post-merge main stays asynchronous.
+Managed execution reads these policy owners rather than deriving permission from
+product contracts:
 
-[Agent completion policy](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#delivery-before-agent-completion)
-requires every agreed PR merged and remaining work complete, unless the operator
-explicitly accepts this particular unfinished delivery. Done certifies no evidence or
-subsequent action. Preserve failures, stronger saved obligations and scoped-update
-provenance under [adaptive validation](development-testing.md#adaptive-validation-and-parallel-worktrees),
-plus Stop/Pause and independent safety/provider/ownership/human gates. Legitimate no-PR
-tasks gain no PR requirement. Source delivery is not installed/released proof or
-install/restart authority; report old-participant refusals without patches or fabricated evidence.
+- [Task's unified run contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract):
+  publication, foreground CI waiting, checked merge and action-specific gates.
+- [Delivery before agent completion](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#delivery-before-agent-completion):
+  completion judgment, unfinished-delivery acceptance and legitimate no-PR work.
+- [Saved CI setup](pivan-harness-cli.md#saved-repository-ci-setup): catalog interpretation and trusted checks.
+- [Adaptive validation](development-testing.md#adaptive-validation-and-parallel-worktrees):
+  retained evidence, stronger saved obligations and scoped updates.
+- [Adoption boundary](bundled-harness-skills.md): source, packaged and installed guidance,
+  including compatibility refusals.
 
 ## Behavior routes and code evidence
 

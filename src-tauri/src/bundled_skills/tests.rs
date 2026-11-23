@@ -13,6 +13,11 @@ fn complete_baseline_is_readable_repeatable_and_content_preserving() {
         11
     );
     assert!(root.join(".agents/skills/task/task-state.md").is_file());
+    let execution = root.join(".agents/skills/task/task-execution.md");
+    assert_eq!(
+        preview_path(support.path(), &execution),
+        Some(execution.canonicalize().unwrap())
+    );
     let schema = root.join(".agents/skills/epic/repo-catalog-schema.md");
     assert_eq!(
         preview_path(support.path(), &schema),
@@ -130,17 +135,18 @@ fn missing_or_changed_generation_fails_without_overwrite() {
 }
 
 #[test]
-fn additive_skill_damage_is_rejected_without_repairing_bytes() {
-    for name in [
-        "smoke-testing",
-        "pragmatic-engineering",
-        "ci-design",
-        "documentation",
+fn additive_asset_damage_is_rejected_without_repairing_bytes() {
+    for relative in [
+        "smoke-testing/SKILL.md",
+        "pragmatic-engineering/SKILL.md",
+        "ci-design/SKILL.md",
+        "documentation/SKILL.md",
+        "task/task-execution.md",
     ] {
         for damage in ["changed", "missing", "symlink"] {
             let support = tempfile::tempdir().unwrap();
             let root = materialize(support.path()).unwrap();
-            let skill = root.join(format!(".agents/skills/{name}/SKILL.md"));
+            let skill = root.join(".agents/skills").join(relative);
             if damage == "changed" {
                 fs::write(&skill, "retained damaged bytes").unwrap();
             } else {

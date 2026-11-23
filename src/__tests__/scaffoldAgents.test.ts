@@ -61,6 +61,7 @@ describe("app-owned harness skill packaging", () => {
     expect(paths.some((path) => path.startsWith("prompts/"))).toBe(false);
     expect(ownership.files.some((file) => file.path.startsWith(".agents/commands/"))).toBe(false);
     expect(paths).toContain(".agents/skills/task/task-state.md");
+    expect(paths).toContain(".agents/skills/task/task-execution.md");
   });
 
   it("routes engineering judgment through relative skill links, not startup context", () => {
@@ -152,6 +153,27 @@ describe("app-owned harness skill packaging", () => {
     const native = readFileSync(resolve(bundleRoot, "../src/bundled_skills.rs"), "utf8");
     const context = native.slice(native.indexOf("fn context("), native.indexOf("fn asset_paths"));
     expect(context).not.toContain("documentation");
+  });
+
+  it("resolves task-entry routes to the packaged execution helper", () => {
+    const taskRoot = resolve(bundleRoot, ".agents/skills/task");
+    const entry = readFileSync(resolve(taskRoot, "SKILL.md"), "utf8");
+    const helper = readFileSync(resolve(taskRoot, "task-execution.md"), "utf8");
+    const routes = [...entry.matchAll(/\]\(task-execution\.md#([^)]*)\)/g)];
+    const anchors = [...helper.matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) =>
+      heading
+        .toLowerCase()
+        .replace(/[^a-z0-9 -]/g, "")
+        .replace(/ /g, "-"),
+    );
+    expect(routes.length).toBeGreaterThan(0);
+    for (const [, anchor] of routes) {
+      expect(anchors).toContain(anchor);
+    }
+    expect(entry).toContain("## Unified run contract");
+    expect(entry).toContain("### Delivery before agent completion");
+    expect(helper).not.toContain("## Unified run contract");
+    expect(helper).not.toContain("### Delivery before agent completion");
   });
 
   it("places intent assessment before stub publication and reconciliation before finalized state", () => {

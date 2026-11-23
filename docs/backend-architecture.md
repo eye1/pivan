@@ -286,8 +286,8 @@ Moved to [evidence](evidence/backend-architecture.md#source-browsing-and-watch-r
 
 `storage_usage.rs` owns selected-workspace serial scheduling, cancellation,
 monotonic cooldown, generation rejection and bounded in-memory snapshots. Read-only
-means **read-only toward measured content**: T1566 adds owned derived-cache writes,
-not permission to mutate measured roots.
+means **read-only toward measured content**: the observer may write its owned derived
+cache, not mutate measured roots.
 `storage_usage/scan.rs` owns metadata-only allocated-block traversal, no-follow
 physical containment, mount rejection, disjoint category attribution and physical
 hard-link deduplication. Its `scan/incremental.rs` helper retains bounded fair DFS
@@ -300,8 +300,9 @@ Optional bounded `cacheError` stage/cause codes distinguish binding, lease conte
 serialization/payload/allocation, eviction and filesystem stages without raw paths or OS logs.
 Root diagnostics may include process-local failure stage/resource limit; historical hydrated
 errors retain their cause but may lack those details. The disk boundary is
-count-derived binary (T1595; formerly a whole-map JSON checkpoint); old namespaces
-cold-rebuild, while failed replacement preserves old bytes. One payload at a time,
+count-derived binary; old namespaces cold-rebuild, while failed replacement preserves
+old bytes. [Storage-observation history](evidence/backend-architecture.md#storage-observation-history)
+records the earlier checkpoint format and provenance. One payload at a time,
 cumulative preallocation bounds and cancellable scalar/vector work avoid compression
 expansion and two-slot buffer amplification. Accounting/admission caps, diagnostics,
 retry scheduling and safe previous-slot recovery remain unchanged.
@@ -323,7 +324,7 @@ existing jobs. Its cross-capability pairs and tests are enrolled in the backend
 inventory; there is no new domain/application layer solely for effectful traversal.
 
 Each scratch sample's persisted root mutable stamp is also compared with fresh
-catalog admission (T1645). Cleanup advances the canonical scratch root stamp
+catalog admission. Cleanup advances the canonical scratch root stamp
 before recursive effects under the existing task-inode exclusive transaction;
 short nonblocking shared observations at native sample start/commit exclude that
 transaction without holding a lease across a walk or delaying ordinary cleanup
@@ -332,7 +333,7 @@ pre-change interval stays dirty; old-slot recovery must compare the sample stamp
 not just physical containment identity or the latest descriptor. This adds no
 journal, cache/wire format, cross-owner event bus or frontend refresh authority.
 
-A sample-bound fixed-size immediate-entry fingerprint (T1650) covers the four
+A sample-bound fixed-size immediate-entry fingerprint covers the four
 non-scratch recursive categories and one bounded resumable worker-local shallow
 observer. The v3 derived namespace persists it; incompatible v1/v2 data cold-rebuilds
 without live migration. Failed replacement preserves the newest present prior-format

@@ -18,6 +18,9 @@ const RETIRED_HELPER: &str = ".agents/skills/rh-task/e0001-proposals.md";
 // Bundled after the rename to canonical names: canonical generations published
 // before it lack it, and stay recognized through their original digest.
 const LATER_CANONICAL_SKILL: &str = ".agents/skills/documentation/SKILL.md";
+// The execution helper followed the documentation skill. Recognize both earlier
+// complete inventories without rewriting their bytes or relaxing current validation.
+const LATER_CANONICAL_HELPER: &str = ".agents/skills/task/task-execution.md";
 const RETIRED_SKILL_ASSETS: [&str; 5] = [
     ".agents/skills/rh-gh-git-fleet/SKILL.md",
     ".agents/skills/rh-gh-git-fleet/bulk-config-patterns.md",
@@ -152,10 +155,15 @@ fn owned(path: &Path, name: &str) -> Result<(), String> {
     // Retained bytes/context may differ, but their original digest must still match.
     let canonical = inventory.contains(".agents/skills/task/SKILL.md");
     let paths = if canonical {
+        if inventory.contains(LATER_CANONICAL_HELPER) && !inventory.contains(LATER_CANONICAL_SKILL)
+        {
+            return Err("unknown additive canonical helper inventory".into());
+        }
         let expected: BTreeSet<_> = ASSETS
             .iter()
             .map(|(p, _)| p.to_string())
             .filter(|p| p != LATER_CANONICAL_SKILL || inventory.contains(LATER_CANONICAL_SKILL))
+            .filter(|p| p != LATER_CANONICAL_HELPER || inventory.contains(LATER_CANONICAL_HELPER))
             .chain(std::iter::once("pivan-skill-context.txt".to_string()))
             .collect();
         if inventory != expected {

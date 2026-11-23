@@ -84,8 +84,8 @@ progress facts before preview/frame coalescing. Receipt times belong to underlyi
 stdout reads, not later per-line JSON/tokenizer processing; buffered records from
 one read share a clock cut. Standard JSONL framing and event order are unchanged. Session Redux and the sibling
 measurement selector supply the same shared General/Session indicators without
-changing run liveness, wait projection or settlement. T1789 adds native runtime-only
-`modelOutput.rateBasis` from identified authoritative provider facts: Claude Code
+changing run liveness, wait projection or settlement. Native runtime-only
+`modelOutput.rateBasis` comes from identified authoritative provider facts: Claude Code
 admits `upstreamStream` only when existing events carry strictly validated
 `streamTiming: { basis: anthropicSse, receivedMs }` from the pinned upstream-chunk
 observer; CLI/final replay never carries it. Matched `upstreamChunks` token/time sums

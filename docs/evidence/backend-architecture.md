@@ -6,6 +6,18 @@ How changes to this area were tested, rolled out or migrated. Review and mainten
 background only, not a required read; the guide owns current behavior. Module
 ownership is `src-tauri/backend-ownership.json`, enforced by the backend guardrail.
 
+## Storage-observation history
+
+The [current storage-observation contract](../backend-architecture.md#read-only-storage-observation-t1512)
+owns permissions, cache compatibility and invalidation behavior.
+
+- T1566 added owned derived-cache writes without permission to mutate measured roots.
+- T1595 replaced the whole-map JSON checkpoint with a count-derived binary boundary.
+- T1645 added comparison of a scratch sample's persisted mutable root stamp with fresh catalog admission.
+- T1650 added a sample-bound immediate-entry fingerprint for the four non-scratch recursive categories and a bounded resumable shallow observer.
+
+These are provenance, not additional rules layered onto the current contract.
+
 ## Git-sync capability contract (T0975) — Behavioral evidence and local reasoning
 
 The existing `git_ops::tests` disposable Git fixtures remain connected and use

@@ -1,7 +1,9 @@
 # Kanban frontend ownership and workflows
 
-T0995 separated execution coordination, presentation and native authority, including
-preservation of saved QA/review/deploy HITL gates on explicit Resume.
+Execution coordination, presentation and native authority have separate owners.
+Explicit Resume preserves saved QA/review/deploy HITL gates. Historical changes
+are recorded in [Kanban history](evidence/kanban-workflows.md), not as amendments
+to the contracts below.
 
 ## Five-stage projection and compatible writes (T1612)
 
@@ -28,22 +30,20 @@ Strict malformed-known-field/unsupported-version refusals and opaque extensions
 are unchanged. No schema migration or scan-time mutation occurs; old installed
 helpers may retain old preset semantics until separately authorized adoption.
 
-## T1131 restored-flow contract
+<a id="t1131-restored-flow-contract"></a>
 
-The tracked tree is restored from pre-T1045 commit
-`9b7dab05288c1bb819c70aba09e0dd95fd39e6f6`, with enumerated safety, declaration,
-release-history and test-tool exceptions. The checklist carries no duplicated
-operational declaration or warning (T1686): current operational lane, state and next action
-belong in existing Kanban metadata, while trace retains historical events and the
-checklist retains lifecycle and task work. Missing Kanban creates no fallback.
+## Task state and schema compatibility
+
+Current operational lane, state and next action belong in existing Kanban metadata.
+The checklist holds lifecycle and task work, not a duplicate operational declaration
+or warning; trace holds historical events. Missing Kanban creates no fallback.
 Same-run running updates preserve an explicit lane; checklist percentage is not phase authority.
 
-Tasks use schema1. T1182 converted the selected workspace's 41 completed schema2/3
-records through a separately reviewed, reversible data PR, then removed T1140/T1176
-historical display and timing projections. Converted records use ordinary task
-metadata for Done details, recorded PRs and stored-start analytics. The mapping
-preserves failed CI and retained running/blocked scheduler facts; it grants no
-Start/Resume, cleanup, ownership, passing-check or release authority.
+Tasks use schema1. Done details, recorded PRs and stored-start analytics use ordinary
+task metadata, including for previously converted records. Failed CI and retained
+running/blocked scheduler facts remain independent; conversion grants no Start/Resume,
+cleanup, ownership, passing-check or release authority. [Migration provenance](evidence/kanban-workflows.md#schema-restoration-and-selected-workspace-migration)
+is historical reference, not a prerequisite.
 
 Unsupported versions retain metadata warnings and strict codec refusal. Native
 task-file mutations reread persisted unsupported discriminators and refuse writes,
@@ -66,7 +66,7 @@ probes/selects the checkout's source harness, and stops its owned process group.
 Pi transport is synthetic; real GitHub delivery, installation and live data adoption
 are not certified by this fixture. Inspect the captured PNGs separately.
 
-This schema1 flow reconciles only proven cancellation-only pending replacement (T1164); see [the exact observer/terminal contract](monitoring-workflows.md#proven-pending-replacement-t1164).
+This schema1 flow reconciles only proven cancellation-only pending replacement; see [the exact observer/terminal contract](monitoring-workflows.md#proven-pending-replacement-t1164).
 It retains cancelled history and asynchronous ownership, not synthetic success,
 new schema fields, a recovery subsystem or permission to reset failed schedulers.
 
