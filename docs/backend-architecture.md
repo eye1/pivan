@@ -1001,6 +1001,12 @@ resolves non-ops names and import/re-export routes as well.
 
 ## Capability reference enforcement
 
+Read this ownership/pair core for graph changes. Parser/resolution work also reads
+[supported syntax and limits](#supported-source-syntax-and-deliberate-limits);
+inventory/edge edits read [maintenance and regression evidence](#maintaining-edges-and-regression-evidence).
+A new source construct needs both; a declared edge is not an exception to syntax,
+purity, Cargo or the independent ops-token ratchet.
+
 `CapabilityGraph` in `scripts/check-rust-backend-guardrails.py` starts at the native
 library/binary and both core crate roots. Actual external/inline `mod` declarations,
 including literal `#[path = "..."]`, determine module identity. The checked inventory
@@ -1061,7 +1067,7 @@ Only `composition` may reference `task-start-commands` or `dev-bridge`. A
 facade re-export retains the ultimate target provenance, so it cannot hide a
 reference to these modules. Real-inventory tests reject each of these seams.
 
-### Supported source syntax and deliberate limits
+## Supported source syntax and deliberate limits
 
 - The tokenizer handles nested block/line comments, escaped and raw strings,
   character/byte literals, lifetimes and raw identifiers. Literal contents cannot
@@ -1097,7 +1103,7 @@ reference to these modules. Real-inventory tests reject each of these seams.
   New syntax outside this contract requires explicit coverage/review, not an
   automatic allowlist refresh. Cargo/compiler/core rules remain independent gates.
 
-### Maintaining edges and regression evidence
+## Maintaining edges and regression evidence
 
 Adding a file inside an existing unit, an inward reference, or another reference
 between two owners whose pair is already declared needs no inventory edit. When

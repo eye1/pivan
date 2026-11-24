@@ -40,6 +40,15 @@ and progress stay in the existing left title block. No live target means no cont
 
 ## Operation semantics
 
+Select [artifact reads/activation](#artifact-reads-and-activation),
+[Debug originals](#debug-original-disclosure), [activity browsing](#debug-activity-browsing),
+[read/size widgets](#read-and-size-widget-projection) or
+[targeted analysis](#targeted-widget-analysis-t1728), plus
+[public ownership](#public-contracts-and-ownership). Disclosure/browser changes read
+both Debug contracts; widget analysis also reads the projection it consumes.
+
+## Artifact reads and activation
+
 Artifact capabilities expose only session snapshots, task-path resolution, file reads
 and fact publication. Load reads checklist/trace/friction/plan/tech-spec concurrently.
 A missing checklist becomes empty text; other missing artifacts become null while
@@ -75,6 +84,8 @@ Shell-context and final artifact effects retain their best-effort error behavior
 Receipt validation, acknowledgement, cost and confirmed naming remain unchanged app
 composition, not duplicated native authority.
 
+## Debug original disclosure
+
 AI inspection accepts narrow log/browser/session/pin snapshots. Missing, filtered,
 foreign-session and changed-session-path pins remain unavailable; they never silently
 select another record. Only Latest follows the live stream. Redux `uiPrefs` keeps the
@@ -99,6 +110,8 @@ not an open Session disclosure. Native history replacement invalidates in-flight
 reads and replaces obsolete original bodies with the new projection.
 Optional byte/timing measurements are not durable reference-matching identity.
 Session dock mounting remains stable across Cockpit tab switches.
+
+## Debug activity browsing
 
 Debug's captured-activity browser filters by Assistant, Thinking, Operator messages
 and three tool types: Read (`read`), Write/Edit (`write`/`edit`) and Other tools
@@ -130,6 +143,8 @@ truncated previews or timestamps. Identical messages without known references re
 ambiguous. Debug projects recovered text once an original is available. No missing
 history, launch provenance or attachments are reconstructed.
 
+## Read and size widget projection
+
 Largest files read aggregates origin-bound file paths before its 5-KiB cutoff.
 Native live reads use the worker's captured launch cwd; saved reads use their
 session header cwd, not the currently selected workspace. Missing provenance keeps
@@ -147,7 +162,7 @@ bounded preview/detail policies remain independent and unchanged.
 
 <a id="targeted-widget-analysis-t1728"></a>
 
-### Targeted widget analysis
+## Targeted widget analysis
 
 Five accessible list-header actions analyze largest files, context loads, longest
 calls, largest non-read results and failures. The common pure widget prompt owner

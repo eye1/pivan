@@ -7,6 +7,17 @@ Background creator delegation: [public input, lifetime and authority](task-creat
 
 ## Public contracts and single owners
 
+Read this API core, the [behavior matrix](#behavior-matrix) and
+[cancellation](#approved-cancellation-correction) for launch changes.
+Add [durable display identity](#durable-session-display-identity) for grouping/Resume,
+[composition and repair adapters](#launch-composition-and-repair-adapters) for those
+consumers, [launch preferences](#launch-preference-precedence) and
+[sampling compatibility](#preference-sampling-compatibility) for model/thinking,
+and [Resume](#resume-restoration-and-picker) for history restoration/discovery.
+Lifetime changes also require [callback capture](#callback-capture-lifetime-t1239);
+shared launch changes union
+all affected readers rather than treating a matrix row as the full contract.
+
 - `features/session-launch/application/index.ts` exposes ordinary/guided workflows,
   provider-owned launch lifetimes, close sequencing and preference precedence.
   Application/domain imports are framework-free and dependency-checked, including
@@ -38,6 +49,8 @@ Background creator delegation: [public input, lifetime and authority](task-creat
   declaration and Start configuration; image retention and captured-opt-in handoff
   remain independent conditional tails. Categories and launch semantics are unchanged.
 
+## Durable session display identity
+
 Known epic grouping and display type (epic/creator/task/other) are
 optional native display metadata, independent of the Pi-owned name and transient
 launch authority. Native context changes and correlated saved
@@ -63,6 +76,8 @@ accept v1; absent fields preserve prior facts on an eligible update. Old strict 
 readers/writers refuse v2, so rollback loses display recovery but cannot erase newer
 facts through that writer. This is not mixed-version display interoperability or a
 bulk migration; malformed/unsupported records remain untouched.
+
+## Launch composition and repair adapters
 
 Thin Redux thunks remain adapters at their current paths. Selected resume history
 loading retains its existing cockpit inference/artifact/diff owners; launch awaits
@@ -143,6 +158,8 @@ whole-heap dominance or overnight termination-prevention proof.
 | Guided consent/provenance failure | Consent failure retains manual-Start warning; unavailable provenance does not block creation or acquire naming authority.                                                                                                                                                                                                              |
 | Guided prompt rejection           | Existing landing and prompt facts remain; thunk records workspace failure. Prompt **facts**, not transport acknowledgment, precede navigation.                                                                                                                                                                                         |
 
+## Launch preference precedence
+
 Create task keeps planning and implementation override controls independent. Planning
 uses the original preferences; optional implementation selections are captured once
 with autostart consent in the live native origin before the planning prompt, then used
@@ -160,6 +177,8 @@ guided and Kanban launch still verify the active model before applying thinking;
 unsupported or unverifiable requests warn and use Pi default, never an unsupported
 command. No-model and unset choices retain App Settings/Pi default behavior.
 
+## Resume restoration and picker
+
 Resume has no model/thinking override controls and rejects old override effects at the launch boundary. Pi restores current-branch last-effective values; the existing history reply's `savedSettings` companion distinguishes saved settings from runtime fallback before startup can append defaults. `session-interaction/application/resumePreferences.ts` retains valid choices (including `off`) and applies App defaults only where restoration is absent/unusable, model before capability-verified thinking. Its typed adapter confirms effective state and uses independent non-refreshing provider auth plus file-only catalog discovery for model fallback, without opening a picker or writing global preferences. Real file/state/transport failures and absence of any usable model remain failures. Transient per-session Redux restoration state blocks input until preferences/history finish; late disposed replies cannot unblock another session.
 
 **Resume picker paging.** New AI Session Resume browses 100 histories per page (**Load more** / **Previous**); the range describes the window, not a search cap. Search covers all local labels, paths, header IDs and filename run IDs independently of pages. A changed catalog continuation refuses with Retry; a failed page keeps visible rows; a query change resets rows, cursors and selection. The dialog-local `useResumePicker` owns paging and one active plus one replaceable pending request, with debounce, stale-publication checks and immediate native cancellation on query/Retry/exit/close; live session updates trigger no catalog reads. Metadata comes from the [durable session catalog](backend-architecture.md#persisted-pi-history-settings-attachments-and-diffs-t0984): only a missing record triggers full extraction and durable repair, and times/order are filesystem modification recency. A missed rename write can leave a stale name until the next successful rename. Invalid records and extraction/storage failures are reported. Discovery never selects automatically or writes transcripts.
@@ -168,12 +187,14 @@ Resume has no model/thinking override controls and rejects old override effects 
 
 **Recorded-session shortcut.** Task Details can resume its recorded history directly; `useRecordedSessionResume` reuses this exact-file availability and open-membership recheck and the same `openPiSession` selected-history launch, so the dialog and shortcut share one behavior. Behavior and reasons: [Kanban workflows](kanban-workflows.md).
 
+## Preference sampling compatibility
+
 Ordinary preference values are render-captured. Guided defaults are sampled at their
 original await boundaries. Guided thinking warning labels use only explicit model
 overrides; ordinary labels may include the saved default. These differences are
 intentional compatibility, not a generic all-purpose launcher abstraction.
 
-### Approved cancellation correction
+## Approved cancellation correction
 
 Closing a tab or disposing the provider cancels the frontend launch lifetime (operator-approved): checks after each awaited start, name, preference, readiness and history step suppress later requests and publication, so a late successful startup cannot resurrect a closed tab, re-register its cockpit or send configuration RPCs. Listener readiness cannot revive a cancelled lifetime. This suppresses frontend follow-ups only; it does not cancel or roll back admitted native work.
 

@@ -117,6 +117,12 @@ New workspaces receive these ignore defaults. Existing workspaces need reviewed 
 
 ## Retained outcomes and compatibility
 
+Request/Start/continuation work reads this outcome/compatibility contract.
+Channel capacity, archival, failed preflight and recovery also require
+[native channel retention and supported recovery](#native-channel-retention-and-supported-recovery).
+Changes to shared channel ownership read both; an outcome label alone never
+establishes inactivity or permission to retry.
+
 - **Requested/unknown:** helper request retained, not proof of startup.
 - **Claimed / launching:** attempt reserved/committed, not confirmed startup. Never blindly replay.
 - **Started:** ordinary dispatcher session linkage confirmed.
@@ -127,7 +133,7 @@ The successor ledger retains legacy v1 edge/run evidence. New edges additionally
 
 Install/rebuild the app and packaged runtime together (`task-start-protocol.json` declares `taskStart: 1`). Option-bearing requests additionally require the live native channel's selection capability; a newer helper refuses an older app before publication, and older strict native readers reject option-bearing requests rather than silently dropping them. No-option requests retain their existing behavior. Older apps reject new metadata/ledger shapes rather than silently launching. Unsupported runtimes reject new chain approval/start; no terminal catch-up, legacy-session authority backfill, channel copying or alternate HTTP/smoke launch API exists. A crash before authoritative settlement leaves completion evidence for manual recovery; committed/uncertain attempts never auto-replay. [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) does not adopt live chains.
 
-### Native channel retention and supported recovery
+## Native channel retention and supported recovery
 
 Each new channel holds a private kernel lease that its own Pi child and every outgoing task-start child inherit. Only a native context-bound closed marker **and** an exclusive lease acquisition permit archival. An idle/old timestamp, lost UI, app crash, filesystem presence or scheduler label never proves worker exit. Active workers, unresolved requests, claimed/launching/uncertain attempts, unacknowledged completion, malformed/unknown records, aliases and legacy channels without the new marker/lease remain protected. A confirmed started outcome can retire only with its native in-memory-confirmed request/session binding in the closed marker and after **all** origin/outgoing lease owners have exited; an old editable started outcome alone remains protected. Marking a channel closed does not restore its operator-message authority; archived evidence is never loaded as consent.
 

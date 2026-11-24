@@ -120,6 +120,15 @@ This is project interpreter selection, not a live runtime upgrade.
 
 ## Validation
 
+This core applies to every repository change. Also read
+[sequencing](#early-behavior-feedback-and-stable-head-validation) and
+[adaptive evidence selection](#adaptive-validation-and-parallel-worktrees) for delivery.
+[Compiler reuse/admission](#checkout-local-compiler-reuse-and-admission) applies when
+preparing, building or running compiler-writing checks; [focused recovery](#isolated-focused-checks-and-failure-recovery)
+applies to diagnosis. CI tooling changes additionally read the complete
+[CI infrastructure](ci-infrastructure.md) reference. Docs-only work keeps the core,
+sequencing, adaptive and [PR](#propose-a-change) obligations without unrelated compiler internals.
+
 [CI](../.github/workflows/ci.yaml) owns actual hosted jobs and applicability; do not reconstruct its matrix from this guide. Routine push proves neither coverage nor macOS behavior.
 
 The default delivery split is **targeted local evidence for publication, required hosted success before merge**:
@@ -165,7 +174,7 @@ cargo test --manifest-path src-tauri/Cargo.toml task_metadata::tests:: -- --test
 python3 scripts/collect_release_note_fragments.py --check
 ```
 
-### Early behavior feedback and stable-head validation
+## Early behavior feedback and stable-head validation
 
 Use the [delivery-engineering sequence](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation)
 for cheap feedback, early actual behavior smoke, bounded correction and stable-head
@@ -178,7 +187,7 @@ actual app assertions and evidence; [adaptive validation](#adaptive-validation-a
 owns repository impact/retained-evidence selection. Provider up-to-date/merge-queue
 rules and required integration-candidate checks still bind; no check-name shortcut.
 
-### Checkout-local compiler reuse and admission
+## Checkout-local compiler reuse and admission
 
 Supported preparation, non-focused local CI, `launch-dev.sh` and `build-prod.sh`
 serialize mutable checkout work with an exclusive, nonblocking `src-tauri`
@@ -219,7 +228,7 @@ cooperative checkout coordination, not a scheduler or protection against arbitra
 same-user mutation. Standalone explicit-scratch smoke keeps its routing and default
 build selection; independent worktrees keep independent runtime/port ownership.
 
-### Adaptive validation and parallel worktrees
+## Adaptive validation and parallel worktrees
 
 CI cost multiplies across frequent and parallel worktrees. The [delivery-engineering principle](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#treat-ci-capacity-as-a-development-bottleneck) informs judgment; it does not call for runner redesign, test cuts, universal numeric budgets or per-task benchmarks. Operator-set repository targets are supported; [ci-design](../src-tauri/harness-skills/.agents/skills/ci-design/SKILL.md) owns design-time guidance, not ordinary-run prerequisites.
 
@@ -237,11 +246,11 @@ Examples, not a whitelist:
 
 **Saved obligations.** Explicit full-profile, local-only, platform, build, artifact and smoke obligations bind until a legitimate owner or the operator records a scoped update before the affected next action: old and new validation scope, reason, authority/source basis and the original failure's disposition. A task-specific operator instruction can update Pivan-authored guidance without magic wording, but not runtime, provider or failed-guardrail limits. Historical packets are not rewritten. Failure, smoke, protection, hosted, HITL, review, release, deploy and lifecycle gates remain independent: no blanket skip, pending-as-green or stale-head claims.
 
-### CI infrastructure reference
+## CI infrastructure reference
 
 Runner, classifier, environment-isolation, toolchain/preflight and hosted-job changes read the complete [CI infrastructure](ci-infrastructure.md) page, which also owns local timing diagnostics and serial Rust test-cost attribution. Inspect current source and tests before changing behavior; code is not authority to waive policy.
 
-### Isolated focused checks and failure recovery
+## Isolated focused checks and failure recovery
 
 Use the canonical runner's focused mode for Vitest/pytest diagnosis, with an explicit argv delimiter:
 

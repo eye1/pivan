@@ -46,7 +46,18 @@ workspace observation or mean CI passed.
 
 ## Protected-branch health
 
-### Enrollment and canonical identity
+Read [Contracts and single owners](#contracts-and-single-owners), then
+[enrollment/identity](#enrollment-and-canonical-identity) and
+[revision/verdict](#current-revision-and-retained-failure) for any protected-health
+change. Provider/store/scheduling changes add [persistence and bounds](#persistence-and-bounded-work).
+Wire/consumer changes add [wire compatibility](#wire-presentation-and-finite-task-results);
+widget work adds [report presentation](#protected-health-report-presentation), and
+Task Details or attribution work adds [finite results](#finite-task-results-and-historical-evidence).
+Shared reductions affect wire and presentation too; union those reads. The complete
+[fixture scenario](dev-bridge/git-ci-fixtures.md#protected-branch-monitoring-t1625)
+is selected for validation, not an unrelated runtime prerequisite.
+
+## Enrollment and canonical identity
 
 Task/PR activity enrolls repository identity with optional finite attribution, not
 an indefinite task alarm. Routine polling is limited by read-only task-reference
@@ -88,7 +99,7 @@ independently observed alias contexts are retained unavailable rather than
 lossy-merged. Unproven transfer/rename/deletion never silently discards failures.
 Aliases are monitoring facts, not permission to rewrite saved merge setup.
 
-### Current revision and retained failure
+## Current revision and retained failure
 
 Normal monitoring is **latest execution reporting**, not a protected-tip/
 event/history audit. Current identity is numeric/canonical repository,
@@ -146,7 +157,7 @@ refusal never infer no-CI. Separate external required-check/
 status reporting is intentionally retired from normal polling, not from merge,
 Repair or explicit hosted safety. No monitor receipt authorizes those actions.
 
-### Persistence and bounded work
+## Persistence and bounded work
 
 The version-2 store is `<selected workspace Git dir>/pivan-branch-health/state.json`,
 not task metadata, task scratch or the retired disposable detail cache. Exact Git
@@ -216,7 +227,7 @@ results under another phase. Independent merge/Repair/explicit hosted readers
 retain fresh complete proof. Source measurements and fixtures are not an
 installed latency guarantee.
 
-### Wire, presentation and finite task results
+## Wire, presentation and finite task results
 
 The existing snapshot `raw` keeps branch-health `schemaVersion: 2`, workspace/poll
 time, protection anchors, selected workflow/ref rows, frozen/pending finite task
@@ -249,6 +260,12 @@ branch/event failure debt replayed as current results.
 A validated v1 store upgrades only derived state in memory/on its next normal atomic
 write; all evidence remains intact. Old participants refuse v2; corrupt/unknown
 versions never reset to green. Matching helper/native/frontend adoption is required.
+
+## Protected-health report presentation
+
+Read with [enrollment](#enrollment-and-canonical-identity),
+[revision/verdict](#current-revision-and-retained-failure) and the
+[wire contract](#wire-presentation-and-finite-task-results).
 
 The widget appears only for current relevant protected failures or explicit
 monitoring errors; healthy, pending-only, empty and uncertainty-only states have no
@@ -299,6 +316,12 @@ references retains periodic reevaluation for the 72-hour window, future dates an
 rollback. Snapshot/error updates still project immediately using current time; no unchecked
 summary shortcut or persistent projection cache is used. Workspace switch/unmount disposes
 the timer and clears foreign facts.
+
+## Finite task results and historical evidence
+
+Read with [revision/verdict](#current-revision-and-retained-failure) and
+[wire compatibility](#wire-presentation-and-finite-task-results); finite results
+are not the widget's latest-execution report.
 
 New task activity may still enroll a delivered-PR/requested-revision context, but
 there is no new automatic finite certification. Normal polling does not

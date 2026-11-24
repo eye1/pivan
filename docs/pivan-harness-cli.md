@@ -247,6 +247,11 @@ remains registered asynchronous monitoring, not this command's default target.
 
 ## Installed command
 
+This section owns launcher/workspace/help behavior. Individual interfaces are
+[validation](#workspace-validation-command), [creation readiness](#creation-readiness-and-scoped-diagnostics)
+and [checklist editing](#checklist-command); select the command you change rather
+than reading every interface. Commands elsewhere use their named section in this guide.
+
 `pivan-harness` is the stable command surface. Each session works in exactly one workspace: the Pivan session's `PIVAN_WORKSPACE_ROOT` (always set for Pi processes and Bash calls), otherwise the workspace selected in the app (`workspaceRoot` in the app's `workspace.json`). The current directory is never searched, and a configured but invalid source is refused rather than skipped. Without a workspace, commands that need one fail with `no Pivan workspace: run from a Pivan session (PIVAN_WORKSPACE_ROOT) or select a workspace in the Pivan app`. `bootstrap`, `task-ci-wait`, `task-create-session` and every `<command> --help`/`-h` run without a workspace (bootstrap then checks its current directory for first-time setup). An undocumented `--workspace <path>` override exists for tests, scripts and nested helper calls.
 
 The launcher uses only Pivan's package-owned Python 3.12 at `/Library/Pivan/python/bin/python3` (never Homebrew, `PATH` or system Python) and fails with reinstall/repair guidance if it is missing or not 3.12. `pivan-harness --version` and `doctor` report the product version, runtime source, selected workspace and Python/runtime paths. `doctor` prints one line per area (version/source, package, Python, workspace, git/gh, git operation records) and a `Problems:` list with fixes, or `No problems found.`; it exits 1 when any problem is listed. `doctor --json` prints the full report with the same exit status; other options are refused.
@@ -254,6 +259,8 @@ The launcher uses only Pivan's package-owned Python 3.12 at `/Library/Pivan/pyth
 **Help.** New LLM working sessions read `pivan-harness --help` once before choosing commands; later command help is as needed. No arguments, `-h`, `--help` and `help` show the same grouped catalog without workspace discovery or dispatch. `pivan-harness <command> --help` (or `help <command>`) shows one command and always names it `pivan-harness <command>`, never a script path (tested for the whole catalog). `help` for `help`, `version`, `doctor` and `app` (and the retired `docs`/`run`) needs no workspace; for other commands it equals `<command> --help`. An unknown command exits 1 with up to three close-match suggestions. Retired commands (`docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree`, `task-merge`, `kanban-remote-ci`, `kanban-terminal-state`, `terminal-evidence`, `scan-open-kanban`, `task-content`, `script-tests`, `calc-proposal-cost`) are not listed; `reserve-task-id` refuses and points to `create-task-stub`. `app` is the [machine-facing JSON interface](app-operations.md). Help is presentation only: it changes no dispatch, arguments, admission or authority. Script mappings live in the source `cli.py` dispatch map and the [operational file manifest](#operational-file-manifest). See [session boundaries](bundled-harness-skills.md#initial-cli-orientation).
 
 Named commands are the only dispatch route (the former `run <path>` entry refuses). Child exit codes and output pass through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, `PIVAN_HARNESS_PACKAGE_ROOT`, `PIVAN_HARNESS_VERSION` and `PIVAN_HARNESS_PYTHON` so nested helpers reuse the selected interpreter.
+
+## Workspace validation command
 
 **`validate-harness`.** Help wins over any mixed operational flags and runs no validation or writes. Repeatable `--scope <epic-or-task>` (`E0005`, `E0005-pivan`, `epics/...` or an absolute path) scopes INDEX/Kanban audits; each value resolves once, and unknown/ambiguous/non-epic values or unknown options exit 2 without validating. `--repair-generated-progress` repairs generated summaries then validates strictly; `--local-check-noise-policy` applies the Kanban local-check warning policy. Without scope, `CHANGED_EPICS`, then `CHANGED_DIRS`, then GitHub Actions change discovery select touched epics; otherwise audits are workspace-wide. The core pass always validates the full workspace (the standalone `validate-harness-core` is retired).
 
@@ -273,11 +280,15 @@ pivan-harness validate-harness --scope E0007-task
 pivan-harness task-pr --repo /path/to/source-worktree --title "T0001 — Change" --body-file /tmp/pr.md
 ```
 
+## Creation readiness and scoped diagnostics
+
 **`kanban-json-validate`.** `kanban-json-validate "<absolute-new-task-path>" --creation-ready` is a read-only new-creation check, separate from schema validation and Start admission. It needs one canonical non-symlink task directory with a finalized Not started or dependency-blocked checklist. A present schema-v1 record is fully validated and must have `modeType: "Dispatcher-managed"` and autonomy meeting the A1-or-higher Start policy; null/incompatible values fail with field diagnostics and the Dispatcher-managed/A3 defaults. A missing Kanban record is accepted, not created; unsafe/unreadable/malformed inputs fail. Creating, Proposed, active and terminal targets are not applicable. Do not combine it with scope flags. It writes nothing and grants no eligibility, consent or launch; creators run it before handoff.
 
 Scoped `kanban-json-validate <workspace> --scope <task-or-epic> [...]` still validates every record and keeps all failures and exit codes, but prints only in-scope warning details plus an `out-of-scope warnings omitted` count; `warnings` remains the total. Omitted details do not use the 100-warning display limit; unknown/noncanonical paths stay visible; empty `--scope` keeps empty-selection semantics. `--show-out-of-scope-warnings` restores unrelated details (also forwarded by `validate-harness --scope`). This is reporting only, not narrowed validation.
 
 `task-source-setup --repo-path` is owned by [source setup](#source-setup-and-worktree-contracts).
+
+## Checklist command
 
 **`checklist`.** All subcommands take an explicit readable UTF-8 checklist **file**; a directory error suggests `<task>/checklist.md` without reading it. Missing, non-regular, unreadable or invalid UTF-8 inputs exit nonzero; `verify` never writes.
 
@@ -336,6 +347,10 @@ These optional managed-workflow helpers are not prerequisites for ordinary sourc
 contribution. Workspace AGENTS and advertised skills own task procedure; the active
 task/epic/run contract owns authority. The helper contracts below grant none.
 
+Read this setup core and [allocation/primary safety](#worktree-allocation-and-primary-safety)
+for setup changes; add [recovery/selection](#recovering-and-selecting-allocations-t1791)
+for disposal recovery or multiple allocations. Shared allocation changes read all three.
+
 `task-source-setup <task-path> [--repo <name>]` resolves catalog/`--repo` source, delegates worktrees, upserts `kanban.json.repositories[]`, appends trace and prints the next command. Aliases are `tmp/<epic-id>/<task-id>/source-worktree` (first/one repo) and `source-worktrees/<repo>` (explicit selection). Pass `--repo <name>` for ambiguous catalogs. Use quoted `$PIVAN_SOURCE_WORKTREE` when set; otherwise select and name a concrete indexed `PIVAN_SOURCE_REPO_<N>_NAME`/`_WORKTREE`, never guess an unset default.
 
 Without `--repo`, inference reads logical `name` fields from the validated `repos.json`
@@ -356,7 +371,7 @@ New default branches use verified canonical epic/task identity: `epics/E0001-too
 
 <a id="recovering-and-selecting-allocations-t1791"></a>
 
-### Recovering and selecting allocations
+## Recovering and selecting allocations
 
 Use the same supported command after managed worktree disposal:
 
@@ -414,6 +429,11 @@ Older allocators reject multiplicity; older source-context readers do not unders
 repeated repository identities. Apply [installed-helper compatibility](#pivan-harness-cli-and-command-manifest),
 preserving metadata/receipts and coordinating writers rather than removing safety
 evidence. Live recovery remains separately authorized.
+
+## Worktree allocation and primary safety
+
+Read with the [setup core](#source-setup-and-worktree-contracts); recovery and
+multiplicity also require [recovery/selection](#recovering-and-selecting-allocations-t1791).
 
 Without canonical context, bare-selector compatibility may still create an unbound worktree; names alone cannot claim a task. Explicit `--branch-prefix` remains a caller choice (prefix plus task basename), not a second inferred epic. Existing branches, worktree paths and receipts are never migrated automatically.
 
@@ -705,6 +725,15 @@ cleanup authority. [Feedback semantics and compatibility](kanban-workflows.md#re
 
 ## Managed Git operation records
 
+All recorder work reads this storage/coverage core,
+[reader/schema](#reader-and-downstream-producer-contract) and
+[atomicity/failure](#atomicity-bounds-and-failure-semantics). Native adapter or lock
+correlation changes add [native observations](#native-coverage-and-current-index-lock-observations-t1407);
+helper interval changes add [helper-held locks](#helper-held-index-lock-intervals-t1408).
+Coverage/attribution work also uses the [coverage matrix](#bounded-task-content-inspection-t1431).
+For a single diagnostic lookup, read this core plus the reader contract; add the
+relevant correlation/failure sections before interpreting unknown results or changing producers.
+
 Managed CLI/Pi Git adapters record production diagnostics without enabling Redux
 or performance logging. The canonical owner is `managed_tools.py` (the same
 self-contained source ships in CLI, installer and native adapter layouts).
@@ -729,7 +758,7 @@ namespaces are created 0700; the child `git-operations` must remain private 0700
 with files 0600, including when explicitly routed. Unsafe objects are refused,
 not adopted or repaired with chmod.
 
-### Reader and downstream producer contract
+## Reader and downstream producer contract
 
 A stable reference is **physical store path + operationId**, not a PID or a task
 copy of the record. One collision-resistant 32-hex operation ID identifies one actual Git process
@@ -815,7 +844,7 @@ interval updates keep their separate, non-retrying lifecycle.
 
 <a id="native-coverage-and-current-index-lock-observations-t1407"></a>
 
-### Native coverage and current index-lock observations
+## Native coverage and current index-lock observations
 
 `managed_git_tools::command("git")` preserves native Command configuration and
 streaming through the same signal-aware supervisor, using the already selected
@@ -876,7 +905,7 @@ into verified ownership.
 
 <a id="helper-held-index-lock-intervals-t1408"></a>
 
-### Helper-held index-lock intervals
+## Helper-held index-lock intervals
 
 `task_completion.index_lock` records one attempted admission in the same store, with
 producer `helper-index-lock`, category `index-lock`, ordinary repository/context/parent
@@ -916,7 +945,7 @@ historical private-index reconciliation retain their actual effect facts; retire
 
 <a id="bounded-task-content-inspection-t1431"></a>
 
-### Cumulative managed coverage and explicit limits
+## Cumulative managed coverage and explicit limits
 
 | Surface                                                                                                | Canonical recording / attribution                                                                              |
 | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
@@ -932,7 +961,7 @@ historical private-index reconciliation retain their actual effect facts; retire
 This is identified managed coverage, not OS-wide interception or historical incident
 attribution. Rollback preserves readable records.
 
-### Atomicity, bounds and failure semantics
+## Atomicity, bounds and failure semantics
 
 A bounded cross-process flock serializes snapshot replacement/pruning; lifetime
 per-ID leases prevent eviction of current writers. Snapshot bytes are written to a
@@ -1248,7 +1277,15 @@ automatic lock repair, or session restart is performed. Apply [installed-helper 
 
 ## Task publication recovery
 
-### Opt-in recoverable pending publication
+Select by retained evidence: [known-commit pending request](#opt-in-recoverable-pending-publication),
+[precommit attempt](#original-precommit-attempt-recovery) or
+[legacy failed push](#legacy-failed-push-recovery). Attempt recovery can produce a
+pending request or verified receipt, so it also reads the pending contract. Shared
+creation/publication changes read every affected path. Handoff consumers additionally
+use [receipt/Start contracts](integration-event-sources.md#explicit-guided-task-publication-receipts);
+none of these recovery paths supplies new execution consent.
+
+## Opt-in recoverable pending publication
 
 `create-task-stub ... --json --allow-pending` preserves the legacy invocation by
 opting into an additive `publication` result. Exit 0 / `published` is verified
@@ -1286,7 +1323,7 @@ A pending request/claim is never that receipt, a success notice or task-start co
 Persistent provider/protection/identity problems remain affected-action gates;
 retain safe planning and report the exact owner/request and next action.
 
-### Original precommit attempt recovery
+## Original precommit attempt recovery
 
 The packaged descriptor's additive `creationAttempt: 1` identifies producer support.
 With `--allow-pending`, an immutable `attempt-<uuid>.json` binds the allocation,
@@ -1321,7 +1358,7 @@ existing known-commit protocol. Unknown claims never replay. Older helpers canno
 recover these records; [installed-helper compatibility](#pivan-harness-cli-and-command-manifest)
 applies without historical-ticket migration.
 
-### Legacy failed-push recovery
+## Legacy failed-push recovery
 
 After a failed push, `create-task-stub` fetches fresh `origin/main` and checks
 whether it contains the exact attempted commit. If the task still retains its
