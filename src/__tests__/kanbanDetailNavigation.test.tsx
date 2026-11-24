@@ -138,7 +138,12 @@ describe("retained Kanban Details navigation", () => {
     );
     fireEvent.click(screen.getByLabelText("Lane: Implementation"));
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
+    expect(store.getState().uiPrefs.kanbanDetailTarget).toBeNull();
     fireEvent.click(screen.getByLabelText("Lane: Implementation"));
+    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
+    // A board filter click deliberately dismisses Details. Reopen it to continue
+    // testing disappearance and workspace qualification independently of dismissal.
+    details("detail-a");
     expect(screen.getByLabelText("Kanban task detail")).toHaveTextContent("detail-a");
     view.rerender(board(makePivanWorkspaceWithTasks([taskB])));
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
