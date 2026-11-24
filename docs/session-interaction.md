@@ -59,10 +59,9 @@ while existing ledgers, claims, receipts and uncertain effects remain untouched,
 without replay or a rollback claim. Retained historical-session safety adapters do
 not revive delivery. See [monitoring compatibility](monitoring-workflows.md#remote-failure-notifications-t1041).
 
-Old installed participants can still hold prior effects until separately authorized
-matching adoption. Source delivery does not install/restart the operator app, alter
-history or grant repair/Start/successor consent. Explicit repair and ordinary Resume
-retain their independent native gates.
+Use [monitoring compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230)
+for old participants' outstanding effects and [runtime adoption](components-overview.md#runtime-dependencies-and-delivery)
+for updates. Explicit repair and ordinary Resume retain their independent native gates.
 
 <a id="questionnaire-detection-allocation-cost-t1239"></a>
 

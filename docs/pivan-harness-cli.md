@@ -472,7 +472,9 @@ flock contention, without a traceback or success receipt. Inspect saved state (e
 items in a multi-PR invocation may have completed); do not remove the lock or loop. If registration fails after a PR
 exists, use the printed URL to inspect/update that PR; do not repeat creation
 blindly. The helper neither enrolls repositories automatically nor waives close,
-merge, or hosted-CI policy gates. Sufficient targeted local checks/current smoke permit publication while hosted CI is pending; no full-local or completed-hosted certificate is added to this helper. Unresolved substantive targeted failures and required smoke failures remain publication gates.
+merge, or hosted-CI policy gates. [Contributor validation](development-testing.md#validation)
+owns local publication evidence; managed work additionally follows [task's run
+contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract).
 
 ## Foreground PR merge and primary sync
 
@@ -486,8 +488,8 @@ pivan-harness task-pr-merge --repo /path/to/source-worktree --pr 42 \
 
 This additive **foreground** command does not grant merge authority. Apply current
 caller/task/repository gates first. Unattended merging is retired; the `task-merge` command is retired too. This command neither changes historical
-controls, scheduler state, task lifecycle nor CI enrollment. Source
-publication does not install the command: compatible installer adoption is separate.
+controls, scheduler state, task lifecycle nor CI enrollment. [Installed-helper
+compatibility](#pivan-harness-cli-and-command-manifest) applies.
 
 `--repo` requires an exact source checkout root, `--pr` an exact positive number or
 same-repository GitHub URL, and `--head` the full lowercase expected SHA. `--base`
@@ -520,9 +522,8 @@ contexts/apps, not semantic workflow contents. Pivan checks consistent actual
 workflow identity rather than enforcing filenames or bytes. Optional workflow/job
 failures remain diagnostics, not a second applicability engine; the repository's
 required completion verdict decides its upstream obligations. Independent historical
-alarm/coverage policy stays separate. A compatible separately authorized installation
-is still needed to replace an older installed evaluator; source delivery grants no
-installation, release, merge bypass or other-repository onboarding.
+alarm/coverage policy stays separate. [Installed-helper compatibility](#pivan-harness-cli-and-command-manifest)
+applies to older evaluators; this contract grants no other-repository onboarding.
 
 After a provider-confirmed merge, the default sync identifies the original primary
 checkout through shared Git worktree metadata, verifies its origin/base and clean
@@ -1531,7 +1532,10 @@ rewrite historical packets, or infer install/restart/release authority.
 
 ## Categorized task scratch
 
-`task-scratch path <task> [--create]` and root exports/source aliases stay compatible. Add `--category evidence|disposable` for finite canonical children. Creation exclusively registers new private directories with exact scoped inode/type/birth and marker proof; existing unclassified named data refuses adoption. Read-only resolution never creates metadata. Unknown categories/escapes/foreign or redirected identities refuse. Allocation/reuse uses a short exclusive canonical task-inode lease, shared with scratch deletion, rather than maintenance single-flight; unrelated tasks remain concurrent. Temporary task contention waits internally for at most five seconds (capped 50ms intervals); exhaustion reports operation/resource, elapsed/budget and holder unknown. Permanent proof/filesystem errors are not retried and interrupts release descriptors. Both categories share the root transaction domain; verification grants no indefinite use lease or age extension. Matching allocator/cleanup adoption with old operations settled is required; concurrent mixed-version scratch operations are unsupported, without receipt migration or installed patch authority.
+`task-scratch path <task> [--create] [--category evidence|disposable]` resolves
+canonical scratch or its finite category children. [Scratch allocation and recovery](task-scratch.md#explicit-recovery-and-disposable-categories)
+owns private creation, proof/refusals, task-inode coordination, bounded contention
+handling and mixed-version adoption; root exports/source aliases remain compatible.
 
 `task-scratch preserve` is removed; select necessary failed/reproduction data into evidence with its purpose instead.
 

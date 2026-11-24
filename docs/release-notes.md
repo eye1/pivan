@@ -39,13 +39,27 @@ Task/worktree/PR, protected-branch and release-publication approvals still apply
 
 ### Asynchronous CI and lifecycle close
 
-Routine releases retain the [task-linked asynchronous CI contract](monitoring-workflows.md#registered-asynchronous-failure-lifecycle-t1192) for observation/history and post-merge main monitoring. All applicable required hosted checks must actually succeed on the exact current release PR head before merge, using provider requirements plus declared workflow coverage; pending/missing/unknown/failed required evidence refuses. Hosted completion is not a prerequisite for preparation or PR publication. After a confirmed checked merge, post-merge main success is not an additional production-build/publication/lifecycle gate. Register feature/base remote evidence through the existing task-linked PR/finalization helpers; retain foreground ownership through useful bounded feature-CI observation, checked merge and provider confirmation under task's unified run contract. A progressing task-ci-wait timeout alone is not an operator resume request or session-end gate; post-merge main observations remain asynchronous. Do not silently leave pending evidence unregistered, or present missing/stale observations as successful CI.
+Routine releases use [task's unified run contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract)
+for foreground CI ownership, progressing waits and checked exact-head merge, plus
+[registered asynchronous observation](monitoring-workflows.md#registered-asynchronous-failure-lifecycle-t1192)
+for feature/base history and post-merge main monitoring. Use the task-linked PR and
+finalization helpers for registration; missing/stale observations are not successful CI.
+The [checked-merge evaluator](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync)
+applies even without GitHub protection.
 
-Keep the authorized release session responsible through useful bounded task-ci-wait observations and ordinary checked foreground merge; its exact-head hosted-success evaluator applies even without GitHub protection. Diagnose failures/stalls/unknown scope, preserve actual installed-helper refusals and never bypass provider or runtime gates. Unattended merging is retired: no new handoff, grant, background executor or timeout fallback. An open/unmerged PR still prevents building the release from it or claiming completion. After provider-confirmed merge, continue the agreed build/publication/verification work and normal finalization; main CI remains independently registered, not an additional completion wait.
+An open/unmerged release PR prevents building the release from it or claiming
+completion. After provider-confirmed merge, continue the agreed build, publication
+and verification; post-merge main success is not an additional production-build,
+publication or lifecycle gate.
 
 Known failed required checks/guardrails, failed build or artifact smoke, signing/checksum mismatch, unsafe or changed source, missing execution credentials, protection/review/conflict refusals, publication ambiguity and explicit human gates remain stops. A hosted observation being unavailable is not the same as lacking credentials needed to merge or publish. Never rerun CI merely to satisfy a removed release-only gate or hide a known failure.
 
-An authorized full-release run includes publication/verification, cleanup and evidence-backed task lifecycle finalization when its active run contract authorizes close and no explicit human gate remains. Do not invent a separate close question merely because this is a release. After all release work and evidence are assessed, run the canonical task-state sweep and authorized finalizer; optional terminal inspection diagnoses saved structure only and is not a completion gate. Do not pre-mark Done or bypass independent action gates. If an explicit close/HITL gate exists, retain it. Closing the **task** is distinct from closing the **running application**, which remains forbidden by this runbook.
+An authorized full-release run includes publication/verification, cleanup and
+lifecycle finalization under [task's completion policy](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#delivery-before-agent-completion)
+and [close ceremony](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#close-ceremony).
+A release alone adds no close question; explicit close/HITL gates still bind.
+Closing the **task** is distinct from closing the **running application**, forbidden
+by this runbook.
 
 ### Signing contract
 

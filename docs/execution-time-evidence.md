@@ -27,8 +27,8 @@ invalid or inverted starts remain exclusions; completion bars, future-date guard
 units and the five-sample floor are unchanged. Per-task details use the same path.
 Timing is not validation, closure, ownership, launch or deletion authority.
 
-Data adoption requires compatible installed readers and coordinated writers;
-source merge is not an app installation. Rollback requires matching converted
+Data adoption requires compatible installed readers and coordinated writers under
+[runtime delivery](components-overview.md#runtime-dependencies-and-delivery). Rollback requires matching converted
 outputs/current ownership and the archived preimages with a compatible runtime,
 not blind overwrite of legitimate observations made after conversion.
 
@@ -79,8 +79,7 @@ The shared `tooling/fixtures/completion-evidence.json` is asserted through the
 native scanner and Daily/Weekly analytics regression boundaries. Content-only
 domain/application tests protect parsing, read-only scans and lazy reads. The
 historical examples are sanitized; no exact replacement live total is promised.
-Receive this read-time correction through a separately authorized compatible app
-update; source merge does not install or restart the operator app.
+Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery) to the reader correction.
 
 ## Writers and compatibility
 
@@ -104,8 +103,8 @@ The field is optional for schema-v1 legacy compatibility in the **updated**
 TypeScript, Rust and packaged Python consumers. Older installed versions reject
 unknown top-level fields. Deliver compatible app and harness readers/writers
 before enabling new writes or merging a historical data patch into a workspace
-used by an older app. A source merge alone does not upgrade an installed app.
-Release/install authority remains separate; do not bypass an old validator.
+used by an older app. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery);
+never bypass an old validator.
 
 ## Reviewed historical normalization
 
@@ -166,6 +165,6 @@ retain preimages/journal, refuse stale inputs, and verify zero-write repeat appl
 Missing Kanban records remain untouched. Conflicting chronology and unproven local
 time remain unknown; never clamp a duration or apply a blanket timezone shift.
 
-Receive these writer fixes through a compatible app/runtime update. Source merge
-alone does not update the installed app; historical integration still requires
-installed-reader compatibility verification and separate manifest approval.
+Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery) to writer fixes.
+Historical integration still requires installed-reader compatibility verification
+and separate manifest approval.
