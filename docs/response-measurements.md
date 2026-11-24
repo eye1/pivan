@@ -469,7 +469,8 @@ route. Empty metadata cannot invent a subtype; runtime typed output deltas prese
 established classifier, while ambiguous legacy boundaries leave coverage unsplit.
 Execution > active question > compaction/wait > output precedence remains session-owned.
 Numeric fine/coarse snapshots recover together once, with no open clock/reset/offline
-backfill, transcript reconstruction or per-token IO. Source delivery does not install it.
+backfill, transcript reconstruction or per-token IO. [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery)
+applies to the timing changes.
 
 <a id="estimated-current-context-composition-t1510"></a>
 

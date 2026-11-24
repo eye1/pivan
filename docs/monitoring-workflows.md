@@ -527,8 +527,8 @@ queues, resume historical sessions, create tasks or grant repair consent. Retire
 readiness/control routes refuse effects. Existing on-disk notification ledgers,
 claims/receipts and uncertain history-resume effects are left untouched, not read,
 replayed, reset or retroactively settled. Retained native historical-session safety
-adapters do not revive notification delivery. Old installed participants require
-separately authorized compatible adoption; source delivery is not installation.
+adapters do not revive notification delivery. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery)
+to old installed participants.
 
 <a id="repair-diagnostic-presentation-t1485"></a>
 

@@ -48,8 +48,8 @@ Unsupported versions retain metadata warnings and strict codec refusal. Native
 task-file mutations reread persisted unsupported discriminators and refuse writes,
 creation and removal, including nested journals/receipts; raw files stay readable.
 No startup, scan or render migration exists. Byte-exact backups outside task
-discovery are not executable metadata. Source delivery does not install an update,
-replace a worker or authorize another workspace's migration.
+discovery are not executable metadata. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery);
+no worker replacement or other-workspace migration is authorized.
 
 Selected HITL gates, Stop/Pause, ownership, actual PR checks and destructive-action
 safeguards remain independent. Native ownership guards reject competing workers
@@ -631,4 +631,6 @@ App/native/frontend and packaged helper consumers must ship together. Older stri
 
 ### Supported adoption
 
-A merged source PR does not update `/Library/Pivan/harness`. The unified installer packages the `tools/pivan-harness` source directory. Runtime adoption requires a separately approved supported release/installation; never patch installed tools to obtain a green Check. Any further data migration needs its own reviewed manifest, compatible installed readers, coordinated writers and byte-exact rollback. After authorized adoption, verify `pivan-harness doctor --json` and payload provenance, then rerun the live toolbar Check (or `pivan-harness validate-harness --local-check-noise-policy`). Source or copied-payload smoke is not proof of installed adoption. Rollback uses supported delivery, never evidence deletion.
+Apply [installed-helper compatibility](pivan-harness-cli.md#pivan-harness-cli-and-command-manifest)
+and the [installer layout](pivan-harness-cli.md#canonical-package-layout) before
+expecting a changed live Check result. Any further data migration needs its own reviewed manifest, compatible installed readers, coordinated writers and byte-exact rollback. After authorized adoption, verify `pivan-harness doctor --json` and payload provenance, then rerun the live toolbar Check (or `pivan-harness validate-harness --local-check-noise-policy`). Source or copied-payload smoke is not proof of installed adoption. Rollback uses supported delivery, never evidence deletion.

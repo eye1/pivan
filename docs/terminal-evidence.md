@@ -54,7 +54,7 @@ This reconciles missing Kanban/summary/lock/native tails; it does not rerun task
 merge, Start or fabricate an absent/foreign native channel. Completed native publications
 remain immutable idempotent no-ops with current binding checks. A stale/foreign channel
 still refuses its own tail after lifecycle persistence. No live historical reconciliation
-or installed adoption follows from source delivery.
+follows; apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery).
 
 First-close pre-write target/representation/foreign-lock failures persist no new
 lifecycle. The [finalizer command contract](pivan-harness-cli.md#attributed-task-completion)
@@ -75,12 +75,12 @@ protections remain independent. Done grants no deletion.
 | Matching S1 source app + runtime + owned prompts | Attributed completion; independent observations/action controls |
 | Old app/runtime or mixed completion consumers    | May recertify or overwrite outcomes; unsupported for S1 claims  |
 
-No task/report migration, installation, release or historical rewrite is performed.
-Ordinary new tasks publish no report or selector. Matching current app/runtime
-participants use the existing operation-specific identity, publication, Start and
-app-operation protocols, not report adequacy. Source tests do not prove installed
-adoption. Roll back app/runtime/guidance together only after reviewing
-already-authored completion state. Prefer forward-fix if old readers would reinterpret
+No task/report migration or historical rewrite is performed. Ordinary new tasks
+publish no report or selector. Matching current app/runtime participants use the
+existing operation-specific identity, publication, Start and app-operation protocols,
+not report adequacy. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery);
+roll back app/runtime/guidance together only after reviewing already-authored
+completion state. Prefer forward-fix if old readers would reinterpret
 it; never manufacture passing certificates or delete adverse evidence for rollback.
 
 <a id="retired-terminal-evidence-reports-t1743"></a>

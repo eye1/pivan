@@ -14,10 +14,10 @@ This page states the rules in force. Retired assets, historical generation inven
 and the procedure for retiring legacy workspace copies are in
 [Bundled skills: legacy and history](bundled-harness-skills-legacy.md).
 
-**Adoption.** Skill and prompt edits ship only in a rebuilt or updated app. A source
-merge changes the next compatible build; it does not update installed generations,
-running sessions, historical packets, legacy workspace copies or custom resources, and
-it authorizes no install, restart, rollout or cleanup. Report source, dev-app,
+**Adoption.** Skill and prompt edits ship in a rebuilt or updated app under the
+[runtime delivery boundary](components-overview.md#runtime-dependencies-and-delivery).
+New builds do not rewrite existing generations, running sessions, historical
+packets, legacy workspace copies or custom resources. Report source, dev-app,
 packaged-asset and installed-app evidence separately.
 
 <a id="read-only-browser-t1708"></a>

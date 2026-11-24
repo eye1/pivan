@@ -138,8 +138,8 @@ outcome receive a retained retirement refusal without calling a helper; existing
 unknown/acknowledged outcomes remain unchanged and never replay. Strict historical
 v1/v2 readers preserve provenance/opaque fields. Marked/unknown effects reconcile
 provider observations only; an already-issued external request can still complete.
-Source retirement is not installed adoption, live drain/revocation or rollback.
-See [compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
+For live-effect limits, see [merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230);
+for installed participants, apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery).
 
 <a id="deterministic-owning-remote-ci-repair-t1545"></a>
 

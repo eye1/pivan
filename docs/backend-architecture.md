@@ -386,8 +386,8 @@ The worker does not call Python's category proof. The legacy read-only
 [proof operation](app-operations.md#storage-proof-observation-t1512) retains its
 unchanged deletion-proof meaning for compatibility, not display membership.
 [Scope, limits and UI ownership](workspace-browsing.md#files-storage-estimates-t1512)
-own accounting and transient sample compatibility. Source delivery neither installs a compatible runtime nor grants
-cleanup, category adoption or operator-app control.
+own accounting and transient sample compatibility. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery);
+no cleanup, category adoption or operator-app control is authorized.
 
 <a id="read-only-git-inspection-t0981"></a>
 
