@@ -14,6 +14,6 @@ This is a breaking JSON-only format. Add `repos.json` beside each existing
 fields and the exact saved-CI v2 document under `ciExpectations`. Install the
 compatible app/runtime, reconcile intervening edits, then delete the Markdown
 catalogs and update live references. No automatic conversion or fallback exists.
-Only the selected workspace is migrated; source delivery does not install anything.
+Only the selected workspace is migrated; apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery).
 Before removal, rollback removes the added JSON files. After removal, an older app
 requires its corresponding catalog files restored from Git history as well.

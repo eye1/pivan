@@ -197,22 +197,17 @@ results remain non-success observations, not proof of a transfer/sweep/recovery.
 the restored guard. New code cannot retroactively exclude it or its effects. Avoid
 simultaneous conflicting operations until a separately authorized compatible upgrade;
 source delivery neither kills/adopts old apps nor deletes their coordination files.
-Source merge/build is not installation, rollout or operator-app restart proof.
+[Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
 Arbitrary external Git/tools are outside app admission and retain their own safety.
 
 ## Explicit maintenance versus automatic sync
 
-Operator-approved exact-path workspace maintenance may use the named
-[`workspace-publish` command](pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740)
-without a new task/worktree/PR, including an epic reference edit, tracked `.gitkeep`
-removal or an existing package installed as supplied. Approval must cover
-publication, not just editing or installing. The agent judges intent;
-the tool enforces literal selection, isolated whole-file commits, current target and
-zero-unpublished-ancestor admission, native-shared writer exclusion and real remote
-confirmation. Preserve local/pending/unknown outcomes and observe/resume only the
-original marked commit, never blindly recommit. This is not manual `git push main`
-or a protection bypass. Development and policy/safety decisions retain normal
-task/PR gates; automatic/native GUI semantics and automatic sync Off stay unchanged.
+For managed-workspace maintenance eligibility and consent, use [task's explicit
+maintenance policy](../src-tauri/harness-skills/.agents/skills/task/task-execution.md#explicit-workspace-maintenance).
+The [`workspace-publish` contract](pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740)
+owns exact-file publication, admission, remote confirmation and original-commit
+observation/resume. Automatic/native GUI semantics and automatic sync Off stay
+unchanged; this is a separate explicit operation.
 
 This command does **not** drain existing local-ahead retained-content history. That
 history still uses the separately authorized reconciliation recipe below. Retired
@@ -308,8 +303,8 @@ its existing narrower allowlist, not a commit subject or arbitrary path prefix.
 This workflow is covered by disposable bare-origin fixtures (including remote
 advancement, live index-lock refusal, unrelated staging, races and retained partial
 publication). These are integrity tests, not live protected-branch bypass tests.
-Source delivery does not update installed retention/sync/task-creation helpers;
-a separately authorized compatible installation is required.
+Apply [installed-helper compatibility](pivan-harness-cli.md#pivan-harness-cli-and-command-manifest)
+to retention/sync/task-creation helpers.
 
 ## Protected evidence and change-impact probe
 

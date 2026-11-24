@@ -363,19 +363,12 @@ background executor or timeout fallback exists. Native/application observers hav
 no mutation port; direct helpers and stale submissions refuse. Foreground delivery
 alone owns authorized checked merge and provider confirmation.
 
-Keep the delivery session through sufficient local validation/current smoke, PR
-publication, bounded [task-ci-wait](pivan-harness-cli.md#bounded-foreground-ci-observation),
-checked merge and provider confirmation. A progressing wait timeout permits another
-useful observation, not abandonment or unattended merging. Diagnose failures/stalls/
-unknown provider scope; post-merge branch health is asynchronous.
-
-Reviewed committed clean primary/main epic setup supplies exact repository/base CI
-yes/no and trusted required producers, refreshed only on operator request. CI=yes
-requires fresh exact-current-head/current-attempt success. Required skipped/neutral/
-pending/unavailable is not green; known failures survive later detail errors. CI=no
-is hosted N/A, not tests/local validation passed. Repository CI owns applicability,
-not installed workflow classifiers. Real protection/review/provider refusals bind.
-Branch green, enrollment and historical coverage waive none of these controls.
+For managed delivery, apply [task's unified run contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract).
+The [foreground observer](pivan-harness-cli.md#bounded-foreground-ci-observation)
+and [checked-merge contract](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync)
+own saved setup, trusted exact-head/current-attempt results and progressing-timeout
+handling. Branch health, enrollment and historical coverage are not those delivery
+checks; post-merge branch health remains asynchronous.
 
 Strict legacy v1/v2 controls/history stay readable and inert. The native merge-control
 operation retains generation/head/native-origin/CAS controls; the `task-merge` CLI command is retired.
@@ -534,8 +527,8 @@ queues, resume historical sessions, create tasks or grant repair consent. Retire
 readiness/control routes refuse effects. Existing on-disk notification ledgers,
 claims/receipts and uncertain history-resume effects are left untouched, not read,
 replayed, reset or retroactively settled. Retained native historical-session safety
-adapters do not revive notification delivery. Old installed participants require
-separately authorized compatible adoption; source delivery is not installation.
+adapters do not revive notification delivery. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery)
+to old installed participants.
 
 <a id="repair-diagnostic-presentation-t1485"></a>
 

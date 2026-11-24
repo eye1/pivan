@@ -48,8 +48,8 @@ Unsupported versions retain metadata warnings and strict codec refusal. Native
 task-file mutations reread persisted unsupported discriminators and refuse writes,
 creation and removal, including nested journals/receipts; raw files stay readable.
 No startup, scan or render migration exists. Byte-exact backups outside task
-discovery are not executable metadata. Source delivery does not install an update,
-replace a worker or authorize another workspace's migration.
+discovery are not executable metadata. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery);
+no worker replacement or other-workspace migration is authorized.
 
 Selected HITL gates, Stop/Pause, ownership, actual PR checks and destructive-action
 safeguards remain independent. Native ownership guards reject competing workers
@@ -186,7 +186,7 @@ The [schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-jso
 
 The shared Kanban/Cockpit Task brief summary places **Planner model** then **Execution model** after the Execution field. Known values show only `provider/model`; absent/unresolvable evidence shows Unknown. The presentation recognizes only the existing App Settings default, explicit Start override and Pi current model suffixes, preserving punctuation in real IDs. Raw execution facts/warnings remain unchanged. The summary reflows with pane width and long values wrap. Adjacent version/info/resource behavior remains unchanged.
 
-The [planner schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#planner-model-provenance-t1509) owns the optional nullable field, original-attempt capture and live native binding. Canonical creation snapshots the exact guided session's actual model before reservation/publication retries, then the original committed object retains it across delayed receipts, pending reconciliation, cost updates and later model switches/Start/Resume. No read-time default/backfill, model-selection change, approval or Start effect is introduced; old/unavailable evidence remains Unknown. Source merge is not installed adoption.
+The [planner schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#planner-model-provenance-t1509) owns the optional nullable field, original-attempt capture and live native binding. Canonical creation snapshots the exact guided session's actual model before reservation/publication retries, then the original committed object retains it across delayed receipts, pending reconciliation, cost updates and later model switches/Start/Resume. No read-time default/backfill, model-selection change, approval or Start effect is introduced; old/unavailable evidence remains Unknown. [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
 
 <a id="new-task-configuration-validation-t1469"></a>
 
@@ -207,7 +207,7 @@ Proposed, active and terminal targets are inapplicable. Keep implementation
 unstarted through Not started status and no Start without captured consent, not
 by nulling configuration. Native claims, Stop/Pause, worker exclusion and all
 saved gates remain independent. See [CLI contract](pivan-harness-cli.md).
-New bundled instructions/flags require compatible installed adoption separately.
+See [bundled-guidance adoption](bundled-harness-skills.md#bundled-harness-skills) for new instructions/flags.
 
 <a id="recorded-pr-delivery-feedback-t1280"></a>
 
@@ -233,7 +233,7 @@ remain retained. This acknowledges intentionally unfinished delivery, not eviden
 content approval or unattended merge consent. Same-identity ordinary refreshes retain
 it unless explicitly replaced/cleared. Use the supported [descriptive CLI writer](pivan-harness-cli.md#pr-delivery-disposition)
 for one existing repository/PR, including after Done. No migration/backfill occurs;
-matching participants are required, and installing/restarting remains separately authorized.
+[matching-participant adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
 
 <a id="checklist-progress-reminders-t1751"></a>
 
@@ -306,10 +306,8 @@ revoked and in-flight/unknown facts without calling every registered PR queued.
 Raw errors remain visible. No Pivan acknowledgment means the authorized delivery
 session still owns the next action, not an invented operator approval step.
 
-There is no unattended merge production or execution. The authorized delivery
-session keeps ownership through useful bounded `task-ci-wait` observations,
-checked merge and provider confirmation, then normal completion. A progressing
-timeout is not a mandatory session end or operator gate; main CI stays asynchronous.
+For delivery-session ownership and foreground CI/merge, apply [task's run
+contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract).
 [Legacy compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230)
 keeps strict v1/v2 history/in-flight facts readable and authorized revoke available,
 without replay, migration or an executable runner promise. No replacement advanced
@@ -351,8 +349,8 @@ Start dispatch. The synchronous compatibility renderer keeps a feature-local fix
 respect the frontend/native import boundary. Both share context/stage guidance and
 one strict single-pass composer; real-asset equality tests prevent shell drift.
 Neither uses workspace fallback reads. Real-asset/parity tests plus disposable actual dispatch protect the
-seam. Other prompts and historical transcripts are unchanged; source delivery does
-not update the installed app. Resource prose follows the current
+seam. Other prompts and historical transcripts are unchanged; [guidance adoption](bundled-harness-skills.md#bundled-harness-skills)
+applies. Resource prose follows the current
 [Closed at-only retention authority](task-scratch.md#current-closure-policy).
 
 ## Public routing
@@ -529,9 +527,9 @@ are retained in existing historicalExecutionEvidence before replacement. Worker
 running/settled is not engineering success or lifecycle Done. An uncertain launch or
 post-launch failure keeps the worker/claim for reconciliation, never an automatic retry.
 
-Matched app/helper/guidance source is required for this behavior. Older participants
-can retain their former semantic refusal; no source merge installs, rewrites history,
-clears claims or adopts a live session. Rollback preserves transcripts and current
+[Matching-participant adoption](components-overview.md#runtime-dependencies-and-delivery)
+applies; older participants can retain their former semantic refusal. No claims
+are cleared or live sessions adopted. Rollback preserves transcripts and current
 controls and must reconcile any live/uncertain worker first; prefer a compatible
 forward fix rather than erase observations to satisfy an old reader.
 
@@ -557,7 +555,7 @@ current controls and authorized diagnosis/repair are unchanged.
 This guidance ships in the app-owned dispatcher corpus and its synchronous
 renderer. Rendering tests and dev-app prompt inspection establish delivery, not
 a guarantee of future model compliance. Already-delivered prompts/transcripts
-remain historical; source merge does not update the installed operator app.
+remain historical; [guidance adoption](bundled-harness-skills.md#bundled-harness-skills) applies.
 
 <a id="mechanical-launch-readiness-t1232"></a>
 
@@ -572,8 +570,8 @@ Immutable publication, native message/chain consent, active creator/lifecycle/lo
 exclusions, claims and current Stop/Pause remain separate owners; ready never
 starts a worker. Missing trace is created by exclusive native bookkeeping
 creation before Start/Resume, which refuses existing unreadable/nonregular or
-concurrently added files rather than overwriting them. No installed adoption or
-historical request migration follows from a source merge.
+concurrently added files rather than overwriting them. Historical requests are not
+migrated; [runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
 
 Provider-free real-app coverage adds `--mechanical-readiness` to
 `scripts/smoke_simple_kanban.py`: public CLI/app verify/inspect preserve incomplete
@@ -633,4 +631,6 @@ App/native/frontend and packaged helper consumers must ship together. Older stri
 
 ### Supported adoption
 
-A merged source PR does not update `/Library/Pivan/harness`. The unified installer packages the `tools/pivan-harness` source directory. Runtime adoption requires a separately approved supported release/installation; never patch installed tools to obtain a green Check. Any further data migration needs its own reviewed manifest, compatible installed readers, coordinated writers and byte-exact rollback. After authorized adoption, verify `pivan-harness doctor --json` and payload provenance, then rerun the live toolbar Check (or `pivan-harness validate-harness --local-check-noise-policy`). Source or copied-payload smoke is not proof of installed adoption. Rollback uses supported delivery, never evidence deletion.
+Apply [installed-helper compatibility](pivan-harness-cli.md#pivan-harness-cli-and-command-manifest)
+and the [installer layout](pivan-harness-cli.md#canonical-package-layout) before
+expecting a changed live Check result. Any further data migration needs its own reviewed manifest, compatible installed readers, coordinated writers and byte-exact rollback. After authorized adoption, verify `pivan-harness doctor --json` and payload provenance, then rerun the live toolbar Check (or `pivan-harness validate-harness --local-check-noise-policy`). Source or copied-payload smoke is not proof of installed adoption. Rollback uses supported delivery, never evidence deletion.

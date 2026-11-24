@@ -153,8 +153,10 @@ Readiness verifies; installation/explicit repair provisions. Startup never silen
 
 Source delivery does not establish installed capability or end-to-end behavioral
 verification. Use matching app/runtime/guidance; old or mixed participants may still
-refuse affected operations. No install, historical-task rewrite or new permission
-is implied. [Bundled guidance adoption](bundled-harness-skills.md) covers skill and
+refuse affected operations. Release, install, operator-app restart, rollout and
+cleanup need their own authority; source delivery grants none of them or a
+historical-task rewrite. Report incompatible refusals rather than patching installed
+bytes or bypassing controls. [Bundled guidance adoption](bundled-harness-skills.md) covers skill and
 prompt generations specifically.
 
 ## Boundaries to keep visible

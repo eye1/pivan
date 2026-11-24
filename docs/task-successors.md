@@ -37,7 +37,10 @@ Report these facts separately:
 - **Approval granted:** none unless independently evidenced through a supported authorization path.
 - **Execution started:** none unless startup is confirmed; requested/claimed/unknown is not started.
 
-Declaration-only creation never invokes `task-start`, `--approve-chain` or successor registration. Source tests or a source merge do not install the updated prompt/scaffold/runtime or prove the operator's app behavior. Regression fixtures must be isolated from live chains and should verify metadata preservation and absence of authority side effects.
+Declaration-only creation never invokes `task-start`, `--approve-chain` or successor
+registration. Apply [guidance adoption](bundled-harness-skills.md#bundled-harness-skills)
+to prompt/scaffold changes. Regression fixtures stay isolated from live chains and
+verify metadata preservation and absence of authority side effects.
 
 ### Bounded task-needed fixes in new chain contracts
 
@@ -101,8 +104,8 @@ growth. Python publication checks encoded bytes before creating/linking a record
 immutable replay uses the same declared budget and never replaces conflicting bytes.
 Ordinary transition histories do not widen capability records or grant settlement,
 Start or continuation. Genuine overflow and existing authority refusals remain failures.
-Matching app/runtime adoption is separate; source delivery neither replays live
-acknowledgments nor repairs historical completion records.
+Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery);
+no live acknowledgment replay or historical completion repair occurs.
 
 ## Local state and Git
 
@@ -110,7 +113,7 @@ The workspace `.pivan/task-successors/` subtree holds the successor ledger, owne
 
 Ignoring these paths removes untracked Git-status noise, not files or startup authority. They remain excluded from automatic operational Git sync; ignored data is neither remotely backed up nor safe to copy to another machine as launch authority. No automatic deletion, expiry, pruning or ledger compaction is introduced. Normal owner-token claim release is unchanged. Inspect retained evidence and use normal Resume/recovery for uncertain launches or capacity exhaustion; never purge state to force a start.
 
-New workspaces receive these ignore defaults. Existing workspaces need reviewed `.gitignore` alignment; startup does not rewrite their rules. Gitignore cannot untrack already committed runtime files: if any are tracked, stop for a scoped preservation/untracking decision rather than deleting files or rewriting history. A source merge alone does not update an installed app's scaffold; packaged adoption requires a compatible release/reinstall.
+New workspaces receive these ignore defaults. Existing workspaces need reviewed `.gitignore` alignment; startup does not rewrite their rules. Gitignore cannot untrack already committed runtime files: if any are tracked, stop for a scoped preservation/untracking decision rather than deleting files or rewriting history. Apply [scaffold adoption](bundled-harness-skills.md#scaffold-ownership-and-drift).
 
 ## Retained outcomes and compatibility
 
@@ -122,7 +125,7 @@ New workspaces receive these ignore defaults. Existing workspaces need reviewed 
 
 The successor ledger retains legacy v1 edge/run evidence. New edges additionally bind declarations; old consent is not silently converted to changed-link approval. Legacy fresh-run channels receive registration automatically, and legacy helper entry points remain readable. New session channels retain native operator-message and request/outcome evidence under app-owned `task-start-channels`. Limits are explicit: 128 edges, 256 successor runs, 256 **protected** session channels and 64 live messages/attempts per channel. Closed channel history no longer consumes a lifetime startup quota; the native storage policy below does not compact successor ledgers or delete startup claims.
 
-Install/rebuild the app and packaged runtime together (`task-start-protocol.json` declares `taskStart: 1`). Option-bearing requests additionally require the live native channel's selection capability; a newer helper refuses an older app before publication, and older strict native readers reject option-bearing requests rather than silently dropping them. No-option requests retain their existing behavior. Older apps reject new metadata/ledger shapes rather than silently launching. Unsupported runtimes reject new chain approval/start; no terminal catch-up, legacy-session authority backfill, channel copying or alternate HTTP/smoke launch API exists. A crash before authoritative settlement leaves completion evidence for manual recovery; committed/uncertain attempts never auto-replay. Source merge is not installation, app restart or permission to adopt live chains.
+Install/rebuild the app and packaged runtime together (`task-start-protocol.json` declares `taskStart: 1`). Option-bearing requests additionally require the live native channel's selection capability; a newer helper refuses an older app before publication, and older strict native readers reject option-bearing requests rather than silently dropping them. No-option requests retain their existing behavior. Older apps reject new metadata/ledger shapes rather than silently launching. Unsupported runtimes reject new chain approval/start; no terminal catch-up, legacy-session authority backfill, channel copying or alternate HTTP/smoke launch API exists. A crash before authoritative settlement leaves completion evidence for manual recovery; committed/uncertain attempts never auto-replay. [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) does not adopt live chains.
 
 ### Native channel retention and supported recovery
 
@@ -132,7 +135,7 @@ Before provisioning, a serialized native transaction moves positively closed fla
 
 The existing native `task_start_operation` supports `operation: "inventory"` from a currently registered, non-invalidated session in the selected workspace (`requestId` is an empty string; no request is claimed). It returns only `protected`, `eligible`, `archived`, `archiveBytes` and `unknownArchived` counts, without private text or launch permission. Capacity errors state the protected/archived counts and recovery action. This is a native observation path, **not** an alternate launch API or permission to bypass a tool filesystem guard.
 
-For an existing saturated store, use that diagnostic/inventory and preserve every unknown/legacy record. Review original ownership and outcomes through supported app recovery before any external archival. Where old records lack positive inactivity proof, obtain an allowed reviewed recovery path; do not infer safety from age, delete locks/claims or replay uncertain requests. A reviewed external archive is private evidence, never a consent channel, and must stay outside the active store. Restore evidence only for inspection; the app does not rehydrate authorization from copied channels. Source delivery does not adopt this policy in an installed app: installation/restart remains separately authorized.
+For an existing saturated store, use that diagnostic/inventory and preserve every unknown/legacy record. Review original ownership and outcomes through supported app recovery before any external archival. Where old records lack positive inactivity proof, obtain an allowed reviewed recovery path; do not infer safety from age, delete locks/claims or replay uncertain requests. A reviewed external archive is private evidence, never a consent channel, and must stay outside the active store. Restore evidence only for inspection; the app does not rehydrate authorization from copied channels. [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
 
 A native admission/preparation error carries an invocation-bound definite-pre-spawn rejection. Normal Start records a failed preflight, retains its original run/session/error evidence and releases only the token acquired by that attempt. After correcting the error, the operator can use normal Start; no automatic retry occurs. Uncommitted operator requests may finish `skipped`, while consumed requests still cannot replay. Older/unrecognized errors, mismatched RPC identities and any post-launch error remain uncertain with exclusive claims intact; use exact-session Resume/reconciliation. No existing uncertain claim is cleared retroactively by this update.
 

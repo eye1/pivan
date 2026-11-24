@@ -108,10 +108,9 @@ sleep or mutate an installed operator session merely to gather evidence. Follow
 actual tool-access restrictions; do not use another access route to bypass a denial.
 
 **Delivery limitation:** the lifecycle journal is investigative logging, not a proven
-fix for recurring resets. A merged source PR does not change the running installed
-app. A separately authorized release/install is needed before future production
-incidents can contain these fields/events. Do not retrospectively attribute an old
-incident to a newly published release.
+fix for recurring resets. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery)
+before expecting these fields/events in future production incidents; never
+retrospectively attribute an old incident to a newly published release.
 
 <a id="closed-session-derived-cache-reduction-t1239"></a>
 

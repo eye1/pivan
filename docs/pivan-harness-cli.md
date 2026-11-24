@@ -2,12 +2,10 @@
 
 Pivan owns and distributes the operational harness implementation. Workspaces own task/epic state, `.agents/`, root policy, and repo catalogs; they do not carry a `scripts/` implementation tree.
 
-Changes to this source reach operators only through a separately authorized compatible
-app/CLI install; source delivery never updates, patches or restarts an installed runtime.
+Operational helper updates follow the [runtime delivery boundary](components-overview.md#runtime-dependencies-and-delivery).
 Older installed participants keep their own behavior and may refuse newer options;
-report such refusals as real limitations, never patch installed bytes or fall back to
-a manual workaround. Sections below repeat this only where a command adds a specific
-compatibility rule.
+report those limitations, without a manual workaround. Command-specific
+compatibility rules below supplement that boundary.
 
 Task IDs use the strict **T0001–T9999** contract. See [four-digit identity](task-id-migration.md) for compatibility and retained evidence. The existing workspace conversion is a task-owned one-time operation, not a packaged CLI command.
 
@@ -132,9 +130,8 @@ Explicit saved hosted-CI gates keep their independently provider-bound workflow/
 Retired; this heading is a compatibility anchor. Direct unattended execution
 refuses without new effects, and the `task-merge` CLI command itself is retired.
 Strict historical v1/v2 records stay readable through the app's native merge-control operation, preserving unknown/in-flight outcomes without replay or rollback
-claims. Old running participants can still complete previously issued requests;
-source delivery is not installed adoption or live revocation authority.
-[Compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
+claims. For old participants' issued effects and supported reconciliation, use
+[merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
 
 ## Saved repository CI setup
 
@@ -330,8 +327,7 @@ reads its actual outcome: no more sync, publication or launch retry, and
 unknown/claimed is not started.
 
 Older installed workspace-overlap participants may still perform their narrowly classified
-admission recovery; source delivery does not upgrade them or authorize installation
-or restart. Never classify a content/validation failure as transient merely because
+admission recovery; [installed-helper compatibility](#pivan-harness-cli-and-command-manifest) applies. Never classify a content/validation failure as transient merely because
 an old workspace-effect Busy source has been retired.
 
 ## Source setup and worktree contracts
@@ -414,11 +410,10 @@ when a name has several allocations. Unselected scalar/PR patches refuse ambigui
 `task-pr --repo <concrete-worktree>` continues selecting the actual repository/head;
 merged predecessors still permit normal follow-up PRs.
 
-Matching app/runtime adoption is required: older allocators reject multiplicity and
-older source-context readers do not understand repeated repository identities.
-Source delivery neither upgrades installed participants nor authorizes live recovery,
-cleanup, restart or installation. Preserve metadata/receipts and use a coordinated
-upgrade rather than mixing writers or manually removing safety evidence.
+Older allocators reject multiplicity; older source-context readers do not understand
+repeated repository identities. Apply [installed-helper compatibility](#pivan-harness-cli-and-command-manifest),
+preserving metadata/receipts and coordinating writers rather than removing safety
+evidence. Live recovery remains separately authorized.
 
 Without canonical context, bare-selector compatibility may still create an unbound worktree; names alone cannot claim a task. Explicit `--branch-prefix` remains a caller choice (prefix plus task basename), not a second inferred epic. Existing branches, worktree paths and receipts are never migrated automatically.
 
@@ -426,7 +421,7 @@ The internal worktree helper behind `task-source-setup` (the retired public `tas
 
 Primary dirt is classified without staging, cleanup or content inheritance. Unrelated untracked files (including task inputs/outputs) proceed automatically; exact root checklist/plan/trace/tech-spec/friction/Kanban/lock files under existing committed task packets and generated-only README/epic INDEX rows or epic status changes also proceed. Both staged and unstaged summary boundaries must be generated-only; human prose, deletes/renames and arbitrary tracked source/config/docs remain explicit classification gates. Diagnostics show category counts and at most ten escaped, width-bounded path entries; source setup preserves these diagnostics, including on success. The feature checkout starts from the requested committed base, never primary dirt.
 
-`--allow-dirty-primary` remains an explicit, policy-bound acceptance of explained unrelated tracked changes, not automatic recovery. It cannot bypass unmerged indexes, ongoing merge/rebase/cherry-pick/revert operations, wrong/detached primary branches, missing bases, repository/branch/target collisions, ownership or canonical write-root/marker safety. Overrides resolving inside the primary are refused before marker/worktree allocation, including symlink aliases. Existing dirty feature content remains untouched on reuse; `--check` still requires a clean existing feature checkout and never fetches/allocates. `--dry-run` remains non-mutating. Packaged-source delivery requires a separately authorized compatible app/helper update before installed consumers gain this behavior.
+`--allow-dirty-primary` remains an explicit, policy-bound acceptance of explained unrelated tracked changes, not automatic recovery. It cannot bypass unmerged indexes, ongoing merge/rebase/cherry-pick/revert operations, wrong/detached primary branches, missing bases, repository/branch/target collisions, ownership or canonical write-root/marker safety. Overrides resolving inside the primary are refused before marker/worktree allocation, including symlink aliases. Existing dirty feature content remains untouched on reuse; `--check` still requires a clean existing feature checkout and never fetches/allocates. `--dry-run` remains non-mutating. [Installed-helper compatibility](#pivan-harness-cli-and-command-manifest) applies.
 
 See [checkout preparation](development-testing.md#prepare-a-checkout) for the separate
 repository development step, [legacy task-content retirement](#explicit-local-task-content-commits)
@@ -472,7 +467,9 @@ flock contention, without a traceback or success receipt. Inspect saved state (e
 items in a multi-PR invocation may have completed); do not remove the lock or loop. If registration fails after a PR
 exists, use the printed URL to inspect/update that PR; do not repeat creation
 blindly. The helper neither enrolls repositories automatically nor waives close,
-merge, or hosted-CI policy gates. Sufficient targeted local checks/current smoke permit publication while hosted CI is pending; no full-local or completed-hosted certificate is added to this helper. Unresolved substantive targeted failures and required smoke failures remain publication gates.
+merge, or hosted-CI policy gates. [Contributor validation](development-testing.md#validation)
+owns local publication evidence; managed work additionally follows [task's run
+contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract).
 
 ## Foreground PR merge and primary sync
 
@@ -486,8 +483,8 @@ pivan-harness task-pr-merge --repo /path/to/source-worktree --pr 42 \
 
 This additive **foreground** command does not grant merge authority. Apply current
 caller/task/repository gates first. Unattended merging is retired; the `task-merge` command is retired too. This command neither changes historical
-controls, scheduler state, task lifecycle nor CI enrollment. Source
-publication does not install the command: compatible installer adoption is separate.
+controls, scheduler state, task lifecycle nor CI enrollment. [Installed-helper
+compatibility](#pivan-harness-cli-and-command-manifest) applies.
 
 `--repo` requires an exact source checkout root, `--pr` an exact positive number or
 same-repository GitHub URL, and `--head` the full lowercase expected SHA. `--base`
@@ -520,9 +517,8 @@ contexts/apps, not semantic workflow contents. Pivan checks consistent actual
 workflow identity rather than enforcing filenames or bytes. Optional workflow/job
 failures remain diagnostics, not a second applicability engine; the repository's
 required completion verdict decides its upstream obligations. Independent historical
-alarm/coverage policy stays separate. A compatible separately authorized installation
-is still needed to replace an older installed evaluator; source delivery grants no
-installation, release, merge bypass or other-repository onboarding.
+alarm/coverage policy stays separate. [Installed-helper compatibility](#pivan-harness-cli-and-command-manifest)
+applies to older evaluators; this contract grants no other-repository onboarding.
 
 After a provider-confirmed merge, the default sync identifies the original primary
 checkout through shared Git worktree metadata, verifies its origin/base and clean
@@ -1248,8 +1244,7 @@ published task. Cleanup unstages only helper-owned paths and preserves unrelated
 staged content. Ambiguous commit results or changed inputs retain helper files
 without attempting cleanup: inspect HEAD, index and task files before retrying.
 An existing local commit is not proof of remote publication. No lock-age inference,
-automatic lock repair, or session restart is performed. Normal operators receive this packaged behavior through a later
-released installer/reinstall, not a source merge alone.
+automatic lock repair, or session restart is performed. Apply [installed-helper compatibility](#pivan-harness-cli-and-command-manifest).
 
 ## Task publication recovery
 
@@ -1323,8 +1318,8 @@ published matching object emits the unchanged same-origin publication receipt wh
 preserving preparation, original failure and separate local alignment. Attempt records
 are not native pending requests, consent or receipts; native readers see only the
 existing known-commit protocol. Unknown claims never replay. Older helpers cannot
-recover these records; source delivery does not upgrade installed participants or
-migrate historical tickets.
+recover these records; [installed-helper compatibility](#pivan-harness-cli-and-command-manifest)
+applies without historical-ticket migration.
 
 ### Legacy failed-push recovery
 
@@ -1486,8 +1481,8 @@ Git scheduler, approval store or task-content replacement.
 This exception grants no manual protected/base push or protection bypass. A provider
 refusal is real; use a separately authorized normal route when necessary. Source
 and fixture evidence do not prove live authentication, service protection acceptance
-or installed adoption. Older runtimes report unavailable; separately authorize a
-compatible update, never patch installed bytes or manually push main as fallback.
+or installed adoption. Apply [installed-helper compatibility](#pivan-harness-cli-and-command-manifest)
+when older runtimes report unavailable; no manual-main fallback is permitted.
 Retired task-content and local-only artifacts remain unchanged.
 
 ## Explicit local task-content commits
@@ -1523,7 +1518,10 @@ rewrite historical packets, or infer install/restart/release authority.
 
 ## Categorized task scratch
 
-`task-scratch path <task> [--create]` and root exports/source aliases stay compatible. Add `--category evidence|disposable` for finite canonical children. Creation exclusively registers new private directories with exact scoped inode/type/birth and marker proof; existing unclassified named data refuses adoption. Read-only resolution never creates metadata. Unknown categories/escapes/foreign or redirected identities refuse. Allocation/reuse uses a short exclusive canonical task-inode lease, shared with scratch deletion, rather than maintenance single-flight; unrelated tasks remain concurrent. Temporary task contention waits internally for at most five seconds (capped 50ms intervals); exhaustion reports operation/resource, elapsed/budget and holder unknown. Permanent proof/filesystem errors are not retried and interrupts release descriptors. Both categories share the root transaction domain; verification grants no indefinite use lease or age extension. Matching allocator/cleanup adoption with old operations settled is required; concurrent mixed-version scratch operations are unsupported, without receipt migration or installed patch authority.
+`task-scratch path <task> [--create] [--category evidence|disposable]` resolves
+canonical scratch or its finite category children. [Scratch allocation and recovery](task-scratch.md#explicit-recovery-and-disposable-categories)
+owns private creation, proof/refusals, task-inode coordination, bounded contention
+handling and mixed-version adoption; root exports/source aliases remain compatible.
 
 `task-scratch preserve` is removed; select necessary failed/reproduction data into evidence with its purpose instead.
 
@@ -1592,8 +1590,8 @@ a missing/foreign native binding remains a separately refused tail, never backfi
 Matching finalizer and observer writers share a short Kanban commit boundary, outside
 provider reads and enrollment/summary/native tails. An old observation can preserve its
 remote-CI update across only the exact canonical close projection; concurrent control,
-reopen, owner or target edits retain refusal. Mixed/older installed writers do not gain
-this protocol from source delivery. `kanban-json-validate` (also run by workspace
+reopen, owner or target edits retain refusal. Mixed/older writers follow
+[installed-helper compatibility](#pivan-harness-cli-and-command-manifest). `kanban-json-validate` (also run by workspace
 validation) warns about Done-checklist/non-Done-or-incomplete Kanban independently of
 `.lock`, with task/lane/substate and the authorized recovery command. The warning is
 read-only, non-certifying and nonblocking, including explicitly labeled out-of-scope

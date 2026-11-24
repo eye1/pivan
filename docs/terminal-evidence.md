@@ -13,16 +13,11 @@ Original failed/open/unknown observations, unchecked work, pending next actions 
 actual worker outcomes survive. The session must explain accepted unfinished delivery;
 Done is neither a passing-test certificate nor a merged-PR claim.
 
-This describes **runtime capability**, not permission for an agent to self-accept
-unfinished delivery. [Agent completion policy](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#delivery-before-agent-completion)
-requires current confirmation that every agreed delivery PR merged and remaining
-agreed work is complete, unless the operator explicitly accepts this particular
-unfinished delivery. Record that genuine decision/source and obligations; autonomy,
-Start, actor attribution, structural inspection and pending-only handoff do not
-supply it. A session may end while its task stays unfinished. No PR-state admission,
-rationale parser, report requirement or automatic post-merge closer is added.
-Legitimate no-PR tasks gain no PR requirement; ordinary merge need not wait for
-post-merge main CI, installation or release. Independent task-specific gates remain.
+This describes **runtime capability**. For agent close authority, including
+merged delivery, operator-accepted unfinished work and legitimate no-PR outcomes,
+apply [task's delivery-before-completion policy](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#delivery-before-agent-completion).
+It is not a runtime PR-state admission check, rationale parser, required report or
+automatic post-merge closer.
 
 The internal terminal-state inspection (the `kanban-terminal-state` command is retired) is read-only structural inspection, not admission. Its
 legacy `RESULT: close-eligible` spelling means supported saved representation only.
@@ -59,24 +54,16 @@ This reconciles missing Kanban/summary/lock/native tails; it does not rerun task
 merge, Start or fabricate an absent/foreign native channel. Completed native publications
 remain immutable idempotent no-ops with current binding checks. A stale/foreign channel
 still refuses its own tail after lifecycle persistence. No live historical reconciliation
-or installed adoption follows from source delivery.
+follows; apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery).
 
-First-close pre-write target/representation/foreign-lock failures persist no new lifecycle.
-The same is true of current-task content durability refusals: uncommitted or
-ignored/untracked recursive `content/`, or unknown/unsafe local Git inspection,
-blocks canonical close before effects. Explicit [task-content commit](pivan-harness-cli.md#explicit-local-task-content-commits)
-persists only that task's content locally; close never commits/pushes and unrelated
-tickets' dirt or unpushed commits do not block clean content. This is a narrow
-local durability rule, not report/evidence/worker/PR certification; lifecycle
-authority and independent action controls retain their meaning.
-New close attempts (including dry-run) also run [bounded warning-first scratch hygiene](task-scratch.md#warning-first-pre-close-hygiene) once before persistence. Only positive substantial generated misplacement without justified recovery refuses; warnings/unknowns never become a generic completion certificate or veto. Optional invocation-scoped recovery declarations bind exact current trees or executable-member groups and write nothing; group recovery does not exempt an enclosing evidence/root directory or another independent positive finding. Already-Done tails and explicit legacy closure resolution skip the diagnostic, preserving accepted lifecycle and clocks. No retention, hold-clearing or cleanup effect follows.
-`--dry-run` has no lifecycle, enrollment or acknowledgment effects.
-Acknowledgment metadata readers accept bounded task histories up to 1,048,576 encoded
-bytes, without widening original context/binding budgets or changing lifecycle order.
-Actual overflow, conflicting immutable publication and foreign/paused/stopped bindings
-still refuse the tail; persisted lifecycle remains truthful `finalized-partial`.
-[Record budgets](task-successors.md#encoded-record-budgets) require matching source
-app/runtime adoption, not live acknowledgment replay or installed-byte patching.
+First-close pre-write target/representation/foreign-lock failures persist no new
+lifecycle. The [finalizer command contract](pivan-harness-cli.md#attributed-task-completion)
+owns current Git admission, dry-run effects and recovery options; retired attachment
+content is not a close-cleanliness requirement. [Warning-first scratch hygiene](task-scratch.md#warning-first-pre-close-hygiene)
+owns the independent placement check and exact recovery bindings. [Encoded record
+budgets](task-successors.md#encoded-record-budgets) own acknowledgment limits;
+overflow, conflicting immutable publication and foreign/paused/stopped bindings
+still refuse the tail, retaining a persisted lifecycle as `finalized-partial`.
 Successor acknowledgment still needs its native channel and existing approved edge;
 launch waits for real native settlement and independent authorization. Resource retention
 separately checks lifecycle/age, exact target and applicable ownership. Scheduled
@@ -88,12 +75,12 @@ protections remain independent. Done grants no deletion.
 | Matching S1 source app + runtime + owned prompts | Attributed completion; independent observations/action controls |
 | Old app/runtime or mixed completion consumers    | May recertify or overwrite outcomes; unsupported for S1 claims  |
 
-No task/report migration, installation, release or historical rewrite is performed.
-Ordinary new tasks publish no report or selector. Matching current app/runtime
-participants use the existing operation-specific identity, publication, Start and
-app-operation protocols, not report adequacy. Source tests do not prove installed
-adoption. Roll back app/runtime/guidance together only after reviewing
-already-authored completion state. Prefer forward-fix if old readers would reinterpret
+No task/report migration or historical rewrite is performed. Ordinary new tasks
+publish no report or selector. Matching current app/runtime participants use the
+existing operation-specific identity, publication, Start and app-operation protocols,
+not report adequacy. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery);
+roll back app/runtime/guidance together only after reviewing already-authored
+completion state. Prefer forward-fix if old readers would reinterpret
 it; never manufacture passing certificates or delete adverse evidence for rollback.
 
 <a id="retired-terminal-evidence-reports-t1743"></a>

@@ -9,7 +9,7 @@ Feature/docs tasks read only [Close-time checklist](#close-time-checklist-for-ag
 - `package.json` `version` is canonical; `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and the Pivan entry in `src-tauri/Cargo.lock` mirror it.
 - `src-tauri/build.rs` injects `PIVAN_APP_VERSION` for the About dialog.
 - `npm run version:check` checks the three manifests; the release cut and production build already run it. It does not alone prove both lockfile mirrors.
-- Hosted CI's [content-proven release-metadata route](ci-infrastructure.md#release-metadata-fast-path) checks all five mirrors in its required lightweight classification job. Only exact owned version edits plus Markdown note promotion qualify; dependency/config/source changes keep normal coverage. Invalid or ambiguous candidate mirrors fail that job. This is not a local-suite, build, signing or artifact-verification waiver. Compatible packaged merge-evaluator adoption is separate from source delivery.
+- Hosted CI's [content-proven release-metadata route](ci-infrastructure.md#release-metadata-fast-path) checks all five mirrors in its required lightweight classification job. Only exact owned version edits plus Markdown note promotion qualify; dependency/config/source changes keep normal coverage. Invalid or ambiguous candidate mirrors fail that job. This is not a local-suite, build, signing or artifact-verification waiver. Apply [installed-helper compatibility](pivan-harness-cli.md#pivan-harness-cli-and-command-manifest) to older merge evaluators.
 
 ## Close-time checklist for agents
 
@@ -31,7 +31,7 @@ This is the standard process for **routine version/release-note-only releases**.
 | **3. Build and sign**     | Build once from that recorded main commit. Sign **Pivan.app with Codexa Pivan** and put it inside an **unsigned PKG**. Verify the extracted app signature/certificate, versions, payload and checksum.                     |
 | **4. Publish and verify** | Publish the verified PKG/tag/release with the signing caveat. Verify the remote tag SHA, latest release and uploaded asset digest. Clean up and finalize the task when authorized; leave the installed app alone.          |
 
-**No local CI-suite prerequisite:** do not rerun `ci:local-*`, frontend/Rust test suites, clippy or the old local-fast release checklist for a routine cut. Required hosted checks on the exact current release PR head must succeed before merge; no local-suite prerequisite is added. Dependency preparation, the actual production build, version/fragment sanity checks and artifact verification are still necessary; a failing build/signature/check blocks publication.
+**No local CI-suite prerequisite:** do not rerun `ci:local-*`, frontend/Rust test suites, clippy or the old local-fast release checklist for a routine cut. The ordinary [hosted-merge contract](#asynchronous-ci-and-lifecycle-close) still applies. Dependency preparation, the actual production build, version/fragment sanity checks and artifact verification are still necessary; a failing build/signature/check blocks publication.
 
 **No local app side effects:** never quit, close, restart, launch or install the operator app, open the installer, or run `release_full.py local-install` as part of a release. Do not run production install/launch helpers against installed app paths. Package staging under the known build/scratch roots is not a local installation: installer scripts execute only when a user later installs the PKG. Smoke is **artifact-only** (signature, metadata and payload), not an About-window/screenshot session. Installation is a separate explicit operator request.
 
@@ -39,13 +39,27 @@ Task/worktree/PR, protected-branch and release-publication approvals still apply
 
 ### Asynchronous CI and lifecycle close
 
-Routine releases retain the [task-linked asynchronous CI contract](monitoring-workflows.md#registered-asynchronous-failure-lifecycle-t1192) for observation/history and post-merge main monitoring. All applicable required hosted checks must actually succeed on the exact current release PR head before merge, using provider requirements plus declared workflow coverage; pending/missing/unknown/failed required evidence refuses. Hosted completion is not a prerequisite for preparation or PR publication. After a confirmed checked merge, post-merge main success is not an additional production-build/publication/lifecycle gate. Register feature/base remote evidence through the existing task-linked PR/finalization helpers; retain foreground ownership through useful bounded feature-CI observation, checked merge and provider confirmation under task's unified run contract. A progressing task-ci-wait timeout alone is not an operator resume request or session-end gate; post-merge main observations remain asynchronous. Do not silently leave pending evidence unregistered, or present missing/stale observations as successful CI.
+Routine releases use [task's unified run contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract)
+for foreground CI ownership, progressing waits and checked exact-head merge, plus
+[registered asynchronous observation](monitoring-workflows.md#registered-asynchronous-failure-lifecycle-t1192)
+for feature/base history and post-merge main monitoring. Use the task-linked PR and
+finalization helpers for registration; missing/stale observations are not successful CI.
+The [checked-merge evaluator](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync)
+applies even without GitHub protection.
 
-Keep the authorized release session responsible through useful bounded task-ci-wait observations and ordinary checked foreground merge; its exact-head hosted-success evaluator applies even without GitHub protection. Diagnose failures/stalls/unknown scope, preserve actual installed-helper refusals and never bypass provider or runtime gates. Unattended merging is retired: no new handoff, grant, background executor or timeout fallback. An open/unmerged PR still prevents building the release from it or claiming completion. After provider-confirmed merge, continue the agreed build/publication/verification work and normal finalization; main CI remains independently registered, not an additional completion wait.
+An open/unmerged release PR prevents building the release from it or claiming
+completion. After provider-confirmed merge, continue the agreed build, publication
+and verification; post-merge main success is not an additional production-build,
+publication or lifecycle gate.
 
 Known failed required checks/guardrails, failed build or artifact smoke, signing/checksum mismatch, unsafe or changed source, missing execution credentials, protection/review/conflict refusals, publication ambiguity and explicit human gates remain stops. A hosted observation being unavailable is not the same as lacking credentials needed to merge or publish. Never rerun CI merely to satisfy a removed release-only gate or hide a known failure.
 
-An authorized full-release run includes publication/verification, cleanup and evidence-backed task lifecycle finalization when its active run contract authorizes close and no explicit human gate remains. Do not invent a separate close question merely because this is a release. After all release work and evidence are assessed, run the canonical task-state sweep and authorized finalizer; optional terminal inspection diagnoses saved structure only and is not a completion gate. Do not pre-mark Done or bypass independent action gates. If an explicit close/HITL gate exists, retain it. Closing the **task** is distinct from closing the **running application**, which remains forbidden by this runbook.
+An authorized full-release run includes publication/verification, cleanup and
+lifecycle finalization under [task's completion policy](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#delivery-before-agent-completion)
+and [close ceremony](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#close-ceremony).
+A release alone adds no close question; explicit close/HITL gates still bind.
+Closing the **task** is distinct from closing the **running application**, forbidden
+by this runbook.
 
 ### Signing contract
 

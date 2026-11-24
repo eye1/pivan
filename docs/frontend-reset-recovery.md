@@ -76,8 +76,7 @@ history, actual reload markers and passive About reload counts remain diagnostic
 Genuine WebContent termination still uses Tauri's existing reload fallback and this
 independent checkpoint/attachment path. Normal session close and proven derived-cache
 and callback lifetime corrections remain intact. Removing containment is not a measured
-leak cure or a guarantee of physical reclamation; source delivery does not update an
-already running installed app.
+leak cure or a guarantee of physical reclamation. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery).
 
 ## Attachment boundary
 

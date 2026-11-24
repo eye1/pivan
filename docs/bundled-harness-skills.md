@@ -14,10 +14,10 @@ This page states the rules in force. Retired assets, historical generation inven
 and the procedure for retiring legacy workspace copies are in
 [Bundled skills: legacy and history](bundled-harness-skills-legacy.md).
 
-**Adoption.** Skill and prompt edits ship only in a rebuilt or updated app. A source
-merge changes the next compatible build; it does not update installed generations,
-running sessions, historical packets, legacy workspace copies or custom resources, and
-it authorizes no install, restart, rollout or cleanup. Report source, dev-app,
+**Adoption.** Skill and prompt edits ship in a rebuilt or updated app under the
+[runtime delivery boundary](components-overview.md#runtime-dependencies-and-delivery).
+New builds do not rewrite existing generations, running sessions, historical
+packets, legacy workspace copies or custom resources. Report source, dev-app,
 packaged-asset and installed-app evidence separately.
 
 <a id="read-only-browser-t1708"></a>
@@ -129,22 +129,12 @@ Use the advertised native Pi `SKILL.md` location and resolve helpers relative to
 directory, not the process working directory. Resolve historical built-in
 `.agents/skills/<name>/...` references the same way.
 
-**First use and reuse.** On first use, genuinely read required `task` and
-`task-state.md` guidance with the read tool; discovery does not count. A prior
-skill/helper read satisfies a prerequisite only while its content remains usable and
-unchanged in current context.
-
-- Ordinary replies, handoffs, replay and actual Resume are not reread triggers.
-  Compaction or restoration alone proves neither retention nor loss.
-- Read required guidance that is missing, truncated, summary-only, changed or of
-  uncertain freshness before the action that needs it, rather than blindly reloading
-  every skill.
-- A changed bundled generation or applicable mutable guidance requires renewed reads.
-  Immutable generation identity supports reuse without a per-turn hash/stat/read
-  preflight or a persistent reuse ledger.
-- This is guidance reuse, not task-state reuse: refresh the applicable
-  checklist/spec/trace, current controls, gates, Stop/Pause and ownership, and execute
-  required sweeps even when their instructions remain loaded.
+**Required reads and reuse.** Follow the selected workspace's AGENTS; the
+[scaffold baseline](../src-tauri/workspace-scaffold/AGENTS.md#skills-and-guidance)
+routes first-use and plugin reads, and [task's reuse rule](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#reusing-loaded-guidance)
+owns freshness versus current task state and controls. Compaction or restoration
+alone proves neither retention nor loss. Immutable generation identity supports
+reuse without a per-turn hash/stat/read preflight or persistent reuse ledger.
 
 Read tracking preserves actual bundled, legacy and custom paths and read-size
 metadata; same-name paths are distinct reads. Reuse never synthesizes another
@@ -161,9 +151,8 @@ package/context files and mutation remain forbidden.
 **selected workspace**. The registry is schema v1 and ordered; an absent or empty
 optional tree is valid.
 
-- On first loading a bundled base, explicitly read the workspace registry, then the
-  enabled matching plugin `SKILL.md` files in registry order. Resolve plugin paths
-  against the workspace skill tree.
+- Resolve plugin paths against the workspace skill tree; required ordered reads
+  follow the AGENTS route above.
 - Reuse requires usable unchanged baseline and ordered plugin guidance with known
   selected-workspace and registry provenance. Read changed or uncertain registry or
   plugin guidance before acting; baseline retention cannot make unknown workspace or
@@ -172,9 +161,9 @@ optional tree is valid.
   equivalent to `epic`, `gh-git`, `resolve-conflicts` and `task`. Read each matching
   plugin once in registry order even if both targets are listed. Existing registry and
   plugin bytes are not migrated. Unknown targets fail validation.
-- Plugins add guidance; the bundled skill wins conflicts unless the operator
-  explicitly overrides. Validation accepts extensions of every bundled base while
-  rejecting name collisions, malformed entries and paths escaping the selected workspace.
+- Validation accepts extensions of every bundled base while rejecting name
+  collisions, malformed entries and paths escaping the selected workspace.
+  AGENTS owns plugin precedence and operator overrides.
 
 **Installing a custom skill.** Use the workspace `.agents/skills/<custom-name>/SKILL.md`
 or `.pi/skills/` locations, Pi settings resource paths, or `pi install <package> --local`.
@@ -184,18 +173,13 @@ entry and applicable operator approval; independent skills need no registry entr
 
 ## Initial CLI orientation
 
-The shared appended working-session context instructs one initial inspection of
-`pivan-harness --help` before selecting operational harness commands in each new
-LLM session, including guided creation and task execution. Ordinary turns, task
-switches, Resume of the same session and compaction alone do not require repeating
-it; a new session on a previously visited task does. Later command-specific help
-is demand-driven. Required skill/plugin reads and independent action gates remain
-unchanged; command discovery grants no execution authority. Failed or unavailable
-help retains its actual error and the affected action's blocker routing, never
-guessed commands or an implicit installation or patch.
-
-This is instruction-level orientation, not native help execution, admission state
-or proof of model compliance. New context bytes create a new immutable generation.
+The shared appended working-session context routes new sessions, including guided
+creation and execution, to [task command choice](../src-tauri/harness-skills/.agents/skills/task/task-execution.md#task-command-choice).
+That owner defines initial help inspection, demand-driven command help and refusal
+handling; same-session turns, task switches, Resume and compaction do not repeat
+initial orientation. This is instruction-level guidance, not native help execution,
+admission state or proof of model compliance. New context bytes create a new
+immutable generation.
 
 ## Skill read routes
 
@@ -204,24 +188,14 @@ it. Ordinary execution uses an established repository recipe, not a full design
 reread. Rendered instructions and native discovery prove availability and routing,
 not future model compliance.
 
-- **`smoke-testing`** owns reusable risk selection, evidence levels, quiet versus
-  presented execution, isolation, artifact identity and reuse, and bounded diagnosis.
-  Read it before a new epic establishes its validation/smoke approach, and when smoke
-  coverage, tooling or strategy is established or materially changed (including a
-  missing recipe). `epic`, `delivery-engineering`, `task` and the guided Create body
-  carry this prerequisite. Exact commands stay in repository recipes; for Pivan,
-  [Dev bridge](dev-bridge.md).
-- **[`ci-design`](../src-tauri/harness-skills/.agents/skills/ci-design/SKILL.md)** owns
-  budget-first, risk-selected CI layers, honest complete-run measurement and measured
-  parallelism. Read it when establishing or materially changing CI, including
-  Optimize CI. [epic's convention](../src-tauri/harness-skills/.agents/skills/epic/SKILL.md#repository-catalog-ci-targets)
-  owns advisory free-text targets in the epic's repository catalog, separate from
-  saved CI admission setup; Optimize CI uses those targets and asks the operator when
-  they are absent. There is no universal time/cost default or budget gate.
-- **`pragmatic-engineering`** recognizes speculative architecture, hidden product
-  policy and tests that preserve the wrong behavior, and supplies simpler
-  alternatives. It is not an enforcement workflow or permission to remove checks.
-  `clean-code` and `delivery-engineering` link to it and keep their own ownership.
+- [Smoke testing](../src-tauri/harness-skills/.agents/skills/smoke-testing/SKILL.md)
+  owns smoke design, evidence and reuse. Its design prerequisite is routed by epic,
+  delivery-engineering, task and guided Create; Pivan commands stay in [Dev bridge](dev-bridge.md).
+- [CI design](../src-tauri/harness-skills/.agents/skills/ci-design/SKILL.md) owns design-time
+  CI selection and measurement. [Epic's target convention](../src-tauri/harness-skills/.agents/skills/epic/SKILL.md#repository-catalog-ci-targets)
+  owns advisory targets and Optimize CI intake, separate from saved CI admission setup.
+- [Pragmatic engineering](../src-tauri/harness-skills/.agents/skills/pragmatic-engineering/SKILL.md)
+  supplies design alternatives, not enforcement or check-removal authority.
 - **Task execution.** The [task entry](../src-tauri/harness-skills/.agents/skills/task/SKILL.md)
   keeps the frequent run and completion contract. Its action-specific headings
   require only the applicable section of [execution details](../src-tauri/harness-skills/.agents/skills/task/task-execution.md).
@@ -231,17 +205,12 @@ not future model compliance.
   owns proportionate intent assessment, responsibility placement and clarification of
   unresolved material choices before specification. Shared guided Create blocks route
   both direct and compiled launch prompts there, then to whole-packet reconciliation.
-- **[`documentation`](../src-tauri/harness-skills/.agents/skills/documentation/SKILL.md)**
-  owns where written knowledge goes, suggested sizes for each kind of document and
-  task-packet file, and how a changed rule is written down. Read it before writing
-  or changing docs, skills, prompts, `AGENTS.md`, epic guidance or a task packet;
-  the workspace `AGENTS.md`, `task` and the guided Create body carry that trigger.
-  It is authoring guidance with no checker or gate.
-- **Friction.** `task/task-state.md` owns qualification and record-only task-local
-  friction capture, regardless of severity or recurrence. Sweeps neither publish work
-  nor interrupt implementation for improvement approval. Explicit wrench or
-  friction-scan intake evaluates evidence, ownership and duplicates and uses ordinary
-  complete Not started creation; `documentation` owns the choice of layer for a remedy.
+- [Documentation](../src-tauri/harness-skills/.agents/skills/documentation/SKILL.md)
+  owns authoring, placement, history and size; AGENTS, task and guided Create route
+  its preread. It adds no checker or gate.
+- [Task-state friction capture](../src-tauri/harness-skills/.agents/skills/task/task-state.md#0-friction--learning-scan-mandatory)
+  owns record-only sweeps. Explicit wrench/friction intake instead uses ordinary
+  [task creation](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#create-a-new-task).
 - **Smoke resources.** `task` carries the cross-epic smoke/resource contract:
   tool-resolved evidence and disposable paths, identity-verified artifact reuse and
   isolated mutable build state. [Task scratch](task-scratch.md#explicit-recovery-and-disposable-categories)
@@ -326,8 +295,7 @@ python3 scripts/check_workspace_scaffold_drift.py --check-manifest
 Review and validate the source baseline first, then align only the selected workspace,
 when authorized and needed, in a separate worktree/PR. Rerun drift: required drift
 must be zero or explicitly classified; extras and seed variance remain informational.
-Shared workspace guidance has separate ownership. Normal operators receive packaged
-or scaffold behavior through a separately authorized matching installer; contributor
-rebuild/relaunch uses install-prod/launch-prod only when explicitly authorized.
-Docs or policy alignment alone needs no install. No multi-workspace sync, legacy
-restoration or deletion, or operator-app restart is implied.
+Shared workspace guidance has separate ownership. Apply [guidance adoption](#bundled-harness-skills)
+and the [explicit production-verification route](development-testing.md#explicit-local-production-verification)
+for packaged/scaffold behavior; docs or policy alignment alone needs no install.
+No multi-workspace sync or legacy restoration/deletion is implied.

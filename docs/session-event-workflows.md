@@ -111,8 +111,8 @@ Scheduler presents **Quiet-turn status checks** only. Per-session current/prior 
 unknowns and disclosure/focus behavior remain observation-only. Publication/handoff failures
 stay in originating Session diagnostics, not a fabricated recurring job. Older apps keep
 their old polling behavior; publication-v1 helper records and standalone CLI are unchanged.
-Source delivery requires a matching app bundle for the new native/frontend commands; it is
-not installation or backfilled consent.
+[Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies
+to the new native/frontend commands; consent is never backfilled.
 
 The shared transport releases session handlers and its failed setup promise when a
 native listener registration rejects, preserving the original error. A later explicit

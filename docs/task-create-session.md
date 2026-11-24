@@ -155,7 +155,7 @@ Existing read-only/no-task outcomes, existing-task authority, record-only fricti
 sweeps and selected-entry approval-before-creation remain binding. Wrench approval
 precedes delegation, not merely publication. No request grants release, install,
 merge, successor or implementation authority outside existing explicit consent.
-Source delivery alone does not install this capability.
+[Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
 
 A delivery-only task for a change the calling session has already prepared uses the
 same request: pass the retained handoff path and a compact summary inside `idea`.

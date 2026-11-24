@@ -167,19 +167,16 @@ python3 scripts/collect_release_note_fragments.py --check
 
 ### Early behavior feedback and stable-head validation
 
-Managed guidance shares this sequence with its [delivery-engineering owner](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation).
+Use the [delivery-engineering sequence](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation)
+for cheap feedback, early actual behavior smoke, bounded correction and stable-head
+publication/hosted validation. It includes early-hosted/artifact exceptions and
+changed-head, launcher-refusal and advancing-base limits. This is shared guidance,
+not a requirement to install Pivan or manage a contribution as a task.
 
-1. Run cheap affected checks and only the build needed to exercise the change.
-2. Smoke the **actual changed behavior** and adjacent risks early, using the [repository recipe](dev-bridge.md#risk-selected-smoke-recipe). Build success, readiness, transport or an empty fixture proves no behavior.
-3. Diagnose, fix and refresh the affected checks and smoke until stable, before repeating expensive suites.
-4. At final delivery, integrate the current base, review whole-branch/local/environment impact, refresh the affected evidence and current smoke, and publish on sufficient local evidence.
-5. Aim for final required hosted validation on the stable PR head.
-
-This is a preference, not a stage machine: early hosted feedback, and smoke that needs a remotely built artifact, are valid. Native/macOS/build/artifact and saved gates still bind, and there is no full-local entry toll.
-
-- Code changed after smoke or green CI needs fresh affected checks/smoke and required hosted success on the resulting head. Green on an old head never transfers.
-- Diagnose a launcher, fixture or infrastructure refusal on unchanged code in its own layer. Unrelated valid CI for that head remains evidence; the required smoke remains unsatisfied.
-- Main moving on does not by itself require another sync, full suite or smoke. Actual conflicts, compatibility, provider up-to-date/merge-queue rules and required integration-candidate checks still bind; there is no check-name shortcut. [Adaptive validation](#adaptive-validation-and-parallel-worktrees) owns the limits on retained evidence.
+Pivan's [risk-selected smoke recipe](dev-bridge.md#risk-selected-smoke-recipe) owns
+actual app assertions and evidence; [adaptive validation](#adaptive-validation-and-parallel-worktrees)
+owns repository impact/retained-evidence selection. Provider up-to-date/merge-queue
+rules and required integration-candidate checks still bind; no check-name shortcut.
 
 ### Checkout-local compiler reuse and admission
 
@@ -262,7 +259,8 @@ Portable final pytest uses child-only `-o faulthandler_timeout=120`. Set `PIVAN_
 - Retain the command or scenario, the tested head, the original logs and any inspected screenshot/DOM evidence. Isolate the surface or environment, form a bounded hypothesis and gather diagnostics through focused mode before routine escalation. An unknown root cause, including one in an adjacent surface, is not unclear product intent. Keep QA, lane and state truthful.
 - Repair deterministic assertion, build and config failures rather than rerunning to green. Keep diagnostics targeted, bounded and non-secret; record the failing source, hypothesis, regression coverage and revalidation. Stop unchanged rerun loops.
 - Never skip, quarantine or weaken tests or expected behavior merely to pass, suppress failures, evade credentials or bypass guardrails.
-- Unresolved substantive targeted failures and required smoke failures block publication and merge until sufficient final-content checks and current smoke pass after base sync and impact review. Focused success or a stack dump waives nothing.
+- Apply the [Validation publication gates](#validation) after final-content checks,
+  current smoke and base-impact review; focused success or a stack dump waives nothing.
 
 For managed tasks, the advertised [task skill](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#diagnosis-and-bounded-necessary-repair) owns bounded necessary repair authorization, the one evidence-backed same-content transient retry, escalation and lifecycle procedure. The active packet/epic/run gates remain binding; this guide grants no repair outside scope, changes no human gate and certifies no completion. Preserve original adverse facts and unfinished obligations in any handoff.
 
@@ -287,13 +285,11 @@ actual CI/merge state. Nonvisual work uses screenshot N/A + link/source/route pr
 never commit/upload new screenshots. The only exception is the curated
 [README product images](dev-bridge.md#curated-product-images).
 
-Publication may precede hosted completion; merge still requires actual exact-head
-required success under Validation's contract. Failures route to diagnosis, never
-suppression or bypass of checks/reviews/conflicts/protection. Changed post-push
-content needs fresh feature CI. Manual deploy/release/install/operator-app restart
-are separate actions.
+Apply [Validation's hosted-merge contract](#adaptive-validation-and-parallel-worktrees)
+and [focused failure recovery](#isolated-focused-checks-and-failure-recovery).
+For manual deploy/release/install/operator-app effects, follow the [action-specific
+source-guide routes](pivan-overview.md#guardrails-before-action).
 
-Optional managed work follows workspace/epic/run gates and the source guide's
-[managed owner routes](pivan-overview.md#optional-managed-workflows), not a second
-procedure here. Merge is neither installed/released proof nor a wait for main CI;
-observation, A3 and Done grant no subsequent action.
+Optional managed work follows the source guide's [managed owner routes](pivan-overview.md#optional-managed-workflows),
+not a second procedure here. [Runtime delivery](components-overview.md#runtime-dependencies-and-delivery)
+separates source evidence from installed capability.

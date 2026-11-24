@@ -130,7 +130,7 @@ root ignore protections, including in fresh workspaces:
 Do not inspect, remove, revoke or rewrite credentials merely because the feature
 is retired. Historical task packets and published release notes remain provenance.
 
-Source delivery does not disable an old installed/running app or CLI. Compatible
-release/install/restart requires separate authorization. Reverting to an older
-binary can reactivate its saved enabled backup setting; no data migration or
-persistent retirement marker prevents that rollback behavior.
+Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery)
+to old app/CLI participants. Reverting to an older binary can reactivate its saved
+enabled backup setting; no data migration or persistent retirement marker prevents
+that rollback behavior.
