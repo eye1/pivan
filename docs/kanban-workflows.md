@@ -146,8 +146,9 @@ state display, preserving scheduler facts, costs, execution time and controls.
 The Task brief's eight summary boxes and the final four General info boxes (Last
 updated, Run ID, Created with Pivan, Implemented with Pivan) are two content-sized
 box groups shared by both consumers. A group keeps every title on one line and sizes
-each box row independently from its own content, rather than in equal tracks, using
-one row when its pane allows and otherwise at most two. Values wrap inside their
+each box row independently from its own content, rather than in equal tracks. Surplus
+width favors longer values, with a bounded preference for long identifiers. Each group
+uses one row when its pane allows and otherwise at most two. Values wrap inside their
 boxes. Below the group's two-row minimum width only that group scrolls horizontally
 (keyboard-focusable while it overflows), never the whole Details pane. The group
 minimums in `100-kanban.css` come from measured title widths; recheck them when a
