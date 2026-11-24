@@ -1971,7 +1971,7 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
   });
 
-  it("preserves an already-open detail rail instead of retargeting it after starting another card", async () => {
+  it("dismisses an open detail rail on card Start without reopening or retargeting it", async () => {
     const openDetailTask = makeTaskSummary({
       id: "T0250",
       slug: "open-detail-task",
@@ -2010,6 +2010,7 @@ describe("KanbanBoardPane", () => {
 
     const dispatchableCard = screen.getByText("no-detail-auto-open").closest("article")!;
     fireEvent.click(within(dispatchableCard).getByRole("button", { name: "Start task" }));
+    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
     const dialog = screen.getByLabelText("Kanban start task confirmation");
     fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
 
@@ -2020,9 +2021,7 @@ describe("KanbanBoardPane", () => {
         deployRelease: false,
       }),
     );
-    const detail = screen.getByLabelText("Kanban task detail");
-    expect(detail.textContent).toContain("open-detail-task");
-    expect(detail.textContent).not.toContain("no-detail-auto-open");
+    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
   });
 
   it("does not reopen the detail rail when resume finishes after the rail was closed", async () => {
@@ -2231,6 +2230,15 @@ describe("KanbanBoardPane", () => {
       expect(onOpenTask).not.toHaveBeenCalled();
       expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
       expect(screen.queryByRole("dialog")).toBeNull();
+      await waitFor(() =>
+        expect(within(card).getByRole("button", { name: "Resume task" })).toBeEnabled(),
+      );
+      fireEvent.click(within(card).getByRole("button", { name: "Details" }));
+      expect(screen.getByLabelText("Kanban task detail")).toBeDefined();
+      fireEvent.click(within(card).getByRole("button", { name: "Resume task" }));
+      expect(onResumeDispatcher).toHaveBeenCalledTimes(2);
+      expect(onResumeDispatcher).toHaveBeenLastCalledWith(task);
+      expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
     },
   );
 

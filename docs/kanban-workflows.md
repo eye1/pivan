@@ -128,6 +128,12 @@ in accessible status text and the existing Details/artifact route. The task-spec
 card summary and its source projections are unchanged. Card opening, independent
 Start/Resume/Review controls and their safety gates retain their owners and behavior.
 
+Clicking elsewhere on the board dismisses the Details rail without blocking the
+clicked control's action. Card and Details buttons open or replace the target;
+interactions inside the rail or its portaled dialogs do not dismiss it. Close remains
+available by keyboard. Navigation to Cockpit or an editor artifact retains the target
+unless it was deliberately dismissed; Start/Resume never force Details open.
+
 <a id="task-details-and-version-provenance-t1502"></a>
 
 ## Task Details and version provenance

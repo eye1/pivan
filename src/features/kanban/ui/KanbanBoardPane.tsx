@@ -354,7 +354,24 @@ export function KanbanBoardPane({
   }
 
   return (
-    <div className="kanban-board-pane" data-testid="kanban-board-pane">
+    <div
+      className="kanban-board-pane"
+      data-testid="kanban-board-pane"
+      onClickCapture={(event) => {
+        const target = event.target;
+        if (
+          !detailTaskPath ||
+          !(target instanceof Element) ||
+          !event.currentTarget.contains(target) ||
+          target.closest(".kanban-detail-rail, .kanban-modal-backdrop, [data-kanban-detail-open]")
+        ) {
+          return;
+        }
+        // Capture also covers controls that stop bubbling. Portals are not board clicks,
+        // and deliberate detail openers replace the target without a preceding close.
+        dispatch(kanbanDetailClosed());
+      }}
+    >
       {!filtersCollapsed ? (
         <div
           className="kanban-filter-panel"
