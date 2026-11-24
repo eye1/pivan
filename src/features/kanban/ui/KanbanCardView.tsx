@@ -219,6 +219,7 @@ export function KanbanCardView({
       <button
         className="kanban-card-main"
         data-task-id={task.id}
+        data-kanban-detail-open
         type="button"
         title={card.tooltip}
         onClick={() => onShowDetails(card)}
@@ -268,6 +269,7 @@ export function KanbanCardView({
           <button
             type="button"
             className="secondary-button compact-button active-toggle"
+            data-kanban-detail-open
             onClick={() => onShowDetails(card)}
           >
             Details
