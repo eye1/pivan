@@ -28,8 +28,7 @@ owns reuse, cancellation and freshness limits. The full warning below is unchang
 The pin's fallback catalog can map an older model ID to a moving CLI alias, which
 also affects recorded price metadata and model-specific replay capabilities.
 The replay correction is not a catalog/alias routing fix, and Pi's selected label
-alone is not actual-service model proof. [Real-service observations](evidence/documentation-contract-history.md#contract-wording-provenance)
-retain the tested Haiku4.5/Haiku5.5 mismatch and reconciled explicit selection.
+alone is not actual-service model proof.
 
 ## Privacy, quota and limitations
 

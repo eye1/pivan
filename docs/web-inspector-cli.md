@@ -313,7 +313,5 @@ isolated release and development captures after changing the native route; Memor
 mode additionally needs actual Memory-only exports and cancellation cleanup, not
 heap fixtures with snapshot records removed.
 
-[Historical native acceptance](evidence/documentation-contract-history.md#contract-wording-provenance)
-retains the real CLI heap/Memory-only exports, hashes, process cohorts, durations,
-refusals and incomplete-cleanup cases. Those tests qualify capture mechanics, not a
-production memory fix, installed-app release or permission to update/restart it.
+Capture acceptance qualifies tool mechanics, not a production memory fix,
+installed-app release or permission to update/restart it.
