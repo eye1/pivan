@@ -1,6 +1,6 @@
 ---
 task: T1864
-pr: pending
+pr: 1153
 category: Changed
 release_note_required: true
 ---
