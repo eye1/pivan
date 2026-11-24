@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
+    collections::{HashMap, HashSet},
     fs::{self, OpenOptions},
     io::{BufRead, BufReader, Read, Write},
     os::{
@@ -232,15 +233,25 @@ fn consistent(saved: &SavedEnvelope, identity: &Identity) -> bool {
 /// Historical sidecars are named by a hash that included the saved device. A bounded
 /// directory scan finds the one record for the same transcript/workspace/header/inode.
 fn legacy(root: &Path, identity: &Identity) -> Result<Option<SavedEnvelope>, String> {
-    let mut found = None;
-    for (seen, entry) in fs::read_dir(root)
+    let paths = fs::read_dir(root)
         .map_err(|_| "Grouping directory unavailable")?
-        .enumerate()
-    {
+        .map(|entry| {
+            entry
+                .map(|entry| entry.path())
+                .map_err(|_| "Grouping directory unavailable".to_owned())
+        });
+    legacy_candidates(identity, paths)
+}
+fn legacy_candidates(
+    identity: &Identity,
+    paths: impl IntoIterator<Item = Result<PathBuf, String>>,
+) -> Result<Option<SavedEnvelope>, String> {
+    let mut found = None;
+    for (seen, path) in paths.into_iter().enumerate() {
         if seen >= MAX_SIDECARS {
             return Err("Grouping metadata inventory exceeds bound".into());
         }
-        let path = entry.map_err(|_| "Grouping directory unavailable")?.path();
+        let path = path?;
         if path.extension().is_none_or(|ext| ext != "json") {
             continue;
         }
@@ -264,10 +275,20 @@ fn legacy(root: &Path, identity: &Identity) -> Result<Option<SavedEnvelope>, Str
     Ok(found)
 }
 fn load(root: &Path, identity: &Identity) -> Result<Option<SavedEnvelope>, String> {
+    load_indexed(root, identity, None)
+}
+fn load_indexed(
+    root: &Path,
+    identity: &Identity,
+    candidates: Option<Vec<PathBuf>>,
+) -> Result<Option<SavedEnvelope>, String> {
     check_root(root)?;
     let saved = match read_saved(&root.join(identity.filename()))? {
         Some(saved) => Some(saved),
-        None if root.exists() => legacy(root, identity)?,
+        None if root.exists() => match candidates {
+            Some(paths) => legacy_candidates(identity, paths.into_iter().map(Ok))?,
+            None => legacy(root, identity)?,
+        },
         None => None,
     };
     match saved {
@@ -398,6 +419,91 @@ impl LiveGrouping {
         self.published = Some(key);
         Ok(())
     }
+}
+
+/// Inventory optional sidecars once, then validate only relevant exact histories.
+/// No catalog/header ID is trusted as a replacement for the current file header.
+/// Unusable optional evidence stays diagnostic, just like selected-history recovery.
+pub(crate) fn picker_epics(
+    root: &Path,
+    workspace: &Path,
+    paths: &HashSet<PathBuf>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<HashMap<PathBuf, String>, String> {
+    let mut candidates: HashMap<PathBuf, Vec<PathBuf>> = HashMap::new();
+    let mut unusable = 0;
+    let inventory = (|| -> Result<(), String> {
+        check_root(root)?;
+        let entries = match fs::read_dir(root) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(_) => return Err("Grouping directory unavailable".into()),
+        };
+        for (seen, entry) in entries.enumerate() {
+            if cancelled() {
+                return Err("Session search superseded".into());
+            }
+            if seen >= MAX_SIDECARS {
+                return Err("Grouping metadata inventory exceeds bound".into());
+            }
+            let path = entry.map_err(|_| "Grouping directory unavailable")?.path();
+            if path.extension().is_none_or(|ext| ext != "json") {
+                continue;
+            }
+            match read_saved(&path) {
+                Ok(Some(saved))
+                    if saved.identity.workspace == workspace
+                        && paths.contains(&saved.identity.transcript) =>
+                {
+                    candidates
+                        .entry(saved.identity.transcript)
+                        .or_default()
+                        .push(path);
+                }
+                Err(_) => unusable += 1,
+                _ => {}
+            }
+        }
+        Ok(())
+    })();
+    if let Err(error) = inventory {
+        if cancelled() {
+            return Err(error);
+        }
+        eprintln!("Pivan Resume grouping: {error}");
+        return Ok(HashMap::new());
+    }
+    #[cfg(debug_assertions)]
+    eprintln!(
+        "PIVAN_RESUME_GROUPING_AUDIT candidates={} max_header_bytes_per_candidate={}",
+        candidates.len(),
+        2 * LIMIT
+    );
+    let mut epics = HashMap::new();
+    for (path, sidecars) in candidates {
+        if cancelled() {
+            return Err("Session search superseded".into());
+        }
+        let projection = (|| -> Result<Option<String>, String> {
+            let identity = Identity::read(&path, workspace)?;
+            let saved = load_indexed(root, &identity, Some(sidecars))?;
+            identity.revalidate()?;
+            Ok(saved
+                .and_then(|saved| saved.epic_id)
+                .filter(|epic| valid_epic(workspace, epic)))
+        })();
+        match projection {
+            Ok(Some(epic)) => {
+                epics.insert(path, epic);
+            }
+            Err(_) => unusable += 1,
+            _ => {}
+        }
+    }
+    if unusable > 0 {
+        eprintln!("Pivan Resume grouping: {unusable} unusable optional records/identities ignored");
+    }
+    Ok(epics)
 }
 
 pub(crate) fn read(path: &Path, workspace: &Path) -> Result<Option<Value>, String> {

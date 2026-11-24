@@ -3,6 +3,31 @@ use std::collections::HashSet;
 use std::fs;
 use tempfile::tempdir;
 
+fn page(
+    root: &Path,
+    query: &str,
+    cursor: Option<&str>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<JsonValue, String> {
+    super::page(root, query, cursor, &PickerView::default(), cancelled)
+}
+fn page_with_accounting(
+    root: &Path,
+    query: &str,
+    cursor: Option<&str>,
+    cancelled: &dyn Fn() -> bool,
+    accounting: &mut catalog::ReadAccounting,
+) -> Result<JsonValue, String> {
+    super::page_with_accounting(
+        root,
+        query,
+        cursor,
+        &PickerView::default(),
+        cancelled,
+        accounting,
+    )
+}
+
 #[test]
 fn catalog_pages_all_candidates_and_rejects_foreign_or_mutated_views() {
     let dir = tempdir().unwrap();
@@ -109,6 +134,7 @@ fn picker_scope_generations_cancel_only_their_own_work() {
         generation,
         cursor: None,
         cancel: false,
+        view: PickerView::default(),
     };
     let a = admit(&request("authored-a", 1)).unwrap();
     let b = admit(&request("authored-b", 1)).unwrap();

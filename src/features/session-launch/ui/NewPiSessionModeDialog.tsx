@@ -22,7 +22,7 @@ import {
   newSessionEpicChosen,
 } from "../../../store/slices/uiPrefsSlice";
 import { selectNewSessionEpicId } from "../../../store/selectors/uiPrefsSelectors";
-import type { PiResumeSessionSummary } from "../../../types/piRpc";
+import type { PiResumeEpicFilter, PiResumeSessionSummary } from "../../../types/piRpc";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { useGuidedTaskImages } from "../hooks/useGuidedTaskImages";
 import { GuidedTaskImages } from "./GuidedTaskImages";
@@ -83,6 +83,20 @@ function orderEpicsByDescendingNumericId(epics: readonly EpicSummary[]): EpicSum
 
 const NO_OPEN_TABS: readonly PiSessionTabInfo[] = [];
 
+type ResumeScope = { workspaceRoot?: string; filter: PiResumeEpicFilter };
+
+function resumeFilterForWorkspace(
+  workspace: WorkspaceSummary | null,
+  rememberedEpicId: string,
+  scope?: ResumeScope,
+): PiResumeEpicFilter {
+  const localFilter = scope?.workspaceRoot === workspace?.root ? scope?.filter : undefined;
+  const filter = localFilter ?? { kind: "epic", epicId: rememberedEpicId };
+  return filter.kind === "epic" && !workspace?.epics.some((epic) => epic.id === filter.epicId)
+    ? { kind: "all" }
+    : filter;
+}
+
 export function NewPiSessionModeDialog({
   workspace,
   openTabs,
@@ -98,6 +112,7 @@ export function NewPiSessionModeDialog({
     () => orderEpicsByDescendingNumericId(workspace?.epics ?? []),
     [workspace?.epics],
   );
+  const workspaceRoot = workspace?.root;
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const rpcSessions = useAppSelector((state) => state.piRpc.sessions);
@@ -130,7 +145,7 @@ export function NewPiSessionModeDialog({
   const [targetMode, setTargetMode] = useState<"existing" | "new">("existing");
   const [selectedTemplate, setSelectedTemplate] = useState<EpicTaskTemplate>();
   const templates = useEpicTaskTemplates(
-    workspace?.root,
+    workspaceRoot,
     targetMode === "existing" &&
       mode === "create-task" &&
       epics.some((epic) => epic.id === existingEpicId)
@@ -141,11 +156,15 @@ export function NewPiSessionModeDialog({
     selectedTemplate && templates.catalog.templates.includes(selectedTemplate)
       ? selectedTemplate
       : undefined;
-  const images = useGuidedTaskImages(workspace?.root);
+  const images = useGuidedTaskImages(workspaceRoot);
   const [launchedSession, setLaunchedSession] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
-  const resume = useResumePicker(mode === "resume");
+  const [resumeScope, setResumeScope] = useState<ResumeScope>();
+  const defaultResumeFilter = resumeFilterForWorkspace(workspace, existingEpicId);
+  const resumeEpicFilter = resumeFilterForWorkspace(workspace, existingEpicId, resumeScope);
+  const resumeViewKey = JSON.stringify([workspaceRoot, resumeEpicFilter]);
+  const resume = useResumePicker(mode === "resume", workspaceRoot, resumeEpicFilter);
   const {
     sessions: resumeSessions,
     filter: resumeFilter,
@@ -154,6 +173,11 @@ export function NewPiSessionModeDialog({
   } = resume;
   const [selectedResumeSessionPath, setSelectedResumeSessionPath] = useState("");
   const resumeRequestGeneration = useRef(0);
+  useLayoutEffect(() => {
+    resumeRequestGeneration.current += 1;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Workspace/scope invalidation must also revoke a resolver already in flight.
+    setSelectedResumeSessionPath("");
+  }, [resumeViewKey]);
   const [filterablePickerOpen, setFilterablePickerOpen] = useState(false);
   const createTaskIdeaRef = useRef<HTMLTextAreaElement>(null);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
@@ -315,6 +339,9 @@ export function NewPiSessionModeDialog({
       invalidateResumeResults();
       images.clear();
     }
+    if (nextMode === "resume" && !resumeScope) {
+      setResumeScope({ workspaceRoot, filter: defaultResumeFilter });
+    }
     setMode(nextMode);
     setStartError(null);
   }
@@ -361,6 +388,8 @@ export function NewPiSessionModeDialog({
         setStartError(error instanceof Error ? error.message : String(error));
       }
       setStarting(false);
+    } finally {
+      if (generation !== resumeRequestGeneration.current) setStarting(false);
     }
   }
 
@@ -449,6 +478,13 @@ export function NewPiSessionModeDialog({
 
         {mode === "resume" ? (
           <NewPiSessionResumeFields
+            epics={epics}
+            epicFilter={resumeEpicFilter}
+            onEpicFilterChange={(filter) => {
+              invalidateResumeResults();
+              setResumeScope({ workspaceRoot, filter });
+            }}
+            onPickerOpenChange={handleFilterablePickerOpenChange}
             resumeSessions={resumeSessions}
             openSessionPaths={openPaths}
             selectedResumeSessionPath={selectedResumeSessionPath}

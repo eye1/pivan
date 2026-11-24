@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { piRpcListSessionsSnapshot } from "../../../services/piRpc";
-import type { PiResumeSessionSummary } from "../../../types/piRpc";
+import type { PiResumeEpicFilter, PiResumeSessionSummary } from "../../../types/piRpc";
+
+const ALL_EPICS: PiResumeEpicFilter = { kind: "all" };
 
 /** Dialog-local mechanics; no persisted state or live-session event subscription.
  * One admitted request + one replaceable pending closure. Cancellation is sent
  * immediately, not deferred until the native scan's promise resolves.
  */
-export function useResumePicker(active: boolean) {
+export function useResumePicker(
+  active: boolean,
+  workspaceRoot?: string,
+  epicFilter: PiResumeEpicFilter = ALL_EPICS,
+) {
+  const epicKind = epicFilter.kind;
+  const epicId = epicFilter.kind === "epic" ? epicFilter.epicId : undefined;
+  const viewKey = JSON.stringify([workspaceRoot, epicKind, epicId]);
+  const [pageView, setPageView] = useState(viewKey);
   const [filter, setFilter] = useState("");
   const query = filter.trim().toLowerCase();
   const literalQuery = useRef("");
@@ -40,6 +50,9 @@ export function useResumePicker(active: boolean) {
     });
   }
 
+  const currentCursor = pageView === viewKey ? cursor : undefined;
+  const currentView = pageView === viewKey;
+
   useEffect(() => {
     if (!active) return;
     const state = lifetime.current;
@@ -49,6 +62,14 @@ export function useResumePicker(active: boolean) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Mark this request loading before its debounce/pump runs; cancellation and generation guards still own completion.
     setLoading(true);
     setError(null);
+    if (pageView !== viewKey) {
+      setSessions([]);
+      setCursor(undefined);
+      setNextCursor(undefined);
+      setPrevious([]);
+      setOffset(0);
+      setPageView(viewKey);
+    }
     async function pump() {
       if (state.running) return;
       state.running = true;
@@ -69,7 +90,10 @@ export function useResumePicker(active: boolean) {
             const result = await piRpcListSessionsSnapshot(literalQuery.current || undefined, {
               scope: state.scope,
               generation,
-              cursor,
+              cursor: currentCursor,
+              workspaceRoot,
+              epicFilter:
+                epicKind === "epic" ? { kind: "epic", epicId: epicId! } : { kind: epicKind },
             });
             if (!current()) return;
             setSessions(result.sessions);
@@ -83,7 +107,7 @@ export function useResumePicker(active: boolean) {
         };
         void pump();
       },
-      query && !cursor ? 200 : 0,
+      query && !currentCursor ? 200 : 0,
     );
     return () => {
       disposed = true;
@@ -95,7 +119,7 @@ export function useResumePicker(active: boolean) {
         cancel: true,
       }).catch(() => {});
     };
-  }, [active, query, cursor, attempt]);
+  }, [active, query, currentCursor, attempt, viewKey, pageView, workspaceRoot, epicKind, epicId]);
 
   function refresh() {
     supersede();
@@ -111,12 +135,12 @@ export function useResumePicker(active: boolean) {
 
   return {
     filter,
-    sessions,
-    loading,
-    error,
-    nextCursor,
-    offset,
-    hasPrevious: previous.length > 0,
+    sessions: currentView ? sessions : [],
+    loading: active && (!currentView || loading),
+    error: currentView ? error : null,
+    nextCursor: currentView ? nextCursor : undefined,
+    offset: currentView ? offset : 0,
+    hasPrevious: currentView && previous.length > 0,
     changeFilter(value: string) {
       literalQuery.current = value.trim();
       if (value.trim().toLowerCase() !== query) refresh();
@@ -124,7 +148,7 @@ export function useResumePicker(active: boolean) {
     },
     refresh,
     loadMore() {
-      if (!nextCursor || loading) return;
+      if (!currentView || !nextCursor || loading) return;
       supersede();
       if (cursor !== nextCursor) setPrevious((values) => [...values, cursor]);
       setCursor(nextCursor);
@@ -132,7 +156,7 @@ export function useResumePicker(active: boolean) {
       setLoading(true);
     },
     previousPage() {
-      if (!previous.length || loading) return;
+      if (!currentView || !previous.length || loading) return;
       supersede();
       setCursor(previous[previous.length - 1]);
       setPrevious((values) => values.slice(0, -1));

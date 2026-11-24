@@ -5,6 +5,7 @@ import type {
   AvailableModel,
   AvailableThinkingLevelsResponse,
   PiResumeSessionSummary,
+  PiResumeEpicFilter,
   PiRpcResponsePayload,
 } from "../types/piRpc";
 import { normalizePiThinkingLevels } from "../lib/piThinkingCapabilities";
@@ -135,6 +136,8 @@ export function piRpcSetConfigControl(
 }
 
 export interface PiResumePickerRequest {
+  workspaceRoot?: string;
+  epicFilter?: PiResumeEpicFilter;
   scope: string;
   generation: number;
   cursor?: string;

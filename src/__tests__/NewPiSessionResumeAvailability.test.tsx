@@ -141,6 +141,31 @@ describe("New AI Session Resume open-file availability", () => {
       sessionPath: pages[1][0].path,
     });
   });
+  it("revokes selection on scope changes even if the same exact file reappears", async () => {
+    const { rows, start } = await setup();
+    fireEvent.click(rows()[1]);
+    expect(start).toBeEnabled();
+    fireEvent.click(screen.getByLabelText("Epic"));
+    fireEvent.click(screen.getByRole("option", { name: "Other" }));
+    expect(start).toBeDisabled();
+    await screen.findByRole("radiogroup", { name: "Recent Other sessions" });
+    expect(rows().every((row) => !row.checked)).toBe(true);
+    expect(start).toBeDisabled();
+    fireEvent.click(start);
+    expect(mocks.start).not.toHaveBeenCalled();
+    fireEvent.click(rows()[1]);
+    fireEvent.click(start);
+    await waitFor(() =>
+      expect(mocks.start).toHaveBeenCalledWith(
+        expect.objectContaining({
+          resumeSession: histories[1],
+          epic: undefined,
+          guidedCreateTaskIntake: undefined,
+        }),
+      ),
+    );
+  });
+
   it("retains disconnected background rows with an accessible reason and leaves same-label files eligible", async () => {
     const store = makeStore();
     openHistory(store, "first", histories[0].path);
@@ -195,6 +220,35 @@ describe("New AI Session Resume open-file availability", () => {
     expect(rows().every((row) => row.disabled)).toBe(true);
     expect(screen.getAllByText("Already open")).toHaveLength(2);
     expect(start).toBeDisabled();
+  });
+
+  it("revokes a pending exact-file resolver when the workspace changes and unlocks the dialog", async () => {
+    let resolvePath!: (path: string) => void;
+    const fallback = mocks.invoke.getMockImplementation()!;
+    mocks.invoke.mockImplementation((command, args) =>
+      command === "pi_rpc_resolve_session_path"
+        ? new Promise<string>((resolve) => {
+            resolvePath = resolve;
+          })
+        : fallback(command, args),
+    );
+    const dialog = (root: string) => (
+      <NewPiSessionModeDialog
+        workspace={{ ...workspace, root }}
+        onStart={mocks.start}
+        onCancel={() => {}}
+      />
+    );
+    const view = renderWithProviders(dialog("/first"), { store: makeStore() });
+    fireEvent.click(screen.getByLabelText(/Resume existing session/));
+    fireEvent.click(await screen.findByRole("radio", { name: /Same name.*one.jsonl/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Start resume existing session" }));
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
+    view.rerender(dialog("/second"));
+    await act(async () => resolvePath(histories[0].path));
+    expect(mocks.start).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled());
+    expect(screen.getByRole("button", { name: "Start resume existing session" })).toBeDisabled();
   });
 
   it("rejects a target that becomes open during exact-path resolution", async () => {

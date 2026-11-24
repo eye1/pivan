@@ -229,6 +229,81 @@ fn no_task_resume_keeps_absence_while_switch_revokes_launch_capture() {
     assert_eq!(live.desired, Some(None));
 }
 
+#[test]
+fn picker_projection_uses_current_identity_and_not_role_name_or_catalog_metadata() {
+    let (_dir, workspace, path, root) = fixture();
+    let workspace = workspace.canonicalize().unwrap();
+    let path = path.canonicalize().unwrap();
+    let paths = HashSet::from([path.clone()]);
+    let project = || picker_epics(&root, &workspace, &paths, &|| false).unwrap();
+    assert!(project().is_empty());
+    let identity = Identity::read(&path, &workspace).unwrap();
+    super::save(
+        &root,
+        &identity,
+        1,
+        Some(Some("E0007")),
+        Some(DisplayType::Other),
+    )
+    .unwrap();
+    assert_eq!(project().get(&path).map(String::as_str), Some("E0007"));
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap()
+        .write_all(b"{\"type\":\"session_info\",\"name\":\"arbitrary renamed label\"}\n")
+        .unwrap();
+    assert_eq!(project().get(&path).map(String::as_str), Some("E0007"));
+    // Same inode and old catalog ID are insufficient after an in-place header change.
+    let inode = fs::metadata(&path).unwrap().ino();
+    fs::write(
+        &path,
+        format!(
+            "{}\n",
+            serde_json::json!({"type":"session","id":"different-id","cwd":workspace})
+        ),
+    )
+    .unwrap();
+    assert_eq!(fs::metadata(&path).unwrap().ino(), inode);
+    assert!(project().is_empty());
+    fs::write(
+        &path,
+        format!(
+            "{}\n",
+            serde_json::json!({"type":"session","id":"same-id","cwd":workspace.parent()})
+        ),
+    )
+    .unwrap();
+    assert!(project().is_empty());
+    assert!(picker_epics(&root, &workspace, &paths, &|| true).is_err());
+}
+
+#[test]
+fn picker_projection_matches_selected_reader_legacy_precedence_and_optional_failures() {
+    let (_dir, workspace, path, root) = fixture();
+    let workspace = workspace.canonicalize().unwrap();
+    let path = path.canonicalize().unwrap();
+    let paths = HashSet::from([path.clone()]);
+    let project = || picker_epics(&root, &workspace, &paths, &|| false).unwrap();
+    let identity = Identity::read(&path, &workspace).unwrap();
+    write_legacy(&root, &identity, 123, 1, "E0007");
+    assert_eq!(project().get(&path).map(String::as_str), Some("E0007"));
+    super::save(&root, &identity, 2, Some(Some("E0005")), None).unwrap();
+    assert_eq!(project().get(&path).map(String::as_str), Some("E0005"));
+    fs::write(root.join(identity.filename()), "corrupt").unwrap();
+    assert!(project().is_empty()); // corrupt current record never falls back to legacy
+    assert!(read_from(&root, &path, &workspace).is_err());
+    let replacement = path.with_extension("replacement");
+    fs::copy(&path, &replacement).unwrap();
+    fs::rename(replacement, &path).unwrap();
+    assert!(project().is_empty());
+    assert!(
+        picker_epics(&root, workspace.parent().unwrap(), &paths, &|| false)
+            .unwrap()
+            .is_empty()
+    );
+}
+
 fn write_legacy(
     root: &Path,
     identity: &Identity,

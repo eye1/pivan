@@ -5,7 +5,7 @@ import { GUIDED_CREATE_TASK_FRICTION_LOOKBACKS } from "../../../lib/guidedTaskCr
 import { formatRelativeTime } from "../../../lib/format";
 import type { NewPiSessionMode } from "../../../lib/newPiSessionModes";
 import type { EpicSummary } from "../../../types";
-import type { PiResumeSessionSummary } from "../../../types/piRpc";
+import type { PiResumeEpicFilter, PiResumeSessionSummary } from "../../../types/piRpc";
 import { FilterableSingleSelectField } from "../../../components/FilterableSingleSelectField";
 
 export const MODE_LABELS: Record<NewPiSessionMode, string> = {
@@ -320,6 +320,10 @@ export function NewPiSessionCreateTaskFields({
 }
 
 export function NewPiSessionResumeFields({
+  epics,
+  epicFilter,
+  onEpicFilterChange,
+  onPickerOpenChange,
   resumeSessions,
   openSessionPaths,
   selectedResumeSessionPath,
@@ -337,6 +341,10 @@ export function NewPiSessionResumeFields({
   onPrevious,
   onSelectedResumeSessionPathChange,
 }: {
+  epics: EpicSummary[];
+  epicFilter: PiResumeEpicFilter;
+  onEpicFilterChange: (filter: PiResumeEpicFilter) => void;
+  onPickerOpenChange: (open: boolean) => void;
   offset?: number;
   hasMore?: boolean;
   hasPrevious?: boolean;
@@ -354,15 +362,54 @@ export function NewPiSessionResumeFields({
   onRetry: () => void;
   onSelectedResumeSessionPathChange: (path: string) => void;
 }) {
+  const scopeLabel =
+    epicFilter.kind === "all"
+      ? "all local sessions"
+      : epicFilter.kind === "other"
+        ? "Other sessions"
+        : `${epicFilter.epicId} sessions`;
+  const items: { key: string; label: string; filterText: string; filter: PiResumeEpicFilter }[] = [
+    {
+      key: "all",
+      label: "All epics",
+      filterText: "all epics local sessions",
+      filter: { kind: "all" },
+    },
+    {
+      key: "other",
+      label: "Other",
+      filterText: "other unassociated sessions",
+      filter: { kind: "other" },
+    },
+    ...epics.map((epic) => ({
+      key: `epic:${epic.id}`,
+      label: formatEpicPickerLabel(epic),
+      filterText: getEpicPickerFilterText(epic),
+      filter: { kind: "epic" as const, epicId: epic.id },
+    })),
+  ];
   return (
     <div className="new-pi-session-resume-fields">
       <p className="modal-help-text">
         Select the historical AI session to resume. The app starts directly in the selected session
         file and restores its saved state.
       </p>
+      <FilterableSingleSelectField
+        label="Epic"
+        items={items}
+        selectedKey={epicFilter.kind === "epic" ? `epic:${epicFilter.epicId}` : epicFilter.kind}
+        getKey={(item) => item.key}
+        getLabel={(item) => item.label}
+        getFilterText={(item) => item.filterText}
+        onChange={(item) => onEpicFilterChange(item.filter)}
+        disabled={starting}
+        placeholder="Search by epic ID, slug, All epics or Other…"
+        noMatchesText="No epic filters match the current search."
+        onOpenChange={onPickerOpenChange}
+      />
       <div className="new-pi-session-resume-toolbar">
         <label className="modal-label" htmlFor="new-pi-session-resume-filter">
-          Search all local sessions
+          Search {scopeLabel}
           <input
             id="new-pi-session-resume-filter"
             className="modal-input"
@@ -387,29 +434,49 @@ export function NewPiSessionResumeFields({
 
       {resumeLoading ? (
         <p className="modal-help-text" role="status">
-          {resumeFilter.trim() ? "Searching all local AI sessions…" : "Loading recent AI sessions…"}
+          {epicFilter.kind === "all"
+            ? resumeFilter.trim()
+              ? "Searching all local AI sessions…"
+              : "Loading recent AI sessions…"
+            : resumeFilter.trim()
+              ? `Searching ${scopeLabel}…`
+              : `Loading ${scopeLabel}…`}
         </p>
       ) : null}
       {resumeError ? (
         <p className="modal-error" role="alert">
-          {resumeFilter.trim()
-            ? "Could not search local AI sessions"
-            : "Could not load recent AI sessions"}
+          {epicFilter.kind === "all"
+            ? resumeFilter.trim()
+              ? "Could not search local AI sessions"
+              : "Could not load recent AI sessions"
+            : resumeFilter.trim()
+              ? `Could not search ${scopeLabel}`
+              : `Could not load ${scopeLabel}`}
           : {resumeError}
         </p>
       ) : null}
       {!resumeLoading && !resumeError && resumeSessions.length === 0 ? (
         <p className="modal-help-text">
-          {resumeFilter.trim()
-            ? "No local sessions match the current search."
-            : "No recent AI sessions are available to resume."}
+          {epicFilter.kind === "all"
+            ? resumeFilter.trim()
+              ? "No local sessions match the current search."
+              : "No recent AI sessions are available to resume."
+            : resumeFilter.trim()
+              ? `No ${scopeLabel} match the current search.`
+              : `No ${scopeLabel} are available to resume.`}
         </p>
       ) : null}
       {resumeSessions.length > 0 ? (
         <div
           className="new-pi-session-resume-list"
           role="radiogroup"
-          aria-label={resumeFilter.trim() ? "Matching local AI sessions" : "Recent AI sessions"}
+          aria-label={
+            epicFilter.kind === "all"
+              ? resumeFilter.trim()
+                ? "Matching local AI sessions"
+                : "Recent AI sessions"
+              : `${resumeFilter.trim() ? "Matching" : "Recent"} ${scopeLabel}`
+          }
         >
           {resumeSessions.map((session, index) => (
             <label
