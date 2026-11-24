@@ -245,8 +245,8 @@ not future model compliance.
 - **Smoke resources.** `task` carries the cross-epic smoke/resource contract:
   tool-resolved evidence and disposable paths, identity-verified artifact reuse and
   isolated mutable build state. [Task scratch](task-scratch.md#explicit-recovery-and-disposable-categories)
-  owns the detailed protocols and the explicit-request-only cleanup agreement. Pivan's
-  compiler-output exception is described in
+  owns the shared technical protocols; [operator-specific agreements](task-scratch.md#temporary-explicit-request-clean-scratches-agreement)
+  stay with their approval records. Pivan's compiler-output exception is described in
   [development/testing](development-testing.md#checkout-local-compiler-reuse-and-admission).
 - **Retained task files.** Task guidance routes retained task inputs and outputs to
   the selected primary workspace's artifacts; [workspace artifacts](workspace-artifacts.md)
