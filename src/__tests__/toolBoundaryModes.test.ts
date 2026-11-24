@@ -2,10 +2,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
 import guard from "../piExtensions/pivanToolBoundaryGuard";
-const parserRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../node_modules");
 const roots: string[] = [];
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -14,22 +12,23 @@ afterEach(() => {
 function fixture(delegated = true) {
   const root = mkdtempSync(join(tmpdir(), "pivan-modes-"));
   roots.push(root);
-  const workspace = join(root, "workspace");
+  const workspace = join(root, "workspace"),
+    home = join(root, "home");
   mkdirSync(workspace);
-  mkdirSync(join(root, "home"));
-  vi.stubEnv("HOME", join(root, "home"));
+  mkdirSync(home);
+  vi.stubEnv("HOME", home);
   const config = join(root, "guard.json");
   vi.stubEnv("PIVAN_WORKSPACE_ROOT", workspace);
   vi.stubEnv("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG", config);
-  vi.stubEnv("PIVAN_TOOL_BOUNDARY_PARSER_ROOT", parserRoot);
+  vi.stubEnv("PIVAN_TOOL_BOUNDARY_PARSER_ROOT", resolve("node_modules"));
   type Handler = Parameters<Parameters<typeof guard>[0]["on"]>[1];
   let hook!: Handler;
-  const entries: unknown[] = [];
-  const reporting = { fail: false };
+  const entries: unknown[] = [],
+    reporting = { fail: false };
   const beforeSpawn = guard(
     {
       on: (event, handler) => {
-        if (event === "tool_call") hook = handler as Handler;
+        if (event === "tool_call") hook = handler;
       },
       appendEntry: (_type, data) => {
         if (reporting.fail) throw new Error("authored recording failure");
@@ -42,17 +41,17 @@ function fixture(delegated = true) {
     writeFileSync(config, JSON.stringify({ schemaVersion: 1, enabled, mode }));
   const evaluate = (toolName: string, input: unknown) =>
     hook({ toolName, input }, { cwd: workspace });
-  const spawn = (command: string) =>
+  const spawn = (command: string, cwd = workspace) =>
     beforeSpawn(
-      { command, cwd: workspace, env: { PATH: "/usr/bin:/bin" } },
+      { command, cwd, env: { PATH: "/usr/bin:/bin" } },
       { shellPath: "/bin/bash", userCommand: command },
     );
-  return { root, workspace, config, publish, evaluate, spawn, entries, reporting };
+  return { root, workspace, home, config, publish, evaluate, spawn, entries, reporting };
 }
-it("keeps baseline unchanged, shadow advisory, and strict unknown/error denied", async () => {
+it("baseline is deny-only; shadow advisory; strict unknown/error denied without downgrade", async () => {
   const f = fixture();
   f.publish("baseline");
-  expect(f.evaluate("bash", { command: "unrecognized-program" })).toBeUndefined();
+  expect(await f.evaluate("bash", { command: "unrecognized-program" })).toBeUndefined();
   await expect(f.spawn("unrecognized-program")).resolves.toBeUndefined();
   f.publish("shadow");
   await expect(f.spawn("unrecognized-program")).resolves.toBeUndefined();
@@ -67,116 +66,131 @@ it("keeps baseline unchanged, shadow advisory, and strict unknown/error denied",
   f.publish("baseline");
   await expect(f.spawn("unrecognized-program")).resolves.toBeUndefined();
 });
-it("T0214 legacy corrections never authorize strict unknown commands or executables", async () => {
+it("structural trace/guidance admission is not strict execution permission", async () => {
   const f = fixture();
   const bundled = join(
-    f.root,
-    "home/Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills",
+    f.home,
+    "Library/Application Support/com.pivan.app/harness-skills/g/.agents/skills",
   );
   mkdirSync(join(bundled, "task"), { recursive: true });
   writeFileSync(join(bundled, "task/task-state.md"), "# owned fixture\n");
   vi.stubEnv("PIVAN_BUILTIN_SKILLS_ROOT", bundled);
-  const trace = `pivan-harness trace append '${f.workspace}/epics/E0001-demo/T0214-repair/trace.md' --note 'Took ~100ms' --bullet '~2m.'`;
-  const read = `rg -n -- '^#' '${bundled}/task/task-state.md'`;
-  const stdinTrace = `pivan-harness trace append '${f.workspace}/epics/E0001-demo/T0219-repair/trace.md' --stdin <<'TRACE_BODY'\n- Reviewed inputs (~247 MB); literal data.\nTRACE_BODY`;
-  for (const command of [trace, read, stdinTrace]) {
+  for (const command of [
+    `pivan-harness trace append '${f.workspace}/trace.md' --note 'Took ~100ms ~/Documents'`,
+    `rg -n -- '^#' '${bundled}/task/task-state.md'`,
+    `pivan-harness trace append '${f.workspace}/trace.md' --stdin <<'BODY'\n~247 MB ~/Documents\nBODY`,
+  ]) {
     f.publish("baseline");
-    expect(f.evaluate("bash", { command })).toBeUndefined();
+    expect(await f.evaluate("bash", { command })).toBeUndefined();
     await expect(f.spawn(command)).resolves.toBeUndefined();
     f.publish("shadow");
     await expect(f.spawn(command)).resolves.toBeUndefined();
     f.publish("strict");
-    expect(f.evaluate("bash", { command })).toBeUndefined();
-    await expect(f.spawn(command)).rejects.toThrow(/Pivan strict tool boundary: (?!legacy-denial)/);
+    expect(await f.evaluate("bash", { command })).toBeUndefined();
+    await expect(f.spawn(command)).rejects.toThrow("Pivan strict tool boundary");
   }
   expect(f.entries).toHaveLength(3);
 });
-
-it("a shadow recording error stops comparison only and cannot change baseline enforcement", async () => {
+it("shadow recording failure cannot disable protection", async () => {
   const f = fixture();
   f.publish("shadow");
   f.reporting.fail = true;
   await expect(f.spawn("pwd -P")).resolves.toBeUndefined();
-  expect(f.evaluate("write", { path: join(f.workspace, "safe"), content: "safe" })).toBeUndefined();
-  expect(f.evaluate("read", { path: "/Users" })).toMatchObject({ block: true });
+  expect(
+    await f.evaluate("write", { path: join(f.workspace, "safe"), content: "safe" }),
+  ).toBeUndefined();
+  expect(await f.evaluate("read", { path: join(f.home, "Documents/x") })).toMatchObject({
+    block: true,
+  });
   expect(f.entries).toHaveLength(0);
 });
-
-it("never defers strict Bash to an unavailable delegate, and preserves explicit off", async () => {
+it("unavailable delegate refuses strict; explicit off remains independent and invalid mode fails protected", async () => {
   const f = fixture(false);
   f.publish("strict");
-  expect(f.evaluate("bash", { command: "pwd" })).toMatchObject({
+  expect(await f.evaluate("bash", { command: "pwd" })).toMatchObject({
     block: true,
     reason: expect.stringContaining("adapter-unavailable"),
   });
   f.publish("strict", false);
-  expect(f.evaluate("read", { path: "/Users" })).toBeUndefined();
+  expect(await f.evaluate("read", { path: join(f.home, "Documents/x") })).toBeUndefined();
   await expect(f.spawn("unrecognized-program")).resolves.toBeUndefined();
   f.publish("invalid-mode", false);
-  expect(f.evaluate("write", { path: join(f.workspace, "safe"), content: "safe" })).toMatchObject({
-    block: true,
-  });
+  expect(
+    await f.evaluate("write", { path: join(f.workspace, "safe"), content: "safe" }),
+  ).toMatchObject({ block: true });
 });
-it("keeps legacy blocks when shadow canonical checks permit data-only content", () => {
+it("shadow compares the new baseline, not legacy content false positives", async () => {
   const f = fixture();
   f.publish("shadow");
-  expect(f.evaluate("write", { path: join(f.workspace, "safe"), content: "/Users" })).toMatchObject(
-    { block: true },
-  );
-  expect(JSON.stringify(f.entries)).toContain("block:permitted:structured-path");
+  expect(
+    await f.evaluate("write", {
+      path: join(f.workspace, "safe"),
+      content: "/Users/other/Documents",
+    }),
+  ).toBeUndefined();
+  expect(JSON.stringify(f.entries)).toContain("allow:permitted:structured-path");
+  expect(await f.evaluate("read", { path: join(f.home, "Documents/x") })).toMatchObject({
+    block: true,
+  });
+  expect(JSON.stringify(f.entries)).toContain("protected-location");
   f.publish("strict");
-  expect(f.evaluate("write", { path: join(f.workspace, "safe"), content: "/Users" })).toMatchObject(
-    { block: true },
-  );
+  expect(
+    await f.evaluate("write", {
+      path: join(f.workspace, "safe"),
+      content: "/Users/other/Documents",
+    }),
+  ).toBeUndefined();
 });
-it("strict checks path fields, not content, and follows actual structured-tool normalization", () => {
+it("strict retains Pi lexical normalization and finite tool schemas", async () => {
   const f = fixture();
   f.publish("strict");
   expect(
-    f.evaluate("write", { path: join(f.workspace, "safe"), content: "printf $(not shell input)" }),
+    await f.evaluate("write", { path: join(f.workspace, "safe"), content: "$(not shell input)" }),
   ).toBeUndefined();
   expect(
-    f.evaluate("write", { path: "file:///outside/not-opened", content: "safe" }),
+    await f.evaluate("write", { path: "file:///outside/not-opened", content: "safe" }),
   ).toMatchObject({ block: true });
   const deeper = join(f.workspace, "deep/deeper");
   mkdirSync(deeper, { recursive: true });
   symlinkSync(deeper, join(f.workspace, "link"));
-  // Kernel physical lookup would remain scoped; Pi's lexical collapse escapes.
-  expect(f.evaluate("write", { path: "link/../../outside", content: "safe" })).toMatchObject({
+  expect(await f.evaluate("write", { path: "link/../../outside", content: "safe" })).toMatchObject({
     block: true,
   });
-  const actual = join(f.workspace, "a b");
-  expect(f.evaluate("write", { path: "@a\u202fb", content: "safe" })).toBeUndefined();
-  expect(f.evaluate("write", { path: actual, content: "safe" })).toBeUndefined();
-  expect(f.evaluate("custom-tool", { content: "unknown schema" })).toMatchObject({ block: true });
+  expect(await f.evaluate("write", { path: "@a\u202fb", content: "safe" })).toBeUndefined();
+  expect(await f.evaluate("custom-tool", { content: "unknown schema" })).toMatchObject({
+    block: true,
+  });
 });
-it("T0214 bundled preflight never overrides strict canonical symlink checks", async () => {
+it("canonical symlink denial wins in all modes, including bundled paths", async () => {
   const f = fixture();
   const bundled = join(
-    f.root,
-    "home/Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills",
+    f.home,
+    "Library/Application Support/com.pivan.app/harness-skills/g/.agents/skills",
   );
   mkdirSync(join(bundled, "task"), { recursive: true });
-  const privacy = join(f.root, "home/Library/Messages");
+  const privacy = join(f.home, "Library/Messages");
   mkdirSync(privacy, { recursive: true });
-  const outside = join(privacy, "owned-fixture.md");
-  writeFileSync(outside, "never opened by a tool\n");
   const helper = join(bundled, "task/task-state.md");
-  symlinkSync(outside, helper);
+  symlinkSync(join(privacy, "owned-fixture.md"), helper);
   vi.stubEnv("PIVAN_BUILTIN_SKILLS_ROOT", bundled);
-  f.publish("strict");
-  const command = `grep -n -- '^#' '${helper}'`;
-  expect(f.evaluate("bash", { command })).toBeUndefined();
-  await expect(f.spawn(command)).rejects.toThrow(/forbidden/);
+  // A real existing synthetic target is needed to resolve a non-broken symlink.
+  writeFileSync(join(privacy, "owned-fixture.md"), "never opened by a tool");
+  for (const mode of ["baseline", "shadow", "strict"]) {
+    f.publish(mode);
+    expect(await f.evaluate("bash", { command: `grep -n -- '^#' '${helper}'` })).toMatchObject({
+      block: true,
+    });
+    await expect(f.spawn(`grep -n -- '^#' '${helper}'`)).rejects.toThrow("protected-location");
+  }
 });
-
-it("caps shadow samples and disables only comparison when parser loading fails", async () => {
+it("caps only comparison; missing parser stops shadow but not baseline fallback enforcement", async () => {
   const f = fixture();
   f.publish("shadow");
   for (let i = 0; i < 505; i++)
-    f.evaluate("write", { path: join(f.workspace, "safe"), content: "safe" });
+    await f.evaluate("write", { path: join(f.workspace, "safe"), content: "safe" });
   expect(f.entries).toHaveLength(500);
   expect(f.entries[499]).toMatchObject({ sampleCount: 500 });
+  await expect(f.spawn(`cat '${f.home}/Documents/x'`)).rejects.toThrow("protected-location");
   const other = fixture();
   other.publish("shadow");
   vi.stubEnv("PIVAN_TOOL_BOUNDARY_PARSER_ROOT", join(other.root, "missing"));

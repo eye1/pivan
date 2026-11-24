@@ -225,11 +225,14 @@ surviving confirmed value without a write or replacement worker. Atomic config
 replacement and extension next-call reads retain fail-protected classification;
 disabling this guard does not authorize filesystem access or enable cache warming.
 
-Internal, explicit per-live-session baseline/shadow/strict modes do not
-change this checkbox or the baseline default. The native-owned config and generated
-startup contract bind the existing Bash delegate before execution; unknown/error
-strict decisions do not downgrade to baseline. [Support, replay, limits and rollback](tool-boundary-guard.md)
-own the finite parser envelope and nonvisual validation recipe.
+Baseline parses shell operands and blocks only protected locations and broad-parent
+traversal; targeted non-protected app data and bundled guidance are allowed. Parser
+failure uses a notified literal fallback, not the strict allow-list. Internal,
+explicit per-live-session shadow/strict modes do not change this checkbox. The
+native-owned config and generated startup contract bind the existing Bash delegate
+before execution; unknown/error strict decisions do not downgrade to baseline.
+[Policy, support, replay, limits and rollback](tool-boundary-guard.md) own the location
+table, finite strict envelope and nonvisual validation recipe.
 
 <a id="thinking-and-global-pi-configuration-t1261"></a>
 

@@ -54,7 +54,10 @@ const workspace = realpathSync(workspaceInput);
 const task = realpathSync(taskInput);
 process.env.PIVAN_WORKSPACE_ROOT = workspace;
 process.env.PIVAN_TOOL_BOUNDARY_GUARD_CONFIG = join(workspace, "guard.json");
-writeFileSync(process.env.PIVAN_TOOL_BOUNDARY_GUARD_CONFIG, JSON.stringify({ enabled: true }));
+writeFileSync(
+  process.env.PIVAN_TOOL_BOUNDARY_GUARD_CONFIG,
+  JSON.stringify({ schemaVersion: 1, enabled: true, mode: "baseline" }),
+);
 const { default: guard } = await import(
   pathToFileURL(join(repo, "src/piExtensions/pivanToolBoundaryGuard.ts"))
 );
@@ -64,16 +67,21 @@ guard({
     if (name === "tool_call") onToolCall = handler;
   },
 });
-const admitted = (toolName, input, effect) => {
-  const decision = onToolCall({ toolName, input }, { cwd: workspace });
+const admitted = async (toolName, input, effect) => {
+  const decision = await onToolCall({ toolName, input }, { cwd: workspace });
   assert.notEqual(decision?.block, true, JSON.stringify(decision));
   return effect();
 };
 assert.equal(
-  onToolCall({ toolName: "read", input: { path: "/Users" } }, { cwd: workspace }).block,
+  (
+    await onToolCall(
+      { toolName: "read", input: { path: "/Users/other/Documents" } },
+      { cwd: workspace },
+    )
+  ).block,
   true,
 );
-const result = admitted(
+const result = await admitted(
   "bash",
   { command: `pivan-harness task-scratch path ${JSON.stringify(task)} --create` },
   () =>
@@ -103,16 +111,20 @@ assert.equal(
 );
 componentSafe(scratch);
 const root = join(scratch, "input-images");
-admitted("bash", { command: `mkdir ${JSON.stringify(root)}` }, () => mkdirSync(root));
+await admitted("bash", { command: `mkdir ${JSON.stringify(root)}` }, () => mkdirSync(root));
 const destination = join(root, "submitted-01.png");
 componentSafe(source);
 componentSafe(root);
 assert.equal(realpathSync(dirname(destination)), realpathSync(root));
 assert.ok(resolve(destination).startsWith(`${realpathSync(root)}${sep}`));
-const bytes = admitted("read", { path: source }, () => noFollowRead(source));
+const bytes = await admitted("read", { path: source }, () => noFollowRead(source));
 assert.ok(bytes.length > 0 && bytes.length <= 50 * 1024 * 1024);
-admitted("write", { path: destination }, () => writeFileSync(destination, bytes, { flag: "wx" }));
-const retained = admitted("read", { path: destination }, () => verifyCopy(bytes, destination));
+await admitted("write", { path: destination }, () =>
+  writeFileSync(destination, bytes, { flag: "wx" }),
+);
+const retained = await admitted("read", { path: destination }, () =>
+  verifyCopy(bytes, destination),
+);
 assert.equal(hash(retained), hash(bytes));
 assert.equal(retained.length, bytes.length);
 assert.throws(() => writeFileSync(destination, Buffer.from("overwrite"), { flag: "wx" }), {

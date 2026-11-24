@@ -2,6 +2,8 @@ import { constants, createReadStream, openSync, fstatSync, closeSync } from "nod
 import { createHash } from "node:crypto";
 import { isAbsolute, join, basename } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { createInterface } from "node:readline";
+import { decideBaselineTool } from "./toolBoundaryBaseline.ts";
 import { decideToolCall, type AllowedRoots } from "./toolBoundaryLegacy.ts";
 import { classifyBash, decision, type GuardDecision } from "./toolBoundaryPolicy.ts";
 
@@ -275,4 +277,196 @@ export async function replayManifest(
     target.rates.contextUnresolved = target.calls ? target.contextUnresolved / target.calls : 0;
   }
   return report;
+}
+
+export type BlockedCallIndexEntry = { session: string; timestamp: string; tool: string };
+/** Frozen result-index replay: only indexed blocked calls are classified; bodies never leave memory. */
+export async function replayBlockedCalls(
+  index: BlockedCallIndexEntry[],
+  context: {
+    sourceRoot: string;
+    roots: AllowedRoots;
+    cwd: string;
+    baselineVersion: string;
+    proposedVersion: string;
+  },
+  parserRoot: string,
+  correlate?: (record: Record<string, string | number>) => void,
+) {
+  if (
+    !isAbsolute(context.sourceRoot) ||
+    !isAbsolute(context.cwd) ||
+    !context.roots.home ||
+    !isAbsolute(context.roots.home) ||
+    !index.length ||
+    index.length > 10000 ||
+    index.some(
+      (row) =>
+        basename(row.session) !== row.session ||
+        !row.session.endsWith(".jsonl") ||
+        typeof row.timestamp !== "string" ||
+        !filesystemTools.has(row.tool),
+    )
+  )
+    throw new Error("invalid blocked-call index");
+  const sources = new Map<string, Array<BlockedCallIndexEntry & { index: number }>>();
+  index.forEach((row, i) => {
+    if (!sources.has(row.session)) sources.set(row.session, []);
+    sources.get(row.session)!.push({ ...row, index: i });
+  });
+  if (sources.size > 512) throw new Error("indexed source cap");
+  const report = {
+    schemaVersion: 1,
+    versions: { baseline: context.baselineVersion, proposed: context.proposedVersion },
+    counting:
+      "indexed physical blocked results, matched to in-memory assistant calls; no history executes",
+    context:
+      "declared reconstruction, not contemporaneous; no current target filesystem observation",
+    indexed: index.length,
+    sources: sources.size,
+    bytes: 0,
+    matched: 0,
+    exclusions: {} as Record<string, number>,
+    categories: {} as Record<string, Record<string, number>>,
+    matrix: {} as Record<string, number>,
+    reasons: {} as Record<string, number>,
+    remainingBlocks: [] as Array<{
+      index: number;
+      category: string;
+      reasonCode: string;
+      label: string;
+    }>,
+    latencyMs: { first: 0, warmMedian: 0, warmP95: 0, maximum: 0 },
+  };
+  const elapsed: number[] = [],
+    matched = new Set<number>();
+  for (const [file, rows] of sources) {
+    const fd = openSync(
+      join(context.sourceRoot, file),
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+    const stat = fstatSync(fd);
+    if (
+      !stat.isFile() ||
+      stat.size > 128 * 1024 * 1024 ||
+      report.bytes + stat.size > 3 * 1024 ** 3
+    ) {
+      closeSync(fd);
+      throw new Error("indexed byte cap");
+    }
+    report.bytes += stat.size;
+    const targets = new Map<string, typeof rows>();
+    for (const row of rows) {
+      if (!targets.has(row.timestamp)) targets.set(row.timestamp, []);
+      targets.get(row.timestamp)!.push(row);
+    }
+    const calls = new Map<string, { name: string; arguments: Record<string, unknown> }>();
+    const stream = createReadStream(join(context.sourceRoot, file), {
+      fd,
+      autoClose: true,
+      end: stat.size - 1,
+    });
+    try {
+      for await (const text of createInterface({ input: stream, crlfDelay: Infinity })) {
+        if (Buffer.byteLength(text) > 512 * 1024) {
+          increment(report.exclusions, "oversize-line");
+          continue;
+        }
+        let record;
+        try {
+          record = JSON.parse(text);
+        } catch {
+          increment(report.exclusions, "malformed-line");
+          continue;
+        }
+        const msg = record.message;
+        if (msg?.role === "assistant" && Array.isArray(msg.content)) {
+          for (const call of msg.content)
+            if (call.type === "toolCall" && typeof call.id === "string") calls.set(call.id, call);
+          if (calls.size > 10000) throw new Error("pending-call cap");
+        }
+        if (msg?.role !== "toolResult") continue;
+        const call = calls.get(msg.toolCallId);
+        calls.delete(msg.toolCallId);
+        const body = (msg.content || []).map((part: { text?: string }) => part.text || "").join("");
+        if (!body.startsWith("Blocked by Pivan tool boundary")) continue;
+        const row = targets.get(record.timestamp)?.shift();
+        if (!row || matched.has(row.index)) continue;
+        if (!call || call.name !== row.tool) {
+          increment(report.exclusions, "indexed-call-unmatched");
+          continue;
+        }
+        const command = String(call.arguments?.command || call.arguments?.path || "");
+        const root = body.match(/privacy root \((.*?)\)\. Retry/)?.[1] || "";
+        const category = intakeCategory(command, root);
+        const started = performance.now();
+        const proposed = await decideBaselineTool(
+          call.name,
+          call.arguments,
+          { home: context.roots.home, cwd: context.cwd, observeFilesystem: false },
+          parserRoot,
+        );
+        const ms = performance.now() - started;
+        elapsed.push(ms);
+        const legacy = decideToolCall(call.name, call.arguments, context.roots);
+        matched.add(row.index);
+        report.matched++;
+        const counts = (report.categories[category] ||= {});
+        increment(counts, proposed.action);
+        increment(report.matrix, `${legacy.action}:${proposed.action}`);
+        const reasonCode = proposed.action === "block" ? proposed.reasonCode : "allowed";
+        increment(report.reasons, reasonCode);
+        if (proposed.action === "block")
+          report.remainingBlocks.push({
+            index: row.index,
+            category,
+            reasonCode,
+            label: proposed.matchedRoot,
+          });
+        correlate?.({
+          index: row.index,
+          category,
+          baseline: legacy.action,
+          proposed: proposed.action,
+          reasonCode,
+        });
+      }
+    } finally {
+      stream.destroy();
+    }
+  }
+  report.exclusions.unmatched = index.length - report.matched;
+  const warm = elapsed.slice(1).sort((a, b) => a - b);
+  report.latencyMs = {
+    first: elapsed[0] || 0,
+    warmMedian: warm[Math.floor(warm.length / 2)] || 0,
+    warmP95: warm[Math.ceil(warm.length * 0.95) - 1] || 0,
+    maximum: Math.max(0, ...elapsed),
+  };
+  return report;
+}
+function intakeCategory(command: string, root: string): string {
+  if (command.includes("harness-skills/") && root.endsWith("Application Support")) return "A";
+  if (
+    /com\.pivan\.app\/(task-created-receipts|task-start-channels|pi-rpc-shell-contexts|session-timing|workspace\.json|artifact-backup|storage-usage|response-measure)/.test(
+      command,
+    )
+  )
+    return "B";
+  if (
+    /com\.pivan\.app\/(repositories|worktrees)/.test(command) ||
+    command.includes("PIVAN_REPOSITORIES_ROOT:-")
+  )
+    return "C";
+  if (
+    /Application Support\/com\.(?!pivan)/.test(command) ||
+    (command.includes("Path.home()") && command.includes("Application Support/com."))
+  )
+    return "E";
+  if (
+    /\b(find|rg|grep|du|ls)\b[^\n;|&]*\s(\/|~\/Library\/Logs|~\/Downloads)/.test(command) &&
+    ["/", "~"].includes(root)
+  )
+    return "F";
+  return "D";
 }

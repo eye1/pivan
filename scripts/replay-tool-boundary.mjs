@@ -23,19 +23,36 @@ try {
     throw new Error("loader version");
   const { createJiti } = await import(pathToFileURL(join(jitiRoot, "lib/jiti.mjs")));
   const loader = createJiti(import.meta.url, { moduleCache: false });
-  const { replayManifest } = await loader.import(
+  const { replayManifest, replayBlockedCalls } = await loader.import(
     join(repo, "src/piExtensions/toolBoundaryReplay.ts"),
   );
   correlationFd = openSync(`${resolve(args[3])}.correlations.jsonl`, "wx", 0o600);
-  const report = await replayManifest(manifest, modules, (record) =>
-    writeSync(correlationFd, JSON.stringify(record) + "\n"),
-  );
+  const correlate = (record) => writeSync(correlationFd, JSON.stringify(record) + "\n");
+  let report;
+  if (manifest.blockedCallIndexFile) {
+    if (manifest.baselineContextProvenance !== "declared-reconstruction-not-contemporaneous")
+      throw new Error("indexed context provenance");
+    const indexBytes = readFileSync(resolve(manifest.blockedCallIndexFile));
+    if (indexBytes.length > 2 * 1024 * 1024) throw new Error("index limit");
+    report = await replayBlockedCalls(
+      JSON.parse(indexBytes),
+      {
+        sourceRoot: manifest.sourceRoot,
+        roots: manifest.baselineRoots,
+        cwd: manifest.cwd,
+        baselineVersion: manifest.baselineVersion,
+        proposedVersion: manifest.proposedVersion,
+      },
+      modules,
+      correlate,
+    );
+  } else report = await replayManifest(manifest, modules, correlate);
   writeFileSync(resolve(args[3]), JSON.stringify(report, null, 2) + "\n", {
     flag: "wx",
     mode: 0o600,
   });
   console.log(
-    `Replay complete: ${report.calls} calls; ${report.openedSources} sources; aggregate report written locally.`,
+    `Replay complete: ${report.calls ?? report.matched} calls; ${report.openedSources ?? report.sources} sources; aggregate report written locally.`,
   );
 } catch {
   // Do not echo parser/input errors: they can contain transcript bodies/secrets.

@@ -106,7 +106,33 @@ const text = (result) =>
     .filter((part) => part.type === "text")
     .map((part) => part.text)
     .join("\n");
-assert.equal(text(await run("printf '%d' 3")), "3", "Baseline remains the existing executor");
+assert.equal(text(await run("printf '%d' 3")), "3", "Baseline retains the existing executor");
+assert.equal(text(await run("cat safe.txt")).trim(), "native fixture");
+// All protected calls stop at the registered hook; no protected tool executes.
+const protectedScenarios = [
+  "cat ~/Documents/never-opened",
+  "find / -name never-opened",
+  "echo $(cat ~/Library/Mail/never-opened)",
+  "bash -c 'cat ~/Documents/never-opened'",
+  "python3 -c 'open(\"~/Documents/never-opened\")'",
+];
+for (const command of protectedScenarios)
+  await assert.rejects(run(command), /protected-location|broad-scan/);
+const inertAllowed = [
+  "git diff HEAD~1",
+  "awk '$2 ~ /re/' safe.txt",
+  "pivan-harness trace append trace.md --bullet '~/Documents ~11 MB'",
+];
+for (const command of inertAllowed)
+  assert.equal(
+    await runner.emitToolCall({
+      type: "tool_call",
+      toolName: "bash",
+      toolCallId: `inert-${++calls}`,
+      input: { command },
+    }),
+    undefined,
+  );
 publish("shadow");
 const workload = [
   "pwd -P",
@@ -144,6 +170,8 @@ writeFileSync(`${output}.shadow.json`, JSON.stringify(reviewedShadow, null, 2) +
   mode: 0o600,
 });
 publish("strict");
+for (const command of protectedScenarios)
+  await assert.rejects(run(command), /protected-location|broad-scan/);
 assert.equal(text(await run("printf '%s' strict-supported")), "strict-supported");
 assert.equal(text(await run("/usr/bin/head -n 1 safe.txt")).trim(), "native fixture");
 await assert.rejects(run("printf '%d' 3"), /printf-format/);
@@ -211,6 +239,8 @@ const report = {
   liveSdkSessions: 1,
   strict:
     "supported execution passed; unknown/forbidden/parse/dependency/startup/prefix/config cases denied before local exec; no automatic mode downgrade",
+  baseline:
+    "benign real Bash and structural data allowed; five protected/broad scenarios denied at registered hooks before execution in baseline and strict",
   controls:
     "native off preserved; warming stayed independently stopped; explicit baseline rollback preserved prior executor",
   screenshot: "not applicable — nonvisual classification/replay/runtime behavior",

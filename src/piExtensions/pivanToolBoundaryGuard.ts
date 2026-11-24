@@ -12,20 +12,9 @@ import {
   decision as parserDecision,
   type GuardDecision,
 } from "./toolBoundaryPolicy.ts";
-import {
-  decideBashCommand,
-  decideToolCall,
-  resolveAllowedRoots,
-  type BoundaryDecision,
-} from "./toolBoundaryLegacy.ts";
-export {
-  decideBashCommand,
-  decideToolCall,
-  resolveAllowedRoots,
-  normalizeCandidatePath,
-  extractPathCandidates,
-} from "./toolBoundaryLegacy.ts";
-export type { AllowedRoots, BoundaryDecision } from "./toolBoundaryLegacy.ts";
+import { resolveAllowedRoots } from "./toolBoundaryRoots.ts";
+import { decideBaselineBash, decideBaselineTool } from "./toolBoundaryBaseline.ts";
+import type { BoundaryDecision, ProtectedContext } from "./toolBoundaryProtected.ts";
 
 type ToolCallEvent = { toolName: string; input: unknown };
 type PiLikeApi = {
@@ -114,10 +103,10 @@ export default function pivanToolBoundaryGuard(pi: PiLikeApi, delegatedBash = fa
     lastMode = current.mode;
     return current;
   };
-  const record = (legacy: BoundaryDecision, proposed: GuardDecision, elapsedMs: number) => {
+  const record = (baseline: BoundaryDecision, proposed: GuardDecision, elapsedMs: number) => {
     if (!shadowActive || shadowCount >= 500) return;
     shadowCount++;
-    const key = `${legacy.action}:${proposed.outcome}:${proposed.reasonCode}`;
+    const key = `${baseline.action}:${proposed.outcome}:${baseline.action === "block" ? baseline.reasonCode : proposed.reasonCode}`;
     counts[key] = (counts[key] || 0) + 1;
     try {
       pi.appendEntry?.("pivan-boundary-shadow", {
@@ -135,26 +124,43 @@ export default function pivanToolBoundaryGuard(pi: PiLikeApi, delegatedBash = fa
   pi.on("cache_warming_decision", () =>
     cacheWarmingExplicitlyEnabled() ? undefined : { action: "stop" },
   );
-  pi.on("tool_call", (event, ctx) => {
+  const baselineContext = (
+    cwd: string,
+    literals: Record<string, string> = {},
+  ): ProtectedContext => {
+    const roots = resolveAllowedRoots({ cwd });
+    return {
+      cwd,
+      home: roots.home,
+      literals: {
+        ...(roots.bundledSkillsRoot ? { PIVAN_BUILTIN_SKILLS_ROOT: roots.bundledSkillsRoot } : {}),
+        ...literals,
+      },
+    };
+  };
+  pi.on("tool_call", async (event, ctx) => {
     const current = config();
     if (!current.enabled) return undefined;
-    const roots = resolveAllowedRoots({ cwd: ctx.cwd });
     const command = (event.input as { command?: unknown } | null)?.command;
-    if (
-      event.toolName === "bash" &&
-      typeof command === "string" &&
-      command.includes("PIVAN_TASK_PATH")
-    ) {
-      // Preflight data classification only: obtain the existing native literal,
-      // never infer a binding from ambient env or authorize strict execution here.
-      // The delegate still binds its actual post-hook spawn independently.
+    let literals: Record<string, string> = {};
+    if (event.toolName === "bash" && typeof command === "string") {
       const binding = bindBashContext(
         { command, cwd: ctx.cwd || "", env: process.env },
         { userCommand: command, manifestPath: process.env.PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT },
       );
-      if (binding.outcome === "complete") roots.taskPath = binding.context.literals.PIVAN_TASK_PATH;
+      if (binding.outcome === "complete") literals = binding.context.literals;
     }
-    const legacy = decideToolCall(event.toolName, event.input, roots);
+    const baseline = await decideBaselineTool(
+      event.toolName,
+      event.input,
+      baselineContext(ctx.cwd || process.cwd(), literals),
+      process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT,
+    );
+    if (baseline.fallback)
+      ctx.ui?.notify?.(
+        `Pivan tool boundary used literal fallback: ${baseline.fallback}`,
+        "warning",
+      );
     if (current.mode === "shadow" && shadowActive && shadowCount < 500) {
       const started = performance.now();
       let proposed: GuardDecision;
@@ -166,15 +172,15 @@ export default function pivanToolBoundaryGuard(pi: PiLikeApi, delegatedBash = fa
       } catch {
         proposed = parserDecision("unknown", "classification-error");
       }
-      if (event.toolName !== "bash" || legacy.action === "block")
-        record(legacy, proposed, performance.now() - started);
+      if (event.toolName !== "bash" || baseline.action === "block")
+        record(baseline, proposed, performance.now() - started);
     }
-    if (legacy.action === "block") {
+    if (baseline.action === "block") {
       ctx.ui?.notify?.(
-        `Pivan tool boundary blocked ${event.toolName}: ${legacy.matchedRoot}`,
+        `Pivan tool boundary blocked ${event.toolName}: ${baseline.reasonCode} (${baseline.matchedRoot})`,
         "warning",
       );
-      return { block: true, reason: legacy.reason };
+      return { block: true, reason: baseline.reason };
     }
     if (current.mode === "strict") {
       if (!current.valid)
@@ -204,21 +210,27 @@ export default function pivanToolBoundaryGuard(pi: PiLikeApi, delegatedBash = fa
     },
   ) => {
     const current = config();
-    if (
-      !current.enabled ||
-      current.mode === "baseline" ||
-      (current.mode === "shadow" && (!shadowActive || shadowCount >= 500))
-    )
-      return;
+    if (!current.enabled) return;
     const started = performance.now();
     let proposed: GuardDecision;
-    let taskPath: string | undefined;
+    let literals: Record<string, string> = {};
     try {
       const binding = bindBashContext(spawn, {
         ...options,
         manifestPath: process.env.PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT,
       });
-      if (binding.outcome === "complete") taskPath = binding.context.literals.PIVAN_TASK_PATH;
+      if (binding.outcome === "complete") literals = binding.context.literals;
+      const baseline = await decideBaselineBash(
+        options.userCommand,
+        baselineContext(spawn.cwd, literals),
+        process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT,
+      );
+      if (baseline.action === "block") throw new Error(baseline.reason);
+      if (
+        current.mode === "baseline" ||
+        (current.mode === "shadow" && (!shadowActive || shadowCount >= 500))
+      )
+        return;
       proposed = !current.valid
         ? parserDecision("unknown", "config-unavailable")
         : binding.outcome === "unknown"
@@ -232,20 +244,16 @@ export default function pivanToolBoundaryGuard(pi: PiLikeApi, delegatedBash = fa
               },
               process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT,
             );
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("Blocked by Pivan tool boundary:"))
+        throw error;
       proposed = parserDecision("unknown", "classification-error");
     }
-    const legacy = decideBashCommand(options.userCommand, {
-      ...resolveAllowedRoots({ cwd: spawn.cwd }),
-      taskPath,
-    });
     if (current.mode === "shadow") {
-      record(legacy, proposed, performance.now() - started);
+      record({ action: "allow" }, proposed, performance.now() - started);
       return;
     }
-    if (legacy.action === "block" || proposed.outcome !== "permitted")
-      throw new Error(
-        `Pivan strict tool boundary: ${legacy.action === "block" ? "legacy-denial" : proposed.reasonCode} (${proposed.outcome})`,
-      );
+    if (proposed.outcome !== "permitted")
+      throw new Error(`Pivan strict tool boundary: ${proposed.reasonCode} (${proposed.outcome})`);
   };
 }

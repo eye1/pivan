@@ -1,6 +1,6 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, sep } from "node:path";
-import type { AllowedRoots } from "./toolBoundaryLegacy.ts";
+import type { AllowedRoots } from "./toolBoundaryRoots.ts";
 
 type AccessRole = "read" | "traverse" | "cwd" | "write";
 export type PathOutcome = "permitted" | "forbidden" | "unknown";
