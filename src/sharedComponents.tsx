@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Components } from "react-markdown";
+import type { Root, RootContent } from "mdast";
 import { MermaidPreview } from "./shared/ui/MermaidPreview";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -66,6 +67,29 @@ const MarkdownPre: Components["pre"] = ({ node, children, ...props }) => {
   return <pre {...props}>{children}</pre>;
 };
 
+// Remove only standalone, empty documentation aliases from the parsed Markdown tree.
+// Raw HTML remains escaped; code nodes and authored source are never rewritten.
+function remarkHideCompatibilityAnchors() {
+  return (tree: Root) => {
+    function filterChildren(node: { children: RootContent[] }) {
+      node.children = node.children.filter((child) => {
+        if (child.type !== "paragraph" || child.children.length !== 2) return true;
+        const [open, close] = child.children;
+        return !(
+          open.type === "html" &&
+          /^<a id="[A-Za-z0-9][A-Za-z0-9_.:-]*">$/.test(open.value) &&
+          close.type === "html" &&
+          close.value === "</a>"
+        );
+      });
+      for (const child of node.children) {
+        if ("children" in child) filterChildren(child as { children: RootContent[] });
+      }
+    }
+    filterChildren(tree);
+  };
+}
+
 export function MarkdownContent({
   tab,
   content,
@@ -77,7 +101,7 @@ export function MarkdownContent({
 }) {
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
+      remarkPlugins={[remarkGfm, remarkHideCompatibilityAnchors]}
       components={{
         pre: MarkdownPre,
         a: ({ href, children }) => (

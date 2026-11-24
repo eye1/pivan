@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MarkdownPreviewPane } from "../features/editor/ui/MarkdownPreviewPane";
 import { makeTaskArtifactTab } from "./factories/index";
 import { readAppCssWithImports } from "./test-utils";
@@ -22,6 +22,62 @@ function preview(content: string, file = "checklist.md") {
 }
 
 describe("MarkdownPreviewPane", () => {
+  it("hides the backend architecture compatibility marker while retaining its heading", () => {
+    const content =
+      '<a id="git-sync-capability-contract-t0975"></a>\n\n## Git-sync capability contract\n\nWiring is static.';
+    const { container, tab } = preview(content, "backend-architecture.md");
+    expect(screen.getByRole("heading", { name: "Git-sync capability contract" })).toBeTruthy();
+    expect(screen.getByText("Wiring is static.")).toBeTruthy();
+    expect(container.textContent).not.toContain('<a id="git-sync-capability-contract-t0975"></a>');
+    expect(container.querySelectorAll(".markdown-preview p")).toHaveLength(1);
+    expect(tab.content).toBe(content);
+  });
+  it("preserves literal examples, links and inert unsupported HTML", () => {
+    const marker = '<a id="sample"></a>';
+    const content = [
+      marker,
+      "",
+      `Inline \`${marker}\``,
+      "",
+      "```html",
+      marker,
+      "```",
+      "",
+      "[ordinary](guide.md)",
+      "",
+      '<a id="extra" onclick="alert(1)"></a>',
+      "",
+      '<a href="javascript:alert(1)"></a>',
+      "",
+      '<a id="nonempty">visible</a>',
+      "",
+      "<script>alert(1)</script>",
+    ].join("\n");
+    const onOpenMarkdownLink = vi.fn();
+    const tab = makeTaskArtifactTab({ path: "/ws/guide.md", content });
+    const { container } = render(
+      <MarkdownPreviewPane tab={tab} onOpenMarkdownLink={onOpenMarkdownLink} />,
+    );
+    expect(container.querySelectorAll("code")).toHaveLength(2);
+    expect(
+      Array.from(container.querySelectorAll("code"), (code) => code.textContent?.trim()),
+    ).toEqual([marker, marker]);
+    fireEvent.click(screen.getByRole("button", { name: "ordinary" }));
+    expect(onOpenMarkdownLink).toHaveBeenCalledWith("guide.md");
+    expect(container.textContent).toContain('onclick="alert(1)"');
+    expect(container.textContent).toContain('href="javascript:alert(1)"');
+    expect(container.textContent).toContain('<a id="nonempty">visible</a>');
+    expect(container.textContent).toContain("<script>alert(1)</script>");
+    expect(container.querySelector("script, a, [onclick]")).toBeNull();
+    expect(tab.content).toBe(content);
+  });
+  it("hides aliases in structured checklist shared rendering", () => {
+    const { container } = preview(
+      '## Goal\n<a id="old-goal"></a>\n\nGoal text\n\n## Phases\n- [ ] Work',
+    );
+    expect(screen.getByText("Goal text")).toBeTruthy();
+    expect(container.textContent).not.toContain('<a id="old-goal"></a>');
+  });
   it("renders structured checklist with adjacent phases and outputs", () => {
     const { container } = preview(
       "## What's left\nHidden summary\n## Phases\n### Phase 1 — Work\n- [ ] Visible step\n## Outputs\n- [x] Visible file",
