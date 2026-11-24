@@ -1,9 +1,7 @@
 # Kanban frontend ownership and workflows
 
 Execution coordination, presentation and native authority have separate owners.
-Explicit Resume preserves saved QA/review/deploy HITL gates. Historical changes
-are recorded in [Kanban history](evidence/kanban-workflows.md), not as amendments
-to the contracts below.
+Explicit Resume preserves saved QA/review/deploy HITL gates.
 
 <a id="five-stage-projection-and-compatible-writes-t1612"></a>
 
@@ -44,8 +42,7 @@ Same-run running updates preserve an explicit lane; checklist percentage is not 
 Tasks use schema1. Done details, recorded PRs and stored-start analytics use ordinary
 task metadata, including for previously converted records. Failed CI and retained
 running/blocked scheduler facts remain independent; conversion grants no Start/Resume,
-cleanup, ownership, passing-check or release authority. [Migration provenance](evidence/kanban-workflows.md#schema-restoration-and-selected-workspace-migration)
-is historical reference, not a prerequisite.
+cleanup, ownership, passing-check or release authority.
 
 Unsupported versions retain metadata warnings and strict codec refusal. Native
 task-file mutations reread persisted unsupported discriminators and refuse writes,
@@ -598,9 +595,6 @@ confirmation request, retry or recovery behavior was introduced. Resume accepts 
 `resume_session` and `switch_session` acknowledgements. Transport rejection context
 and error identity remain unchanged.
 
-[Semantic-session test history](evidence/kanban-workflows.md#contract-wording-provenance)
-retains the baseline revision, suite counts and adapter/connected-test limits.
-
 ### Follow-up change-impact probes
 
 Moved to [evidence](evidence/kanban-workflows.md#semantic-session-compatibility-t1017--follow-up-change-impact-probes).
@@ -617,7 +611,7 @@ Moved to [evidence](evidence/kanban-workflows.md#change-impact-probe-and-obsolet
 
 ### Supported-only validation
 
-Strict and local Check sweeps require schema1. Schema2/3 archives have no separate validator, in-memory projection or manual-removal admission path. [Migration history](evidence/kanban-workflows.md#schema-restoration-and-selected-workspace-migration) retains the selected-workspace conversion and rollback provenance; it is not current execution or delivery evidence.
+Strict and local Check sweeps require schema1. Schema2/3 archives have no separate validator, in-memory projection or manual-removal admission path.
 
 Unsupported versions and malformed known records fail closed regardless of terminal status, scope or local-check noise policy. Unknown fields alone are compatible. A discriminator-only change cannot admit legacy journals or overrides as v1 authority. No automatic migration or evidence rewriting occurs. `historicalExecutionEvidence[].value` remains opaque retained v1 evidence.
 

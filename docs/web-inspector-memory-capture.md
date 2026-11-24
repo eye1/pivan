@@ -80,6 +80,9 @@ for exact controls, budgets, cancellation and interpretation.
   paths, credentials and incidental network data even in Memory-only mode. Publish
   reviewed numeric/static summaries, not raw exports.
 
+<a id="verified-capture-evidence-t1034"></a>
+<a id="verified-capture-evidence"></a>
+
 ## Isolated release-path acceptance protocol
 
 When validating the capture mechanism rather than reproducing a real-workspace
@@ -94,16 +97,9 @@ HOME/catalog/history and auto-sync off. Fresh HOME alone does not prevent Git fr
 finding an enclosing repository. Fixture success proves tool mechanics, not the
 safety of capturing a high-memory production target or a reproduction of its leak.
 
-<a id="verified-capture-evidence-t1034"></a>
-
-## Verified capture evidence
-
-[Retained capture history](evidence/documentation-contract-history.md#contract-wording-provenance)
-records operator-assisted and CLI heap, Memory-only and inactive-snapshot evidence
-on Safari/macOS 26.6.2, including incomplete-cleanup cases. These are historical
-capability checks, not current-version or production-recovery proof. Current steps
-and native acceptance requirements remain in the
-[specialist reference](web-inspector-cli.md#maintainers-and-proof).
+Current steps and native acceptance requirements are in the
+[specialist reference](web-inspector-cli.md#maintainers-and-proof). Historical
+capability checks do not certify current-version or production recovery.
 
 ## Maintainer boundary
 

@@ -920,10 +920,6 @@ historical private-index reconciliation retain their actual effect facts; retire
 
 <a id="bounded-task-content-inspection-t1431"></a>
 
-### Bounded task-content inspection
-
-Historical attachment inspection and workload-specific measurements: see [retained history](evidence/pivan-harness-cli.md#contract-wording-provenance). This is not a current prerequisite.
-
 ### Cumulative managed coverage and explicit limits
 
 | Surface                                                                                                | Canonical recording / attribution                                                                              |
@@ -1023,10 +1019,6 @@ still degraded durability/health. No repair populates historical missing outcome
 must preserve readable records.
 
 <a id="investigating-unexplained-lock-leftovers-t1424"></a>
-
-#### Investigating unexplained lock leftovers
-
-Historical lock incidents and controlled interruption experiments: see [retained history](evidence/pivan-harness-cli.md#contract-wording-provenance). This is not a current prerequisite.
 
 <a id="explicit-index-lock-inspection-and-recovery-t1706"></a>
 
@@ -1654,10 +1646,6 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                                | `validate-harness`                                               |
 | Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/workspace_mutation.py` | `workspace-publish`                                              |
 | `scripts/hygiene/rh-worktree-audit.py`         | `runtime/hygiene/rh-worktree-audit.py`                                          | `worktree-audit`                                                 |
-
-## Test and fixture manifest (25 files)
-
-Original test migration inventory: see [retained history](evidence/pivan-harness-cli.md#contract-wording-provenance). This is not a current prerequisite.
 
 ## Caller and dependency cutover
 

@@ -15,8 +15,7 @@ identically; provenance is retained separately for review.
 ## Migrated records use ordinary v1 timing
 
 Converted records use the ordinary v1 analytics path, with no runtime migration
-or second display/timing DTO. [Conversion history](evidence/documentation-contract-history.md#contract-wording-provenance)
-retains the 41-record migration, preimage/manifest location and reviewed sample.
+or second display/timing DTO.
 Unsupported records retain metadata warnings and strict write/execution refusal;
 archive files are never loaded as current authority.
 

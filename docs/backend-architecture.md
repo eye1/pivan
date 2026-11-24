@@ -313,8 +313,7 @@ serialization/payload/allocation, eviction and filesystem stages without raw pat
 Root diagnostics may include process-local failure stage/resource limit; historical hydrated
 errors retain their cause but may lack those details. The disk boundary is
 count-derived binary; old namespaces cold-rebuild, while failed replacement preserves
-old bytes. [Storage-observation history](evidence/backend-architecture.md#storage-observation-history)
-records the earlier checkpoint format and provenance. One payload at a time,
+old bytes. One payload at a time,
 cumulative preallocation bounds and cancellable scalar/vector work avoid compression
 expansion and two-slot buffer amplification. Accounting/admission caps, diagnostics,
 retry scheduling and safe previous-slot recovery remain unchanged.
