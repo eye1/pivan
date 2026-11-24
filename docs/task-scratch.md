@@ -100,9 +100,19 @@ On each requested use freshly verify exact task/path/ownership and complete curr
 
 ## Automatic terminal-task retention
 
+Read this section and [Current closure policy](#current-closure-policy) for routine
+closure/expiration questions. Retention implementation also reads the
+[association view](#one-bounded-current-association-view), both identity contracts
+([durable](#device-independent-durable-identity), [scheduled](#device-independent-scheduled-ownership)),
+[coordination](#activity-coordination-and-manual-separation) and
+[bounds](#bounds-reports-and-inspection), plus the affected resource safeguard below.
+Inspection/incident work adds the matching [closure diagnostic](#scratch-closure-diagnostics-and-explicit-legacy-resolution)
+or [exact-target recovery](#separately-authorized-incident-adoption-and-exact-target-recovery).
+Union these reads for cross-resource changes; the selector grants no cleanup authority.
+
 With a matching app/runtime installed, Pivan exclusively owns automatic task-resource disposal. Model task sessions must not invoke worktree removal, retention apply/sweep or broad filesystem deletion for cleanup, including after Done. They report source/worktree/CI facts and independent process keep/stop decisions. Completion itself performs no disposal. The selected-workspace serial scheduler sweeps immediately at open/resume, then one hour after each completed sweep. Lifecycle/CI events, eligibility deadlines, skips and failures cannot accelerate cleanup. Missed opportunities never stack. Workspace replacement/close cancels subsequent effects, not a Git/filesystem operation already started. No Pi cleanup worker, remote-CI polling or daemon after app exit is involved.
 
-### Current closure policy
+## Current closure policy
 
 All three resource types use exactly one age authority: the current canonical checklist's owner-written `**Closed at:**` zoned ISO instant, normalized to UTC. Exactly one supported status is required. Current `✅ Done` and `❌ Cancelled` are closed; a current nonterminal status excludes the task even when old closure fields remain. Missing, duplicate, malformed or future dates/status retain the resource with a bounded diagnostic. `Closure ID` may correlate lifecycle events but is not required for scheduled disposal.
 
@@ -121,7 +131,7 @@ With a separately authorized compatible runtime update, only positively allocate
 
 **Recovery risk is explicit:** closed-task scratch, dirty/untracked/ignored/uncommitted/unmerged/unpushed worktrees and remote-only or undelivered origin content are disposable. Remote refs may be deleted despite an open PR, local-ahead commits or checked-out source. Recovery can require a follow-up task and recreated worktree; discarded content is not guaranteed recoverable. Rollback cannot recover already deleted content.
 
-### One bounded current association view
+## One bounded current association view
 
 One sweep-local view covers canonical tasks and their current repository/feature/base records and source-alias targets. Each selected repository binding is resolved once; known same-origin clones share branch conflicts. Exact current cross-task feature/base/physical/alias claims preserve the affected resource, including claims from terminal tasks. Base aliases such as `origin/main` normalize to `main`; feature names stay literal. Missing unrelated metadata is not a wildcard claim; null/missing base and feature fields on an unrelated row do not veto a whole origin repository. Positive exact feature/base claims still count on incomplete rows, while malformed essentials on the selected owner or incomplete bounded inventory retain affected candidates. No committed dirty/deleted claims, historical claimant walks or final stabilization scans remain. A claimant appearing after observation is an accepted race, not a reason to reconstruct the old proof stack.
 
@@ -133,7 +143,16 @@ Origin discovery inventories the exact verified repository's live heads. Within 
 
 Names are fallback evidence, never a task record, ownership receipt or deletion authorization. Closure/age, current controls, inventory bounds and exact observed-SHA effects remain independent. Older named branches remain discoverable after the current feature name changes; scheduled discovery does not reconstruct PR/session history. Ambiguous old repair refs need separately authorized exact-case reconciliation through supported tooling based on real task/repository evidence; if unavailable, retain and report, never backfill guessed metadata or treat a merged PR alone as deletion permission. Missing essential base metadata on the selected owner still refuses that candidate; unrelated incomplete rows follow the bounded association contract above. This naming/association change does not backfill or remediate legacy metadata.
 
-### Concrete deletion safeguards
+## Concrete deletion safeguards
+
+Select [scratch](#scratch-deletion-safeguards), [physical worktrees](#physical-worktree-deletion-safeguards),
+[absent registrations](#absent-registration-deletion-safeguards) or
+[origin refs](#origin-ref-deletion-safeguards) for the affected effect, together with
+[retention's shared implementation context](#automatic-terminal-task-retention).
+Physical/registration uncertainty also requires the origin-ref safeguards when it
+can affect associated ref disposal.
+
+## Scratch deletion safeguards
 
 **Scratch:** only physical canonical `<workspace>/tmp/<epic-id>/<task-id>` directories uniquely mapped to selected-workspace tasks are candidates. Pin workspace, ancestors and target; reject symlink/redirect/replacement/mount boundaries. Descriptor-relative no-follow traversal unlinks contained aliases without following them, including dangling source aliases, nested repositories, FIFO/socket and tracked disposable contents. Never traverse into task state/content, primary clones or external alias targets. Registered disposable effects pin their observed category registration/marker and canonical ancestors again before traversal; replacement or malformed proof refuses early deletion; an exact genuine historical marker does not. Logs, screenshots and downloads expire with their evidence/default seven-day root without archiving. Preserve necessary evidence in durable task/PR text; do not commit or upload new screenshots.
 
@@ -149,6 +168,8 @@ Storage only briefly observes a shared task lease at sample start/commit, never
 across traversal; busy coverage retains prior facts. The saved root stamp survives
 cache/restart comparison without consuming truncated reports. Cleanup failure stays
 failed and its original evidence remains; source rollback cannot restore data.
+
+## Physical worktree deletion safeguards
 
 **Physical worktrees:** bounded configured-root and verified-primary registration inventory is physical-first, not reconstructed from mutable branch metadata. Exclusive receipts bind exact workspace/epic/task/target identity. Verify nonprimary target, selected primary/common-Git/admin/receipt/target/ancestor identities at the effect boundary. Missing, foreign, replaced or nonexclusive ownership retains; never silently adopt it. Multiple receipt-owned targets for one task remain independent. Explicit same-repository allocations retain separate literal branch/base/PR rows; current `source-allocations/<repo>/<branch-segment>` aliases contribute exact competing claims alongside the established default aliases. Alias expiration does not hide physical receipt-owned targets or renew their closure age. For supported recreation/selection after disposal, see [source setup](pivan-harness-cli.md#recovering-and-selecting-allocations-t1791); recovery is not cleanup, receipt adoption or a broad registration prune. Inventory caps remain 256 parents/primaries, 4,096 entries per namespace/registration directory and 16,384 combined observations; incomplete inventories preserve their targets. Diagnostics retain at most 128 details plus omissions.
 
@@ -170,7 +191,11 @@ single-force/manual confirmation rules. Notification refusal is pre-effect;
 partial Git errors/timeouts stay failed and retain residual evidence. Storage
 itself remains read-only toward measured contents; this protocol grants no cleanup.
 
+## Absent-registration deletion safeguards
+
 **Absent-directory registrations:** a prunable label is not permission. Require current exclusive receipt, verified topology/admin/common-Git/HEAD and independent current exact target/HEAD association, or an actual original-target started-effect journal. Without this authority retain with a diagnostic; no candidate history lookup repairs it. Keep the journaled bounded registration inventory and atomic maintenance-owned non-directory reservation at the absent name. Remove only pinned no-follow entries; release only the transaction's own guard after confirmed registration absence. Lost reservations, recreated targets, unexpected entries or replacements retain. Registration reconciliation and physical removal remain distinct counts; already absent is not newly deleted. Partial registration uncertainty preserves its associated origin ref.
+
+## Origin-ref deletion safeguards
 
 **Origin refs:** selected-workspace resolution is explicit, never basename-only or rescued by a same-named managed clone. Primary/top-level/common-Git and a single matching fetch/push origin must agree. Reject credential-bearing/unsupported provider URLs. GitHub.com origins are supported. Obtain only exact repository/default identity, once per verified binding; unknown/authentication/transport/malformed identity retains. Exclude current default/base/shared refs and current cross-task conflicts. Validate ref grammar and full inventory SHA. No ancestry, object fetch, delivery/PR/local-work, branch-protection/rules/visibility capability proof or repeated provider bracketing remains. Server-enforced protection still binds and refusal is reported, never bypassed.
 
@@ -178,13 +203,13 @@ The only remote mutation is one exact expected-SHA compare-delete against the ob
 
 <a id="device-independent-durable-identity-t1754"></a>
 
-### Device-independent durable identity
+## Device-independent durable identity
 
 OS device numbers are mount observations that change across reboot/remount, so a **saved** device is evidence only. Manual/shared owner receipts, retention smoke scopes, participant receipts, branch-health workspace bindings, repair-request keys, Pi grouping sidecars and saved `device:inode` Start/successor/publication bindings compare inode (plus type and birth when both sides have it); receipts written without birth stay readable. Short-lived descriptor, mount-boundary and race checks inside one operation still compare the live device and inode. Legacy device-keyed repair records and grouping sidecars are found by bounded lookup, never rewritten on read; conflicting candidates refuse for exact-target reconciliation. Compatibility grants no Start, merge, repair or deletion authority.
 
 <a id="device-independent-scheduled-ownership-t1475"></a>
 
-### Device-independent scheduled ownership
+## Device-independent scheduled ownership
 
 Scheduled proofs use `["scheduled-inode-birth-v1", inode, type, birth-time]` in the exact canonical workspace/task and configured worktree namespace, corroborated by primary/common-Git/admin topology and current competing claims. This is not a global inode identifier or permission by pathname. Inode/type/birth replacement, foreign scope, symlinks and current mount boundaries still refuse. Native/Python flock and open-descriptor comparisons retain contemporaneous device observations solely for current-operation coordination, not durable ownership.
 
@@ -194,11 +219,11 @@ New scheduled keys omit devices from known typed identity fields, preserving opa
 
 Older scheduled readers cannot resume tagged proofs and fail closed; manual readers retain their original identity contract. Preserve journals before any downgrade and use a matching forward runtime for recovery. [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) grants no live reconciliation. The bounded final-200-report-row omission limitation is unchanged; an omitted detail is not evidence that ownership passed.
 
-### Activity, coordination and manual separation
+## Activity, coordination and manual separation
 
 Scheduled physical and scratch disposal remain activity/content independent: live/retained sessions, processes, cwd/open files, participant receipts/shared leases, task/Git locks, CI and dirty disposable contents do not veto or renew age. Overdue resources can disappear beneath live processes. Sweeps neither consult nor retire participant receipts as a prerequisite and never kill holders or erase locks to manufacture eligibility. Shared workspace-inode admission and exclusive maintenance-directory-inode single-flight remain independent target controls. Short exact-task scratch transactions additionally serialize allocation/reuse with fresh deletion proof/traversal, without leasing runtime use or extending closure age; unrelated task setup is not excluded. Manual confirmed Sources removal, explicit legacy cleanup and lifecycle resolution keep their separate confirmation/activity/content/history protections unchanged.
 
-### Bounds, reports and inspection
+## Bounds, reports and inspection
 
 Keep existing cancellation, finite output/inventories, 30-second local planning, rotating 64-live-origin opportunity window, 240-second origin phase, cumulative 60-second candidate plan/effect budget, 15-second transport calls and 1,800-second native deadline. No parallelism, larger budgets or immediate retries. Branch work starts independently after scratch/physical work; each plan streams to its effect. Rotating opportunities provide bounded fairness, not a completion-time guarantee.
 
@@ -220,7 +245,7 @@ The opt-in disposable measurement driver is `tools/pivan-harness/tests/fixtures/
 
 Source-native local/origin/orphan fixtures exercise the real scheduler and parent-stream transport on owned disposable resources. A narrowing-only smoke manifest cannot hide competing claims or grant eligibility; production calls remain unscoped. Never run the ignored allowlisted live smoke without separately explicit scope. Apply [installed-helper compatibility](pivan-harness-cli.md#pivan-harness-cli-and-command-manifest).
 
-### Scratch closure diagnostics and explicit legacy resolution
+## Scratch closure diagnostics and explicit legacy resolution
 
 Scheduled inspection reports missing/duplicate/malformed/future current `Closed at`, invalid status, current conflicts or concrete target errors. It never invents a date, resolves Git history or backfills old packets. Restore actual owner-written evidence; when genuinely unavailable retain or seek separately authorized exact-target manual disposition.
 
@@ -232,7 +257,7 @@ pivan-harness task-finalize <absolute-task-path> --close-authorized --resolve-cl
 
 This opt-in operation retains its original canonical target/writer/lock/content-durability and bounded historical proof semantics. It can recover a provable actual historical instant while preserving attribution/status/provider/lock/tail history; it never stamps now on an undated legacy task, creates grace, performs cleanup or bulk adoption. Scheduled cleanup never calls it. Missing history needed by this explicit operation is its own limitation, not a scheduled prerequisite.
 
-### Separately authorized incident adoption and exact-target recovery
+## Separately authorized incident adoption and exact-target recovery
 
 For helper updates, apply [installed-helper compatibility](pivan-harness-cli.md#pivan-harness-cli-and-command-manifest).
 Existing incident data remains; an implementation session must not run live apply. Before any separately authorized exact-target recovery, retain the original native/helper run IDs, errors, reports/journals and necessary durable evidence. Refresh the canonical status/clock, target and ancestor ownership/identities, category registration/marker and any historical marker provenance; distinguish the surviving original allocation from a replacement. An errno, old path, size or prior eligibility snapshot grants no permission. On missing/changed proof or independent ACL/immutable protection, retain and route through the supported owner for an exact decision, never broad chmod, hold clearing, guessed dates or accelerated retry. Source rollback cannot restore already deleted data.

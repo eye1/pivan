@@ -54,7 +54,13 @@ The features are `cockpit`, `editor`, `git`, `kanban`, `monitoring`, `onboarding
 
 `tooling/frontend-ownership.json` declares feature owners, explicit outside-tree assignments and exact named permissions, with no temporary edges. Files in a declared `src/features/<name>/` folder are owned without per-file entries; complete browser scanning still rejects unknown feature folders, unowned files and stale or duplicate assignments. Folder ownership does not make private modules public. [Feature boundaries](frontend-feature-boundaries.md) owns the allowed graph and public APIs; [app composition](frontend-app-composition.md) owns app/store/provider lifetimes, shared/platform contracts and cycle/import enforcement. Prefer feature-local code over the retained horizontal folders.
 
-Each area has one contract guide; read it, and its state boundary where one exists, before changing that area:
+Each area has one contract guide. Before changing that area, read its introduction
+and read map, the contracts selected for the affected operation, and its state
+boundary where one exists. Links below select owners, not a mandatory whole-file
+read of unrelated operations. Without a map, use the affected named H2 contracts
+and shared ownership context. Union adjacent/shared consumers; uncertain or
+cross-cutting impact expands the read. Explicit complete-guide/packet obligations
+remain binding under the [source-guide selection rules](pivan-overview.md#how-to-select-and-read-sections):
 
 - `kanban`: [Kanban workflows](kanban-workflows.md); state: [feature eligibility](state-architecture.md#feature-eligibility-boundary).
 - `session-events`: [Session event workflows](session-event-workflows.md); state: [Pi RPC event facts](state-architecture.md#pi-rpc-event-facts).
@@ -82,15 +88,15 @@ Then follow the feature/state routes above for the affected behavior.
 Read the owning contract for the surface you change; inspect its source for current
 field names rather than treating this router as a second behavior specification.
 
-| Surface or lifecycle                        | Contract owner                                                                                                                                    |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sidebar, Workspace, Sources and Built-ins   | [Workspace browsing](workspace-browsing.md), [Sources](sources-browser.md), [built-in browser](bundled-harness-skills.md#read-only-browser-t1708) |
-| Editor tabs and diff rendering              | [Editor documents](editor-documents.md), [Git workflows](git-workflows.md)                                                                        |
-| Cockpit visibility, tabs and projections    | [Cockpit projections](cockpit-projections.md), [state rules](state-architecture.md#architecture-rules-a10-a15)                                    |
-| Pi launch, transport and session identities | [Session launch](session-launch-workflows.md), [Pi event contract](integration-event-sources.md#pi-rpc-cockpit-events)                            |
-| Task assignment and activation              | [Assignment matrix](integration-event-sources.md#task-assignment-and-activation)                                                                  |
-| Workspace discovery and refresh             | [Workspace scanning](backend-architecture.md#task-metadata-and-workspace-scanning-t0978)                                                          |
-| Native restart and frontend-only recovery   | [Persistence](state-architecture.md#localstorage-persistence), [frontend recovery](frontend-reset-recovery.md)                                    |
+| Surface or lifecycle                        | Contract owner                                                                                                                                                     |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sidebar, Workspace, Sources and Built-ins   | [Workspace browsing](workspace-browsing.md), [Sources](sources-browser.md), [built-in browser](bundled-harness-skills.md#read-only-browser-t1708)                  |
+| Editor tabs and diff rendering              | [Editor documents](editor-documents.md), [Git workflows](git-workflows.md)                                                                                         |
+| Cockpit visibility, tabs and projections    | [Cockpit projections](cockpit-projections.md), [state rules](state-architecture.md#architecture-rules-a10-a15)                                                     |
+| Pi launch, transport and session identities | [Session launch read map](session-launch-workflows.md#public-contracts-and-single-owners), [Pi event read map](integration-event-sources.md#pi-rpc-cockpit-events) |
+| Task assignment and activation              | [Assignment matrix](integration-event-sources.md#task-assignment-and-activation)                                                                                   |
+| Workspace discovery and refresh             | [Workspace scanning](backend-architecture.md#task-metadata-and-workspace-scanning-t0978)                                                                           |
+| Native restart and frontend-only recovery   | [Persistence](state-architecture.md#localstorage-persistence), [frontend recovery](frontend-reset-recovery.md)                                                     |
 
 ## Removed runtime paths
 
@@ -141,6 +147,6 @@ Guided task creation is the **New AI Session → Create task** path. Do not conf
 ## Other routes
 
 - Dev bridge and screenshot smoke commands: [`dev-bridge.md`](dev-bridge.md).
-- Validation, checkout preparation and PRs: [`development-testing.md`](development-testing.md); CI internals: [`ci-infrastructure.md`](ci-infrastructure.md).
+- Validation, checkout preparation and PRs: [validation read map](development-testing.md#validation), [preparation](development-testing.md#prepare-a-checkout) and [PR delivery](development-testing.md#propose-a-change); CI internals: [`ci-infrastructure.md`](ci-infrastructure.md).
 - Release-note fragments and release-cut workflow: [`release-notes.md`](release-notes.md).
 - Blank windows, HMR storms, cursor jumps, stale process groups, recurring Pi RPC gotchas: [`gotchas.md`](gotchas.md).

@@ -1,7 +1,7 @@
 # Pivan — Source guide
 
 Read this compact core, then the relevant sections below. Start with ordinary
-[contributor setup](development-testing.md#gui-contributor-setup) and [development/testing](development-testing.md).
+[contributor setup](development-testing.md#gui-contributor-setup) and the [validation read map](development-testing.md#validation).
 Pivan installation, managed tasks and native sessions are optional contribution tools.
 
 ## Orientation and authority
@@ -41,7 +41,11 @@ Read the owners for the affected action; this router does not restate their cont
 ## How to select and read sections
 
 Union matching routes and adjacent affected boundaries, then turn named sections
-into bounded tool reads:
+into bounded tool reads. A guide link without a fragment selects its introduction
+and read map, then the affected contracts—not every command/capability in the file.
+When no read map exists, select the affected named H2 contracts and their shared
+ownership context. Explicit complete-guide/runbook and existing packet obligations
+still bind; uncertainty expands the read, never silently drops a constraint:
 
 1. Discover current heading lines, for example with `rg -n '^#{1,6} ' -- "<file>"`.
    Use current content, not stale packet line numbers. Locate and disambiguate
@@ -71,10 +75,13 @@ and carry proportionate presentation intent into the existing plan/technical pac
 Use the same guidance and packet intent during UI implementation and review.
 
 For repository changes read [preparation](development-testing.md#prepare-a-checkout),
-[validation](development-testing.md#validation) through adaptive examples (CI internals
-are conditional), and [proposing a change](development-testing.md#propose-a-change).
-Before app smoke read the relevant [Dev bridge launch/capture](dev-bridge.md#launch-modes)
-and [evidence](dev-bridge.md#smoke-evidence-contract) sections. App fixtures are runtime
+the [validation core](development-testing.md#validation),
+[sequencing](development-testing.md#early-behavior-feedback-and-stable-head-validation),
+[adaptive evidence selection](development-testing.md#adaptive-validation-and-parallel-worktrees)
+and [proposing a change](development-testing.md#propose-a-change). Compiler admission,
+CI internals and focused recovery follow the validation map's action triggers.
+Before app smoke read the [Dev bridge common read map](dev-bridge.md), including
+the selected launch mode, capture, evidence recipe and summary. App fixtures are runtime
 inputs, not a requirement to manage the contribution through Pivan.
 
 Public-docs/operator/repo-operation impact reads [fragment checklist](release-notes.md#close-time-checklist-for-agents)
@@ -102,7 +109,8 @@ relevant trace delta, then plan for referenced rationale. Built-ins/helpers reso
 at advertised native Pi paths, not legacy workspace copies.
 [Bundled skills](bundled-harness-skills.md) owns precedence/plugins/compatibility.
 
-Product contracts are separate: [source worktrees](pivan-harness-cli.md#source-setup-and-worktree-contracts),
+Product contracts are separate, selected when changing or diagnosing their behavior
+rather than as universal managed-execution prerequisites: [source worktrees](pivan-harness-cli.md#source-setup-and-worktree-contracts),
 [PR publication](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes),
 [checked foreground merge](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync),
 [foreground CI and retired-handoff compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
@@ -123,8 +131,8 @@ product contracts:
 
 ## Behavior routes and code evidence
 
-**Docs-only changes** read the compact core above, [docs-only validation](development-testing.md#validation)
-(its docs-only paragraph), [proposing a change](development-testing.md#propose-a-change) and the
+**Docs-only changes** read the compact core above, the [validation core and action-triggered read map](development-testing.md#validation),
+[proposing a change](development-testing.md#propose-a-change) and the
 fragment checklist, plus the owning guide for each touched passage. They omit the code
 routes below unless a link, anchor or source pointer they touch names code.
 
@@ -136,12 +144,12 @@ Code changes first read codebase [Source map](agent-codebase-guide.md#source-map
 - **State/selectors/thunks/controlled views:** [Quick rules](state-architecture.md#quick-rules-for-state-touching-agents), [A10–A15](state-architecture.md#architecture-rules-a10-a15), matching feature; as applicable [Selectors](state-architecture.md#selectors), [Action naming](state-architecture.md#action-naming-and-cross-slice-reactions), [Testing](state-architecture.md#testing-strategy), [checklist](state-architecture.md#adding-or-changing-state-checklist). Start `src/store/store.ts`, feature state and reducer/selector/thunk tests.
 - **Persistence/editor:** [localStorage](state-architecture.md#localstorage-persistence), [Editor rule](state-architecture.md#editor-content-rule), [Editor boundary](state-architecture.md#editor-document-boundary) as applicable. `src/store/slices/uiPrefsSlice.ts`, `src/features/editor/`, `src/__tests__/tabsSlice.test.ts`.
 - **Watcher/native sync:** state routes plus [Backpressure](state-architecture.md#side-effects-and-event-backpressure), [Watcher facts](state-architecture.md#file-watcher-facts), [Git](state-architecture.md#git-workflow-boundary)/[Workspace](state-architecture.md#workspace-browsing-boundary); event intro, unsupported paths, [Watcher refresh](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh), [Native sync](integration-event-sources.md#native-git-sync), [Sources](integration-event-sources.md#on-demand-sources-browser). `src/app/events/fileWatcher.ts`, `src/features/workspace/domain/fileWatcherRoutes.ts`, `src-tauri/src/file_watcher.rs`, `src-tauri/src/git_ops.rs`, `src/__tests__/fileWatcherListener.test.ts`.
-- **Pi/cockpit:** state routes + [Pi facts](state-architecture.md#pi-rpc-event-facts); [Pi events](integration-event-sources.md#pi-rpc-cockpit-events) including errors/conformance, [Assignment](integration-event-sources.md#task-assignment-and-activation), unsupported paths. `src/features/session-events/application/`, `src/services/piRpcEvents.ts`, `src-tauri/src/pi_rpc_ops.rs`, `src/__tests__/usePiRpcEvents.test.tsx`, `src/__tests__/harnessThunks.test.ts`.
-- **Guided Create/prompts/receipts/handoff/successor:** [Guided routing](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing), [Publication receipts](integration-event-sources.md#explicit-guided-task-publication-receipts) and touched handoff/successor children; [Task chains](task-successors.md) for start/continuation. `src/features/session-launch/prompts/`, `src/features/kanban/prompts/`, `src/__tests__/guidedTaskCreation.test.ts`, `src/__tests__/kanbanScheduler.test.ts`.
-- **Task/CLI/lifecycle helpers:** [CLI reference](pivan-harness-cli.md) for the touched command, plus [source worktrees](pivan-harness-cli.md#source-setup-and-worktree-contracts), [PR publication](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes), [checked merge](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync), [Kanban workflows](kanban-workflows.md), [task chains](task-successors.md), [completion](terminal-evidence.md) and [scratch retention](task-scratch.md) as applicable. `tools/pivan-harness/cli.py`, `tools/pivan-harness/runtime/agent/`, `tools/pivan-harness/tests/agent/test_rh_task_pr_merge.py`, `src/features/kanban/`.
-- **Remote CI monitoring:** [Monitoring workflows](monitoring-workflows.md) (contracts, protected-branch health), its [disposable fixture](dev-bridge/git-ci-fixtures.md#protected-branch-monitoring-t1625) and state [Monitoring boundary](state-architecture.md#monitoring-boundary). `tools/pivan-harness/runtime/agent/branch_health_latest.py`, `tools/pivan-harness/tests/agent/test_branch_health_latest.py`, `src/features/monitoring/`.
+- **Pi/cockpit:** state routes + [Pi facts](state-architecture.md#pi-rpc-event-facts); the [Pi event read map](integration-event-sources.md#pi-rpc-cockpit-events) (core, errors, conformance and fidelity, plus affected measurement/wait/bundle contracts), [Assignment](integration-event-sources.md#task-assignment-and-activation), unsupported paths. `src/features/session-events/application/`, `src/services/piRpcEvents.ts`, `src-tauri/src/pi_rpc_ops.rs`, `src/__tests__/usePiRpcEvents.test.tsx`, `src/__tests__/harnessThunks.test.ts`.
+- **Guided Create/prompts/receipts/handoff/successor:** [Guided routing](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing), the [publication read map](integration-event-sources.md#explicit-guided-task-publication-receipts) (wire and assignment, plus affected recovery/handoff/successor contracts); [Task chains](task-successors.md) for start/continuation. `src/features/session-launch/prompts/`, `src/features/kanban/prompts/`, `src/__tests__/guidedTaskCreation.test.ts`, `src/__tests__/kanbanScheduler.test.ts`.
+- **Task/CLI/lifecycle helpers:** [CLI command map](pivan-harness-cli.md#commands), then the touched command's named contract/read map, plus [source worktrees](pivan-harness-cli.md#source-setup-and-worktree-contracts), [PR publication](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes), [checked merge](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync), [Kanban workflows](kanban-workflows.md), [task chains](task-successors.md), [completion](terminal-evidence.md) and [scratch retention](task-scratch.md) as applicable. `tools/pivan-harness/cli.py`, `tools/pivan-harness/runtime/agent/`, `tools/pivan-harness/tests/agent/test_rh_task_pr_merge.py`, `src/features/kanban/`.
+- **Remote CI monitoring:** [Monitoring ownership](monitoring-workflows.md#contracts-and-single-owners) and the [protected-health read map](monitoring-workflows.md#protected-branch-health-t1625), its [disposable fixture](dev-bridge/git-ci-fixtures.md#protected-branch-monitoring-t1625) and state [Monitoring boundary](state-architecture.md#monitoring-boundary). `tools/pivan-harness/runtime/agent/branch_health_latest.py`, `tools/pivan-harness/tests/agent/test_branch_health_latest.py`, `src/features/monitoring/`.
 - **CI:** [technical reference](ci-infrastructure.md), [diagnostics](ci-infrastructure.md#local-runtime-diagnostics), focused recovery and current hosted jobs; [Local CI history](local-ci-history.md) only for history changes. `scripts/local-full-ci.sh`, `scripts/ci_path_classifier.py`, `scripts/local_full_ci_applicability.py`, their tests in `scripts/tests/`, `.github/workflows/ci.yaml`.
-- **Backend/transport:** relevant [capability/dependency contract](backend-architecture.md), plus state/event routes when publishing frontend facts. `src-tauri/src/transport.rs`, `src-tauri/crates/`, capability-local tests.
+- **Backend/transport:** [dependency direction](backend-architecture.md#dependency-direction) and the affected capability's named contract in [backend architecture](backend-architecture.md), plus state/event routes when publishing frontend facts. `src-tauri/src/transport.rs`, `src-tauri/crates/`, capability-local tests.
 - **Release/build/sign/package/publish:** complete release route above; SETUP if tools unavailable. `scripts/release_full.py`, `scripts/collect_release_note_fragments.py`; fragment `--check` and runbook artifact assertions, no promised dedicated release-helper test.
 
 For memory growth or WebContent termination, start with [Memory investigation](memory-investigation.md): a short diagnostic sequence, qualified tools/limitations and the incident/fix/regression ledger. Follow its detailed runbook links only for the chosen observation.

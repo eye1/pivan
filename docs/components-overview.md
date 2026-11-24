@@ -77,13 +77,19 @@ Rust dependencies point inward: native adapters/Tauri transport → capability a
 
 ## LLM–harness responsibility balance
 
+Read this core and the [responsibility matrix](#responsibility-matrix) for ownership
+changes. [Collaboration](#collaboration-loop) describes the feedback procedure;
+[worked examples](#worked-responsibility-examples) resolve common boundary mistakes;
+[design heuristics](#design-heuristics-enough-structure-not-overreach) guide new mechanics.
+Select those supporting sections when the affected design or uncertainty calls for them.
+
 **The operator directs; the LLM exercises engineering judgment; Pivan manages execution and state; tools/providers report observed facts and enforce their own external constraints.** Stable operational contracts make work inspectable without turning the harness into a second engineering decision-maker.
 
 Here, **LLM session** means the model working through Pi's local model/tool loop: the provider returns model responses, while Pi executes local tools. **Harness** is shorthand for cooperating owners, not one all-powerful process: the CLI implements supported helper procedures; the app owns orchestration and UI projection. The session interprets current operator intent and task/workspace/run guidance. Saved controls govern their named effects until explicitly changed through supported paths; generated prompts and observations are not consent.
 
 This is the current **source contract**. [Completion compatibility](terminal-evidence.md#attributed-completion-t1229), [artifact-free defaults](terminal-evidence.md#retired-terminal-evidence-reports-t1743) and [operation controls](app-operations.md#wire-contract-v1) own their detailed boundaries; [runtime delivery](#runtime-dependencies-and-delivery) distinguishes source changes from installed capability.
 
-### Responsibility matrix
+## Responsibility matrix
 
 | Responsibility                                                  | Primary owner and handoff                                                                                                                              | Boundary                                                                                                                       |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -97,7 +103,7 @@ This is the current **source contract**. [Completion compatibility](terminal-evi
 | Attributed lifecycle and independent observations               | Operator/authorized session judges completion; finalizer persists it; app projects lifecycle, worker state and provider facts separately               | Done, structural validity and percentage certify neither tests nor PR merge and grant no follow-on effect                      |
 | Operator-facing projection                                      | App orchestration/parser/selectors expose file, session and operation facts in the UI                                                                  | Runtime facts do not acquire operator selection/tab/Cockpit intent                                                             |
 
-### Collaboration loop
+## Collaboration loop
 
 1. **Interpret and produce:** the session reads operator intent, policy and canonical task files, then chooses an approach, executes authorized work and records current state/evidence.
 2. **Check and perform:** supported harness procedures validate structures or carry out stable operations with explicit inputs/effects; app callers retain their separate operation contract.
@@ -107,14 +113,14 @@ This is the current **source contract**. [Completion compatibility](terminal-evi
 
 Repeatable procedures make inputs, effects and failures consistent; they do not guarantee GitHub/network/filesystem outcomes, remove I/O or concurrency failures, or make model results deterministic. Reconcile uncertain effects before deciding what to do next.
 
-### Worked responsibility examples
+## Worked responsibility examples
 
 - **Valid checklist versus meaningful completion:** the session records phases and truthful evidence; `checklist verify` checks the canonical format, and the app parser displays the structured items. A valid checklist with every box checked can still describe an incorrect implementation or missing acceptance evidence. The operator or authorized session compares work/results with the goal and owns the attributed completion judgment. The finalizer checks identity, representation and writer ownership, not evidence adequacy; Done preserves failed/open observations and grants no follow-on action. Handoff: authored state → structural diagnostics/projection → semantic/evidence review and correction, not “valid means finished.”
 - **Creative implementation versus repeatable delivery:** the session chooses a design, writes the change and selects sufficient validation. Supported worktree/PR helpers implement isolation, repository metadata and publication mechanics; Git/hosting supply actual branch/PR/check facts. The session supplies reviewed inputs and interprets those outcomes under task authority. Handoff: solution and evidence → supported delivery procedure → verified result. A created PR is neither approval nor proof of correctness.
 - **Authorized repair versus delivery restrictions:** the session forms hypotheses, gathers diagnostics and repairs within scope while preserving original failed results. Failed validation, an open PR or a past interruption does not globally veto explicitly authorized analysis/repair/Resume. Local validation/smoke and applicable human/provider gates still constrain delivery; native target/worker exclusion and current Stop/Pause still constrain execution. Handoff: diagnostic evidence → truthful state → continued authorized work or the exact action-specific gate. Neither a lane move nor Done manufactures consent.
 - **Launch target versus packet quality:** readiness binds the canonical directory and safely consumed files, not evidence adequacy, editorial completeness or generated progress. Missing optional packet material may be the authorized repair work. Native request provenance, active creation/worker exclusion and exact successor consent remain independent; readiness is not Start permission.
 
-### Design heuristics: enough structure, not overreach
+## Design heuristics: enough structure, not overreach
 
 - Keep **open-ended reasoning with the session**: interpretation, design trade-offs and uncertain diagnosis need context and adaptation. Do not encode them as exhaustive scripts or prescribe a single solution strategy merely to make execution look orderly.
 - Put **stable mechanics behind supported helpers** when inputs, effects and failure contracts are repeatable. Do not make the model rediscover worktree setup, canonical formatting or PR plumbing on every task.

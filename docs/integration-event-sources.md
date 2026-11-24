@@ -2,7 +2,7 @@
 
 **Purpose:** canonical reference for Pi RPC, file-watcher and native Git event sources. Embedded terminals, HTTP event ingestion, hook-driven GUI lifecycle and Pi CLI/non-RPC GUI support are intentionally absent; [Unsupported runtime paths](#unsupported-runtime-paths) states the exact boundary.
 
-Read this introduction and Unsupported runtime paths for integration work, then select the matching source sections through the [quickstart](pivan-overview.md#behavior-routes-and-code-evidence). Watcher/native-sync work does not require publication receipts, successor or receipt-fixture smoke details unless those behaviors are touched. Pi RPC work includes error/settlement and conformance subsections; publication/handoff work includes its consent and replay rules. Cross-cutting/uncertain ownership expands conservatively to the full relevant contract. Removed HTTP event names are historical reference only. Current source/tests prove implemented mappings, never permission to change intent or opt-in boundaries.
+Read this introduction and Unsupported runtime paths for integration work, then select the matching source sections through the [quickstart](pivan-overview.md#behavior-routes-and-code-evidence). Watcher/native-sync work does not require publication receipts, successor or receipt-fixture smoke details unless those behaviors are touched. Pi RPC work uses the [event read map](#pi-rpc-cockpit-events); publication/handoff work uses the [receipt read map](#explicit-guided-task-publication-receipts), including the affected consent and replay rules. Cross-cutting/uncertain ownership expands conservatively to the full relevant contract. Removed HTTP event names are historical reference only. Current source/tests prove implemented mappings, never permission to change intent or opt-in boundaries.
 
 The optional [Claude Code subscription integration](claude-code-subscription.md)
 runs as a pinned provider **inside Pi**, loaded only for enabled future
@@ -40,6 +40,14 @@ These paths are intentionally absent and must not be reintroduced:
 ---
 
 ## Pi RPC cockpit events
+
+For event-pipeline changes read this core, [errors/settlement](#error-visibility-and-run-settlement),
+[conformance](#pi-rpc-conformance-matrix-current-bundle) and
+[fact fidelity](#pi-150-fact-fidelity). Add [delivery measurements](#response-delivery-measurements)
+and/or [model wait](#live-model-wait-projection) when their facts or consumers change;
+bundle/runtime upgrades also require [current compatibility](#current-bundled-pi-compatibility).
+The [session-event read map](session-event-workflows.md#public-api-and-state-ownership)
+selects frontend lifetime details; union adjacent affected boundaries.
 
 Frontend ingestion and reconciliation use the [session event workflow boundary](session-event-workflows.md).
 Typed transport remains `services/piRpcEvents.ts`; React mounts/disposes one workflow,
@@ -79,7 +87,7 @@ not global storage. The dedicated picker uses the originating model's capabiliti
 
 <a id="response-delivery-measurements-t1203"></a>
 
-### Response delivery measurements
+## Response delivery measurements
 
 The native raw-receipt adapter emits bounded additive `response_measurement`
 progress facts before preview/frame coalescing. Receipt times belong to underlying
@@ -104,7 +112,7 @@ live token count. See [measurement definitions and limits](response-measurements
 
 <a id="live-model-wait-projection-t1162"></a>
 
-### Live model-wait projection
+## Live model-wait projection
 
 The existing `pi-rpc:agent-start` event preserves an additive `eventType` of
 `agent_start` or `turn_start`. Both keep the canonical run active; the initial
@@ -122,7 +130,7 @@ compaction and terminal sessions exclude it. Completion-only boundaries remain
 settlement pending. History/clear never reconstruct live facts, and absent phase
 facts default to not waiting. Terminal/reconnect cleanup discards those facts.
 
-### Error visibility and run settlement
+## Error visibility and run settlement
 
 Assistant `stopReason: error` is projected from authoritative message, turn and
 agent envelopes, including empty content. The native boundary preserves partial
@@ -176,7 +184,7 @@ verify safe context without rewriting the original JSONL. Capture and inspect
 the app screenshot.
 This is protocol-fixture evidence, not a reconstruction of an unavailable incident log.
 
-### Pi RPC conformance matrix (current bundle)
+## Pi RPC conformance matrix (current bundle)
 
 Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 1.5.2. [Pi upgrade history](pi-upgrade-history.md) retains the matrix's establishment and offline re-verification provenance. GUI RPC sessions execute that bundle with an external Node.js runtime; Node `>=22.19.0` is enforced by readiness/runtime diagnostics before a bundled session starts.
 
@@ -201,7 +209,7 @@ For successful `edit`, `diffPayload` is built from Pi's own `tool_execution_end.
 
 <a id="pi-150-fact-fidelity-t1440"></a>
 
-### Pi 1.5.0 fact fidelity
+## Pi 1.5.0 fact fidelity
 
 The published 1.5.0 serializer and producer source are the wire authority. Successful
 input disposition lives in `data.disposition` and already survives the generic
@@ -240,7 +248,7 @@ owned supervisor. Fixture duration is not a live-provider measurement.
 
 <a id="pi-152-upgrade-dispositions-t1776"></a>
 
-### Current bundled Pi compatibility
+## Current bundled Pi compatibility
 
 The bundled package uses Node >=22.19.0 and the external-Node RPC host model.
 Mermaid rendering uses `lovely-mermaid` (Apache-2.0); the lockfile owns exact package,
@@ -315,6 +323,15 @@ replayed ([recovery](task-create-session.md#after-fork-new-clone-switch-or-resum
 
 ## Explicit guided task publication receipts
 
+Publication changes read this wire/delivery core and [assignment and provenance](#publication-assignment-naming-and-provenance).
+Add [pending recovery](#recoverable-pending-publication) for preparation/reconciliation,
+[verified handoff](#opt-in-verified-implementation-handoff) for readiness/Start/consent,
+and [successors](#explicit-successor-continuation) for continuation. Shared receipt
+or origin changes affect these consumers too: read all affected contracts, not only
+the wire schema. Choose [publishing](#executable-isolated-app-smoke),
+[handoff](#verified-handoff-fixture) or [nonpublishing dispatch](#nonpublishing-guided-prompt-dispatch-smoke)
+fixtures according to behavior under test; fixture reads do not grant execution.
+
 New guided Create RPC launches provision a private native-owned receipt directory and an explicit Pi session path in the normal workspace session directory. `PIVAN_TASK_CREATED_CHANNEL` is inherited by the helper independently of mutable Bash task context. The canonical stub helper writes a receipt only after verified publication (a successful push or fresh remote proof recovering a failed push), with or without `--json`; [publication recovery](pivan-harness-cli.md#task-publication-recovery) retains the original commit identity. Notification errors remain post-publication warnings and never trigger reservation, rollback, or publication retry.
 
 Wire v1 is shared in `tools/pivan-harness/tests/fixtures/task-created-v1.json`: schema/type, stable publication-commit event ID, native origin capability, canonical workspace root, relative task path and ID, commit, per-origin publication sequence, and publication timestamp. A per-origin publication lock orders concurrent helper invocations; atomic receipt replacement prevents partial reads. Native registration binds the capability to the exact workspace and originating Pi session path. An exclusive kernel lock prevents another app/session claiming that origin concurrently. Switching/forking the underlying Pi session invalidates the old creation channel.
@@ -325,13 +342,18 @@ Delivery is at least once, not an exactly-once crash transaction. Native retenti
 
 Legacy command inference is restricted to native-confirmed unsupported/historical sessions; unknown capability and rejected current receipts fail closed. The installer ships `runtime/task-created-protocol.json` with the helper. Native checks that receipt capability before provisioning a fresh channel. Separately, `task-identity-protocol.json` must declare the four-digit contract before any new Pi writer starts: app and packaged harness must be upgraded together. Retained origins remain event-authoritative within a compatible identity runtime, not a permission to run an old three-digit writer. Plain CLI publication without an app channel remains unchanged. Successful assignment shares shell-context, planning-cost and artifact-loading effects with historical assignment; existing watcher/Pi writes refresh finalized artifacts with stale-read protection.
 
+## Publication assignment, naming and provenance
+
+Read with the [receipt wire/delivery core](#explicit-guided-task-publication-receipts)
+when changing assignment, identity, planning cost or automatic naming.
+
 The task-owned one-time workspace conversion records [historical task identity associations](task-id-migration.md) in `.pivan/task-id-associations.json`. Native validates its exact epic/numeric/slug associations before exposing them as workspace evidence. Original receipt publication paths stay paired with their Git commits; only projected GUI facts change. Resumed-session inference can consult these historical associations without accepting old explicit selectors. File-watcher routing refreshes workspace facts when this sidecar changes.
 
 Accepted explicit assignment also updates a provably app-owned guided Create name to `Create task · <ticket> · <slug>` for future accepted publications; existing saved names are not migrated. Startup establishes authority only after Pi confirms the initial name and session file; prefix resemblance alone grants no authority. Naming checks the accepted event, workspace, task and session identity across awaits, persists through correlated Pi RPC, then projects the confirmed registered label even for background sessions. Operator `/name` revokes automatic authority immediately and is serialized after any already-issued automatic write; underlying session changes invalidate pending naming. Duplicate receipts do not retry names or notifications. Naming failure leaves assignment/artifacts and acknowledgment intact and emits a bounded warning. Reopened/unknown ownership is preserved rather than backfilled; the already saved name survives Resume.
 
 Planner provenance is captured before the original helper publication attempt, not by this asynchronous receipt consumer. Native provisioning publishes a narrow exact-context `planner-history.json` observation marker while owning the origin lock; session identity invalidation removes it before transport changes. The helper reads that exact bounded session history/current branch and stores the actual provider/model in the original task Git object. Missing/invalid/old/inactive binding remains Unknown without preventing ordinary creation. Receipts, acknowledgments, assignment/cost/naming and pending/Start authority are unchanged; delayed delivery never samples a later current model. See the [schema contract](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#planner-model-provenance-t1509).
 
-### Recoverable pending publication
+## Recoverable pending publication
 
 The helper's opt-in [typed pending contract](pivan-harness-cli.md#opt-in-recoverable-pending-publication)
 is separate from publication-v1 receipts. Immutable exact requests in the live
@@ -364,7 +386,7 @@ reconciliation after safe preparation can observe later ordinary sync publicatio
 no request is resubmitted or task ID reallocated to recover it. Source fixtures do
 not establish historical root cause or installed adoption.
 
-### Opt-in verified implementation handoff
+## Opt-in verified implementation handoff
 
 Guided Create offers **Autostart implementation**, unchecked by default and remembered immediately as one app-wide local preference across workspaces and restarts. Only a stored literal Boolean `true` restores the checked choice; restoring the preference never launches work. Create task also exposes independent **Planning session overrides** and **Implementation autostart overrides**. The implementation controls are disabled until autostart is checked; fresh dialogs begin unset. Each launch captures its own consent and strictly validated optional implementation selection in the live native origin before the creator prompt. Neither planning choices nor later checkbox/dialog changes affect that selection; it is not persisted or restored. Legacy or reopened channels without live captured consent cannot acquire new launch authority.
 
@@ -380,15 +402,20 @@ Producer refusals from `task-start` retain JSON `status`/`message` and add fixed
 
 Native results and correlated notifications distinguish started, rejected/skipped and uncertain. Missing capability is a coordinated app/runtime upgrade or manual recovery condition, not permission to use HTTP, the smoke bridge or prose parsing. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery).
 
+## Verified handoff fixture
+
+Use with the complete [verified handoff contract](#opt-in-verified-implementation-handoff)
+and [receipt core](#explicit-guided-task-publication-receipts).
+
 `tools/pivan-harness/tests/fixtures/task_ready_rpc_driver.py --prepare <new-scratch-root>` extends the isolated receipt fixture with actual finalized helper handoff and normal dispatcher sessions. Only Pi transport/provider execution is substituted. Use rough ideas containing `multi` for two independent tickets or `incomplete` for rejection; every valid helper request is replayed to prove no second worker. The fixture records `handoff.jsonl`, `replay.jsonl` and `implementation.jsonl` under its disposable root, never the operator workspace. `scripts/smoke_task_creation_attempt.sh <fixture-root>` uses this same source-harness/task-ready launch to exercise actual precommit Git interference, exact-attempt recovery, preserved preparation/original failure, one receipt and a captured-consent handoff/replay with exactly one fixture worker. It explicitly sets the disposable remembered autostart preference Off before the real dialog opt-in gesture. Native automatic sync stays Off; the fixture independently publishes only its pinned local-bare-remote object. Git/receipt/worker assertions are nonvisual evidence, not real provider or installed-app certification. Launch that prepared fixture with the disposable launcher `--source-harness --rpc-fixture task-ready` (not `task-created`); the launcher retains the same marked-workspace/source-only admission and isolated HOME/ports.
 
-### Explicit successor continuation
+## Explicit successor continuation
 
 [Task chains and shared starts](task-successors.md) separate optional Kanban declarations from native snapshot-bound approval. Manual Start offers whole-chain or task-only; an already-authorized planner start approves its unchanged snapshot. Fresh task runs receive a completion channel even without an edge; successful finalizer-tail acknowledgment plus authoritative Pi settlement registers continuation automatically. App-level reconciliation reuses normal background Start and its exclusive claim.
 
 Coding requests cite a native-recorded operator-message identity in the same live session. Only operator input/answer gestures set that provenance; generated initial/resume prompts and tool output do not. The coding model is trusted to interpret the explicit instruction into a named target/action, while native code owns message/session binding, directory/snapshot checks, immutable request claims and final RPC commitment. Publication assignment/cost tracking remains independent. Revoked/stopped/failed/uncertain requests fail closed; no background event changes navigation, and [runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies.
 
-### Executable isolated app smoke
+## Executable isolated app smoke
 
 `tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py` replaces only Pi transport/model execution, not the producer, native consumer, workspace scan, Redux assignment, artifact watcher or Resume UI. It publishes through the actual source helper to a disposable local bare Git remote and emits **no Bash/tool metadata or publication output**. It never writes a receipt itself.
 
@@ -407,7 +434,7 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir "$ROOT/receipt
 
 The driver refuses publication unless the selected workspace has its disposable marker. The supervised fixture requires an explicit source-harness choice and never inherits a provider override. The executable smoke asserts real task headers, finalized Plan content, two independent origins, native acknowledgments and close/reopen recovery. It also verifies that no terminal evidence/selector was published or created across planning-cost writes (null scheduler/owner), artifact changes and Resume. Inspect its captured screenshot before accepting visual evidence. Keep logs under the task scratch root; stop only the task-owned dev instance afterward. This is deterministic integration evidence, not an LLM/provider or historical incident reproduction.
 
-### Nonpublishing guided prompt dispatch smoke
+## Nonpublishing guided prompt dispatch smoke
 
 For prompt-layout/attachment dispatch checks that must **not** publish a ticket,
 select the separate `guided-prompt-capture` fixture. Unlike `task-created`,

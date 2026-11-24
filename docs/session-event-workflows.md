@@ -5,6 +5,14 @@ admission, task creation, Git operations or UI navigation authority.
 
 ## Public API and state ownership
 
+Read this API core, [attachment](#listener-readiness-and-reset-attachment),
+[streams and quiet settlement](#streams-and-quiet-settlement) and
+[disposal](#subscription-disposal-and-failed-setup) for subscription/event changes.
+Compaction work adds [compaction reconciliation](#compaction-reconciliation);
+publication work adds [receipt notification/recovery](#receipt-notification-and-recovery).
+Shared router/lifetime changes include both consumers. The [Pi event read map](integration-event-sources.md#pi-rpc-cockpit-events)
+selects native/wire and shared settlement obligations; this map does not replace them.
+
 - `src/features/session-events/application/index.ts` exposes
   `createSessionEventWorkflow`, `createSessionEventMemory` and narrow clock, event
   source, facts, presentation and foreign-effect contracts. It imports no React,
@@ -24,12 +32,16 @@ admission, task creation, Git operations or UI navigation authority.
   Pending prompt previews are consumed through a capability; Redux is still the sole
   owner of rendered session/activity state.
 
+## Listener readiness and reset attachment
+
 Ordinary launch response readiness follows response-listener registration, before
 other listeners and initial refresh. [Frontend-reset attachment](frontend-reset-recovery.md)
 uses a separate full-listener barrier and native original-history cut: history is
 hydrated without live effects, current routing safety facts are seeded, and only
 newer buffered events are released. Receipt reconciliation waits for attachment
 and retains pre-reset publication/ready exclusions across panel remounts.
+
+## Streams and quiet settlement
 
 Text/thinking and cumulative tool arguments retain frame batching (with a 16ms
 fallback); boundary events flush accepted streams first. Streaming measurements
@@ -57,6 +69,8 @@ alone are nonterminal. Terminal events and disposal clear probe timers and safet
 state; late replies/send failures never affect newer work. There is no automatic
 abort, reconnect, prompt replay or model request. Git flush retry stays 150ms.
 
+## Compaction reconciliation
+
 Manual composer compaction uses one panel-lifetime request ID/completed-bit tracker
 for IO correlation, not rendered session state. A matching response and its end
 event publish one concise outcome; uncorrelated replies cannot clear a newer episode.
@@ -82,6 +96,8 @@ cancellation is not a run-terminal fact; automatic retry remains Running. Normal
 settlement, statistics and turn-done Git effects remain deduplicated. Disconnect,
 disposal and authoritative settlement discard request correlation. This is frontend
 reconciliation, not an extra compact request, provider retry or installed-app proof.
+
+## Receipt notification and recovery
 
 There is no receipt/readiness interval or Scheduler producer. A private native
 channel-directory owner emits `pi-rpc:publication-available` hints (session identity and
@@ -113,6 +129,8 @@ stay in originating Session diagnostics, not a fabricated recurring job. Older a
 their old polling behavior; publication-v1 helper records and standalone CLI are unchanged.
 [Runtime adoption](components-overview.md#runtime-dependencies-and-delivery) applies
 to the new native/frontend commands; consent is never backfilled.
+
+## Subscription disposal and failed setup
 
 The shared transport releases session handlers and its failed setup promise when a
 native listener registration rejects, preserving the original error. A later explicit

@@ -2,7 +2,7 @@
 
 The bridge is Pivan's local HTTP control surface for development smoke tests. It lets scripts drive a live Tauri app, inspect state/DOM, set up UI state, and request app-owned screenshots without manual clicking.
 
-This file is the common smoke runbook: launch an owned development instance, confirm readiness and identity, drive and assert the behavior, capture, and record evidence. Command syntax is not repeated here: `scripts/dev_bridge.sh help` lists the commands and `scripts/dev_bridge.sh help <command>` explains one. Specialized fixtures and diagnostics are on the [scenario pages](#scenario-pages); read one only when the task needs it.
+This file is the common smoke runbook: launch an owned development instance, confirm readiness and identity, drive and assert the behavior, capture, and record evidence. Read the introduction, [quick path](#quick-path-for-task-smoke), selected [launch mode](#launch-modes), [commands](#commands-and-results), [capture](#screenshot-capture), [evidence contract](#smoke-evidence-contract), [risk-selected recipe](#risk-selected-smoke-recipe) and [summary](#taskpr-evidence-summary) for app smoke; add diagnostics only when affected. Command syntax is not repeated here: `scripts/dev_bridge.sh help` lists the commands and `scripts/dev_bridge.sh help <command>` explains one. Specialized fixtures and diagnostics are on the [scenario pages](#scenario-pages); read one only when the task needs it.
 
 The bridge is local and opt-in:
 
@@ -58,7 +58,14 @@ Do not launch `src-tauri/target/debug/Pivan` directly for dev smoke; Vite will n
 
 ## Launch modes
 
-### Dev build
+Choose [Dev build](#dev-build) for an ordinary authorized development instance or
+[Disposable development smoke](#disposable-development-smoke-recommended-for-task-fixtures)
+for isolated fixtures. Managed fixture work reads both: the dev preparation/readiness
+rules still apply. Production and manual diagnostics use their separate
+[production](dev-bridge/production.md) and [diagnostic](dev-bridge/diagnostics.md#operator-driven-manual-diagnostic-instance)
+routes; selecting a mode supplies no launch or presentation authority.
+
+## Dev build
 
 For ordinary feature work, launch from the repo or task worktree:
 
@@ -79,7 +86,7 @@ Use `wait-health` immediately after launch. It waits for `/health` and for the f
 
 Production launches and the operator-driven manual diagnostic instance have their own rules: see [Production bridge](dev-bridge/production.md) and [Memory and performance diagnostics](dev-bridge/diagnostics.md#operator-driven-manual-diagnostic-instance).
 
-### Disposable development smoke (recommended for task fixtures)
+## Disposable development smoke (recommended for task fixtures)
 
 Port/app labels alone do **not** isolate HOME or the persisted workspace selection.
 Use the disposable launcher when smoke must never select the operator workspace:
@@ -222,7 +229,7 @@ of unrelated same-head evidence nor satisfied required smoke; stronger gates rem
    and take focus, is not universally required and guarantees no scenario result.
    Recheck the **same assertions**, not visibility alone, and stop through its supervisor.
    No runtime focus endpoint, permission change or installed-app action is implied.
-6. Report each layer honestly using the summary below, keeping existing local smoke
+6. Report each layer honestly using the [evidence summary](#taskpr-evidence-summary), keeping existing local smoke
    helper records verbatim. Failed/missing required smoke still needs the applicable
    accepted fallback/blocker; never silently replace live assertions with static evidence.
 
@@ -248,7 +255,7 @@ Examples of sufficient evidence and its boundary:
 
 Pivan's `capture-self` is DOM reconstruction, not a native snapshot. [Live rendering](dev-bridge/live-rendering.md#native-snapshot-feasibility-decision-t1520) holds the native snapshot decision and the comparison with another repository's native capture recipe.
 
-### Task/PR evidence summary
+## Task/PR evidence summary
 
 This is explanatory text, not a new lifecycle certificate or runtime schema:
 
