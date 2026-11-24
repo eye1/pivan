@@ -16,32 +16,32 @@ Documents are read far more often than they are written, mostly by sessions that
 
 1. **One owner per fact.** Each rule, contract or procedure is stated in one document; everything else links to it with a short pointer. Before writing, find the owner. If a fact has none, choose one from the tables below, not the file you happen to have open.
 2. **State the rule in force.** When a rule changes, rewrite the passage that states it so that it reads as the current rule. Do not append a paragraph describing what a task changed ("T0123 extends the above"): the reader then has to rebuild the rule from the old text plus every later delta. Keep each constraint, reason, example and exception that still holds, remove only what the change makes false, and fold in earlier amendments to the same rule. If they conflict, settle it from the history or ask.
-3. **Keep history where history is kept:** `trace.md`, the PR, release notes or a history page. Task IDs belong there, not in rule text.
+3. **Tasks own documentation change history.** Record decisions, task-specific observations, measurements and retired inventories in the task's `trace.md` or appropriate task evidence; PRs and Git retain exact former wording and provenance. Do not create or append repository history/evidence archives of superseded paragraphs or task deltas merely because a guide was edited, even when only a task ID was removed; moving those copies to another archive is no improvement. Link the real task/PR authority when needed instead of retelling the change. Task IDs belong in that history, not in rule text; release notes state only the concise operator outcome. Preserve complete live guidance, including needed current migration procedures.
 4. **State a boundary once.** A disclaimer such as "a source merge is not an installation" belongs in the passage that owns that boundary, not in every section that might be misread.
 5. **Link the authority for an exception** (a task, PR or policy section) instead of retelling how it was decided.
 6. **Leave out what the reader can see or does not need:** obvious code, file inventories that drift, a log of what you read, and standing policy copied from its owner.
 
 ## Which document owns what
 
-| Document                 | Owns                                                    | Leave out                                 | Budget                    |
-| ------------------------ | ------------------------------------------------------- | ----------------------------------------- | ------------------------- |
-| `AGENTS.md`              | Rules every session needs, each stated once             | Procedures, examples, epic-specific rules | 12 KB                     |
-| `epic.md`                | Goal, reason, scope and constraints of one epic         | Task status, procedures                   | 6 KB                      |
-| Epic `content/`          | Rules where this epic differs from shared guidance      | Copies of skills or repository docs       | 12 KB per file            |
-| `repos.json`             | Repository facts, entry links and CI setup              | Prose and commands                        | Schema only               |
-| Skill `SKILL.md`         | The frequent procedure for one job                      | Rare detail, history                      | 12 KB                     |
-| Skill helper             | Rare detail, read on demand by section                  | The skill entry restated                  | 16 KB                     |
-| Prompt                   | Role, boundaries and pointers for one session type      | Rules a skill already owns                | 4 KB; 8 KB with procedure |
-| Repository README        | What the project is, how to start, where to read next   | Contracts and internals                   | 15 KB                     |
-| Entry router             | Which guide to read for which change                    | The contracts themselves                  | 16 KB, read whole         |
-| Contract guide           | Current behavior, invariants and interfaces of one area | Task history, evidence logs               | 6 KB per section          |
-| Runbook                  | Exact steps for one operation                           | Policy and rationale                      | 30 KB                     |
-| History or evidence page | Retired paths, old inventories, measurements            | Rules in force                            | None; never a preread     |
-| Release note             | The outcome for the operator                            | The implementation story                  | One bullet, two sub-items |
+| Document            | Owns                                                                 | Leave out                                              | Budget                             |
+| ------------------- | -------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------- |
+| `AGENTS.md`         | Rules every session needs, each stated once                          | Procedures, examples, epic-specific rules              | 12 KB                              |
+| `epic.md`           | Goal, reason, scope and constraints of one epic                      | Task status, procedures                                | 6 KB                               |
+| Epic `content/`     | Rules where this epic differs from shared guidance                   | Copies of skills or repository docs                    | 12 KB per file                     |
+| `repos.json`        | Repository facts, entry links and CI setup                           | Prose and commands                                     | Schema only                        |
+| Skill `SKILL.md`    | The frequent procedure for one job                                   | Rare detail, history                                   | 12 KB                              |
+| Skill helper        | Rare detail, read on demand by section                               | The skill entry restated                               | 16 KB                              |
+| Prompt              | Role, boundaries and pointers for one session type                   | Rules a skill already owns                             | 4 KB; 8 KB with procedure          |
+| Repository README   | What the project is, how to start, where to read next                | Contracts and internals                                | 15 KB                              |
+| Entry router        | Which guide to read for which change                                 | The contracts themselves                               | 16 KB, read whole                  |
+| Contract guide      | Current behavior, invariants and interfaces of one area              | Task history, evidence logs                            | 6 KB per section                   |
+| Runbook             | Exact steps for one operation                                        | Policy and rationale                                   | 30 KB                              |
+| Task trace/evidence | Change decisions, observations, retired inventories and measurements | Live guidance, copies of superseded prose (use PR/Git) | No guidance budget; read as needed |
+| Release note        | The outcome for the operator                                         | The implementation story                               | One bullet, two sub-items          |
 
 Follow a repository's own map of its documents when it has one, usually in its entry router. Epic `notes.md` and `artifacts/` are not guidance and have no budget. Index rows, `INDEX.md` and progress fields are generated, never written by hand.
 
-**Budgets are review prompts, not gates.** They assume the reader loads the file, or the section its router names, in one read. When a document is over budget, look for content that has another owner, is history or is repeated, and move, link or delete it. Splitting by reader (routine against rare, rules against history) is the usual fix. Compressing prose into shorthand is not: it makes the text harder to read and removes nothing. Do not rewrite a document you are not otherwise changing just to meet a budget.
+**Budgets are review prompts, not gates.** They assume the reader loads the file, or the section its router names, in one read. When a document is over budget, move live detail to its appropriate owner, link existing authority, and remove obsolete or repeated content without copying it into an archive. Split current guidance by reader (routine against rare); route change history according to the core rule above. Compressing prose into shorthand is not a size fix: it makes the text harder to read and removes nothing. Do not rewrite a document you are not otherwise changing just to meet a budget.
 
 ## Task packet
 
@@ -83,5 +83,5 @@ Put a new rule in the cheapest layer that reaches its readers: a rule every sess
 
 - Each changed passage reads as the current rule, with no delta paragraph and no task ID in rule text.
 - No fact is now stated in two places, and every pointer resolves to a real file and heading.
-- Whatever you removed had another owner, was history and now sits in its history home, or was wrong. Say which in the PR or trace.
-- Each document you changed is within its budget, or you moved something out of it.
+- Account for removed content in the PR or trace: it has another live owner, is change history retained by the task/PR/Git, is redundant or is wrong. Do not copy removed prose into an archive as proof; verify that live constraints, rationale, examples, exceptions and compatibility guidance remain complete.
+- Review changed documents against their budgets without treating size as permission to drop live meaning or create duplicate archives.
