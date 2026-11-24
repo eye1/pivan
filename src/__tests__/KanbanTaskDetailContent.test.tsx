@@ -154,6 +154,42 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     },
   );
 
+  it("prefers longer values for surplus width without unbounded identifier growth", () => {
+    const measureText = vi.fn((text: string) => ({ width: text.length * 10 }));
+    const context = { font: "", measureText } as unknown as CanvasRenderingContext2D;
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context);
+    try {
+      const metadata = makeKanbanMetadata({
+        plannerModel: "p/" + "long".repeat(200),
+        createdWithPivanVersion: "0.5.3",
+      });
+      const { rerender } = renderWithProviders(
+        <KanbanTaskDetailContent
+          card={detailCard(metadata)}
+          mode={mode}
+          onOpenArtifact={vi.fn()}
+        />,
+      );
+      const field = (label: string) => screen.getByText(label, { selector: "dt" }).parentElement!;
+      const growth = (label: string) =>
+        Number(field(label).style.getPropertyValue("--detail-value-grow"));
+      expect(growth("Planner model")).toBeGreaterThan(growth("Created with Pivan"));
+      expect(growth("Planner model")).toBeLessThanOrEqual(320);
+      expect(field("Planner model")).toHaveTextContent(metadata.plannerModel!);
+      rerender(
+        <KanbanTaskDetailContent
+          card={detailCard(makeKanbanMetadata({ plannerModel: "p/x" }))}
+          mode={mode}
+          onOpenArtifact={vi.fn()}
+        />,
+      );
+      expect(growth("Planner model")).toBe(1);
+      expect(measureText).toHaveBeenCalled();
+    } finally {
+      getContext.mockRestore();
+    }
+  });
+
   it("groups the final four General info fields separately from the full-width metadata", () => {
     renderWithProviders(
       <KanbanTaskDetailContent card={detailCard()} mode={mode} onOpenArtifact={vi.fn()} />,

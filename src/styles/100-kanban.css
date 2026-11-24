@@ -344,10 +344,10 @@
   container-type: inline-size;
 }
 
-/* Content-sized Task Details box groups (T1824). Each wrapped row sizes on its own: a box
-   starts at its single-line title width and shares the row's free space, so rows never share
-   column edges. Values keep a 6rem measure so long identifiers cannot collapse to a character
-   column. Greedy wrapping gives at most two rows while the group is at least its two-row
+/* Content-sized Task Details box groups. Each wrapped row sizes on its own: a box
+   starts at its single-line title width and shares free space according to bounded value
+   demand, so rows never share column edges. Values keep a 6rem measure so identifiers
+   cannot collapse to a character column. Greedy wrapping gives at most two rows while the group is at least its two-row
    minimum; below that only the scroller scrolls, never the Details pane. The minimums are the
    measured 4+4 summary (510px) and 2+2 lower-group (316px) two-row widths of the current
    titles plus a small margin; recheck them if a title changes. */
@@ -372,7 +372,7 @@
 }
 
 .kanban-detail-box-group > .kanban-detail-field {
-  flex: 1 1 min-content;
+  flex: var(--detail-value-grow, 1) 1 min-content;
   min-width: min-content;
 }
 

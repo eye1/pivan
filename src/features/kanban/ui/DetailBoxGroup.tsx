@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 type DetailBoxGroupProps = {
   /** Accessible name announced only while the group is horizontally scrollable. */
@@ -15,6 +15,29 @@ type DetailBoxGroupProps = {
 export function DetailBoxGroup({ label, className, children }: DetailBoxGroupProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
+
+  useLayoutEffect(() => {
+    const group = scrollerRef.current?.firstElementChild;
+    if (!group) return;
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    for (const field of Array.from(group.children)) {
+      if (!(field instanceof HTMLElement)) continue;
+      const title = field.querySelector("dt");
+      const value = field.querySelector("dd");
+      if (!title || !value) continue;
+      const measure = (element: HTMLElement) => {
+        const style = getComputedStyle(element);
+        context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        return context.measureText(element.textContent ?? "").width;
+      };
+      // Keep wrapping based on title minima, but direct surplus toward longer values.
+      // Cap the preference so an unbroken identifier cannot monopolize a row.
+      const preference = Math.max(1, Math.min(320, measure(value)) - Math.max(96, measure(title)));
+      field.style.setProperty("--detail-value-grow", String(preference));
+    }
+  }, [children]);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
