@@ -93,10 +93,10 @@ CSS/HTML-hidden elements, `document.visibilityState`, `document.hasFocus()`, nat
 
 <a id="observed-macos-case-and-remaining-gap-t1513"></a>
 
-### Observed macOS case and remaining gap
+<a id="observed-macos-case-and-remaining-gap"></a>
 
-Historical macOS observations, failed experiments and their limits are retained in
-[rendering history](../evidence/documentation-contract-history.md#contract-wording-provenance).
+### Live-rendering limits
+
 Temporary visibility/focus/frame fields on `get-dom-stats` are not shipped commands.
 Use the supported `--present-window`, `scroll-selector.documentVisibility` and
 `get-rendering-status` routes above; none guarantees frame progress or isolates a

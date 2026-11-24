@@ -7,8 +7,6 @@
 Auth cancellation/unmount suppresses late frontend startup and disposes a listener
 whose registration finishes afterward (an operator-approved lifetime protection).
 Service doubles establish no native credential-write or cancellation guarantee.
-[Characterization history](evidence/session-interaction.md#contract-wording-provenance)
-retains the original revision, failing delayed-listener cases and test counts.
 
 - `PiSessionPanel.test.tsx`: real provider, input controller, transcript/questionnaire
   model/UI, reducers and draft owner. Native RPC and event ingress replaced. Connected

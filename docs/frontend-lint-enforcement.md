@@ -240,8 +240,7 @@ to `writeSelfScreenshot` in the existing `services/devBridgeEvents.ts` owner.
 DOM capture stays in the hook; command, payload, result, rejection and loading
 behavior are preserved. Contract tests and live `capture-self` smoke cover this
 path. Source lint needs no exceptions or broad refactor deferrals for these
-boundaries. [Measurement provenance](evidence/documentation-contract-history.md#contract-wording-provenance)
-retains the source revision and remediation history; there is no production dead-code exclusion.
+boundaries. There is no production dead-code exclusion.
 
 <a id="t873-incremental-candidate-measurement"></a>
 
@@ -250,9 +249,7 @@ retains the source revision and remediation history; there is no production dead
 The enabled candidate rules are `sonarjs/no-inverted-boolean-check` and
 `sonarjs/no-element-overwrite`, with focused rejected/accepted controls and no
 baseline suppressions or raised thresholds.
-[Candidate measurement history](evidence/documentation-contract-history.md#contract-wording-provenance)
-retains all six candidates, counts, exact revision, examples and deferred/rejected
-reasons. Zero findings is not universal absence of noise. Source lint, rule fixtures
+Zero findings is not universal absence of noise. Source lint, rule fixtures
 and native screenshot-transport smoke prove different boundaries; no runtime-source
 change or screenshot is implied by a configuration-only measurement. Roll back the
 scoped config/tooling/test change without a persisted-data migration.
