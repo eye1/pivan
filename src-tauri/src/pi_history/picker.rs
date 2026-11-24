@@ -3,7 +3,7 @@ use super::{catalog, pi_agent_dir};
 use pivan_application::pi_history::{SessionCatalog, SessionCatalogMeta};
 use serde::Deserialize;
 use serde_json::Value as JsonValue;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{
@@ -21,7 +21,30 @@ pub(crate) struct PickerRequest {
     cursor: Option<String>,
     #[serde(default)]
     cancel: bool,
+    #[serde(flatten)]
+    view: PickerView,
 }
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PickerView {
+    workspace_root: Option<PathBuf>,
+    #[serde(default)]
+    epic_filter: EpicFilter,
+}
+
+#[derive(Default, Deserialize, Hash)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum EpicFilter {
+    #[default]
+    All,
+    Other,
+    Epic {
+        #[serde(rename = "epicId")]
+        epic_id: String,
+    },
+}
+
 #[derive(Default)]
 struct Scope {
     generation: AtomicU64,
@@ -66,9 +89,13 @@ pub(crate) async fn snapshot(query: String, request: PickerRequest) -> Result<Js
     let work_scope = scope.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let root = pi_agent_dir()?.join("sessions");
-        page(&root, &query, request.cursor.as_deref(), &|| {
-            work_scope.generation.load(Ordering::SeqCst) != request.generation
-        })
+        page(
+            &root,
+            &query,
+            request.cursor.as_deref(),
+            &request.view,
+            &|| work_scope.generation.load(Ordering::SeqCst) != request.generation,
+        )
     })
     .await
     .map_err(|error| format!("Failed to load sessions: {error}"))?;
@@ -95,15 +122,16 @@ fn page(
     root: &Path,
     query: &str,
     cursor: Option<&str>,
+    view: &PickerView,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<JsonValue, String> {
     let mut accounting = catalog::ReadAccounting::default();
-    let result = page_with_accounting(root, query, cursor, cancelled, &mut accounting);
+    let result = page_with_accounting(root, query, cursor, view, cancelled, &mut accounting);
     // Development-only, one bounded line per request for actual GUI read-accounting.
     // No messages, labels, query text or transcript paths are logged.
     #[cfg(debug_assertions)]
     eprintln!(
-        "PIVAN_RESUME_READ_AUDIT opens={} bytes={} ok={}",
+        "PIVAN_RESUME_READ_AUDIT catalog_opens={} catalog_bytes={} ok={}",
         accounting.opens,
         accounting.bytes,
         result.is_ok()
@@ -114,14 +142,55 @@ fn page_with_accounting(
     root: &Path,
     query: &str,
     cursor: Option<&str>,
+    view: &PickerView,
     cancelled: &dyn Fn() -> bool,
     accounting: &mut catalog::ReadAccounting,
 ) -> Result<JsonValue, String> {
     let query = query.trim().to_lowercase();
-    let entries = catalog::load(root, cancelled, accounting)?;
+    let workspace = view
+        .workspace_root
+        .as_ref()
+        .map(|path| {
+            if !path.is_absolute() {
+                return Err("Invalid Resume workspace".to_owned());
+            }
+            path.canonicalize()
+                .map_err(|_| "Resume workspace unavailable".to_owned())
+        })
+        .transpose()?;
+    if !matches!(view.epic_filter, EpicFilter::All) && workspace.is_none() {
+        return Err("Choose a workspace for epic filtering".into());
+    }
+    if let EpicFilter::Epic { epic_id } = &view.epic_filter {
+        let workspace = workspace
+            .as_deref()
+            .ok_or("Choose a workspace for epic filtering")?;
+        if !crate::pi_session_grouping::valid_epic(workspace, epic_id) {
+            return Err("Resume epic is no longer available; choose another epic".into());
+        }
+    }
+    let mut entries = catalog::load(root, cancelled, accounting)?;
+    let epics = if matches!(view.epic_filter, EpicFilter::All) {
+        HashMap::new()
+    } else {
+        let paths: HashSet<_> = entries.iter().map(|entry| entry.path.clone()).collect();
+        crate::pi_session_grouping::picker_epics(
+            &root
+                .parent()
+                .ok_or("Missing Pi agent directory")?
+                .join("pivan-session-groups"),
+            workspace
+                .as_deref()
+                .ok_or("Choose a workspace for epic filtering")?,
+            &paths,
+            cancelled,
+        )?
+    };
     let mut hash = std::collections::hash_map::DefaultHasher::new();
     root.hash(&mut hash);
     query.hash(&mut hash);
+    workspace.hash(&mut hash);
+    view.epic_filter.hash(&mut hash);
     // Continuations bind catalog facts and ordered membership. Appends never
     // invalidate names; only a changed order or displayed metadata changes the view.
     for entry in &entries {
@@ -129,7 +198,13 @@ fn page_with_accounting(
         entry.meta.label.hash(&mut hash);
         entry.meta.session_id.hash(&mut hash);
         entry.meta.last_ts.hash(&mut hash);
+        epics.get(&entry.path).hash(&mut hash);
     }
+    entries.retain(|entry| match &view.epic_filter {
+        EpicFilter::All => true,
+        EpicFilter::Other => !epics.contains_key(&entry.path),
+        EpicFilter::Epic { epic_id } => epics.get(&entry.path) == Some(epic_id),
+    });
     let view = format!("{:016x}", hash.finish());
     let offset = if let Some(cursor) = cursor {
         let (cursor_view, offset) = cursor
@@ -161,5 +236,7 @@ fn page_with_accounting(
         serde_json::json!({"sessions":sessions,"nextCursor":more.then(|| format!("{view}:{}", offset + PAGE_SIZE)),"offset":offset}),
     )
 }
+#[cfg(test)]
+mod epic_tests;
 #[cfg(test)]
 mod tests;

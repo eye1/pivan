@@ -2,6 +2,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useResumePicker } from "../features/session-launch/hooks/useResumePicker";
 import type { PiResumePickerPage, PiResumePickerRequest } from "../services/piRpc";
+import type { PiResumeEpicFilter } from "../types/piRpc";
 
 const list = vi.hoisted(() =>
   vi.fn<(query?: string, picker?: PiResumePickerRequest) => Promise<PiResumePickerPage>>(),
@@ -55,6 +56,69 @@ it("retains exactly one active scan and only the latest pending query, including
   rerender({ active: false });
   unmount();
   expect(list.mock.calls.at(-1)?.[1]?.cancel).toBe(true);
+});
+
+it.each(["success", "failure"])(
+  "immediately hides another scope/workspace and refuses late %s",
+  async (outcome) => {
+    let settle!: () => void;
+    list.mockImplementation(async (_query, request) => {
+      if (request?.cancel) return { sessions: [] };
+      if (request?.cursor)
+        return new Promise<PiResumePickerPage>((resolve, reject) => {
+          settle = () =>
+            outcome === "success"
+              ? resolve({ sessions: [row("stale")] })
+              : reject(new Error("stale failure"));
+        });
+      const label = `${request?.workspaceRoot}-${request?.epicFilter?.kind}`;
+      return { sessions: [row(label)], nextCursor: "view:100" };
+    });
+    const { result, rerender } = renderHook(
+      ({ workspace, filter }: { workspace: string; filter: PiResumeEpicFilter }) =>
+        useResumePicker(true, workspace, filter),
+      {
+        initialProps: { workspace: "/a", filter: { kind: "epic", epicId: "E0001" } },
+      },
+    );
+    await waitFor(() => expect(result.current.sessions).toEqual([row("/a-epic")]));
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(settle).toBeDefined());
+    rerender({ workspace: "/a", filter: { kind: "other" } });
+    expect(result.current.sessions).toEqual([]);
+    expect(result.current.offset).toBe(0);
+    expect(result.current.hasPrevious).toBe(false);
+    rerender({ workspace: "/b", filter: { kind: "all" } });
+    await act(async () => settle());
+    await waitFor(() => expect(result.current.sessions).toEqual([row("/b-all")]));
+    expect(result.current.error).toBeNull();
+    expect(
+      list.mock.calls
+        .filter(([, request]) => request?.workspaceRoot === "/b" && !request.cancel)
+        .every(([, request]) => !request?.cursor),
+    ).toBe(true);
+  },
+);
+
+it("reports a new scope failure without restoring old rows and recovers with Retry", async () => {
+  let fail = true;
+  list.mockImplementation(async (_query, request) => {
+    if (request?.cancel) return { sessions: [] };
+    if (request?.epicFilter?.kind === "other" && fail) throw new Error("Other unavailable");
+    return { sessions: [row("valid")] };
+  });
+  const { result, rerender } = renderHook(
+    ({ filter }: { filter: PiResumeEpicFilter }) => useResumePicker(true, "/workspace", filter),
+    { initialProps: { filter: { kind: "all" } } },
+  );
+  await waitFor(() => expect(result.current.sessions).toHaveLength(1));
+  rerender({ filter: { kind: "other" } });
+  await waitFor(() => expect(result.current.error).toBe("Other unavailable"));
+  expect(result.current.sessions).toEqual([]);
+  expect(result.current.loading).toBe(false);
+  fail = false;
+  act(() => result.current.refresh());
+  await waitFor(() => expect(result.current.sessions).toHaveLength(1));
 });
 
 it("keeps valid page rows on a failed Load more and retries the same cursor without growing the window", async () => {
