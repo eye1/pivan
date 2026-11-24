@@ -23,8 +23,16 @@ const QUESTIONNAIRE_CLARIFICATION: &str =
     include_str!("../harness-prompts/questionnaire-clarification.md");
 const BOUNDARY_ASSETS: &[(&str, &str)] = &[
     (
-        "toolBoundaryLegacy.ts",
-        include_str!("../../src/piExtensions/toolBoundaryLegacy.ts"),
+        "toolBoundaryRoots.ts",
+        include_str!("../../src/piExtensions/toolBoundaryRoots.ts"),
+    ),
+    (
+        "toolBoundaryProtected.ts",
+        include_str!("../../src/piExtensions/toolBoundaryProtected.ts"),
+    ),
+    (
+        "toolBoundaryBaseline.ts",
+        include_str!("../../src/piExtensions/toolBoundaryBaseline.ts"),
     ),
     (
         "pivanBoundaryRuntime.mjs",
@@ -41,10 +49,6 @@ const BOUNDARY_ASSETS: &[(&str, &str)] = &[
     (
         "toolBoundaryPaths.ts",
         include_str!("../../src/piExtensions/toolBoundaryPaths.ts"),
-    ),
-    (
-        "toolBoundaryTraceData.ts",
-        include_str!("../../src/piExtensions/toolBoundaryTraceData.ts"),
     ),
     (
         "toolBoundaryPolicy.ts",

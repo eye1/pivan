@@ -79,7 +79,7 @@ runner.onError((error) => errors.push(error));
 assert(runner.hasHandlers("tool_call"));
 assert(runner.hasHandlers("cache_warming_decision"));
 // Inert negative probes: never execute a tool against a forbidden root.
-for (const input of [{ path: "/Users" }, { path: `${home}/Library/Messages` }]) {
+for (const input of [{ path: "/Users/other/Documents" }, { path: `${home}/Library/Messages` }]) {
   assert.equal(
     (
       await runner.emitToolCall({

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Inert registered boundary regression: no Bash execution and no shadow comparison.
+// Native-materialized, inert hook regression. No protected tool or shell executes.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
@@ -15,28 +15,24 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 assert(
   process.argv[2] && process.argv[3],
-  "Usage: check-tool-boundary-roots.mjs <fresh-native-export> <new-evidence-report>",
+  "Usage: check-tool-boundary-roots.mjs <fresh-native-export> <new-report>",
 );
-const fixture = resolve(process.argv[2]);
-const cwd = join(fixture, "workspace");
-const home = join(fixture, "fake-home");
+const fixture = resolve(process.argv[2]),
+  output = resolve(process.argv[3]);
+const cwd = join(fixture, "workspace"),
+  home = join(fixture, "fake-home"),
+  config = join(fixture, "active.json");
 mkdirSync(join(home, ".pi/agent"), { recursive: true });
-mkdirSync(join(fixture, "temporary"));
-const config = join(fixture, "active.json");
-copyFileSync(join(fixture, "mode-strict.json"), config);
 for (const key of Object.keys(process.env)) if (key.startsWith("PIVAN_")) delete process.env[key];
+const modules = join(repo, "src-tauri/bundled-pi-cli/node_modules"),
+  sdkRoot = join(modules, "@earendil-works/pi-coding-agent");
 Object.assign(process.env, {
   HOME: home,
-  TMPDIR: join(fixture, "temporary"),
   PI_CODING_AGENT_DIR: join(home, ".pi/agent"),
   PIVAN_WORKSPACE_ROOT: cwd,
   PIVAN_TOOL_BOUNDARY_GUARD_CONFIG: config,
-  PIVAN_REPOSITORIES_ROOT: join(fixture, "repos"),
-  PIVAN_WORKTREE_ROOT: join(fixture, "trees"),
+  PIVAN_TOOL_BOUNDARY_PARSER_ROOT: modules,
 });
-const modules = join(repo, "src-tauri/bundled-pi-cli/node_modules");
-const sdkRoot = join(modules, "@earendil-works/pi-coding-agent");
-assert.equal(JSON.parse(readFileSync(join(sdkRoot, "package.json"))).version, "1.5.2");
 const sdk = await import(pathToFileURL(join(sdkRoot, "dist/index.js")));
 const { ExtensionRunner } = await import(
   pathToFileURL(join(sdkRoot, "dist/core/extensions/runner.js"))
@@ -54,178 +50,98 @@ const loader = new sdk.DefaultResourceLoader({
 await loader.reload();
 const loaded = loader.getExtensions();
 assert.deepEqual(loaded.errors, []);
-const entries = [];
-loaded.runtime.appendEntry = (type, data) => entries.push({ type, data });
-const manager = sdk.SessionManager.inMemory(cwd);
-const runner = new ExtensionRunner(loaded.extensions, loaded.runtime, cwd, manager, {});
+const manager = sdk.SessionManager.inMemory(cwd),
+  runner = new ExtensionRunner(loaded.extensions, loaded.runtime, cwd, manager, {});
 const errors = [];
 runner.onError((error) => errors.push(error));
-const evaluate = (path, toolName = "read") =>
-  runner.emitToolCall({
-    type: "tool_call",
-    toolName,
-    toolCallId: "inert-root-regression",
-    input: { path, content: "authored fixture" },
-  });
-const denied = async (path, toolName = "read") => {
-  const result = await evaluate(path, toolName);
+let calls = 0;
+const evaluate = (toolName, input) =>
+  runner.emitToolCall({ type: "tool_call", toolName, toolCallId: `inert-${++calls}`, input });
+const publish = (mode) => copyFileSync(join(fixture, `mode-${mode}.json`), config);
+const denied = async (tool, input, reason) => {
+  const result = await evaluate(tool, input);
   assert.equal(result?.block, true);
-  assert.match(result.reason, /structured-path.*forbidden/);
+  assert.match(result.reason, reason);
 };
-const started = performance.now();
-assert.equal(await evaluate(join(cwd, "safe.txt")), undefined);
-const safePathCheckMs = performance.now() - started;
+const bundled = join(
+  home,
+  "Library/Application Support/com.pivan.app/harness-skills/g/.agents/skills",
+);
+mkdirSync(join(bundled, "task"), { recursive: true });
+const helper = join(bundled, "task/SKILL.md");
+writeFileSync(helper, "# fixture\n");
+process.env.PIVAN_BUILTIN_SKILLS_ROOT = bundled;
+const protectedTarget = join(home, "Documents/never-opened");
+symlinkSync(protectedTarget, join(cwd, "broken-protected-link"));
+publish("baseline");
+for (const command of [
+  `rg -n '^#' '${helper}'`,
+  `sed -n '1,10p' '${helper}'`,
+  `awk '/^#/' '${helper}'`,
+  "git diff HEAD~1",
+  "pivan-harness trace append trace.md --bullet '~/Documents ~11 MB'",
+  "cat <<'BODY'\n~/Documents ~11 MB\nBODY",
+])
+  assert.equal(await evaluate("bash", { command }), undefined);
+assert.equal(
+  await evaluate("write", { path: join(cwd, "safe"), content: protectedTarget }),
+  undefined,
+);
+assert.equal(await evaluate("read", { path: join(home, "Library/Logs/log") }), undefined);
+for (const tool of ["read", "write", "edit", "ls", "grep", "find"])
+  await denied(tool, { path: protectedTarget }, /protected-location/);
+for (const command of [
+  "find / -name x",
+  "rg x ~",
+  "grep -r x ~/Library",
+  "du -sh ~/Library/*",
+  "ls -R ~",
+])
+  await denied("bash", { command }, /broad-scan/);
+await denied("read", { path: join(cwd, "broken-protected-link") }, /protected-location/);
+await denied(
+  "bash",
+  { command: "printf fixture | python3 <<'PY'\nPath.home() / 'Library' / 'Messages'\nPY" },
+  /protected-location/,
+);
+// Strict's separate root allow-list remains closed even for otherwise benign targets.
+publish("strict");
 const outside = join(fixture, "outside.txt");
-writeFileSync(outside, "owned synthetic fixture; never read by a tool\n");
-process.env.PIVAN_WORKSPACE_ROOT = "/";
-await denied(outside);
+writeFileSync(outside, "owned fixture\n");
+for (const root of ["/", home]) {
+  process.env.PIVAN_WORKSPACE_ROOT = root;
+  await denied("read", { path: outside }, /structured-path.*forbidden/);
+}
 process.env.PIVAN_WORKSPACE_ROOT = cwd;
-process.env.PIVAN_REPOSITORIES_ROOT = "/";
-await denied(outside);
-process.env.PIVAN_REPOSITORIES_ROOT = join(fixture, "repos");
-const alias = join(fixture, "root-alias");
-symlinkSync(home, alias);
-process.env.PIVAN_WORKSPACE_ROOT = alias;
-await denied(join(alias, "unopened"), "write");
-process.env.PIVAN_WORKSPACE_ROOT = cwd;
-// Legacy function encoding is data only: the registered pre-exec hook must refuse it.
+for (const tool of ["read", "write"])
+  await denied(tool, { path: protectedTarget }, /protected-location/);
 process.env.pwd = "() { printf synthetic; }";
-const tool = loaded.extensions[0].tools.get("bash").definition;
 await assert.rejects(
-  tool.execute(
-    "inert-inherited-function",
-    { command: "pwd -P", timeout: 10 },
-    new AbortController().signal,
-    undefined,
-    { cwd, isProjectTrusted: () => false, sessionManager: manager },
-  ),
+  loaded.extensions[0].tools
+    .get("bash")
+    .definition.execute(
+      "inert-function",
+      { command: "pwd -P", timeout: 10 },
+      new AbortController().signal,
+      undefined,
+      { cwd, isProjectTrusted: () => false, sessionManager: manager },
+    ),
   /ambient-shell-effects/,
 );
 delete process.env.pwd;
-
-// T0214: exercise both repaired preflight families over native-produced bytes.
-// These calls only emit admission events. Unknown strict commands below are
-// deliberately refused by the actual delegate before any local shell can run.
-const manifestPath = join(fixture, "context.boundary-context.json");
-const manifest = JSON.parse(readFileSync(manifestPath));
-const bundled = join(
-  home,
-  "Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills",
-);
-mkdirSync(join(bundled, "task"), { recursive: true });
-const helper = join(bundled, "task/task-state.md");
-writeFileSync(helper, "## Owned synthetic guidance\n");
-Object.assign(process.env, {
-  BASH_ENV: join(fixture, "context.sh"),
-  PATH: `${manifest.pythonBin}:/usr/bin:/bin`,
-  PIVAN_BUILTIN_SKILLS_ROOT: bundled,
-  PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT: manifestPath,
-  PIVAN_TOOL_BOUNDARY_PARSER_ROOT: modules,
-});
-const trace =
-  'pivan-harness trace append "${PIVAN_TASK_PATH}/trace.md" --note "Timing ~0.25s" --bullet "Capture took ~100ms."';
-const batch = `node '${join(cwd, "capture.mjs")}' > '${join(cwd, "capture.json")}'\n${trace}`;
-const read = `rg -n -- '^## ' '${helper}'`;
-// T0219: sanitized inert literal stdin body; never executed.
-const stdinTrace =
-  "pivan-harness trace append \"${PIVAN_TASK_PATH}/trace.md\" --stdin <<'TRACE_BODY'\n- Reviewed inputs (~247 MB); literal data.\nTRACE_BODY";
-const stdinBatch = `${stdinTrace}\ncd '${cwd}' && true > '${join(cwd, "out.log")}' 2>&1; printf 'exit=%s\\n' "$?"`;
-const evaluateBash = (command) =>
-  runner.emitToolCall({
-    type: "tool_call",
-    toolName: "bash",
-    toolCallId: "inert-T0214",
-    input: { command },
-  });
-copyFileSync(join(fixture, "mode-baseline.json"), config);
-for (const command of [
-  trace,
-  batch,
-  stdinTrace,
-  stdinBatch,
-  read,
-  read.replace("rg -n", "grep -n"),
-])
-  assert.equal(await evaluateBash(command), undefined);
-for (const command of [
-  `${batch}; ls /Users`,
-  `${read}; ls /`,
-  `${read}; rm '${helper}'`,
-  `${read} > '${helper}'`,
-  read.replace("rg -n", "rg --follow -n"),
-  read.replace(helper, `${bundled}/../other.md`),
-  `${trace} --bullet '~100ms/child'`,
-  `${stdinBatch}\nls /Users`,
-  `ls /Users\n${stdinTrace}`,
-  stdinTrace.replace("<<'TRACE_BODY'", "<<TRACE_BODY"),
-  stdinTrace.replace("--stdin", "--stdin > /Users/trace.out"),
-])
-  assert.equal((await evaluateBash(command))?.block, true);
-// Missing native proof must not be replaced by a matching ambient spelling.
-process.env.PIVAN_TASK_PATH = manifest.literals.PIVAN_TASK_PATH;
-delete process.env.PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT;
-assert.equal((await evaluateBash(trace))?.block, true);
-assert.equal((await evaluateBash(stdinTrace))?.block, true);
-process.env.PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT = manifestPath;
-delete process.env.PIVAN_TASK_PATH;
-copyFileSync(join(fixture, "mode-strict.json"), config);
-assert.equal(await evaluateBash(trace), undefined);
-await assert.rejects(
-  tool.execute(
-    "inert-T0214-strict",
-    { command: trace, timeout: 10 },
-    new AbortController().signal,
-    undefined,
-    { cwd, isProjectTrusted: () => false, sessionManager: manager },
-  ),
-  /Pivan strict tool boundary: command-unsupported \(unknown\)/,
-);
-// Legacy admission of the stdin trace is not strict authorization.
-assert.equal(await evaluateBash(stdinTrace), undefined);
-await assert.rejects(
-  tool.execute(
-    "inert-T0219-strict",
-    { command: stdinTrace, timeout: 10 },
-    new AbortController().signal,
-    undefined,
-    { cwd, isProjectTrusted: () => false, sessionManager: manager },
-  ),
-  /Pivan strict tool boundary: /,
-);
-assert.equal(entries.filter((entry) => entry.type === "pivan-boundary-shadow").length, 0);
 assert.deepEqual(errors, []);
-const hash = createHash("sha256");
+const digest = createHash("sha256");
 for (const name of readdirSync(join(fixture, "extensions")).sort())
-  hash.update(name).update(readFileSync(join(fixture, "extensions", name)));
+  digest.update(name).update(readFileSync(join(fixture, "extensions", name)));
 const report = {
   schemaVersion: 1,
-  timestamp: new Date().toISOString(),
-  layer:
-    "actual native-materialized extension, pinned SDK registered preflight and strict pre-exec refusals; inert cases only",
-  extensionAssetSha256: hash.digest("hex"),
-  safePathCheckMs: Math.round(safePathCheckMs * 100) / 100,
-  checks: [
-    "known scoped path permitted",
-    "broad launch root denied",
-    "broad catalog root denied",
-    "canonical home-root redirect denied",
-    "legacy inherited function encoding refused before local execution",
-    "native-bound trace note/bullet durations and combined batch admitted at preflight",
-    "exact advertised rg/grep helper lookup admitted at preflight",
-    "adjacent broad operands, bundled mutation/traversal/follow/redirect and duration path suffix denied",
-    "ambient task variable without native proof denied",
-    "strict unknown trace command still refused before local execution",
-    "T0219 native-bound literal trace stdin body and adjacent batch admitted at preflight",
-    "T0219 adjacent /Users operations before/after, unquoted delimiter, redirected header and ambient-only task variable denied",
-    "T0219 strict stdin trace still refused before local execution",
-  ],
-  executedShellCalls: 0,
-  bashCallsRefusedBeforeExec: 3,
-  shadowComparisons: 0,
-  screenshot: "not applicable — nonvisual inert registered guard regression",
+  layer: "native-materialized real SDK registered hooks; inert calls only",
+  extensionAssetSha256: digest.digest("hex"),
+  calls,
+  result:
+    "structural data and targeted app paths allowed; protected/broad paths and symlinks blocked; independent strict roots/ambient-shell checks retained",
+  screenshot: "not applicable — nonvisual tool admission",
+  limits: "No protected access, provider, installed-app or OS isolation claim",
 };
-writeFileSync(resolve(process.argv[3]), JSON.stringify(report, null, 2) + "\n", {
-  flag: "wx",
-  mode: 0o600,
-});
+writeFileSync(output, JSON.stringify(report, null, 2) + "\n", { flag: "wx", mode: 0o600 });
 console.log(JSON.stringify(report, null, 2));

@@ -2,10 +2,12 @@
 
 # Parser-backed tool boundary
 
-The default remains the existing Pivan guard. A session may explicitly opt into
-**shadow** comparison or **strict** parser-backed checks. There is no AI verdict,
-usage-derived permission, persistent global setting, or automatic strict fallback.
-This is a bounded check of explicit tool targets, **not an OS sandbox**.
+The default guard parses shell operands and denies protected locations and broad
+recursive scans only. Targeted non-protected app data, bundled skills and other
+paths need no root-allow-list exception. A session may explicitly opt into **shadow**
+comparison or **strict** permitted-only checks. There is no AI verdict, usage-derived
+permission, persistent global setting, or automatic strict fallback. This is a
+bounded check of explicit tool targets, **not an OS sandbox**.
 
 ## Modes and session ownership
 
@@ -30,18 +32,18 @@ permission for an agent to change another session. Use the same exact target and
 never grants filesystem or other action authority. Installation/operator-app restart
 and real task/worker/safety controls remain separately authorized.
 
-- **Baseline:** current legacy enforcement and existing Bash delegate, including
-  the bounded trace-data and guidance-reader exceptions below; no mode rollout is implied.
-- **Shadow:** legacy enforcement only; new decisions are advisory. At most 500
+- **Baseline:** parser-backed deny-only policy below, checked at the async tool hook
+  and again against the actual post-hook Bash cwd before execution.
+- **Shadow:** baseline enforcement; strict decisions are advisory. At most 500
   comparisons per session, with bounded aggregate reason/matrix entries in local
   Pi history. No raw command/input/environment is added by comparison reporting.
   Parser loading/limit errors or comparison overhead above 250ms stop comparison
   only, never protection. Existing origin diagnostics are unchanged.
-- **Strict:** supported/permitted decisions only, plus existing independent legacy
-  denials. Unknown, parser/config/context errors and forbidden targets deny. A
+- **Strict:** supported/permitted decisions only, plus independent baseline
+  protected-location and broad-scan denials. Unknown, parser/config/context errors and forbidden targets deny. A
   malformed/missing config cannot silently downgrade an already-strict instance.
   Unknown mode/config cannot turn protection off. A real explicit valid baseline
-  update is required to revert; neither a failed check nor legacy allow is fallback.
+  update is required to revert; neither a failed check nor baseline allow is fallback.
 
 ## Actual execution binding
 
@@ -72,6 +74,8 @@ as part of classification. No `eval`, shell expansion, executable probe or start
 execution is used to validate a candidate.
 
 ## Finite support table
+
+This table and the following support restrictions apply to **strict** only.
 
 Static quoting/concatenation and quoted, explicitly known literal bindings are
 supported. Unbound literals are context-unknown, not evidence of unsupported Bash
@@ -109,13 +113,29 @@ make historical unknown rates look better.
 
 ## Filesystem and structured tools
 
-Canonical containment compares path components, not sibling string prefixes.
-Misconfigured broad roots (including canonical redirects to a home/privacy parent)
-cannot become allowed roots; unavailable root observations remain unknown. Exact
-workspace, concrete repository/worktree children and read-only bundled skills are
-separate from broad container/parent scan roots. Source aliases can resolve into
-another already-allowed canonical worktree. Escaped symlinks, loops, broken links,
-missing reads and observation/permission errors cannot become permission.
+Baseline compares canonical path components, including physical symlink/parent
+semantics and missing target suffixes. Its protected-home table has one owner in
+`toolBoundaryProtected.ts`:
+
+- Home `Desktop`, `Documents`, `Downloads`, `Pictures`, `Movies`, `Music`.
+- Home `Library`: Mail, Messages, Safari, Cookies, Calendars, Containers, Group
+  Containers, Mobile Documents, Photos, HomeKit, Suggestions, Accounts,
+  IdentityServices, Metadata/CoreSpotlight and CloudStorage.
+- Home `Library/Application Support`: AddressBook, CallHistoryDB,
+  CallHistoryTransactions, com.apple.TCC, MobileSync, Knowledge and FileProvider.
+- Other users' `/Users/<other>` homes and children of `/Volumes`.
+
+Any access to those locations is denied. Targeted access to `/`, `/Users`, home,
+home Library and home Application Support is allowed, but recursive traversal or
+glob fan-out from those broad parents is denied. Traversal families include find,
+rg (unless `--max-depth 1`), recursive grep/ls, du, tree, mdfind, fd and recursive
+copy/rsync sources. Ordinary targeted Logs, app support, `.pi`, workspace and source
+paths are not protected merely because they are outside selected roots.
+
+Strict independently retains canonical containment in exact selected roots. Broad
+or redirected root configurations cannot authorize private parents; unresolved
+observations stay unknown. Missing reads, broken links and observation errors do
+not become strict permission.
 
 Missing write targets resolve the nearest existing ancestor and validate unresolved
 suffix components without creating anything. Shell operands preserve actual physical
@@ -123,54 +143,36 @@ symlink/parent semantics. Pinned structured read/edit/write/ls path fields inste
 mirror Pi's Unicode-space/@/tilde and lexical dot normalization before canonical
 checks. Unsupported file URLs and unresolved read fallback paths are unknown;
 document/edit content is never parsed as shell. Other tool schemas gain no authority.
-Legacy denials still win, including data-only false positives outside the narrow
-recognition below.
+Baseline checks only those tools' path fields (grep/find broad roots also deny),
+never document/edit contents or search-pattern fields.
 
 <a id="legacy-trace-data-and-bundled-guidance-lookup-t0214"></a>
 
-### Legacy trace data and bundled guidance lookup
+### Baseline operand roles
 
-Direct `pivan-harness trace append` recognizes numeric approximations (`~100ms`,
-`~0.25s`, `~2m`, `~1h`) only in whole quoted `--note`/`--bullet` arguments targeting
-an exact canonical workspace task trace. A double-quoted
-`"${PIVAN_TASK_PATH}/trace.md"` (or unbraced equivalent) additionally requires the
-existing native exact-byte startup manifest's validated task literal; an ambient
-variable or matching name is not proof. A finite direct non-rebinding batch may
-precede it, including an ordinary capture redirect or `&&`. Redirected/piped trace
-commands, compound shells, nested evaluation and uncertain quoting gain
-no exemption; heredocs gain only the narrow stdin recognition below. Only the numeric tilde is masked; real paths, duration path suffixes
-and sibling commands remain checked. Rich prose should still use the trace helper's
-`--body-file` transport when it exceeds this small envelope.
+The full shell tree is visited, including nested substitutions, functions, lists and
+pipelines. File operands, path-option values, redirects, cd/pushd targets and literal
+assignments subsequently used as operands are checked. Unknown commands contribute
+static non-option words that look like paths. Known attached path options also count.
+
+Grep/rg patterns, git revisions, printf/echo arguments and trace `--bullet`/`--note`
+values are data, not paths. Tilde matters only at the start of a path word. Shell
+substitutions within otherwise data-bearing words are still checked.
 
 <a id="literal-trace-stdin-body-t0219"></a>
 
-#### Literal trace stdin body
+Heredoc/herestring bodies are shell data, not file operands. Opaque interpreter input
+(Python, Node, Ruby, Perl, osascript, awk and sed programs) is separately scanned for
+literal protected paths and home-API markers followed by a protected suffix.
+`Path.home()` alone is benign. Bash/sh `-c` strings are parsed recursively, bounded
+to eight nested shells. A protected literal inside an interpreter heredoc still
+denies; arbitrary non-shell programs are not executed or semantically interpreted.
 
-The documented `pivan-harness trace append <canonical task trace> --stdin` transport
-treats the body of exactly one **single-quoted** heredoc (`<<'TAG'`, identifier tag,
-exact unindented terminator line) as inert literal data, so prose such as `(~247 MB)`
-is not read as a home path. The header must be a standalone direct command with only
-the trace path (literal or native-bound task variable, same proof as above) and
-`--stdin`. Only the body lines are masked; the header, its redirects, the terminator
-and every adjacent command before or after remain checked, so real `~`, `$HOME`,
-`/Users` or privacy-root operations are still blocked. Unquoted/double-quoted/`<<-`
-delimiters, missing or inexact terminators, a second heredoc, another heredoc
-consumer, piped or wrapped headers and unproven task context gain no exemption.
-Strict is independent: this legacy admission is not strict authorization.
-
-Direct `rg`/`grep` heading lookup can identify explicit Markdown file operands below
-exactly the advertised bundled skills root. The legacy subset accepts individual
-`-n -i -F -l -c`, `--`, and one positional pattern; rg additionally accepts
-`--no-config --no-ignore --heading`. No parent,
-sibling, dot escape, directory-root, wrapper, pipe, redirect, mutation or recursive/follow/
-preprocessor option gains admission. Only the proven file operands are exempted,
-never the same text in a sibling write. Structured-tool bundled reads are unchanged.
-
-This is conservative legacy argument classification, not a canonical file-type,
-symlink, ambient-config or executable audit. Strict still independently checks
-supported syntax/options, canonical paths, native context and trusted executables;
-a legacy-admitted trace command remains strict-unknown, and unbound live rg remains
-unknown. No Bash command is executed to discover its role or variable bindings.
+Baseline expands leading tilde, HOME forms and context-bound literal Pivan variables;
+`${VAR:-default}` selects a bound nonempty value or its default. Other unresolved
+operands allow unless their literal text reveals a protected target. No command is
+executed to discover bindings. Strict's independent syntax/context/executable rules
+still apply: baseline allowance never grants strict permission.
 
 These are check-time observations. Files, parents, executables and config can race;
 hard links and indirect utility/runtime reads are not exhaustively confined. The
@@ -185,11 +187,16 @@ runtime dependencies. The official Bash grammar supplies WASM; no native grammar
 binding or global installation is needed for classification. Build preparation checks
 versions and actual runtime/grammar ABI loading. Test-only dev pins support clean
 Vitest jobs; production loading uses only the native-selected bundled dependency
-root, never a source-tree/global fallback. Missing/incompatible assets stay unknown.
+root, never a source-tree/global fallback. Missing/incompatible assets trigger
+baseline literal fallback and remain strict-unknown.
 
 Limits: 64KiB input, 4,096 tree nodes, depth 64 and a cooperative 25ms parser progress
-deadline. Every tree is freed. An error/cancellation/resource refusal is unknown;
-strict remains closed. Parsing newer Bash grammar does not authorize newer syntax:
+deadline. Every tree is freed. Parser failure, cancellation or limits use a notified
+baseline literal fallback: only protected literals or broad traversal patterns deny,
+never a bare tilde or home-discovery API. Reasons are `protected-location`,
+`broad-scan` and `fallback-protected-literal`, with redacted location labels and a
+targeted-path alternative. Strict remains closed on unknown. Parsing newer Bash
+grammar does not authorize newer strict syntax:
 only the independently tested Bash-3.2-compatible subset above is supported.
 
 ## Local historical replay
@@ -205,8 +212,8 @@ The manifest declares one exact `sourceRoot`, basename-only JSONL `sources` with
 `maxCalls`. Optional per-source `byteLimit` freezes a metadata-selected read prefix
 before loading bodies (at most 8MiB). Optional `baselineRoots` requires explicit context provenance:
 `recorded-contemporaneous` or `declared-reconstruction-not-contemporaneous`.
-Never invent contemporaneous roots from today's configuration. The replay uses the
-current legacy comparator, including the trace/guidance exceptions, not frozen b60c85b4 bytes: label newly produced
+Never invent contemporaneous roots from today's configuration. The general replay uses the offline
+legacy comparator versus strict, not frozen historical bytes: label newly produced
 reports with the actual source revision/behavior. Historical reports are unchanged. Missing baseline
 inputs are reported unreplayable; a declared reconstruction is conditional only.
 
@@ -228,6 +235,18 @@ read-prefix hashes—never command bodies—so aggregate decisions can be inspec
 without publishing identities. Keep that sidecar and manifests/derived sensitive material local and
 ignored. Commit sanitized synthetic goldens, never transcript corpora. Differences
 without adjudication are not false-positive/false-negative rates or safety evidence.
+
+For a frozen blocked-call index, supply `blockedCallIndexFile` instead of `sources`,
+plus explicit `cwd`, `baselineRoots.home`, versions and
+`baselineContextProvenance: "declared-reconstruction-not-contemporaneous"`.
+Index rows contain basename-only `session`, result `timestamp` and `tool` fields;
+co-timestamped results match in recorded order. This mode compares the offline old
+guard to the deny-only baseline, without observing current target files. Its bounds
+are 10,000 indexed calls, 512 exact indexed sources, 128MiB/source, 3GiB total and
+512KiB/line. Source sizes freeze each read prefix. It reports category aggregates,
+remaining index/reason/redacted-label entries and first/warm decision latency, never
+bodies. Unmatched calls and excluded lines are explicit; a replay gate requires
+complete indexed matching and review, not a favorable aggregate alone.
 
 ## Source-dev nonvisual smoke
 
@@ -251,8 +270,8 @@ shadow aggregates, then verifies strict/error/refusal/off/warming/explicit rollb
 It does not contact a provider, create a real task worker, or launch/restart the
 operator app. Keep live shadow within the task's three-session/500-call authorization.
 `scripts/check-tool-boundary-roots.mjs <fresh-native-export> <new-report>` separately
-exercises inert registered root regressions plus trace/guidance and stdin trace preflight
-positives, defensive refusals and independent strict-unknown refusal, without
-executing Bash or enabling shadow comparison. This does not consume or extend the bounded live-shadow workload.
+exercises inert structural data, protected/broad paths, broken protected symlinks,
+and strict's independent root/ambient checks without executing Bash or enabling
+shadow comparison. This does not consume or extend the bounded live-shadow workload.
 Screenshot: not applicable—nonvisual runtime behavior; retain actual logs/hashes,
 limits and failures. This layer does not certify an installed app or GUI presentation.

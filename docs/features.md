@@ -162,7 +162,7 @@ When a session meets avoidable process trouble, it records it in the task's fric
 
 ### Tool boundary guard
 
-A checkbox at the right of the Cockpit header, set per session and on when a session starts. When it is on, the session's tools are refused access to broad or private locations on your Mac, such as your whole home folder, Mail or Photos, which would otherwise trigger macOS privacy prompts. It limits the session's file tools; it is not an operating-system sandbox. Turn it off for a session that has a real reason to read outside the workspace and repositories.
+A checkbox at the right of the Cockpit header, set per session and on when a session starts. It blocks access to macOS-protected locations such as Documents, Mail and Photos, and recursive scans of broad parents such as your home folder. Targeted app data, bundled skills and other non-protected paths are allowed. Shell operands are parsed; patterns, display text and ordinary heredoc data are not mistaken for paths. It is not an operating-system sandbox. See the [guard contract](tool-boundary-guard.md) for protected locations, fallback behavior and developer modes.
 
 ## Sidebar
 

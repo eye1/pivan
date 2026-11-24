@@ -4,7 +4,11 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { replayManifest, type ReplayManifest } from "../piExtensions/toolBoundaryReplay";
+import {
+  replayManifest,
+  replayBlockedCalls,
+  type ReplayManifest,
+} from "../piExtensions/toolBoundaryReplay";
 const parserRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../node_modules");
 const roots: string[] = [];
 afterEach(() => {
@@ -163,4 +167,61 @@ it("caps calls and lines, refuses duplicate/escaping manifests, and never follow
     parserRoot,
   );
   expect(linked.exclusions["source-unreadable"]).toBe(1);
+});
+it("replays a frozen blocked-result index with category counts, latency and no command bodies", async () => {
+  const f = fixture();
+  const result = (id: string, timestamp: string) =>
+    JSON.stringify({
+      timestamp,
+      message: {
+        role: "toolResult",
+        toolCallId: id,
+        content: [
+          { text: "Blocked by Pivan tool boundary: privacy root (Application Support). Retry" },
+        ],
+      },
+    });
+  const secret = "SYNTHETIC_TOKEN_never_publish_456";
+  writeFileSync(
+    join(f.root, "one.jsonl"),
+    [
+      message("a", "bash", {
+        command: `cat '/Users/synthetic/Library/Application Support/com.pivan.app/harness-skills/g/task/SKILL.md' # ${secret}`,
+      }),
+      result("a", "one"),
+      message("b", "bash", { command: "cat ~/Documents/x" }),
+      result("b", "two"),
+      message("c", "bash", { command: "find / -name x" }),
+      result("c", "two"),
+    ].join("\n"),
+  );
+  const index = ["one", "two", "two"].map((timestamp) => ({
+    session: "one.jsonl",
+    timestamp,
+    tool: "bash",
+  }));
+  const context = {
+    sourceRoot: f.root,
+    cwd: "/work",
+    roots: { home: "/Users/synthetic" },
+    baselineVersion: "old",
+    proposedVersion: "new",
+  };
+  const report = await replayBlockedCalls(index, context, parserRoot);
+  expect(report.matched).toBe(3);
+  expect(report.categories.A).toEqual({ allow: 1 });
+  expect(report.remainingBlocks).toEqual([
+    { index: 1, category: "D", reasonCode: "protected-location", label: "home/Documents" },
+    { index: 2, category: "D", reasonCode: "broad-scan", label: "/" },
+  ]);
+  expect(report.latencyMs.first).toBeGreaterThan(0);
+  expect(JSON.stringify(report)).not.toContain(secret);
+  expect(JSON.stringify(report)).not.toContain("/Users/synthetic");
+  await expect(
+    replayBlockedCalls([{ ...index[0], session: "../escape.jsonl" }], context, parserRoot),
+  ).rejects.toThrow();
+  symlinkSync(join(f.root, "one.jsonl"), join(f.root, "linked.jsonl"));
+  await expect(
+    replayBlockedCalls([{ ...index[0], session: "linked.jsonl" }], context, parserRoot),
+  ).rejects.toThrow();
 });

@@ -1,6 +1,6 @@
-// Current legacy comparator (T0214); descended from b60c85b4, not a frozen replay baseline.
-// Explicit roots only at decision entry;
-// filesystem observations and parser modes belong to separate runtime modules.
+// Offline replay comparator only, not embedded or imported by runtime guard modes.
+// Retains the pre-protected-only behavior for historical decision matrices.
+// Explicit reconstructed roots only; no filesystem observations.
 import { findTraceDurationSpans, findTraceStdinBodySpans } from "./toolBoundaryTraceData.ts";
 
 export type AllowedRoots = {
@@ -53,27 +53,6 @@ const EMBEDDED_BASH_PATH_PATTERN = new RegExp(
   "g",
 );
 
-export function resolveAllowedRoots(ctx: { cwd?: string } = {}): AllowedRoots {
-  const home = process.env.HOME ? normalizePath(process.env.HOME) : undefined;
-  const workspaceRoot = normalizePath(process.env.PIVAN_WORKSPACE_ROOT || ctx.cwd || "");
-  const repositoriesRoot = normalizePath(
-    process.env.PIVAN_REPOSITORIES_ROOT ||
-      (home ? `${home}/Library/Application Support/com.pivan.app/repositories` : ""),
-  );
-  const worktreeRoot = normalizePath(
-    process.env.PIVAN_WORKTREE_ROOT ||
-      (home ? `${home}/Library/Application Support/com.pivan.app/worktrees` : ""),
-  );
-
-  return {
-    workspaceRoot: workspaceRoot || undefined,
-    repositoriesRoot: repositoriesRoot || undefined,
-    worktreeRoot: worktreeRoot || undefined,
-    bundledSkillsRoot: normalizePath(process.env.PIVAN_BUILTIN_SKILLS_ROOT || "") || undefined,
-    home,
-  };
-}
-
 export function decideToolCall(
   toolName: string,
   input: unknown,
@@ -97,7 +76,7 @@ export function decideToolCall(
   return { action: "allow" };
 }
 
-export function extractPathCandidates(toolName: string, input: unknown): string[] {
+function extractPathCandidates(toolName: string, input: unknown): string[] {
   if (toolName === "bash") return extractBashPathCandidates(readStringProperty(input, "command"));
 
   const candidates: string[] = [];
@@ -105,7 +84,7 @@ export function extractPathCandidates(toolName: string, input: unknown): string[
   return unique(candidates);
 }
 
-export function decideBashCommand(command: string, roots: AllowedRoots): BoundaryDecision {
+function decideBashCommand(command: string, roots: AllowedRoots): BoundaryDecision {
   if (!command) return { action: "allow" };
 
   for (const { pattern, label } of SCRIPT_HOME_PATTERNS) {
@@ -153,7 +132,7 @@ function decidePathCandidate(
   return { action: "allow" };
 }
 
-export function normalizeCandidatePath(
+function normalizeCandidatePath(
   candidate: string,
   roots: AllowedRoots,
 ): { path?: string; label: string } {
