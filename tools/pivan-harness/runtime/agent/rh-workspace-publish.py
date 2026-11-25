@@ -337,7 +337,15 @@ class Publisher:
                             self.git("add", "--", *stageable, index=private)
                         tree = self.text_with_index(private, "write-tree")
                         if tree == self.text("rev-parse", f"{head}^{{tree}}"):
-                            return self.result("no-op", "Selected working files equal HEAD; no commit or push created.")
+                            provenance = self.noop_provenance(selected, head)
+                            details = "; ".join(
+                                f"{item['path']!r}: {item['commit']} — {item['subject']} (confirmed on origin/main)"
+                                if item['commit'] else f"{item['path']!r}: history unavailable"
+                                for item in provenance
+                            )
+                            result = self.result("no-op", f"Selected working files equal HEAD; no commit or push created. {details}")
+                            result["pathProvenance"] = provenance
+                            return result
                         self.recheck(head, index, original_index, selected, inputs)
                         if self.remote_head() != remote:
                             raise Refusal("Remote changed before commit; no commit admitted.")
@@ -382,6 +390,24 @@ class Publisher:
                 if pushed.returncode:
                     self.failure = (pushed.stderr or pushed.stdout).decode("utf-8", "replace")[:1200]
                 return self.observe_remote(self.remote_head())
+
+    def noop_provenance(self, selected, head):
+        # Admission proved this exact HEAD is remote main; history at that HEAD
+        # therefore needs no fetch or second network observation.
+        provenance = []
+        for path in selected:
+            item = {"path": path, "commit": None, "subject": None, "remoteConfirmed": None}
+            try:
+                history = self.git("log", "-1", "--format=%H%x00%s", head, "--", path).rstrip(b"\n")
+                if history:
+                    sha, subject = history.split(b"\x00", 1)
+                    commit = sha.decode("ascii")
+                    if SHA.fullmatch(commit):
+                        item.update(commit=commit, subject=subject.decode("utf-8", "replace"), remoteConfirmed=True)
+            except (Refusal, OSError, ValueError, UnicodeError):
+                pass  # Diagnostic failure must not alter the admitted no-op.
+            provenance.append(item)
+        return provenance
 
     def text_with_index(self, index, *args):
         return os.fsdecode(self.git(*args, index=index)).strip()

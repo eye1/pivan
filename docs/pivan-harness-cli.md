@@ -1489,7 +1489,12 @@ with automatic sync Off and never asks background sync to finish a partial resul
 `workspace-publish --help` gives the purpose, approval responsibility, publish/observe/resume examples, result states and exit codes; JSON is indented on a terminal and one line when piped. JSON results carry `state`, `commit`, `paths`, `localCreated`, `pushAttempted`,
 `indexReconciled`, `remote`, `ref`, `operationIds`, `failure` and `nextAction`:
 
-- `no-op`: no commit/push created; `refused`: no admitted publication effect.
+- `no-op`: no commit/push created. `pathProvenance` lists each selected path's
+  last-changing historical `commit` (full SHA), `subject` and `remoteConfirmed`;
+  `nextAction` summarizes them. Confirmation follows from the admitted HEAD matching
+  actual origin/main, not a tracking ref. Missing history or diagnostic failure gives
+  null fields and an unavailable message. The top-level `commit` remains null; history
+  does not prove approval. `refused`: no admitted publication effect.
 - `local`: a local commit exists but a later safety/reconciliation step refused.
 - `pending`: remote observation does not confirm the original commit; retain the
   original failure (e.g. a rejecting hook), SHA and ref.
