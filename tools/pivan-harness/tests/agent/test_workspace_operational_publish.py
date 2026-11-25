@@ -92,6 +92,10 @@ def test_selected_publication_preserves_staging_and_bytes_and_noop(repository, t
     assert data["operationIds"]
     again, noop = invoke(root, "--message", "Repeat", "--path", REF, "--path", KEEP, package=package)
     assert again.returncode == 0 and noop["state"] == "no-op", noop
+    assert noop["pathProvenance"] == [
+        {"path": path, "commit": commit, "subject": "Approved maintenance", "remoteConfirmed": True}
+        for path in (REF, KEEP)
+    ]
     assert git(root, "rev-parse", "HEAD").decode() == commit
     observed, observation = invoke(root, "--observe", commit, package=package)
     assert observed.returncode == 0 and observation["state"] == "published"
@@ -159,6 +163,45 @@ def test_literal_odd_paths(repository, name):
     result, data = invoke(root, "--message", "Literal", "--path=" + name)
     assert result.returncode == 0, data
     assert git(remote, "show", f"main:{name}") == b"approved"
+
+
+def test_noop_reports_each_path_history_without_effects(repository):
+    root, remote = repository
+    literal = ":(glob)*.md"
+    (root / REF).write_text("first\n")
+    git(root, "add", "--", REF)
+    git(root, "commit", "-m", "first change")
+    first = git(root, "rev-parse", "HEAD").decode()
+    (root / literal).write_text("literal\n")
+    git(root, "--literal-pathspecs", "add", "--", literal)
+    git(root, "commit", "-m", "literal change")
+    second = git(root, "rev-parse", "HEAD").decode()
+    (root / "unrelated.md").write_text("later\n")
+    git(root, "add", "unrelated.md")
+    git(root, "commit", "-m", "unrelated head")
+    git(root, "push", "origin", "main")
+    (root / "unrelated.md").write_text("foreign staged\n")
+    git(root, "add", "unrelated.md")
+    (root / "unrelated.md").write_text("foreign working\n")
+    index = (root / ".git/index").read_bytes()
+    head = git(root, "rev-parse", "HEAD")
+    before = (root / REF).read_bytes(), (root / literal).read_bytes(), (root / "unrelated.md").read_bytes()
+    paths = [REF, literal, "never-existed.md"]
+    arguments = [value for path in paths for value in ("--path=" + path,)]
+    for _ in range(2):
+        result, data = invoke(root, "--message", "No change", *arguments)
+        assert result.returncode == 0 and data["state"] == "no-op", data
+        assert data["commit"] is None and not any(data[key] for key in ("localCreated", "pushAttempted", "indexReconciled"))
+        assert data["pathProvenance"] == [
+            {"path": REF, "commit": first, "subject": "first change", "remoteConfirmed": True},
+            {"path": literal, "commit": second, "subject": "literal change", "remoteConfirmed": True},
+            {"path": "never-existed.md", "commit": None, "subject": None, "remoteConfirmed": None},
+        ]
+        for text in (REF, literal, first, second, "first change", "literal change", "confirmed on origin/main", "history unavailable"):
+            assert text in data["nextAction"]
+        assert git(root, "rev-parse", "HEAD") == head == git(remote, "rev-parse", "refs/heads/main")
+        assert (root / ".git/index").read_bytes() == index
+        assert ((root / REF).read_bytes(), (root / literal).read_bytes(), (root / "unrelated.md").read_bytes()) == before
 
 
 @pytest.mark.parametrize("kind", ["ahead", "merge", "wrong", "detached", "busy-index", "busy-native", "symlink", "nested", "ignored", "hidden", "rename"])
