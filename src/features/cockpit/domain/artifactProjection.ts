@@ -2,6 +2,7 @@ import {
   parseChecklistDocument,
   summarizeChecklistItems,
 } from "../../../shared/documents/checklist-parser";
+import { parseTraceDocument } from "../../../shared/documents/trace-parser";
 import { countFrictionEntries } from "./friction-parser";
 import { makeTaskArtifactTab, type CockpitContentState } from "./taskCockpitShell";
 
@@ -29,6 +30,7 @@ export function projectTaskArtifacts(input: {
         ? null
         : summarizeChecklistItems(parseChecklistDocument(checklist.content).phases),
     frictionEntryCount,
+    traceEntryCount: trace.content === null ? 0 : parseTraceDocument(trace.content).entries.length,
     // The artifact read publishes a path together with its outcome (content or null for a
     // missing/unreadable file), so a null path means the read has not completed yet.
     frictionContentState: frictionContentState(friction.path, frictionEntryCount),
