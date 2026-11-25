@@ -98,6 +98,7 @@ export function TaskCockpitTabs({
   diffBadgeCount,
   gitBadgeCount,
   frictionBadgeCount,
+  traceBadgeCount,
   smokeBadgeCount,
   checklistProgress,
   onSelectTab,
@@ -108,6 +109,7 @@ export function TaskCockpitTabs({
   diffBadgeCount: number;
   gitBadgeCount: number | string | null;
   frictionBadgeCount: number;
+  traceBadgeCount: number;
   smokeBadgeCount: number;
   checklistProgress: { total: number; checked: number } | null;
   onSelectTab: (tabId: CockpitTabId) => void;
@@ -131,11 +133,13 @@ export function TaskCockpitTabs({
                 ? compactGitCount(gitBadgeCount)
                 : tab.id === "friction" && frictionBadgeCount > 0
                   ? String(frictionBadgeCount)
-                  : tab.id === "smoke-screenshots" && smokeBadgeCount > 0
-                    ? String(smokeBadgeCount)
-                    : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
-                      ? `${checklistProgress.checked}/${checklistProgress.total}`
-                      : null;
+                  : tab.id === "trace" && traceBadgeCount > 0
+                    ? String(traceBadgeCount)
+                    : tab.id === "smoke-screenshots" && smokeBadgeCount > 0
+                      ? String(smokeBadgeCount)
+                      : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
+                        ? `${checklistProgress.checked}/${checklistProgress.total}`
+                        : null;
           return (
             <button
               key={tab.id}
