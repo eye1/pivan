@@ -1,4 +1,5 @@
 import { seedSchedulerSmoke } from "../lib/schedulerObservations";
+import { probeVelocityChart } from "../app/devBridgeVelocity";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import type { UnknownAction } from "@reduxjs/toolkit";
@@ -670,6 +671,8 @@ export function useDevBridge() {
           return handleGitBackgroundSmoke(command, store, dispatch);
         case "protected-report-smoke":
           return captureProtectedReport(command.expectedInstance);
+        case "kanban-velocity-smoke":
+          return probeVelocityChart(command);
         case "get-state":
           return {
             ok: true,

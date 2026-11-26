@@ -18,7 +18,9 @@ function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) 
 
 it.each(
   coverageVariants.flatMap((variant) =>
-    [4, 5].flatMap((count) => (["weekly"] as const).map((mode) => ({ variant, count, mode }))),
+    [4, 5].flatMap((count) =>
+      (["weekly", "monthly"] as const).map((mode) => ({ variant, count, mode })),
+    ),
   ),
 )(
   "projects decoded $variant coverage into $mode tooltip at $count tickets",
@@ -71,6 +73,41 @@ it.each(
     expect(median.value).toBe(count === 5 ? 1 : null);
   },
 );
+
+it("shows all 12 monthly labels, full date tooltips and connected floored median points", () => {
+  const tasks = [0, 2].flatMap((month) =>
+    Array.from({ length: 5 }, () =>
+      makeTaskSummary({
+        statusText: "✅ Done",
+        completedAt: new Date(2026, month, 15, 12).toISOString(),
+        kanban: makeMetadata({
+          implementationStartedAt: new Date(2026, month, 15, 11).toISOString(),
+        }),
+      }),
+    ),
+  );
+  const model = deriveKanbanVelocity(
+    makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks })] }),
+    "monthly",
+    new Date(2026, 2, 31, 12),
+  );
+  const option = buildKanbanVelocityChartOption(model);
+  expect(xAxisData(option)).toEqual(model.buckets.map((bucket) => bucket.label));
+  expect(option.dataZoom).toEqual([expect.objectContaining({ startValue: 0, endValue: 11 })]);
+  const series = option.series as Array<{ name: string; connectNulls?: boolean; data: unknown[] }>;
+  const line = series[series.length - 1];
+  expect(line.name).toBe("Median execution time");
+  expect(line.connectNulls).toBe(true);
+  expect(line.data.slice(9)).toEqual([
+    expect.objectContaining({ value: 1 }),
+    expect.objectContaining({ value: null }),
+    expect.objectContaining({ value: 1 }),
+  ]);
+  const formatter = (option.tooltip as { formatter: (params: unknown) => string }).formatter;
+  expect(
+    formatter([{ axisValueLabel: "Mar 2026", seriesName: line.name, data: line.data[11] }]),
+  ).toContain("March 1, 2026 through March 31, 2026");
+});
 
 function chartWorkspace() {
   return makeWorkspaceSummary({

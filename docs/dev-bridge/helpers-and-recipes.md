@@ -75,6 +75,17 @@ The full development bridge accepts `raw '{"type":"press-arrow-selector","select
 
 The raw `paste-test-image` command dispatches a synthetic paste event carrying image bytes to the textarea at `selector`/`index`; `name`, `mimeType` and `dataBase64` are optional. It accepts optional `clipboardText` with synthetic image bytes and reports `defaultPrevented` and the textarea `value`: it tests the real paste owner, not an OS clipboard keystroke.
 
+## Kanban analytics chart probe
+
+With analytics open in the expected isolated development instance, send
+`raw '{"type":"kanban-velocity-smoke","expectedInstance":"t0123smoke","zoom":{"startValue":2,"endValue":8},"tooltipIndex":8}'`.
+The development-only command applies optional ECharts zoom/tooltip actions and returns
+current chart options. Indices must be ordered integers within the visible period.
+Omit both options to observe the chart after refresh or navigation; assert the
+returned range and resulting DOM tooltip separately. This exercises programmatic
+chart actions, not trusted pointer input. Missing charts, foreign instances and
+production builds refuse without chart actions.
+
 ## Fixed GUI prompt read
 
 For side-effect-free fixed GUI prompt authority smoke, the full development bridge accepts `raw '{"type":"get-bundled-prompt","id":"epic-assistant"}'`. It returns the normal typed/native compatibility DTO with compiled content and logical provenance. Native fixed-ID validation rejects unknown IDs; no workspace file, launch or state mutation is involved. This command is not available in the minimal production bridge.

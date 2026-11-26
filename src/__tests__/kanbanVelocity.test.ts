@@ -107,6 +107,144 @@ describe("backend completion-evidence fixture reaches Daily/Weekly analytics", (
   );
 });
 
+describe("Monthly calendar analytics", () => {
+  const done = (completedAt: string | null, minutes: number | null = null) =>
+    makeTaskSummary({
+      statusText: "✅ Done",
+      completedAt,
+      kanban: makeMetadata({
+        implementationStartedAt:
+          completedAt && minutes !== null
+            ? new Date(new Date(completedAt).getTime() - minutes * 60_000).toISOString()
+            : null,
+      }),
+    });
+  const workspaceWith = (tasks: ReturnType<typeof done>[]) =>
+    makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks })] });
+
+  it.each(["UTC", "America/New_York", "Europe/Warsaw"])(
+    "uses local month boundaries through leap years, month ends and DST in %s",
+    (zone) => {
+      const previousZone = process.env.TZ;
+      process.env.TZ = zone;
+      try {
+        const now = new Date(2024, 2, 31, 12);
+        const workspace = workspaceWith([
+          done(new Date(2024, 1, 29, 23, 59).toISOString(), 60),
+          done(new Date(2024, 2, 1, 0, 0).toISOString(), 120),
+          done(new Date(2024, 2, 10, 3, 30).toISOString(), 180),
+          done(new Date(2024, 2, 31, 13).toISOString()),
+        ]);
+        const model = deriveKanbanVelocity(workspace, "monthly", now);
+        expect(model.period).toMatchObject({ startKey: "2023-04-01", endKey: "2024-03-31" });
+        expect(model.buckets).toHaveLength(12);
+        const february = model.buckets[10];
+        expect(february.key).toBe("2024-02-01");
+        expect(february.detailLabel).toMatch(/February 1, 2024 through February 29, 2024/);
+        expect(february.total).toBe(1);
+        expect(model.buckets[11].total).toBe(2);
+        expect(model.buckets[11].label).toBe("Mar 2024");
+        expect(model.grandTotal).toBe(3);
+        expect(model.buckets.every((bucket) => bucket.rollingExecutionTime === undefined)).toBe(
+          true,
+        );
+        const january = deriveKanbanVelocity(null, "monthly", new Date(2025, 0, 31));
+        expect(january.period.startKey).toBe("2024-02-01");
+        expect(january.buckets[0].detailLabel).toContain("February 29, 2024");
+      } finally {
+        if (previousZone === undefined) delete process.env.TZ;
+        else process.env.TZ = previousZone;
+      }
+    },
+  );
+
+  it("keeps adjacent yearly windows complete, includes oldest excluded history and clamps gaps", () => {
+    const now = new Date(2026, 10, 26, 12);
+    const workspace = workspaceWith([
+      done("2025-12-01T00:00:00", 60),
+      done("2025-11-30T23:59:59", 120),
+      done("2022-11-30T23:59:59"),
+      done(null),
+      done("2026-11-26T13:00:00"),
+      makeTaskSummary({ statusText: "❌ Cancelled", completedAt: "2000-01-01T12:00:00" }),
+    ]);
+    const snapshot = JSON.stringify(workspace);
+    const current = deriveKanbanVelocity(workspace, "monthly", now);
+    expect(current.period).toMatchObject({
+      startKey: "2025-12-01",
+      endKey: "2026-11-30",
+      offset: 0,
+      maxOffset: 4,
+    });
+    expect(current.buckets.map((bucket) => bucket.key)).toEqual([
+      "2025-12-01",
+      "2026-01-01",
+      "2026-02-01",
+      "2026-03-01",
+      "2026-04-01",
+      "2026-05-01",
+      "2026-06-01",
+      "2026-07-01",
+      "2026-08-01",
+      "2026-09-01",
+      "2026-10-01",
+      "2026-11-01",
+    ]);
+    expect(current.grandTotal).toBe(1);
+    expect(current.unbucketedDoneCount).toBe(1);
+    const previous = deriveKanbanVelocity(workspace, "monthly", now, 1);
+    expect(previous.period).toMatchObject({ startKey: "2024-12-01", endKey: "2025-11-30" });
+    expect(previous.grandTotal).toBe(1);
+    expect(deriveKanbanVelocity(workspace, "monthly", now, 2).grandTotal).toBe(0);
+    const oldest = deriveKanbanVelocity(workspace, "monthly", now, 999);
+    expect(oldest.period).toMatchObject({
+      offset: 4,
+      startKey: "2021-12-01",
+      endKey: "2022-11-30",
+    });
+    expect(oldest.buckets).toHaveLength(12);
+    expect(oldest.executionTime).toMatchObject({ includedCount: 0, excludedCount: 1 });
+    expect(deriveKanbanVelocity(workspace, "monthly", now, -1).period.offset).toBe(0);
+    expect(deriveKanbanVelocity(workspace, "monthly", now, NaN).period.offset).toBe(0);
+    expect(deriveKanbanVelocity(null, "monthly", now, 1).period.maxOffset).toBe(0);
+    expect(JSON.stringify(workspace)).toBe(snapshot);
+  });
+
+  it("pools valid task durations across epics and preserves bars for invalid starts", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({ id: "E0002", tasks: [done("2026-10-15T12:00:00", 10)] }),
+        makeEpicSummary({
+          id: "E0001",
+          tasks: [
+            ...[100, 200, 300, 400, 500].map((minutes) => done("2026-11-15T12:00:00", minutes)),
+            ...[null, "invalid", "2026-11-16T12:00:00Z"].map((start) =>
+              makeTaskSummary({
+                statusText: "✅ Done",
+                completedAt: "2026-11-15T12:00:00Z",
+                kanban: makeMetadata({ implementationStartedAt: start }),
+              }),
+            ),
+          ],
+        }),
+      ],
+    });
+    const model = deriveKanbanVelocity(workspace, "monthly", new Date(2026, 10, 26));
+    expect(model.grandTotal).toBe(9);
+    expect(model.executionTime).toEqual({
+      includedCount: 6,
+      excludedCount: 3,
+      medianMs: 250 * 60_000,
+    });
+    expect(model.legend.map((entry) => entry.epicId)).toEqual(["E0002", "E0001"]);
+    expect(model.buckets[11].executionTime.medianMs).toBe(300 * 60_000);
+    for (const bucket of model.buckets)
+      expect(bucket.executionTime.includedCount + bucket.executionTime.excludedCount).toBe(
+        bucket.total,
+      );
+  });
+});
+
 describe("terminal age evidence stays independent of completion metrics", () => {
   it("does not count cancellations or change Done velocity and execution durations", () => {
     const done = makeTaskSummary({
