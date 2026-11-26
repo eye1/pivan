@@ -624,6 +624,11 @@ button.task-inline-link {
   font-size: 12px;
 }
 
+.task-cockpit-tab.secondary {
+  font-size: 11px;
+  color: var(--text-soft);
+}
+
 .task-cockpit-tab:hover {
   color: var(--text-main);
   background: rgba(78, 81, 87, 0.14);

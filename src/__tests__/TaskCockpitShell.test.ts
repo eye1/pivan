@@ -52,13 +52,13 @@ describe("Task Cockpit shell helpers", () => {
       "Indicators",
       "Plan",
       "Checklist",
-      "Trace",
       "Friction",
       "Smoke",
       "Diff",
       "Git",
       "Debug",
       "Details",
+      "Trace",
     ]);
     expect(resolveActiveCockpitTab("tech-spec", everything(false), true)).toBe("session");
   });
@@ -149,11 +149,11 @@ describe("Friction and Smoke availability", () => {
       "Indicators",
       "Plan",
       "Checklist",
-      "Trace",
       "Diff",
       "Git",
       "Debug",
       "Details",
+      "Trace",
     ]);
   });
 

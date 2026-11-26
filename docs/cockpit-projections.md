@@ -255,8 +255,9 @@ of production multi-GiB growth or prevention of every WebKit termination.
 
 `features/cockpit/domain/taskCockpitShell.ts` owns the rail (`COCKPIT_TABS`,
 `deriveCockpitTabAvailability`, `visibleCockpitTabs`, `resolveActiveCockpitTab`).
-The order is Session, Indicators, Plan, Tech Spec, Checklist, Trace, Friction, Smoke,
-Diff, Git, Debug, Details.
+The primary order is Session, Indicators, Plan, Tech Spec, Checklist, Friction, Smoke,
+Diff, Git, Debug, Details. Trace is a smaller, unbadged secondary tab at the trailing
+edge when space permits; two-row packing and horizontal overflow keep it reachable.
 
 Unassigned sessions show only Session, Indicators, Diff and Debug. Task-only tabs
 follow the live session's effective assignment, not Sidebar selection or catalog

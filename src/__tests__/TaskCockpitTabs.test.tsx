@@ -18,7 +18,6 @@ describe("TaskCockpitTabs presentation", () => {
         hasAssignedTask: true,
         tabAvailability: { techSpec: hasReadableTechSpec, friction: true, smoke: true, git: true },
         frictionBadgeCount: 0,
-        traceBadgeCount: 0,
         smokeBadgeCount: 0,
         diffBadgeCount: 0,
         gitBadgeCount: 0,
@@ -58,7 +57,6 @@ describe("TaskCockpitTabs responsive placement", () => {
       diffBadgeCount: 9,
       gitBadgeCount: 4,
       frictionBadgeCount: 2,
-      traceBadgeCount: 0,
       smokeBadgeCount: 3,
       checklistProgress: null,
       onSelectTab: vi.fn(),
@@ -97,7 +95,6 @@ describe("TaskCockpitTabs responsive placement", () => {
         hasAssignedTask
         tabAvailability={{ techSpec: false, friction: true, smoke: true, git: true }}
         frictionBadgeCount={0}
-        traceBadgeCount={0}
         smokeBadgeCount={0}
         diffBadgeCount={0}
         gitBadgeCount={0}
@@ -139,7 +136,6 @@ describe("TaskCockpitTabs responsive placement", () => {
       hasAssignedTask: true,
       tabAvailability: { techSpec: false, friction: true, smoke: true, git: true },
       frictionBadgeCount: 0,
-      traceBadgeCount: 0,
       smokeBadgeCount: 0,
       diffBadgeCount: 0,
       gitBadgeCount: 0,
@@ -174,11 +170,17 @@ describe("TaskCockpitTabs responsive placement", () => {
     availableWidth = 1200;
     notifyResize();
     expect(buttons.every((button) => button.style.gridRow === "1")).toBe(true);
+    const trace = screen.getByRole("button", { name: "Trace" });
+    expect(buttons.at(-1)).toBe(trace);
+    expect(Number.parseFloat(trace.style.marginLeft)).toBe(1200 - 8 - 80);
     expect(details).toHaveFocus();
     availableWidth = 100;
     notifyResize();
     expect(buttons.slice(1).every((button) => button.style.gridRow === "2")).toBe(true);
     expect(Number.parseFloat(details.style.marginLeft)).toBeGreaterThan(availableWidth);
+    expect(Number.parseFloat(trace.style.marginLeft)).toBeGreaterThan(
+      Number.parseFloat(details.style.marginLeft),
+    );
     const firstCallback = notifyResize;
     const nextOnSelectTab = vi.fn();
     rerender(
@@ -214,12 +216,11 @@ describe("TaskCockpitTabs responsive placement", () => {
 });
 
 describe("TaskCockpitTabs badges", () => {
-  it("updates a focused Trace badge without changing selection or neighboring badges", () => {
+  it("keeps focused Trace unbadged while neighboring badges change", () => {
     const props = {
       activeTab: "plan" as const,
       hasAssignedTask: true,
       tabAvailability: { techSpec: false, friction: true, smoke: true, git: true },
-      traceBadgeCount: 0,
       frictionBadgeCount: 2,
       smokeBadgeCount: 3,
       diffBadgeCount: 4,
@@ -230,13 +231,13 @@ describe("TaskCockpitTabs badges", () => {
     const { rerender } = render(<TaskCockpitTabs {...props} />);
     const trace = screen.getByRole("button", { name: "Trace" });
     trace.focus();
-    rerender(<TaskCockpitTabs {...props} traceBadgeCount={123456} />);
-    expect(screen.getByRole("button", { name: "Trace123456" })).toBe(trace);
-    expect(trace.querySelector(".task-cockpit-tab-badge")).toHaveTextContent("123456");
+    rerender(<TaskCockpitTabs {...props} diffBadgeCount={123456} />);
+    expect(screen.getByRole("button", { name: "Trace" })).toBe(trace);
+    expect(trace.querySelector(".task-cockpit-tab-badge")).toBeNull();
     expect(trace).toHaveFocus();
     expect(trace).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("button", { name: /Checklist/ })).toHaveTextContent("1/5");
-    expect(screen.getByRole("button", { name: /Diff/ })).toHaveTextContent("4");
+    expect(screen.getByRole("button", { name: /Diff/ })).toHaveTextContent("123456");
     rerender(<TaskCockpitTabs {...props} />);
     expect(trace.querySelector(".task-cockpit-tab-badge")).toBeNull();
     expect(trace).toHaveFocus();
@@ -248,7 +249,6 @@ describe("TaskCockpitTabs badges", () => {
       hasAssignedTask: true,
       tabAvailability: { techSpec: false, friction: true, smoke: true, git: true },
       frictionBadgeCount: 2,
-      traceBadgeCount: 0,
       smokeBadgeCount: 3,
       diffBadgeCount: 4,
       gitBadgeCount: "1" as number | string | null,
@@ -320,7 +320,6 @@ describe("TaskCockpitTabs badges", () => {
           hasAssignedTask
           tabAvailability={{ techSpec: false, friction: true, smoke: true, git: true }}
           frictionBadgeCount={2}
-          traceBadgeCount={0}
           smokeBadgeCount={count}
           diffBadgeCount={3}
           gitBadgeCount={4}
@@ -353,7 +352,6 @@ describe("TaskCockpitTabs badges", () => {
         tabAvailability={{ techSpec: true, friction: true, smoke: true, git: true }}
         checklistProgress={progress}
         frictionBadgeCount={2}
-        traceBadgeCount={0}
         smokeBadgeCount={0}
         diffBadgeCount={3}
         gitBadgeCount={4}
@@ -385,7 +383,6 @@ describe("TaskCockpitTabs badges", () => {
       hasAssignedTask: true,
       tabAvailability: { techSpec: false, friction: true, smoke: true, git: true },
       frictionBadgeCount: 12,
-      traceBadgeCount: 0,
       smokeBadgeCount: 0,
       diffBadgeCount: 3,
       gitBadgeCount: 4,
@@ -418,7 +415,6 @@ describe("TaskCockpitTabs Friction and Smoke availability", () => {
   const base = {
     activeTab: "plan" as const,
     hasAssignedTask: true,
-    traceBadgeCount: 0,
     diffBadgeCount: 0,
     gitBadgeCount: 0,
     checklistProgress: null,
@@ -432,7 +428,6 @@ describe("TaskCockpitTabs Friction and Smoke availability", () => {
         {...base}
         tabAvailability={{ techSpec: false, friction: false, smoke: false, git: true }}
         frictionBadgeCount={0}
-        traceBadgeCount={0}
         smokeBadgeCount={0}
       />,
     );
@@ -443,11 +438,11 @@ describe("TaskCockpitTabs Friction and Smoke availability", () => {
       "📊Indicators",
       "📝Plan",
       "📋Checklist",
-      "🕘Trace",
       "🔺Diff",
       "🌿Git",
       "🔍Debug",
       "ℹ️Details",
+      "🕘Trace",
     ]);
   });
 
@@ -457,7 +452,6 @@ describe("TaskCockpitTabs Friction and Smoke availability", () => {
         {...base}
         tabAvailability={{ techSpec: false, friction: true, smoke: false, git: true }}
         frictionBadgeCount={3}
-        traceBadgeCount={0}
         smokeBadgeCount={0}
       />,
     );
@@ -468,7 +462,6 @@ describe("TaskCockpitTabs Friction and Smoke availability", () => {
         {...base}
         tabAvailability={{ techSpec: false, friction: false, smoke: true, git: true }}
         frictionBadgeCount={0}
-        traceBadgeCount={0}
         smokeBadgeCount={8}
       />,
     );

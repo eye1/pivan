@@ -173,7 +173,6 @@ export function TaskCockpitPane() {
   const {
     checklistProgress,
     frictionEntryCount,
-    traceEntryCount,
     frictionContentState,
     hasReadableTechSpec,
     checklistTab,
@@ -665,7 +664,6 @@ export function TaskCockpitPane() {
         hasAssignedTask={Boolean(cockpitTaskPath)}
         tabAvailability={tabAvailability}
         frictionBadgeCount={frictionEntryCount}
-        traceBadgeCount={traceEntryCount}
         smokeBadgeCount={smokeMetadata.files.length}
         checklistProgress={checklistProgress}
         diffBadgeCount={cockpitSessionFiles.length}

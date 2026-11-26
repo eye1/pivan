@@ -42,7 +42,6 @@ function Surface({
         diffBadgeCount={2}
         gitBadgeCount={3}
         frictionBadgeCount={4}
-        traceBadgeCount={0}
         checklistProgress={{ checked: 1, total: 5 }}
         smokeBadgeCount={metadata.files.length}
         onSelectTab={() => {}}

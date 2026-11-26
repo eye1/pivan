@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
-import { projectTaskArtifacts } from "../features/cockpit/domain/artifactProjection";
+import { parseTraceDocument } from "../shared/documents/trace-parser";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore, makePivanWorkspaceWithTasks, makeTaskSummary } from "./factories/index";
 import {
@@ -39,17 +39,10 @@ beforeEach(() => {
   shell.reset();
 });
 
-describe("Cockpit Trace counter", () => {
+describe("Cockpit Trace navigation", () => {
   it("uses the rendering parser for dated, note-less and date-only entries, excluding fenced examples", () => {
-    const empty = { path: null, content: null };
     const count = (content: string | null) =>
-      projectTaskArtifacts({
-        checklist: empty,
-        trace: { path: "trace.md", content },
-        friction: empty,
-        plan: empty,
-        techSpec: empty,
-      }).traceEntryCount;
+      content === null ? 0 : parseTraceDocument(content).entries.length;
     expect(count(null)).toBe(0);
     expect(count("")).toBe(0);
     expect(count("# Trace\n### Ordinary heading")).toBe(0);
@@ -95,14 +88,14 @@ describe("Cockpit Trace counter", () => {
       load(1, path, entry);
       load(2, "/ws/T0002", `${entry}\n${entry}\n${entry}`);
     });
-    expect(badge()).toBe("1");
+    expect(badge()).toBeNull();
     const button = traceButton();
     button.focus();
     workspace.mocks.readWorkspaceFile.mockResolvedValueOnce(`${entry}\n${entry}`);
     await act(async () => {
       await refresh();
     });
-    expect(badge()).toBe("2");
+    expect(badge()).toBeNull();
     expect(traceButton()).toBe(button);
     expect(button).toHaveFocus();
     expect(screen.getByRole("button", { name: "Plan" })).toHaveAttribute("aria-pressed", "true");
@@ -110,7 +103,7 @@ describe("Cockpit Trace counter", () => {
     await act(async () => {
       await refresh();
     });
-    expect(badge()).toBe("2");
+    expect(badge()).toBeNull();
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-pressed", "true");
     workspace.mocks.readWorkspaceFile.mockResolvedValueOnce("# Trace");
@@ -122,7 +115,7 @@ describe("Cockpit Trace counter", () => {
     act(() => {
       store.dispatch(userLiveSessionChanged(2));
     });
-    expect(badge()).toBe("3");
+    expect(badge()).toBeNull();
     act(() => {
       store.dispatch(sessionCleared(2));
       load(2, "/ws/T0003", null);

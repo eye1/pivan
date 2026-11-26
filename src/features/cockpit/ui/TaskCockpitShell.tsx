@@ -69,7 +69,14 @@ function observeCockpitTabLayout(nav: HTMLElement) {
     );
     buttons.forEach((button, index) => {
       button.style.gridRow = String(placements[index].row);
-      button.style.marginLeft = `${placements[index].offset}px`;
+      const offset =
+        button.dataset.secondary === "true"
+          ? Math.max(
+              placements[index].offset,
+              availableWidth - button.getBoundingClientRect().width,
+            )
+          : placements[index].offset;
+      button.style.marginLeft = `${offset}px`;
     });
   };
   repack();
@@ -98,7 +105,6 @@ export function TaskCockpitTabs({
   diffBadgeCount,
   gitBadgeCount,
   frictionBadgeCount,
-  traceBadgeCount,
   smokeBadgeCount,
   checklistProgress,
   onSelectTab,
@@ -109,7 +115,6 @@ export function TaskCockpitTabs({
   diffBadgeCount: number;
   gitBadgeCount: number | string | null;
   frictionBadgeCount: number;
-  traceBadgeCount: number;
   smokeBadgeCount: number;
   checklistProgress: { total: number; checked: number } | null;
   onSelectTab: (tabId: CockpitTabId) => void;
@@ -133,18 +138,17 @@ export function TaskCockpitTabs({
                 ? compactGitCount(gitBadgeCount)
                 : tab.id === "friction" && frictionBadgeCount > 0
                   ? String(frictionBadgeCount)
-                  : tab.id === "trace" && traceBadgeCount > 0
-                    ? String(traceBadgeCount)
-                    : tab.id === "smoke-screenshots" && smokeBadgeCount > 0
-                      ? String(smokeBadgeCount)
-                      : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
-                        ? `${checklistProgress.checked}/${checklistProgress.total}`
-                        : null;
+                  : tab.id === "smoke-screenshots" && smokeBadgeCount > 0
+                    ? String(smokeBadgeCount)
+                    : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
+                      ? `${checklistProgress.checked}/${checklistProgress.total}`
+                      : null;
           return (
             <button
               key={tab.id}
               type="button"
-              className={`task-cockpit-tab${activeTab === tab.id ? " active" : ""}`}
+              className={`task-cockpit-tab${tab.id === "trace" ? " secondary" : ""}${activeTab === tab.id ? " active" : ""}`}
+              data-secondary={tab.id === "trace" ? "true" : undefined}
               onClick={() => onSelectTab(tab.id)}
               aria-pressed={activeTab === tab.id}
               aria-label={tab.id === "git" ? `Git${badge ? ` ${badge}` : ""}` : undefined}
