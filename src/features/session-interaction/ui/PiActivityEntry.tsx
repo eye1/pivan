@@ -114,6 +114,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
               renderMarkdown={renderMarkdown}
               onOpenMarkdownLink={onOpenMarkdownLink}
               resolveFileReference={resolveFileReference}
+              taskHandoff={sessionOutputPreview}
             />
           </LazyActivityDetails>
         );
@@ -126,6 +127,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             renderMarkdown={renderMarkdown}
             onOpenMarkdownLink={onOpenMarkdownLink}
             resolveFileReference={resolveFileReference}
+            taskHandoff={sessionOutputPreview}
           />
         </details>
       );

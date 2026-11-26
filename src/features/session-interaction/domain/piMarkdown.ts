@@ -91,6 +91,39 @@ export function parsePiMarkdownTable(lines: readonly string[], start: number) {
   return { headers, alignments, rows, nextLine };
 }
 
+// Called only for top-level, non-fenced assistant Markdown. The token is
+// message-bound presentation metadata, never a canonical lifecycle observation.
+export function parsePiTaskHandoff(lines: readonly string[], start: number) {
+  const heading = /^## Task handoff(?: <!-- pivan-task-handoff: ([a-z-]+) -->)?$/.exec(
+    lines[start],
+  );
+  if (!heading) return null;
+  let nextLine = start + 1;
+  let codeFence = "";
+  for (; nextLine < lines.length; nextLine += 1) {
+    const line = lines[nextLine];
+    const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (codeFence) {
+      if (
+        fence?.[0] === codeFence[0] &&
+        fence.length >= codeFence.length &&
+        line.trim() === fence
+      ) {
+        codeFence = "";
+      }
+    } else if (fence) {
+      codeFence = fence;
+    } else if (/^#{1,2}\s/.test(line)) {
+      break;
+    }
+  }
+  return {
+    text: lines.slice(start + 1, nextLine).join("\n"),
+    defaultOpen: heading[1] === "done" || heading[1] === "cancelled",
+    nextLine,
+  };
+}
+
 export function hasUnsafePiMarkdownProtocol(href: string) {
   return (
     /^[a-z][a-z0-9+.-]*:/i.test(href) && !/^https?:\/\//i.test(href) && !/^file:\/\//i.test(href)

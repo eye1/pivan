@@ -98,11 +98,18 @@ describe("dispatcher prompt structure and routing", () => {
     }
   });
 
-  it("keeps the continuation and terminal-handoff contract", () => {
+  it("keeps continuation and delivers conditional Task handoff presentation without changing authority", () => {
     const prompt = renderSingleCardDispatcherPrompt(template, { task, metadata: null, runId: "r" });
     expect(prompt.indexOf("already started")).toBeLessThan(prompt.indexOf(sections[0]));
     expect(prompt).toContain('never ask the operator to say "Continue"');
-    expect(prompt).toContain("`Terminal handoff`");
+    expect(prompt).not.toContain("Terminal handoff");
+    expect(prompt).toContain("## Task handoff <!-- pivan-task-handoff: unfinished -->");
+    expect(prompt).toContain("**Unfinished:** keep the handoff brief");
+    expect(prompt).toContain("**Done or Cancelled:** the handoff defaults expanded");
+    expect(prompt).toContain("Keep blockers and required decisions visible");
+    expect(prompt).toContain("not lifecycle evidence or authority");
+    expect(prompt).toContain("Cancelled is not Done");
+    expect(prompt).toContain("every PR required for the agreed delivery is merged");
     expect(prompt).toContain("`PR: <url>`");
     expect(prompt).toContain("`PR: N/A — <concrete reason>`");
   });
