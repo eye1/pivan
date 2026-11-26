@@ -553,11 +553,24 @@ continue afterward. App/runner/external waits name the owner and say when no
 operator action is needed; they do not invent an approval gate.
 
 Use ordinary language, define necessary jargon and keep detail proportionate.
-An unfinished final reply puts this context before `Terminal handoff`; that
-section still starts with `PR: <url>` or `PR: N/A — <reason>` and retains its
-technical evidence. Mid-session questions supply context without a terminal
-summary or changes to questionnaire transport. Successful completion reporting,
-current controls and authorized diagnosis/repair are unchanged.
+An unfinished final reply puts this context before **Task handoff**, a short,
+collapsed-by-default disclosure covering relevant progress, actual status and next
+step/owner—not a routine technical/N/A inventory. Blockers and required decisions
+stay visible outside it; durable evidence remains in task/PR state. Mid-session
+questions need no handoff and keep the existing questionnaire transport.
+
+The final level-two heading is `## Task handoff <!-- pivan-task-handoff: unfinished -->`.
+Only an actual Done or Cancelled judgment uses `done` or `cancelled` instead, making
+that message's handoff expanded by default. Terminal reporting retains the PR,
+repository, validation, smoke and resource evidence required by the dispatcher;
+cancellation implies neither Done nor successful delivery. The token describes
+presentation, not canonical lifecycle or permission. Session Markdown recognizes
+this heading (bare/unknown context defaults collapsed), ends it at the next
+level-one/two heading, and leaves quoted/fenced examples, raw/streaming output,
+initial prompts and Debug access unchanged. Manual toggles survive ordinary
+rerenders. Task status is not looked up retroactively for old replies; a session
+ending, phase completion or merged PR does not establish Done. Current controls,
+completion requirements and authorized diagnosis/repair are unchanged.
 
 This guidance ships in the app-owned dispatcher corpus and its synchronous
 renderer. Rendering tests and dev-app prompt inspection establish delivery, not

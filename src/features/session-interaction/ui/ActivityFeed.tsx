@@ -474,6 +474,7 @@ export function ActivityFeed({
                   <PiTextBody
                     key={`text-${partIndex}`}
                     text={visibleText}
+                    taskHandoff
                     renderMarkdown={!collapseQuestionnaire}
                     onOpenMarkdownLink={onOpenMarkdownLink}
                     resolveFileReference={resolveFileReference}

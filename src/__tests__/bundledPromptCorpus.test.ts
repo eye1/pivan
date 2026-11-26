@@ -300,7 +300,10 @@ describe("app-owned prompt corpus", () => {
     expect(dispatcher).toContain(`${task.path}/tech-spec.md`);
     // The real corpus/IPC route delivers the continuation and handoff sections.
     expect(dispatcher).toContain("## 5. Stopping and reporting");
-    expect(dispatcher).toContain("`Terminal handoff`");
+    expect(dispatcher).toContain("## Task handoff <!-- pivan-task-handoff: unfinished -->");
+    expect(dispatcher).toContain("**Unfinished:** keep the handoff brief");
+    expect(dispatcher).toContain("**Done or Cancelled:** the handoff defaults expanded");
+    expect(dispatcher).not.toContain("Terminal handoff");
     for (const gate of ["QA manual smoke gate:", "Review/PR gate:", "Deploy/release gate:"]) {
       expect(dispatcher).toContain(gate);
     }

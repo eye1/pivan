@@ -2,6 +2,7 @@ import React from "react";
 import {
   hasUnsafePiMarkdownProtocol,
   parsePiMarkdownTable,
+  parsePiTaskHandoff,
   splitRawPiMarkdownUrlMatch,
   type PiMarkdownFileReferenceResolver,
 } from "../domain/piMarkdown";
@@ -85,14 +86,38 @@ function renderInlineMarkdown(
   return nodes;
 }
 
+function TaskHandoff({
+  children,
+  defaultOpen,
+}: {
+  children: React.ReactNode;
+  defaultOpen: boolean;
+}) {
+  const [open, setOpen] = React.useState(defaultOpen);
+  return (
+    <details
+      className="pi-entry-collapsible pi-task-handoff"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="pi-entry-summary">
+        <span aria-hidden="true">{open ? "▾" : "▸"} </span>Task handoff
+      </summary>
+      {open ? <div className="pi-entry-body">{children}</div> : null}
+    </details>
+  );
+}
+
 function SimplePiMarkdown({
   text,
   onOpenMarkdownLink,
   resolveFileReference,
+  taskHandoff = false,
 }: {
   text: string;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
   resolveFileReference?: PiMarkdownFileReferenceResolver;
+  taskHandoff?: boolean;
 }) {
   const lines = text.split("\n");
   const blocks: React.ReactNode[] = [];
@@ -168,6 +193,22 @@ function SimplePiMarkdown({
       continue;
     }
 
+    const handoff = taskHandoff ? parsePiTaskHandoff(lines, index) : null;
+    if (handoff) {
+      flushList();
+      blocks.push(
+        <TaskHandoff key={`handoff:${index}`} defaultOpen={handoff.defaultOpen}>
+          <SimplePiMarkdown
+            text={handoff.text}
+            onOpenMarkdownLink={onOpenMarkdownLink}
+            resolveFileReference={resolveFileReference}
+          />
+        </TaskHandoff>,
+      );
+      index = handoff.nextLine - 1;
+      continue;
+    }
+
     const heading = /^(#{1,3})\s+(.+)$/.exec(line);
     const bullet = /^\s*[-*+]\s+(.+)$/.exec(line);
     if (bullet) {
@@ -236,11 +277,13 @@ export function PiTextBody({
   renderMarkdown,
   onOpenMarkdownLink,
   resolveFileReference,
+  taskHandoff = false,
 }: {
   text: string;
   renderMarkdown: boolean;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
   resolveFileReference?: PiMarkdownFileReferenceResolver;
+  taskHandoff?: boolean;
 }) {
   if (renderMarkdown) {
     return (
@@ -249,6 +292,7 @@ export function PiTextBody({
           text={text}
           onOpenMarkdownLink={onOpenMarkdownLink}
           resolveFileReference={resolveFileReference}
+          taskHandoff={taskHandoff}
         />
       </div>
     );
