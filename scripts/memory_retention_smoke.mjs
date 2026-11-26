@@ -16,13 +16,13 @@ const TAB_IDS = [
   "plan",
   "tech-spec",
   "checklist",
-  "trace",
   "friction",
   "smoke-screenshots",
   "diff",
   "git",
   "ai",
   "details",
+  "trace",
 ];
 const TAB_LABELS = { session: "Session", general: "Indicators", ai: "Debug", diff: "Diff" };
 

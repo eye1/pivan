@@ -140,7 +140,6 @@ function BadgeLifetimeHarness({ visible }: { visible: boolean }) {
         diffBadgeCount={4}
         gitBadgeCount={taskComparisonBadge(badgeMetadata, roots, comparison.context, false)}
         frictionBadgeCount={0}
-        traceBadgeCount={0}
         smokeBadgeCount={0}
         checklistProgress={null}
         onSelectTab={() => {}}

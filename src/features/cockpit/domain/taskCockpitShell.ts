@@ -4,13 +4,13 @@ const COCKPIT_TABS = [
   { id: "plan", label: "Plan", icon: "📝" },
   { id: "tech-spec", label: "Tech Spec", icon: "📐" },
   { id: "checklist", label: "Checklist", icon: "📋" },
-  { id: "trace", label: "Trace", icon: "🕘" },
   { id: "friction", label: "Friction", icon: "⚠️" },
   { id: "smoke-screenshots", label: "Smoke", icon: "📷" },
   { id: "diff", label: "Diff", icon: "🔺" },
   { id: "git", label: "Git", icon: "🌿" },
   { id: "ai", label: "Debug", icon: "🔍" },
   { id: "details", label: "Details", icon: "ℹ️" },
+  { id: "trace", label: "Trace", icon: "🕘" },
 ] as const;
 
 export type CockpitTabId = (typeof COCKPIT_TABS)[number]["id"];
