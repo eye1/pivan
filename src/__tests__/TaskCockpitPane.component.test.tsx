@@ -649,10 +649,10 @@ describe("TaskCockpitPane — smoke", () => {
       "Indicators",
       "Plan",
       "Checklist",
-      "Trace",
       "Diff",
       "Debug",
       "Details",
+      "Trace",
     ]);
     expect(screen.queryByRole("button", { name: /Review/i })).toBeNull();
   });
@@ -1370,10 +1370,10 @@ describe("TaskCockpitPane — with data", () => {
       "Plan",
       "Tech Spec",
       "Checklist",
-      "Trace",
       "Diff",
       "Debug",
       "Details",
+      "Trace",
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: /Tech Spec/i }));
@@ -1418,10 +1418,10 @@ describe("TaskCockpitPane — with data", () => {
       "Indicators",
       "Plan",
       "Checklist",
-      "Trace",
       "Diff",
       "Debug",
       "Details",
+      "Trace",
     ]);
     expect(screen.queryByText("Tech spec unavailable")).toBeNull();
   });
