@@ -252,6 +252,54 @@ describe("KanbanVelocityDialog", () => {
     ).toBeTruthy();
   });
 
+  it("navigates Monthly history and empty windows, retains refresh zoom and clamps changed history", () => {
+    const workspace = velocityWorkspace();
+    workspace.epics[0].tasks.push(
+      makeTaskSummary({ statusText: "✅ Done", completedAt: "2023-07-01T12:00:00" }),
+    );
+    const { rerender } = render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Monthly" }));
+    expect(screen.getByRole("button", { name: "Monthly" })).toHaveAttribute("aria-pressed", "true");
+    expectSummaryMetric("Period", "Last 12 months", /August 1, 2025.*July 31, 2026/);
+    expectSummaryMetric("Completed", "3 tasks");
+    expectSummaryMetric("Median execution time", "1440 min", "3 tickets · 0 excluded");
+    expect(screen.queryByText("Line: 7-day rolling median execution time")).toBeNull();
+    const previous = screen.getByRole("button", { name: "Previous monthly period" });
+    const next = screen.getByRole("button", { name: "Next monthly period" });
+    expect(next).toBeDisabled();
+    const handler = echartsMock.on.mock.calls.find(([event]) => event === "dataZoom")?.[1];
+    echartsMock.getOption.mockReturnValue({ dataZoom: [{ startValue: 3, endValue: 8 }] });
+    handler?.();
+    rerender(<KanbanVelocityDialog workspace={{ ...workspace }} onClose={vi.fn()} />);
+    expect(echartsMock.dispatchAction).toHaveBeenLastCalledWith({
+      type: "dataZoom",
+      startValue: 3,
+      endValue: 8,
+    });
+    echartsMock.dispatchAction.mockClear();
+    fireEvent.click(previous);
+    expect(echartsMock.dispatchAction).not.toHaveBeenCalled();
+    expectSummaryMetric("Period", "12-month period 1 window back", /August 1, 2024.*July 31, 2025/);
+    expect(screen.getByRole("status")).toHaveTextContent("this monthly range");
+    fireEvent.click(previous);
+    fireEvent.click(previous);
+    expect(previous).toBeDisabled();
+    expectSummaryMetric(
+      "Period",
+      "12-month period 3 windows back",
+      /August 1, 2022.*July 31, 2023/,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("No eligible execution-time tickets");
+    rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />);
+    expectSummaryMetric("Period", "Last 12 months", /July 31, 2026/);
+    expect(previous).toBeDisabled();
+    expect(next).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
+    expectSummaryMetric("Period", "Last 12 weeks", /July 26, 2026/);
+    fireEvent.click(screen.getByRole("button", { name: "Daily" }));
+    expectSummaryMetric("Period", "Last 30 days", /July 21, 2026/);
+  });
+
   it("navigates full windows, resets on mode switch and reopen, and never mutates workspace", () => {
     const workspace = makeWorkspaceSummary({
       epics: [

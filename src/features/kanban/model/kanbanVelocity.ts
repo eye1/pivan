@@ -2,7 +2,7 @@ import type { EpicSummary, TaskSummary, WorkspaceSummary } from "../../../types"
 
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 
-export type KanbanVelocityMode = "daily" | "weekly";
+export type KanbanVelocityMode = "daily" | "weekly" | "monthly";
 
 const MINUTE_MS = 60 * 1000;
 const DAILY_ROLLING_WINDOW_DAYS = 7;
@@ -103,8 +103,16 @@ export function deriveKanbanVelocity(
   const offset = Number.isFinite(periodOffset)
     ? Math.min(maxOffset, Math.max(0, Math.floor(periodOffset)))
     : 0;
-  const anchor = addDays(safeNow, -offset * (mode === "weekly" ? 84 : 30));
-  const buckets = mode === "weekly" ? buildWeeklyBuckets(anchor) : buildDailyBuckets(anchor);
+  const anchor =
+    mode === "monthly"
+      ? addMonths(safeNow, -offset * 12)
+      : addDays(safeNow, -offset * (mode === "weekly" ? 84 : 30));
+  const buckets =
+    mode === "monthly"
+      ? buildMonthlyBuckets(anchor)
+      : mode === "weekly"
+        ? buildWeeklyBuckets(anchor)
+        : buildDailyBuckets(anchor);
   const first = buckets[0];
   const last = buckets[buckets.length - 1];
   const bucketByKey = new Map(buckets.map((bucket) => [bucket.key, bucket]));
@@ -142,7 +150,12 @@ export function deriveKanbanVelocity(
         continue;
       }
 
-      const key = mode === "weekly" ? dateKey(startOfWeek(completedAt)) : dateKey(completedAt);
+      const key =
+        mode === "monthly"
+          ? dateKey(addMonths(completedAt, 0))
+          : mode === "weekly"
+            ? dateKey(startOfWeek(completedAt))
+            : dateKey(completedAt);
       if (mode === "daily" && key >= rollingLookbackStartKey && key <= last.key) {
         rollingSamples.push({
           key,
@@ -375,6 +388,15 @@ function historyMaxOffset(
   }
   if (!oldest) return 0;
 
+  if (mode === "monthly") {
+    const firstMonth = addMonths(now, -11);
+    const monthsBeforeStart =
+      (firstMonth.getFullYear() - oldest.getFullYear()) * 12 +
+      firstMonth.getMonth() -
+      oldest.getMonth();
+    return Math.max(0, Math.ceil(monthsBeforeStart / 12));
+  }
+
   const days = mode === "weekly" ? 84 : 30;
   const start = mode === "weekly" ? addDays(startOfWeek(now), -77) : addDays(startOfDay(now), -29);
   const target = startOfDay(oldest).getTime();
@@ -427,6 +449,31 @@ function buildWeeklyBuckets(now: Date): BucketSeed[] {
       executionTimeExcludedCount: 0,
     };
   });
+}
+
+function buildMonthlyBuckets(now: Date): BucketSeed[] {
+  return Array.from({ length: 12 }, (_, index) => {
+    const start = addMonths(now, index - 11);
+    const end = addDays(addMonths(start, 1), -1);
+    return {
+      key: dateKey(start),
+      start,
+      end,
+      label: start.toLocaleDateString(undefined, { month: "short", year: "numeric" }),
+      detailLabel: `${formatLongDate(start)} through ${formatLongDate(end)}`,
+      counts: new Map<string, number>(),
+      executionTimeDurationsMs: [],
+      executionTimeExcludedCount: 0,
+    };
+  });
+}
+
+/** Anchor at local month start before shifting, including for month-end dates. */
+function addMonths(value: Date, months: number): Date {
+  const month = startOfDay(value);
+  month.setDate(1);
+  month.setMonth(month.getMonth() + months);
+  return month;
 }
 
 function startOfDay(value: Date): Date {

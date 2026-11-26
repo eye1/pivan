@@ -15,7 +15,9 @@ const bridge = vi.hoisted(() => ({
   report: vi.fn(),
   dispatch: vi.fn(),
   selectorValue: undefined as unknown,
+  chartByDom: vi.fn(),
 }));
+vi.mock("echarts/core", () => ({ getInstanceByDom: bridge.chartByDom }));
 vi.mock("../services/devBridgeEvents", () => ({
   onDevBridgeCommand: vi.fn(async (handler) => {
     bridge.handler = handler;
@@ -55,6 +57,45 @@ afterEach(() => {
 });
 
 describe("full bridge keyboard commands", () => {
+  it("bounds development-only velocity chart actions to the expected instance and visible buckets", async () => {
+    vi.mocked(getAboutInfo).mockResolvedValue({
+      buildMode: "development",
+      devInstanceId: "fixture",
+    } as Awaited<ReturnType<typeof getAboutInfo>>);
+    const payload = { type: "kanban-velocity-smoke", expectedInstance: "fixture" };
+    vi.stubEnv("DEV", false);
+    expect(await command(payload)).toMatchObject({ ok: false });
+    vi.unstubAllEnvs();
+    expect(await command({ ...payload, expectedInstance: "foreign" })).toMatchObject({ ok: false });
+    expect(await command(payload)).toMatchObject({ ok: false });
+    document.body.innerHTML =
+      '<div class="kanban-velocity-echarts" data-velocity-mode="monthly"></div>' +
+      '<button class="kanban-velocity-bucket-detail"></button>'.repeat(12);
+    const dispatchAction = vi.fn();
+    bridge.chartByDom.mockReturnValue({
+      dispatchAction,
+      getOption: () => ({ dataZoom: [{ startValue: 2, endValue: 8 }] }),
+    });
+    for (const zoom of [
+      { startValue: -1, endValue: 8 },
+      { startValue: 9, endValue: 8 },
+      { startValue: 0, endValue: 12 },
+    ])
+      expect(await command({ ...payload, zoom })).toMatchObject({ ok: false });
+    expect(await command({ ...payload, tooltipIndex: 12 })).toMatchObject({ ok: false });
+    expect(dispatchAction).not.toHaveBeenCalled();
+    expect(
+      await command({ ...payload, zoom: { startValue: 2, endValue: 8 }, tooltipIndex: 8 }),
+    ).toMatchObject({
+      ok: true,
+      mode: "monthly",
+      dataZoom: [{ startValue: 2, endValue: 8 }],
+    });
+    expect(dispatchAction.mock.calls).toEqual([
+      [{ type: "dataZoom", startValue: 2, endValue: 8 }],
+      [{ type: "showTip", seriesIndex: 0, dataIndex: 8 }],
+    ]);
+  });
   it("reads selector geometry and computed spacing without interaction or state effects", async () => {
     const target = document.querySelector<HTMLElement>(".target")!;
     target.style.cssText = "padding: 6px 12px; font-size: 13px; row-gap: 4px";

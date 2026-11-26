@@ -177,6 +177,14 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
               >
                 Weekly
               </button>
+              <button
+                type="button"
+                className={mode === "monthly" ? "active" : ""}
+                aria-pressed={mode === "monthly"}
+                onClick={() => selectMode("monthly")}
+              >
+                Monthly
+              </button>
             </div>
             <div
               className="kanban-velocity-period-controls"
@@ -229,8 +237,10 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
                   {effectiveOffset === 0
                     ? mode === "daily"
                       ? "Last 30 days"
-                      : "Last 12 weeks"
-                    : `${mode === "daily" ? "30-day" : "12-week"} period ${effectiveOffset} ${effectiveOffset === 1 ? "window" : "windows"} back`}
+                      : mode === "weekly"
+                        ? "Last 12 weeks"
+                        : "Last 12 months"
+                    : `${mode === "daily" ? "30-day" : mode === "weekly" ? "12-week" : "12-month"} period ${effectiveOffset} ${effectiveOffset === 1 ? "window" : "windows"} back`}
                 </dd>
                 <dd className="kanban-velocity-summary-detail">{model.period.detailLabel}</dd>
               </div>

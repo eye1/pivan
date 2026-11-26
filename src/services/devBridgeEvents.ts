@@ -61,6 +61,12 @@ export type DevBridgeCommand = RequestFields &
       }
     | { type: "scheduler-smoke"; storageScenario?: StorageSmokeScenario }
     | { type: "protected-report-smoke"; expectedInstance: string }
+    | {
+        type: "kanban-velocity-smoke";
+        expectedInstance: string;
+        zoom?: { startValue: number; endValue: number };
+        tooltipIndex?: number;
+      }
     | { type: "get-state" }
     | { type: "get-window-bounds" }
     | {

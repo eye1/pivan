@@ -24,6 +24,7 @@ type KanbanVelocityTooltipParam = {
     | {
         value?: number | null;
         epicDetailLabel?: string;
+        bucketDetailLabel?: string;
         executionTime?: KanbanExecutionTimeStats;
         rolling?: boolean;
         dailyTotal?: number;
@@ -52,6 +53,7 @@ type KanbanVelocityDataZoomOption = {
 const DEFAULT_VISIBLE_BUCKETS: Record<KanbanVelocityModel["mode"], number> = {
   daily: 30,
   weekly: 12,
+  monthly: 12,
 };
 const MEDIAN_EXECUTION_TIME_SERIES_NAME = "Median execution time";
 const ROLLING_EXECUTION_TIME_SERIES_NAME = "7-day rolling median execution time";
@@ -65,7 +67,7 @@ type LineExecutionTime = {
   medianMs: number | null;
 };
 
-/** Daily plots the pooled rolling median (no floor); Weekly keeps the floored bucket median. */
+/** Daily plots the pooled rolling median (no floor); other modes use the floored bucket median. */
 function selectLineExecutionTime(bucket: KanbanVelocityBucket): LineExecutionTime {
   if (bucket.rollingExecutionTime) {
     const stats = bucket.rollingExecutionTime;
@@ -188,6 +190,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
           return {
             value: segment?.count ?? 0,
             epicDetailLabel: entry.epicDetailLabel,
+            ...(model.mode === "monthly" ? { bucketDetailLabel: bucket.detailLabel } : {}),
             executionTime: lineStats.stats,
             rolling: lineStats.rolling,
             ...(model.mode === "daily" ? { dailyTotal: bucket.total } : {}),
@@ -212,6 +215,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
           const lineStats = selectLineExecutionTime(bucket);
           return {
             value: lineStats.medianMs === null ? null : lineStats.medianMs / HOUR_MS,
+            ...(model.mode === "monthly" ? { bucketDetailLabel: bucket.detailLabel } : {}),
             executionTime: lineStats.stats,
             rolling: lineStats.rolling,
             ...(model.mode === "daily" ? { dailyTotal: bucket.total } : {}),
@@ -225,7 +229,9 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
 function formatKanbanVelocityTooltip(params: unknown): string {
   const items = (Array.isArray(params) ? params : [params]) as KanbanVelocityTooltipParam[];
   const first = items[0];
-  const title = first?.axisValueLabel ?? first?.axisValue ?? "Velocity bucket";
+  const firstData = typeof first?.data === "object" && first.data !== null ? first.data : null;
+  const title =
+    firstData?.bucketDetailLabel ?? first?.axisValueLabel ?? first?.axisValue ?? "Velocity bucket";
   const { stats: executionTime, rolling } = findTooltipExecutionTime(items);
   const rows = items
     .map((item) => {
