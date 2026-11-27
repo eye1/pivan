@@ -371,9 +371,12 @@ pub(super) fn fixture_hint<R: Runtime>(
 }
 
 pub(crate) fn start<R: Runtime>(app: AppHandle<R>) {
-    if HANDLER.set(Box::new(move |code| hint(&app, code))).is_err() {
-        return;
+    if HANDLER.set(Box::new(move |code| hint(&app, code))).is_ok() {
+        observe_platform();
     }
+}
+
+fn observe_platform() {
     #[cfg(target_os = "macos")]
     {
         extern "C" {
