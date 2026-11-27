@@ -14,6 +14,26 @@ function feed(text: string, isRunning = false) {
 }
 
 describe("Task handoff presentation", () => {
+  it.each([
+    "The task simplifies unfinished replies. Guidance is updated; validation remains. Smoke failed to show the decision. Choose whether to repair it or defer delivery. [Checklist](/fixture/checklist.md)",
+    "The task simplifies unfinished replies. The change is ready, but delivery is blocked by unavailable GitHub credentials. The operator must restore access before the PR can be published. [Checklist](/fixture/checklist.md)",
+    "The task simplifies unfinished replies. The PR is ready; the external review service is unavailable. That service owns recovery, then this session can verify delivery. No operator action is needed. [Checklist](/fixture/checklist.md)",
+  ])("keeps an integrated unfinished reply visible with working links: %s", (text) => {
+    const onOpenMarkdownLink = vi.fn();
+    const { container } = render(
+      <ActivityFeed
+        activityLog={[{ type: "text", delta: text, ts: 1 }]}
+        isRunning={false}
+        onOpenMarkdownLink={onOpenMarkdownLink}
+      />,
+    );
+    expect(container.querySelector(".pi-task-handoff")).toBeNull();
+    expect(container.querySelector<HTMLDetailsElement>(".pi-entry-assistant")!.open).toBe(true);
+    expect(container).toHaveTextContent(text.split(" [Checklist]")[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Checklist" }));
+    expect(onOpenMarkdownLink).toHaveBeenCalledExactlyOnceWith("/fixture/checklist.md");
+  });
+
   it.each(["unfinished", "blocked", "needs-operator", "session-ended", "unknown", undefined])(
     "collapses only the handoff for %s, not the visible decision",
     (state) => {

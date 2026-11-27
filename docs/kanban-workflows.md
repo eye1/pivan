@@ -553,15 +553,18 @@ continue afterward. App/runner/external waits name the owner and say when no
 operator action is needed; they do not invent an approval gate.
 
 Use ordinary language, define necessary jargon and keep detail proportionate.
-An unfinished final reply puts this context before **Task handoff**, a short,
-collapsed-by-default disclosure covering relevant progress, actual status and next
-step/owner—not a routine technical/N/A inventory. Blockers and required decisions
-stay visible outside it; durable evidence remains in task/PR state. Mid-session
-questions need no handoff and keep the existing questionnaire transport.
+An unfinished final reply integrates useful progress, remaining work, the stop
+reason and the precise decision/action or next owner into one concise visible
+reply, without a separate **Task handoff** heading, presentation token or disclosure.
+Avoid duplicated summaries and routine technical/N/A inventories; retain a relevant
+PR link or failed-check fact when it helps the decision. Consequential failures,
+uncertainty and remaining delivery obligations stay visible; technical evidence
+remains in task/PR state. Clarification keeps the existing questionnaire-only
+transport, without an appended handoff.
 
-The final level-two heading is `## Task handoff <!-- pivan-task-handoff: unfinished -->`.
-Only an actual Done or Cancelled judgment uses `done` or `cancelled` instead, making
-that message's handoff expanded by default. Terminal reporting retains the PR,
+Only an actual Done or Cancelled judgment ends with the level-two heading
+`## Task handoff <!-- pivan-task-handoff: done -->` or the `cancelled` token,
+making that message's handoff expanded by default. Terminal reporting retains the PR,
 repository, validation, smoke and resource evidence required by the dispatcher;
 cancellation implies neither Done nor successful delivery. The token describes
 presentation, not canonical lifecycle or permission. Session Markdown recognizes
