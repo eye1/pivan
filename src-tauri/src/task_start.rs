@@ -518,6 +518,47 @@ impl Channel {
     pub(crate) fn is_invalidated(&self) -> bool {
         self.invalidated
     }
+
+    /// Same-worker continuation only; this grants no Start or operator-message consent.
+    pub(crate) fn check_connection_recovery(&self, task: &str, rpc: &str) -> Result<(), String> {
+        if self.invalidated
+            || self.delegation_only
+            || !self.worker_started
+            || self.context.task_path.as_deref() != Some(task)
+            || self.context.rpc_session_id != rpc
+        {
+            return Err("Current task recovery authority unavailable".into());
+        }
+        canonical_target(&self.context.workspace_root, task)?;
+        check_worker_controls(task)?;
+        let metadata = read_metadata(&Path::new(task).join("kanban.json"))?;
+        let run = self
+            .context
+            .run_id
+            .as_deref()
+            .ok_or("Current task run unavailable")?;
+        if metadata["scheduler"]["runId"].as_str() != Some(run)
+            || metadata["scheduler"]["runState"] != "running"
+            || metadata["substate"] != "Running"
+            || matches!(metadata["currentLane"].as_str(), Some("Done" | "Cancelled"))
+            || metadata["hitlGates"]
+                .as_object()
+                .is_none_or(|gates| gates.values().any(|gate| gate != &Value::Bool(false)))
+        {
+            return Err(
+                "Task run changed, completed or has a human gate; use manual Resume".into(),
+            );
+        }
+        let checklist =
+            fs::read_to_string(Path::new(task).join("checklist.md")).map_err(|e| e.to_string())?;
+        if !checklist
+            .lines()
+            .any(|line| line == "## Status: 🟡 In progress")
+        {
+            return Err("Task is not currently in progress".into());
+        }
+        Ok(())
+    }
     pub(crate) fn settle(&mut self, cancelled: bool) -> Result<(), String> {
         if cancelled {
             self.completion_enabled = false;

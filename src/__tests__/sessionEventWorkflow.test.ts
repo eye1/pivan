@@ -222,6 +222,53 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
 
 afterEach(() => vi.restoreAllMocks());
 
+describe("native connection recovery notices", () => {
+  it("renders status without inventing an error or a running turn", async () => {
+    const f = fixture();
+    const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+    store.dispatch(sessionConnecting("s1"));
+    f.context.facts = createSessionFacts(store.dispatch as AppDispatch);
+    const workflow = f.start();
+    await workflow.ready;
+    for (const message of [
+      "Waiting for connection",
+      "Recovering connection…",
+      "Automatic connection recovery accepted by Pi",
+    ]) {
+      f.handlers.handleProgress?.({ sessionId: "s1", eventType: "connection_recovery", message });
+    }
+    const session = store.getState().piRpc.sessions.s1;
+    expect(session.isRunning).toBe(false);
+    expect(session.activityLog.filter((entry) => entry.type === "status")).toHaveLength(3);
+    expect(
+      session.activityLog.some(
+        (entry) => entry.type === "status" && entry.status.startsWith("error:"),
+      ),
+    ).toBe(false);
+    expect(session.error).toBeNull();
+    await f.clock.advance(60_000);
+    expect(f.effects.probeState).not.toHaveBeenCalled();
+    workflow.dispose();
+  });
+
+  it("does not reset quiet-run correlation or grant automatic replay authority", async () => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    f.handlers.handleAgentStart?.({ sessionId: "s1" });
+    await f.clock.advance(21_000);
+    f.handlers.handleProgress?.({
+      sessionId: "s1",
+      eventType: "connection_recovery",
+      message: "Recovering connection…",
+    });
+    await f.clock.advance(9_000);
+    expect(f.effects.probeState).toHaveBeenCalledOnce();
+    expect(f.published.filter((entry) => entry.kind === "sessionDiagnostic")).toEqual([]);
+    workflow.dispose();
+  });
+});
+
 describe("compaction-only context usage validity", () => {
   it.each([
     ["manual", "event-first"],

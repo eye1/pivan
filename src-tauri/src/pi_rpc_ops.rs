@@ -209,6 +209,9 @@ impl PiRpcSessionHandle {
             "value": value
         });
         self.notification.command(&payload);
+        if let Ok(mut recovery) = self.recovery.lock() {
+            recovery.command(&payload);
+        }
         writeln!(
             self.stdin,
             "{}",
@@ -218,9 +221,6 @@ impl PiRpcSessionHandle {
         self.stdin
             .flush()
             .map_err(|e| format!("Failed to flush pi stdin: {e}"))?;
-        if let Ok(mut recovery) = self.recovery.lock() {
-            recovery.command(&payload);
-        }
         Ok(())
     }
 
@@ -230,6 +230,9 @@ impl PiRpcSessionHandle {
             let _ = crate::task_successor::settle(channel, None, true);
         }
         let payload = serde_json::json!({"type": "abort"});
+        if let Ok(mut recovery) = self.recovery.lock() {
+            recovery.command(&payload);
+        }
         writeln!(
             self.stdin,
             "{}",
@@ -277,22 +280,13 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
         Ok(())
     }
     fn write(&mut self) -> Result<(), String> {
-        // Register read correlation before a fast subprocess can reply. Never hold
-        // recovery across pipe IO: a large write can wait for stdout to drain.
-        let read = self.value["type"] == "get_state";
-        if read {
-            if let Ok(mut recovery) = self.handle.recovery.lock() {
-                recovery.command(&self.value);
-            }
+        let encoded = commands::encode(self.json, &self.value)?;
+        // Invalidate stale recovery and register correlation before a fast child can reply.
+        // Never hold recovery across pipe IO: large writes may wait for stdout to drain.
+        if let Ok(mut recovery) = self.handle.recovery.lock() {
+            recovery.command(&self.value);
         }
-        self.handle
-            .write_stdin(&commands::encode(self.json, &self.value)?)?;
-        if !read {
-            if let Ok(mut recovery) = self.handle.recovery.lock() {
-                recovery.command(&self.value);
-            }
-        }
-        Ok(())
+        self.handle.write_stdin(&encoded)
     }
 }
 
@@ -387,6 +381,8 @@ impl RpcGlobalState {
 
 #[path = "pi_live/commands.rs"]
 mod commands;
+#[path = "pi_live/connection_recovery.rs"]
+pub(crate) mod connection_recovery;
 #[path = "pi_live/delegation.rs"]
 pub(crate) mod delegation;
 #[path = "pi_live/events.rs"]
@@ -1899,6 +1895,19 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
             Ok((0, _)) => Ok(StreamItem::Eof),
             Ok((_, received_ms)) => {
                 if let Ok(value) = serde_json::from_str::<JsonValue>(&self.line) {
+                    #[cfg(debug_assertions)]
+                    if value["type"] == "pivan_connection_recovery_fixture_hint" {
+                        let code = value["code"]
+                            .as_u64()
+                            .and_then(|code| u32::try_from(code).ok())
+                            .ok_or("Invalid fixture connection hint")?;
+                        connection_recovery::fixture_hint(
+                            &self.emitter.app,
+                            code,
+                            &current_workspace_root()?,
+                        )?;
+                        return Ok(StreamItem::Skip);
+                    }
                     self.measurements.observe_at(&value, received_ms);
                     if value["type"] == "response"
                         && value["command"] == "get_entries"

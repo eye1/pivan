@@ -651,6 +651,12 @@ filesystem, thread or lock type enters the application contracts.
   nonfatal and bounded stderr/UI diagnostics retain the last complete record; a later
   successful rename updates it. There are no timers, retry queue, on-resume comparison
   or freshness guarantees. This producer neither renames Pi nor restores task authority.
+- **Connection recovery:** the native registry owns finite all-open-session
+  [wake/network continuation](integration-event-sources.md#wake-and-connectivity-recovery).
+  Correlated inactive reads preserve frontend attachment priority; the effect boundary
+  retains the existing process/leases and checks generation, history/model and fresh
+  task authority before one explicitly automatic prompt. It never records operator
+  consent or launches a replacement process.
 - **Resources:** idle still retains admission. Explicit close removes the handle,
   invalidates channels/signals the child and removes numeric cockpit registration;
   Drop removes shell context, managed-Python shim and session-owned image copies.
@@ -871,6 +877,9 @@ not the retired workspace-overlap coordination.
   sums must match the safe total; there is no collector, disk IO or user-content ownership.
   Existing serialized snapshot responses carry a revision-bound chart cut; full
   native restart clears it. See [caps and projection rules](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history-t1347).
+- **Platform availability:** independent thin macOS system-wake and NWPathMonitor
+  callbacks forward only closed hints to the live Pi owner. Lifecycle journaling
+  remains observation-only and neither gates nor executes continuation.
 - **Authority limit:** sampling is read-only. Cached footprint and domain process
   facts grant no termination, restart or session-close authority. The separate
   [frontend recovery checkpoint owner](frontend-reset-recovery.md) preserves genuine

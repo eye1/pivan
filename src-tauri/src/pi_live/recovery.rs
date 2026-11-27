@@ -1,4 +1,4 @@
-//! Attach-only observations for a surviving native handle. Never a replay journal.
+//! Shared live observations for attachment and bounded connection recovery, never a replay journal.
 use super::{PiRpcShellContextInput, RpcGlobalState};
 use pivan_domain::pi_live::measurement::Snapshot;
 use serde::Serialize;
@@ -12,12 +12,15 @@ const REQUEST_PREFIX: &str = "pivan-recovery-";
 
 #[derive(Default)]
 pub(crate) struct LiveRecovery {
+    pub(super) connection: super::connection_recovery::SessionRecovery,
     pub(crate) workspace: Option<String>,
     pub(crate) context: Option<PiRpcShellContextInput>,
     pub(crate) cockpit_id: u32,
     pub(crate) sequence: u64,
     identity_epoch: u64,
     session_path: Option<String>,
+    connection_model: Option<(String, String)>,
+    connection_path: Option<String>,
     timing_closed: bool,
     grouping: crate::pi_session_grouping::LiveGrouping,
     grouping_path: Option<String>,
@@ -104,12 +107,18 @@ impl LiveRecovery {
 
     pub(crate) fn invalidate_timing(&mut self) {
         self.identity_epoch = self.identity_epoch.saturating_add(1);
+        self.connection.policy.invalidate();
+        self.connection_model = None;
+        self.connection_path = None;
         self.session_path = None;
         self.grouping.invalidate();
         self.grouping_path = None;
     }
 
     pub(crate) fn update_grouping_context(&mut self, context: Option<PiRpcShellContextInput>) {
+        if self.context != context {
+            self.connection.policy.invalidate();
+        }
         self.grouping.context(
             context.as_ref().and_then(|c| c.epic_id.clone()),
             context
@@ -151,7 +160,23 @@ impl LiveRecovery {
         ))
     }
 
+    pub(super) fn connection_history(&self) -> Option<String> {
+        if self.timing_closed
+            || self.running
+            || self.connection_model.is_none()
+            || self.connection_path != self.session_path
+            || self.invalid.is_some()
+            || self.question.is_some()
+            || !self.tools.is_empty()
+            || self.compacting
+        {
+            return None;
+        }
+        self.session_path.clone()
+    }
+
     pub(crate) fn command(&mut self, value: &Value) {
+        self.connection.command(value);
         match value["type"].as_str().unwrap_or("") {
             "get_state" => {
                 if self.grouping_reads.len() == 32 {
@@ -185,6 +210,7 @@ impl LiveRecovery {
         wire_bytes: usize,
         measurement: Option<Snapshot>,
     ) -> bool {
+        self.connection.observe(&value);
         if value["type"] == "response"
             && value["command"] == "get_state"
             && value["success"] == true
@@ -196,10 +222,24 @@ impl LiveRecovery {
                 .position(|(pending, _)| *pending == id)
                 .and_then(|index| self.grouping_reads.remove(index))
                 .map(|(_, epoch)| epoch);
-            self.session_path = value["data"]["sessionFile"]
+            let path = value["data"]["sessionFile"]
                 .as_str()
                 .filter(|path| path.starts_with('/') && path.len() <= 4096)
                 .map(str::to_owned);
+            let model = value["data"]["model"]["provider"]
+                .as_str()
+                .zip(value["data"]["model"]["id"].as_str())
+                .map(|(provider, id)| (provider.to_owned(), id.to_owned()));
+            if epoch == Some(self.identity_epoch) && path.is_some() && model.is_some() {
+                if (self.connection_path.is_some() && self.connection_path != path)
+                    || (self.connection_model.is_some() && self.connection_model != model)
+                {
+                    self.connection.policy.invalidate();
+                }
+                self.connection_path = path.clone();
+                self.connection_model = model;
+            }
+            self.session_path = path;
             if epoch == Some(self.identity_epoch) {
                 if self.grouping_path.is_some() && self.grouping_path != self.session_path {
                     self.grouping.invalidate();
@@ -413,6 +453,7 @@ fn read_cut(
     session_id: &str,
     root: &str,
     command: &str,
+    supersede: bool,
     current: &impl Fn() -> Result<(), String>,
 ) -> Result<(Shared, Cut), String> {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -430,6 +471,9 @@ fn read_cut(
             current()?;
             if live.workspace.as_deref() != Some(root) {
                 return Err("Foreign live session".into());
+            }
+            if !supersede && live.waiter.is_some() {
+                return Err("Live attachment already has a correlated read in flight".into());
             }
             if let Some((_, previous)) = live.waiter.replace((id.clone(), sender)) {
                 let _ = previous.send(Err("Live attachment was superseded".into()));
@@ -457,19 +501,50 @@ fn read_cut(
     Ok((recovery, cut))
 }
 
+/// Fresh, correlated inactive state for the exact retained owner and history.
+pub(super) fn connection_inactive(
+    state: &RpcGlobalState,
+    session_id: &str,
+    root: &str,
+    identity: &Shared,
+    history: &str,
+) -> Result<bool, String> {
+    let (owner, cut) = read_cut(state, session_id, root, "get_state", false, &|| Ok(()))?;
+    let live = identity.lock().map_err(|e| e.to_string())?;
+    let model = cut.data["model"]["provider"]
+        .as_str()
+        .zip(cut.data["model"]["id"].as_str())
+        .map(|(provider, id)| (provider.to_owned(), id.to_owned()));
+    if model.is_none() || model != live.connection_model {
+        return Err("Connection recovery model is unconfirmed".into());
+    }
+    if !Arc::ptr_eq(identity, &owner)
+        || cut.identity_epoch != live.identity_epoch
+        || cut.data["sessionFile"].as_str() != Some(history)
+    {
+        return Err("Connection recovery identity changed".into());
+    }
+    Ok(cut.data["isStreaming"] == false
+        && cut.data["isCompacting"] == false
+        && cut.data["pendingMessageCount"].as_u64() == Some(0)
+        && cut.tools.is_empty()
+        && cut.question.is_none()
+        && !cut.compacting)
+}
+
 pub(crate) fn attach(
     state: &RpcGlobalState,
     session_id: &str,
     root: &str,
     current: impl Fn() -> Result<(), String>,
 ) -> Result<Attachment, String> {
-    let (identity, state_cut) = read_cut(state, session_id, root, "get_state", &current)?;
+    let (identity, state_cut) = read_cut(state, session_id, root, "get_state", true, &current)?;
     // Optional component: a failed stats read must not discard history/live recovery.
-    let stats_cut = read_cut(state, session_id, root, "get_session_stats", &current).ok();
+    let stats_cut = read_cut(state, session_id, root, "get_session_stats", true, &current).ok();
     // Pinned Pi get_entries snapshots original SessionManager entries in a synchronous
     // command turn, including unflushed messages and fork/branch history. get_messages
     // is model context and must never stand in for original history.
-    let (recovery, mut cut) = read_cut(state, session_id, root, "get_entries", &current)?;
+    let (recovery, mut cut) = read_cut(state, session_id, root, "get_entries", true, &current)?;
     if !Arc::ptr_eq(&identity, &recovery) || state_cut.identity_epoch != cut.identity_epoch {
         return Err("Live identity changed during attachment".into());
     }

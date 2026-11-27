@@ -66,8 +66,13 @@ Only a matching successful unexpired snapshot with explicit boolean
 invalidates outstanding correlation even at the same clock timestamp. Outstanding
 questions, executing tools and local compaction exclude settlement; tool results
 alone are nonterminal. Terminal events and disposal clear probe timers and safety
-state; late replies/send failures never affect newer work. There is no automatic
-abort, reconnect, prompt replay or model request. Git flush retry stays 150ms.
+state; late replies/send failures never affect newer work. Quiet probes never automatically
+abort, reconnect, replay prompts or request a model. Git flush retry stays 150ms.
+
+The separate native [wake/network continuation](integration-event-sources.md#wake-and-connectivity-recovery)
+owner covers open sessions independently of this subscription lifetime. Its
+`connection_recovery` progress notices project to existing status activity only:
+no error prefix, invented Running/settlement, quiet-time reset or UI intent.
 
 ## Compaction reconciliation
 

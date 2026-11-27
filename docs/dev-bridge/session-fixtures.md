@@ -33,6 +33,31 @@ Session/Indicators captures (including activity Model wait), and record source a
 receipt identity plus limits. No live app data, provider calls or installed-app
 effects; real Haiku evidence is collected separately through the real producer path.
 
+## Wake and connectivity recovery
+
+Use the same exact-marker `--source-harness --rpc-fixture pi-measurement` disposable
+launch as above. The driver replaces only raw Pi JSONL, with no provider calls.
+`connection-recovery` emits a timestamped transient assistant failure and settlement,
+then duplicate wake hints. The debug-only, marker-validated adapter posts the actual
+in-process `NSWorkspaceDidWakeNotification`; it never sleeps the host. The real
+native owner must send exactly one automatic continuation, which the fixture accepts
+and completes. Inspect Session status and retained original error, and count
+`Automatic connection recovery:` prompts per fixture session in
+`workspace.parent/requests.jsonl`; history path and fixture PID must stay unchanged.
+
+`connection-offline` adds unavailable-at-wake then a delayed restoration hint. Assert
+Waiting, then actual continuation, including while another session tab is active.
+Creating `workspace.parent/connection-auto-fail` makes the one automatic attempt
+fail transiently too; assert manual fallback and no second continuation, then remove
+only that fixture-owned marker when switching scenarios.
+`connection-healthy`, `connection-stopped` and `connection-question` exercise adjacent
+successful, aborted and question-wait exclusions: no automatic prompt. Task authority,
+Stop/Pause/gates, uncertain transport and races additionally use connected native
+regressions through the same admission/write owner. Keep simulated availability and
+provider facts distinct from native notification wiring, actual OS wake and real
+provider behavior. Capture and inspect the changed/adjacent Session rendering using
+the common evidence recipe.
+
 <a id="saved-operator-message-indicator-smoke-t1487"></a>
 
 ## Saved operator-message indicator smoke

@@ -160,6 +160,38 @@ def rpc():
         persist({"type": "message", "message": user})
         emit({"type": "agent_start"})
         emit({"type": "turn_start"})
+        if message.startswith("Automatic connection recovery:"):
+            time.sleep(0.02)
+            attempt = assistant("terminated: read ECONNRESET" if (root / "connection-auto-fail").exists() else None)
+            emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
+            state["active"] = False
+            emit({"type": "agent_settled"})
+            return
+        if message in {"connection-recovery", "connection-offline", "connection-stopped", "connection-question", "connection-healthy"}:
+            # These raw hints are admitted only by the debug exact-marker adapter.
+            # Wake posts the real in-process workspace notification; never host sleep.
+            time.sleep(0.02)  # Strictly newer assistant identity than native input admission.
+            if message == "connection-healthy":
+                emit({"type": "pivan_connection_recovery_fixture_hint", "code": 0})
+                attempt = assistant()
+            else:
+                attempt = assistant("terminated: read ECONNRESET")
+            if message == "connection-question":
+                emit({"type": "extension_ui_request", "id": "connection-question", "method": "confirm", "title": "Fixture approval required"})
+                for _ in range(3):
+                    emit({"type": "pivan_connection_recovery_fixture_hint", "code": 0})
+                return  # Outstanding question is active, not a fabricated settlement.
+            emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
+            state["active"] = False
+            emit({"type": "agent_settled", "aborted": message == "connection-stopped"})
+            if message == "connection-offline":
+                emit({"type": "pivan_connection_recovery_fixture_hint", "code": 2})
+            for _ in range(3):
+                emit({"type": "pivan_connection_recovery_fixture_hint", "code": 0})
+            if message == "connection-offline":
+                time.sleep(1)
+                emit({"type": "pivan_connection_recovery_fixture_hint", "code": 1})
+            return
         if "recovery-running" in message or "recovery-question" in message:
             sys.dont_write_bytecode = True
             from pi_recovery_rpc_fixture import run_recovery

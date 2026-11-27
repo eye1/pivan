@@ -43,6 +43,25 @@ int main(void) {
         }
         [workspace postNotificationName:NSWorkspaceDidWakeNotification object:nil];
         assert(count == 8);
+        count = 0;
+        id wake = observe_connection_wake(workspace, capture);
+        [workspace postNotificationName:NSWorkspaceScreensDidWakeNotification object:nil];
+        [application postNotificationName:NSWorkspaceDidWakeNotification object:nil];
+        assert(count == 0);
+        [workspace postNotificationName:NSWorkspaceDidWakeNotification object:nil
+                              userInfo:@{@"ignored": @"payload"}];
+        assert(count == 1 && received[0] == 0);
+        [workspace removeObserver:wake];
+        [workspace postNotificationName:NSWorkspaceDidWakeNotification object:nil];
+        assert(count == 1);
+        count = 0;
+        BOOL observed = NO, online = YES;
+        connection_path_changed(YES, &observed, &online, capture);
+        assert(count == 0); // Initial availability is not restoration.
+        connection_path_changed(NO, &observed, &online, capture);
+        connection_path_changed(YES, &observed, &online, capture);
+        connection_path_changed(YES, &observed, &online, capture);
+        assert(count == 2 && received[0] == 2 && received[1] == 1);
         int64_t major = 0, minor = 0, patch = 0;
         pivan_lifecycle_os_version(&major, &minor, &patch);
         assert(major >= 10 && minor >= 0 && patch >= 0);
