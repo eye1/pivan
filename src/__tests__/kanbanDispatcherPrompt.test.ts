@@ -98,15 +98,29 @@ describe("dispatcher prompt structure and routing", () => {
     }
   });
 
-  it("keeps continuation and delivers conditional Task handoff presentation without changing authority", () => {
+  it("delivers one visible unfinished reply and retains terminal handoffs without changing authority", () => {
     const prompt = renderSingleCardDispatcherPrompt(template, { task, metadata: null, runId: "r" });
     expect(prompt.indexOf("already started")).toBeLessThan(prompt.indexOf(sections[0]));
     expect(prompt).toContain('never ask the operator to say "Continue"');
     expect(prompt).not.toContain("Terminal handoff");
-    expect(prompt).toContain("## Task handoff <!-- pivan-task-handoff: unfinished -->");
-    expect(prompt).toContain("**Unfinished:** keep the handoff brief");
-    expect(prompt).toContain("**Done or Cancelled:** the handoff defaults expanded");
-    expect(prompt).toContain("Keep blockers and required decisions visible");
+    const unfinished = prompt.split("**Unfinished:**")[1].split("**Done or Cancelled:**")[0];
+    expect(unfinished).toContain("one concise visible reply");
+    expect(unfinished).toContain(
+      "without a separate Task handoff heading, presentation token or disclosure",
+    );
+    expect(unfinished).toContain("useful progress and remaining work");
+    expect(unfinished).toContain("actual reason for stopping");
+    expect(unfinished).toContain("exactly what the operator must decide or do");
+    expect(unfinished).toContain("no operator action is needed");
+    expect(unfinished).toContain("Preserve questionnaire-only transport");
+    expect(unfinished).toContain(
+      "consequential failures, uncertainty and remaining delivery obligations visible",
+    );
+    expect(unfinished).toContain("Persist technical evidence in task/PR state");
+    expect(prompt).not.toContain("pivan-task-handoff: unfinished");
+    expect(prompt).toContain("## Task handoff <!-- pivan-task-handoff: done -->");
+    expect(prompt).toContain("`cancelled` instead of `done`");
+    expect(prompt).toContain("The handoff defaults expanded");
     expect(prompt).toContain("not lifecycle evidence or authority");
     expect(prompt).toContain("Cancelled is not Done");
     expect(prompt).toContain("every PR required for the agreed delivery is merged");

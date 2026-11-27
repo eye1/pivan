@@ -298,11 +298,18 @@ describe("app-owned prompt corpus", () => {
       hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
     });
     expect(dispatcher).toContain(`${task.path}/tech-spec.md`);
-    // The real corpus/IPC route delivers the continuation and handoff sections.
+    // The corpus/IPC route delivers visible unfinished reporting, not a disclosure,
+    // while retaining the terminal handoff and separate clarification transport.
     expect(dispatcher).toContain("## 5. Stopping and reporting");
-    expect(dispatcher).toContain("## Task handoff <!-- pivan-task-handoff: unfinished -->");
-    expect(dispatcher).toContain("**Unfinished:** keep the handoff brief");
-    expect(dispatcher).toContain("**Done or Cancelled:** the handoff defaults expanded");
+    expect(dispatcher).toContain("**Unfinished:** give one concise visible reply");
+    expect(dispatcher).toContain(
+      "without a separate Task handoff heading, presentation token or disclosure",
+    );
+    expect(dispatcher).toContain("Preserve questionnaire-only transport");
+    expect(dispatcher).not.toContain("pivan-task-handoff: unfinished");
+    expect(dispatcher).toContain("## Task handoff <!-- pivan-task-handoff: done -->");
+    expect(dispatcher).toContain("`cancelled` instead of `done`");
+    expect(dispatcher).toContain("The handoff defaults expanded");
     expect(dispatcher).not.toContain("Terminal handoff");
     for (const gate of ["QA manual smoke gate:", "Review/PR gate:", "Deploy/release gate:"]) {
       expect(dispatcher).toContain(gate);
