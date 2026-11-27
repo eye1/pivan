@@ -483,6 +483,141 @@ class TestFrictionFiles(unittest.TestCase):
             self.assertIn("## Friction files", mod.render_markdown(agg))
 
 
+class TestFrictionFormatAndRecentEntries(unittest.TestCase):
+    NEW_FORMAT = """# Friction
+
+### 2026-11-24 12:36 — task-pr ignored the worktree branch
+
+- Scope: harness
+- Type: tooling-breakdown
+- Layer: cli
+- Finding: task-pr --repo . read main; derive the head from the selected worktree.
+- Evidence: PR 1158 needed explicit --head.
+- Recurs: epics/E0007-x/T0391-y/friction.md
+"""
+
+    def _write(self, root, rel, text):
+        f = root / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+        return f
+
+    def test_new_fields_parse_and_routed_to_may_be_omitted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            f = self._write(root, "epics/E0005-pivan/T1868-release/friction.md", self.NEW_FORMAT)
+            summary = mod.parse_friction_file(f, root)
+            entry = summary.entries[0]
+            self.assertEqual(entry["type"], "tooling-breakdown")
+            self.assertEqual(entry["layer"], "cli")
+            self.assertIn("T0391", entry["recurs"])
+            self.assertEqual(entry["routed_to"], "")
+            self.assertEqual(summary.layers, {"cli": 1})
+            agg = mod.summarize([], Path("/tmp/sessions"), root, friction_files=[summary])
+            data = json.loads(mod.render_json(agg))
+            self.assertEqual(data["friction_layers"], {"cli": 1})
+            self.assertEqual(data["friction_types"], {"tooling-breakdown": 1})
+
+    def test_new_format_fields_are_redacted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = self.NEW_FORMAT.replace("cli", "cli ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ1234567890").replace(
+                "epics/E0007-x/T0391-y/friction.md", "admin@example.com")
+            f = self._write(root, "epics/E0005-pivan/T1868-release/friction.md", text)
+            entry = mod.parse_friction_file(f, root).entries[0]
+            for key in ("layer", "recurs"):
+                self.assertIn("[redacted]", entry[key])
+            self.assertNotIn("ghp_", entry["layer"])
+            self.assertNotIn("@example.com", entry["recurs"])
+
+    def test_legacy_only_files_keep_the_default_json_shape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            f = self._write(root, "epics/E0001-x/T0001-a/friction.md",
+                            "### 2026-06-23 12:00 — old\n\n- Scope: task\n- Category: retry\n- Finding: x\n")
+            agg = mod.summarize([], Path("/tmp/sessions"), root, friction_files=[mod.parse_friction_file(f, root)])
+            data = json.loads(mod.render_json(agg))
+            for key in ("friction_types", "friction_layers", "recent_friction_entries"):
+                self.assertNotIn(key, data)
+            # Nested legacy data keeps its pre-change keys too: no empty new-format keys leak in.
+            friction_file = data["friction_files"][0]
+            self.assertNotIn("types", friction_file)
+            self.assertNotIn("layers", friction_file)
+            self.assertEqual(
+                set(friction_file["entries"][0]),
+                {"timestamp", "label", "scope", "category", "finding", "evidence", "routed_to", "snippet",
+                 "file", "epic", "task_id", "slug", "version"},
+            )
+
+    def test_recent_entries_are_newest_first_across_files_and_bounded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = self._write(root, "epics/E0001-x/T0001-a/friction.md",
+                            "### 2026-11-01 10:00 — oldest\n- Finding: a\n\n"
+                            "### 2026-11-03 10:00 — newest\n- Finding: c\n")
+            b = self._write(root, "epics/E0002-y/T0002-b/friction.md",
+                            "### 2026-11-02 10:00 — middle\n- Finding: b\n")
+            recent = mod.recent_friction_entries([a, b], root, 2)
+            self.assertEqual([e["label"] for e in recent], ["newest", "middle"])
+            self.assertEqual(recent[1]["task_id"], "T0002")
+            self.assertEqual(mod.recent_friction_entries([a, b], root, 0), [])
+
+    def test_recent_entries_render_as_markdown_table_with_escaped_cells(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            f = self._write(root, "epics/E0005-pivan/T1868-release/friction.md",
+                            self.NEW_FORMAT.replace("derive the head", "a | b; derive the head"))
+            agg = mod.summarize([], Path("/tmp/sessions"), root, friction_files=[mod.parse_friction_file(f, root)])
+            agg.recent_friction_entries = mod.recent_friction_entries([f], root, 5)
+            md = mod.render_markdown(agg)
+            self.assertIn("## Recent friction entries (newest 1)", md)
+            self.assertIn("tooling-breakdown / cli", md)
+            self.assertIn("a \\| b", md)
+            self.assertNotIn("## Friction files", md)
+            self.assertIn("Recent friction entries (newest 1):", mod.render_text(agg))
+
+    def test_cli_session_file_scans_exactly_one_file_and_recent_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ws"
+            self._write(root, "epics/E0005-pivan/T1868-release/friction.md", self.NEW_FORMAT)
+            sdir = Path(tmp) / "sessions"
+            sdir.mkdir()
+            rows = [
+                {"type": "session", "cwd": str(root)},
+                make_message("assistant", [{"type": "toolCall", "id": "tc-1", "name": "read", "arguments": {"path": "/x"}}]),
+                make_message("toolResult", [{"type": "text", "text": "ENOENT: no such file"}],
+                             tool_name="read", is_error=True, tool_call_id="tc-1"),
+            ]
+            selected = sdir / "selected.jsonl"
+            write_jsonl(selected, rows)
+            write_jsonl(sdir / "other.jsonl", rows)
+            proc = subprocess.run(
+                ["python3", str(SCRIPT), "--session-file", str(selected), "--workspace-root", str(root),
+                 "--min-tools", "0", "--recent-entries", "5", "--format", "json"],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            data = json.loads(proc.stdout)
+            self.assertEqual([s["file"] for s in data["sessions"]], ["selected.jsonl"])
+            self.assertEqual(data["sessions"][0]["failures_by_category"], {"read_failure": 1})
+            self.assertEqual(data["recent_friction_entries"][0]["layer"], "cli")
+
+    def test_cli_rejects_missing_session_file_and_conflicting_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = subprocess.run(
+                ["python3", str(SCRIPT), "--session-file", str(Path(tmp) / "none.jsonl")],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(missing.returncode, 1)
+            self.assertIn("session file not found", missing.stderr)
+            both = subprocess.run(
+                ["python3", str(SCRIPT), "--session-file", "a.jsonl", "--session-dir", tmp],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(both.returncode, 2)
+            self.assertIn("not allowed with argument", both.stderr)
+
+
 class TestScanOnlyCLI(unittest.TestCase):
     def test_removed_task_creation_flags_are_rejected_without_mutation(self):
         with tempfile.TemporaryDirectory() as tmp:

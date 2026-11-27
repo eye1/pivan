@@ -16,6 +16,8 @@ Usage:
     pivan-harness pi-session-friction-scan --limit 30 --format markdown
     pivan-harness pi-session-friction-scan --include-thinking-signals
     pivan-harness pi-session-friction-scan --session-dir <path>
+    pivan-harness pi-session-friction-scan --session-file "$PI_SESSION_FILE" --no-friction-files --min-tools 0
+    pivan-harness pi-session-friction-scan --limit 10 --recent-entries 50 --format markdown
     pivan-harness pi-session-friction-scan --friction-glob 'epics/*/T*/v*/friction.md'
 """
 
@@ -437,6 +439,9 @@ class FrictionEntry:
     evidence: str
     routed_to: str
     snippet: str
+    type: str = ""
+    layer: str = ""
+    recurs: str = ""
 
 
 @dataclass
@@ -450,10 +455,14 @@ class FrictionFileSummary:
     categories: dict[str, int]
     scopes: dict[str, int]
     entries: list[dict[str, str]]
+    types: dict[str, int] = field(default_factory=dict)
+    layers: dict[str, int] = field(default_factory=dict)
 
 
 FRICTION_HEADING_RE = re.compile(r"^###\s+(.+?)(?:\s+[—-]\s+(.+))?\s*$")
-FRICTION_FIELD_RE = re.compile(r"^-\s*(Scope|Category|Finding|Evidence|Routed to):\s*(.*)\s*$", re.IGNORECASE)
+FRICTION_FIELD_RE = re.compile(
+    r"^-\s*(Scope|Category|Type|Layer|Finding|Evidence|Recurs|Routed to):\s*(.*)\s*$", re.IGNORECASE
+)
 FRICTION_PATH_RE = re.compile(
     r"epics/(?P<epic>E\d{4})-[^/]+/(?P<task>T(?!0000)[0-9]{4})-(?P<slug>[^/]+)/friction\.md$",
     re.IGNORECASE,
@@ -500,12 +509,15 @@ def _blank_friction_fields() -> dict[str, str]:
         "finding": "",
         "evidence": "",
         "routed_to": "",
+        "type": "",
+        "layer": "",
+        "recurs": "",
     }
 
 
-def parse_friction_file(path: Path, workspace_root: Path, max_snippets: int = DEFAULT_MAX_SNIPPETS,
-                        snippet_chars: int = DEFAULT_SNIPPET_CHARS) -> FrictionFileSummary:
-    """Parse one task-local friction.md file into bounded structured entries."""
+def parse_friction_entries(path: Path, workspace_root: Path,
+                           snippet_chars: int = DEFAULT_SNIPPET_CHARS) -> list[FrictionEntry]:
+    """Parse every entry of one task-local friction.md file (redacted, bounded fields)."""
     ref = friction_ref_from_path(path, workspace_root)
     entries: list[FrictionEntry] = []
     timestamp = ""
@@ -531,6 +543,9 @@ def parse_friction_file(path: Path, workspace_root: Path, max_snippets: int = DE
             evidence=redact(fields["evidence"], snippet_chars),
             routed_to=redact(fields["routed_to"], snippet_chars),
             snippet=redact(blob, snippet_chars),
+            type=redact(fields["type"], snippet_chars).lower(),
+            layer=redact(fields["layer"], snippet_chars).lower(),
+            recurs=redact(fields["recurs"], snippet_chars),
         )
         entries.append(entry)
         fields = _blank_friction_fields()
@@ -551,9 +566,18 @@ def parse_friction_file(path: Path, workspace_root: Path, max_snippets: int = DE
             key = field_match.group(1).lower().replace(" ", "_")
             fields[key] = field_match.group(2).strip()
     flush()
+    return entries
 
+
+def parse_friction_file(path: Path, workspace_root: Path, max_snippets: int = DEFAULT_MAX_SNIPPETS,
+                        snippet_chars: int = DEFAULT_SNIPPET_CHARS) -> FrictionFileSummary:
+    """Parse one task-local friction.md file into bounded structured entries."""
+    ref = friction_ref_from_path(path, workspace_root)
+    entries = parse_friction_entries(path, workspace_root, snippet_chars=snippet_chars)
     categories: Counter = Counter(e.category or "uncategorized" for e in entries)
     scopes: Counter = Counter(e.scope or "unspecified" for e in entries)
+    types: Counter = Counter(e.type for e in entries if e.type)
+    layers: Counter = Counter(e.layer for e in entries if e.layer)
     return FrictionFileSummary(
         file=ref["file"],
         task_id=ref["task_id"],
@@ -564,7 +588,21 @@ def parse_friction_file(path: Path, workspace_root: Path, max_snippets: int = DE
         categories=dict(categories),
         scopes=dict(scopes),
         entries=[asdict(e) for e in entries[:max_snippets]],
+        types=dict(types),
+        layers=dict(layers),
     )
+
+
+def recent_friction_entries(paths: list[Path], workspace_root: Path, count: int,
+                            snippet_chars: int = DEFAULT_SNIPPET_CHARS) -> list[dict[str, str]]:
+    """Return the `count` newest entries across friction files (newest first, deterministic)."""
+    if count <= 0:
+        return []
+    entries: list[FrictionEntry] = []
+    for path in paths:
+        entries.extend(parse_friction_entries(path, workspace_root, snippet_chars=snippet_chars))
+    entries.sort(key=lambda e: (e.timestamp, e.file, e.label), reverse=True)
+    return [asdict(e) for e in entries[:count]]
 
 
 def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAULT_TOP_READS,
@@ -701,6 +739,9 @@ class AggregateSummary:
     friction_categories: dict[str, int] = field(default_factory=dict)
     friction_scopes: dict[str, int] = field(default_factory=dict)
     friction_files: list[dict[str, Any]] = field(default_factory=list)
+    friction_types: dict[str, int] = field(default_factory=dict)
+    friction_layers: dict[str, int] = field(default_factory=dict)
+    recent_friction_entries: list[dict[str, str]] = field(default_factory=list)
 
 
 def _normalize_read_path(path_str: str, workspace_root: Path) -> str:
@@ -744,11 +785,15 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
     friction_files = friction_files or []
     friction_categories_total: Counter = Counter()
     friction_scopes_total: Counter = Counter()
+    friction_types_total: Counter = Counter()
+    friction_layers_total: Counter = Counter()
     friction_entry_total = 0
     for friction_file in friction_files:
         friction_entry_total += friction_file.entry_count
         friction_categories_total.update(friction_file.categories)
         friction_scopes_total.update(friction_file.scopes)
+        friction_types_total.update(friction_file.types)
+        friction_layers_total.update(friction_file.layers)
 
     for s in sessions:
         if s.skipped:
@@ -847,6 +892,8 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
         friction_categories=dict(friction_categories_total),
         friction_scopes=dict(friction_scopes_total),
         friction_files=[asdict(f) for f in friction_files],
+        friction_types=dict(friction_types_total),
+        friction_layers=dict(friction_layers_total),
     )
 
 
@@ -856,9 +903,28 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
 
 def _summary_public_dict(summary: AggregateSummary) -> dict[str, Any]:
     data = asdict(summary)
-    if not data.get("thinking_signals"):
-        data.pop("thinking_signals", None)
+    for optional in ("thinking_signals", "friction_types", "friction_layers", "recent_friction_entries"):
+        if not data.get(optional):
+            data.pop(optional, None)
+    # Keep legacy-format output byte-compatible: omit empty optional keys inside nested friction data too.
+    for friction_file in data.get("friction_files", []):
+        for optional in ("types", "layers"):
+            if not friction_file.get(optional):
+                friction_file.pop(optional, None)
+        for entry in friction_file.get("entries", []):
+            for optional in ("type", "layer", "recurs"):
+                if not entry.get(optional):
+                    entry.pop(optional, None)
+    for entry in data.get("recent_friction_entries", []):
+        for optional in ("type", "layer", "recurs"):
+            if not entry.get(optional):
+                entry.pop(optional, None)
     return data
+
+
+def _recent_entry_label(entry: dict[str, str]) -> str:
+    kind = " / ".join(v for v in (entry.get("type") or entry.get("category"), entry.get("layer")) if v)
+    return kind or "?"
 
 
 def render_json(summary: AggregateSummary) -> str:
@@ -896,7 +962,18 @@ def render_text(summary: AggregateSummary) -> str:
             for item in summary.thinking_signals["snippets"]:
                 lines.append(f"    - [{item['category']}] {item['snippet']}")
         lines.append("")
-    if summary.friction_entries:
+    if summary.recent_friction_entries:
+        lines.append(f"Recent friction entries (newest {len(summary.recent_friction_entries)}):")
+        for entry in summary.recent_friction_entries:
+            lines.append(
+                f"  - {entry['timestamp']} {entry['task_id'] or '?'} [{entry['scope'] or '?'} / "
+                f"{_recent_entry_label(entry)}] {entry['label']}: {entry['finding']}"
+                + (f" (recurs: {entry['recurs']})" if entry.get("recurs") else "")
+                + (f" (routed to: {entry['routed_to']})" if entry.get("routed_to") else "")
+            )
+            lines.append(f"      file: {entry['file']}")
+        lines.append("")
+    if summary.friction_entries and not summary.recent_friction_entries:
         lines.append("Friction files:")
         lines.append("  Categories:")
         for cat, count in sorted(summary.friction_categories.items(), key=lambda kv: (-kv[1], kv[0])):
@@ -1008,7 +1085,27 @@ def render_markdown(summary: AggregateSummary) -> str:
             for item in summary.thinking_signals["snippets"]:
                 lines.append(f"- **{item['category']}** — {item['snippet']}")
         lines.append("")
-    if summary.friction_entries:
+    if summary.recent_friction_entries:
+        lines.append(f"## Recent friction entries (newest {len(summary.recent_friction_entries)})")
+        lines.append("")
+        lines.append(f"Across {summary.friction_files_scanned} friction files with {summary.friction_entries} entries.")
+        lines.append("")
+        lines.append("| When | Task | Scope | Type / layer | Label | Finding | Recurs / routed | File |")
+        lines.append("|---|---|---|---|---|---|---|---|")
+        for entry in summary.recent_friction_entries:
+            cells = [
+                entry["timestamp"],
+                entry["task_id"] or "?",
+                entry["scope"] or "?",
+                _recent_entry_label(entry),
+                entry["label"],
+                entry["finding"],
+                "; ".join(v for v in (entry.get("recurs"), entry.get("routed_to")) if v) or "—",
+                f"`{entry['file']}`",
+            ]
+            lines.append("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
+        lines.append("")
+    if summary.friction_entries and not summary.recent_friction_entries:
         lines.append("## Friction files")
         lines.append("")
         lines.append("### Friction categories")
@@ -1102,8 +1199,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--workspace-root", default=str(WORKSPACE),
                         help="Workspace root used to discover Pi session logs (default: cwd-up workspace).")
-    parser.add_argument("--session-dir", default=None,
-                        help="Explicit Pi session-log directory (overrides discovery).")
+    sources = parser.add_mutually_exclusive_group()
+    sources.add_argument("--session-dir", default=None,
+                         help="Explicit Pi session-log directory (overrides discovery).")
+    sources.add_argument("--session-file", default=None,
+                         help="Scan exactly this one Pi session JSONL file, e.g. \"$PI_SESSION_FILE\" (ignores --limit).")
     parser.add_argument("--pi-root", default=str(DEFAULT_PI_ROOT),
                         help=f"Pi sessions root (default: {DEFAULT_PI_ROOT}).")
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT,
@@ -1126,13 +1226,26 @@ def build_parser() -> argparse.ArgumentParser:
                         help=f"Workspace-relative glob for task friction files (default: {DEFAULT_FRICTION_GLOB}).")
     parser.add_argument("--no-friction-files", action="store_true",
                         help="Do not scan task-local friction.md files.")
+    parser.add_argument("--recent-entries", type=int, default=0,
+                        help="List the N newest friction entries across all files (newest first) in place of "
+                             "the per-file friction listing; counts are unchanged (default: 0, off).")
     parser.add_argument("--version", action="version", version="rh-pi-session-friction-scan.py 2.0 scan-only")
     return parser
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
     workspace_root = Path(args.workspace_root).absolute()
-    if args.session_dir:
+    if args.recent_entries < 0:
+        print("error: --recent-entries must be 0 or positive", file=sys.stderr)
+        return 2
+    if args.session_file:
+        session_path = Path(args.session_file)
+        if not session_path.is_file():
+            print(f"error: session file not found: {session_path}", file=sys.stderr)
+            return 1
+        session_dir = session_path.parent
+        files = [session_path]
+    elif args.session_dir:
         session_dir = Path(args.session_dir)
         if not session_dir.is_dir():
             print(f"error: session dir not found: {session_dir}", file=sys.stderr)
@@ -1146,8 +1259,8 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
-
-    files = iter_session_files(session_dir, args.limit)
+    if not args.session_file:
+        files = iter_session_files(session_dir, args.limit)
     sessions: list[SessionSummary] = []
     for path in files:
         rows = load_rows(path)
@@ -1164,8 +1277,10 @@ def cmd_scan(args: argparse.Namespace) -> int:
         sessions.append(summary)
 
     friction_summaries: list[FrictionFileSummary] = []
+    friction_paths: list[Path] = []
     if not args.no_friction_files:
-        for friction_path in discover_friction_files(workspace_root, args.friction_glob):
+        friction_paths = discover_friction_files(workspace_root, args.friction_glob)
+        for friction_path in friction_paths:
             friction_summaries.append(
                 parse_friction_file(
                     friction_path, workspace_root,
@@ -1175,6 +1290,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
             )
 
     agg = summarize(sessions, session_dir, workspace_root, top_reads=args.top_reads, friction_files=friction_summaries)
+    agg.recent_friction_entries = recent_friction_entries(
+        friction_paths, workspace_root, args.recent_entries, snippet_chars=args.snippet_chars
+    )
     if args.include_skipped:
         agg.sessions = [_session_public_dict(s) for s in sessions]
 

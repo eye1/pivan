@@ -112,6 +112,37 @@ describe("Cockpit Friction real presentation", () => {
     );
   });
 
+  it("shows new-format Type, Layer and Recurs lines and passes the full body to the proposal action", () => {
+    const propose = vi.fn();
+    const text = [
+      "### 2026-11-24 12:36 — task-pr ignored the worktree branch",
+      "- Scope: harness",
+      "- Type: tooling-breakdown",
+      "- Layer: cli",
+      "- Finding: derive the head from the selected worktree.",
+      "- Evidence: PR 1158 needed an explicit --head.",
+      "- Recurs: epics/E0007-x/T0391-y/friction.md",
+    ].join("\n");
+    const { container } = render(
+      <TaskCockpitFrictionTab
+        task={makeTaskSummary()}
+        tab={makeTaskArtifactTab({ path })}
+        content={text}
+        onOpenMarkdownLink={vi.fn()}
+        proposalAction={{ disabledReason: null, onPropose: propose }}
+      />,
+    );
+    const card = container.querySelector<HTMLElement>(".trace-entry-card");
+    expect(card?.textContent).toContain("Type: tooling-breakdown");
+    expect(card?.textContent).toContain("Layer: cli");
+    expect(card?.textContent).toContain("Recurs: epics/E0007-x/T0391-y/friction.md");
+    expect(card?.textContent).not.toContain("Routed to");
+    fireEvent.click(within(card as HTMLElement).getByRole("button", { name: /Propose ticket/ }));
+    expect(propose.mock.calls[0][0].sourceIndex).toBe(0);
+    expect(propose.mock.calls[0][0].body).toContain("- Layer: cli");
+    expect(propose.mock.calls[0][0].body).toContain("- Recurs: epics/E0007-x/T0391-y/friction.md");
+  });
+
   it("renders a single finding with only one latest marker", () => {
     const { container } = render(cockpit("### 2026-10-08 11:50 — Only finding\n- Finding: only"));
     expect(container.querySelectorAll(".trace-entry-card")).toHaveLength(1);
