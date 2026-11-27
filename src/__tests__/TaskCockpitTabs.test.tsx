@@ -48,6 +48,65 @@ describe("TaskCockpitTabs presentation", () => {
   );
 });
 
+describe("TaskCockpitTabs approved help text", () => {
+  const approved: Array<[string, string]> = [
+    ["Session", "AI conversation feed."],
+    [
+      "Indicators",
+      "Cost and performance insights. Use it to find inefficiencies and optimise agentic workflow.",
+    ],
+    ["Plan", "Task\u2019s implementation plan."],
+    ["Tech Spec", "Task\u2019s technical specification."],
+    ["Checklist", "Task\u2019s progress."],
+    ["Diff", "Captured edits via edit/write tool calls."],
+    ["Git", "Repository changes."],
+    ["Debug", "AI messages and tool activity for easier inspection."],
+    ["Details", "Task\u2019s operational details."],
+    ["Trace", "Task\u2019s work history. In most cases not intended for operator."],
+  ];
+  it("exposes exact approved text on hover and as description while keeping caption names", () => {
+    render(
+      <TaskCockpitTabs
+        activeTab="plan"
+        hasAssignedTask
+        tabAvailability={{ techSpec: true, friction: true, smoke: true, git: true }}
+        frictionBadgeCount={0}
+        smokeBadgeCount={0}
+        diffBadgeCount={0}
+        gitBadgeCount={0}
+        checklistProgress={null}
+        onSelectTab={vi.fn()}
+      />,
+    );
+    for (const [caption, text] of approved) {
+      const button = screen.getByRole("button", { name: new RegExp(`^${caption}`) });
+      expect(button).toHaveAttribute("title", text);
+      expect(button).toHaveAccessibleDescription(text);
+    }
+    expect(screen.getByRole("button", { name: "Git" })).toHaveAccessibleName("Git");
+    expect(screen.getByRole("button", { name: "Session" })).toHaveAccessibleName("Session");
+  });
+  it("adds no help text to Friction or Smoke", () => {
+    render(
+      <TaskCockpitTabs
+        activeTab="plan"
+        hasAssignedTask
+        tabAvailability={{ techSpec: false, friction: true, smoke: true, git: true }}
+        frictionBadgeCount={0}
+        smokeBadgeCount={0}
+        diffBadgeCount={0}
+        gitBadgeCount={0}
+        checklistProgress={null}
+        onSelectTab={vi.fn()}
+      />,
+    );
+    for (const name of [/Friction/, /Smoke/]) {
+      expect(screen.getByRole("button", { name })).not.toHaveAttribute("title");
+      expect(screen.getByRole("button", { name })).not.toHaveAttribute("aria-description");
+    }
+  });
+});
+
 describe("TaskCockpitTabs responsive placement", () => {
   it("removes task controls without replacing or stealing focus from surviving buttons", () => {
     const props = {
