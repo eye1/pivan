@@ -4,13 +4,39 @@ Run before switching tasks, ending a session or releasing a lock, after signific
 
 ## 0. Friction + learning scan (mandatory)
 
-Look back over the work since the latest trace entry, including hidden overhead. Record only **evidenced, avoidable harness or process drag with a plausible reusable remedy**. A plausible remedy is enough; it does not have to be built.
+Record **evidenced, avoidable harness or process drag whose remedy has a named layer**. The remedy does not have to be built, but it must be concrete enough for a later triage to judge whether it is worth a task.
+
+### Gather signals from evidence, not memory
+
+Review the work since the latest trace entry, including hidden overhead. When the sweep ends a session, releases a lock or closes the task and `PI_SESSION_FILE` is set, also list this session's failed tool calls and operator corrections, because context compaction hides earlier trouble:
+
+```bash
+pivan-harness pi-session-friction-scan --session-file "$PI_SESSION_FILE" --no-friction-files --min-tools 0
+```
+
+Scan counts and snippets are signals, not findings: a search that matched nothing, an expected refusal or a corrected typo is noise. Skip signals this task's `friction.md` or trace already covers.
 
 ### What counts as friction
 
-Operator corrections, failures, retries and scanner counts are signals, not findings. A finding needs: what happened, why it was avoidable, and which reusable mechanism could prevent it. Otherwise keep consequential failures and decisions in ordinary task state.
+A finding passes all three tests; otherwise keep consequential failures and decisions in ordinary task state.
 
-Name the dominant type in Finding: Operator disruption, Tooling breakdown, Hidden overhead, Duplicated work, Stale assumptions, or Reusable learning. For repeated shell failures, record the unsafe construction and the safer form (see `bash-cli`).
+1. **Avoidable:** a better tool, instruction or recipe would have prevented it. The work's own difficulty does not count.
+2. **Reusable:** it would recur for another session or task, not only this one.
+3. **Layer named:** you can say where the remedy lives (`Layer` below). If you cannot, it is not yet a finding.
+
+For repeated shell failures, record the unsafe construction and the safer form (see `bash-cli`).
+
+### Non-examples
+
+Requests and preferences, deliberate scope changes, normal clarification, ordinary coding or debugging uncertainty, bounded validation, one-off typos and transient external failures are not findings by themselves. A simple failure to apply guidance already loaded in the session belongs in ordinary trace, not friction. An operator preference about this task's content belongs in its plan or trace; it qualifies only as a behavior rule every session should follow, with Layer `skill` or `prompt`. A finding may still qualify when it exposes a concrete gap, contradiction, or usability problem in guidance or tooling; describe that problem rather than restating existing guidance. Repetition or a correction alone proves no reusable defect.
+
+### Recurrence and owners
+
+Before appending, run one bounded search of existing friction for the same command, tool or guidance passage, for example `rg -l -F '<distinctive term>' epics/*/T*/friction.md` from the workspace root. List up to three earlier matches in `Recurs`. Recurrence across tasks is the strongest triage signal. Within this task, extend nothing: record a root cause once, however often it struck.
+
+Name an existing owner in `Routed to` only when one exists. If that owner is already Done and the drag still happened, say so (`T0123 (Done; recurred)`): either the fix is not installed yet or it is incomplete.
+
+### Entry format
 
 Append findings only to the task's `friction.md`, creating it on the first finding. With none, leave any existing file unchanged; do not create one. Never relabel old entries.
 
@@ -19,24 +45,34 @@ Append findings only to the task's `friction.md`, creating it on the first findi
 
 # Friction — <task title>
 
-### YYYY-MM-DD HH:MM — <short label>
+### YYYY-MM-DD HH:MM — <short label naming the tool or guidance>
 
 - Scope: task | epic | harness
-- Category: correction | retry | tool-failure | ambiguity | learning | other
-- Finding: <dominant type; generalized avoidable drag and plausible reusable remedy>
-- Evidence: <bounded incident/context and command/prompt/task reference, no secrets>
-- Routed to: none | <existing owner reference>
+- Type: tooling-breakdown | operator-disruption | hidden-overhead | duplicated-work | stale-assumption | reusable-learning
+- Layer: cli | skill | prompt | app | repo-recipe | domain-docs
+- Finding: <one or two sentences: the avoidable drag, then the remedy in that layer>
+- Evidence: <one line: command, error, file or session reference; no secrets>
+- Recurs: none | <links to earlier matching entries>
+- Routed to: <existing owner; omit the line when there is none>
 ```
 
-### Non-examples
+`Layer` says where the remedy lives:
 
-Requests and preferences, deliberate scope changes, normal clarification, ordinary coding or debugging uncertainty, bounded validation, one-off typos and transient external failures are not findings by themselves. A simple failure to apply guidance already loaded in the session belongs in ordinary trace, not friction. A finding may still qualify when it exposes a concrete gap, contradiction, or usability problem in guidance or tooling; describe that problem rather than restating existing guidance. Repetition or a correction alone proves no reusable defect.
+- `cli`: a `pivan-harness` command's behavior, help or error text.
+- `skill` or `prompt`: wording in a bundled skill or session prompt.
+- `app`: the Pivan desktop app, dev bridge or tool guard.
+- `repo-recipe`: a source repository's setup, validation or smoke recipe.
+- `domain-docs`: product or domain knowledge for the epic's repository docs or epic content.
+
+Keep an entry to about seven short lines. State evidence once, and leave out what you did not do (no guard disabled, no path rewritten) unless that is itself the evidence.
+
+Sessions without an active task (epic assistant, operational or analysis sessions) have no friction file and must not create one; a friction scan reads their transcripts instead.
 
 ### Record-only boundary
 
-Capture stays here regardless of severity or recurrence. A sweep must not publish a ticket, reserve an ID, modify epic policy or stop authorized work for improvement approval. You may name an existing owner without creating or modifying that owner; otherwise use `none`.
+Capture stays here regardless of severity or recurrence. A sweep must not publish a ticket, reserve an ID, modify epic policy or stop authorized work for improvement approval. You may name an existing owner without creating or modifying that owner.
 
-Turning findings into work is a separate, operator-requested step: harness and process improvements from friction and learnings become ordinary `🟡 Not started` tasks in **E0001 (harness improvements)** through normal [task creation](task-lifecycle.md#create-a-new-task). The sweep itself never does this.
+Turning findings into work is a separate, operator-requested step: the Cockpit friction wrench for one entry, or the **Friction scan** task type for a batch. Harness and process remedies (`cli`, `skill`, `prompt`, `app`) become ordinary `🟡 Not started` tasks in **E0001 (harness improvements)**; `repo-recipe` and `domain-docs` remedies usually belong to the source epic. Both use normal [task creation](task-lifecycle.md#create-a-new-task). The sweep itself never does this.
 
 ## 1. Append `trace.md`
 

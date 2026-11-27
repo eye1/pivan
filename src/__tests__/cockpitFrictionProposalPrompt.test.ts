@@ -31,6 +31,32 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("the proposal approval alone does not");
     expect(prompt).toContain("building, testing and CI belong to that task");
     expect(prompt).not.toMatch(/Proposed|cost ceremony/);
+    // Recurrence and shipped-owner checks stay bounded and never become a backlog.
+    expect(prompt).toContain("check whether the installed version includes that fix");
+    expect(prompt).toContain("one bounded exact-term search of other friction files");
+    expect(prompt).toContain("never to build a backlog");
+    expect(prompt).toContain("**Friction scan** task type");
+  });
+
+  it("carries a new-format selected entry with its Type, Layer and Recurs lines and no routing", () => {
+    const body =
+      "- Scope: harness\n- Type: tooling-breakdown\n- Layer: cli\n- Finding: head detection\n- Recurs: epics/E0007-x/T0391-y/friction.md";
+    const prompt = buildCockpitFrictionProposalPrompt(bundledPrompt("cockpit-friction-proposal"), {
+      workspaceRoot: "/ws",
+      taskPath: "/ws/epics/E0005-pivan/T1868-source",
+      frictionPath: "/ws/epics/E0005-pivan/T1868-source/friction.md",
+      rawSessionPath: null,
+      sourceIndex: 0,
+      entry: {
+        heading: "### 2026-11-24 12:36 — New format",
+        body,
+        scope: "harness",
+        routedTo: null,
+      },
+    });
+    expect(prompt).toContain(body);
+    expect(prompt).toContain("- Layer: cli");
+    expect(prompt).toContain("- Recurs: epics/E0007-x/T0391-y/friction.md");
   });
 
   it("retains a complete long selected body and reports absent metadata truthfully", () => {

@@ -210,6 +210,30 @@
       "reason": "FrictionEntry is serialized by dataclasses.asdict; report formatting reads the resulting routed_to key."
     },
     {
+      "fingerprint": "b87c0bf00ec70efeb36a2eb053e13d0f57b086b508606f392dd4eb00bfd68d10",
+      "kind": "variable",
+      "path": "tools/pivan-harness/runtime/agent/rh-pi-session-friction-scan.py",
+      "symbol": "FrictionEntry.recurs",
+      "disposition": "dynamic",
+      "reason": "FrictionEntry is serialized by dataclasses.asdict; report formatting reads the resulting recurs key."
+    },
+    {
+      "fingerprint": "8baad82de413c61ebbe0aed5f48ff9ded48a08ff41ffb624cda2aa740f19bd1b",
+      "kind": "variable",
+      "path": "tools/pivan-harness/runtime/agent/rh-pi-session-friction-scan.py",
+      "symbol": "AggregateSummary.friction_types",
+      "disposition": "dynamic",
+      "reason": "AggregateSummary is serialized by dataclasses.asdict; non-empty friction type counts are exported in JSON and read by report formatting."
+    },
+    {
+      "fingerprint": "6bb9e89bc4a12956fcecd5d2220decc7cac16205b159ae7567cb5fe706848901",
+      "kind": "variable",
+      "path": "tools/pivan-harness/runtime/agent/rh-pi-session-friction-scan.py",
+      "symbol": "AggregateSummary.friction_layers",
+      "disposition": "dynamic",
+      "reason": "AggregateSummary is serialized by dataclasses.asdict; non-empty friction layer counts are exported in JSON and read by report formatting."
+    },
+    {
       "fingerprint": "5501912917bf924a2bc99638867a0b069c9ed2d0834b518239d132b954fadc1a",
       "kind": "attribute",
       "path": "tools/pivan-harness/runtime/agent/rh-pi-session-friction-scan.py",

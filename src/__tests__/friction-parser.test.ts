@@ -45,6 +45,31 @@ describe("countFrictionEntries", () => {
     expect(entries[0].body).toContain("- Finding: multiline\n  continuation");
     expect(entries[1]).toEqual({ heading, body: "- Finding: second", scope: null, routedTo: null });
   });
+  it("keeps new-format Type/Layer/Recurs lines in the body and treats an omitted Routed to as unrouted", () => {
+    const content = [
+      "# Friction",
+      heading,
+      "- Scope: harness",
+      "- Type: tooling-breakdown",
+      "- Layer: cli",
+      "- Finding: task-pr read main instead of the worktree branch.",
+      "- Evidence: PR 1158 needed an explicit --head.",
+      "- Recurs: epics/E0007-x/T0391-y/friction.md",
+    ].join("\n");
+    const entries = parseFrictionEntries(content);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ heading, scope: "harness", routedTo: null });
+    expect(entries[0].body).toBe(
+      [
+        "- Scope: harness",
+        "- Type: tooling-breakdown",
+        "- Layer: cli",
+        "- Finding: task-pr read main instead of the worktree branch.",
+        "- Evidence: PR 1158 needed an explicit --head.",
+        "- Recurs: epics/E0007-x/T0391-y/friction.md",
+      ].join("\n"),
+    );
+  });
   it.each([null, "", " \n\t", "# Friction\n\n- Finding: body only", "### Ordinary heading"])(
     "returns zero for content without entries: %j",
     (content) => expect(countFrictionEntries(content)).toBe(0),
