@@ -191,7 +191,9 @@ Native system-wake and network-restored hints reconcile all open live sessions,
 including inactive tabs, independently of lifecycle journaling and frontend quiet
 probes. Display wake, focus and timer gaps are not system-wake signals. macOS
 NWPathMonitor availability is a hint, not proof of provider reachability; initial
-availability does not count as restoration.
+availability does not count as restoration. Network.framework is weak-linked and
+availability-guarded; systems without NWPathMonitor retain system-wake reconciliation
+without connectivity-restored hints.
 
 An already-authorized run must have a confirmed transient assistant/provider
 connection failure and authoritative `agent_settled`, followed by a correlated

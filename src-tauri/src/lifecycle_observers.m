@@ -60,15 +60,18 @@ void pivan_connection_observe(LifecycleCallback callback) {
     static nw_path_monitor_t monitor;
     if (monitor || wake) return;
     wake = observe_connection_wake([[NSWorkspace sharedWorkspace] notificationCenter], callback);
-    monitor = nw_path_monitor_create();
-    __block BOOL observed = NO;
-    __block BOOL online = YES;
-    nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
-        BOOL available = nw_path_get_status(path) == nw_path_status_satisfied;
-        connection_path_changed(available, &observed, &online, callback);
-    });
-    nw_path_monitor_set_queue(monitor, dispatch_queue_create("com.pivan.connection-hints", DISPATCH_QUEUE_SERIAL));
-    nw_path_monitor_start(monitor);
+    // Keep the existing deployment target: older systems retain wake reconciliation.
+    if (@available(macOS 10.14, *)) {
+        monitor = nw_path_monitor_create();
+        __block BOOL observed = NO;
+        __block BOOL online = YES;
+        nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
+            BOOL available = nw_path_get_status(path) == nw_path_status_satisfied;
+            connection_path_changed(available, &observed, &online, callback);
+        });
+        nw_path_monitor_set_queue(monitor, dispatch_queue_create("com.pivan.connection-hints", DISPATCH_QUEUE_SERIAL));
+        nw_path_monitor_start(monitor);
+    }
 }
 
 // Called only by the debug, exact-marker-validated protocol fixture adapter.
