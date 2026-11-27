@@ -325,6 +325,7 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
 /// setup closure.
 fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     lifecycle_diagnostics::start();
+    pi_rpc_ops::connection_recovery::start(app.handle().clone());
     claude_code_subscription::initialize();
     #[cfg(not(debug_assertions))]
     if let Some(main_webview) = app.get_webview_window("main") {

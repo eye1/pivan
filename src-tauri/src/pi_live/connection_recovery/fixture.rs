@@ -1,0 +1,329 @@
+//! Connected native owner/read/admission/write regression; the subprocess is a protocol double.
+use super::super::*;
+use crate::pi_rpc_ops::{ownership::Ownership, register_session_handle};
+use std::io::{BufRead, BufReader};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
+
+struct Fixture {
+    root: tempfile::TempDir,
+    workspace: PathBuf,
+    task: Option<PathBuf>,
+    app: tauri::App<MockRuntime>,
+    child: Child,
+    reader: Option<std::thread::JoinHandle<()>>,
+    identity: recovery::Shared,
+}
+impl Fixture {
+    fn new(task: bool, mode: &str) -> Self {
+        ONLINE.store(true, Ordering::Release);
+        let root = tempfile::tempdir().unwrap();
+        let workspace = root.path().canonicalize().unwrap();
+        std::fs::write(
+            workspace.join("AGENTS.md"),
+            "Disposable native recovery fixture",
+        )
+        .unwrap();
+        std::fs::write(
+            workspace.join("README.md"),
+            "Disposable native recovery fixture",
+        )
+        .unwrap();
+        std::fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
+        std::fs::write(workspace.join("mode"), mode).unwrap();
+        let history = workspace.join("history.jsonl");
+        std::fs::write(&history, "").unwrap();
+        let task = task.then(|| {
+            let path = workspace.join("epics/E0005-test/T0001-recovery");
+            std::fs::create_dir_all(&path).unwrap();
+            std::fs::write(path.join("checklist.md"), "## Status: 🟡 In progress\n").unwrap();
+            std::fs::write(path.join("kanban.json"), json!({"currentLane":"Coding", "substate":"Running", "hitlGates":{"reviewPr":false,"qaManualSmoke":false,"deployRelease":false}, "scheduler":{"runId":"run-1","runState":"preflight","piSession":"rpc-1","piSessionPath":history}}).to_string()).unwrap();
+            path
+        });
+        let app = mock_builder()
+            .manage(RpcGlobalState::new())
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let mut child = Command::new("python3").args(["-u", "-c", r#"
+import json,sys,pathlib
+root=pathlib.Path(sys.argv[1])
+for line in sys.stdin:
+    request=json.loads(line)
+    with (root/'requests.jsonl').open('a') as f: f.write(line)
+    kind=request['type']; mode=(root/'mode').read_text()
+    if kind=='get_state':
+        data={'sessionFile':str(root/('other.jsonl' if mode=='history-change' else 'history.jsonl')),'isStreaming':mode=='active','isCompacting':False,'pendingMessageCount':0,'model':{'provider':'fixture','id':'other' if mode=='model-change' else 'smoke'}}
+        if mode=='incomplete': data.pop('pendingMessageCount')
+    else: data={}
+    if kind=='prompt' and mode=='dead': sys.exit(0)
+    if kind=='prompt' and mode=='uncertain': continue
+    print(json.dumps({'type':'response','command':kind,'id':'foreign','success':True,'data':{}}),flush=True)
+    print(json.dumps({'type':'response','command':kind,'id':request.get('id'),'success':not(kind=='prompt' and mode=='reject'),'data':data}),flush=True)
+"#]).arg(&workspace).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let state = app.state::<RpcGlobalState>();
+        register_session_handle(
+            "rpc-1",
+            &state.0,
+            child.stdin.take().unwrap(),
+            child.id(),
+            None,
+        )
+        .unwrap();
+        let identity = {
+            let mut handles = state.0.lock().unwrap();
+            let handle = handles.get_mut("rpc-1").unwrap();
+            let owner = Ownership::acquire(&workspace.join("ownership"), "rpc-1").unwrap();
+            owner.transcript(&history).unwrap();
+            if let Some(task) = &task {
+                owner.task(task).unwrap();
+                std::fs::create_dir(workspace.join("runtime")).unwrap();
+                std::fs::write(
+                    workspace.join("runtime/task-start-protocol.json"),
+                    r#"{"taskStart":1}"#,
+                )
+                .unwrap();
+                let mut channel = crate::task_start::Channel::provision(
+                    &workspace.join("channels"),
+                    &workspace,
+                    "rpc-1",
+                    task.to_str(),
+                    history.to_str(),
+                    &workspace.join("runtime"),
+                )
+                .unwrap()
+                .unwrap();
+                channel.worker_started();
+                channel
+                    .operator_input("Genuine operator input, retained unchanged")
+                    .unwrap();
+                handle.start_channel = Some(Arc::new(Mutex::new(channel)));
+                handle.task_path = Some(task.to_str().unwrap().into());
+                let mut metadata: Value =
+                    serde_json::from_slice(&std::fs::read(task.join("kanban.json")).unwrap())
+                        .unwrap();
+                metadata["scheduler"]["runState"] = json!("running");
+                std::fs::write(task.join("kanban.json"), metadata.to_string()).unwrap();
+            }
+            handle.ownership = Some(owner);
+            let mut live = handle.recovery.lock().unwrap();
+            live.workspace = Some(workspace.to_str().unwrap().into());
+            live.command(&json!({"type":"get_state","id":"initial"}));
+            live.observe_with_measurement(json!({"type":"response","command":"get_state","id":"initial","success":true,"data":{"sessionFile":history,"isStreaming":false,"isCompacting":false,"pendingMessageCount":0,"model":{"provider":"fixture","id":"smoke"}}}), 100, None);
+            super::input(&mut live.connection);
+            super::failure(&mut live.connection);
+            super::settled(&mut live.connection);
+            live.connection.policy.hint(now());
+            handle.recovery.clone()
+        };
+        let stdout = child.stdout.take().unwrap();
+        let reader_identity = identity.clone();
+        let manual_race = mode == "manual-race";
+        let closed = mode == "closed";
+        let context_changed = mode == "context-change";
+        let reader = std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let line = line.unwrap();
+                let value: Value = serde_json::from_str(&line).unwrap();
+                let mut live = reader_identity.lock().unwrap();
+                if closed {
+                    live.close_timing();
+                }
+                if context_changed {
+                    live.update_grouping_context(Some(crate::pi_rpc_ops::PiRpcShellContextInput {
+                        task_path: Some("/different/task".into()),
+                        ..Default::default()
+                    }));
+                }
+                if manual_race && value["id"] != "foreign" {
+                    live.command(&json!({"type":"prompt","message":"new operator input"}));
+                }
+                live.observe_with_measurement(value, line.len(), None);
+            }
+        });
+        Self {
+            root,
+            workspace,
+            task,
+            app,
+            child,
+            reader: Some(reader),
+            identity,
+        }
+    }
+    fn sweep(&self) {
+        sweep_session(self.app.handle(), "rpc-1");
+    }
+    fn prompts(&self) -> Vec<Value> {
+        std::fs::read_to_string(self.workspace.join("requests.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .filter(|value| value["type"] == "prompt")
+            .collect()
+    }
+    fn change_controls(&self, mutate: impl FnOnce(&mut Value)) {
+        let path = self.task.as_ref().unwrap().join("kanban.json");
+        let mut value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        mutate(&mut value);
+        std::fs::write(path, value.to_string()).unwrap();
+    }
+}
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        self.app.state::<RpcGlobalState>().0.lock().unwrap().clear();
+        self.child.wait().unwrap();
+        self.reader.take().unwrap().join().unwrap();
+        assert!(self.root.path().exists());
+    }
+}
+
+#[test]
+fn ordinary_and_task_events_reconcile_then_write_exactly_one_same_session_continuation() {
+    let _environment = crate::test_support::env_guard();
+    for task in [false, true] {
+        let fixture = Fixture::new(task, "inactive");
+        let operator_before = task.then(|| {
+            let handles = fixture.app.state::<RpcGlobalState>();
+            let handles = handles.0.lock().unwrap();
+            let channel = handles["rpc-1"]
+                .start_channel
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap();
+            std::fs::read(channel.directory.join("operator-message.json")).unwrap()
+        });
+        fixture.sweep();
+        fixture
+            .identity
+            .lock()
+            .unwrap()
+            .connection
+            .policy
+            .hint(now());
+        fixture.sweep();
+        let prompts = fixture.prompts();
+        assert_eq!(prompts.len(), 1);
+        assert_eq!(prompts[0]["message"], AUTOMATIC_MESSAGE);
+        assert!(prompts[0]["id"]
+            .as_str()
+            .unwrap()
+            .starts_with("pivan-connection-"));
+        assert_eq!(
+            fixture.identity.lock().unwrap().connection.acknowledgment,
+            Some(true)
+        );
+        if let Some(before) = operator_before {
+            let handles = fixture.app.state::<RpcGlobalState>();
+            let handles = handles.0.lock().unwrap();
+            let channel = handles["rpc-1"]
+                .start_channel
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap();
+            assert_eq!(
+                std::fs::read(channel.directory.join("operator-message.json")).unwrap(),
+                before
+            );
+            let contender =
+                Ownership::acquire(&fixture.workspace.join("ownership"), "second").unwrap();
+            assert!(contender.task(fixture.task.as_ref().unwrap()).is_err());
+        }
+    }
+}
+
+#[test]
+fn current_stop_pause_gates_completion_and_superseding_run_prevent_writes() {
+    let _environment = crate::test_support::env_guard();
+    for case in ["stop", "pause", "gate", "done", "new-run", "waiting"] {
+        let fixture = Fixture::new(true, "inactive");
+        fixture.change_controls(|value| match case {
+            "stop" => value["scheduler"]["stopRequested"] = json!(true),
+            "pause" => value["scheduler"]["pauseRequested"] = json!(true),
+            "gate" => value["hitlGates"]["reviewPr"] = json!(true),
+            "done" => value["currentLane"] = json!("Done"),
+            "new-run" => value["scheduler"]["runId"] = json!("other-run"),
+            _ => value["substate"] = json!("Needs operator"),
+        });
+        fixture.sweep();
+        assert!(fixture.prompts().is_empty(), "{case}");
+    }
+}
+
+#[test]
+fn offline_wake_defers_all_reads_until_restoration_without_replenishing_the_budget() {
+    let _environment = crate::test_support::env_guard();
+    let fixture = Fixture::new(false, "inactive");
+    ONLINE.store(false, Ordering::Release);
+    fixture.sweep();
+    assert!(!fixture.workspace.join("requests.jsonl").exists());
+    ONLINE.store(true, Ordering::Release);
+    fixture
+        .identity
+        .lock()
+        .unwrap()
+        .connection
+        .policy
+        .hint(now());
+    fixture.sweep();
+    fixture.sweep();
+    assert_eq!(fixture.prompts().len(), 1);
+}
+
+#[test]
+fn uncertain_refused_and_dead_transport_attempts_are_never_resent() {
+    let _environment = crate::test_support::env_guard();
+    for mode in ["uncertain", "reject", "dead"] {
+        let fixture = Fixture::new(false, mode);
+        fixture.sweep();
+        fixture
+            .identity
+            .lock()
+            .unwrap()
+            .connection
+            .policy
+            .hint(now());
+        fixture.sweep();
+        assert_eq!(fixture.prompts().len(), 1, "{mode}");
+        let live = fixture.identity.lock().unwrap();
+        assert_eq!(
+            live.connection.acknowledgment,
+            if mode == "reject" { Some(false) } else { None }
+        );
+    }
+}
+
+#[test]
+fn active_pi_manual_race_incomplete_reads_and_missing_owner_never_write() {
+    let _environment = crate::test_support::env_guard();
+    for mode in [
+        "active",
+        "manual-race",
+        "incomplete",
+        "missing-owner",
+        "history-change",
+        "model-change",
+        "closed",
+        "context-change",
+    ] {
+        let fixture = Fixture::new(false, mode);
+        if mode == "missing-owner" {
+            fixture
+                .app
+                .state::<RpcGlobalState>()
+                .0
+                .lock()
+                .unwrap()
+                .get_mut("rpc-1")
+                .unwrap()
+                .ownership = None;
+        }
+        for _ in 0..4 {
+            fixture.sweep();
+        }
+        assert!(fixture.prompts().is_empty(), "{mode}");
+    }
+}

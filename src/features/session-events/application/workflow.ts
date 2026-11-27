@@ -496,7 +496,8 @@ export function createSessionEventWorkflow(
     await register(
       source.handleProgress,
       (payload) => {
-        if (payload.eventType !== "response_measurement") markProgress();
+        if (!["response_measurement", "connection_recovery"].includes(payload.eventType ?? ""))
+          markProgress();
         if (payload.eventType === "ui_prompt_start") questionPending = true;
         if (payload.eventType === "ui_prompt_end") questionPending = false;
         if (

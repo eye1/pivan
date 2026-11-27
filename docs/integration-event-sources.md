@@ -43,7 +43,8 @@ These paths are intentionally absent and must not be reintroduced:
 
 For event-pipeline changes read this core, [errors/settlement](#error-visibility-and-run-settlement),
 [conformance](#pi-rpc-conformance-matrix-current-bundle) and
-[fact fidelity](#pi-150-fact-fidelity). Add [delivery measurements](#response-delivery-measurements)
+[fact fidelity](#pi-150-fact-fidelity) and
+[wake/network continuation](#wake-and-connectivity-recovery). Add [delivery measurements](#response-delivery-measurements)
 and/or [model wait](#live-model-wait-projection) when their facts or consumers change;
 bundle/runtime upgrades also require [current compatibility](#current-bundled-pi-compatibility).
 The [session-event read map](session-event-workflows.md#public-api-and-state-ownership)
@@ -183,6 +184,52 @@ nonterminal to permit successful recovery and settlement. Reopen history and
 verify safe context without rewriting the original JSONL. Capture and inspect
 the app screenshot.
 This is protocol-fixture evidence, not a reconstruction of an unavailable incident log.
+
+## Wake and connectivity recovery
+
+Native system-wake and network-restored hints reconcile all open live sessions,
+including inactive tabs, independently of lifecycle journaling and frontend quiet
+probes. Display wake, focus and timer gaps are not system-wake signals. macOS
+NWPathMonitor availability is a hint, not proof of provider reachability; initial
+availability does not count as restoration. Network.framework is weak-linked and
+availability-guarded; systems without NWPathMonitor retain system-wake reconciliation
+without connectivity-restored hints.
+
+An already-authorized run must have a confirmed transient assistant/provider
+connection failure and authoritative `agent_settled`, followed by a correlated
+complete inactive `get_state`. Reset, unreachable/socket/fetch and SSE-header-timeout
+classes qualify only in assistant error envelopes with unambiguous current-input
+timestamps. Stderr, tool/command timeouts, auth/quota/configuration/policy errors,
+healthy/idle/completed work and Pi retry-in-progress do not qualify. Missing identity,
+questions/questionnaire markers, tools, compaction or queued input fail closed.
+
+Each interruption has a 120-second hint window, at most three five-second admission
+reads, one automatic continuation write and one bounded post-write acknowledgment
+reconciliation read. Coalesced sweeps recheck at
+0/5/15/30/60/120 seconds; offline sessions wait for availability rather than making
+provider requests. Duplicate hints cannot extend a run's deadline or replenish its
+budget. A genuinely new window during a sweep can schedule one finite follow-up.
+Exhaustion becomes dormant until new explicit input; there is no perpetual retry.
+
+At the effect boundary the same native handle, retained exclusive leases, generation,
+history and model must still match. Task sessions additionally require their original
+native task channel, same saved Running run, In progress checklist, current Stop/Pause
+clear and no selected human gates. Unknown/changed authority uses manual recovery.
+Manual input, Stop, identity/configuration changes, questions, closure, progress and
+completion invalidate stale recovery. Recovery reads never displace frontend attachment.
+
+The existing prompt writer sends a uniquely correlated **Automatic connection
+recovery** instruction in the same process/history/model, not the original prompt
+or tools. It grants no new consent and never enters the native operator-message
+recorder or task Start path. Writes and acknowledgments are not completion; partial
+writes, missing replies and refusal consume the one-write budget and are reconciled
+without resending. Dead processes are not replaced. Existing Session status activity
+shows waiting/recovering/accepted or a usable manual fallback, without inventing an
+error, Running state, focus change or worker outcome; original errors remain inspectable.
+
+Provider-free app assertions use the [wake/network fixture](dev-bridge/session-fixtures.md#wake-and-connectivity-recovery).
+Native notification tests compile with `-framework Cocoa -framework Network`; they
+post only isolated in-process notifications, never request host sleep.
 
 ## Pi RPC conformance matrix (current bundle)
 

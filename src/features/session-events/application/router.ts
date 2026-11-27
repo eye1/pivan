@@ -326,6 +326,13 @@ export function createPiRpcEventRouter(
 
     handleProgress(payload: PiRpcProgressPayload, receivedAt = clock.now()) {
       if (!shouldHandle(payload.sessionId)) return;
+      if (payload.eventType === "connection_recovery") {
+        facts.statusReceived({
+          sessionId: payload.sessionId,
+          status: sanitizePiDiagnostic(payload.message ?? "Connection recovery"),
+        });
+        return; // Native recovery notices never invent activity, errors or settlement.
+      }
       if (payload.eventType === "thinking_level_changed") {
         effects.refreshSnapshot(payload.sessionId);
         return; // Configuration changes never establish liveness or UI intent.

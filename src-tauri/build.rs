@@ -264,6 +264,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         build.file("src/lifecycle_observers.m");
         build.flag("-fobjc-arc");
         build.compile("dock_icon");
+        println!("cargo:rustc-link-arg=-Wl,-weak_framework,Network");
     }
 
     tauri_build::build();

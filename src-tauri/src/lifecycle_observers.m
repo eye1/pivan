@@ -1,5 +1,6 @@
 // Production-only facts: no power requests, recovery actions or notification payloads.
 #import <Cocoa/Cocoa.h>
+#import <Network/Network.h>
 #include <stdint.h>
 
 typedef void (*LifecycleCallback)(uint32_t);
@@ -38,6 +39,45 @@ void pivan_lifecycle_observe(LifecycleCallback callback) {
         tokens = observe_lifecycle([[NSWorkspace sharedWorkspace] notificationCenter],
                                    [NSNotificationCenter defaultCenter], callback);
     }
+}
+
+// Independent from diagnostics: availability is only a hint to the live-session owner.
+static id observe_connection_wake(NSNotificationCenter *center, LifecycleCallback callback) {
+    return [center addObserverForName:NSWorkspaceDidWakeNotification object:nil
+        queue:[NSOperationQueue mainQueue]
+        usingBlock:^(__unused NSNotification *notification) { callback(0); }];
+}
+
+static void connection_path_changed(BOOL available, BOOL *observed, BOOL *online,
+                                    LifecycleCallback callback) {
+    if (!available || (*observed && !*online && available)) callback(available ? 1 : 2);
+    *observed = YES;
+    *online = available;
+}
+
+void pivan_connection_observe(LifecycleCallback callback) {
+    static id wake;
+    static nw_path_monitor_t monitor;
+    if (monitor || wake) return;
+    wake = observe_connection_wake([[NSWorkspace sharedWorkspace] notificationCenter], callback);
+    // Keep the existing deployment target: older systems retain wake reconciliation.
+    if (@available(macOS 10.14, *)) {
+        monitor = nw_path_monitor_create();
+        __block BOOL observed = NO;
+        __block BOOL online = YES;
+        nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
+            BOOL available = nw_path_get_status(path) == nw_path_status_satisfied;
+            connection_path_changed(available, &observed, &online, callback);
+        });
+        nw_path_monitor_set_queue(monitor, dispatch_queue_create("com.pivan.connection-hints", DISPATCH_QUEUE_SERIAL));
+        nw_path_monitor_start(monitor);
+    }
+}
+
+// Called only by the debug, exact-marker-validated protocol fixture adapter.
+void pivan_connection_fixture_wake(void) {
+    [[[NSWorkspace sharedWorkspace] notificationCenter]
+        postNotificationName:NSWorkspaceDidWakeNotification object:nil];
 }
 
 void pivan_lifecycle_os_version(int64_t *major, int64_t *minor, int64_t *patch) {
