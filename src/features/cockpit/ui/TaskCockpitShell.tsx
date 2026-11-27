@@ -50,6 +50,21 @@ export function TaskCockpitHeader({
   );
 }
 
+// Operator-approved help text for the screenshot-shown controls; Friction and Smoke intentionally have none.
+const COCKPIT_TAB_TOOLTIPS: Partial<Record<CockpitTabId, string>> = {
+  session: "AI conversation feed.",
+  general:
+    "Cost and performance insights. Use it to find inefficiencies and optimise agentic workflow.",
+  plan: "Task’s implementation plan.",
+  "tech-spec": "Task’s technical specification.",
+  checklist: "Task’s progress.",
+  diff: "Captured edits via edit/write tool calls.",
+  git: "Repository changes.",
+  ai: "AI messages and tool activity for easier inspection.",
+  details: "Task’s operational details.",
+  trace: "Task’s work history. In most cases not intended for operator.",
+};
+
 // Resize callbacks need geometry, not the component's catalog-bearing handlers.
 function observeCockpitTabLayout(nav: HTMLElement) {
   const rail = nav.firstElementChild;
@@ -143,6 +158,7 @@ export function TaskCockpitTabs({
                     : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
                       ? `${checklistProgress.checked}/${checklistProgress.total}`
                       : null;
+          const tooltip = COCKPIT_TAB_TOOLTIPS[tab.id];
           return (
             <button
               key={tab.id}
@@ -152,6 +168,8 @@ export function TaskCockpitTabs({
               onClick={() => onSelectTab(tab.id)}
               aria-pressed={activeTab === tab.id}
               aria-label={tab.id === "git" ? `Git${badge ? ` ${badge}` : ""}` : undefined}
+              title={tooltip}
+              aria-description={tooltip}
             >
               <span aria-hidden="true">{tab.icon}</span>
               <span>{tab.label}</span>
