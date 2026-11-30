@@ -154,9 +154,16 @@ def wait(repository, number, head, base, *, max_seconds=300, interval=30,
             if state == "success":
                 result.update(outcome="ready", reason=observed["reason"])
                 break
-            if state == "unknown" and (not observed.get("reobserveEligible") or final):
-                result.update(outcome="unknown-scope", reason=observed["reason"])
-                break
+            if state == "unknown":
+                if not observed.get("reobserveEligible"):
+                    result.update(outcome="unknown-scope", reason=observed["reason"])
+                    break
+                if final:
+                    result.update(outcome="reobserve-eligible",
+                                  reason="Verified required check identity, but its result was still transitioning "
+                                         "at the final observation. Not success. Run the same wait again; "
+                                         "diagnose if this repeats.")
+                    break
             if final:
                 result.update(outcome="pending-timeout", reason="Required CI remains pending. Another bounded invocation is useful if jobs are progressing; diagnose stalls rather than blindly looping. No delegation or lifecycle effect.")
                 break
@@ -196,8 +203,8 @@ def main(argv=None):
                     "  pivan-harness task-ci-wait --repository codexa-bh/pivan --pr 123 \\\n"
                     "      --head <full-sha> --base main\n\n"
                     "Prints progress on stderr and a JSON outcome on stdout:\n"
-                    "  ready 0 | failed 1 | pending-timeout 2 (still running: call again with the same\n"
-                    "  arguments) | changed-target 3 (PR head/base moved) | unknown-scope 4 |\n"
+                    "  ready 0 | failed 1 | pending-timeout or reobserve-eligible 2 (call again with the\n"
+                    "  same arguments) | changed-target 3 (PR head/base moved) | unknown-scope 4 |\n"
                     "  provider-error or setup-unavailable 5")
     parser.add_argument("--repository", required=True, help="GitHub owner/name, e.g. codexa-bh/pivan")
     parser.add_argument("--pr", type=int, help="PR number")
@@ -244,8 +251,8 @@ def main(argv=None):
         for sig, handler in old.items():
             signal.signal(sig, handler)
     print(json.dumps(result, sort_keys=True), flush=True)
-    return {"ready": 0, "failed": 1, "pending-timeout": 2, "changed-target": 3,
-            "unknown-scope": 4, "provider-error": 5, "cancelled": 130}[result["outcome"]]
+    return {"ready": 0, "failed": 1, "pending-timeout": 2, "reobserve-eligible": 2,
+            "changed-target": 3, "unknown-scope": 4, "provider-error": 5, "cancelled": 130}[result["outcome"]]
 
 
 if __name__ == "__main__":

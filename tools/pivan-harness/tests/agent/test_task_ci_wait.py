@@ -35,9 +35,11 @@ def run_wait(monkeypatch, states, **kwargs):
             assert clock() < self.deadline
             return dict(PR)
     def evaluate(*_):
-        state = states[min(len(observations), len(states) - 1)]
-        observations.append(state)
-        return dict(state=state, reason=state, run=20, attempt=2)
+        observation = states[min(len(observations), len(states) - 1)]
+        observations.append(observation)
+        if isinstance(observation, dict):
+            return observation
+        return dict(state=observation, reason=observation, run=20, attempt=2)
     monkeypatch.setattr(waiter.required_hosted_checks, "evaluate", evaluate)
     progress = []
     result = waiter.wait("example/fixture", 42, HEAD, "main", clock=clock, pause=clock.pause,
@@ -55,6 +57,19 @@ def test_ready_first_observation_and_progressing_reinvocation(monkeypatch):
     assert all(len(line) <= 1200 for line in progress)
     result, _, _ = run_wait(monkeypatch, ["pending", "success"])
     assert result["outcome"] == "ready" and result["elapsedSeconds"] == 30
+
+
+def test_first_eligible_transition_on_final_read_keeps_evidence(monkeypatch):
+    final = dict(state="unknown", reason="check result changed", reobserveEligible=True,
+                 identityBinding={"run": 20, "attempt": 2}, resultTransitions=[{"source": "check detail"}])
+    result, clock, _ = run_wait(monkeypatch, ["pending", final], max_seconds=5)
+
+    assert result["outcome"] == "reobserve-eligible", result
+    assert result["finalObservation"] and result["observations"] == 2
+    assert result["elapsedSeconds"] == clock.now == 4
+    assert result["checks"] == final
+    assert result["resultTransitionHistory"] == [final["resultTransitions"]]
+    assert "Not success" in result["reason"] and "Run the same wait again" in result["reason"]
 
 
 @pytest.mark.parametrize("shape", ["detail", "job", "rebind"])
@@ -104,10 +119,11 @@ def test_actual_evaluator_transition_reobservation(shape, later):
         assert result["outcome"] == "ready" and result["observations"] == 2, result
     elif later == "pending":
         assert result["outcome"] == "pending-timeout" and result["finalObservation"], result
+    elif later == "persistent":
+        assert result["outcome"] == "reobserve-eligible" and result["finalObservation"], result
+        assert result["observations"] == len(result["resultTransitionHistory"]) == 4
     else:
         assert result["outcome"] == "unknown-scope", result
-        if later == "persistent":
-            assert result["finalObservation"], result
 
 
 def test_cancellation_after_verified_drift_retains_original_evidence():
@@ -155,6 +171,9 @@ def test_normal_observation_budget_cannot_consume_reserved_final_read(monkeypatc
 def test_failure_or_unknown_returns_immediately(monkeypatch, state, outcome):
     result, clock, _ = run_wait(monkeypatch, [state])
     assert result["outcome"] == outcome and clock.now == 0
+
+    result, _, _ = run_wait(monkeypatch, ["pending", state], max_seconds=5)
+    assert result["outcome"] == outcome and result["finalObservation"], result
 
 
 def test_changed_target_after_scope_never_green_and_failure_retained(monkeypatch):
@@ -363,10 +382,12 @@ exec /bin/cat "$ACTIONS_FIXTURES/$response-$suffix.json"
         assert result.returncode == 0 and report["outcome"] == "ready", report
         assert report["observations"] == 2 and report["resultTransitionHistory"], report
     elif case == "persistent":
-        assert report["outcome"] == "unknown-scope" and report["finalObservation"], report
+        assert result.returncode == 2 and report["outcome"] == "reobserve-eligible", report
+        assert report["finalObservation"] and report["checks"]["reobserveEligible"], report
         assert report["resultTransitionHistory"], report
     else:
-        assert report["outcome"] == ("failed" if case == "failure" else "unknown-scope"), report
+        expected_code, expected_outcome = (1, "failed") if case == "failure" else (4, "unknown-scope")
+        assert (result.returncode, report["outcome"]) == (expected_code, expected_outcome), report
         assert report["observations"] == 1, report
     assert all(line.startswith(("pr view ", "api repos/")) for line in (root / "calls").read_text().splitlines())
 
@@ -394,7 +415,7 @@ def test_actual_process_deadline_and_cancellation(cli):
     started = time.monotonic()
     result = subprocess.run([*direct, "--max-seconds", "0.3"], env={**env, "STALL": "1"}, capture_output=True, text=True, timeout=4)
     assert time.monotonic() - started < 3
-    assert json.loads(result.stdout)["outcome"] == "provider-error"
+    assert result.returncode == 5 and json.loads(result.stdout)["outcome"] == "provider-error"
     entered = root / "cancellation-provider-entered"
     process = subprocess.Popen(direct, env={**env, "STALL": "1", "CALLS": str(entered)},
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
