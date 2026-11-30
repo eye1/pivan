@@ -68,7 +68,7 @@ function cacheWarmingExplicitlyEnabled(): boolean {
 }
 
 function structuredDecision(event: ToolCallEvent, cwd: string): GuardDecision {
-  if (!["read", "write", "edit", "ls", "generate_image"].includes(event.toolName))
+  if (!["read", "write", "edit", "ls"].includes(event.toolName))
     return parserDecision("unknown", "tool-schema-unsupported");
   const input = event.input as { path?: unknown } | null;
   const raw = input?.path ?? (event.toolName === "ls" ? "." : undefined);
@@ -81,7 +81,7 @@ function structuredDecision(event: ToolCallEvent, cwd: string): GuardDecision {
   if (normalized.startsWith("file:") || (normalized.startsWith("~") && !roots.home))
     return parserDecision("unknown", "path-syntax-unsupported");
   const path = resolve(spaces(cwd), normalized.replace(/^~(?=\/|$)/, roots.home || "~"));
-  const role = ["write", "edit", "generate_image"].includes(event.toolName) ? "write" : "read";
+  const role = ["write", "edit"].includes(event.toolName) ? "write" : "read";
   const observe = canonicalObserver(roots);
   let outcome = observe(path, cwd, role);
   if (

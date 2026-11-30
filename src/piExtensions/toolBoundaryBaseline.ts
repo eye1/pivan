@@ -499,7 +499,7 @@ export async function decideBaselineTool(
     return typeof fields.command === "string"
       ? decideBaselineBash(fields.command, context, parserRoot)
       : { action: "allow" };
-  if (!["read", "write", "edit", "ls", "grep", "find", "generate_image"].includes(toolName))
+  if (!["read", "write", "edit", "ls", "grep", "find"].includes(toolName))
     return { action: "allow" };
   const raw = fields.path ?? (["ls", "grep", "find"].includes(toolName) ? "." : undefined);
   if (typeof raw !== "string" || !raw) return { action: "allow" };
