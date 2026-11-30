@@ -71,6 +71,38 @@ function DetailField({
   );
 }
 
+/** Display-only rows: recorded evidence joins notes with line breaks or `; `. */
+function evidenceItems(evidence: string | null | undefined): string[] {
+  return (evidence ?? "")
+    .split(/\r?\n|;\s+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function EvidenceSection({
+  evidence,
+  fallback,
+}: {
+  evidence: string | null | undefined;
+  fallback: string | null | undefined;
+}) {
+  const items = evidenceItems(evidence);
+  return (
+    <section className="kanban-detail-section kanban-detail-evidence-section">
+      <h3>Evidence</h3>
+      <ul className="kanban-detail-field kanban-detail-evidence-list" aria-label="Evidence items">
+        {items.length > 0 ? (
+          items.map((item, index) => <li key={`${index}:${item}`}>{item}</li>)
+        ) : (
+          <li className="kanban-branch-muted">
+            {fallback?.trim() || "No explicit evidence recorded yet."}
+          </li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
 function CheckedTime({ value }: { value: string | null | undefined }) {
   const label = formatCheckedTime(value);
   return value ? (
@@ -233,8 +265,6 @@ export function KanbanTaskDetailContent({
     onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
   );
   const nextActionText = metadata?.handoffNextAction ?? card.nextAction;
-  const evidenceText =
-    metadata?.handoffEvidence ?? scheduler?.lastOutcome ?? "No explicit evidence recorded yet.";
   const blockerPresentation = deriveKanbanBlockerPresentation({
     workflowEligibilityReasons: !metadata ? workflowEligibility.reasons : [],
     dispatcherEligibilityReasons:
@@ -482,12 +512,6 @@ export function KanbanTaskDetailContent({
               />
             </span>
           </DetailField>
-          <DetailField
-            label="Evidence"
-            className="kanban-detail-field-wide kanban-detail-field-noisy"
-          >
-            {evidenceText}
-          </DetailField>
         </dl>
         <DetailBoxGroup label="Run and version fields" className="kanban-detail-compact-group">
           <DetailField label="Last updated">{metadataText(metadata?.lastUpdated)}</DetailField>
@@ -642,6 +666,8 @@ export function KanbanTaskDetailContent({
           Checklist remains the lifecycle source of truth; kanban.json is operational run state.
         </p>
       </section>
+
+      <EvidenceSection evidence={metadata?.handoffEvidence} fallback={scheduler?.lastOutcome} />
 
       <details className="kanban-detail-section kanban-advanced-controls">
         <summary>Raw transitions and warnings</summary>

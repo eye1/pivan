@@ -1210,12 +1210,20 @@ describe("TaskCockpitPane — with data", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
+    const evidenceItems = within(detail).getByRole("list", { name: "Evidence items" });
     expect(
-      within(detail)
-        .getByText("Evidence")
-        .closest(".kanban-detail-field")
-        ?.classList.contains("kanban-detail-field-wide"),
+      within(evidenceItems)
+        .getAllByRole("listitem")
+        .map((row) => row.textContent),
+    ).toEqual(["Trace entry 09:00."]);
+    expect(evidenceItems).toHaveClass("kanban-detail-field");
+    const taskFilesHeading = within(detail).getByRole("heading", { name: "Task files" });
+    expect(
+      Boolean(
+        taskFilesHeading.compareDocumentPosition(evidenceItems) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
     ).toBe(true);
+    expect(nextStepHeading.closest("section")?.contains(evidenceItems)).toBe(false);
     expect(detail.textContent).not.toContain("Review and branch context");
     expect(within(detail).getByLabelText("Repository branch context")).toBeTruthy();
     expect(detail.textContent).toContain("repohub-gui");

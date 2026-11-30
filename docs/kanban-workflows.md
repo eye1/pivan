@@ -152,9 +152,13 @@ uses one row when its pane allows and otherwise at most two. Values wrap inside 
 boxes. Below the group's two-row minimum width only that group scrolls horizontally
 (keyboard-focusable while it overflows), never the whole Details pane. The group
 minimums in `100-kanban.css` come from measured title widths; recheck them when a
-title changes. Last outcome, AI session and Evidence keep their own full/medium
-layout. The AI session value carries a compact **Resume** button (Kanban and Cockpit
-Details; absent outside a session shell) that launches the recorded
+title changes. Last outcome and AI session keep their own full/medium layout. Evidence
+is its own low-priority section after Task files, just above Raw transitions and
+warnings, in both consumers. Its single box lists one row per recorded item, split
+for display only on line breaks and `; ` (stored evidence is unchanged); without
+handoff evidence it shows the last outcome or an empty-state row. The AI session
+value carries a compact **Resume** button (Kanban and Cockpit Details; absent
+outside a session shell) that launches the recorded
 `scheduler.piSessionPath` exactly like New AI Session → Resume (same ordinary
 launch, preferences and Session landing). It is a history resume, independent of
 **Resume task run** and task lifecycle. It is disabled with an accessible reason

@@ -19,11 +19,14 @@ function detailCard(kanban = makeKanbanMetadata(), statusText = "🟡 In progres
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
-function expectTaskFilesBeforeRawDisclosure(container: HTMLElement) {
+function expectTaskFilesThenEvidenceBeforeRawDisclosure(container: HTMLElement) {
   const files = container.querySelectorAll(".kanban-task-files-section");
   expect(files).toHaveLength(1);
+  const evidence = container.querySelectorAll(".kanban-detail-evidence-section");
+  expect(evidence).toHaveLength(1);
   const children = Array.from(container.firstElementChild!.children);
-  expect(children.at(-2)).toBe(files[0]);
+  expect(children.at(-3)).toBe(files[0]);
+  expect(children.at(-2)).toBe(evidence[0]);
   expect(children.at(-1)?.tagName).toBe("DETAILS");
   expect(children.at(-1)).toHaveClass("kanban-advanced-controls");
 }
@@ -207,8 +210,8 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     expect(Array.from(metadata.querySelectorAll("dt"), (dt) => dt.textContent)).toEqual([
       "Last outcome",
       "AI session",
-      "Evidence",
     ]);
+    expect(within(general).queryByText("Evidence")).toBeNull();
     expect(metadata.nextElementSibling).toBe(groups[0].parentElement);
     expect(groups[0].parentElement).toHaveClass("kanban-detail-box-scroller");
     expect(screen.queryByRole("group", { name: "Run and version fields" })).toBeNull();
@@ -386,7 +389,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       expect(nextStep.querySelector(".kanban-detail-summary-group")).toBeNull();
       expect(group.tagName).toBe("DL");
       expect(brief.nextElementSibling).toHaveClass("kanban-pr-ci-section");
-      expectTaskFilesBeforeRawDisclosure(container);
+      expectTaskFilesThenEvidenceBeforeRawDisclosure(container);
       expect(Array.from(group.querySelectorAll("dt"), (field) => field.textContent)).toEqual([
         "Status",
         "Progress",
@@ -487,7 +490,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     ).toBe("");
     expect(brief.querySelectorAll("dl")).toHaveLength(1);
     expect(brief.nextElementSibling).toHaveClass("kanban-pr-ci-section");
-    expectTaskFilesBeforeRawDisclosure(container);
+    expectTaskFilesThenEvidenceBeforeRawDisclosure(container);
   });
 
   it.each([
@@ -511,7 +514,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     expect(disclosure.querySelector(".warning")).toBeNull();
   });
 
-  it("orders Task files as the penultimate section above Raw transitions and warnings", () => {
+  it("orders Task files then Evidence above Raw transitions and warnings", () => {
     const task = makeTaskSummary();
     const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
     const { container } = renderWithProviders(
@@ -528,9 +531,76 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       "Task resources",
       "Workspace and branch context",
       "Task files",
+      "Evidence",
       "Raw transitions and warnings",
     ]);
-    expectTaskFilesBeforeRawDisclosure(container);
+    expectTaskFilesThenEvidenceBeforeRawDisclosure(container);
+  });
+
+  const evidenceRows = () =>
+    within(screen.getByRole("list", { name: "Evidence items" }))
+      .getAllByRole("listitem")
+      .map((row) => row.textContent);
+
+  it.each([
+    ["A.; B\nC; D", ["A.", "B", "C", "D"]],
+    ["; first;  \n\n second ;\r\nthird\n", ["first", "second", "third"]],
+    ["One note without a separator; ", ["One note without a separator"]],
+    ["Version 1.7.0;no space keeps one row", ["Version 1.7.0;no space keeps one row"]],
+  ])("shows evidence %j as one verbatim row per item", (handoffEvidence, rows) => {
+    const card = detailCard(makeKanbanMetadata({ handoffEvidence }));
+    renderWithProviders(
+      <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+    );
+    expect(evidenceRows()).toEqual(rows);
+    const list = screen.getByRole("list", { name: "Evidence items" });
+    expect(list).toHaveClass("kanban-detail-field");
+    expect(list.closest("section")).toHaveClass("kanban-detail-evidence-section");
+    expect(list.querySelector("dt")).toBeNull();
+  });
+
+  it.each([
+    ["Session finished: needs operator review.", "Session finished: needs operator review."],
+    [null, "No explicit evidence recorded yet."],
+  ])("falls back to one muted row without handoff evidence (outcome %j)", (outcome, row) => {
+    const metadata = makeKanbanMetadata({
+      handoffEvidence: null,
+      scheduler: {
+        runState: "needs-operator",
+        runId: "workflow-evidence",
+        attempt: 1,
+        piSession: null,
+        piSessionPath: null,
+        controller: null,
+        taskPath: null,
+        version: null,
+        piSessionName: null,
+        continuationOf: null,
+        executionModel: null,
+        sessionCostUsd: null,
+        started: null,
+        lastHeartbeat: null,
+        pauseRequested: null,
+        stopRequested: null,
+        stopReason: null,
+        lastOutcome: outcome,
+      },
+    });
+    renderWithProviders(
+      <KanbanTaskDetailContent card={detailCard(metadata)} mode={mode} onOpenArtifact={vi.fn()} />,
+    );
+    expect(evidenceRows()).toEqual([row]);
+    expect(
+      within(screen.getByRole("list", { name: "Evidence items" })).getByRole("listitem"),
+    ).toHaveClass("kanban-branch-muted");
+  });
+
+  it("shows the empty evidence row for tasks without Kanban metadata", () => {
+    const card = deriveKanbanCards(makePivanWorkspaceWithTasks([makeTaskSummary()]).epics)[0];
+    renderWithProviders(
+      <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+    );
+    expect(evidenceRows()).toEqual(["No explicit evidence recorded yet."]);
   });
 
   it("opens each Task files artifact from the moved section in both modes", () => {
@@ -691,7 +761,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
         expect(screen.getByText("Task brief")).toBeInTheDocument();
         expect(screen.getByText("Task files")).toBeInTheDocument();
         expect(screen.getByRole("region", { name: "PR/CI section" })).toBeInTheDocument();
-        expectTaskFilesBeforeRawDisclosure(container);
+        expectTaskFilesThenEvidenceBeforeRawDisclosure(container);
         expect(
           vi
             .mocked(invoke)
