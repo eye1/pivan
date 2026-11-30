@@ -37,6 +37,7 @@ const consumers = {
 };
 
 for (const [name, consumer] of Object.entries(consumers)) {
+  const showsLabels = name !== "cockpit";
   describe(`${name} real trace presentation`, () => {
     it("renders five independent cards with a single latest marker and no note-less title", () => {
       const { container } = render(consumer(mixedTraceContent));
@@ -47,7 +48,7 @@ for (const [name, consumer] of Object.entries(consumers)) {
       );
       expect(within(container).getByText("Trace pre-entry context.")).toBeDefined();
       expect(container.querySelector(".checklist-markdown-panel")).not.toBeNull();
-      expect(within(container).getAllByText("Latest entry")).toHaveLength(1);
+      expect(within(container).queryAllByText("Latest entry")).toHaveLength(showsLabels ? 1 : 0);
       expect(within(container).getByText("Newest first")).toBeDefined();
       expect(within(container).getByText("5")).toBeDefined();
       cards.forEach((card, index) => {
@@ -59,9 +60,13 @@ for (const [name, consumer] of Object.entries(consumers)) {
             expect(card.textContent).not.toContain(other);
           });
         expect(card.querySelector("h3")).toBeNull();
-        expect(card.querySelector(".trace-entry-eyebrow")?.textContent).toBe(
-          index === 0 ? "Latest entry" : "Trace entry",
-        );
+        if (showsLabels) {
+          expect(card.querySelector(".trace-entry-eyebrow")?.textContent).toBe(
+            index === 0 ? "Latest entry" : "Trace entry",
+          );
+        } else {
+          expect(card.querySelector(".trace-entry-eyebrow")).toBeNull();
+        }
       });
       expect(cards[0].querySelector(".trace-entry-timestamp")?.textContent).toBe(
         "2026-10-05 14:48",

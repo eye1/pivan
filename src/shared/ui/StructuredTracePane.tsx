@@ -11,6 +11,7 @@ function TraceEntryCard({
   entry,
   isLatest,
   entryLabel,
+  showEntryLabels,
   action,
   onOpenMarkdownLink,
 }: {
@@ -18,6 +19,7 @@ function TraceEntryCard({
   entry: ParsedTraceEntry;
   isLatest: boolean;
   entryLabel: string;
+  showEntryLabels: boolean;
   action?: ReactNode;
   onOpenMarkdownLink: (href: string | undefined) => void;
 }) {
@@ -26,7 +28,9 @@ function TraceEntryCard({
     <article className="trace-entry-card">
       <div className="trace-entry-header">
         <div>
-          <div className="trace-entry-eyebrow">{isLatest ? "Latest entry" : entryLabel}</div>
+          {showEntryLabels ? (
+            <div className="trace-entry-eyebrow">{isLatest ? "Latest entry" : entryLabel}</div>
+          ) : null}
           {parsedHeading.timestamp ? (
             <div className="trace-entry-timestamp">{parsedHeading.timestamp}</div>
           ) : null}
@@ -53,6 +57,7 @@ export function TracePreviewPane({
   className,
   overviewLabel = "Trace",
   entryLabel = "Trace entry",
+  showEntryLabels = true,
   renderEntryAction,
 }: {
   tab: OpenTab;
@@ -62,6 +67,7 @@ export function TracePreviewPane({
   className?: string;
   overviewLabel?: string;
   entryLabel?: string;
+  showEntryLabels?: boolean;
   renderEntryAction?: (entry: ParsedTraceEntry) => ReactNode;
 }) {
   const entries = useMemo(() => buildNewestFirstTraceEntries(document.entries), [document.entries]);
@@ -100,6 +106,7 @@ export function TracePreviewPane({
             entry={entry}
             isLatest={index === 0}
             entryLabel={entryLabel}
+            showEntryLabels={showEntryLabels}
             action={renderEntryAction?.(entry)}
             onOpenMarkdownLink={onOpenMarkdownLink}
           />
