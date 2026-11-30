@@ -47,9 +47,18 @@ fn pi_membership_is_current_app_tree_only_with_dedup_and_bounded_work() {
     assert_eq!(pi_tree(&[row(10, 1, "Pivan")], 10).unwrap(), []);
     let mut duplicate = rows.clone();
     duplicate.push(rows[2].clone());
-    assert!(pi_tree(&duplicate, 10).is_err());
-    assert!(pi_tree(&[row(10, 10, "Pivan")], 10).is_err());
-    assert!(pi_tree(&[row(20, 10, "pi")], 10).is_err());
+    assert_eq!(
+        pi_tree(&duplicate, 10),
+        Err(PiMemoryUnavailable::ProcessTable)
+    );
+    assert_eq!(
+        pi_tree(&[row(10, 10, "Pivan")], 10),
+        Err(PiMemoryUnavailable::ProcessTable)
+    );
+    assert_eq!(
+        pi_tree(&[row(20, 10, "pi")], 10),
+        Err(PiMemoryUnavailable::AppIdentity)
+    );
     // Disconnected cycles cannot acquire app ancestry or stall traversal.
     let mut cycle = rows.clone();
     cycle.extend([row(70, 71, "pi"), row(71, 70, "tool")]);
@@ -57,8 +66,14 @@ fn pi_membership_is_current_app_tree_only_with_dedup_and_bounded_work() {
     let over_budget = std::iter::once(row(10, 1, "Pivan"))
         .chain((100..100 + PI_TREE_MAX_PROCESSES as u32 + 1).map(|pid| row(pid, 10, "pi")))
         .collect::<Vec<_>>();
-    assert!(pi_tree(&over_budget, 10).is_err());
-    assert!(pi_tree(&vec![row(10, 1, "Pivan"); PI_TREE_MAX_ROWS + 1], 10).is_err());
+    assert_eq!(
+        pi_tree(&over_budget, 10),
+        Err(PiMemoryUnavailable::ProcessLimit)
+    );
+    assert_eq!(
+        pi_tree(&vec![row(10, 1, "Pivan"); PI_TREE_MAX_ROWS + 1], 10),
+        Err(PiMemoryUnavailable::ProcessLimit)
+    );
 }
 
 #[test]
@@ -84,62 +99,102 @@ fn pi_identity_requires_executable_or_node_script_not_arbitrary_arguments() {
     )));
 }
 
+fn observed(start: u64, footprint_kb: u64) -> Result<Usage, String> {
+    Ok(Usage {
+        start,
+        footprint_kb,
+    })
+}
+
 #[test]
-fn pi_sum_rejects_exit_reuse_denial_reparent_and_overflow_without_partial_totals() {
-    let members = [(20, 10), (21, 20)];
-    let before: Measurements = [
-        (
-            10,
-            Ok(Usage {
-                start: 1,
-                footprint_kb: 999,
-            }),
-        ),
-        (
-            20,
-            Ok(Usage {
-                start: 2,
-                footprint_kb: 100,
-            }),
-        ),
-        (
-            21,
-            Ok(Usage {
-                start: 3,
-                footprint_kb: 200,
-            }),
-        ),
-    ]
-    .into();
-    assert_eq!(
-        stable_pi_total(10, &members, &members, &before, &before).unwrap(),
-        300
+fn pi_sum_skips_arrivals_exits_reuse_denial_and_changed_parent_edges() {
+    let shared = [
+        row(10, 1, "Pivan"),
+        row(20, 10, "pi"),
+        row(21, 20, "stable tool"),
+        row(22, 20, "reused pid"),
+        row(23, 20, "denied"),
+        row(24, 20, "unknown birth"),
+    ];
+    let mut first_cut = shared.to_vec();
+    first_cut.extend([row(25, 20, "pi"), row(26, 25, "reparented tool")]);
+    let mut second_cut = shared.to_vec();
+    second_cut.extend([row(26, 20, "reparented tool"), row(27, 20, "new tool")]);
+    let comparison = PiTreeComparison::between(
+        &pi_tree(&first_cut, 10).unwrap(),
+        &pi_tree(&second_cut, 10).unwrap(),
     );
-    assert_eq!(stable_pi_total(10, &[], &[], &before, &before).unwrap(), 0);
-    for pid in [10, 20, 21] {
-        let mut after = before.clone();
-        after.remove(&pid);
-        assert!(stable_pi_total(10, &members, &members, &before, &after).is_err());
-        after.insert(pid, Err("permission denied".into()));
-        assert!(stable_pi_total(10, &members, &members, &before, &after).is_err());
-        after.insert(
-            pid,
-            Ok(Usage {
-                start: 999,
-                footprint_kb: 1,
-            }),
+    assert_eq!(
+        comparison.stable_pids().collect::<Vec<_>>(),
+        [20, 21, 22, 23, 24]
+    );
+    let first = BTreeMap::from([
+        (10, observed(1, 999)),
+        (20, observed(2, 100)),
+        (21, observed(3, 200)),
+        (22, observed(4, 500)),
+        (23, observed(5, 600)),
+        (24, observed(0, 700)),
+    ]);
+    let mut last = first.clone();
+    last.insert(21, observed(3, 250)); // keep the first footprint
+    last.insert(22, observed(9, 500));
+    last.insert(23, Err("permission denied".into()));
+    assert_eq!(
+        comparison.footprint(10, &first, &last).unwrap(),
+        PiFootprint {
+            total_kb: 300,
+            process_count: 2,
+            skipped_count: 7
+        },
+    );
+}
+
+#[test]
+fn pi_sum_distinguishes_all_skipped_from_verified_empty() {
+    let measured = BTreeMap::from([(10, observed(1, 999))]);
+    for (members, skipped_count) in [(&[][..], 0), (&[(20, 10)][..], 1)] {
+        let comparison = PiTreeComparison::between(members, members);
+        assert_eq!(
+            comparison.footprint(10, &measured, &measured).unwrap(),
+            PiFootprint {
+                total_kb: 0,
+                process_count: 0,
+                skipped_count
+            },
         );
-        assert!(stable_pi_total(10, &members, &members, &before, &after).is_err());
     }
-    assert!(stable_pi_total(10, &members, &[(20, 10), (21, 10)], &before, &before).is_err());
-    let mut overflow = before.clone();
-    overflow
-        .get_mut(&20)
-        .unwrap()
-        .as_mut()
-        .unwrap()
-        .footprint_kb = u64::MAX;
-    assert!(stable_pi_total(10, &members, &members, &overflow, &overflow).is_err());
+}
+
+#[test]
+fn pi_sum_rejects_app_birth_loss_or_change_and_overflow_without_partial_values() {
+    let members = [(20, 10), (21, 20)];
+    let comparison = PiTreeComparison::between(&members, &members);
+    let before = BTreeMap::from([
+        (10, observed(1, 999)),
+        (20, observed(2, 100)),
+        (21, observed(3, 200)),
+    ]);
+    for app_after in [
+        None,
+        Some(Err("denied".into())),
+        Some(observed(0, 999)),
+        Some(observed(9, 999)),
+    ] {
+        let mut after = before.clone();
+        after.remove(&10);
+        after.extend(app_after.map(|app| (10, app)));
+        assert_eq!(
+            comparison.footprint(10, &before, &after),
+            Err(PiMemoryUnavailable::AppIdentity)
+        );
+    }
+    let mut overflow = before;
+    overflow.insert(20, observed(2, u64::MAX));
+    assert_eq!(
+        comparison.footprint(10, &overflow, &overflow),
+        Err(PiMemoryUnavailable::Overflow)
+    );
 }
 
 #[test]

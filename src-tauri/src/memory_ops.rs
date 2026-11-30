@@ -1,6 +1,6 @@
 use pivan_domain::native_diagnostics::{
-    looks_defunct, looks_like_pi_command, pi_tree, stable_pi_total, stable_values, Measurements,
-    Row,
+    looks_defunct, looks_like_pi_command, pi_tree, stable_values, Measurements,
+    PiMemoryUnavailable, PiTreeComparison, Row,
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -80,18 +80,24 @@ struct PiMemory {
     status: &'static str,
     total_kb: Option<u64>,
     process_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skipped_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<PiMemoryUnavailable>,
     measured_at_ms: Option<u64>,
     app_identity: Option<String>,
     duration_ms: u64,
 }
 
 impl PiMemory {
-    fn unavailable() -> Self {
+    fn unavailable(reason: Option<PiMemoryUnavailable>) -> Self {
         Self {
             scope: "pi-and-tools",
             status: "unavailable",
             total_kb: None,
             process_count: 0,
+            skipped_count: None,
+            reason,
             measured_at_ms: None,
             app_identity: None,
             duration_ms: 0,
@@ -366,7 +372,7 @@ fn build_memory_snapshot(
         .zip(web_content_footprint.total_kb)
         .map(|(app, web)| app + web);
     MemorySnapshot {
-        pi_memory: PiMemory::unavailable(),
+        pi_memory: PiMemory::unavailable(None),
         history: None,
         app_pid,
         app_identity,
@@ -434,27 +440,30 @@ fn collect_pi_memory(
 ) -> PiMemory {
     let started = Instant::now();
     let result = (|| {
-        let app = app_before.as_ref().map_err(|_| "app birth unavailable")?;
         let members = pi_tree(rows, app_pid)?;
+        let app = app_before
+            .as_ref()
+            .ok()
+            .filter(|app| app.start != 0)
+            .ok_or(PiMemoryUnavailable::AppIdentity)?;
         let before: Measurements = std::iter::once((app_pid, Ok(app.clone())))
             .chain(members.iter().map(|(pid, _)| (*pid, usage(*pid))))
             .collect();
-        let after_rows = read_after()?;
+        let after_rows = read_after().map_err(|_| PiMemoryUnavailable::ProcessTable)?;
         let after_members = pi_tree(&after_rows, app_pid)?;
-        // Reject changed membership before probing, so churn cannot enlarge the budget.
-        if members != after_members {
-            return Err("Pi ancestry changed during collection".into());
-        }
+        let comparison = PiTreeComparison::between(&members, &after_members);
         let after = std::iter::once(app_pid)
-            .chain(members.iter().map(|(pid, _)| *pid))
+            .chain(comparison.stable_pids())
             .map(|pid| (pid, usage(pid)))
             .collect();
-        let total = stable_pi_total(app_pid, &members, &after_members, &before, &after)?;
+        let footprint = comparison.footprint(app_pid, &before, &after)?;
         Ok(PiMemory {
             scope: "pi-and-tools",
             status: "available",
-            total_kb: Some(total),
-            process_count: members.len(),
+            total_kb: Some(footprint.total_kb),
+            process_count: footprint.process_count,
+            skipped_count: Some(footprint.skipped_count),
+            reason: None,
             measured_at_ms: Some(
                 SystemTime::now()
                     .duration_since(UNIX_EPOCH)
@@ -465,7 +474,7 @@ fn collect_pi_memory(
             duration_ms: 0,
         })
     })();
-    let mut observation = result.unwrap_or_else(|_: String| PiMemory::unavailable());
+    let mut observation = result.unwrap_or_else(|reason| PiMemory::unavailable(Some(reason)));
     observation.duration_ms = started.elapsed().as_millis() as u64;
     observation
 }

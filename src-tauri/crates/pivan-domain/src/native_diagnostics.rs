@@ -1,4 +1,5 @@
 //! Observed process facts and diagnostic classification, never signal authority.
+use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug)]
@@ -104,22 +105,31 @@ pub fn looks_like_pi_command(row: &Row) -> bool {
 pub const PI_TREE_MAX_ROWS: usize = 8_192;
 pub const PI_TREE_MAX_PROCESSES: usize = 128;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PiMemoryUnavailable {
+    ProcessLimit,
+    ProcessTable,
+    AppIdentity,
+    Overflow,
+}
+
 /// Current-app direct Pi roots plus their live attached descendants, sorted/deduplicated.
 /// Parent edges are retained for comparison across cuts; no detached-process recovery.
-pub fn pi_tree(rows: &[Row], app_pid: u32) -> Result<Vec<(u32, u32)>, String> {
+pub fn pi_tree(rows: &[Row], app_pid: u32) -> Result<Vec<(u32, u32)>, PiMemoryUnavailable> {
     if rows.len() > PI_TREE_MAX_ROWS {
-        return Err("Pi process table budget exceeded".into());
+        return Err(PiMemoryUnavailable::ProcessLimit);
     }
     let mut by_pid = BTreeMap::new();
     let mut children: BTreeMap<u32, Vec<&Row>> = BTreeMap::new();
     for row in rows {
         if row.pid == 0 || row.pid == row.ppid || by_pid.insert(row.pid, row).is_some() {
-            return Err("malformed Pi process table".into());
+            return Err(PiMemoryUnavailable::ProcessTable);
         }
         children.entry(row.ppid).or_default().push(row);
     }
     if !by_pid.contains_key(&app_pid) {
-        return Err("app missing from Pi process table".into());
+        return Err(PiMemoryUnavailable::AppIdentity);
     }
     let mut pending = rows
         .iter()
@@ -132,11 +142,11 @@ pub fn pi_tree(rows: &[Row], app_pid: u32) -> Result<Vec<(u32, u32)>, String> {
             continue;
         }
         if row.pid == app_pid || row.stat.contains('Z') {
-            return Err("invalid Pi ancestry".into());
+            return Err(PiMemoryUnavailable::ProcessTable);
         }
         members.insert(row.pid, row.ppid);
         if members.len() > PI_TREE_MAX_PROCESSES {
-            return Err("Pi process budget exceeded".into());
+            return Err(PiMemoryUnavailable::ProcessLimit);
         }
         if let Some(descendants) = children.get(&row.pid) {
             // Zombies are not live memory members; do not cross their unprovable edges.
@@ -151,35 +161,68 @@ pub fn pi_tree(rows: &[Row], app_pid: u32) -> Result<Vec<(u32, u32)>, String> {
     Ok(members.into_iter().collect())
 }
 
-/// Complete same-tree sum, including the app birth proof but never its footprint.
-pub fn stable_pi_total(
-    app_pid: u32,
-    members: &[(u32, u32)],
-    after_members: &[(u32, u32)],
-    before: &Measurements,
-    after: &Measurements,
-) -> Result<u64, String> {
-    if members != after_members || members.len() > PI_TREE_MAX_PROCESSES {
-        return Err("Pi ancestry changed during collection".into());
-    }
-    let mut seen = BTreeSet::new();
-    let mut total = 0u64;
-    for pid in std::iter::once(app_pid).chain(members.iter().map(|(pid, _)| *pid)) {
-        if !seen.insert(pid) {
-            return Err("duplicate Pi measurement".into());
+/// Edge comparison of two validated, bounded `pi_tree` cuts.
+pub struct PiTreeComparison {
+    stable_pids: Vec<u32>,
+    skipped_edges: usize,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct PiFootprint {
+    pub total_kb: u64,
+    pub process_count: usize,
+    pub skipped_count: usize,
+}
+
+impl PiTreeComparison {
+    pub fn between(before: &[(u32, u32)], after: &[(u32, u32)]) -> Self {
+        let before: BTreeSet<_> = before.iter().copied().collect();
+        let after: BTreeSet<_> = after.iter().copied().collect();
+        let stable_pids: Vec<_> = before.intersection(&after).map(|&(pid, _)| pid).collect();
+        Self {
+            skipped_edges: before.len() + after.len() - 2 * stable_pids.len(),
+            stable_pids,
         }
-        match (before.get(&pid), after.get(&pid)) {
+    }
+
+    pub fn stable_pids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.stable_pids.iter().copied()
+    }
+
+    /// The app's birth gates the sum but its footprint is never included.
+    pub fn footprint(
+        &self,
+        app_pid: u32,
+        before: &Measurements,
+        after: &Measurements,
+    ) -> Result<PiFootprint, PiMemoryUnavailable> {
+        let verified_first = |pid| match (before.get(&pid), after.get(&pid)) {
             (Some(Ok(first)), Some(Ok(last))) if first.start != 0 && first.start == last.start => {
-                if pid != app_pid {
-                    total = total
-                        .checked_add(first.footprint_kb)
-                        .ok_or("Pi footprint overflow")?;
-                }
+                Some(first)
             }
-            _ => return Err("incomplete Pi footprint or changed birth identity".into()),
+            _ => None,
+        };
+        if verified_first(app_pid).is_none() {
+            return Err(PiMemoryUnavailable::AppIdentity);
         }
+        let mut result = PiFootprint {
+            total_kb: 0,
+            process_count: 0,
+            skipped_count: self.skipped_edges,
+        };
+        for pid in self.stable_pids() {
+            if let Some(first) = verified_first(pid) {
+                result.total_kb = result
+                    .total_kb
+                    .checked_add(first.footprint_kb)
+                    .ok_or(PiMemoryUnavailable::Overflow)?;
+                result.process_count += 1;
+            } else {
+                result.skipped_count += 1;
+            }
+        }
+        Ok(result)
     }
-    Ok(total)
 }
 
 #[cfg(test)]

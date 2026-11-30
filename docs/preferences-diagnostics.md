@@ -168,17 +168,24 @@ the upper age describes the primary footprint. Copy values and accessible
 text match it; the toolbar and chart remain backend + verified WebContent only.
 It covers this native app's live direct Pi roots and currently attached descendants,
 not other apps, unrelated children, detached tools or historical spawn ownership.
-The sum is per-process footprint, not unique system-wide memory. A verified empty
-tree shows zero; incomplete, denied, changed, over-budget or older/malformed payloads
-show unavailable, never a partial sum. A failed request clears the secondary value;
-a pending/aged retained observation exposes its pending/stale status.
-Primary cache replay/failure does not suppress a fresh independent secondary result.
+The sum is per-process footprint, not unique system-wide memory. It uses first-cut
+measurements only for members with the same PID and parent in both cuts and a
+matching nonzero birth in both measurements. An edge seen in only one cut counts
+as skipped, as does a shared edge whose measurements do not verify its identity.
+The skipped count qualifies the sum, including zero when all members were skipped;
+a verified empty tree shows zero without a qualifier.
 
-The existing serialized request/cadence owns collection: one reused table plus one
-additional bounded two-second table cut, capped at 8,192 rows and 128 live members,
-with at most 257 additional direct native rusage calls. Parent edges, cohort and
-birth identities (including the app) must remain stable. No new poller, profiler,
-privilege, disk state, process-management or export-schema change is introduced.
+A table failure, an exceeded limit, an unverified app identity or an overflowing
+sum shows unavailable with a short reason. Older unavailable payloads without a
+reason, invalid payloads and failed requests show plain unavailable. Pending or
+aged retained values keep their pending/stale status. Primary cache replay or
+failure does not suppress a fresh independent secondary result.
+
+The existing serialized request/cadence uses one reused table and one additional
+bounded two-second table cut, each capped at 8,192 rows and 128 live members.
+Only shared edges are remeasured, for at most 257 additional native rusage calls.
+No new poller, profiler, privilege, disk state, process-management or export-schema
+change is introduced.
 Native/domain fixtures cover scope, churn and cost; connected MemoryIndicator tests
 protect copy/ARIA, independent freshness, hidden/unmount behavior and primary exclusion.
 
