@@ -37,7 +37,7 @@ else:
                 result = subprocess.run(["/bin/bash", str(ROOT / "scripts/capture_app_window.sh")], env=env, text=True, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 path = Path(result.stdout.strip())
-                self.assertEqual(path.parent, workspace / "tmp/E0005/T1180/screenshots")
+                self.assertEqual(path.parent, workspace / "tmp/E0005/T1180/evidence/screenshots")
                 self.assertEqual(path.suffix, ".png")
                 captures.append(path)
             self.assertNotEqual(captures[0], captures[1])
@@ -45,3 +45,74 @@ else:
             rejected = subprocess.run(["/bin/bash", str(ROOT / "scripts/capture_app_window.sh")], env=env, text=True, capture_output=True)
             self.assertNotEqual(rejected.returncode, 0)
             self.assertIn("outside selected workspace", rejected.stderr)
+
+
+SCRIPT = ROOT / "scripts/capture_app_window.sh"
+CURL_STUB = "#!/usr/bin/env python3\n" + """import json, os, sys
+with open(os.environ['CURL_LOG'], 'a') as log:
+    log.write(' '.join(sys.argv[1:]) + '\\n')
+if any(value.endswith('/health') for value in sys.argv):
+    print(json.dumps({'captureSelf': True, 'mode': 'development'}))
+else:
+    request = json.loads(sys.argv[sys.argv.index('--data-binary') + 1])
+    print(json.dumps({'ok': True, 'result': {'outputPath': request['out'], 'captureOwnerProcess': 'Pivan', 'pngSignatureOk': True}}))
+"""
+
+
+class CapturePortAndHelpTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        binaries = self.root / "bin"
+        binaries.mkdir()
+        curl = binaries / "curl"
+        curl.write_text(CURL_STUB)
+        curl.chmod(0o755)
+        self.log = self.root / "curl.log"
+        env = dict(os.environ, PATH=str(binaries) + os.pathsep + os.environ["PATH"],
+                   CURL_LOG=str(self.log), PIVAN_HARNESS_PYTHON=sys.executable)
+        for name in ("PIVAN_CAPTURE_BRIDGE_PORT", "PIVAN_DEV_BRIDGE_PORT", "PIVAN_PROD_BRIDGE_PORT", "PIVAN_SMOKE_BRIDGE_PORT"):
+            env.pop(name, None)
+        self.env = env
+
+    def run_script(self, *args, **ports):
+        env = dict(self.env, **ports)
+        return subprocess.run(["/bin/bash", str(SCRIPT), *args], env=env, text=True, capture_output=True, cwd=self.root)
+
+    def requested_ports(self):
+        return {line.split("127.0.0.1:")[1].split("/")[0] for line in self.log.read_text().splitlines() if "127.0.0.1:" in line}
+
+    def test_dev_port_alone_selects_that_instance_and_reports_it(self):
+        out = self.root / "shot.png"
+        result = self.run_script(str(out), PIVAN_DEV_BRIDGE_PORT="18895")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.requested_ports(), {"18895"})
+        self.assertIn("captureBridgePort=18895", result.stderr)
+
+    def test_explicit_capture_port_wins_over_dev_port(self):
+        out = self.root / "shot.png"
+        result = self.run_script(str(out), PIVAN_CAPTURE_BRIDGE_PORT="18900", PIVAN_DEV_BRIDGE_PORT="18895")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.requested_ports(), {"18900"})
+        self.assertIn("captureBridgePort=18900", result.stderr)
+
+    def test_dev_port_wins_over_prod_and_smoke_ports(self):
+        out = self.root / "shot.png"
+        result = self.run_script(str(out), PIVAN_DEV_BRIDGE_PORT="18895", PIVAN_PROD_BRIDGE_PORT="18001", PIVAN_SMOKE_BRIDGE_PORT="18002")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.requested_ports(), {"18895"})
+
+    def test_help_prints_usage_without_request_or_file(self):
+        for flag in ("--help", "-h"):
+            with self.subTest(flag=flag):
+                result = self.run_script(flag, PIVAN_DEV_BRIDGE_PORT="18895")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Usage:", result.stdout)
+                self.assertFalse(self.log.exists(), "help must not contact the bridge")
+                self.assertEqual(list(self.root.glob("-*")), [])
+                self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["bin"])
+
+
+if __name__ == "__main__":
+    unittest.main()
