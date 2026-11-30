@@ -48,31 +48,6 @@ function fixture(delegated = true) {
     );
   return { root, workspace, home, config, publish, evaluate, spawn, entries, reporting };
 }
-it.each(["baseline", "strict"])(
-  "guards generate_image write paths in %s mode before execution",
-  async (mode) => {
-    const f = fixture();
-    f.publish(mode);
-    expect(
-      await f.evaluate("generate_image", {
-        path: join(f.home, "Documents/image.png"),
-        prompt: "test",
-      }),
-    ).toMatchObject({ block: true });
-    expect(
-      await f.evaluate("generate_image", { path: join(f.workspace, "image.png"), prompt: "test" }),
-    ).toBeUndefined();
-    expect(
-      await f.evaluate("generate_image", { path: "@./image.png", prompt: "test" }),
-    ).toBeUndefined();
-    const escape = join(f.workspace, "escape");
-    mkdirSync(join(f.home, "Documents"));
-    symlinkSync(join(f.home, "Documents"), escape);
-    expect(
-      await f.evaluate("generate_image", { path: join(escape, "image.png"), prompt: "test" }),
-    ).toMatchObject({ block: true });
-  },
-);
 it("baseline is deny-only; shadow advisory; strict unknown/error denied without downgrade", async () => {
   const f = fixture();
   f.publish("baseline");

@@ -84,19 +84,18 @@ prefix authorizes unsupported siblings. Only successful `cd -P` through `&&` can
 propagate cwd; logical/default cd, conditional alternatives and pipeline cwd changes
 are unknown.
 
-| Family           | Exact narrow subset                                                                                                                                                                                      |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `generate_image` | Structured `path` checked as a write; MIME-corrected and numbered outputs stay in that parent, with exclusive creation                                                                                   |
-| `pwd`            | No arguments or `-P`                                                                                                                                                                                     |
-| `printf`         | Static display format with literal text, `%%`, `%s`, and newline/tab/carriage-return/backslash escapes; static data; no `-v`, `%b`, `%n`                                                                 |
-| `cd`             | `-P` and one static existing directory; no CDPATH                                                                                                                                                        |
-| `ls`             | Individual `-a -A -l -d -1 -h`, `--`, explicit/default cwd operands; no recursive/follow flags                                                                                                           |
-| `grep`           | Nonrecursive individual `-n -i -F -v -c -l`, `-e`, `--`; no pattern/config files or recursive/follow options                                                                                             |
-| `head`, `tail`   | Separate `-n`/`-c` plus unsigned at most eight-digit count, `--`, file/stdin operands; no follow                                                                                                         |
-| `wc`             | Individual `-l -w -c -m`, `--`, file/stdin operands                                                                                                                                                      |
-| `rg`             | Requires `--no-config --no-ignore`; `-n -i -F -l --hidden -e`, `--color never`, separate bounded `--max-count`/`--max-columns`                                                                           |
-| `find`           | Optional initial `-P`; explicit/default roots; `-maxdepth/-mindepth` unsigned counts, `-type f/d/l`, static `-name/-path`, `-print`                                                                      |
-| `git`            | Ordered separate `-C`; status `--short/--porcelain=v1/--untracked-files=no`; diff `--stat/--name-only/--no-ext-diff/--no-textconv`; literal `--` paths; independently audited executable/config required |
+| Family         | Exact narrow subset                                                                                                                                                                                      |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pwd`          | No arguments or `-P`                                                                                                                                                                                     |
+| `printf`       | Static display format with literal text, `%%`, `%s`, and newline/tab/carriage-return/backslash escapes; static data; no `-v`, `%b`, `%n`                                                                 |
+| `cd`           | `-P` and one static existing directory; no CDPATH                                                                                                                                                        |
+| `ls`           | Individual `-a -A -l -d -1 -h`, `--`, explicit/default cwd operands; no recursive/follow flags                                                                                                           |
+| `grep`         | Nonrecursive individual `-n -i -F -v -c -l`, `-e`, `--`; no pattern/config files or recursive/follow options                                                                                             |
+| `head`, `tail` | Separate `-n`/`-c` plus unsigned at most eight-digit count, `--`, file/stdin operands; no follow                                                                                                         |
+| `wc`           | Individual `-l -w -c -m`, `--`, file/stdin operands                                                                                                                                                      |
+| `rg`           | Requires `--no-config --no-ignore`; `-n -i -F -l --hidden -e`, `--color never`, separate bounded `--max-count`/`--max-columns`                                                                           |
+| `find`         | Optional initial `-P`; explicit/default roots; `-maxdepth/-mindepth` unsigned counts, `-type f/d/l`, static `-name/-path`, `-print`                                                                      |
+| `git`          | Ordered separate `-C`; status `--short/--porcelain=v1/--untracked-files=no`; diff `--stat/--name-only/--no-ext-diff/--no-textconv`; literal `--` paths; independently audited executable/config required |
 
 Unlisted/combined/attached options remain unknown. So do redirections, arbitrary
 programs/wrappers/interpreters, assignments, arithmetic, background jobs,
@@ -142,10 +141,7 @@ Missing write targets resolve the nearest existing ancestor and validate unresol
 suffix components without creating anything. Shell operands preserve actual physical
 symlink/parent semantics. Pinned structured read/edit/write/ls path fields instead
 mirror Pi's Unicode-space/@/tilde and lexical dot normalization before canonical
-checks. The Pivan `generate_image.path` field uses the same normalization and is
-checked as a write in baseline and strict modes before any generation request.
-Its derived output names remain in the checked parent and never overwrite files.
-Unsupported file URLs and unresolved read fallback paths are unknown;
+checks. Unsupported file URLs and unresolved read fallback paths are unknown;
 document/edit content is never parsed as shell. Other tool schemas gain no authority.
 Baseline checks only those tools' path fields (grep/find broad roots also deny),
 never document/edit contents or search-pattern fields.
