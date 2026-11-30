@@ -38,6 +38,7 @@ Object.assign(process.env, env);
 const guard = join(repo, "src/piExtensions/pivanToolBoundaryGuard.ts");
 const skills = join(repo, "src-tauri/harness-skills");
 const catalog = join(repo, "src/piExtensions/pivanSessionCatalog.ts");
+const imageGeneration = join(repo, "src/piExtensions/pivanImageGeneration.ts");
 const catalogEvents = join(fixture, "catalog-events.jsonl");
 const fixtureExtension = join(fixture, "catalog-fixture.ts");
 writeFileSync(
@@ -45,7 +46,7 @@ writeFileSync(
   `import { appendFileSync } from 'node:fs';
 export default function(pi) {
   pi.registerCommand('catalog-name', {handler: async (args) => { pi.setSessionName(args); }});
-  pi.on('session_start', (event, ctx) => { appendFileSync(${JSON.stringify(catalogEvents)}, JSON.stringify({reason:event.reason,path:ctx.sessionManager.getSessionFile(),id:ctx.sessionManager.getSessionId()})+'\\n'); });
+  pi.on('session_start', (event, ctx) => { appendFileSync(${JSON.stringify(catalogEvents)}, JSON.stringify({reason:event.reason,path:ctx.sessionManager.getSessionFile(),id:ctx.sessionManager.getSessionId(),tools:pi.getAllTools().map(t=>t.name),active:pi.getActiveTools()})+'\\n'); });
 }`,
 );
 function catalogRecord(path) {
@@ -79,28 +80,30 @@ runner.onError((error) => errors.push(error));
 assert(runner.hasHandlers("tool_call"));
 assert(runner.hasHandlers("cache_warming_decision"));
 // Inert negative probes: never execute a tool against a forbidden root.
-for (const input of [{ path: "/Users/other/Documents" }, { path: `${home}/Library/Messages` }]) {
+for (const toolName of ["read", "generate_image"]) {
+  for (const input of [{ path: "/Users/other/Documents" }, { path: `${home}/Library/Messages` }]) {
+    assert.equal(
+      (
+        await runner.emitToolCall({
+          type: "tool_call",
+          toolName,
+          toolCallId: "blocked",
+          input,
+        })
+      )?.block,
+      true,
+    );
+  }
   assert.equal(
-    (
-      await runner.emitToolCall({
-        type: "tool_call",
-        toolName: "read",
-        toolCallId: "blocked",
-        input,
-      })
-    )?.block,
-    true,
+    await runner.emitToolCall({
+      type: "tool_call",
+      toolName,
+      toolCallId: "allowed",
+      input: { path: join(cwd, "safe.txt") },
+    }),
+    undefined,
   );
 }
-assert.equal(
-  await runner.emitToolCall({
-    type: "tool_call",
-    toolName: "read",
-    toolCallId: "allowed",
-    input: { path: join(cwd, "safe.txt") },
-  }),
-  undefined,
-);
 
 const settings = join(agentDir, "settings.json");
 const model = {
@@ -239,6 +242,8 @@ const child = spawn(
     "--extension",
     catalog,
     "--extension",
+    imageGeneration,
+    "--extension",
     fixtureExtension,
     "--extension",
     skills,
@@ -342,6 +347,12 @@ try {
   const fresh = (await request("get_state")).data;
   assert.equal(catalogRecord(fresh.sessionFile).sessionId, fresh.sessionId);
   const lifecycle = readFileSync(catalogEvents, "utf8").trim().split("\n").map(JSON.parse);
+  for (const event of lifecycle) {
+    assert(event.tools.includes("generate_image"), "explicit image tool registered");
+    assert(event.active.includes("generate_image"), "image tool active by default");
+    for (const builtin of ["codemode", "tool_search"])
+      assert(!event.tools.includes(builtin), `${builtin} remains disabled`);
+  }
   for (const reason of ["startup", "fork", "resume", "new"])
     assert(
       lifecycle.some((event) => event.reason === reason),
@@ -370,6 +381,8 @@ console.log(
       rpc: "actual CLI, v3 resume, CRLF/Unicode, correlated failures, explicit skills, discovery disabled",
       catalog:
         "actual startup/resume/fork/new hooks, RPC and extension rename, explicit clear and identity isolation; no transcript discovery reads",
+      imageGeneration:
+        "explicit extension registered and active on startup/fork/resume/new; no provider call",
       liveProvider: false,
     },
     null,

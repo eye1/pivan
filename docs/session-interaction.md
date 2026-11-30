@@ -202,6 +202,32 @@ Verified task copies survive session disposal but expire with existing scratch c
 Never commit/upload images; keep essential interpretation in durable task text and keep
 submitted images separate from smoke `screenshots/`.
 
+## Image generation
+
+Every GUI AI session loads Pivan's `generate_image` tool explicitly; built-in
+codemode and other extension discovery remain disabled. Use it only for an explicit
+operator request: each call is paid, with no automatic retries. Image models use
+Pi's existing OpenRouter or Radius credentials, independently of the chat model.
+
+The tool accepts required non-empty `prompt` and `path`, optional available
+`provider/id` `model` (otherwise the first available image model), `aspectRatio`
+and `size` (`1K`, `2K`, `4K`). It supports text-to-image only. The output parent
+must already exist; follow workspace rules for task artifacts versus scratch.
+[Tool-boundary checks](tool-boundary-guard.md#filesystem-and-structured-tools)
+apply before execution. Missing credentials, unknown models, invalid arguments,
+existing requested targets and missing parents fail before generation.
+
+Images are exclusively created, never overwritten. MIME determines the extension
+(png, jpg/jpeg, webp, gif); multiple outputs use `<stem>-1<ext>`, `-2`, etc.
+Derived targets are checked once their MIME/count is known; collisions can therefore
+fail after a paid request. Provider errors, aborts before writing and empty image
+results write nothing. A partial write failure reports created files. Provider
+usage is returned even when saving fails, so Pi can count it in session totals.
+The result contains text paths, model, MIME and byte sizes, plus up to 8,000
+characters of model text; no base64 or image block enters the transcript. Click a
+returned path to use the existing editor preview; there is no inline rendering,
+image picker or generation setting.
+
 <a id="per-session-tool-boundary-guard-t1486"></a>
 
 ## Per-session tool-boundary guard
