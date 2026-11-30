@@ -137,6 +137,7 @@ A session stops and asks when it meets something it should not decide alone. A w
 - **Stop** a running session with Escape while the cursor is in the box.
 - **Redirect** it by typing what you want instead. You are talking to a model; plain language works.
 - **Paste a screenshot** into the box when a picture explains it faster.
+- **Ask for an image** to generate one using your Pi OpenRouter or Radius credentials (paid); the [image tool](session-interaction.md#image-generation) saves a new file and returns a clickable path.
 
 If a session ends before the task is done, or you closed it, there are two ways back in. Both reopen the session with its history and continue:
 

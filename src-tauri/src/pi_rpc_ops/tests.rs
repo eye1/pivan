@@ -118,6 +118,8 @@ fn pi_rpc_command_args_disable_extension_discovery_and_load_pivan_guard() {
             "--extension".to_string(),
             "/pivan/pivanSessionCatalog.ts".to_string(),
             "--extension".to_string(),
+            "/pivan/pivanImageGeneration.ts".to_string(),
+            "--extension".to_string(),
             "/pivan/skill package".to_string(),
             "--append-system-prompt".to_string(),
             "/pivan/skill package/pivan-skill-context.txt".to_string(),
@@ -164,6 +166,21 @@ fn catalog_extension_materialization_preserves_complete_packaged_bytes() {
     assert_eq!(fs::read_to_string(&path).unwrap(), source);
     fs::write(&path, "incomplete old asset").unwrap();
     materialize_pivan_session_catalog(&path).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn image_extension_materialization_is_complete_and_idempotent() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pivanImageGeneration.ts");
+    let source = include_str!("../../../src/piExtensions/pivanImageGeneration.ts");
+    materialize_pivan_image_generation(&path).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    materialize_pivan_image_generation(&path).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    fs::write(&path, "incomplete old asset").unwrap();
+    materialize_pivan_image_generation(&path).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), source);
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }

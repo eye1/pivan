@@ -585,6 +585,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         let guard_config = tool_boundary_guard.lock().map_err(|e| e.to_string())?.config_path();
         let guard_path = materialize_pivan_tool_boundary_guard()?;
         materialize_pivan_session_catalog(&guard_path.with_file_name("pivanSessionCatalog.ts"))?;
+        materialize_pivan_image_generation(&guard_path.with_file_name("pivanImageGeneration.ts"))?;
         let skill_package = crate::bundled_skills::materialize(&pivan_app_support_dir().ok_or("Cannot resolve home directory for Pivan app support")?)?;
         let task_created_channel = if !self.startup.notification_only
             && (session_file_path.is_some()
@@ -957,6 +958,11 @@ fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
             .with_file_name("pivanSessionCatalog.ts")
             .to_string_lossy()
             .to_string(),
+        "--extension".to_string(),
+        guard_path
+            .with_file_name("pivanImageGeneration.ts")
+            .to_string_lossy()
+            .to_string(),
         // Native CLI package resources precede discovered skills and prompts.
         // Plain --skill additions do not; this package has no executable extension.
         "--extension".to_string(),
@@ -972,7 +978,20 @@ fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
 }
 
 fn materialize_pivan_session_catalog(path: &Path) -> Result<(), String> {
-    let source = include_str!("../../src/piExtensions/pivanSessionCatalog.ts");
+    materialize_pivan_extension(
+        path,
+        include_str!("../../src/piExtensions/pivanSessionCatalog.ts"),
+    )
+}
+
+fn materialize_pivan_image_generation(path: &Path) -> Result<(), String> {
+    materialize_pivan_extension(
+        path,
+        include_str!("../../src/piExtensions/pivanImageGeneration.ts"),
+    )
+}
+
+fn materialize_pivan_extension(path: &Path, source: &str) -> Result<(), String> {
     if fs::read_to_string(path).ok().as_deref() != Some(source) {
         let temporary = path.with_extension(format!(
             "{}-{}.tmp",
@@ -997,7 +1016,10 @@ fn materialize_pivan_session_catalog(path: &Path) -> Result<(), String> {
             let _ = fs::remove_file(&temporary);
         }
         result.map_err(|error: std::io::Error| {
-            format!("Failed to materialize Pi session catalog extension: {error}")
+            format!(
+                "Failed to materialize Pi extension {}: {error}",
+                path.display()
+            )
         })?;
     }
     Ok(())
