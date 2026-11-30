@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { gitSlice } from "../features/git/state/gitSlice";
 import { createComparisonContextSelector } from "../features/git/state/gitSelectors";
-import type { GitComparison, GitComparisonEntry } from "../shared/git";
+import type { GitComparison, GitComparisonContent, GitComparisonEntry } from "../shared/git";
 import { comparisonSelectionKey } from "../shared/git";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { makeWorkspaceSummary } from "./factories";
@@ -38,7 +38,7 @@ function fixture() {
       }),
     );
   }
-  function accept(path: string, text = path, contextId = "one") {
+  function accept(path: string, text: string | GitComparisonContent = path, contextId = "one") {
     select(path, contextId);
     state = reducer(state, actions.comparisonContentStarted({ contextId, requestId: "read" }));
     const context = state.comparisonContexts[contextId];
@@ -51,7 +51,8 @@ function fixture() {
         selectionKey: comparisonSelectionKey(context.selected!),
         observationKey: context.revision,
         observation,
-        content: { original: "index", modified: text, notice: null },
+        content:
+          typeof text === "string" ? { original: "index", modified: text, notice: null } : text,
       }),
     );
   }
@@ -71,6 +72,27 @@ function fixture() {
 }
 
 describe("bounded last-accepted selected comparison results", () => {
+  it("includes image bytes in the existing result budget without dropping active content", () => {
+    const f = fixture();
+    const content = (size: number): GitComparisonContent => ({
+      original: null,
+      modified: null,
+      notice: null,
+      preview: { kind: "image", source: "feature-head", mime: "image/png", data: "a".repeat(size) },
+    });
+    for (let i = 0; i < 8; i++) f.accept(`image${i}.png`, content(100_000));
+    expect(f.state.comparisonResults.length).toBeLessThan(8);
+    expect(
+      f.state.comparisonResults.reduce((sum, r) => sum + r.estimatedBytes, 0),
+    ).toBeLessThanOrEqual(2 * 1024 * 1024);
+    const before = f.state.comparisonResults;
+    f.accept("large.png", content(300_000));
+    expect(f.view.content?.preview?.kind).toBe("image");
+    expect(f.state.comparisonResults).toEqual(before);
+    f.select("other");
+    f.select("large.png");
+    expect(f.view.content).toBeNull();
+  });
   it("projects retained display through a stable selector without overriding authoritative disappearance", () => {
     const f = fixture();
     f.accept("a");

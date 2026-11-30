@@ -16,7 +16,7 @@ use crate::app_paths::pivan_worktrees_root;
 use crate::git_ops::inspection::NativeDiff;
 use crate::workspace_ops::current_workspace_root;
 
-const MAX_BYTES: u64 = 8 * 1024 * 1024;
+pub(crate) const MAX_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_DIMENSION: u32 = 8192;
 const MAX_PIXELS: u64 = 16_000_000;
 
@@ -156,7 +156,7 @@ fn bounded_read(reader: impl Read, limit: u64) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn validate_image(bytes: &[u8], source: &'static str) -> GitImagePreview {
+pub(crate) fn validate_image(bytes: &[u8], source: &'static str) -> GitImagePreview {
     if bytes.len() as u64 > MAX_BYTES {
         return fallback("too-large", "Image exceeds the 8 MiB preview limit.");
     }

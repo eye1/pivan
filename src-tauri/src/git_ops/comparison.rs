@@ -17,6 +17,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+mod image;
+
 const BYTE_LIMIT: usize = 512 * 1024;
 type TargetCache = VecDeque<(String, Result<ProviderTarget, String>)>;
 static TARGETS: OnceLock<Mutex<TargetCache>> = OnceLock::new();
@@ -27,6 +29,9 @@ static METADATA: OnceLock<Mutex<MetadataCache>> = OnceLock::new();
 // Read both pipes concurrently and kill/wait the process group on every outcome.
 // Overflow is an honest unavailable result, never a truncated successful patch.
 fn output(command: &mut Command) -> Result<Vec<u8>, String> {
+    output_bounded(command, BYTE_LIMIT)
+}
+fn output_bounded(command: &mut Command, limit: usize) -> Result<Vec<u8>, String> {
     #[cfg(test)]
     PROCESS_COUNT.with(|count| count.set(count.get() + 1));
     command
@@ -42,17 +47,20 @@ fn output(command: &mut Command) -> Result<Vec<u8>, String> {
         command.process_group(0);
     }
     let mut child = command.spawn().map_err(|e| e.to_string())?;
-    let read = |pipe: Box<dyn Read + Send>| {
+    let read = |pipe: Box<dyn Read + Send>, limit: usize| {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let mut bytes = Vec::new();
             let result = pipe
-                .take((BYTE_LIMIT + 1) as u64)
+                .take((limit + 1) as u64)
                 .read_to_end(&mut bytes)
                 .map_err(|e| e.to_string())
                 .and_then(|_| {
-                    if bytes.len() > BYTE_LIMIT {
-                        Err("Comparison output exceeds 512 KiB limit".into())
+                    if bytes.len() > limit {
+                        Err(format!(
+                            "Comparison output exceeds {} KiB limit",
+                            limit / 1024
+                        ))
                     } else {
                         Ok(bytes)
                     }
@@ -61,8 +69,14 @@ fn output(command: &mut Command) -> Result<Vec<u8>, String> {
         });
         rx
     };
-    let stdout = read(Box::new(child.stdout.take().ok_or("Missing stdout")?));
-    let stderr = read(Box::new(child.stderr.take().ok_or("Missing stderr")?));
+    let stdout = read(
+        Box::new(child.stdout.take().ok_or("Missing stdout")?),
+        limit,
+    );
+    let stderr = read(
+        Box::new(child.stderr.take().ok_or("Missing stderr")?),
+        BYTE_LIMIT,
+    );
     let deadline = Instant::now() + Duration::from_secs(15);
     let status = loop {
         match child.try_wait() {
@@ -589,10 +603,19 @@ pub(super) fn content(
     entry: &ComparisonEntry,
 ) -> Result<ComparisonContent, String> {
     let root = root(reader, &comparison.root)?;
-    let file = relative(reader, &root, &entry.path)?;
+    let is_image = image::supported_path(&entry.path);
+    let file = if is_image {
+        image::relative(reader, &root, &entry.path)?
+    } else {
+        relative(reader, &root, &entry.path)?
+    };
     let old = entry.old_path.as_deref().unwrap_or(&entry.path);
     if old != entry.path {
-        relative(reader, &root, old)?;
+        if is_image {
+            image::relative(reader, &root, old)?;
+        } else {
+            relative(reader, &root, old)?;
+        }
     }
     let valid_sha = |value: &str| {
         (value.len() == 40 || value.len() == 64) && value.bytes().all(|c| c.is_ascii_hexdigit())
@@ -633,6 +656,19 @@ pub(super) fn content(
         None
     };
     let result = (|| {
+        if is_image {
+            if entry.scope == "branch" {
+                let target = comparison.target.as_ref().ok_or("Target unavailable")?;
+                if sha(&root, &target.reference)? != target.sha
+                    || text(&root, &["merge-base", &comparison.head, &target.sha])?
+                        != target.merge_base
+                {
+                    return Err("Target identity changed; refresh comparison".into());
+                }
+            }
+            // Images never enter the native committed-text cache.
+            return image::content(&root, &file, comparison, entry);
+        }
         let (original, modified) = match entry.scope.as_str() {
             "branch" => {
                 let target = comparison.target.as_ref().ok_or("Target unavailable")?;
@@ -737,6 +773,7 @@ pub(super) fn content(
         original: None,
         modified: None,
         notice: Some(error),
+        preview: None,
     }))
 }
 fn selected_local_entry(root: &Path, entry: &ComparisonEntry) -> Result<bool, String> {
@@ -797,10 +834,26 @@ fn index_stamp(path: &Path) -> Result<String, String> {
 }
 fn render(original: Vec<u8>, modified: Vec<u8>) -> Result<ComparisonContent, String> {
     use pivan_domain::git_inspection::git_text_content;
+    if original.contains(&0)
+        || modified.contains(&0)
+        || std::str::from_utf8(&original).is_err()
+        || std::str::from_utf8(&modified).is_err()
+    {
+        return Ok(ComparisonContent {
+            original: None,
+            modified: None,
+            notice: None,
+            preview: Some(pivan_domain::git_inspection::fallback(
+                "unsupported",
+                "Binary file — no preview",
+            )),
+        });
+    }
     Ok(ComparisonContent {
         original: Some(git_text_content(original)?),
         modified: Some(git_text_content(modified)?),
         notice: None,
+        preview: None,
     })
 }
 

@@ -1,3 +1,5 @@
+import type { GitPreview } from "../types/gitPreview";
+
 export type GitComparisonEntry = {
   path: string;
   oldPath: string | null;
@@ -26,6 +28,7 @@ export type GitComparison = {
   observedAt: number;
 };
 export type GitComparisonContent = {
+  preview?: GitPreview | null;
   original: string | null;
   modified: string | null;
   notice: string | null;

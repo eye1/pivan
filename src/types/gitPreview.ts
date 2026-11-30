@@ -1,7 +1,7 @@
 export type GitPreview =
   | {
       kind: "image";
-      source: "working-tree" | "head";
+      source: "working-tree" | "head" | "index" | "deleted-index" | "feature-head" | "merge-base";
       mime: string;
       data: string;
     }

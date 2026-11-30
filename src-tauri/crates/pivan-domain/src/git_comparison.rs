@@ -63,10 +63,12 @@ pub struct GitComparison {
     pub observed_at: u64,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ComparisonContent {
     pub original: Option<String>,
     pub modified: Option<String>,
     pub notice: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview: Option<crate::git_inspection::GitImagePreview>,
 }

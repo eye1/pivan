@@ -157,6 +157,70 @@ function BadgeLifetimeHarness({ visible }: { visible: boolean }) {
 }
 
 describe("task comparison acquisition and presentation", () => {
+  it.each([
+    ["working-tree", "Current image — saved working tree"],
+    ["index", "Current image — index"],
+    ["feature-head", "Current image — feature HEAD"],
+    ["head", "Deleted image — HEAD version"],
+    ["deleted-index", "Deleted image — index version"],
+    ["merge-base", "Deleted image — merge-base version"],
+  ] as const)(
+    "carries %s image content through acquisition and the pane",
+    async (source, label) => {
+      vi.mocked(readGitComparisonFile).mockResolvedValue({
+        original: null,
+        modified: null,
+        notice: null,
+        preview: { kind: "image", source, mime: "image/png", data: "aW1hZ2U=" },
+      });
+      mount(observation({ localEntries: [], branchEntries: [{ ...entry, path: "icon.png" }] }));
+      const image = await screen.findByRole("img", { name: `icon.png — ${label}` });
+      expect(image).toHaveAttribute("src", "data:image/png;base64,aW1hZ2U=");
+      expect(image).toHaveAccessibleName(`icon.png — ${label}`);
+      expect(screen.queryByText("Diff not loaded")).toBeNull();
+      expect(screen.queryByTestId("comparison-content")).toBeNull();
+    },
+  );
+
+  it.each(["unsupported", "too-large", "invalid", "unreadable", "missing"] as const)(
+    "renders %s fallback once without a misleading diff error",
+    async (reason) => {
+      vi.mocked(readGitComparisonFile).mockResolvedValue({
+        original: null,
+        modified: null,
+        notice: null,
+        preview: { kind: "fallback", reason, message: `Preview ${reason}` },
+      });
+      mount();
+      expect(await screen.findAllByText(`Preview ${reason}`)).toHaveLength(1);
+      expect(screen.queryByText("Diff not loaded")).toBeNull();
+      expect(screen.queryByTestId("comparison-content")).toBeNull();
+    },
+  );
+
+  it("does not publish a stale image after selecting another comparison", async () => {
+    const pending = deferred<GitComparisonContent>();
+    vi.mocked(readGitComparisonFile)
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue({ original: "base", modified: "current text", notice: null });
+    const a = { ...entry, path: "image.png" };
+    const b = { ...entry, path: "other.txt" };
+    mount(observation({ localEntries: [], branchEntries: [a, b] }));
+    await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "other.txt · Merge-base → HEAD" }));
+    await act(async () =>
+      pending.resolve({
+        original: null,
+        modified: null,
+        notice: null,
+        preview: { kind: "image", source: "feature-head", mime: "image/png", data: "old" },
+      }),
+    );
+    await screen.findByText(/current text/);
+    expect(document.querySelector(".git-image-preview img")).toBeNull();
+    expect(screen.getByText(/current text/)).toBeTruthy();
+  });
+
   it("labels exact roots independently of inventory order, with honest detached and missing identity", async () => {
     const roots = ["/one/shared", "/two/shared", "/three/shared"];
     const status = (root: string, repoName: string) => ({
