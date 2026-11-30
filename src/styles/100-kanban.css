@@ -699,6 +699,26 @@
   overflow-wrap: anywhere;
 }
 
+/* Evidence keeps the Details box look; each recorded note is a quietly separated row. */
+.kanban-detail-evidence-list {
+  gap: 0;
+  margin: 0;
+  list-style: none;
+  color: var(--text-main);
+  font-size: 11px;
+  line-height: 1.38;
+}
+
+.kanban-detail-evidence-list li {
+  min-width: 0;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+
+.kanban-detail-evidence-list li + li {
+  border-top: 1px solid rgba(93, 97, 108, 0.32);
+}
+
 .kanban-detail-list.compact {
   gap: 3px;
   font-size: 11px;
