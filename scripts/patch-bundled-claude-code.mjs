@@ -12,6 +12,86 @@ function replace(source, before, after, count = 1) {
 
 /** Pure, exact-pin transform; exported for input/result and behavior regressions. */
 export function patchClaudeCodeSource(relative, source) {
+  if (relative === "src/transcript.ts") {
+    source = replace(
+      source,
+      "  type ToolResultMessage,",
+      "  type ToolCall,\n  type ToolResultMessage,",
+    );
+    source = replace(
+      source,
+      "  return messages.map((message) => {",
+      "  const normalized = messages.map((message): Message => {",
+    );
+    return replace(
+      source,
+      "  });\n}\n\nfunction clone<T>(value: T): T {",
+      `  });
+  return answerOrphanedToolCalls(normalized);
+}
+
+// Port of upstream pi-claude-code PR #39 (pi-ai transformMessages behavior).
+function answerOrphanedToolCalls(transformed: Message[]): Message[] {
+  const result: Message[] = [];
+  let pendingToolCalls: ToolCall[] = [];
+  let existingToolResultIds = new Set<string>();
+  const heldSystemMessages: Message[] = [];
+  const closePendingToolCalls = () => {
+    if (pendingToolCalls.length > 0) {
+      for (const tc of pendingToolCalls) {
+        if (!existingToolResultIds.has(tc.id)) {
+          result.push({
+            role: "toolResult",
+            toolCallId: tc.id,
+            toolName: tc.name,
+            content: [{ type: "text", text: "No result provided" }],
+            isError: true,
+            timestamp: Date.now(),
+          });
+        }
+      }
+      pendingToolCalls = [];
+      existingToolResultIds = new Set();
+    }
+    result.push(...heldSystemMessages);
+    heldSystemMessages.length = 0;
+  };
+  for (let i = 0; i < transformed.length; i++) {
+    const msg = transformed[i]!;
+    if (msg.role === "assistant") {
+      closePendingToolCalls();
+      if (msg.stopReason === "error" || msg.stopReason === "aborted") {
+        continue;
+      }
+      const toolCalls = msg.content.filter((b): b is ToolCall => b.type === "toolCall");
+      if (toolCalls.length > 0) {
+        pendingToolCalls = toolCalls;
+        existingToolResultIds = new Set();
+      }
+      result.push(msg);
+    } else if (msg.role === "toolResult") {
+      existingToolResultIds.add(msg.toolCallId);
+      result.push(msg);
+    } else if (msg.role === "system") {
+      if (pendingToolCalls.length > 0) {
+        heldSystemMessages.push(msg);
+      } else {
+        result.push(msg);
+      }
+    } else if (msg.role === "user") {
+      closePendingToolCalls();
+      result.push(msg);
+    } else {
+      result.push(msg);
+    }
+  }
+  closePendingToolCalls();
+  return result;
+}
+
+function clone<T>(value: T): T {`,
+    );
+  }
   if (relative === "src/turn-relay.ts") {
     source = replace(
       source,
@@ -108,13 +188,22 @@ function applyBundle(bundle) {
   const root = realpathSync(join(bundle, "node_modules", manifest.package));
   const hash = (text) => createHash("sha256").update(text).digest("hex");
   const changes = [];
-  for (const relative of ["src/turn-relay.ts", "src/claude-cli.ts", "src/stream.ts"]) {
+  for (const relative of [
+    "src/turn-relay.ts",
+    "src/claude-cli.ts",
+    "src/stream.ts",
+    "src/transcript.ts",
+  ]) {
     const path = realpathSync(join(root, relative));
     if (!path.startsWith(root + sep)) throw new Error("Claude Code patch escapes package");
     const source = readFileSync(path, "utf8");
     const expected = manifest.sha256[relative];
     if (hash(source) === expected) continue;
-    if (hash(source) !== manifest.streamTimingPatch.upstreamSha256[relative]) {
+    const upstream =
+      relative === "src/transcript.ts"
+        ? manifest.interruptedReplayPatch.upstreamSha256
+        : manifest.streamTimingPatch.upstreamSha256[relative];
+    if (hash(source) !== upstream) {
       throw new Error(`Unexpected Claude Code patch input: ${relative}`);
     }
     const patched = patchClaudeCodeSource(relative, source);

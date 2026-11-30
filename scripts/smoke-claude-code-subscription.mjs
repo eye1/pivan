@@ -5,6 +5,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import "./test-claude-code-interrupted-replay.mjs";
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 assert(process.argv[2], "Usage: smoke-claude-code-subscription.mjs <fresh-task-scratch>");
 const root = resolve(process.argv[2]);
@@ -131,7 +132,12 @@ assert.deepEqual(
   [1000, 1000, 1000, 4000, 4000, 4000, 4000],
 );
 assert.equal(capture.complete, true);
-const patchedFiles = ["src/turn-relay.ts", "src/claude-cli.ts", "src/stream.ts"];
+const patchedFiles = [
+  "src/turn-relay.ts",
+  "src/claude-cli.ts",
+  "src/stream.ts",
+  "src/transcript.ts",
+];
 const patcher = join(repo, "scripts/patch-bundled-claude-code.mjs");
 const beforeWarm = patchedFiles.map((file) =>
   readFileSync(join(bundle, "node_modules/@earendil-works/pi-claude-code", file), "utf8"),
@@ -153,12 +159,18 @@ writeFileSync(
 for (const [index, file] of patchedFiles.entries()) {
   writeFileSync(
     join(badBundle, "node_modules/@earendil-works/pi-claude-code", file),
-    index === 2 ? "unexpected upstream input" : beforeWarm[index],
+    beforeWarm[index],
   );
 }
-const refused = spawnSync(process.execPath, [patcher, badBundle], { encoding: "utf8" });
-assert.notEqual(refused.status, 0);
-assert.match(refused.stderr, /Unexpected Claude Code patch input/);
+for (const file of patchedFiles) {
+  const target = join(badBundle, "node_modules/@earendil-works/pi-claude-code", file);
+  const original = readFileSync(target, "utf8");
+  writeFileSync(target, "unexpected upstream input");
+  const refused = spawnSync(process.execPath, [patcher, badBundle], { encoding: "utf8" });
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /Unexpected Claude Code patch input/);
+  writeFileSync(target, original);
+}
 
 const env = {
   PATH: process.env.PATH,
@@ -519,8 +531,47 @@ try {
       .every((row) => row.assistantMessageEvent.streamTiming === undefined),
     "CLI events must never masquerade as upstream SSE receipts",
   );
+  // Recreate an already-interrupted persisted session by retaining its actual
+  // assistant tool call but not the later result, then Resume in a fresh host.
+  await active.stop();
+  const lines = readFileSync(session, "utf8").trim().split("\n");
+  const callIndex = lines.findIndex((line) => {
+    const entry = JSON.parse(line);
+    return (
+      entry.message?.role === "assistant" &&
+      entry.message.content?.some((b) => b.type === "toolCall")
+    );
+  });
+  assert(callIndex > 0);
+  const interrupted = join(root, "interrupted-session.jsonl");
+  const original = lines.slice(0, callIndex + 1).join("\n") + "\n";
+  writeFileSync(interrupted, original);
+  const inputsBefore = readFileSync(join(root, "inputs.jsonl"), "utf8").trim().split("\n").length;
+  active = launch(true, interrupted);
+  start = active.records.length;
+  await active.request("prompt", { message: "resume-interrupted-fixture" });
+  await active.wait((record) => record.type === "agent_settled", start);
+  const resumed = active.records.slice(start);
+  assert(resumed.some((record) => JSON.stringify(record).includes("FIXTURE_RECOVERED")));
+  assert(!JSON.stringify(resumed).match(/tool_use ids were found without tool_result|status 400/i));
+  assert(
+    readFileSync(interrupted, "utf8").startsWith(original),
+    "Resume must not rewrite the interrupted history",
+  );
+  const inputs = readFileSync(join(root, "inputs.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .slice(inputsBefore)
+    .map(JSON.parse);
+  assert(
+    inputs.some(
+      (frame) =>
+        frame.content.includes("No result provided") && frame.content.includes('"is_error":true'),
+    ),
+    "actual CLI prompt must contain the synthetic error result",
+  );
   console.log(
-    "PASS: actual pinned bundle loader/catalog/auth, checked source patch/warm/input refusal, upstream receipt grouping, CLI provenance exclusion, Off exclusion/no discovery generation, Pi-owned guarded tool, abort/recovery and transcript-preserving Resume. Provider-free fixture, not subscription/service/billing proof.",
+    "PASS: actual pinned bundle loader/catalog/auth, checked source patch/warm/input refusal, upstream receipt grouping, CLI provenance exclusion, Off exclusion/no discovery generation, Pi-owned guarded tool, abort/recovery and interrupted-history Resume. Provider-free fixture, not subscription/service/billing proof.",
   );
 } finally {
   await active.stop();

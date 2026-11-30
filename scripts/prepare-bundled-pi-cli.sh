@@ -106,7 +106,7 @@ if [ "$actual_version" != "$EXPECTED_VERSION" ]; then
   exit 1
 fi
 
-# T1789: exact-input/result-checked replay and upstream receipt corrections.
+# Exact-input/result-checked replay and upstream receipt corrections.
 # Final inventory verification also covers unchanged warm preparations.
 node "$SCRIPT_DIR/patch-bundled-claude-code.mjs" "$BUNDLE_DIR"
 
