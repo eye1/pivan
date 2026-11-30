@@ -502,7 +502,7 @@ export function KanbanTaskDetailContent({
           <DetailField label="Last outcome" className="kanban-detail-field-wide">
             {metadataText(scheduler?.lastOutcome)}
           </DetailField>
-          <DetailField label="AI session" className="kanban-detail-field-medium">
+          <DetailField label="AI session" className="kanban-detail-field-wide">
             <span className="kanban-ai-session-value">
               <span>{metadataText(scheduler?.piSession ?? traceability.reason)}</span>
               <AiSessionResume

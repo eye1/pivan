@@ -1189,8 +1189,8 @@ describe("TaskCockpitPane — with data", () => {
     ).toContain(
       "repohub-gui · #347: https://github.com/OWNER/repohub-gui/pull/347 · review open · CI passed",
     );
-    expect(piSessionField.classList.contains("kanban-detail-field-medium")).toBe(true);
-    expect(piSessionField.classList.contains("kanban-detail-field-wide")).toBe(false);
+    expect(piSessionField.classList.contains("kanban-detail-field-medium")).toBe(false);
+    expect(piSessionField.classList.contains("kanban-detail-field-wide")).toBe(true);
     expect(detail.textContent).toContain("Task brief");
     expect(detail.querySelector(".kanban-detail-lede")?.textContent).toBe(task.goalText);
     expect(detail.textContent).not.toContain("What's left:");

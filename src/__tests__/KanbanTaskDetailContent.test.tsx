@@ -211,6 +211,9 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       "Last outcome",
       "AI session",
     ]);
+    expect(within(general).getByText("AI session", { selector: "dt" }).parentElement).toHaveClass(
+      "kanban-detail-field-wide",
+    );
     expect(within(general).queryByText("Evidence")).toBeNull();
     expect(metadata.nextElementSibling).toBe(groups[0].parentElement);
     expect(groups[0].parentElement).toHaveClass("kanban-detail-box-scroller");
