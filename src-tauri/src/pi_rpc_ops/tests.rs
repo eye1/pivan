@@ -1267,6 +1267,22 @@ fn test_terminal_stderr_provider_error_is_classified() {
 }
 
 #[test]
+fn test_pi_1_7_stderr_warnings_are_not_terminal_errors() {
+    // Pi 1.6+/1.7 writes session-replacement and configuration warnings to RPC stderr.
+    for warning in [
+        "Warning: models.json error: Failed to parse models.json: Unexpected token } in JSON at position 42",
+        "Warning: Could not restore model anthropic/claude-sonnet-5-5, using the default model",
+        "\u{1b}[33mWarning: models.json error: invalid provider entry\u{1b}[39m",
+    ] {
+        assert_eq!(
+            terminal_error_message_from_stderr_line(&format!("{warning}\n")),
+            None,
+            "{warning}"
+        );
+    }
+}
+
+#[test]
 fn test_unknown_error_shaped_event_is_nonterminal_diagnostic() {
     let raw = r#"{"type":"future_provider_event","errorMessage":"Codex error: The usage limit has been reached"}"#;
     match map_raw_event(raw) {
