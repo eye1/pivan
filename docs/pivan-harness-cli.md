@@ -221,9 +221,10 @@ SIGINT/SIGTERM terminates the owned provider process group, not unrelated proces
 JSON stdout binds repository/PR/head/base and reports `outcome`, elapsed/budget,
 observation count/final flag, applicable checks, pending/failures, job/run/attempt
 identities/URLs and incomplete-observation diagnostics. Flushed stderr progress is
-compact. Exit codes: ready 0, terminal failed/cancelled CI 1, pending-timeout 2,
-changed-target 3, unknown-scope 4, provider/auth/network/budget error 5, user
-cancellation 130. A bound provider-required failure remains primary if later discovery fails.
+compact. Exit codes: `ready` 0, terminal failed/cancelled CI 1, `pending-timeout`
+or `reobserve-eligible` 2 (call again with the same arguments), `changed-target` 3,
+`unknown-scope` 4, provider/auth/network/budget error 5, user cancellation 130.
+A bound provider-required failure remains primary if later discovery fails.
 Other workflow-job failures stay raw diagnostics; a pending repository verdict
 cannot be replaced by the installed app's guess about upstream applicability.
 Changed head/base never silently rebinds; revalidate the new delivery target.
@@ -233,17 +234,19 @@ straddle a transition, the foreground wait may reobserve at its existing cadence
 within the same deadline. The original bounded result differences remain in
 `resultTransitionHistory` (with `transitionHistoryTruncated` when capped). A changed
 run, attempt, source or target, known required failure, unverified identity or other
-unknown is not retried away. Persistent inconsistency ends as unknown scope, not a
-normal pending timeout. Only a fresh internally consistent observation can become
-ready; checked merge independently reads fresh provider evidence.
+unknown is not retried away. If the final observation still shows only an eligible
+result transition with verified, unchanged identity, it returns `reobserve-eligible`,
+not success or a pending timeout. Other unknowns remain `unknown-scope`. Only a
+fresh internally consistent observation can become ready; checked merge independently
+reads fresh provider evidence.
 
 A progressing timeout permits another useful bounded invocation with no task-wide
 attempt cap, compulsory operator action, session end or background fallback.
-Diagnose failures, stalls and repeated infrastructure/auth/unknown-scope refusals
-instead of blind indefinite loops. Waiting never merges, mutates task lifecycle,
-registers delegation or reruns workflows. Retain foreground ownership through
-checked merge, provider confirmation and normal completion; post-merge main CI
-remains registered asynchronous monitoring, not this command's default target.
+Diagnose failures, stalls, repeated `reobserve-eligible` results and repeated
+infrastructure/auth/unknown-scope refusals instead of looping blindly. Waiting never
+merges, mutates task lifecycle, registers delegation or reruns workflows. Retain
+foreground ownership through checked merge, provider confirmation and normal completion;
+post-merge main CI remains registered asynchronous monitoring, not this command's default target.
 
 ## Installed command
 
