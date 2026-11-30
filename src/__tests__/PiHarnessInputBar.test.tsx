@@ -3,6 +3,16 @@ import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { PiHarnessInputBar } from "../features/session-interaction/ui/PiHarnessInputBar";
 
+const queued = (
+  status: "pending" | "queued" | "cancelling",
+  mode: "steer" | "followUp" = "followUp",
+) => ({
+  requestId: "q1",
+  mode,
+  text: "please also update the docs",
+  status,
+});
+
 const baseProps: ComponentProps<typeof PiHarnessInputBar> = {
   inputRef: { current: null },
   acRef: { current: null },
@@ -43,7 +53,18 @@ describe("PiHarnessInputBar", () => {
     const { rerender } = renderInputBar({ inputText: "  hello pi  " });
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
 
+    // While running, plain text may be queued; Send stays usable.
     rerender(<PiHarnessInputBar {...baseProps} inputText="hello" isRunning />);
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+
+    rerender(
+      <PiHarnessInputBar
+        {...baseProps}
+        inputText="hello"
+        isRunning
+        queue={{ entry: queued("queued"), notice: null, cancelQueued: vi.fn() }}
+      />,
+    );
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 
     rerender(<PiHarnessInputBar {...baseProps} inputText="hello" isCompacting />);
@@ -132,5 +153,57 @@ describe("PiHarnessInputBar", () => {
     fireEvent.mouseDown(screen.getByText("/builtin-command"));
 
     expect(props.onInputChange).toHaveBeenCalledWith("/builtin-command ");
+  });
+
+  it("shows the queued message with its mode, an Edit action and the Esc hint", () => {
+    const cancelQueued = vi.fn();
+    renderInputBar({
+      isRunning: true,
+      queue: { entry: queued("queued", "steer"), notice: null, cancelQueued },
+    });
+
+    expect(screen.getByText("Steer")).toBeInTheDocument();
+    expect(screen.getByText("please also update the docs")).toHaveAttribute(
+      "title",
+      "please also update the docs",
+    );
+    expect(screen.getByText("Esc to cancel")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Edit queued steering message/ }));
+    expect(cancelQueued).toHaveBeenCalledOnce();
+  });
+
+  it("labels follow-ups and disables Edit until Pi confirms or while cancelling", () => {
+    const { rerender } = renderInputBar({
+      isRunning: true,
+      queue: { entry: queued("pending"), notice: null, cancelQueued: vi.fn() },
+    });
+    expect(screen.getByText("Follow-up")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Edit queued follow-up/ })).toBeDisabled();
+
+    rerender(
+      <PiHarnessInputBar
+        {...baseProps}
+        isRunning
+        queue={{ entry: queued("cancelling"), notice: null, cancelQueued: vi.fn() }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /Edit queued follow-up/ })).toBeDisabled();
+  });
+
+  it("shows no queued row when nothing is queued", () => {
+    renderInputBar({ queue: { entry: undefined, notice: null, cancelQueued: vi.fn() } });
+    expect(screen.queryByText("Esc to cancel")).not.toBeInTheDocument();
+  });
+
+  it("shows a quiet notice when a second message is refused", () => {
+    renderInputBar({
+      isRunning: true,
+      queue: {
+        entry: queued("queued"),
+        notice: "One message is already queued — edit or press Esc to cancel it.",
+        cancelQueued: vi.fn(),
+      },
+    });
+    expect(screen.getByText(/One message is already queued/)).toBeInTheDocument();
   });
 });

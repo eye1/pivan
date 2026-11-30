@@ -78,6 +78,7 @@
         "src/App.css",
         "src/App.tsx",
         "src/app/EditorKanban.tsx",
+        "src/app/devBridgeKeys.ts",
         "src/app/devBridgeVelocity.ts",
         "src/app/useRemoteCiRepair.ts",
         "src/app/frontendRecovery.ts",

@@ -18,6 +18,10 @@ import {
   turnIdle,
   turnAborted,
   inputDispositionReceived,
+  queueUpdated,
+  queueCleared,
+  queueClearFailed,
+  queuedInputRejected,
   turnRunning,
   responsePhaseChanged,
   responseMeasurementReceived,
@@ -94,6 +98,18 @@ export function createSessionFacts(dispatch: AppDispatch): SessionFacts {
     },
     inputDispositionReceived: (payload) => {
       dispatch(inputDispositionReceived(payload));
+    },
+    queueUpdated: (payload) => {
+      dispatch(queueUpdated(payload));
+    },
+    queueCleared: (payload) => {
+      dispatch(queueCleared(payload));
+    },
+    queueClearFailed: (payload) => {
+      dispatch(queueClearFailed(payload));
+    },
+    queuedInputRejected: (payload) => {
+      dispatch(queuedInputRejected(payload));
     },
     turnIdle: (payload, aborted) => {
       dispatch(aborted === true ? turnAborted(payload) : turnIdle(payload));

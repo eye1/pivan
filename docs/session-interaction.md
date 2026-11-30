@@ -112,6 +112,39 @@ release drops its full body from Redux/DOM.
 
 <a id="model-choices-and-authentication-presentation-t1727"></a>
 
+## Queued operator input
+
+While a turn runs, the operator can queue **one** plain-text message for that session.
+Enter queues a **follow-up** (delivered when the model stops); Option+Enter queues
+**steering** (delivered after the current tool calls, before the next model call).
+Idle sends, Shift+Enter, slash commands, image attachments, questionnaire answers and
+compaction are unchanged; those stay refused while a turn runs.
+
+- **Transport.** `piRpcSendInput` passes an optional `streamingBehavior` (`"steer"` or
+  `"followUp"`) to `pi_rpc_send_input`, which writes it on the `prompt` command only when
+  present, so idle prompts keep their exact wire shape. Cancel sends `clear_queue` with a
+  request id.
+- **State.** `piRpc.sessions[id].queuedInput` (`pending` → `queued` → `cancelling`) holds the
+  single entry; `queuedInputReturn` is a one-shot hand-back of text to the composer.
+  Pi's queue is the source of truth: the prompt disposition (`queued`, `started`,
+  `handled`), `queue_update` counts and the `clear_queue` reply are the only inputs.
+  Nothing is persisted; disconnect, reconnect, resume and session replacement drop the
+  local entry, and only fresh queue facts may show a row again.
+- **Transcript.** A queued message is not recorded when queued. It joins the transcript
+  once, when its mode's queue count falls after having been seen waiting (Pi removes it
+  from its queue before it starts the user message), or when the prompt turns out to have
+  started normally. A cancelled message never appears.
+- **Cancel and Edit.** The first Esc (or the row's Edit button) sends `clear_queue` and does
+  not abort. The returned text goes back to the composer first, above any existing draft.
+  An empty reply means Pi delivered the message first: the entry is recorded as sent and a
+  quiet "Queued message was already sent" status is shown. Esc and Edit are inert while the
+  message is still pending or already cancelling. Any other text in the reply (a queue item
+  from another client) is restored too. With nothing queued, Esc aborts as before.
+- **Second message.** Enter or Option+Enter with a message already queued sends nothing,
+  keeps the draft and shows a short hint.
+- **Ctrl+C** still aborts. Pi delivers messages left in its queue after an abort, so the row
+  stays until the queue facts say it was delivered.
+
 ## Model choices and authentication presentation
 
 The shared model picker groups the known `claude-code` and `openai-codex` routes

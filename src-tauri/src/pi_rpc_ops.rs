@@ -127,7 +127,7 @@ impl PiRpcSessionHandle {
         message: &str,
         images: &[PiRpcPromptImageInput],
     ) -> Result<(), String> {
-        self.send_prompt_with_id(message, images, None)
+        self.send_prompt_with_id(message, images, None, None)
     }
 
     pub(crate) fn send_prompt_with_id(
@@ -135,6 +135,7 @@ impl PiRpcSessionHandle {
         message: &str,
         images: &[PiRpcPromptImageInput],
         request_id: Option<&str>,
+        streaming_behavior: Option<&str>,
     ) -> Result<(), String> {
         let mut payload = serde_json::json!({
             "type": "prompt",
@@ -158,6 +159,10 @@ impl PiRpcSessionHandle {
         }
         if let Some(id) = request_id {
             payload["id"] = serde_json::Value::String(id.to_string());
+        }
+        // Only a run in progress needs this; an idle prompt keeps its exact wire shape.
+        if let Some(behavior) = streaming_behavior {
+            payload["streamingBehavior"] = serde_json::Value::String(behavior.to_string());
         }
         self.send_raw(&serde_json::to_string(&payload).map_err(|e| e.to_string())?)
     }

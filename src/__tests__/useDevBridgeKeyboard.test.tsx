@@ -422,6 +422,33 @@ describe("full bridge keyboard commands", () => {
     expect(document.activeElement).toBe(buttons[0]);
   });
 
+  it("delivers a synthetic Enter, with Option only when requested", async () => {
+    const target = document.querySelectorAll<HTMLButtonElement>(".target")[0];
+    const seen: Array<{ key: string; altKey: boolean; trusted: boolean }> = [];
+    target.addEventListener("keydown", (event) =>
+      seen.push({ key: event.key, altKey: event.altKey, trusted: event.isTrusted }),
+    );
+    expect(await command({ type: "press-enter-selector", selector: ".target" })).toMatchObject({
+      ok: true,
+      keyDispatched: "Enter",
+      altKey: false,
+      isTrusted: false,
+    });
+    expect(
+      await command({ type: "press-enter-selector", selector: ".target", altKey: true }),
+    ).toMatchObject({ ok: true, altKey: true });
+    expect(seen).toEqual([
+      { key: "Enter", altKey: false, trusted: false },
+      { key: "Enter", altKey: true, trusted: false },
+    ]);
+    expect(
+      await command({ type: "press-enter-selector", selector: ".target", altKey: "yes" }),
+    ).toMatchObject({ ok: false, error: "press-enter-selector altKey must be boolean" });
+    expect(await command({ type: "press-enter-selector", selector: ".missing" })).toMatchObject({
+      ok: false,
+    });
+  });
+
   it("delivers only supported synthetic arrow keys to the requested target", async () => {
     const target = document.querySelectorAll<HTMLButtonElement>(".target")[1];
     const listener = vi.fn((event: KeyboardEvent) => {

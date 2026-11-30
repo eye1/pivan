@@ -358,6 +358,7 @@ fn pi_rpc_send_input_answer_and_abort_forward_payloads() {
         None,
         None,
         Some("plain-request".into()),
+        None,
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
@@ -376,6 +377,7 @@ fn pi_rpc_send_input_answer_and_abort_forward_payloads() {
         }]),
         None,
         Some("image-request".into()),
+        None,
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
@@ -422,12 +424,60 @@ fn pi_rpc_send_input_answer_and_abort_forward_payloads() {
 }
 
 #[test]
+fn pi_rpc_send_input_forwards_streaming_behavior_only_when_present() {
+    let app = test_app();
+    let capture = insert_capture_session(&app, "s1");
+
+    for (id, behavior) in [
+        ("idle", None),
+        ("follow", Some("followUp")),
+        ("steer", Some("steer")),
+    ] {
+        pi_rpc_send_input(
+            "s1".to_string(),
+            "hello".to_string(),
+            None,
+            None,
+            Some(id.into()),
+            behavior.map(str::to_owned),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+    }
+    let rejected = pi_rpc_send_input(
+        "s1".to_string(),
+        "hello".to_string(),
+        None,
+        None,
+        Some("bad".into()),
+        Some("interrupt".into()),
+        app.state::<RpcGlobalState>(),
+    )
+    .unwrap_err();
+    assert!(rejected.contains("streamingBehavior"));
+
+    let output = finish_capture(&app, capture);
+    let lines: Vec<serde_json::Value> = output
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 3, "a rejected behavior is never written");
+    assert_eq!(
+        lines[0],
+        serde_json::json!({"type":"prompt","message":"hello","id":"idle"})
+    );
+    assert_eq!(lines[1]["streamingBehavior"], "followUp");
+    assert_eq!(lines[2]["streamingBehavior"], "steer");
+}
+
+#[test]
 fn pi_rpc_send_input_answer_and_abort_error_when_session_missing() {
     let app = test_app();
 
     let err = pi_rpc_send_input(
         "missing".to_string(),
         "hello".to_string(),
+        None,
         None,
         None,
         None,

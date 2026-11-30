@@ -1,5 +1,6 @@
 import { seedSchedulerSmoke } from "../lib/schedulerObservations";
 import { probeVelocityChart } from "../app/devBridgeVelocity";
+import { deliverKeyCommand } from "../app/devBridgeKeys";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import type { UnknownAction } from "@reduxjs/toolkit";
@@ -36,17 +37,6 @@ import {
   buildMemoryDiagnosticExport,
   getMemoryDiagnosticOwnershipStats,
 } from "../lib/memoryDiagnosticExport";
-
-function arrowFocusError(key: unknown, requireFocus: unknown, target: HTMLElement): string | null {
-  if (key !== "ArrowUp" && key !== "ArrowDown")
-    return "press-arrow-selector requires ArrowUp or ArrowDown";
-  if (requireFocus !== undefined && typeof requireFocus !== "boolean") {
-    return "press-arrow-selector requireFocus must be boolean";
-  }
-  return requireFocus && document.activeElement !== target
-    ? "press-arrow-selector target is not the active element"
-    : null;
-}
 
 async function captureProtectedReport(expectedInstance: string): Promise<DevBridgeResult> {
   if (!import.meta.env.DEV) return fail("Protected report smoke is development-only");
@@ -505,53 +495,9 @@ export function useDevBridge() {
         }
         case "focus-selector":
         case "press-escape-selector":
-        case "press-arrow-selector": {
-          const { selector, type } = command;
-          const index = command.index === undefined ? 0 : command.index;
-          if (typeof selector !== "string" || !selector.trim()) {
-            return fail(`${type} requires a nonempty selector`);
-          }
-          if (!Number.isSafeInteger(index) || index < 0) {
-            return fail(`${type} requires a nonnegative integer index`);
-          }
-          let target: HTMLElement | null;
-          try {
-            target = document.querySelectorAll<HTMLElement>(selector)[index] ?? null;
-          } catch {
-            return fail(`${type} invalid CSS selector`);
-          }
-          if (!(target instanceof HTMLElement)) {
-            return fail(`${type} HTML target not found`, { index });
-          }
-          if (type === "focus-selector") {
-            target.focus();
-            return document.activeElement === target
-              ? { ok: true, selector, index, focused: true }
-              : fail(`${type} focus did not land on target`, { index });
-          }
-          const focusError =
-            type === "press-arrow-selector" &&
-            arrowFocusError(command.key, command.requireFocus, target);
-          if (focusError) return fail(focusError, { index });
-          const key = type === "press-arrow-selector" ? command.key : "Escape";
-          const event = new KeyboardEvent("keydown", {
-            key,
-            code: key,
-            bubbles: true,
-            cancelable: true,
-          });
-          target.dispatchEvent(event);
-          return {
-            ok: true,
-            selector,
-            index,
-            ...(type === "press-escape-selector"
-              ? { escapeDispatched: true }
-              : { keyDispatched: key }),
-            defaultPrevented: event.defaultPrevented,
-            isTrusted: event.isTrusted,
-          };
-        }
+        case "press-enter-selector":
+        case "press-arrow-selector":
+          return deliverKeyCommand(command);
         case "click-selector": {
           if (!command.selector) {
             return fail("click-selector requires selector");

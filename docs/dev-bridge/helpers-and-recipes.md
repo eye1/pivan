@@ -67,6 +67,10 @@ Both commands accept a nonempty CSS selector and optional nonnegative safe-integ
 
 Escape dispatches a synthetic bubbling, cancelable `keydown` with `key`/`code` `Escape` to the addressed target without focusing it. `escapeDispatched`, `defaultPrevented`, and `isTrusted: false` describe delivery, not application handling; cancellation is successful delivery. Assert tooltip closure separately. This is not trusted/native input, Tab navigation, arbitrary keys, shadow-DOM traversal, or accessibility certification. Neither command is allowed in production capture-only mode.
 
+## Synthetic Enter smoke
+
+The full development bridge accepts `raw '{"type":"press-enter-selector","selector":".pi-input-textarea","altKey":true}'` (`altKey` optional, default false; optional zero-based `index`). It delivers a bubbling, cancelable synthetic `Enter` keydown, with the Option modifier when requested, and does not move focus. `keyDispatched`, `altKey`, `defaultPrevented` and `isTrusted: false` report delivery, not application behavior; set the text first with `set-input-value`. This is not trusted/native input and is refused in production capture-only mode.
+
 ## Synthetic arrow-key smoke
 
 The full development bridge accepts `raw '{"type":"press-arrow-selector","selector":".target","key":"ArrowDown"}'` (or `ArrowUp`, with optional zero-based `index`). It delivers a bubbling, cancelable synthetic keydown without moving focus; `keyDispatched`, `defaultPrevented` and `isTrusted: false` report delivery, not application behavior. Focus the target first and assert the resulting selection separately. This is not trusted/native input or accessibility certification.

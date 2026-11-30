@@ -177,12 +177,16 @@ export function piRpcPrepareGuidedImages(
   return invoke<PiRpcTempImageAttachment[]>("pi_rpc_prepare_guided_images", { sessionId, images });
 }
 
+/** How Pi queues a prompt sent while a run is in progress. */
+export type PiRpcStreamingBehavior = "steer" | "followUp";
+
 export function piRpcSendInput(
   sessionId: string,
   message: string,
   images?: readonly PiRpcImageAttachmentRef[],
   operatorInput = false,
   requestId?: string,
+  streamingBehavior?: PiRpcStreamingBehavior,
 ): Promise<void> {
   return invoke<void>("pi_rpc_send_input", {
     sessionId,
@@ -190,6 +194,7 @@ export function piRpcSendInput(
     images: images && images.length > 0 ? images : null,
     ...(operatorInput ? { operatorInput: true } : {}),
     ...(requestId ? { requestId } : {}),
+    ...(streamingBehavior ? { streamingBehavior } : {}),
   });
 }
 

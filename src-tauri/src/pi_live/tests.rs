@@ -605,6 +605,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         None,
         None,
         None,
+        None,
         app.state::<RpcGlobalState>(),
     )
     .unwrap();
@@ -642,6 +643,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
     crate::transport::pi_rpc_send_input(
         "story".into(),
         "hold".into(),
+        None,
         None,
         None,
         None,

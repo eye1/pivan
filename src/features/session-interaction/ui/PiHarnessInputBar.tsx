@@ -1,5 +1,6 @@
 import React from "react";
 import type { PendingPiImageAttachment } from "../../../services/piImageAttachments";
+import type { QueuedInputControls } from "../hooks/useQueuedInput";
 
 interface AutocompleteItem {
   name: string;
@@ -44,6 +45,7 @@ export function PiHarnessInputBar({
   autocompleteItems,
   autocompleteIdx,
   pendingImageAttachments = [],
+  queue,
   onInputChange,
   onSelect,
   onKeyDown,
@@ -61,6 +63,7 @@ export function PiHarnessInputBar({
   autocompleteItems: AutocompleteItem[];
   autocompleteIdx: number;
   pendingImageAttachments?: readonly PendingPiImageAttachment[];
+  queue?: Pick<QueuedInputControls, "entry" | "notice" | "cancelQueued">;
   onInputChange: (value: string) => void;
   onSelect?: React.ReactEventHandler<HTMLTextAreaElement>;
   onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
@@ -68,7 +71,11 @@ export function PiHarnessInputBar({
   onSend: () => void;
   onRemoveImageAttachment?: (id: string) => void;
 }) {
+  const queuedInput = queue?.entry;
+  const queueNotice = queue?.notice;
   const hasPendingAttachments = pendingImageAttachments.length > 0;
+  // While a turn runs, plain text may wait in Pi's queue, one message at a time.
+  const canQueue = isRunning && !queuedInput && !hasPendingAttachments;
   return (
     <div className="pi-input-bar">
       {showAutocomplete && autocompleteItems.length > 0 && (
@@ -92,6 +99,31 @@ export function PiHarnessInputBar({
         </div>
       )}
       <div className="pi-input-stack">
+        {queuedInput && (
+          <div className="pi-queued-input" role="status">
+            <span className="pi-queued-input-mode">
+              {queuedInput.mode === "steer" ? "Steer" : "Follow-up"}
+            </span>
+            <span className="pi-queued-input-text" title={queuedInput.text}>
+              {queuedInput.text}
+            </span>
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              aria-label={`Edit queued ${queuedInput.mode === "steer" ? "steering" : "follow-up"} message: ${queuedInput.text}`}
+              disabled={queuedInput.status !== "queued"}
+              onClick={queue?.cancelQueued}
+            >
+              Edit
+            </button>
+            <span className="pi-queued-input-hint">Esc to cancel</span>
+          </div>
+        )}
+        {queueNotice && (
+          <div className="pi-queued-input-notice" role="status">
+            {queueNotice}
+          </div>
+        )}
         {hasPendingAttachments && (
           <div
             className="pi-pending-attachments"
@@ -148,8 +180,12 @@ export function PiHarnessInputBar({
       <button
         className="secondary-button"
         onClick={onSend}
+        title={canQueue ? "Queue as follow-up. Option+Enter queues steering." : undefined}
         disabled={
-          !isConnected || isRunning || isCompacting || (!inputText.trim() && !hasPendingAttachments)
+          !isConnected ||
+          isCompacting ||
+          (isRunning && !canQueue) ||
+          (!inputText.trim() && !hasPendingAttachments)
         }
       >
         Send
