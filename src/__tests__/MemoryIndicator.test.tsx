@@ -134,7 +134,7 @@ describe("MemoryIndicator", () => {
     expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(1);
   });
 
-  it("shows subordinate CLI processes without adding it to the primary total or chart, copy and ARIA agree", async () => {
+  it("accepts legacy CLI data and labels skips in copy and ARIA without changing the primary total or chart", async () => {
     mockGetMemorySnapshot.mockImplementation(() =>
       Promise.resolve(snapshot({ piMemory: piMemory() })),
     );
@@ -146,12 +146,14 @@ describe("MemoryIndicator", () => {
     );
     const firstLatest = (details(), chartLatest()![1]);
     mockGetMemorySnapshot.mockImplementation(() =>
-      Promise.resolve(snapshot({ piMemory: piMemory({ totalKb: 900 * 1024 }) })),
+      Promise.resolve(snapshot({ piMemory: piMemory({ totalKb: 900 * 1024, skippedCount: 3 }) })),
     );
     await advance();
     expect(indicator()).toHaveTextContent(/^96M$/);
     expect(chartLatest()![1]).toBe(firstLatest);
-    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent("900M");
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+      "CLI processes900Mnot included in total · 3 skipped",
+    );
     await expectCompactDetails();
     fireEvent.keyDown(indicator(), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -197,6 +199,9 @@ describe("MemoryIndicator", () => {
     piMemory({ totalKb: Number.NaN }),
     piMemory({ processCount: 129 }),
     piMemory({ processCount: 0 }),
+    piMemory({ skippedCount: -1 }),
+    piMemory({ skippedCount: 1.5 }),
+    piMemory({ skippedCount: 257 }),
     piMemory({ measuredAtMs: null }),
     piMemory({ measuredAtMs: Number.POSITIVE_INFINITY }),
     piMemory({ appIdentity: "foreign" }),
@@ -214,15 +219,59 @@ describe("MemoryIndicator", () => {
     },
   );
 
+  it.each([
+    ["process-limit", "too many processes"],
+    ["process-table", "process list unreadable"],
+    ["app-identity", "app identity not verified"],
+    ["overflow", "value too large"],
+  ] as const)("shows the %s reason in details, copy and ARIA", async (reason, copy) => {
+    mockGetMemorySnapshot.mockResolvedValue(
+      snapshot({
+        piMemory: piMemory({
+          status: "unavailable",
+          reason,
+          totalKb: null,
+          processCount: 0,
+          measuredAtMs: null,
+          appIdentity: null,
+        }),
+      }),
+    );
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    expect(indicator()).toHaveTextContent(/^96M$/);
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+      `CLI processesunavailable${copy} · not included in total`,
+    );
+    await expectCompactDetails();
+  });
+
+  it("qualifies all-skipped zero, unlike verified empty zero", async () => {
+    mockGetMemorySnapshot.mockResolvedValue(
+      snapshot({ piMemory: piMemory({ totalKb: 0, processCount: 0, skippedCount: 2 }) }),
+    );
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+      "CLI processes0Mnot included in total · 2 skipped",
+    );
+    await expectCompactDetails();
+  });
+
   it("labels verified empty zero and the conditional Pi-only scope truthfully", async () => {
     mockGetMemorySnapshot
-      .mockResolvedValueOnce(snapshot({ piMemory: piMemory({ totalKb: 0, processCount: 0 }) }))
+      .mockResolvedValueOnce(
+        snapshot({ piMemory: piMemory({ totalKb: 0, processCount: 0, skippedCount: 0 }) }),
+      )
       .mockImplementationOnce(() =>
         Promise.resolve(snapshot({ piMemory: piMemory({ scope: "pi-only" }) })),
       );
     render(<MemoryIndicator />);
     await act(async () => {});
-    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent("CLI processes0M");
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+      "CLI processes0Mnot included in total",
+    );
+    expect(details().querySelector(".memory-metric--cli")).not.toHaveTextContent("skipped");
     await advance();
     expect(details().querySelector(".memory-metric--cli")).toHaveTextContent("CLI processes320M");
     expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
@@ -255,7 +304,10 @@ describe("MemoryIndicator", () => {
       "320M; collection pendingnot included in total",
     );
     await act(async () => reject(new Error("offline")));
-    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent("unavailable");
+    expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
+      /^CLI processesunavailablenot included in total$/,
+    );
+    await expectCompactDetails();
     await advance();
     expect(details().querySelector(".memory-metric--cli")).toHaveTextContent(
       "320Mnot included in total",

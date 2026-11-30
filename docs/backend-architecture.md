@@ -865,10 +865,10 @@ not the retired workspace-overlap coordination.
   kill/wait, public macOS rusage ABI and unsupported-platform errors. `memory_ops`
   owns collection serialization, real clocks, 30/5-second cache TTLs and timestamped
   wire snapshot assembly. Primary versus optional helper failure remains unchanged.
-  An independent tooltip-only Pi/tools observation uses domain `pi_tree` and
-  `stable_pi_total` to validate bounded current-app ancestry and birth stability; the
-  native adapter reuses direct rusage and one additional bounded table cut. It is
-  never admitted to primary caches/history and cannot invalidate primary success.
+  The independent Pi/tools observation uses domain `pi_tree` and `PiTreeComparison`
+  for ancestry and identity checks. The native adapter owns table reads, rusage
+  calls and wire assembly; the secondary result never enters primary caches/history
+  or invalidates primary success.
   See [scope, budgets and UI semantics](preferences-diagnostics.md#separate-pitools-footprint-t1525).
 - **Chart retention:** `memory_history.rs` is the bounded native-process-memory
   helper for existing completed verified primary samples and authoritative

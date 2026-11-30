@@ -1,4 +1,9 @@
-import type { MemoryHistory, MemorySnapshot, PiMemoryObservation } from "../diagnostics";
+import type {
+  MemoryHistory,
+  MemorySnapshot,
+  PiMemoryObservation,
+  PiMemoryUnavailableReason,
+} from "../diagnostics";
 import {
   MEMORY_TREND_CONSTANTS,
   emptyMemoryTrendState,
@@ -40,17 +45,38 @@ export function selectMemoryDisplay(snapshot: MemorySnapshot): MemoryDisplay | n
     : null;
 }
 
+type PiMemoryDisplay =
+  | {
+      status: "available";
+      scope: PiMemoryObservation["scope"];
+      totalKb: number;
+      skippedCount: number;
+      measuredAtMs: number;
+    }
+  | { status: "unavailable"; reason: PiMemoryUnavailableReason };
+
 function selectPiMemory(
   snapshot: MemorySnapshot | null,
-  previous: PiMemoryObservation | null,
+  previous: PiMemoryDisplay | null,
   now: number,
-): PiMemoryObservation | null {
+): PiMemoryDisplay | null {
   const pi = snapshot?.piMemory;
+  if (!pi || !["pi-and-tools", "pi-only"].includes(pi.scope)) return null;
+  if (pi.status === "unavailable") {
+    switch (pi.reason) {
+      case "process-limit":
+      case "process-table":
+      case "app-identity":
+      case "overflow":
+        return { status: "unavailable", reason: pi.reason };
+      default:
+        return null;
+    }
+  }
+  const skippedCount = pi.skippedCount === undefined ? 0 : pi.skippedCount;
   if (
-    !pi ||
     !snapshot?.appIdentity ||
     pi.appIdentity !== snapshot.appIdentity ||
-    !["pi-and-tools", "pi-only"].includes(pi.scope) ||
     pi.status !== "available" ||
     pi.totalKb == null ||
     !Number.isSafeInteger(pi.totalKb) ||
@@ -59,19 +85,28 @@ function selectPiMemory(
     pi.processCount < 0 ||
     pi.processCount > 128 ||
     (pi.processCount === 0 && pi.totalKb !== 0) ||
+    !Number.isSafeInteger(skippedCount) ||
+    skippedCount < 0 ||
+    skippedCount > 256 ||
     pi.measuredAtMs == null ||
     !Number.isSafeInteger(pi.measuredAtMs) ||
     pi.measuredAtMs < 0 ||
     pi.measuredAtMs > now + 1500 ||
-    (previous?.measuredAtMs != null && pi.measuredAtMs < previous.measuredAtMs)
+    (previous?.status === "available" && pi.measuredAtMs < previous.measuredAtMs)
   )
     return null;
-  return pi;
+  return {
+    status: "available",
+    scope: pi.scope,
+    totalKb: pi.totalKb,
+    skippedCount,
+    measuredAtMs: pi.measuredAtMs,
+  };
 }
 
 export interface MemoryDisplayState {
   appIdentity: string | null;
-  piMemory: PiMemoryObservation | null;
+  piMemory: PiMemoryDisplay | null;
   lastGood: { display: MemoryDisplay; measuredAtMs: number; sampleId: string } | null;
   failure: string | null;
   settled: boolean;

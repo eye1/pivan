@@ -8,8 +8,16 @@ import {
 } from "../../../shared/diagnostics/memoryDisplay";
 import { MEMORY_TREND_CONSTANTS, formatMemoryKb } from "../../../shared/diagnostics/memoryTrend";
 import { getMemorySnapshot } from "../../../services/workspace";
+import type { PiMemoryUnavailableReason } from "../../../shared/diagnostics";
 import { MemoryDetailsDialog } from "./MemoryDetailsDialog";
 import { MemoryHistoryChart } from "./MemoryHistoryChart";
+
+const PI_UNAVAILABLE_COPY: Record<PiMemoryUnavailableReason, string> = {
+  "process-limit": "too many processes",
+  "process-table": "process list unreadable",
+  "app-identity": "app identity not verified",
+  overflow: "value too large",
+};
 
 function MemoryDetailsPresentation({
   children,
@@ -131,15 +139,22 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
     : loading
       ? "Loading memory snapshot"
       : `Memory unknown; ${memory.failure ?? "verified footprint unavailable"}.`;
-  const pi = memory.piMemory;
-  const piAge = pi?.measuredAtMs == null ? 0 : Math.max(0, now - pi.measuredAtMs);
-  const piStale = memory.pending || piAge > MEMORY_TREND_CONSTANTS.pollMs;
+  const pi = memory.piMemory?.status === "available" ? memory.piMemory : null;
+  const piReason = memory.piMemory?.status === "unavailable" ? memory.piMemory.reason : null;
+  const piAge = pi ? Math.max(0, now - pi.measuredAtMs) : 0;
+  const piStale = piAge > MEMORY_TREND_CONSTANTS.pollMs;
   const piValue = pi
-    ? `${formatPart(pi.totalKb ?? undefined)}${piStale ? (memory.pending ? "; collection pending" : "; stale") : ""}`
+    ? `${formatPart(pi.totalKb)}${memory.pending ? "; collection pending" : piStale ? "; stale" : ""}`
     : memory.settled
       ? "unavailable"
       : "loading";
-  const piQualification = `not included in total${pi?.scope === "pi-only" ? "; tools excluded" : ""}`;
+  const piQualification = [
+    piReason ? PI_UNAVAILABLE_COPY[piReason] : null,
+    pi?.scope === "pi-only" ? "not included in total; tools excluded" : "not included in total",
+    pi && pi.skippedCount > 0 ? `${pi.skippedCount} skipped` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const piText = `CLI processes ${piValue} · ${piQualification}`;
   const title = `${metricText}\nBackend ${backend}\nFrontend ${frontend}\n${piText}`;
   const value = display ? formatMemoryKb(display.totalKb) : loading ? "—" : "?";

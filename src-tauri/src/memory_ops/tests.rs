@@ -63,139 +63,52 @@ fn live_pi_tree_uses_native_footprint_without_provider_or_per_pid_commands() {
     );
     assert_eq!(pi.status, "available");
     assert!(pi.total_kb.unwrap() > 0);
+    assert_eq!(pi.skipped_count, Some(0));
     assert_eq!(calls, 2 * members.len() + 1);
     assert_eq!(table_reads, 1);
     println!("Pi native smoke: rows={} members={} extra_rusage_calls={} extra_table_reads={} original_table_ms={} secondary_duration_ms={} total_kb={}", rows.len(), members.len(), calls, table_reads, table_ms, pi.duration_ms, pi.total_kb.unwrap());
 }
 
+const PI_ROWS: &str = "10 1 01:00 S Pivan\n20 10 00:30 S pi\n21 20 00:10 S tool\n";
+
+fn pi_usage(pid: u32) -> Result<Usage, String> {
+    Ok(Usage {
+        start: u64::from(pid),
+        footprint_kb: 100,
+    })
+}
+
+fn assert_pi_unavailable(pi: PiMemory, reason: &str) {
+    let wire = serde_json::to_value(pi).unwrap();
+    assert_eq!(wire["status"], "unavailable");
+    assert_eq!(wire["reason"], reason);
+    assert!(wire["totalKb"].is_null());
+    assert!(wire["measuredAtMs"].is_null());
+    assert!(wire.get("skippedCount").is_none());
+}
+
 #[test]
-fn pi_collection_is_complete_bounded_fresh_and_independent_of_primary() {
-    let app = Ok(Usage {
-        start: 1,
-        footprint_kb: 999,
-    });
-    let rows = parse_ps_rows("10 1 01:00 S Pivan\n20 10 00:30 S pi\n21 20 00:10 S tool\n");
+fn pi_collection_measures_only_intersecting_edges_after_churn_and_stays_independent_of_primary() {
+    let rows = checked_ps_rows(PI_ROWS).unwrap();
     let mut calls = Vec::new();
     let pi = collect_pi_memory(
         &rows,
         10,
-        &app,
+        &pi_usage(10),
         |pid| {
             calls.push(pid);
-            Ok(Usage {
-                start: pid as u64,
-                footprint_kb: 100,
-            })
+            pi_usage(pid)
         },
-        || Ok(rows.clone()),
+        || checked_ps_rows("10 1 01:00 S Pivan\n20 10 00:30 S pi\n22 20 00:01 S new tool"),
     );
-    // App birth must match the initial proof, not its footprint value.
-    assert_eq!(pi.status, "unavailable");
-    assert_eq!(pi.total_kb, None);
-    let pi = collect_pi_memory(
-        &rows,
-        10,
-        &app,
-        |pid| {
-            Ok(Usage {
-                start: if pid == 10 { 1 } else { pid as u64 },
-                footprint_kb: 100,
-            })
-        },
-        || Ok(rows.clone()),
-    );
-    assert_eq!(pi.status, "available");
-    assert_eq!(pi.total_kb, Some(200));
-    assert_eq!(pi.process_count, 2);
-    assert_eq!(pi.app_identity.as_deref(), Some("10:1"));
-    assert_eq!(calls, [20, 21, 10, 20, 21]);
-    let failed = collect_pi_memory(
-        &rows,
-        10,
-        &app,
-        |_| Err("denied".into()),
-        || Ok(rows.clone()),
-    );
-    assert_eq!(failed.total_kb, None);
-    assert_eq!(failed.measured_at_ms, None);
-    let empty = &rows[..1];
-    let zero = collect_pi_memory(
-        empty,
-        10,
-        &app,
-        |_| {
-            Ok(Usage {
-                start: 1,
-                footprint_kb: 999,
-            })
-        },
-        || Ok(empty.to_vec()),
-    );
-    assert_eq!(zero.status, "available");
-    assert_eq!(zero.total_kb, Some(0));
-    let over = (100..229).map(|pid| Row {
-        pid,
-        ppid: 10,
-        elapsed_seconds: None,
-        stat: "S".into(),
-        command: "pi".into(),
-    });
-    let over = std::iter::once(rows[0].clone())
-        .chain(over)
-        .collect::<Vec<_>>();
-    let capped = collect_pi_memory(
-        &over,
-        10,
-        &app,
-        |_| panic!("budget must reject before any probe"),
-        || panic!("budget must reject before second table"),
-    );
-    assert_eq!(capped.status, "unavailable");
-    let mut calls = 0;
-    let max = &over[..129];
-    let at_cap = collect_pi_memory(
-        max,
-        10,
-        &app,
-        |pid| {
-            calls += 1;
-            Ok(Usage {
-                start: if pid == 10 { 1 } else { pid as u64 },
-                footprint_kb: 1,
-            })
-        },
-        || Ok(max.to_vec()),
-    );
-    assert_eq!(at_cap.status, "available");
-    assert_eq!(calls, 257);
-    let churn = collect_pi_memory(
-        &rows,
-        10,
-        &app,
-        |pid| {
-            Ok(Usage {
-                start: pid as u64,
-                footprint_kb: 1,
-            })
-        },
-        || Ok(empty.to_vec()),
-    );
-    assert_eq!(churn.total_kb, None);
-    let timeout = collect_pi_memory(
-        &rows,
-        10,
-        &app,
-        |pid| {
-            Ok(Usage {
-                start: pid as u64,
-                footprint_kb: 1,
-            })
-        },
-        || Err("timed out".into()),
-    );
-    assert_eq!(timeout.total_kb, None);
-    assert!(checked_ps_rows("10 1 00:10 S Pivan\nbroken row").is_err());
-    assert!(checked_ps_rows("10 1 00:10 S").is_err());
+    assert_eq!(calls, [20, 21, 10, 20]);
+    let wire = serde_json::to_value(&pi).unwrap();
+    assert_eq!(wire["status"], "available");
+    assert_eq!(wire["totalKb"], 100);
+    assert_eq!(wire["processCount"], 1);
+    assert_eq!(wire["skippedCount"], 2);
+    assert_eq!(wire["appIdentity"], "10:10");
+    assert!(wire.get("reason").is_none());
     // Additive observation does not affect native history, including failed secondary.
     let mut snapshot = build_memory_snapshot(
         &[],
@@ -209,6 +122,115 @@ fn pi_collection_is_complete_bounded_fresh_and_independent_of_primary() {
     snapshot.pi_memory = pi;
     assert_eq!(snapshot.pi_memory.status, "available");
     assert!(history_point(&snapshot).is_none());
+}
+
+#[test]
+fn pi_collection_distinguishes_empty_from_all_skipped() {
+    let rows = checked_ps_rows(PI_ROWS).unwrap();
+    let empty = &rows[..1];
+    for (before, skipped) in [(empty, 0), (rows.as_slice(), 2)] {
+        let pi = collect_pi_memory(before, 10, &pi_usage(10), pi_usage, || Ok(empty.to_vec()));
+        assert_eq!(pi.status, "available");
+        assert_eq!(pi.total_kb, Some(0));
+        assert_eq!(pi.process_count, 0);
+        assert_eq!(pi.skipped_count, Some(skipped));
+    }
+}
+
+#[test]
+fn pi_collection_enforces_row_and_member_caps_in_each_cut() {
+    use pivan_domain::native_diagnostics::{PI_TREE_MAX_PROCESSES, PI_TREE_MAX_ROWS};
+
+    let rows = checked_ps_rows(PI_ROWS).unwrap();
+    let member_cut = |count| {
+        let mut cut = vec![rows[0].clone()];
+        cut.extend((100..).take(count).map(|pid| Row {
+            pid,
+            ppid: 10,
+            command: "pi".into(),
+            ..rows[0].clone()
+        }));
+        cut
+    };
+    let mut calls = 0;
+    let max = member_cut(PI_TREE_MAX_PROCESSES);
+    let at_cap = collect_pi_memory(
+        &max,
+        10,
+        &pi_usage(10),
+        |pid| {
+            calls += 1;
+            pi_usage(pid)
+        },
+        || Ok(max.clone()),
+    );
+    assert_eq!(at_cap.status, "available");
+    assert_eq!(calls, 2 * PI_TREE_MAX_PROCESSES + 1);
+    for over in [
+        member_cut(PI_TREE_MAX_PROCESSES + 1),
+        vec![rows[0].clone(); PI_TREE_MAX_ROWS + 1],
+    ] {
+        let first = collect_pi_memory(
+            &over,
+            10,
+            &pi_usage(10),
+            |_| panic!("first cut must reject before any probe"),
+            || panic!("first cut must reject before the second cut"),
+        );
+        assert_pi_unavailable(first, "process-limit");
+        let mut calls = Vec::new();
+        let second = collect_pi_memory(
+            &rows,
+            10,
+            &pi_usage(10),
+            |pid| {
+                calls.push(pid);
+                pi_usage(pid)
+            },
+            || Ok(over),
+        );
+        assert_eq!(
+            calls,
+            [20, 21],
+            "no second-cut probes after an over-limit table"
+        );
+        assert_pi_unavailable(second, "process-limit");
+    }
+}
+
+#[test]
+fn pi_collection_returns_closed_reasons_without_partial_totals() {
+    let rows = checked_ps_rows(PI_ROWS).unwrap();
+    for second_cut in [
+        Err("timed out".into()),
+        Err("read failed".into()),
+        checked_ps_rows("10 1 00:10 S Pivan\nbroken row"),
+        checked_ps_rows("10 1 00:10 S"),
+        Ok(vec![rows[0].clone(); 2]),
+    ] {
+        let pi = collect_pi_memory(&rows, 10, &pi_usage(10), pi_usage, || second_cut);
+        assert_pi_unavailable(pi, "process-table");
+    }
+    let no_app = &rows[1..];
+    for (first, last) in [(no_app, rows.as_slice()), (rows.as_slice(), no_app)] {
+        let pi = collect_pi_memory(first, 10, &pi_usage(10), pi_usage, || Ok(last.to_vec()));
+        assert_pi_unavailable(pi, "app-identity");
+    }
+    let changed = collect_pi_memory(&rows, 10, &pi_usage(11), pi_usage, || Ok(rows.clone()));
+    assert_pi_unavailable(changed, "app-identity");
+    let overflow = collect_pi_memory(
+        &rows,
+        10,
+        &pi_usage(10),
+        |pid| {
+            Ok(Usage {
+                footprint_kb: u64::MAX,
+                ..pi_usage(pid)?
+            })
+        },
+        || Ok(rows.clone()),
+    );
+    assert_pi_unavailable(overflow, "overflow");
 }
 
 #[test]
@@ -254,13 +276,18 @@ fn history_only_accepts_complete_verified_primary_not_helper_failures() {
         status: "available",
         total_kb: Some(999_999),
         process_count: 2,
+        skipped_count: Some(3),
+        reason: None,
         measured_at_ms: Some(20_000),
         app_identity: Some("10:1".into()),
         duration_ms: 1,
     };
     assert_eq!(snapshot.footprint_total_kb, Some(300));
     assert_eq!(history_point(&snapshot).unwrap().value_kb, 300);
-    snapshot.pi_memory = PiMemory::unavailable();
+    snapshot.pi_memory = PiMemory::unavailable(Some(PiMemoryUnavailable::ProcessTable));
+    assert_eq!(snapshot.footprint_total_kb, Some(300));
+    assert_eq!(snapshot.app_footprint_kb, Some(100));
+    assert_eq!(snapshot.web_content_footprint.total_kb, Some(200));
     assert_eq!(history_point(&snapshot).unwrap().value_kb, 300);
     snapshot.web_content_footprint.count = 0;
     assert!(history_point(&snapshot).is_none());
