@@ -9,7 +9,7 @@ The bridge is local and opt-in:
 - Binds only to `127.0.0.1`.
 - Dev builds enable the full bridge by default; disable with `PIVAN_DEV_BRIDGE=0`.
 - Production builds expose only a narrow capture-only bridge by default; full production control needs the explicit `PIVAN_SMOKE_BRIDGE=1` opt-in. Read [Production bridge](dev-bridge/production.md) before capturing from or driving a production app.
-- Ports come from `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_SMOKE_BRIDGE_PORT`, `PIVAN_CAPTURE_BRIDGE_PORT`, or `PIVAN_PROD_BRIDGE_PORT`; default is `17654`.
+- Ports come from `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_SMOKE_BRIDGE_PORT`, `PIVAN_CAPTURE_BRIDGE_PORT`, or `PIVAN_PROD_BRIDGE_PORT`; default is `17654`. Capture port order is in [Screenshot capture](#screenshot-capture).
 
 ## Scenario pages
 
@@ -149,8 +149,10 @@ Screenshots review current live Tauri DOM state; browser/Vite preview screenshot
 
 ```bash
 # PIVAN_TASK_PATH and PIVAN_WORKSPACE_ROOT must identify the captured task.
-SCREENSHOT=$(PIVAN_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh)
+SCREENSHOT=$(PIVAN_DEV_BRIDGE_PORT=18123 scripts/capture_app_window.sh)
 ```
+
+Port order: `PIVAN_CAPTURE_BRIDGE_PORT`, `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_PROD_BRIDGE_PORT`, `PIVAN_SMOKE_BRIDGE_PORT`, then `17654`; the helper prints `captureBridgePort=<port>` to stderr. `--help` never captures.
 
 Without an output argument, the helper creates a unique timestamp/UUID PNG under tooling-resolved canonical task scratch `evidence/screenshots/`; full task/workspace context is required. Explicit output paths remain supported for generic captures. Native capture publishes a validated hidden temporary with atomic rename so partial files do not appear in the viewer. The helper captures the Pivan app instance that owns the selected bridge port. The optional second argument is retained only for backwards compatibility and is ignored; pass a CSS selector as the third argument to capture a specific DOM subtree.
 
@@ -160,7 +162,7 @@ Without an output argument, the helper creates a unique timestamp/UUID PNG under
 2. sends a `capture-self` command to the app frontend;
 3. renders the current app DOM to a PNG data URL without `screencapture`;
 4. asks the Rust backend to write the PNG and verify its signature;
-5. prints the output path and capture metadata.
+5. prints the output path to stdout and the metadata and port to stderr.
 
 If `capture-self` fails, record the helper output. Screen Recording/TCC settings are not relevant to this path.
 

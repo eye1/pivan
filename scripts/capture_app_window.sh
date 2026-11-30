@@ -5,11 +5,29 @@
 # to capture a specific DOM subtree.
 set -eu
 
+usage() {
+  cat <<'USAGE'
+Usage: scripts/capture_app_window.sh [-h|--help] [OUTPUT_PNG [_ignored [CSS_SELECTOR]]]
+
+Captures the Pivan app that owns the selected bridge port and prints the PNG path.
+Without OUTPUT_PNG the file goes under canonical task scratch (needs PIVAN_TASK_PATH
+and PIVAN_WORKSPACE_ROOT).
+
+Bridge port: PIVAN_CAPTURE_BRIDGE_PORT, else PIVAN_DEV_BRIDGE_PORT, else
+PIVAN_PROD_BRIDGE_PORT, else PIVAN_SMOKE_BRIDGE_PORT, else 17654. The selected port
+is printed to stderr.
+USAGE
+}
+
+case "${1:-}" in
+  -h|--help) usage; exit 0 ;;
+esac
+
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-}
 _SELECTOR_COMPAT=${2:-Pivan}
 SELECTOR=${3:-}
-PORT=${PIVAN_CAPTURE_BRIDGE_PORT:-${PIVAN_PROD_BRIDGE_PORT:-${PIVAN_SMOKE_BRIDGE_PORT:-17654}}}
+PORT=${PIVAN_CAPTURE_BRIDGE_PORT:-${PIVAN_DEV_BRIDGE_PORT:-${PIVAN_PROD_BRIDGE_PORT:-${PIVAN_SMOKE_BRIDGE_PORT:-17654}}}}
 URL="http://127.0.0.1:${PORT}/command"
 HEALTH_URL="http://127.0.0.1:${PORT}/health"
 
@@ -79,4 +97,5 @@ print(json.dumps(result, indent=2), file=sys.stderr)
 ' <<EOF
 $RESPONSE
 EOF
+printf 'captureBridgePort=%s\n' "$PORT" >&2
 printf 'captureBridgeMode=%s\n' "$(printf '%s' "$health_payload" | "$PYTHON" -c 'import json,sys; print(json.load(sys.stdin).get("mode") or "unknown")' 2>/dev/null || echo unknown)" >&2
