@@ -65,7 +65,7 @@ function setup(workspace: WorkspaceSummary | null = workspaceA) {
 }
 
 describe("New AI Session epic memory", () => {
-  it("defaults Resume to the remembered epic and keeps All/Other local across modes", async () => {
+  it("defaults Resume to the remembered epic and keeps choosing All local to Resume", async () => {
     const { store, onStart, onCancel } = setup();
     chooseEpic("E0002 — second");
     fireEvent.click(screen.getByRole("radio", { name: /Resume existing session/ }));
@@ -79,15 +79,29 @@ describe("New AI Session epic memory", () => {
         }),
       ),
     );
-    chooseEpic("Other");
-    expect(screen.getByLabelText("Search Other sessions")).toBeEnabled();
-    expect(store.getState().uiPrefs.newSessionEpic?.epicId).toBe("E0002");
-    fireEvent.click(screen.getByLabelText("Epic"));
-    fireEvent.keyDown(screen.getByLabelText("Epic"), { key: "Escape" });
+    const chooser = screen.getByLabelText("Epic");
+    fireEvent.click(chooser);
+    expect(chooser).toHaveAttribute("placeholder", "Search by epic ID, slug or All…");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "All",
+      "E0002 — second",
+      "E0001 — first",
+    ]);
+    fireEvent.keyDown(chooser, { key: "Escape" });
     expect(onCancel).not.toHaveBeenCalled();
-    expect(screen.queryByRole("option", { name: /New epic/ })).toBeNull();
-    chooseEpic("All epics");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    fireEvent.click(chooser);
+    fireEvent.change(chooser, { target: { value: "all" } });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("option", { name: "All" }));
     expect(screen.getByLabelText("Search all local sessions")).toBeEnabled();
+    await waitFor(() =>
+      expect(piRpcListSessionsSnapshot).toHaveBeenCalledWith(
+        undefined,
+        expect.objectContaining({ workspaceRoot: workspaceA.root, epicFilter: { kind: "all" } }),
+      ),
+    );
+    expect(store.getState().uiPrefs.newSessionEpic?.epicId).toBe("E0002");
     switchMode("Create task");
     expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
     switchMode("Epic assistant");
@@ -95,17 +109,16 @@ describe("New AI Session epic memory", () => {
     expect(onStart).not.toHaveBeenCalled();
   });
 
-  it("keeps All and Other available with no epics and falls back when an epic disappears", async () => {
+  it("falls back to the single All option when the remembered epic disappears", async () => {
     const { dialog, rerender } = setup();
     chooseEpic("E0001 — first");
     fireEvent.click(screen.getByRole("radio", { name: /Resume existing session/ }));
     rerender(dialog({ ...workspaceA, epics: [] }));
-    expect(screen.getByLabelText("Epic")).toHaveValue("All epics");
-    chooseEpic("Other");
-    expect(screen.getByLabelText("Epic")).toHaveValue("Other");
-    await screen.findByText("No Other sessions are available to resume.");
-    chooseEpic("All epics");
-    expect(screen.getByLabelText("Epic")).toBeEnabled();
+    const chooser = screen.getByLabelText("Epic");
+    expect(chooser).toHaveValue("All");
+    fireEvent.click(chooser);
+    expect(screen.getAllByRole("option")).toEqual([screen.getByRole("option", { name: "All" })]);
+    await screen.findByText("No recent AI sessions are available to resume.");
   });
 
   it("disables footer autostart without a workspace", () => {

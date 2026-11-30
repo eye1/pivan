@@ -87,10 +87,17 @@ fn scope_intersects_full_catalog_search_before_paging_and_binds_continuations() 
     )
     .unwrap();
     assert_eq!(search["sessions"].as_array().unwrap().len(), 1);
-    let other = super::page(&sessions, "", None, &view(EpicFilter::Other), &|| false).unwrap();
-    assert_eq!(other["sessions"].as_array().unwrap().len(), 1);
+    for (header, run) in [
+        ("header-000", "run-000"),
+        ("header-001", "run-001"),
+        ("header-240", "run-240"),
+    ] {
+        let all = super::page(&sessions, header, None, &view(EpicFilter::All), &|| false).unwrap();
+        let rows = all["sessions"].as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["id"], run);
+    }
     for filter in [
-        EpicFilter::Other,
         EpicFilter::All,
         EpicFilter::Epic {
             epic_id: "E0002".into(),
@@ -144,7 +151,9 @@ fn scope_intersects_full_catalog_search_before_paging_and_binds_continuations() 
         &sessions,
         "",
         None,
-        &view(EpicFilter::Other),
+        &view(EpicFilter::Epic {
+            epic_id: "E0001".into(),
+        }),
         &|| false,
         &mut accounting,
     )
@@ -156,11 +165,14 @@ fn scope_intersects_full_catalog_search_before_paging_and_binds_continuations() 
         None,
         &PickerView {
             workspace_root: None,
-            epic_filter: EpicFilter::Other
+            epic_filter: EpicFilter::Epic {
+                epic_id: "E0001".into(),
+            },
         },
         &|| false
     )
-    .is_err());
+    .unwrap_err()
+    .contains("Choose a workspace"));
     assert!(super::page(
         &sessions,
         "",
@@ -171,4 +183,11 @@ fn scope_intersects_full_catalog_search_before_paging_and_binds_continuations() 
         &|| false
     )
     .is_err());
+}
+
+#[test]
+fn picker_request_rejects_removed_other_scope() {
+    let removed =
+        serde_json::json!({"scope":"picker","generation":1,"epicFilter":{"kind":"other"}});
+    assert!(serde_json::from_value::<PickerRequest>(removed).is_err());
 }

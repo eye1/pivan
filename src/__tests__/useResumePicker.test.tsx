@@ -84,7 +84,7 @@ it.each(["success", "failure"])(
     await waitFor(() => expect(result.current.sessions).toEqual([row("/a-epic")]));
     act(() => result.current.loadMore());
     await waitFor(() => expect(settle).toBeDefined());
-    rerender({ workspace: "/a", filter: { kind: "other" } });
+    rerender({ workspace: "/a", filter: { kind: "all" } });
     expect(result.current.sessions).toEqual([]);
     expect(result.current.offset).toBe(0);
     expect(result.current.hasPrevious).toBe(false);
@@ -104,7 +104,7 @@ it("reports a new scope failure without restoring old rows and recovers with Ret
   let fail = true;
   list.mockImplementation(async (_query, request) => {
     if (request?.cancel) return { sessions: [] };
-    if (request?.epicFilter?.kind === "other" && fail) throw new Error("Other unavailable");
+    if (request?.epicFilter?.kind === "epic" && fail) throw new Error("Epic unavailable");
     return { sessions: [row("valid")] };
   });
   const { result, rerender } = renderHook(
@@ -112,8 +112,8 @@ it("reports a new scope failure without restoring old rows and recovers with Ret
     { initialProps: { filter: { kind: "all" } } },
   );
   await waitFor(() => expect(result.current.sessions).toHaveLength(1));
-  rerender({ filter: { kind: "other" } });
-  await waitFor(() => expect(result.current.error).toBe("Other unavailable"));
+  rerender({ filter: { kind: "epic", epicId: "E0001" } });
+  await waitFor(() => expect(result.current.error).toBe("Epic unavailable"));
   expect(result.current.sessions).toEqual([]);
   expect(result.current.loading).toBe(false);
   fail = false;

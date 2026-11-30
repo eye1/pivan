@@ -38,7 +38,6 @@ struct PickerView {
 enum EpicFilter {
     #[default]
     All,
-    Other,
     Epic {
         #[serde(rename = "epicId")]
         epic_id: String,
@@ -158,9 +157,6 @@ fn page_with_accounting(
                 .map_err(|_| "Resume workspace unavailable".to_owned())
         })
         .transpose()?;
-    if !matches!(view.epic_filter, EpicFilter::All) && workspace.is_none() {
-        return Err("Choose a workspace for epic filtering".into());
-    }
     if let EpicFilter::Epic { epic_id } = &view.epic_filter {
         let workspace = workspace
             .as_deref()
@@ -202,7 +198,6 @@ fn page_with_accounting(
     }
     entries.retain(|entry| match &view.epic_filter {
         EpicFilter::All => true,
-        EpicFilter::Other => !epics.contains_key(&entry.path),
         EpicFilter::Epic { epic_id } => epics.get(&entry.path) == Some(epic_id),
     });
     let view = format!("{:016x}", hash.finish());
