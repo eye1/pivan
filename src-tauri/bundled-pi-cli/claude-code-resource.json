@@ -9,6 +9,11 @@
     "upstreamSha256": "9e0ddbe3e59c95b5636557cdcd7b3c4c3deb06ebbb77292ee6d33329af6a26dc",
     "description": "Exclude original per-message output_config from replayed CLI system messages."
   },
+  "interruptedReplayPatch": {
+    "task": "T1891",
+    "upstreamSha256": "91083b61ac808f995e571a418eeae58b109397376f7b43494cd098b81194c2c9",
+    "description": "Answer orphaned tool calls and omit aborted or errored assistant turns during replay (upstream PR #39)."
+  },
   "streamTimingPatch": {
     "task": "T1789",
     "description": "Preserve upstream SSE chunk receipt clocks on existing events; never tag CLI/final replay.",
@@ -32,7 +37,7 @@
     "src/native-types.ts": "d9c29f297a8166b6a2d05dce2ac4af486912a051d18959c2ff68e23a3b8ad5fa",
     "src/provider.ts": "cf24ef6364223449d2cef0a25b9826b6a0ebf11ae2ba97f9880a9d1d1011ec14",
     "src/stream.ts": "4c5d05cc467fcbfbe7819c81c84b6d001faebb2108f8a3b6fd6feabca2968254",
-    "src/transcript.ts": "91083b61ac808f995e571a418eeae58b109397376f7b43494cd098b81194c2c9",
+    "src/transcript.ts": "51af83d02af48e1f00bab8fcc1d91f9028772b850f5f658bc23d7f3c7207fd41",
     "src/turn-relay.ts": "7c21513c2474461a91d0216660ac4be888eb8bb592b0b9d76e4009bd7b590f0e"
   }
 }
