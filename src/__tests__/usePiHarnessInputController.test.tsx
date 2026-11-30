@@ -59,6 +59,7 @@ function renderController({
   isRunning = false,
   isCompacting = false,
   canSend = true,
+  session,
 }: {
   sessionId?: string;
   initialInput?: string;
@@ -69,6 +70,7 @@ function renderController({
   isRunning?: boolean;
   isCompacting?: boolean;
   canSend?: boolean;
+  session?: ControllerArgs["session"];
 } = {}) {
   const textarea = document.createElement("textarea");
   return renderHook(
@@ -83,6 +85,7 @@ function renderController({
         inputRef,
         pendingCockpitPromptRef,
         isRunning,
+        session,
         isCompacting,
         canSend,
         onPromptSubmit,
@@ -121,7 +124,6 @@ describe("usePiHarnessInputController", () => {
     { initialInput: "" },
     { initialInput: "   " },
     { initialInput: "hello", canSend: false },
-    { initialInput: "hello", isRunning: true },
     { initialInput: "hello", isCompacting: true },
     { initialInput: "/settings" },
     { initialInput: "/compact" },
@@ -880,5 +882,157 @@ describe("usePiHarnessInputController", () => {
         quiet: true,
       }),
     );
+  });
+
+  describe("queueing while a turn runs", () => {
+    const keyEvent = (key: string, extra: Partial<KeyboardEvent> = {}) =>
+      ({ ...makeKeyboardEvent(key), ...extra }) as unknown as KeyboardEvent<HTMLTextAreaElement>;
+    const queuedSession = (status: "pending" | "queued" | "cancelling" = "queued") => ({
+      queuedInput: { requestId: "q1", mode: "followUp" as const, text: "later", status },
+    });
+
+    it("Enter queues a follow-up and Option+Enter queues steering, without recording input", () => {
+      const dispatch = vi.fn();
+      mockSendInput.mockResolvedValue(undefined);
+      const first = renderController({
+        initialInput: "  do this next  ",
+        isRunning: true,
+        dispatch,
+      });
+      act(() => first.result.current.handleKeyDown(keyEvent("Enter")));
+      expect(mockSendInput).toHaveBeenLastCalledWith(
+        "s1",
+        "do this next",
+        undefined,
+        true,
+        expect.any(String),
+        "followUp",
+      );
+      expect(first.result.current.inputText).toBe("");
+
+      const second = renderController({ initialInput: "change course", isRunning: true, dispatch });
+      act(() => second.result.current.handleKeyDown(keyEvent("Enter", { altKey: true })));
+      expect(mockSendInput).toHaveBeenLastCalledWith(
+        "s1",
+        "change course",
+        undefined,
+        true,
+        expect.any(String),
+        "steer",
+      );
+      const types = dispatch.mock.calls.map(([action]) => (action as { type: string }).type);
+      expect(types.filter((type) => type.endsWith("queuedInputRequested"))).toHaveLength(2);
+      expect(types.some((type) => /userInputSent|promptSubmitted/.test(type))).toBe(false);
+    });
+
+    it("refuses a second message with a quiet hint and keeps the draft", () => {
+      const { result } = renderController({
+        initialInput: "another",
+        isRunning: true,
+        session: queuedSession(),
+      });
+      act(() => result.current.handleKeyDown(keyEvent("Enter")));
+      expect(mockSendInput).not.toHaveBeenCalled();
+      expect(result.current.inputText).toBe("another");
+      expect(result.current.inputBarState.queue.notice).toMatch(/already queued/);
+    });
+
+    it("keeps refusing attachments, slash commands and compaction while busy", () => {
+      for (const options of [
+        { initialInput: "/settings", isRunning: true },
+        { initialInput: "/compact", isRunning: true },
+        { initialInput: "hello", isRunning: true, isCompacting: true },
+        { initialInput: "hello", isRunning: true, canSend: false },
+        { initialInput: "   ", isRunning: true },
+      ]) {
+        const { result } = renderController(options);
+        act(() => result.current.handleSend());
+        expect(result.current.inputText).toBe(options.initialInput);
+      }
+      expect(mockSendInput).not.toHaveBeenCalled();
+      expect(mockSendRaw).not.toHaveBeenCalled();
+    });
+
+    it("first Esc sends clear_queue without aborting; the next Esc aborts", () => {
+      const dispatch = vi.fn();
+      mockSendRaw.mockResolvedValue(undefined);
+      const queued = renderController({ isRunning: true, dispatch, session: queuedSession() });
+      const event = keyEvent("Escape");
+      act(() => queued.result.current.handleKeyDown(event));
+      expect(event.preventDefault).toHaveBeenCalled();
+      expect(JSON.parse(mockSendRaw.mock.calls[0][1] as string)).toMatchObject({
+        type: "clear_queue",
+      });
+      expect(mockSendAbort).not.toHaveBeenCalled();
+
+      const none = renderController({ isRunning: true, dispatch });
+      act(() => none.result.current.handleKeyDown(keyEvent("Escape")));
+      expect(mockSendAbort).toHaveBeenCalledWith("s1");
+    });
+
+    it("Esc while the message is still pending or cancelling neither cancels nor aborts", () => {
+      for (const status of ["pending", "cancelling"] as const) {
+        const { result } = renderController({ isRunning: true, session: queuedSession(status) });
+        act(() => result.current.handleKeyDown(keyEvent("Escape")));
+      }
+      expect(mockSendRaw).not.toHaveBeenCalled();
+      expect(mockSendAbort).not.toHaveBeenCalled();
+    });
+
+    it("Edit shares the cancel path", () => {
+      mockSendRaw.mockResolvedValue(undefined);
+      const { result } = renderController({ isRunning: true, session: queuedSession() });
+      act(() => {
+        result.current.inputBarState.queue.cancelQueued();
+      });
+      expect(JSON.parse(mockSendRaw.mock.calls[0][1] as string).type).toBe("clear_queue");
+    });
+
+    it("Ctrl+C still aborts while a message is queued", () => {
+      const { result } = renderController({ isRunning: true, session: queuedSession() });
+      act(() => result.current.handleKeyDown(keyEvent("c", { ctrlKey: true })));
+      expect(mockSendAbort).toHaveBeenCalledWith("s1");
+      expect(mockSendRaw).not.toHaveBeenCalled();
+    });
+
+    it("restores returned text first and keeps an existing draft below it", () => {
+      const dispatch = vi.fn();
+      const { result, rerender } = renderController({ initialInput: "draft", dispatch });
+      expect(result.current.inputText).toBe("draft");
+      const withReturn = renderController({
+        initialInput: "my draft",
+        dispatch,
+        session: { queuedInputReturn: { id: 1, text: "queued text" } },
+      });
+      expect(withReturn.result.current.inputText).toBe("queued text\n\nmy draft");
+      expect(
+        dispatch.mock.calls.some(([action]) =>
+          (action as { type: string }).type.endsWith("queuedInputReturnConsumed"),
+        ),
+      ).toBe(true);
+      const empty = renderController({
+        dispatch,
+        session: { queuedInputReturn: { id: 2, text: "only text" } },
+      });
+      expect(empty.result.current.inputText).toBe("only text");
+      void rerender;
+    });
+
+    it("rejects the claim and surfaces a diagnostic when the queue send fails", async () => {
+      const dispatch = vi.fn();
+      mockSendInput.mockRejectedValueOnce(new Error("transport down"));
+      const { result } = renderController({ initialInput: "hello", isRunning: true, dispatch });
+      act(() => result.current.handleSend());
+      await waitFor(() =>
+        expect(
+          dispatch.mock.calls.some(([action]) =>
+            (action as { type: string }).type.endsWith("queuedInputRejected"),
+          ),
+        ).toBe(true),
+      );
+      expect(dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({ type: sessionDiagnostic.type }),
+      );
+    });
   });
 });

@@ -6,7 +6,11 @@ new scratch root, launch with its bin/pi and HOME, then send quota/auth/retry.
 Create ROOT/release-retry to permit recovery. lifecycle additionally streams text
 and tool facts; hold waits for abort. diagnostics emits synthetic failed tools and
 waits for ROOT/release-diagnostics before successful settlement. Active prompts
-are rejected with correlation.
+are rejected with correlation, unless they carry streamingBehavior: then they are
+queued like Pi does. queue-run is a long turn (streamed text, one running tool) that
+waits for ROOT/release-queue-run or an abort, then delivers steering before its next
+model call and follow-ups once it would stop; clear_queue returns and empties the queue.
+Remove the release-queue-run gate between scenarios.
 """
 import json
 import os
@@ -71,6 +75,7 @@ def rpc():
     lock = threading.Lock()
     cancelled = threading.Event()
     answered = threading.Event()
+    queue = {"steering": [], "followUp": []}
     model = {"id": "smoke", "provider": "fixture", "name": "Protocol fixture (no provider)", "contextWindow": 200000, "maxTokens": 4096, "reasoning": True, "input": ["text"], "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}
 
     if context_usage:
@@ -151,8 +156,43 @@ def rpc():
               **({"data": result} if mode not in {"failure", "cancel"}
                  else {"error": "Compaction cancelled" if mode == "cancel" else end["errorMessage"]})})
 
+    def emit_queue():
+        emit({"type": "queue_update", "steering": list(queue["steering"]), "followUp": list(queue["followUp"])})
+
+    def deliver(key):
+        """Pi drops a queued message from its queue, announces that, then starts the user message."""
+        while queue[key]:
+            text = queue[key].pop(0)
+            emit_queue()
+            user = {"role": "user", "content": text, "timestamp": time.time_ns() // 1000000}
+            emit({"type": "message_start", "message": user})
+            emit({"type": "message_end", "message": user})
+            persist({"type": "message", "message": user})
+            attempt = assistant()
+            emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
+
+    def run_queue(message):
+        user = {"role": "user", "content": message, "timestamp": time.time_ns() // 1000000}
+        persist({"type": "message", "message": user})
+        emit({"type": "agent_start"})
+        emit({"type": "turn_start"})
+        emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "contentIndex": 0, "delta": "Working through the long task. "}})
+        emit({"type": "tool_execution_start", "toolCallId": "queue-tool", "toolName": "bash", "args": {"command": "sleep 1000"}})
+        deadline = time.monotonic() + 300
+        while not (root / "release-queue-run").exists() and not cancelled.is_set() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        emit({"type": "tool_execution_end", "toolCallId": "queue-tool", "toolName": "bash", "result": {"content": [{"type": "text", "text": "done"}]}, "isError": False})
+        deliver("steering")  # before the next model call
+        attempt = assistant()
+        emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
+        deliver("followUp")  # once the run would stop; an abort leaves queued messages to continue
+        state["active"] = False
+        emit({"type": "agent_settled"})
+
     def run(message):
         state["active"] = True
+        if message == "queue-run":
+            return run_queue(message)
         state["statistics"] = "statistics" in message
         user = {"role": "user", "content": message, "timestamp": time.time_ns() // 1000000}
         if "recovery-running" in message or "recovery-question" in message:
@@ -295,6 +335,18 @@ def rpc():
             capture.write(json.dumps({**request, "fixturePid": os.getpid(), "fixtureSession": str(session)}) + "\n")
         if kind == "prompt" and (root / "notification-disconnect").exists():
             os._exit(0)
+        if kind == "prompt" and state["active"] and request.get("streamingBehavior") in ("steer", "followUp"):
+            queue["steering" if request["streamingBehavior"] == "steer" else "followUp"].append(request.get("message", ""))
+            emit_queue()
+            emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": {"disposition": "queued"}})
+            continue
+        if kind == "clear_queue":
+            cleared = {"steering": list(queue["steering"]), "followUp": list(queue["followUp"])}
+            queue["steering"].clear()
+            queue["followUp"].clear()
+            emit_queue()
+            emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": cleared})
+            continue
         if kind == "prompt" and (state["active"] or (root / "notification-reject").exists()):
             emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Fixture already active"})
             continue
@@ -333,7 +385,7 @@ def rpc():
             (root / "last-session-path").write_text(str(session))
             data = {"cancelled": False}
         elif kind == "get_state":
-            data = {"sessionName": state["name"], "sessionFile": str(session), "sessionId": session_id, "isStreaming": state["active"], "isCompacting": state["compacting"], "pendingMessageCount": 0, "model": model, "thinkingLevel": "medium", "messageCount": 1}
+            data = {"sessionName": state["name"], "sessionFile": str(session), "sessionId": session_id, "isStreaming": state["active"], "isCompacting": state["compacting"], "pendingMessageCount": len(queue["steering"]) + len(queue["followUp"]), "model": model, "thinkingLevel": "medium", "messageCount": 1}
         elif kind == "get_available_models":
             data = {"models": [model]}
         elif kind == "get_available_thinking_levels":

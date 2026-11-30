@@ -1534,8 +1534,14 @@ pub(crate) fn pi_rpc_send_input(
     images: Option<Vec<pivan_domain::pi_history::attachments::PiRpcPromptImageInput>>,
     operator_input: Option<bool>,
     request_id: Option<String>,
+    streaming_behavior: Option<String>,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
+    if let Some(behavior) = streaming_behavior.as_deref() {
+        if !matches!(behavior, "steer" | "followUp") {
+            return Err(format!("Unsupported streamingBehavior: {behavior}"));
+        }
+    }
     let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
     let handle = sessions
         .get_mut(&session_id)
@@ -1549,7 +1555,12 @@ pub(crate) fn pi_rpc_send_input(
                 .operator_input(&message)?;
         }
     }
-    handle.send_prompt_with_id(&message, &images, request_id.as_deref())
+    handle.send_prompt_with_id(
+        &message,
+        &images,
+        request_id.as_deref(),
+        streaming_behavior.as_deref(),
+    )
 }
 
 #[tauri::command]

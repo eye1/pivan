@@ -398,6 +398,48 @@ function publishInputDisposition(
   }
 }
 
+function textList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string" && item.length > 0)
+    : [];
+}
+
+/** A refused queued prompt or failed clear leaves no queue claim behind. */
+function releaseQueueClaim(
+  payload: PiRpcResponsePayload,
+  sessionId: string,
+  facts: SessionEventContext["facts"],
+) {
+  const requestId = payload.responseId;
+  if (typeof requestId !== "string" || requestId.length === 0) return;
+  if (payload.command === "prompt") facts.queuedInputRejected({ sessionId, requestId });
+  if (payload.command === "clear_queue") facts.queueClearFailed({ sessionId, requestId });
+}
+
+function publishInputResponse(
+  payload: PiRpcResponsePayload,
+  sessionId: string,
+  facts: SessionEventContext["facts"],
+) {
+  if (payload.command === "clear_queue") publishQueueCleared(payload, sessionId, facts);
+  else publishInputDisposition(payload, sessionId, facts);
+}
+
+function publishQueueCleared(
+  payload: PiRpcResponsePayload,
+  sessionId: string,
+  facts: SessionEventContext["facts"],
+) {
+  if (typeof payload.responseId !== "string" || payload.responseId.length === 0) return;
+  const data = isRecord(payload.data) ? payload.data : {};
+  facts.queueCleared({
+    sessionId,
+    requestId: payload.responseId,
+    steering: textList(data.steering),
+    followUp: textList(data.followUp),
+  });
+}
+
 export function handlePiRpcResponse({
   payload,
   sessionId,
@@ -429,6 +471,7 @@ export function handlePiRpcResponse({
 
   if (payload.success === false) {
     const message = piRpcResponseErrorMessage(payload);
+    releaseQueueClaim(payload, sessionId, facts);
     if (isTerminalPiRpcResponseFailure(payload, runActive)) {
       facts.sessionError({ sessionId, message });
     } else {
@@ -437,8 +480,8 @@ export function handlePiRpcResponse({
     return;
   }
 
-  if (["prompt", "steer", "follow_up"].includes(command)) {
-    publishInputDisposition(payload, sessionId, facts);
+  if (["prompt", "steer", "follow_up", "clear_queue"].includes(command)) {
+    publishInputResponse(payload, sessionId, facts);
     return; // Acceptance is neither run/queue authority nor settlement.
   }
 

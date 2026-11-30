@@ -72,6 +72,15 @@ export interface SessionFacts {
     requestId: string;
     disposition: "started" | "queued" | "handled";
   }): void;
+  queueUpdated(payload: { sessionId: string; steeringCount: number; followUpCount: number }): void;
+  queueCleared(payload: {
+    sessionId: string;
+    requestId: string;
+    steering: string[];
+    followUp: string[];
+  }): void;
+  queueClearFailed(payload: { sessionId: string; requestId: string }): void;
+  queuedInputRejected(payload: { sessionId: string; requestId: string }): void;
   turnIdle(payload: string, aborted?: boolean): void;
   turnRunning(payload: string): void;
   agentBusy(payload: { sessionId: number; now: number; note?: string | null }): void;

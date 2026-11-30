@@ -251,7 +251,7 @@ fn sweep_session<R: Runtime>(app: &AppHandle<R>, sid: &str) {
             live.connection.acknowledgment = None;
         }
         // Consume before IO. A failed/partial write is uncertain, never permission to resend.
-        handle.send_prompt_with_id(AUTOMATIC_MESSAGE, &[], Some(&id))
+        handle.send_prompt_with_id(AUTOMATIC_MESSAGE, &[], Some(&id), None)
     })();
     let attempted = identity
         .lock()

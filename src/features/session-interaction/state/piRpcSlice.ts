@@ -45,6 +45,12 @@ import {
 } from "./piSessionActivityRangeState";
 import { receiveToolResult, type CompletedToolResult } from "./piToolResultState";
 import {
+  createOperatorInputReducers,
+  resetQueuedInput,
+  type QueuedInput,
+  type QueuedInputReturn,
+} from "./piOperatorInputState";
+import {
   requestThinkingCapabilities,
   receiveThinkingCapabilities,
   thinkingCapabilitiesFailed,
@@ -81,6 +87,11 @@ export type PiRpcSessionState = ContextFacts &
     isRunning: boolean;
     /** Exact unacknowledged composer input; confirmed runtime activity supersedes optimism. */
     pendingInputId?: string;
+    /** The one message queued in Pi while a turn runs (Enter = follow-up, Option+Enter = steer). */
+    queuedInput?: QueuedInput;
+    /** Text handed back to the composer after a cancel or refusal; consumed once. */
+    queuedInputReturn?: QueuedInputReturn;
+    queuedInputReturnSeq?: number;
     status: PiSessionStatusSnapshot["status"];
     currentModel?: string | null;
     contextWindow?: number | null;
@@ -167,6 +178,7 @@ export const piRpcSlice = createSlice({
       if (session) {
         resetActivityIdentity(session);
         session.activityRuntimeSessionId = undefined;
+        resetQueuedInput(session);
       }
     },
 
@@ -244,30 +256,7 @@ export const piRpcSlice = createSlice({
         addActivity(session, { type: "status", status: `error: ${message}`, ts: Date.now() });
     },
 
-    promptSubmitted(state, action: PayloadAction<{ sessionId: string; requestId: string }>) {
-      const session = state.sessions[action.payload.sessionId];
-      if (!session || session.isRunning) return;
-      session.pendingInputId = action.payload.requestId;
-      session.isRunning = true;
-      session.status = "running";
-    },
-
-    inputDispositionReceived(
-      state,
-      action: PayloadAction<{
-        sessionId: string;
-        requestId: string;
-        disposition: "started" | "queued" | "handled";
-      }>,
-    ) {
-      const session = state.sessions[action.payload.sessionId];
-      if (!session || session.pendingInputId !== action.payload.requestId) return;
-      session.pendingInputId = undefined;
-      if (action.payload.disposition === "handled") {
-        session.isRunning = false;
-        session.status = session.error ? "error" : "idle";
-      }
-    },
+    ...createOperatorInputReducers(addActivity),
 
     turnRunning(state, action: PayloadAction<string>) {
       const sid = action.payload;
@@ -941,6 +930,13 @@ export const {
   turnRunning,
   promptSubmitted,
   inputDispositionReceived,
+  queuedInputRequested,
+  queuedInputCancelRequested,
+  queuedInputRejected,
+  queueUpdated,
+  queueCleared,
+  queueClearFailed,
+  queuedInputReturnConsumed,
   responsePhaseChanged,
   turnIdle,
   turnAborted,

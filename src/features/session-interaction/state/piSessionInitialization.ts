@@ -9,6 +9,7 @@ import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 import { applyPiRpcStatusSnapshot } from "../../../store/slices/piRpcStatusSnapshot";
 import { freezeSessionTiming, observeTiming } from "./piSessionTimingState";
 import { resetActivityIdentity } from "./piSessionActivityRangeState";
+import { resetQueuedInput } from "./piOperatorInputState";
 
 const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
   sessionId,
@@ -40,6 +41,7 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
   resetActivityIdentity(session);
   session.activityRuntimeSessionId = undefined;
   session.pendingInputId = undefined;
+  resetQueuedInput(session);
   session.contextGeneration = (session.contextGeneration ?? 0) + 1;
   session.contextComposition = undefined;
   session.toolBoundaryGuard = undefined;
@@ -58,6 +60,7 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
 export function disconnectSession(session: PiRpcSessionState) {
   session.activityHistoryRequest = undefined;
   session.pendingInputId = undefined;
+  resetQueuedInput(session);
   session.contextGeneration = (session.contextGeneration ?? 0) + 1;
   session.contextComposition = undefined;
   session.liveResponse = undefined;
@@ -108,6 +111,8 @@ export function recoverLiveFacts(
   session.sessionCost = null;
   session.isRunning = running;
   session.pendingInputId = undefined;
+  // Pi's queue may survive a reconnect; only fresh queue facts may show it again.
+  resetQueuedInput(session);
   session.status = running ? "running" : "idle";
   session.liveResponse = {
     phase: question ? "paused" : "unknown",
@@ -152,6 +157,7 @@ export function replaceSessionPath(
     if (!preserveActivityRange) resetActivityIdentity(session);
     session.activityRuntimeSessionId = undefined;
     session.pendingInputId = undefined;
+    resetQueuedInput(session);
     session.contextPct = 0;
     session.liveResponse = undefined;
     session.sessionTiming = undefined;

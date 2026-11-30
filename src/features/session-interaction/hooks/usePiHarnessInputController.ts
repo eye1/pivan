@@ -21,6 +21,8 @@ import {
   piRpcSendRaw,
 } from "../../../services/piRpc";
 import { formatError } from "../../../lib/format";
+import { useQueuedInput } from "./useQueuedInput";
+import type { QueuedInputMode } from "../state/piOperatorInputState";
 import {
   createPendingPiImageAttachment,
   imageFilesFromClipboardPaste,
@@ -54,6 +56,8 @@ interface UsePiHarnessInputControllerArgs {
   pendingCockpitPromptRef: MutableRefObject<string | null>;
   compactionRequests?: CompactionRequestTracker;
   isRunning: boolean;
+  /** Redux facts for this session, used for the queued message. */
+  session?: Parameters<typeof useQueuedInput>[0]["session"];
   canSend?: boolean;
   isCompacting: boolean;
   setIsCompacting: (compacting: boolean) => void;
@@ -75,6 +79,7 @@ export function usePiHarnessInputController({
   pendingCockpitPromptRef,
   compactionRequests,
   isRunning,
+  session,
   canSend = true,
   isCompacting,
   setIsCompacting,
@@ -381,13 +386,31 @@ export function usePiHarnessInputController({
     [canSend, isRunning, isCompacting, submitPrompt],
   );
 
+  const queue = useQueuedInput({
+    sessionId,
+    session,
+    dispatch,
+    inputText,
+    setInputText,
+    inputRef,
+  });
+
+  const { queueMessage, cancelQueued } = queue;
+
   const handleSend = useCallback(
-    (forceText?: string) => {
+    (forceText?: string, queueMode: QueuedInputMode = "followUp") => {
       const raw = forceText ?? inputText;
       const text = raw.trim();
       const attachments = pendingImageAttachmentsRef.current;
       const hasAttachments = attachments.length > 0;
-      if ((!text && !hasAttachments) || !canSend || isRunning || isCompacting) return;
+      if ((!text && !hasAttachments) || !canSend || isCompacting) return;
+      if (isRunning) {
+        // Busy: only plain text may wait in Pi's queue; everything else stays refused.
+        const route = routePiCommand(text);
+        if (!text || hasAttachments || (route && route.type !== "send-prompt")) return;
+        if (queueMessage(text, queueMode)) resetPromptHistoryNavigation();
+        return;
+      }
 
       const action = text ? routePiCommand(text) : null;
       if (action && action.type !== "send-prompt") {
@@ -418,6 +441,7 @@ export function usePiHarnessInputController({
       inputText,
       isCompacting,
       isRunning,
+      queueMessage,
       resetPromptHistoryNavigation,
       sessionId,
       setInputText,
@@ -469,6 +493,8 @@ export function usePiHarnessInputController({
       }
       if (event.key === "Escape") {
         event.preventDefault();
+        // First Esc takes a queued message back; the next one aborts the run.
+        if (cancelQueued()) return;
         if (isRunning) {
           void piRpcSendAbort(sessionId);
           dispatch(turnAborted(sessionId));
@@ -477,11 +503,15 @@ export function usePiHarnessInputController({
       }
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
-        handleSend();
+        handleSend(
+          undefined,
+          event.altKey && !event.metaKey && !event.ctrlKey ? "steer" : "followUp",
+        );
       }
     },
     [
       autocomplete,
+      cancelQueued,
       canStartPromptHistoryFromInput,
       dispatch,
       handlePromptHistoryNavigation,
@@ -503,5 +533,7 @@ export function usePiHarnessInputController({
     handlePaste,
     handleRemoveImageAttachment,
     pendingImageAttachments,
+    /** What the input bar renders beyond the draft: attachments and the queued message. */
+    inputBarState: { pendingImageAttachments, queue },
   };
 }

@@ -397,7 +397,13 @@ export function createPiRpcEventRouter(
 
     handleQueueUpdate(payload: PiRpcProgressPayload) {
       if (!shouldHandle(payload.sessionId)) return;
-      ensureTurnRunning();
+      // An emptied queue (for example after clear_queue) is not evidence of a running turn.
+      if ((payload.steeringCount ?? 0) + (payload.followUpCount ?? 0) > 0) ensureTurnRunning();
+      facts.queueUpdated({
+        sessionId: payload.sessionId,
+        steeringCount: payload.steeringCount ?? 0,
+        followUpCount: payload.followUpCount ?? 0,
+      });
       facts.statusReceived({
         sessionId: payload.sessionId,
         status: `Queue updated: ${payload.steeringCount ?? 0} steering, ${payload.followUpCount ?? 0} follow-up`,

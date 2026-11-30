@@ -631,7 +631,7 @@ export function PiHarnessPanel({
     handleKeyDown,
     handlePaste,
     handleRemoveImageAttachment,
-    pendingImageAttachments,
+    inputBarState,
   } = usePiHarnessInputController({
     sessionId,
     inputText,
@@ -639,6 +639,7 @@ export function PiHarnessPanel({
     inputRef,
     pendingCockpitPromptRef,
     isRunning,
+    session: sessionState,
     canSend: !isRestoringSession,
     isCompacting,
     compactionRequests,
@@ -844,7 +845,7 @@ export function PiHarnessPanel({
         showAutocomplete={showAutocomplete}
         autocompleteItems={autocompleteItems}
         autocompleteIdx={autocompleteIdx}
-        pendingImageAttachments={pendingImageAttachments}
+        {...inputBarState}
         onInputChange={setInputText}
         onSelect={(event) => {
           if (event.currentTarget === inputRef.current) captureSelection(event.currentTarget);
