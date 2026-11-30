@@ -160,8 +160,7 @@ export interface AvailableThinkingLevelsResponse {
 }
 
 /** Display-only picker scope, never a launch epic or persisted preference. */
-export type PiResumeEpicFilter =
-  { kind: "all" } | { kind: "other" } | { kind: "epic"; epicId: string };
+export type PiResumeEpicFilter = { kind: "all" } | { kind: "epic"; epicId: string };
 
 export interface PiResumeSessionSummary {
   id: string;

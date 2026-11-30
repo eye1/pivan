@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { makeWorkspaceSummary, renderWithProviders } from "./test-utils";
+import { makeEpicSummary, makeWorkspaceSummary, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import { PiSessionShellProvider } from "../surfaces/PiSessionPanel";
@@ -25,7 +25,10 @@ vi.mock("../features/session-launch/ui/PiSessionShellPresentation", () => ({
   PiSessionHarnessStack: () => null,
 }));
 
-const workspace = makeWorkspaceSummary({ root: "/fixture", epics: [] });
+const workspace = makeWorkspaceSummary({
+  root: "/fixture",
+  epics: [makeEpicSummary({ id: "E0001", slug: "fixture", path: "/fixture/epics/E0001-fixture" })],
+});
 function makeStore() {
   return createTestStore({
     workspace: { ...workspaceSlice.getInitialState(), summary: workspace },
@@ -146,9 +149,9 @@ describe("New AI Session Resume open-file availability", () => {
     fireEvent.click(rows()[1]);
     expect(start).toBeEnabled();
     fireEvent.click(screen.getByLabelText("Epic"));
-    fireEvent.click(screen.getByRole("option", { name: "Other" }));
+    fireEvent.click(screen.getByRole("option", { name: "E0001 — fixture" }));
     expect(start).toBeDisabled();
-    await screen.findByRole("radiogroup", { name: "Recent Other sessions" });
+    await screen.findByRole("radiogroup", { name: "Recent E0001 sessions" });
     expect(rows().every((row) => !row.checked)).toBe(true);
     expect(start).toBeDisabled();
     fireEvent.click(start);

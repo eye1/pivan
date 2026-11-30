@@ -363,23 +363,13 @@ export function NewPiSessionResumeFields({
   onSelectedResumeSessionPathChange: (path: string) => void;
 }) {
   const scopeLabel =
-    epicFilter.kind === "all"
-      ? "all local sessions"
-      : epicFilter.kind === "other"
-        ? "Other sessions"
-        : `${epicFilter.epicId} sessions`;
+    epicFilter.kind === "epic" ? `${epicFilter.epicId} sessions` : "all local sessions";
   const items: { key: string; label: string; filterText: string; filter: PiResumeEpicFilter }[] = [
     {
       key: "all",
-      label: "All epics",
-      filterText: "all epics local sessions",
+      label: "All",
+      filterText: "all local sessions",
       filter: { kind: "all" },
-    },
-    {
-      key: "other",
-      label: "Other",
-      filterText: "other unassociated sessions",
-      filter: { kind: "other" },
     },
     ...epics.map((epic) => ({
       key: `epic:${epic.id}`,
@@ -403,7 +393,7 @@ export function NewPiSessionResumeFields({
         getFilterText={(item) => item.filterText}
         onChange={(item) => onEpicFilterChange(item.filter)}
         disabled={starting}
-        placeholder="Search by epic ID, slug, All epics or Other…"
+        placeholder="Search by epic ID, slug or All…"
         noMatchesText="No epic filters match the current search."
         onOpenChange={onPickerOpenChange}
       />
