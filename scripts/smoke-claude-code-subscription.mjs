@@ -5,6 +5,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import "./test-claude-code-interrupted-replay.mjs";
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 assert(process.argv[2], "Usage: smoke-claude-code-subscription.mjs <fresh-task-scratch>");
 const root = resolve(process.argv[2]);
@@ -21,12 +22,6 @@ writeFileSync(
   join(home, ".pi/agent/settings.json"),
   '{"cacheWarming":"off","retry":{"enabled":false}}',
 );
-const regression = spawnSync(
-  process.execPath,
-  [join(repo, "scripts/test-claude-code-interrupted-replay.mjs")],
-  { encoding: "utf8" },
-);
-assert.equal(regression.status, 0, regression.stderr);
 const bundle = join(repo, "src-tauri/bundled-pi-cli");
 const cli = join(bundle, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
 const extension = join(bundle, "node_modules/@earendil-works/pi-claude-code/src/index.ts");
