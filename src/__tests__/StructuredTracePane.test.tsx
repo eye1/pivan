@@ -96,6 +96,39 @@ describe("TracePreviewPane", () => {
     expect(container.querySelector(".checklist-markdown-panel")).toBeNull();
   });
 
+  it("shows entry labels by default", () => {
+    const tab = makeTaskArtifactTab();
+    const doc = makeDocument([makeEntry({ sourceIndex: 0 }), makeEntry({ sourceIndex: 1 })]);
+    const { container } = render(
+      <TracePreviewPane tab={tab} document={doc} onOpenMarkdownLink={vi.fn()} />,
+    );
+    const eyebrows = Array.from(container.querySelectorAll(".trace-entry-eyebrow")).map(
+      (node) => node.textContent,
+    );
+    expect(eyebrows).toEqual(["Latest entry", "Trace entry"]);
+  });
+
+  it("hides entry labels when opted out while keeping timestamps and content", () => {
+    const tab = makeTaskArtifactTab();
+    const doc = makeDocument([
+      makeEntry({ heading: "2026-05-07 10:00 — Older", body: "Older body", sourceIndex: 0 }),
+      makeEntry({ heading: "2026-05-08 14:35 — Newer", body: "Newer body", sourceIndex: 1 }),
+    ]);
+    const { container } = render(
+      <TracePreviewPane
+        tab={tab}
+        document={doc}
+        showEntryLabels={false}
+        onOpenMarkdownLink={vi.fn()}
+      />,
+    );
+    expect(container.querySelectorAll(".trace-entry-eyebrow")).toHaveLength(0);
+    const cards = container.querySelectorAll(".trace-entry-card");
+    expect(cards[0].textContent).toContain("Newer body");
+    expect(cards[1].textContent).toContain("Older body");
+    expect(cards[0].querySelector(".trace-entry-timestamp")?.textContent).toBe("2026-05-08 14:35");
+  });
+
   it("shows correct entry count", () => {
     const tab = makeTaskArtifactTab();
     const doc = makeDocument([

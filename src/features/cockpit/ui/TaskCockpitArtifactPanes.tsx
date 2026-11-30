@@ -99,6 +99,7 @@ export function TaskCockpitTraceTab({
         tab={tab}
         document={structuredTrace}
         className="task-cockpit-entry-preview"
+        showEntryLabels={false}
         onOpenMarkdownLink={(href) => onOpenMarkdownLink(tab.path, href)}
       />
     );
