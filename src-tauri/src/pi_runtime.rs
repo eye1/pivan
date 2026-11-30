@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use crate::exec_env::{self, ExecResolution};
 
 const BUNDLED_PI_PACKAGE: &str = "@earendil-works/pi-coding-agent";
-const BUNDLED_PI_VERSION: &str = "1.5.2";
+const BUNDLED_PI_VERSION: &str = "1.7.0";
 const BUNDLED_PI_RESOURCE_DIR: &str = "bundled-pi-cli";
 const BUNDLED_PI_CLI_RELATIVE_PATH: &[&str] = &[
     "node_modules",
