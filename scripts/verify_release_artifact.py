@@ -123,7 +123,7 @@ def verify_claude_code_resource(pi: Path) -> None:
     require(declared[manifest["package"]] == manifest["source"], "Claude Code source pin mismatch")
     package = pi / "node_modules" / manifest["package"]
     hashes = manifest["sha256"]
-    require(all(name in hashes for name in ("package.json", "LICENSE", "src/index.ts", "src/inert-mcp.mjs")),
+    require(all(name in hashes for name in ("package.json", "LICENSE", "src/index.ts", "src/inert-mcp.mjs", "src/transcript.ts")),
             "incomplete Claude Code inventory")
     for name, expected_hash in hashes.items():
         require(digest(resource(package, name)) == expected_hash,

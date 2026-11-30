@@ -58,7 +58,7 @@ def package(tmp_path, monkeypatch):
     dependencies[extension] = source
     put(pi / "package.json", json.dumps({"dependencies": dependencies}).encode())
     hashes = {}
-    for name in ("package.json", "LICENSE", "src/index.ts", "src/inert-mcp.mjs", "src/stream.ts"):
+    for name in ("package.json", "LICENSE", "src/index.ts", "src/inert-mcp.mjs", "src/stream.ts", "src/transcript.ts"):
         put(pi / f"node_modules/{extension}/{name}")
         hashes[name] = hashlib.sha256(b"fixture").hexdigest()
     put(pi / "claude-code-resource.json", json.dumps({
@@ -116,6 +116,7 @@ def test_positive_artifact_and_structural_xml_version(package):
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/tree-sitter-bash/tree-sitter-bash.wasm",
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-claude-code/LICENSE",
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-claude-code/src/stream.ts",
+    "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-claude-code/src/transcript.ts",
     "Scripts/postinstall",
 ])
 def test_missing_required_resource(package, relative):
@@ -126,6 +127,7 @@ def test_missing_required_resource(package, relative):
 
 @pytest.mark.parametrize("relative,value", [
     ("Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-claude-code/src/index.ts", b"changed"),
+    ("Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-claude-code/src/transcript.ts", b"changed"),
     ("PackageInfo", b'<?xml version="1.0"?><pkg-info version="9.8.7"/>'),
     ("Payload/Library/Pivan/harness/VERSION", b"9.8.7"),
     ("Scripts/postinstall", b"changed"),
