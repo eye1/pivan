@@ -596,6 +596,7 @@ function TaskCockpitGitStatePanel({
           <TaskCockpitGitDiffPreviewPane
             selectedFile={selectedFile}
             originalContent={context?.content?.original ?? null}
+            preview={context?.content?.preview}
             modifiedContent={context?.content?.modified ?? null}
             diffNotice={context?.content?.notice ?? null}
             isLoadingDiff={Boolean(context?.contentRequestId)}

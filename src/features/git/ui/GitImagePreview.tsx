@@ -12,10 +12,14 @@ export function GitImagePreview({ preview, path }: { preview: GitPreview; path: 
       </div>
     );
   }
-  const label =
-    preview.source === "head"
-      ? "Deleted image — HEAD version"
-      : "Current image — saved working tree";
+  const label = {
+    "working-tree": "Current image — saved working tree",
+    head: "Deleted image — HEAD version",
+    index: "Current image — index",
+    "deleted-index": "Deleted image — index version",
+    "feature-head": "Current image — feature HEAD",
+    "merge-base": "Deleted image — merge-base version",
+  }[preview.source];
   const source = `data:${preview.mime};base64,${preview.data}`;
   return (
     <figure className="git-image-preview" aria-label="Git image preview">

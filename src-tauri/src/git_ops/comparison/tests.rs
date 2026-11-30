@@ -1,4 +1,7 @@
 use super::*;
+
+mod images;
+
 fn run(root: &Path, args: &[&str]) -> String {
     let output = Command::new("git")
         .arg("-C")
@@ -73,6 +76,46 @@ fn snapshot(root: &Path) -> (String, String, Vec<u8>, Vec<u8>) {
         std::fs::read(root.join("file.txt")).unwrap(),
     )
 }
+fn png(width: u32) -> Vec<u8> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    ::image::DynamicImage::new_rgb8(width, 2)
+        .write_to(&mut bytes, ::image::ImageFormat::Png)
+        .unwrap();
+    bytes.into_inner()
+}
+
+#[test]
+fn modified_png_comparison_previews_working_side() {
+    let dir = fixture();
+    let root = dir.path();
+    std::fs::write(root.join("image.png"), png(2)).unwrap();
+    run(root, &["add", "."]);
+    run(root, &["commit", "-m", "image"]);
+    std::fs::write(root.join("image.png"), png(3)).unwrap();
+    let comparison = observe_part(
+        &reader(root),
+        root.to_str().unwrap(),
+        "main",
+        false,
+        "local",
+    )
+    .unwrap();
+    let entry = comparison
+        .local_entries
+        .iter()
+        .find(|entry| entry.path == "image.png")
+        .unwrap();
+    let value = content(&reader(root), &comparison, entry).unwrap();
+    assert_eq!(value.notice, None);
+    assert!(matches!(
+        value.preview,
+        Some(pivan_domain::git_inspection::GitImagePreview::Image {
+            source: "working-tree",
+            ..
+        })
+    ));
+}
+
 #[test]
 fn recorded_qualified_base_resolves_real_unpublished_comparison() {
     let dir = fixture();
@@ -408,7 +451,18 @@ fn rename_binary_limits_rebase_and_unrelated_history() {
             .find(|e| e.path == path)
             .unwrap();
         let rendered = content(&reader, &comparison, entry).unwrap();
-        assert!(rendered.notice.is_some());
+        if path == "binary.dat" {
+            assert!(matches!(
+                rendered.preview,
+                Some(pivan_domain::git_inspection::GitImagePreview::Fallback {
+                    reason: "unsupported",
+                    ..
+                })
+            ));
+            assert!(rendered.notice.is_none());
+        } else {
+            assert!(rendered.notice.is_some());
+        }
         assert!(rendered.modified.is_none());
     }
     run(root, &["checkout", "--orphan", "unrelated"]);

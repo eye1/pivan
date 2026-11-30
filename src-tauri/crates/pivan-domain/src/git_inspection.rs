@@ -61,7 +61,7 @@ pub struct GitRepoStatus {
     pub files: Vec<GitChangedFile>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum GitImagePreview {
     Image {
