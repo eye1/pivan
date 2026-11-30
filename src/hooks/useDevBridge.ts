@@ -244,6 +244,25 @@ async function getWindowBounds() {
   };
 }
 
+/**
+ * Effective layout measured in CSS pixels. `layoutWidth` is the rendered width of `.app-shell`,
+ * the app root whose minimum width comes from `body { min-width }`; `viewportWidth` is the
+ * window's inner width. The two are kept separate so a layout held wider than the viewport stays visible.
+ */
+function measureLayout() {
+  const shell = document.querySelector<HTMLElement>(".app-shell");
+  return {
+    unit: "css-px" as const,
+    viewportWidth: window.innerWidth,
+    layoutWidth: shell ? shell.getBoundingClientRect().width : null,
+    devicePixelRatio: window.devicePixelRatio,
+  };
+}
+
+async function windowBoundsResult() {
+  return { ok: true as const, bounds: await getWindowBounds(), layout: measureLayout() };
+}
+
 async function setWindowBounds(command: Extract<DevBridgeCommand, { type: "set-window-bounds" }>) {
   const appWindow = getCurrentWindow();
   if (typeof command.width === "number" && typeof command.height === "number") {
@@ -253,7 +272,6 @@ async function setWindowBounds(command: Extract<DevBridgeCommand, { type: "set-w
     await appWindow.setPosition(new PhysicalPosition(command.x, command.y));
   }
   await sleep(250);
-  return getWindowBounds();
 }
 
 function getLifecycleStats(
@@ -630,9 +648,10 @@ export function useDevBridge() {
             webview: getWebviewOriginIdentity(window.location),
           };
         case "get-window-bounds":
-          return { ok: true, bounds: await getWindowBounds() };
+          return windowBoundsResult();
         case "set-window-bounds":
-          return { ok: true, bounds: await setWindowBounds(command) };
+          await setWindowBounds(command);
+          return windowBoundsResult();
         case "close-window":
           window.setTimeout(() => {
             void getCurrentWindow().close();
