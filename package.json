@@ -13,6 +13,7 @@
     "smoke:tool-log-origin": "node scripts/test-tool-log-origin.mjs",
     "preview": "vite preview",
     "demo:open": "env -u BASH_ENV -u ENV bash scripts/launch_dev_smoke.sh demo-open",
+    "demo:scene": "node scripts/demo_scene.mjs",
     "tauri": "tauri",
     "dev-process:audit": "node scripts/dev_process_audit.mjs",
     "ui-blocking-profiler": "node scripts/ui-blocking-profiler.mjs",

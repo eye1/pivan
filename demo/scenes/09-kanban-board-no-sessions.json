@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "description": "Overlay variant of the board (shot 1): the base mock plus an inline overlay that removes every recovered AI session, so the same board shows no running or idle sessions.",
+  "mock": {
+    "overlays": [
+      {
+        "schema": "pivan.demo-overlay.v1",
+        "commands": {
+          "frontend_recovery_inventory": {
+            "value": []
+          }
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "scenePatch": [
+        {
+          "type": "uiPrefs/cockpitHidden"
+        }
+      ]
+    },
+    {
+      "bridge": "click-selector",
+      "selector": "[title=\"Open Kanban board (⌘6)\"]"
+    },
+    {
+      "scenePatch": [
+        {
+          "type": "uiPrefs/sidebarViewChanged",
+          "payload": "pi-sessions"
+        }
+      ]
+    },
+    {
+      "waitForSelector": "[data-testid=\"kanban-board-pane\"]"
+    },
+    {
+      "waitForText": "offline-trail-maps"
+    },
+    {
+      "capture": "board",
+      "settleMs": 800
+    }
+  ]
+}

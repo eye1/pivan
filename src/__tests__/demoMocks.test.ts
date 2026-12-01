@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { composeDemoMock } from "../demo/mockFormat";
+import { composeDemoMock, selectDemoResponse } from "../demo/mockFormat";
 
 const folder = join(__dirname, "../../demo/mocks");
 const files = readdirSync(folder).filter((name) => /\.(json|ts)$/.test(name));
@@ -44,6 +44,40 @@ describe("committed demo mocks", () => {
     const text = readFileSync(join(folder, name), "utf8") + JSON.stringify(await load(name));
     const hits = DENYLIST.filter(([, pattern]) => pattern.test(text)).map(([label]) => label);
     expect(hits).toEqual([]);
+  });
+
+  it("base accepts the app's raw session commands, so a running demo session shows no liveness error", async () => {
+    const base = (await load("base.ts")) as { commands: Record<string, unknown> };
+    expect(base.commands.pi_rpc_send_raw).toEqual({ value: null });
+  });
+
+  it("base serves a diff for every changed file of the demo worktree, in the shape the app sends", async () => {
+    type Entry = { path: string; oldPath: null; status: string; scope: string };
+    const base = (await load("base.ts")) as {
+      commands: Record<string, { value?: { branchEntries: Entry[]; localEntries: Entry[] } }>;
+    };
+    const { branchEntries, localEntries } = base.commands.observe_git_comparison.value!;
+    const entries = [...branchEntries, ...localEntries];
+    expect(entries.length).toBeGreaterThan(0);
+    const mock = composeDemoMock({ source: { name: "base.ts" }, value: base }, []);
+    for (const entry of entries) {
+      // The app passes the whole comparison and the exact entry it listed.
+      const response = selectDemoResponse(mock.commands.read_git_comparison_file, {
+        comparison: {},
+        entry,
+      });
+      expect(response, entry.path).toHaveProperty("value.modified");
+      expect(response, entry.path).not.toHaveProperty("error");
+    }
+    const modified = entries.map(
+      (entry) =>
+        (
+          selectDemoResponse(mock.commands.read_git_comparison_file, { entry }) as {
+            value: { modified: string };
+          }
+        ).value.modified,
+    );
+    expect(new Set(modified).size, "each file shows its own content").toBe(entries.length);
   });
 
   it("the denylist catches each category it names", () => {

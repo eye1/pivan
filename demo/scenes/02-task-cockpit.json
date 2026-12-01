@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "description": "Blog shot 2: the task Cockpit for one task: checklist, plan, trace, friction, details and the linked worktree.",
+  "steps": [
+    {
+      "scenePatch": [
+        {
+          "type": "selection/taskOpened",
+          "payload": {
+            "epicId": "E0003",
+            "taskPath": "/demo/northwind/epics/E0003-trailhead-mobile-app/T0141-offline-trail-maps"
+          }
+        },
+        {
+          "type": "harness/liveSessionChanged",
+          "payload": 11
+        },
+        {
+          "type": "uiPrefs/cockpitShown"
+        },
+        {
+          "type": "tabs/tabActivated",
+          "payload": "task-cockpit:live"
+        },
+        {
+          "type": "uiPrefs/cockpitRailPanelSet",
+          "payload": "checklist"
+        }
+      ]
+    },
+    {
+      "waitForText": "Offline viewing"
+    },
+    {
+      "capture": "checklist",
+      "settleMs": 600
+    },
+    {
+      "scenePatch": [
+        {
+          "type": "uiPrefs/cockpitRailPanelSet",
+          "payload": "plan"
+        }
+      ]
+    },
+    {
+      "waitForText": "Acceptance"
+    },
+    {
+      "capture": "plan",
+      "settleMs": 600
+    },
+    {
+      "scenePatch": [
+        {
+          "type": "uiPrefs/cockpitRailPanelSet",
+          "payload": "trace"
+        }
+      ]
+    },
+    {
+      "waitForText": "Day 2"
+    },
+    {
+      "capture": "trace",
+      "settleMs": 600
+    },
+    {
+      "scenePatch": [
+        {
+          "type": "uiPrefs/cockpitRailPanelSet",
+          "payload": "friction"
+        }
+      ]
+    },
+    {
+      "waitForText": "Emulator network toggle"
+    },
+    {
+      "capture": "friction",
+      "settleMs": 600
+    },
+    {
+      "scenePatch": [
+        {
+          "type": "uiPrefs/cockpitRailPanelSet",
+          "payload": "details"
+        }
+      ]
+    },
+    {
+      "waitForText": "demo-ai/orion-large"
+    },
+    {
+      "capture": "details",
+      "settleMs": 600
+    },
+    {
+      "scenePatch": [
+        {
+          "type": "uiPrefs/cockpitRailPanelSet",
+          "payload": "git"
+        }
+      ]
+    },
+    {
+      "waitForText": "RouteOverlay.ts"
+    },
+    {
+      "capture": "git",
+      "settleMs": 800
+    }
+  ]
+}

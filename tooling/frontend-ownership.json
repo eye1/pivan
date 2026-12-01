@@ -160,6 +160,8 @@
         "src/demo/demoTransport.ts",
         "src/demo/install.ts",
         "src/demo/mockFormat.ts",
+        "src/demo/sceneFormat.ts",
+        "src/demo/sceneRunner.ts",
         "src/store/staleDevProcessCleanupScheduler.ts"
       ]
     },

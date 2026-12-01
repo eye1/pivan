@@ -13,6 +13,7 @@ const MARKERS = [
   "/__pivan_demo/",
   "demo-scene-patch",
   "demo-run-script",
+  "demo-capture",
   "demo mode is not active",
   "/demo/northwind",
 ];

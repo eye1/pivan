@@ -26,7 +26,15 @@ function normalizeCloneColors(clone: Document, target: HTMLElement) {
   }
 }
 
-export async function captureSelfScreenshot(outputPath: string, selector?: string) {
+/**
+ * `scale` (demo captures only, T1897) sets output pixels per CSS pixel. Omitted, html2canvas
+ * follows `devicePixelRatio`, exactly as ordinary smoke capture always has.
+ */
+export async function captureSelfScreenshot(
+  outputPath: string,
+  selector?: string,
+  options: { scale?: number } = {},
+) {
   const target = selector ? document.querySelector<HTMLElement>(selector) : document.body;
   if (!target) throw new Error(`capture-self target not found: ${selector}`);
   const captureFrame: { element: Element | null } = { element: null };
@@ -37,6 +45,7 @@ export async function captureSelfScreenshot(outputPath: string, selector?: strin
       ),
       logging: false,
       useCORS: true,
+      ...(options.scale === undefined ? {} : { scale: options.scale }),
       windowWidth: window.innerWidth,
       windowHeight: window.innerHeight,
       onclone: (clone, clonedTarget) => {

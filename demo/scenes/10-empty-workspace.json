@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "description": "Empty-base scene: no base mock at all. An inline overlay supplies only an empty workspace, so the app shows its first-run board with no epics and no sessions.",
+  "mock": {
+    "base": null,
+    "overlays": [
+      {
+        "schema": "pivan.demo-overlay.v1",
+        "commands": {
+          "scan_current_workspace": {
+            "value": {
+              "root": "/demo/blank",
+              "repositoriesRoot": "/demo/blank/repositories",
+              "epics": [],
+              "repos": [],
+              "currentUser": {
+                "name": "Ada Example",
+                "error": null
+              }
+            }
+          },
+          "frontend_recovery_begin": {
+            "value": {
+              "backendId": "demo-backend",
+              "workspaceRoot": "/demo/blank",
+              "lease": {
+                "document": 1,
+                "workspaceEpoch": 1
+              },
+              "checkpoint": null
+            }
+          },
+          "frontend_recovery_inventory": {
+            "value": []
+          },
+          "frontend_recovery_save": {
+            "value": null
+          },
+          "read_workspace_directory": {
+            "value": []
+          },
+          "set_file_watcher_interests": {
+            "value": {
+              "previewOnlyFiles": [],
+              "rejectedWorkspaceFiles": []
+            }
+          },
+          "append_state_log_line": {
+            "value": null
+          },
+          "pi_rpc_send_raw": {
+            "value": null
+          },
+          "get_workspace_setup_state": {
+            "value": {
+              "hasWorkspace": true,
+              "workspaceRoot": "/demo/blank",
+              "validation": {
+                "valid": true,
+                "path": "/demo/blank",
+                "markers": [],
+                "errors": []
+              },
+              "recommendedPath": "/demo/blank",
+              "cloneRemote": "",
+              "cloneCommand": []
+            }
+          },
+          "check_workspace_template_drift": {
+            "value": {
+              "workspaceRoot": "/demo/blank",
+              "checkedRequiredFileCount": 12,
+              "missingRequiredFiles": [],
+              "changedRequiredFiles": []
+            }
+          },
+          "get_workspace_auto_sync": {
+            "value": {
+              "workspaceRoot": "/demo/blank",
+              "enabled": false,
+              "revision": 1
+            }
+          },
+          "list_all_git_changes": {
+            "value": []
+          },
+          "cleanup_stale_dev_processes": {
+            "value": {
+              "disabled": true,
+              "stoppedGroupCount": 0,
+              "skippedGroupCount": 0,
+              "reclaimedRssKb": 0,
+              "errors": [],
+              "summary": "Disabled in demo mode"
+            }
+          },
+          "start_task_retention_scheduler": {
+            "value": null
+          },
+          "stop_task_retention_scheduler": {
+            "value": null
+          },
+          "task_start_pending": {
+            "value": []
+          },
+          "task_create_session_pending": {
+            "value": []
+          },
+          "task_successor_operation": {
+            "cases": [
+              {
+                "match": {
+                  "operation": "pending"
+                },
+                "value": []
+              }
+            ]
+          },
+          "record_local_ci_history_error": {
+            "value": null
+          },
+          "pi_rpc_task_created_snapshot": {
+            "value": {
+              "capable": false,
+              "origin": null,
+              "acknowledgedSequence": 0,
+              "receipts": [],
+              "diagnostics": []
+            }
+          },
+          "pi_rpc_task_ready": {
+            "value": []
+          },
+          "get_tool_boundary_guard_enabled": {
+            "value": true
+          },
+          "get_memory_snapshot": {
+            "error": "Memory sampling is not shown in demo mode"
+          }
+        },
+        "channels": {
+          "add": [
+            "file-changed",
+            "directory-changed",
+            "git-metadata-changed",
+            "file-watcher-failed",
+            "workspace-git-background",
+            "ci-monitor:snapshot",
+            "remote-ci-monitor:snapshot",
+            "remote-ci-notification:session",
+            "show-about",
+            "pi-auth-event"
+          ]
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "scenePatch": [
+        {
+          "type": "uiPrefs/cockpitHidden"
+        }
+      ]
+    },
+    {
+      "bridge": "click-selector",
+      "selector": "[title=\"Open Kanban board (⌘6)\"]"
+    },
+    {
+      "waitForSelector": "[data-testid=\"kanban-board-pane\"]"
+    },
+    {
+      "capture": "empty-board",
+      "settleMs": 800
+    }
+  ]
+}

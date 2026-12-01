@@ -295,6 +295,7 @@ function kanban(now: number, epic: { id: string; slug: string }, task: Fictional
       : null,
     implementationStartedAt: started ? new Date(started).toISOString() : null,
     createdWithPivanVersion: "0.5.6",
+    firstImplementationPivanVersion: started ? "0.5.6" : undefined,
     plannerModel: PLANNER,
     planningSessionCostUsd: task.planningCostUsd ?? null,
     warnings: [],
@@ -943,14 +944,73 @@ export function drawRoute(map: MapView, route: Route) {
 }
 `;
 
+const OFFLINE_BADGE = `import type { MapView } from "./types";
+
+export function OfflineBadge({ map, downloadedAt }: { map: MapView; downloadedAt: Date }) {
+  if (!map.isOffline) return null;
+  const days = Math.round((Date.now() - downloadedAt.getTime()) / 86_400_000);
+  return <span className="offline-badge">Downloaded {days} days ago</span>;
+}
+`;
+
+/** Diff content of one changed file in the demo worktree. */
+function comparisonContent(path: string): GitComparisonContent {
+  const added = (modified: string): GitComparisonContent => ({
+    original: "",
+    modified,
+    notice: null,
+  });
+  const found = [
+    {
+      path: "src/map/RouteOverlay.ts",
+      content: { original: ROUTE_OVERLAY_BEFORE, modified: ROUTE_OVERLAY_AFTER, notice: null },
+    },
+    { path: "src/map/OfflineBadge.tsx", content: added(OFFLINE_BADGE) },
+    {
+      path: "src/map/OfflineTileSource.ts",
+      content: added(
+        `export function offlineTileSource(region: string) {\n  return { region, url: \`cache://tiles/\${region}\` };\n}\n`,
+      ),
+    },
+    {
+      path: "src/map/TileCache.ts",
+      content: {
+        original: "export const cache = new Map<string, Uint8Array>();\n",
+        modified:
+          "export const cache = new Map<string, Uint8Array>();\nexport const TTL_DAYS = 30;\n\nexport function cachedTiles(region: string) {\n  return cache.get(region);\n}\n",
+        notice: null,
+      },
+    },
+    {
+      path: "src/map/__tests__/tileCache.test.ts",
+      content: added(
+        `import { cachedTiles } from "../TileCache";\n\ntest("returns nothing for an uncached region", () => {\n  expect(cachedTiles("alps-west")).toBeUndefined();\n});\n`,
+      ),
+    },
+  ].find((item) => item.path === path);
+  if (!found) throw new Error(`demo mock has no comparison content for ${path}`);
+  return found.content;
+}
+
 const MAPS_WORKTREE = `${ROOT}/worktrees/trailhead-mobile-app/t0141-offline-trail-maps`;
 
+const comparisonEntry = (
+  path: string,
+  status: string,
+  scope: GitComparisonEntry["scope"],
+): GitComparisonEntry => ({ path, oldPath: null, status, scope });
+
+const BRANCH_ENTRIES = [
+  comparisonEntry("src/map/OfflineTileSource.ts", "A", "branch"),
+  comparisonEntry("src/map/TileCache.ts", "M", "branch"),
+  comparisonEntry("src/map/__tests__/tileCache.test.ts", "A", "branch"),
+];
+const LOCAL_ENTRIES = [
+  comparisonEntry("src/map/RouteOverlay.ts", "M", "unstaged"),
+  comparisonEntry("src/map/OfflineBadge.tsx", "A", "untracked"),
+];
+
 function comparison(now: number): GitComparison {
-  const entry = (
-    path: string,
-    status: string,
-    scope: GitComparisonEntry["scope"],
-  ): GitComparisonEntry => ({ path, oldPath: null, status, scope });
   return {
     root: MAPS_WORKTREE,
     branch: "t0141-offline-trail-maps",
@@ -965,15 +1025,8 @@ function comparison(now: number): GitComparison {
     },
     metadataPaths: [],
     branchError: null,
-    branchEntries: [
-      entry("src/map/OfflineTileSource.ts", "A", "branch"),
-      entry("src/map/TileCache.ts", "M", "branch"),
-      entry("src/map/__tests__/tileCache.test.ts", "A", "branch"),
-    ],
-    localEntries: [
-      entry("src/map/RouteOverlay.ts", "M", "unstaged"),
-      entry("src/map/OfflineBadge.tsx", "A", "untracked"),
-    ],
+    branchEntries: BRANCH_ENTRIES,
+    localEntries: LOCAL_ENTRIES,
     branchLimited: false,
     localLimited: false,
     observedAt: now - 30_000,
@@ -1127,6 +1180,9 @@ export default function baseMock(now: number): DemoMock {
       get_tool_boundary_guard_enabled: value(true),
       write_session_timing: value(1),
       pi_rpc_update_session_shell_context: value(null),
+      // Accepts the app's session-state probes and context reads (no replies, so the app never
+      // shows its "state could not be confirmed" diagnostic for a running demo session).
+      pi_rpc_send_raw: value(null),
       pi_rpc_resolve_session_path: value(null),
       // Smoke evidence
       list_task_screenshots: {
@@ -1148,11 +1204,12 @@ export default function baseMock(now: number): DemoMock {
       list_all_git_changes: value(gitStatus()),
       observe_git_comparison: value(comparison(now)),
       read_git_comparison_file: {
-        value: {
-          original: ROUTE_OVERLAY_BEFORE,
-          modified: ROUTE_OVERLAY_AFTER,
-          notice: null,
-        } satisfies GitComparisonContent,
+        // The app sends the whole entry; match it exactly so each file shows its own diff.
+        cases: [...BRANCH_ENTRIES, ...LOCAL_ENTRIES].map((entry) => ({
+          match: { entry },
+          value: comparisonContent(entry.path),
+        })),
+        default: { error: "No comparison content for this file in the demo workspace" },
       },
       cleanup_stale_dev_processes: value({
         disabled: true,

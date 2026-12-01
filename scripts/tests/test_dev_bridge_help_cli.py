@@ -148,6 +148,22 @@ class BridgeDispatch(BridgeCli):
         self.assertEqual((30000, True), (capture["responseTimeoutMs"], os.path.isabs(capture["out"])))
         self.assertIn("30000", self.run_cli("help", "capture-self").stdout)
 
+    def test_demo_capture_sends_an_explicit_scale_and_an_optional_selector(self):
+        # Ordinary capture-self sends no scale; only the demo command pins one (T1897).
+        self.assertNotIn("scale", self.payload("capture-self", "a.png"))
+        default = self.payload("demo-capture", "a.png")
+        self.assertEqual(("demo-capture", 2, True, False), (default["type"], default["scale"],
+                         os.path.isabs(default["out"]), "selector" in default))
+        self.assertEqual((".card", 3), (lambda p: (p["selector"], p["scale"]))(
+            self.payload("demo-capture", "a.png", ".card", "3")))
+        # An empty selector keeps the whole document while still setting a scale.
+        self.assertNotIn("selector", self.payload("demo-capture", "a.png", "", "1"))
+        for args in (("demo-capture",), ("demo-capture", "a.png", "", "x"), ("demo-capture", "a.png", "", "2", "9")):
+            with self.subTest(args=args):
+                self.calls.unlink(missing_ok=True)
+                self.assertNotEqual(0, self.run_cli(*args).returncode)
+                self.assertEqual("", self.recorded())
+
     def test_help_looking_arguments_to_operational_commands_still_dispatch(self):
         self.assertEqual({"type": "assert-text", "text": "--help"}, self.payload("assert-text", "--help"))
         self.assertEqual({"type": "send-pi-input", "text": "help"}, self.payload("send-pi-input", "help"))
