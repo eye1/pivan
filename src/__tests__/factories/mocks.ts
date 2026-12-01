@@ -39,6 +39,7 @@ export function mockParsers() {
     isChecklistItemComplete: vi.fn(() => false),
     summarizeChecklistItems: vi.fn(() => ({ total: 0, checked: 0 })),
     prioritizeIncompleteItems: vi.fn((items) => items),
+    prioritizeIncompleteThenReverseCompleted: vi.fn((items) => items),
     isPhaseHeading: vi.fn(() => false),
     isSectionBodyComplete: vi.fn(() => false),
     sortPhaseHeadingSections: vi.fn((s) => s),
