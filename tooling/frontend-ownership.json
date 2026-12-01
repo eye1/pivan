@@ -371,6 +371,7 @@
     "git": [
       "src/features/git/commands.ts",
       "src/features/git/domain/gitInventory.ts",
+      "src/features/git/domain/changedFileOrder.ts",
       "src/features/git/domain/gitSync.ts",
       "src/features/git/domain/taskGitState.ts",
       "src/features/git/hooks/useDiffPathSync.ts",
