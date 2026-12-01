@@ -26,11 +26,6 @@ const scopeRank: Record<GitComparisonEntry["scope"], number> = {
   branch: 3,
 };
 
-/** Sorts unique paths in display order. */
-export function sortChangedFilePaths(paths: string[]): string[] {
-  return [...paths].sort(compareChangedFilePaths);
-}
-
 /** Sorts entries by displayed filename; rows for one path stay adjacent in scope order. */
 export function sortChangedEntries(entries: GitComparisonEntry[]): GitComparisonEntry[] {
   return [...entries].sort(

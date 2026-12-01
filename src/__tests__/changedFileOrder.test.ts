@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { sortChangedEntries, sortChangedFilePaths } from "../features/git/domain/changedFileOrder";
+import {
+  compareChangedFilePaths,
+  sortChangedEntries,
+} from "../features/git/domain/changedFileOrder";
+
+const sortChangedFilePaths = (paths: string[]) => [...paths].sort(compareChangedFilePaths);
 import type { GitComparisonEntry } from "../shared/git";
 
 function entry(path: string, scope: GitComparisonEntry["scope"]): GitComparisonEntry {
