@@ -23,7 +23,7 @@ Usage:
   scripts/dev_bridge.sh open-pi-session
   scripts/dev_bridge.sh close-pi-session [session-id]
   scripts/dev_bridge.sh send-pi-input <text>
-  scripts/dev_bridge.sh capture-self <out> [css-selector]
+  scripts/dev_bridge.sh capture-self <out> [css-selector] [method]
   scripts/dev_bridge.sh open-git-diff <path>
   scripts/dev_bridge.sh close-active-tab
   scripts/dev_bridge.sh close-all-diff-tabs
@@ -41,7 +41,7 @@ Usage:
   scripts/dev_bridge.sh demo-status
   scripts/dev_bridge.sh demo-scene-patch '<actions-json>'
   scripts/dev_bridge.sh demo-run-script <script>
-  scripts/dev_bridge.sh demo-capture <out> [css-selector] [scale]
+  scripts/dev_bridge.sh demo-capture <out> [css-selector] [scale] [method]
   scripts/dev_bridge.sh raw '<command-json>'
   scripts/dev_bridge.sh help [<command>|results]
 
@@ -88,15 +88,15 @@ Exit status:
          its deadline passes.
   other  curl could not complete the request (for example 7 when nothing listens on the port).
 
-Timeouts: the app waits responseTimeoutMs (else timeoutMs, else 10000) for the frontend result,
-  limited to 1..120000 ms.
+Timeouts: the app waits responseTimeoutMs (else timeoutMs, else 10000, or 30000 for native stills)
+  for the frontend result, limited to 1..120000 ms.
 
 Modes: development builds run the full bridge unless PIVAN_DEV_BRIDGE=0. Production builds run
   capture-only by default, and the full bridge only when launched with PIVAN_SMOKE_BRIDGE=1
   (docs/dev-bridge/production.md). Each command's help names the modes that accept it.
 
 Input: selector, click, key, scroll and value commands deliver synthetic DOM events. None is
-  trusted native input, and capture-self renders the DOM, not native pixels.
+  trusted native input. Ordinary capture-self still renders the DOM by default.
 HELP
       return 0
       ;;
@@ -241,22 +241,24 @@ HELP
       ;;
     demo-capture)
       cat <<'HELP'
-Usage: scripts/dev_bridge.sh demo-capture <out> [css-selector] [scale]
+Usage: scripts/dev_bridge.sh demo-capture <out> [css-selector] [scale] [method]
 
-Write a PNG of the demo app's DOM at an explicit scale, once fonts are ready.
+Write a PNG of the demo app at an explicit scale, once fonts are ready.
 
 Arguments:
   out           PNG path. A relative path is resolved against your current directory.
-  css-selector  default: the whole document body. Pass "" to keep the default and set a scale.
+  css-selector  default: the whole viewport (document body for self-dom). Pass "" to omit.
   scale         integer 1-3, output pixels per CSS pixel; default 2.
+  method        native (default, WebKit pixels) or self-dom (DOM reconstruction).
 Mode: full bridge, in a demo run started by scripts/launch_dev_smoke.sh demo-open.
-Result: result has outputPath, captureMethod, fileSize, pngSignatureOk and scale.
-Failure: HTTP 409 outside demo mode ("demo mode is not active"), for invalid arguments, or when
-  the selector matches nothing. Ordinary capture-self is unchanged and follows the display scale.
-Limit: a DOM reconstruction, not native pixels. It waits for no scene condition; wait first with
-  wait-for-selector or wait-for-text. The scene runner (npm run demo:scene) calls this.
+Result: outputPath, captureMethod (native-webkit or self-dom), fileSize, pngSignatureOk and scale.
+  Native results also report width and height in pixels.
+Failure: HTTP 409 outside demo mode, for invalid arguments, or for failed capture. Native selector
+  crops must be fully in the viewport. A native error never falls back to self-dom.
+Limit: no native window chrome. Wait for the scene with wait-for-selector or wait-for-text first.
+  The scene runner (npm run demo:scene) calls this.
 Example:
-  scripts/dev_bridge.sh demo-capture "$OUT/board.png" "" 2
+  scripts/dev_bridge.sh demo-capture "$OUT/board.png" "" 2 self-dom
 HELP
       ;;
     get-rendering-status)
@@ -387,21 +389,22 @@ HELP
       ;;
     capture-self)
       cat <<'HELP'
-Usage: scripts/dev_bridge.sh capture-self <out> [css-selector]
+Usage: scripts/dev_bridge.sh capture-self <out> [css-selector] [method]
 
-Write a PNG of the app's current DOM, or of the first element matching css-selector.
+Write a PNG of the app, or of the first element matching css-selector.
 
 Arguments:
   out           PNG path. A relative path is resolved against your current directory. Missing
                 parent directories are created.
-  css-selector  default: the whole document body.
-Mode: full bridge or production capture-only.
-Result: result has outputPath, captureMethod "self-dom", captureOwnerPid, fileSize and
-  pngSignatureOk. The wrapper waits up to 30000 ms.
-Failure: HTTP 409 when the selector matches nothing or the image cannot be written.
-Limit: a DOM reconstruction, not native pixels. A PNG does not prove that the window is
-  visible or that frames advance. Open and inspect the image before citing it. For task
-  screenshots prefer scripts/capture_app_window.sh, which picks a unique evidence path.
+  css-selector  default: the whole document body (viewport for native). Pass "" to omit.
+  method        self-dom (default, DOM reconstruction) or native (WebKit pixels).
+Mode: full bridge or production capture-only for self-dom; native requires a macOS development build.
+Result: outputPath, captureMethod (self-dom or native-webkit), captureOwnerPid, fileSize and
+  pngSignatureOk. Native also reports width and height in pixels. The wrapper waits 30000 ms.
+Failure: HTTP 409 on missing selectors or refused captures (including native crops outside the
+  viewport). A native error never falls back to self-dom.
+Limit: a PNG does not prove the window is visible or that frames advance. Open and inspect the
+  image before citing it. scripts/capture_app_window.sh still uses self-dom.
 Example:
   scripts/dev_bridge.sh capture-self "$EVIDENCE/screenshots/cockpit.png" '.task-cockpit-surface'
 HELP
@@ -745,9 +748,13 @@ json_type() {
 
 json_capture_self() {
   pivan_python -c 'import json,os,sys
-payload={"type":"capture-self","out":os.path.abspath(sys.argv[1]),"responseTimeoutMs":30000}
-if len(sys.argv) > 2 and sys.argv[2]: payload["selector"] = sys.argv[2]
-print(json.dumps(payload))' "$1" "${2:-}"
+out,selector,*methods=sys.argv[1:]
+payload={"type":"capture-self","out":os.path.abspath(out),"responseTimeoutMs":30000}
+if selector: payload["selector"] = selector
+if methods:
+    if methods[0] not in ("native", "self-dom"): sys.exit("capture-self method must be native or self-dom")
+    payload["method"] = methods[0]
+print(json.dumps(payload))' "$@"
 }
 
 json_with_path() {
@@ -824,8 +831,9 @@ print(json.dumps(payload))' "${2:-}" | while IFS= read -r json; do post_json "$j
     fi
     ;;
   capture-self)
-    if [ $# -lt 2 ] || [ $# -gt 3 ]; then usage >&2; exit 2; fi
-    json_capture_self "$2" "${3:-}" | while IFS= read -r json; do post_json "$json"; done
+    if [ $# -lt 2 ] || [ $# -gt 4 ]; then usage >&2; exit 2; fi
+    json=$(json_capture_self "$2" "${3:-}" "${@:4}") || exit 2
+    post_json "$json"
     ;;
   open-git-diff)
     if [ $# -ne 2 ]; then usage >&2; exit 2; fi
@@ -896,15 +904,18 @@ print(json.dumps({"type":"demo-scene-patch","actions":actions}))' "$2") || exit 
     pivan_python -c 'import json,sys; print(json.dumps({"type":"demo-run-script","script":sys.argv[1]}))' "$2" | while IFS= read -r json; do post_json "$json"; done
     ;;
   demo-capture)
-    if [ $# -lt 2 ] || [ $# -gt 4 ]; then usage >&2; exit 2; fi
+    if [ $# -lt 2 ] || [ $# -gt 5 ]; then usage >&2; exit 2; fi
     json=$(pivan_python -c 'import json,os,sys
-out,selector,scale=(sys.argv[1:4]+["","",""])[:3]
+out,selector,scale,*methods=sys.argv[1:]
 try:
     payload={"type":"demo-capture","out":os.path.abspath(out),"scale":int(scale or 2),"responseTimeoutMs":60000}
 except ValueError:
     sys.exit("demo-capture scale must be an integer")
 if selector: payload["selector"] = selector
-print(json.dumps(payload))' "$2" "${3:-}" "${4:-}") || exit 2
+if methods:
+    if methods[0] not in ("native", "self-dom"): sys.exit("demo-capture method must be native or self-dom")
+    payload["method"] = methods[0]
+print(json.dumps(payload))' "$2" "${3:-}" "${4:-}" "${@:5}") || exit 2
     post_json "$json"
     ;;
   raw)

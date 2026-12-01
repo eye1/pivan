@@ -1,11 +1,20 @@
 import html2canvas from "html2canvas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { captureSelfScreenshot } from "../lib/captureSelfScreenshot";
+import { captureScreenshot } from "../lib/captureSelfScreenshot";
 import { captureCompatibleColor } from "../lib/captureColor";
-import { writeSelfScreenshot } from "../services/devBridgeEvents";
+import { captureNativeScreenshot, writeSelfScreenshot } from "../services/devBridgeEvents";
 
 vi.mock("html2canvas", () => ({ default: vi.fn() }));
-vi.mock("../services/devBridgeEvents", () => ({ writeSelfScreenshot: vi.fn() }));
+vi.mock("../services/devBridgeEvents", () => ({
+  writeSelfScreenshot: vi.fn(),
+  captureNativeScreenshot: vi.fn(),
+}));
+
+const captureSelfScreenshot = (
+  outputPath: string,
+  selector?: string,
+  options?: { scale?: number },
+) => captureScreenshot(outputPath, selector, { defaultMethod: "self-dom", ...options });
 
 describe("capture color compatibility", () => {
   it.each([
@@ -53,6 +62,77 @@ describe("capture color compatibility", () => {
     "linear-gradient(color(srgb 1 0 0), blue)",
   ])("leaves ordinary or unsupported values unchanged: %s", (value) => {
     expect(captureCompatibleColor(value)).toBe(value);
+  });
+});
+
+describe("native capture selection", () => {
+  const native = vi.mocked(captureNativeScreenshot);
+  const result = { captureMethod: "native-webkit", width: 40, height: 60 };
+  const options = { defaultMethod: "self-dom", method: "native" } as const;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("DEV", true);
+    native.mockResolvedValue(result);
+    document.body.innerHTML = '<div id="card"></div>';
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    document.body.innerHTML = "";
+  });
+
+  it("uses the displayed viewport scale and passes a selector rect for an opt-in crop", async () => {
+    vi.spyOn(document.querySelector("#card")!, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(10.5, 15, 20, 30),
+    );
+    await expect(captureScreenshot("out.png", "#card", options)).resolves.toBe(result);
+    expect(native).toHaveBeenCalledExactlyOnceWith("out.png", {
+      scale: window.devicePixelRatio,
+      rect: { x: 10.5, y: 15, width: 20, height: 30 },
+    });
+    expect(html2canvas).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new DOMRect(-1, 0, 20, 30), "outside the viewport"],
+    [new DOMRect(window.innerWidth - 10, 0, 20, 30), "outside the viewport"],
+    [new DOMRect(0, window.innerHeight - 10, 20, 30), "outside the viewport"],
+    [new DOMRect(0, 0, 0, 20), "zero area"],
+  ])("refuses an invalid rect before native dispatch: %o", async (rect, reason) => {
+    vi.spyOn(document.querySelector("#card")!, "getBoundingClientRect").mockReturnValue(rect);
+    await expect(captureScreenshot("out.png", "#card", options)).rejects.toThrow(reason);
+    expect(native).not.toHaveBeenCalled();
+    expect(html2canvas).not.toHaveBeenCalled();
+  });
+
+  it("refuses missing selectors and unknown methods without invoking either method", async () => {
+    await expect(captureScreenshot("out.png", "#missing", options)).rejects.toThrow(
+      "selector not found",
+    );
+    await expect(
+      captureScreenshot("out.png", undefined, { ...options, method: "window" }),
+    ).rejects.toThrow("capture method");
+    expect(native).not.toHaveBeenCalled();
+    expect(html2canvas).not.toHaveBeenCalled();
+  });
+
+  it("does not fall back when a native request fails", async () => {
+    const error = new Error("native-snapshot: timed out waiting for WebKit");
+    native.mockRejectedValueOnce(error);
+    await expect(captureScreenshot("out.png", undefined, options)).rejects.toBe(error);
+    expect(native).toHaveBeenCalledTimes(1);
+    expect(html2canvas).not.toHaveBeenCalled();
+    expect(writeSelfScreenshot).not.toHaveBeenCalled();
+  });
+
+  it("refuses native capture in the release frontend without dispatching", async () => {
+    vi.stubEnv("DEV", false);
+    await expect(captureScreenshot("out.png", undefined, options)).rejects.toThrow(
+      "development builds",
+    );
+    expect(native).not.toHaveBeenCalled();
+    expect(html2canvas).not.toHaveBeenCalled();
   });
 });
 
@@ -157,6 +237,17 @@ describe("capture-self rendering boundary", () => {
     expect(document.body.innerHTML).toBe(before);
     expect(document.activeElement).toBe(focus);
     expect(frame.isConnected).toBe(false);
+  });
+
+  it("keeps ordinary capture-self on the existing DOM writer by default", async () => {
+    await expect(
+      captureScreenshot("out.png", undefined, { defaultMethod: "self-dom" }),
+    ).resolves.toBe(result);
+    expect(html2canvas).toHaveBeenCalledWith(
+      document.body,
+      expect.not.objectContaining({ scale: expect.anything() }),
+    );
+    expect(captureNativeScreenshot).not.toHaveBeenCalled();
   });
 
   it("preserves writer rejection and still removes the capture frame", async () => {

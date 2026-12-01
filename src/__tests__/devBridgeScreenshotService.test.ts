@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { writeSelfScreenshot } from "../services/devBridgeEvents";
+import { captureNativeScreenshot, writeSelfScreenshot } from "../services/devBridgeEvents";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -14,6 +14,22 @@ describe("dev bridge screenshot transport", () => {
     expect(invoke).toHaveBeenCalledExactlyOnceWith("write_self_screenshot", {
       outputPath: result.outputPath,
       pngDataUrl: "data:image/png;base64,AAAA",
+    });
+  });
+
+  it("invokes only the named native snapshot command with a scaled rect", async () => {
+    const result = {
+      outputPath: "/task/out.png",
+      captureMethod: "native-webkit",
+      width: 20,
+      height: 30,
+    };
+    const request = { scale: 1, rect: { x: 1, y: 2, width: 20, height: 30 } };
+    vi.mocked(invoke).mockResolvedValueOnce(result);
+    expect(await captureNativeScreenshot(result.outputPath, request)).toBe(result);
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("capture_native_snapshot", {
+      outputPath: result.outputPath,
+      request,
     });
   });
 

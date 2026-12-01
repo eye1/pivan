@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 const DEFAULT_PORT: u16 = 17654;
 const MAX_BODY_BYTES: usize = 64 * 1024;
 const DEFAULT_RESPONSE_TIMEOUT_MS: u64 = 10_000;
+const NATIVE_CAPTURE_RESPONSE_TIMEOUT_MS: u64 = 30_000;
 const MAX_RESPONSE_TIMEOUT_MS: u64 = 120_000;
 
 struct PendingCommand {
@@ -407,7 +408,14 @@ fn response_timeout_ms(payload: &JsonValue) -> u64 {
         .get("responseTimeoutMs")
         .or_else(|| payload.get("timeoutMs"))
         .and_then(|value| value.as_u64())
-        .unwrap_or(DEFAULT_RESPONSE_TIMEOUT_MS)
+        .unwrap_or_else(|| {
+            let method = payload.get("method").and_then(JsonValue::as_str);
+            match (payload.get("type").and_then(JsonValue::as_str), method) {
+                (Some("demo-capture"), None | Some("native"))
+                | (Some("capture-self"), Some("native")) => NATIVE_CAPTURE_RESPONSE_TIMEOUT_MS,
+                _ => DEFAULT_RESPONSE_TIMEOUT_MS,
+            }
+        })
         .clamp(1, MAX_RESPONSE_TIMEOUT_MS)
 }
 

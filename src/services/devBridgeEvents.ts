@@ -2,6 +2,10 @@ import { invoke, listen, type UnlistenFn } from "./nativeTransport";
 import type { StorageSmokeScenario } from "../lib/schedulerObservations";
 import type { RenderingRequest } from "../lib/renderingStatus";
 
+export type ScreenshotMethod = "native" | "self-dom";
+
+type ScreenshotRect = { x: number; y: number; width: number; height: number };
+
 export type DevBridgeResult = {
   ok: boolean;
   [key: string]: unknown;
@@ -84,7 +88,13 @@ export type DevBridgeCommand = RequestFields &
     | { type: "get-bundled-prompt"; id: string }
     | { type: "open-about" }
     | { type: "memory-diagnostic-export"; limit?: number }
-    | { type: "capture-self"; out?: string; outputPath?: string; selector?: string }
+    | {
+        type: "capture-self";
+        out?: string;
+        outputPath?: string;
+        selector?: string;
+        method?: ScreenshotMethod;
+      }
     | { type: "ui-profiler-enable"; reset?: boolean; limit?: number }
     | { type: "ui-profiler-disable"; limit?: number }
     | { type: "ui-profiler-reset"; limit?: number }
@@ -109,6 +119,13 @@ export function writeSelfScreenshot(
   pngDataUrl: string,
 ): Promise<Record<string, unknown>> {
   return invoke<Record<string, unknown>>("write_self_screenshot", { outputPath, pngDataUrl });
+}
+
+export function captureNativeScreenshot(
+  outputPath: string,
+  request: { scale: number; rect?: ScreenshotRect },
+): Promise<Record<string, unknown>> {
+  return invoke("capture_native_snapshot", { outputPath, request });
 }
 
 export function reportDevBridgeResult(requestId: string | undefined, result: DevBridgeResult) {

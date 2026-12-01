@@ -4,6 +4,7 @@
 // A scene describes one shot (or a short series of shots): the mock to open, the
 // window to fit and an ordered list of allowlisted steps ending in named captures.
 import { DemoMockError, validateDemoOverlay } from "./mockFormat.ts";
+import type { ScreenshotMethod } from "../services/devBridgeEvents.ts";
 
 /** @public Used by scripts/demo_scene.mjs (Node) before launch. */
 export const SCENE_SCHEMA_VERSION = 1;
@@ -21,6 +22,7 @@ export interface SceneWindow {
   height: number;
   /** Capture scale: output pixels per CSS pixel. */
   scale: number;
+  method?: ScreenshotMethod;
 }
 
 interface SceneAction {
@@ -41,7 +43,7 @@ export type SceneStep =
     }
   | { waitForSelector: string; timeoutMs: number }
   | { waitForText: string; selector?: string; timeoutMs: number }
-  | { capture: string; selector: string | null; settleMs: number };
+  | { capture: string; selector: string | null; settleMs: number; method?: ScreenshotMethod };
 
 export interface DemoScene {
   schemaVersion: typeof SCENE_SCHEMA_VERSION;
@@ -112,13 +114,24 @@ class SceneChecker {
   }
 }
 
+function parseMethod(
+  check: SceneChecker,
+  value: unknown,
+  path: string,
+): ScreenshotMethod | undefined {
+  if (value === undefined || value === "native" || value === "self-dom") return value;
+  check.fail(path, 'must be "native" or "self-dom"');
+}
+
 function parseWindow(check: SceneChecker, value: unknown): SceneWindow {
   if (value === undefined) return { ...DEFAULT_WINDOW };
-  const entry = check.object(value, "$.window", ["width", "height", "scale"]);
+  const entry = check.object(value, "$.window", ["width", "height", "scale", "method"]);
+  const method = parseMethod(check, entry.method, "$.window.method");
   return {
     width: check.integer(entry.width, "$.window.width", 1080, 3840, DEFAULT_WINDOW.width),
     height: check.integer(entry.height, "$.window.height", 720, 2400, DEFAULT_WINDOW.height),
     scale: check.integer(entry.scale, "$.window.scale", 1, 3, DEFAULT_WINDOW.scale),
+    ...(method === undefined ? {} : { method }),
   };
 }
 
@@ -238,10 +251,12 @@ function parseStep(check: SceneChecker, value: unknown, index: number): SceneSte
       return step;
     }
     default: {
-      check.object(value, path, ["capture", "selector", "settleMs"]);
+      check.object(value, path, ["capture", "selector", "settleMs", "method"]);
       const selector =
         value.selector === undefined || value.selector === null ? null : value.selector;
+      const method = parseMethod(check, value.method, `${path}.method`);
       return {
+        // Keep the step kind first for CLI progress output.
         capture: check.name(value.capture, `${path}.capture`),
         selector: selector === null ? null : check.text(selector, `${path}.selector`),
         settleMs: check.integer(
@@ -251,6 +266,7 @@ function parseStep(check: SceneChecker, value: unknown, index: number): SceneSte
           MAX_SETTLE_MS,
           DEFAULT_SETTLE_MS,
         ),
+        ...(method === undefined ? {} : { method }),
       };
     }
   }

@@ -53,6 +53,32 @@ fn release_full_bridge_requires_explicit_smoke_opt_in() {
 }
 
 #[test]
+fn native_snapshots_have_transport_headroom_without_changing_dom_defaults() {
+    use super::response_timeout_ms;
+    use serde_json::json;
+    assert_eq!(
+        response_timeout_ms(&json!({"type": "demo-capture"})),
+        30_000
+    );
+    assert_eq!(
+        response_timeout_ms(&json!({"type": "capture-self", "method": "native"})),
+        30_000
+    );
+    assert_eq!(
+        response_timeout_ms(&json!({"type": "capture-self"})),
+        10_000
+    );
+    assert_eq!(
+        response_timeout_ms(&json!({"type": "demo-capture", "method": "self-dom"})),
+        10_000
+    );
+    assert_eq!(
+        response_timeout_ms(&json!({"type": "demo-capture", "responseTimeoutMs": 60_000})),
+        60_000
+    );
+}
+
+#[test]
 fn release_capture_bridge_can_be_disabled() {
     assert_eq!(
         bridge_mode_for_env(false, Some("0"), Some("0"), Some("0")),

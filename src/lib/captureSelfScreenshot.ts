@@ -1,7 +1,40 @@
 import html2canvas from "html2canvas";
-import { writeSelfScreenshot } from "../services/devBridgeEvents";
+import {
+  captureNativeScreenshot,
+  writeSelfScreenshot,
+  type ScreenshotMethod,
+} from "../services/devBridgeEvents";
 
 import { captureCompatibleColor } from "./captureColor";
+
+function selectorRect(selector: string) {
+  if (typeof selector !== "string" || !selector.trim())
+    throw new Error("native-snapshot: selector must be a non-empty string");
+  const target = document.querySelector(selector);
+  if (!target) throw new Error(`native-snapshot: selector not found: ${selector}`);
+  const { x, y, width, height, right, bottom } = target.getBoundingClientRect();
+  if (width <= 0 || height <= 0) throw new Error("native-snapshot: selector has zero area");
+  if (x < 0 || y < 0 || right > window.innerWidth || bottom > window.innerHeight)
+    throw new Error("native-snapshot: selector is outside the viewport; scroll it into view first");
+  return { x, y, width, height };
+}
+
+export async function captureScreenshot(
+  outputPath: string,
+  selector: string | undefined,
+  options: { method?: unknown; defaultMethod: ScreenshotMethod; scale?: number },
+) {
+  const method = options.method === undefined ? options.defaultMethod : options.method;
+  if (method === "self-dom") return captureSelfScreenshot(outputPath, selector, options);
+  if (method !== "native") throw new Error('capture method must be "native" or "self-dom"');
+  if (!import.meta.env.DEV)
+    throw new Error("native-snapshot: only available in development builds");
+  await document.fonts?.ready;
+  return captureNativeScreenshot(outputPath, {
+    scale: options.scale ?? window.devicePixelRatio,
+    rect: selector === undefined ? undefined : selectorRect(selector),
+  });
+}
 
 function normalizeCloneColors(clone: Document, target: HTMLElement) {
   const view = clone.defaultView;
@@ -30,7 +63,7 @@ function normalizeCloneColors(clone: Document, target: HTMLElement) {
  * `scale` (demo captures only, T1897) sets output pixels per CSS pixel. Omitted, html2canvas
  * follows `devicePixelRatio`, exactly as ordinary smoke capture always has.
  */
-export async function captureSelfScreenshot(
+async function captureSelfScreenshot(
   outputPath: string,
   selector?: string,
   options: { scale?: number } = {},

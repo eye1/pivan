@@ -7,6 +7,9 @@ fn writes_self_screenshot_data_url() {
     let data_url = "data:image/png;base64,iVBORw0KGgo=";
     let result = super::write_self_screenshot(out.to_str().unwrap(), data_url).unwrap();
     assert_eq!(result.capture_method, "self-dom");
+    let wire = serde_json::to_value(result).unwrap();
+    assert!(wire.get("width").is_none());
+    assert!(wire.get("height").is_none());
     assert!(has_png_signature(&out).unwrap());
 }
 
@@ -36,6 +39,32 @@ fn rejected_payload_preserves_files_but_retains_created_parent() {
         .err()
         .unwrap()
         .contains("required"));
+}
+
+#[test]
+fn native_publication_reports_the_actual_method_and_size_without_leaving_partials() {
+    use super::{publish_png, CaptureKind};
+    const PNG: &[u8] = &[0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
+    let dir = tempfile::tempdir().unwrap();
+    let outfile = dir.path().join("snapshot.png");
+    std::fs::create_dir(&outfile).unwrap();
+    let kind = CaptureKind::NativeWebKit {
+        width: 20,
+        height: 30,
+    };
+    assert!(publish_png(&outfile, PNG, kind).is_err());
+    assert!(outfile.is_dir());
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    std::fs::remove_dir(&outfile).unwrap();
+    assert!(publish_png(&outfile, b"incomplete", kind).is_err());
+    assert!(!outfile.exists());
+    let result = publish_png(&outfile, PNG, kind).unwrap();
+    let wire = serde_json::to_value(result).unwrap();
+    assert_eq!(wire["captureMethod"], "native-webkit");
+    assert_eq!(wire["width"], 20);
+    assert_eq!(wire["height"], 30);
+    assert_eq!(std::fs::read(&outfile).unwrap(), PNG);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
 #[test]
