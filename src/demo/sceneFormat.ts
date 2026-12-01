@@ -128,10 +128,10 @@ function parseWindow(check: SceneChecker, value: unknown): SceneWindow {
   const entry = check.object(value, "$.window", ["width", "height", "scale", "method"]);
   const method = parseMethod(check, entry.method, "$.window.method");
   return {
-    ...(method === undefined ? {} : { method }),
     width: check.integer(entry.width, "$.window.width", 1080, 3840, DEFAULT_WINDOW.width),
     height: check.integer(entry.height, "$.window.height", 720, 2400, DEFAULT_WINDOW.height),
     scale: check.integer(entry.scale, "$.window.scale", 1, 3, DEFAULT_WINDOW.scale),
+    ...(method === undefined ? {} : { method }),
   };
 }
 
@@ -256,7 +256,7 @@ function parseStep(check: SceneChecker, value: unknown, index: number): SceneSte
         value.selector === undefined || value.selector === null ? null : value.selector;
       const method = parseMethod(check, value.method, `${path}.method`);
       return {
-        ...(method === undefined ? {} : { method }),
+        // Keep the step kind first for CLI progress output.
         capture: check.name(value.capture, `${path}.capture`),
         selector: selector === null ? null : check.text(selector, `${path}.selector`),
         settleMs: check.integer(
@@ -266,6 +266,7 @@ function parseStep(check: SceneChecker, value: unknown, index: number): SceneSte
           MAX_SETTLE_MS,
           DEFAULT_SETTLE_MS,
         ),
+        ...(method === undefined ? {} : { method }),
       };
     }
   }
