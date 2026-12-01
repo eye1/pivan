@@ -21,6 +21,8 @@
     "scripts/demo_scene.mjs!",
     "scripts/check_no_demo_in_bundle.mjs!",
     "demo/mocks/*.ts!",
+    "src/demo/sceneFormat.ts!",
+    "src/demo/sceneRunner.ts!",
     "src-tauri/src/pi_auth_ops/helper.js!",
     "src-tauri/src/claude_code_catalog.mjs!",
     "src-tauri/test-fixtures/auth-model-runtime.js!",
