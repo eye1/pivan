@@ -36,6 +36,7 @@ src-tauri/
 ├── src/file_watcher.rs, workspace_scan.rs, dev_bridge.rs
 │                          watcher, workspace scan adapter, development bridge
 ├── src/test_support.rs    cfg(test)-only native fixture isolation
+├── command-contract.json  Tauri command snapshot
 ├── crates/pivan-domain/   pure values and policy
 ├── crates/pivan-application/
 │                          capability use cases and ports
@@ -47,6 +48,8 @@ tools/pivan-harness/       pivan-harness CLI and Python runtime helpers, with te
 scripts/                   CI, build, smoke and release scripts; scripts/tests/
 tooling/                   frontend ownership declarations, ESLint boundaries, Vitest sequencing
 ```
+
+When Tauri command registrations in `src-tauri/src/lib.rs` or the registered commands’ argument names change, update [`src-tauri/command-contract.json`](../src-tauri/command-contract.json) alongside them. See [Final composition and local reasoning](backend-architecture.md#final-composition-and-local-reasoning) for what the snapshot pins.
 
 The features are `cockpit`, `editor`, `git`, `kanban`, `monitoring`, `onboarding`, `preferences`, `session-events`, `session-interaction`, `session-launch` and `workspace`. If this map seems stale, trust the live source tree and update this guide only when a durable category or boundary changes.
 
