@@ -114,6 +114,9 @@ describe("demo transport", () => {
       { outputPath: "/x.png", pngDataUrl: "data:" },
       undefined,
     );
+    const request = { outputPath: "/x.png", request: { scale: 2 } };
+    await expect(transport.invoke("capture_native_snapshot", request)).resolves.toBe("real");
+    expect(real.invoke).toHaveBeenCalledWith("capture_native_snapshot", request, undefined);
     const handler = () => {};
     await transport.listen("pivan-dev-bridge", handler);
     expect(real.listen).toHaveBeenCalledWith("pivan-dev-bridge", handler, undefined);

@@ -288,6 +288,7 @@ function verifyAndDescribe(loaded, captures) {
       width: size.width,
       height: size.height,
       fullPage: capture.fullPage,
+      captureMethod: capture.captureMethod,
       path: capture.path,
     };
   });

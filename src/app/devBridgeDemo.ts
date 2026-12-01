@@ -20,7 +20,7 @@ import {
 import { epicSelected, userTaskOpened } from "../features/workspace/state/selectionSlice";
 import { userTabActivated } from "../features/editor/state/tabsSlice";
 import type { DevBridgeResult } from "../services/devBridgeEvents";
-import { captureSelfScreenshot } from "../lib/captureSelfScreenshot";
+import { captureScreenshot } from "../lib/captureSelfScreenshot";
 
 type Creator = { type: string; (payload?: never): Action };
 
@@ -72,23 +72,28 @@ interface DemoCaptureRequest {
   out?: unknown;
   selector?: unknown;
   scale?: unknown;
+  method?: unknown;
 }
 
 /**
- * Capture the current DOM at an explicit scale once fonts are ready (T1897). Demo runs only:
+ * Capture the current viewport at an explicit scale once fonts are ready. Demo runs only:
  * ordinary `capture-self` keeps following the display's pixel ratio. The settle delay is the
  * caller's: an in-app timer can stall in an unpresented (hidden) window, so none is used here.
  */
 export async function demoCapture(request: DemoCaptureRequest): Promise<DevBridgeResult> {
   if (!activeDemoTransport()) return refuse(NOT_DEMO);
-  const { out, selector, scale } = request;
+  const { out, selector, scale, method } = request;
   if (typeof out !== "string" || !out) return refuse("demo-capture requires out");
   if (selector !== undefined && (typeof selector !== "string" || !selector))
     return refuse("demo-capture selector must be a non-empty string");
   if (!Number.isInteger(scale) || (scale as number) < 1 || (scale as number) > MAX_CAPTURE_SCALE)
     return refuse(`demo-capture scale must be an integer from 1 to ${MAX_CAPTURE_SCALE}`);
-  await document.fonts?.ready;
-  const result = await captureSelfScreenshot(out, selector, { scale: scale as number });
+  if (method === "self-dom") await document.fonts?.ready;
+  const result = await captureScreenshot(out, selector, {
+    method,
+    defaultMethod: "native",
+    scale: scale as number,
+  });
   return { ok: true, ...result, scale };
 }
 

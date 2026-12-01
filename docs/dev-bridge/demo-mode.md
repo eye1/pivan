@@ -28,7 +28,7 @@ After every `npm run build`, the `postbuild` hook runs `scripts/check_no_demo_in
 
 ## Transport
 
-All frontend `invoke`, `listen` and `emit` calls go through `src/services/nativeTransport.ts`; a lint rule rejects direct `@tauri-apps/api/core|event` imports elsewhere. In demo mode the scripted adapter (`src/demo/demoTransport.ts`) answers from the mock. It fails closed: a command, channel or emit without a mock rejects with `demo mock missing: <name>` and is counted for `demo-status`. Only the named passthrough allowlist in that module reaches the backend: the bridge result transport, `write_self_screenshot` and `get_about_info`, plus the bridge and native Edit-menu channels. Window and opener/dialog plugin calls stay outside the seam.
+All frontend `invoke`, `listen` and `emit` calls go through `src/services/nativeTransport.ts`; a lint rule rejects direct `@tauri-apps/api/core|event` imports elsewhere. In demo mode the scripted adapter (`src/demo/demoTransport.ts`) answers from the mock. It fails closed: a command, channel or emit without a mock rejects with `demo mock missing: <name>` and is counted for `demo-status`. Only the named passthrough allowlist in that module reaches the backend: the bridge result transport, `write_self_screenshot`, `capture_native_snapshot` and `get_about_info`, plus the bridge and native Edit-menu channels. Window and opener/dialog plugin calls stay outside the seam.
 
 The app still renders when a startup call has no mock; the failure shows as the app's ordinary error state.
 
@@ -58,7 +58,7 @@ An overlay (schema `pivan.demo-overlay.v1`) is a regular JSON file of at most 2 
 - `scripts/dev_bridge.sh demo-run-script <name>` plays a mock script, for example `live-session` for a streaming session.
 - `scripts/dev_bridge.sh demo-status` lists the mock identities, the passthrough allowlist and every unmocked call with its count.
 
-- `scripts/dev_bridge.sh demo-capture <out> [css-selector] [scale]` writes a PNG at an integer scale of 1–3 (default 2) once fonts are ready. Ordinary `capture-self` is unchanged and follows the display's pixel ratio.
+- `scripts/dev_bridge.sh demo-capture <out> [css-selector] [scale] [method]` writes a PNG once fonts are ready, at an integer scale of 1–3 (default 2). The default `native` uses [WebKit viewport pixels](live-rendering.md#native-webkit-stills); explicitly pass `self-dom` to reconstruct the DOM instead.
 
 Outside demo mode the four demo commands return 409 with `demo mode is not active`.
 
@@ -103,9 +103,9 @@ Each scene runs on its own fresh `demo:open` instance that the command starts, u
 ```
 
 - **Mock:** `base` is `"default"` (the committed base mock) or `null` for an empty base. Overlays are file paths (relative to the scene file; regular files, no symlinks, at most 2 MiB) or inline overlay objects.
-- **Window:** logical size and capture scale; the default is 1440×920 at 2x, so a full-page still measures 2880×1840 px. The runner resizes the window in physical pixels from the display's pixel ratio and fails when the OS clamps it.
+- **Window:** logical size and capture scale; the default is 1440×920 at 2x, so a full-viewport still measures 2880×1840 px. The runner resizes the window in physical pixels from the display's pixel ratio and fails when the OS clamps it. A capture step's `method` overrides `window.method`; otherwise the scene uses `native`.
 - **Steps** (in order; each failing step stops the run with its index and the bridge error): `scenePatch` (the allowlist above), `runScript`, `bridge` limited to `click-selector`, `scroll-selector` and `set-input-value`, `waitForSelector`, `waitForText` and `capture`. `raw` and `dispatch` are not steps. Wait on a selector or text, never a fixed sleep alone; `settleMs` (default 400) is the runner's own wait before a capture.
-- **Output:** `<scene>-<capture>.png`, where the scene name is the file name without `.json`, plus `<scene>-manifest.json` with the scene and overlay SHA-256, source revision, sizes and each still's hash.
+- **Output:** `<scene>-<capture>.png`, where the scene name is the file name without `.json`, plus `<scene>-manifest.json` with the scene and overlay SHA-256, source revision, and each still's size, hash and verified `captureMethod`.
 - A step that reaches an unmocked command surfaces the `demo mock missing: <command>` error from `demo-status`; add the mock to the base mock (or an overlay) instead of skipping it.
 
 Validation happens before any launch: schema, step allowlist, overlay files, mock composition and unique capture names refuse with `<file>: <JSON path>: <reason>`. The committed scenes are validated by `src/__tests__/demoScenes.test.ts` in the existing Vitest jobs, which also rejects real names and paths. Rendering the same scene twice gives the same file names and sizes; text that derives from the clock, such as the Details tab's last-updated time, differs between runs. Stills are local evidence: never commit or upload them, and read the [curated product-image rule](../dev-bridge.md#curated-product-images) before using one in documentation.

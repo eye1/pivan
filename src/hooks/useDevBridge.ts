@@ -4,7 +4,7 @@ import { deliverKeyCommand } from "../app/devBridgeKeys";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import type { UnknownAction } from "@reduxjs/toolkit";
-import { captureSelfScreenshot } from "../lib/captureSelfScreenshot";
+import { captureScreenshot } from "../lib/captureSelfScreenshot";
 import {
   onDevBridgeCommand,
   reportDevBridgeResult,
@@ -725,7 +725,10 @@ export function useDevBridge() {
           if (!outputPath) {
             return fail("capture-self requires out/outputPath");
           }
-          const result = await captureSelfScreenshot(outputPath, command.selector);
+          const result = await captureScreenshot(outputPath, command.selector, {
+            method: command.method,
+            defaultMethod: "self-dom",
+          });
           return { ok: true, ...result };
         }
         case "ui-profiler-enable":

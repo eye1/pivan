@@ -105,48 +105,31 @@ rendering. If required live progress still fails, retain original failures and
 report the boundary; do not silently substitute static evidence or change permissions.
 
 <a id="native-snapshot-feasibility-decision-t1520"></a>
+<a id="native-snapshot-feasibility-decision"></a>
 
-## Native snapshot feasibility decision
+## Native WebKit stills
 
-**Defer replacement; retain labeled `self-dom`.** Current capture uses html2canvas
-with clone-only color normalization, then the native PNG validator/atomic writer;
-it is DOM reconstruction, not WebKit/native pixels. Unsupported CSS, canvas/media
-and color reproduction can differ from the real viewport. Native feasibility here
-is source/API inspection, **not an implemented or tested snapshot**.
+The macOS development bridge can snapshot its own main WKWebView without Screen
+Recording or showing or focusing the window. It uses public
+`takeSnapshotWithConfiguration:completionHandler:` on the main thread with
+`afterScreenUpdates` enabled. The quiet demo launcher is supported; an unresponsive
+WebView can still time out. Wait for the intended DOM state before requesting a still.
 
-- Existing `web_inspector_ops.rs::inspect` dispatches `with_webview` to the UI thread
-  and borrows Wry's native WKWebView handle. This is a plausible integration seam,
-  not a new capture capability or permission grant.
-- Public WebKit `WKWebView.h` declares `takeSnapshotWithConfiguration:completionHandler:`
-  on macOS10.13+, returning an NSImage or NSError asynchronously. The installed SDK
-  marks the view/completion UI-actor-bound. `WKSnapshotConfiguration.h` documents a
-  rect contained within view bounds, width in points/device scaling, and optional
-  `afterScreenUpdates` (10.15+, defaultYES). A future adapter must dispatch on the
-  main thread, keep ownership valid until completion and avoid blocking that thread;
-  use bounded acknowledgement, error/late-completion handling and atomic PNG publication.
-- This targets the WebView viewport, not desktop/window chrome or a CSS-selector
-  subtree. Converting DOM selector geometry to clipped/scaled native coordinates
-  would need a separately reviewed contract. No offscreen/full-document/hidden-view
-  guarantee follows from the header's **visible viewport** contract.
-- Native WebKit rasterization may better match supported CSS/color/composited content
-  than html2canvas, but canvas, video/protected media, color profiles, hidden/offscreen
-  timing, scale and stalled-renderer results are **untested**. A snapshot still cannot
-  prove live scenario progress, trusted input or every production artifact.
-- A future experiment must bind the same caller/window/native identity, output path,
-  method label and errors, with no desktop capture/TCC, show/focus or arbitrary native
-  invoke expansion. An in-process API is not evidence of macOS permission behavior.
-  Adding/expanding Objective-C completion/encoding support requires separately scoped work.
-  Do not silently fall back and label DOM reconstruction native; preserve failures
-  and request any necessary accepted fallback under active smoke policy.
+The snapshot covers the viewport, or the on-screen rectangle enclosing the selector
+rounded outward to whole CSS points. Scroll the element into view before capturing;
+missing, empty or out-of-viewport rectangles are refused. This is a crop of what WebKit
+renders, not an isolated DOM subtree, a full page, or a shot including window chrome.
 
-Evidence: current native inspection/screenshot source and local Xcode SDK public
-`WKWebView.h`/`WKSnapshotConfiguration.h` inspected; no snapshot call, new dependency,
-permission/configuration or capture replacement was introduced. A separate bounded
-native experiment could establish fidelity/visibility before any adoption decision.
+The adapter requests the raster at the capture scale, refuses a size mismatch rather
+than resampling, and encodes sRGB PNG off the main thread. The native acknowledgement
+has a 20-second deadline. Errors and late completions publish no image; a failed native
+capture never silently falls back. See [Screenshot capture](../dev-bridge.md#screenshot-capture)
+for method selection and labels. Snapshot success does not establish a live frame
+clock, native presentation, trusted input or fidelity of untested media.
 
 ### Comparison with the Garmin Trainer recipe
 
-Pivan's `capture-self` is DOM reconstruction, not a native snapshot. The separate
+Pivan's default `capture-self` is DOM reconstruction. The separate
 [Garmin Trainer (E0007) recipe](https://github.com/codexa-bh/ai-garmin-trainer/blob/main/docs/dev-bridge.md#ordinary-artifact-isolated-scenario)
 delivers nonactivating, hydrated real-app actions and native captures under its own
 admission contract. That supports the quiet-first principle, not Pivan capability

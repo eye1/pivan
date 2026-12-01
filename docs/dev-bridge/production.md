@@ -6,7 +6,7 @@ Read this page before capturing from or driving a production build. Ordinary tas
 
 ## Bridge modes in production builds
 
-- Production builds expose a narrow capture-only endpoint by default so the app can write in-app self-snapshot screenshots without macOS Screen Recording.
+- Production builds expose a narrow capture-only endpoint by default for `capture-self` with `self-dom`. The native WebKit method is refused in both production bridge modes.
 - Full production UI-driving commands require the explicit smoke/test opt-in `PIVAN_SMOKE_BRIDGE=1`; production/release builds ignore the generic `PIVAN_DEV_BRIDGE` flag for full control.
 - Production capture-only mode accepts `capture-self`, `memory-diagnostic-export`, native `web-inspector-status` / `web-inspector-revoke` (see below), plus the narrow `ui-profiler-enable`, `ui-profiler-summary`, `ui-profiler-reset`, and `ui-profiler-disable` diagnostics. These commands do not drive UI intent; screenshots render current DOM state, the memory export only reads bounded diagnostics, and profiler commands only toggle/fetch the bounded in-memory UI-blocking profiler.
 - Capture-only production bridge is for self-snapshot screenshots, not general production automation.

@@ -164,6 +164,23 @@ class BridgeDispatch(BridgeCli):
                 self.assertNotEqual(0, self.run_cli(*args).returncode)
                 self.assertEqual("", self.recorded())
 
+    def test_capture_methods_are_opt_in_arguments_and_invalid_values_never_post(self):
+        for command, args, default in (("capture-self", (), "self-dom"),
+                                       ("demo-capture", ("2",), "native")):
+            with self.subTest(command=command):
+                self.assertNotIn("method", self.payload(command, "a.png"))
+                self.assertIn(f"{default} (default", self.run_cli("help", command).stdout)
+                for method in ("native", "self-dom"):
+                    payload = self.payload(command, "a.png", "", *args, method)
+                    self.assertEqual(method, payload["method"])
+                    self.assertNotIn("selector", payload)
+                for invalid in ("unavailable", ""):
+                    self.calls.unlink(missing_ok=True)
+                    result = self.run_cli(command, "a.png", "", *args, invalid)
+                    self.assertEqual(2, result.returncode)
+                    self.assertIn("method must be native or self-dom", result.stderr)
+                    self.assertEqual("", self.recorded())
+
     def test_help_looking_arguments_to_operational_commands_still_dispatch(self):
         self.assertEqual({"type": "assert-text", "text": "--help"}, self.payload("assert-text", "--help"))
         self.assertEqual({"type": "send-pi-input", "text": "help"}, self.payload("send-pi-input", "help"))

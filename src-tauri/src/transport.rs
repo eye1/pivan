@@ -65,6 +65,15 @@ pub(crate) fn write_self_screenshot(
 }
 
 #[tauri::command]
+pub(crate) async fn capture_native_snapshot<R: Runtime>(
+    caller: tauri::WebviewWindow<R>,
+    output_path: String,
+    request: screenshot_ops::SnapshotRequest,
+) -> Result<screenshot_ops::ScreenshotCaptureResult, String> {
+    screenshot_ops::capture_native(caller, output_path, request).await
+}
+
+#[tauri::command]
 pub(crate) async fn get_runtime_cli_tools<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<Vec<runtime_cli_tools::RuntimeToolDiagnostic>, String> {

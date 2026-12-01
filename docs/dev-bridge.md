@@ -144,9 +144,12 @@ If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrap
 
 ## Screenshot capture
 
-Use Pivan's in-app self-snapshot bridge for normal task screenshots. It renders the app DOM to a PNG from inside the frontend and asks the Rust backend to write the file, avoiding macOS Screen Recording/TCC, window IDs, and desktop visibility issues **for capture**. A successful PNG does not prove the WebView is visible or its animation clock is advancing; see [Hidden WebView diagnosis and recovery](dev-bridge/live-rendering.md#hidden-webview-diagnosis-and-recovery).
-
-Screenshots review current live Tauri DOM state; browser/Vite preview screenshots are not equivalent. Neither proves animation-frame progress; use the [layered diagnosis](dev-bridge/live-rendering.md#hidden-webview-diagnosis-and-recovery) for hidden WebViews.
+Normal task screenshots use `capture-self` with its unchanged `self-dom` default.
+It reconstructs the live app DOM, including in production capture-only mode.
+`capture-self <out> [css-selector] native` opts into [native WebKit stills](dev-bridge/live-rendering.md#native-webkit-stills)
+in macOS development builds only; pass `""` to omit the selector. Native results say
+`captureMethod: "native-webkit"` and include pixel `width` and `height`. Neither method
+needs Screen Recording, proves live frame progress, or is equivalent to a Vite preview.
 
 ```bash
 # PIVAN_TASK_PATH and PIVAN_WORKSPACE_ROOT must identify the captured task.
@@ -155,17 +158,10 @@ SCREENSHOT=$(PIVAN_DEV_BRIDGE_PORT=18123 scripts/capture_app_window.sh)
 
 Port order: `PIVAN_CAPTURE_BRIDGE_PORT`, `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_PROD_BRIDGE_PORT`, `PIVAN_SMOKE_BRIDGE_PORT`, then `17654`; the helper prints `captureBridgePort=<port>` to stderr. `--help` never captures.
 
-Without an output argument, the helper creates a unique timestamp/UUID PNG under tooling-resolved canonical task scratch `evidence/screenshots/`; full task/workspace context is required. Explicit output paths remain supported for generic captures. Native capture publishes a validated hidden temporary with atomic rename so partial files do not appear in the viewer. The helper captures the Pivan app instance that owns the selected bridge port. The optional second argument is retained only for backwards compatibility and is ignored; pass a CSS selector as the third argument to capture a specific DOM subtree.
-
-`capture_app_window.sh`:
-
-1. verifies the bridge is healthy and advertises `capture-self`;
-2. sends a `capture-self` command to the app frontend;
-3. renders the current app DOM to a PNG data URL without `screencapture`;
-4. asks the Rust backend to write the PNG and verify its signature;
-5. prints the output path to stdout and the metadata and port to stderr.
-
-If `capture-self` fails, record the helper output. Screen Recording/TCC settings are not relevant to this path.
+Without an output argument, the helper creates a unique timestamp/UUID PNG under tooling-resolved canonical task scratch `evidence/screenshots/`; full task/workspace context is required. Explicit output paths remain supported for generic captures. Both methods use the backend's PNG validator and atomic writer, so partial files do not appear.
+`capture_app_window.sh` checks bridge health, requests the DOM method and prints the output path
+on stdout and metadata on stderr. Its second argument is ignored for compatibility; pass a
+CSS selector as the third argument for a DOM subtree. If capture fails, preserve the helper output.
 
 ### Curated product images
 
@@ -256,8 +252,6 @@ Examples of sufficient evidence and its boundary:
   sizing pass can resolve that invariant independently of optional frame telemetry.
   Preserve the original failure; do not assume visibility is the cause or the fix.
 
-Pivan's `capture-self` is DOM reconstruction, not a native snapshot. [Live rendering](dev-bridge/live-rendering.md#native-snapshot-feasibility-decision-t1520) holds the native snapshot decision and the comparison with another repository's native capture recipe.
-
 ## Task/PR evidence summary
 
 This is explanatory text, not a new lifecycle certificate or runtime schema:
@@ -267,7 +261,7 @@ This is explanatory text, not a new lifecycle certificate or runtime schema:
 - **Build/artifact:** actual checks/assembly and artifact identity, or not tested + reason.
 - **Transport/identity:** receipt, owned process, workspace/instance, all three ports;
   frontend readiness and expected/pre/post About tuple. Unavailable is not matching.
-- **DOM reconstruction:** `self-dom`/html2canvas capture success, local reference,
+- **Capture:** actual `self-dom` or `native-webkit` method, success, local reference,
   actual inspection/visible state/changed-and-adjacent result; helper records verbatim.
   Temporary images are local-only, not remotely viewable; no new uploads/Git images
   ([curated product images](#curated-product-images) are the only exception).
@@ -284,7 +278,7 @@ This is explanatory text, not a new lifecycle certificate or runtime schema:
 Backend:
 
 - `src-tauri/src/dev_bridge.rs` — local HTTP server, bridge modes, command envelope, and frontend-result wait.
-- `src-tauri/src/screenshot_ops.rs` — validates and writes frontend-rendered self-snapshot PNGs.
+- `src-tauri/src/screenshot_ops.rs` — app-owned snapshot adapters and atomic PNG publication.
 - Started from `src-tauri/src/lib.rs` during Tauri setup.
 
 Frontend:

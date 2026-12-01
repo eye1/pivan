@@ -50,6 +50,8 @@ function fakeBridge(
     switch (command.type) {
       case "demo-status":
         return ok({ active: true });
+      case "demo-capture":
+        return ok({ captureMethod: command.method === "native" ? "native-webkit" : "self-dom" });
       case "set-window-bounds":
         width = Math.min(Number(command.width) / 2, maxCssWidth);
         return ok();
@@ -91,6 +93,7 @@ describe("scene step commands", () => {
       type: "demo-capture",
       out: "/stage/s-full.png",
       scale: 2,
+      method: "native",
       responseTimeoutMs: 60000,
     });
     expect(commands[7]).toMatchObject({ selector: ".card" });
@@ -137,10 +140,43 @@ describe("running a scene", () => {
       "demo-capture",
     ]);
     expect(captures).toEqual([
-      { name: "full", path: "/stage/full.png", fullPage: true },
-      { name: "part", path: "/stage/part.png", fullPage: false },
+      { name: "full", path: "/stage/full.png", fullPage: true, captureMethod: "native-webkit" },
+      { name: "part", path: "/stage/part.png", fullPage: false, captureMethod: "native-webkit" },
     ]);
   });
+
+  it("requests and carries the verified window method and per-capture override", async () => {
+    const scene = parseDemoScene(
+      {
+        schemaVersion: 1,
+        window: { method: "self-dom" },
+        steps: [{ capture: "dom" }, { capture: "webkit", method: "native" }],
+      },
+      "scene.json",
+    );
+    const { call, log } = fakeBridge();
+    const captures = await runScene(scene, call, { stage: (name) => name, sleep });
+    expect(
+      log.filter((command) => command.type === "demo-capture").map(({ method }) => method),
+    ).toEqual(["self-dom", "native"]);
+    expect(captures.map(({ captureMethod }) => captureMethod)).toEqual([
+      "self-dom",
+      "native-webkit",
+    ]);
+  });
+
+  it.each([undefined, "self-dom"])(
+    "refuses an unverified native result labelled %s",
+    async (captureMethod) => {
+      const { call, log } = fakeBridge((command) =>
+        command.type === "demo-capture" ? ok({ captureMethod }) : null,
+      );
+      await expect(runScene(scene, call, { stage: (name) => name, sleep })).rejects.toThrow(
+        `step 6: demo-capture: expected native-webkit, got ${captureMethod}`,
+      );
+      expect(log.filter((command) => command.type === "demo-capture")).toHaveLength(1);
+    },
+  );
 
   it("waits each capture's settle time before capturing, from the runner and not the app", async () => {
     const { call, log } = fakeBridge();
@@ -233,16 +269,28 @@ describe("capture verification and manifest", () => {
     });
   });
 
-  it("builds a manifest carrying hashes and sizes only", () => {
+  it("builds a manifest carrying hashes, sizes and the actual method", () => {
     const manifest = buildManifest({
       scene: { name: "board", sha256: "a" },
       mock: { base: { name: "demo/mocks/base.ts", sha256: "b" }, overlays: [] },
       sourceRevision: "abc",
       sourceDirty: false,
       window: { width: 1440, height: 920, scale: 2 },
-      captures: [],
+      captures: [
+        {
+          name: "board",
+          file: "board.png",
+          sha256: "c",
+          bytes: 42,
+          width: 2880,
+          height: 1840,
+          fullPage: true,
+          captureMethod: "native-webkit",
+        },
+      ],
     });
     expect(manifest.schema).toBe("pivan.demo-scene-manifest.v1");
+    expect(manifest.captures[0].captureMethod).toBe("native-webkit");
     expect(JSON.stringify(manifest)).not.toMatch(/\/Users\//);
   });
 });

@@ -27,11 +27,14 @@ const APP_READY_SELECTOR = ".app-shell";
 const APP_READY_TIMEOUT_MS = 30_000;
 const CAPTURE_RESPONSE_TIMEOUT_MS = 60_000;
 
+type CaptureLabel = "native-webkit" | "self-dom";
+
 export interface CaptureTarget {
   name: string;
   /** Absolute staging path the app writes to. */
   path: string;
   fullPage: boolean;
+  captureMethod: CaptureLabel;
 }
 
 /** Bridge command for one step; the capture's output path comes from `stage`. */
@@ -64,6 +67,7 @@ export function stepCommand(
       out: stage(step.capture),
       ...(step.selector === null ? {} : { selector: step.selector }),
       scale: scene.window.scale,
+      method: step.method ?? scene.window.method ?? "native",
       responseTimeoutMs: CAPTURE_RESPONSE_TIMEOUT_MS,
     };
   // Allowlisted bridge gestures; the scene parser admits no other command.
@@ -170,13 +174,22 @@ export async function runScene(
     options.onStep?.(index, step);
     const command = stepCommand(step, scene, options.stage);
     if ("capture" in step) await options.sleep(step.settleMs);
-    await expectOk(call, command, index);
-    if ("capture" in step)
+    const reply = await expectOk(call, command, index);
+    if ("capture" in step) {
+      const wanted = command.method === "native" ? "native-webkit" : "self-dom";
+      const captureMethod = reply.result?.captureMethod;
+      if (captureMethod !== wanted)
+        throw new SceneRunError(
+          index,
+          `demo-capture: expected ${wanted}, got ${String(captureMethod)}`,
+        );
       captures.push({
         name: step.capture,
         path: String(command.out),
         fullPage: step.selector === null,
+        captureMethod: wanted,
       });
+    }
   }
   return captures;
 }
@@ -205,6 +218,7 @@ interface ManifestCapture {
   width: number;
   height: number;
   fullPage: boolean;
+  captureMethod: CaptureLabel;
 }
 
 export interface SceneManifest {

@@ -8,7 +8,7 @@ vi.mock("../services/nativeTransport", () => ({
 }));
 
 const capture = vi.hoisted(() => ({ run: vi.fn() }));
-vi.mock("../lib/captureSelfScreenshot", () => ({ captureSelfScreenshot: capture.run }));
+vi.mock("../lib/captureSelfScreenshot", () => ({ captureScreenshot: capture.run }));
 
 import {
   DEMO_SCENE_ACTION_TYPES,
@@ -61,7 +61,7 @@ describe("demo bridge commands outside demo mode", () => {
 });
 
 describe("demo capture", () => {
-  it("captures at the requested scale and selector", async () => {
+  it("defaults to native with the requested scale and selector", async () => {
     transport.current = Promise.resolve(fakeDemo());
     capture.run.mockResolvedValue({ outputPath: "/o.png", pngSignatureOk: true });
     await expect(demoCapture({ out: "/o.png", selector: ".card", scale: 2 })).resolves.toEqual({
@@ -70,7 +70,27 @@ describe("demo capture", () => {
       pngSignatureOk: true,
       scale: 2,
     });
-    expect(capture.run).toHaveBeenCalledWith("/o.png", ".card", { scale: 2 });
+    expect(capture.run).toHaveBeenCalledWith("/o.png", ".card", {
+      defaultMethod: "native",
+      method: undefined,
+      scale: 2,
+    });
+  });
+
+  it("forwards an explicit self-dom choice without changing the result label", async () => {
+    transport.current = Promise.resolve(fakeDemo());
+    capture.run.mockResolvedValueOnce({ captureMethod: "self-dom" });
+    await expect(
+      demoCapture({ out: "/o.png", scale: 3, method: "self-dom" }),
+    ).resolves.toMatchObject({
+      ok: true,
+      captureMethod: "self-dom",
+    });
+    expect(capture.run).toHaveBeenLastCalledWith("/o.png", undefined, {
+      defaultMethod: "native",
+      method: "self-dom",
+      scale: 3,
+    });
   });
 
   it.each([

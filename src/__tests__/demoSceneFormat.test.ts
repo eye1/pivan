@@ -52,6 +52,15 @@ describe("demo scene validation", () => {
     expect(scene.window.scale).toBe(1);
   });
 
+  it("accepts a window method and a per-capture override", () => {
+    const scene = parseDemoScene(
+      { ...good, window: { method: "self-dom" }, steps: [{ capture: "shot", method: "native" }] },
+      "scene.json",
+    );
+    expect(scene.window.method).toBe("self-dom");
+    expect(scene.steps[0]).toMatchObject({ method: "native" });
+  });
+
   it.each([
     [{ ...good, schemaVersion: 2 }, "$.schemaVersion"],
     [{ ...good, extra: 1 }, "$.extra"],
@@ -60,6 +69,7 @@ describe("demo scene validation", () => {
     [{ ...good, window: { width: 100 } }, "$.window.width"],
     [{ ...good, window: { scale: 4 } }, "$.window.scale"],
     [{ ...good, window: { scale: 1.5 } }, "$.window.scale"],
+    [{ ...good, window: { method: "window" } }, "$.window.method"],
     [{ ...good, mock: { base: "other" } }, "$.mock.base"],
     [{ ...good, mock: { overlays: [42] } }, "$.mock.overlays[0]"],
     [{ ...good, mock: { overlays: [{ schema: "wrong" }] } }, "$.mock.overlays[0].schema"],
@@ -87,6 +97,7 @@ describe("demo scene validation", () => {
     [{ capture: "Bad Name" }, "$.steps[0].capture"],
     [{ capture: "a", settleMs: 99999 }, "$.steps[0].settleMs"],
     [{ capture: "a", selector: "" }, "$.steps[0].selector"],
+    [{ capture: "a", method: null }, "$.steps[0].method"],
     [{ capture: "a", bridge: "click-selector" }, "$.steps[0]"],
     [{ unknown: true }, "$.steps[0]"],
   ])("refuses the step %j naming %s", (step, path) => {

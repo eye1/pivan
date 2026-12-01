@@ -142,6 +142,7 @@ pub fn run() {
             transport::complete_dev_bridge_command,
             transport::get_memory_snapshot,
             transport::write_self_screenshot,
+            transport::capture_native_snapshot,
             transport::get_about_info,
             transport::get_web_inspector_status,
             transport::set_web_inspector_enabled,
