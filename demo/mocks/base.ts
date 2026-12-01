@@ -953,14 +953,14 @@ export function OfflineBadge({ map, downloadedAt }: { map: MapView; downloadedAt
 }
 `;
 
-/** Diff content per changed file; the first matching path wins, so each file shows its own change. */
-function comparisonContents(): Array<{ path: string; content: GitComparisonContent }> {
+/** Diff content of one changed file in the demo worktree. */
+function comparisonContent(path: string): GitComparisonContent {
   const added = (modified: string): GitComparisonContent => ({
     original: "",
     modified,
     notice: null,
   });
-  return [
+  const found = [
     {
       path: "src/map/RouteOverlay.ts",
       content: { original: ROUTE_OVERLAY_BEFORE, modified: ROUTE_OVERLAY_AFTER, notice: null },
@@ -987,17 +987,30 @@ function comparisonContents(): Array<{ path: string; content: GitComparisonConte
         `import { cachedTiles } from "../TileCache";\n\ntest("returns nothing for an uncached region", () => {\n  expect(cachedTiles("alps-west")).toBeUndefined();\n});\n`,
       ),
     },
-  ];
+  ].find((item) => item.path === path);
+  if (!found) throw new Error(`demo mock has no comparison content for ${path}`);
+  return found.content;
 }
 
 const MAPS_WORKTREE = `${ROOT}/worktrees/trailhead-mobile-app/t0141-offline-trail-maps`;
 
+const comparisonEntry = (
+  path: string,
+  status: string,
+  scope: GitComparisonEntry["scope"],
+): GitComparisonEntry => ({ path, oldPath: null, status, scope });
+
+const BRANCH_ENTRIES = [
+  comparisonEntry("src/map/OfflineTileSource.ts", "A", "branch"),
+  comparisonEntry("src/map/TileCache.ts", "M", "branch"),
+  comparisonEntry("src/map/__tests__/tileCache.test.ts", "A", "branch"),
+];
+const LOCAL_ENTRIES = [
+  comparisonEntry("src/map/RouteOverlay.ts", "M", "unstaged"),
+  comparisonEntry("src/map/OfflineBadge.tsx", "A", "untracked"),
+];
+
 function comparison(now: number): GitComparison {
-  const entry = (
-    path: string,
-    status: string,
-    scope: GitComparisonEntry["scope"],
-  ): GitComparisonEntry => ({ path, oldPath: null, status, scope });
   return {
     root: MAPS_WORKTREE,
     branch: "t0141-offline-trail-maps",
@@ -1012,15 +1025,8 @@ function comparison(now: number): GitComparison {
     },
     metadataPaths: [],
     branchError: null,
-    branchEntries: [
-      entry("src/map/OfflineTileSource.ts", "A", "branch"),
-      entry("src/map/TileCache.ts", "M", "branch"),
-      entry("src/map/__tests__/tileCache.test.ts", "A", "branch"),
-    ],
-    localEntries: [
-      entry("src/map/RouteOverlay.ts", "M", "unstaged"),
-      entry("src/map/OfflineBadge.tsx", "A", "untracked"),
-    ],
+    branchEntries: BRANCH_ENTRIES,
+    localEntries: LOCAL_ENTRIES,
     branchLimited: false,
     localLimited: false,
     observedAt: now - 30_000,
@@ -1198,9 +1204,10 @@ export default function baseMock(now: number): DemoMock {
       list_all_git_changes: value(gitStatus()),
       observe_git_comparison: value(comparison(now)),
       read_git_comparison_file: {
-        cases: comparisonContents().map(({ path, content }) => ({
-          match: { entry: { path } },
-          value: content,
+        // The app sends the whole entry; match it exactly so each file shows its own diff.
+        cases: [...BRANCH_ENTRIES, ...LOCAL_ENTRIES].map((entry) => ({
+          match: { entry },
+          value: comparisonContent(entry.path),
         })),
         default: { error: "No comparison content for this file in the demo workspace" },
       },
