@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import { installClipboardMock } from "./test-utils";
 import { DiffRepoGroup } from "../features/git/ui/DiffRepoGroup";
 import type { GitRepoStatus } from "../shared/git";
@@ -56,6 +56,55 @@ describe("DiffRepoGroup", () => {
     installClipboardMock();
     mockResolveGitHubUrl.mockResolvedValue("https://github.test/repo/blob/main/README.md");
   });
+  it("sorts Changed and New files sections separately by displayed filename", () => {
+    const file = (repoRelativePath: string, status: string) => ({
+      path: `/ws/repos/ai-mvps/${repoRelativePath}`,
+      repoRelativePath,
+      status,
+    });
+    render(
+      <DiffRepoGroup
+        label="ai-mvps"
+        repoStatus={{
+          ...repoStatus,
+          files: [
+            file("src/piAuth.ts", "M"),
+            file("eslint.config.mjs", "M"),
+            file("file10.md", "??"),
+            file("about.ts", "M"),
+            file("docs/File2.md", "??"),
+            file("Button.tsx", "??"),
+          ],
+        }}
+        selectedDiffPath={null}
+        isExpanded
+        showCommitAction={false}
+        onToggleExpanded={vi.fn()}
+        onOpenDiff={vi.fn()}
+        onCommitAndPush={vi.fn().mockResolvedValue("ok")}
+      />,
+    );
+    const names = (heading: string) =>
+      within(screen.getByText(heading).parentElement!)
+        .getAllByRole("button")
+        .map((button) => button.textContent ?? "");
+    const changed = names("Changed");
+    const added = names("New files");
+    expect(changed.findIndex((t) => t.includes("about.ts"))).toBeLessThan(
+      changed.findIndex((t) => t.includes("eslint.config.mjs")),
+    );
+    expect(changed.findIndex((t) => t.includes("eslint.config.mjs"))).toBeLessThan(
+      changed.findIndex((t) => t.includes("piAuth.ts")),
+    );
+    expect(added.findIndex((t) => t.includes("Button.tsx"))).toBeLessThan(
+      added.findIndex((t) => t.includes("File2.md")),
+    );
+    expect(added.findIndex((t) => t.includes("File2.md"))).toBeLessThan(
+      added.findIndex((t) => t.includes("file10.md")),
+    );
+    expect(changed.some((t) => t.includes("file10.md"))).toBe(false);
+  });
+
   it("renders collapsed when controlled as collapsed and notifies on toggle click", () => {
     const onToggleExpanded = vi.fn();
     render(

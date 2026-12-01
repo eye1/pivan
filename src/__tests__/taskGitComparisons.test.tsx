@@ -673,6 +673,66 @@ describe("task comparison acquisition and presentation", () => {
     expect(screen.getByRole("heading", { name: "Uncommitted (1)" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "same.txt · HEAD → Index" })).toBeTruthy();
   });
+  it("orders Uncommitted as one A–Z filename list with status labels, and the default follows it", async () => {
+    mount(
+      observation({
+        branchEntries: [],
+        localEntries: [
+          { path: "src/piAuth.ts", oldPath: null, status: "M", scope: "unstaged" },
+          { path: "about.ts", oldPath: null, status: "A", scope: "staged" },
+          { path: "eslint.config.mjs", oldPath: null, status: "??", scope: "untracked" },
+          { path: "docs/file10.md", oldPath: null, status: "M", scope: "unstaged" },
+          { path: "docs/file2.md", oldPath: null, status: "M", scope: "unstaged" },
+        ],
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: /·/ }).length).toBeGreaterThan(0),
+    );
+    const labels = screen
+      .getAllByRole("button", { name: /·/ })
+      .map((row) => row.getAttribute("aria-label"))
+      .filter((label) => /· (HEAD|Index|New on disk|Merge-base)/.test(label ?? ""));
+    expect(labels).toEqual([
+      "about.ts · HEAD → Index",
+      "eslint.config.mjs · New on disk",
+      "docs/file2.md · Index → Disk",
+      "docs/file10.md · Index → Disk",
+      "src/piAuth.ts · Index → Disk",
+    ]);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /^about\.ts ·/ }).getAttribute("aria-pressed"),
+      ).toBe("true"),
+    );
+    const rowsByName = screen.getAllByRole("button", {
+      name: /· (HEAD|Index|New on disk|Merge-base)/,
+    });
+    rowsByName[0].focus();
+    fireEvent.keyDown(rowsByName[0], { key: "ArrowDown" });
+    await waitFor(() => expect(rowsByName[1].getAttribute("aria-pressed")).toBe("true"));
+  });
+
+  it("Show more windows over sorted names, so the first page holds the earliest A–Z paths", async () => {
+    // 120 unique paths named z000..z119 in reverse, plus one early name: the first 100 rows are the
+    // earliest sorted names, not the first 100 in Git output order.
+    const paths = Array.from({ length: 120 }, (_, i) => `z${String(119 - i).padStart(3, "0")}.ts`);
+    mount(
+      observation({
+        branchEntries: [],
+        localEntries: [
+          ...paths.map((path) => ({ ...entry, path, scope: "unstaged" as const })),
+          { ...entry, path: "aaa.ts", scope: "unstaged" as const },
+        ],
+      }),
+    );
+    await screen.findByRole("button", { name: /^aaa\.ts ·/ });
+    expect(screen.getAllByRole("button", { name: /· Index → Disk$/ })).toHaveLength(100);
+    expect(screen.queryByRole("button", { name: /^z119\.ts ·/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show more files" }));
+    expect(screen.getByRole("button", { name: /^z119\.ts ·/ })).toBeTruthy();
+  });
+
   it("bounds initial list rendering and visibly labels incomplete and last-known facts", async () => {
     mount(
       observation({

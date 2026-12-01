@@ -10,6 +10,7 @@ import { formatError } from "../../../lib/format";
 import { useCommitAndPushAction } from "../hooks/useCommitAndPushAction";
 import { useFileContextMenu } from "../../workspace/hooks/useFileContextMenu";
 import { DiffFileListItem } from "./DiffFileListItem";
+import { compareChangedFilePaths } from "../domain/changedFileOrder";
 import { FileContextMenu, type FileContextMenuHandlers } from "../../workspace/ui/FileContextMenu";
 
 const DEFAULT_SELECTED_COMMIT_MESSAGE = "wip: commit selected harness files";
@@ -67,13 +68,14 @@ export function DiffRepoGroup({
   onCommitSelected?: (paths: string[], message: string) => Promise<string>;
   fileContextMenuHandlers?: FileContextMenuHandlers;
 }) {
-  const groupedFiles = useMemo(
-    () => ({
-      changed: repoStatus.files.filter((file) => !isNewGitStatus(file.status)),
-      added: repoStatus.files.filter((file) => isNewGitStatus(file.status)),
-    }),
-    [repoStatus.files],
-  );
+  const groupedFiles = useMemo(() => {
+    const byName = (left: GitChangedFile, right: GitChangedFile) =>
+      compareChangedFilePaths(left.repoRelativePath, right.repoRelativePath);
+    return {
+      changed: repoStatus.files.filter((file) => !isNewGitStatus(file.status)).sort(byName),
+      added: repoStatus.files.filter((file) => isNewGitStatus(file.status)).sort(byName),
+    };
+  }, [repoStatus.files]);
 
   const { isCommittingAll, commitNotice, handleCommitAndPushAll } =
     useCommitAndPushAction(onCommitAndPush);
