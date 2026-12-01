@@ -261,6 +261,17 @@ export function prioritizeIncompleteItems(items: ParsedChecklistItem[]) {
   return [...incomplete, ...complete];
 }
 
+/**
+ * Cockpit phase order: unfinished phases keep document order, then completed
+ * phases follow in reverse document order. Presentation only; nested items and
+ * the Markdown source keep their own order.
+ */
+export function prioritizeIncompleteThenReverseCompleted(items: ParsedChecklistItem[]) {
+  const incomplete = items.filter((item) => !isChecklistItemComplete(item));
+  const complete = items.filter((item) => isChecklistItemComplete(item));
+  return [...incomplete, ...complete.reverse()];
+}
+
 // Phase-heading detection for cockpit section sorting
 
 /** True for headings like "Phase 0: …", "Phase 1 — …", "Phase 2 Title". */
@@ -292,7 +303,7 @@ export function isSectionBodyComplete(body: string): boolean {
 
 /**
  * In cockpit mode, sort ## Phase N sections so incomplete phases come first
- * and completed phases sink to the bottom. Non-phase sections stay in place.
+ * and completed phases follow in reverse document order. Non-phase sections stay in place.
  */
 export function sortPhaseHeadingSections(
   sections: ParsedChecklistSection[],
@@ -305,7 +316,7 @@ export function sortPhaseHeadingSections(
   const phaseSections = phaseIndices.map((i) => sections[i]!);
   const incomplete = phaseSections.filter((s) => !isSectionBodyComplete(s.body));
   const complete = phaseSections.filter((s) => isSectionBodyComplete(s.body));
-  const sorted = [...incomplete, ...complete];
+  const sorted = [...incomplete, ...complete.reverse()];
 
   const result = [...sections];
   phaseIndices.forEach((originalIdx, j) => {

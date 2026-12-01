@@ -98,6 +98,48 @@ describe("ChecklistStructuredPane", () => {
     expect(screen.getByText("0/1 done")).toBeTruthy();
   });
 
+  it("orders Cockpit phase cards: unfinished in document order, then completed in reverse", () => {
+    const { container } = preview(
+      "## Phases\n### Phase 1 — First\n- [x] A\n### Phase 2 — Second\n- [ ] B\n### Phase 3 — Third\n- [x] C\n### Phase 4 — Fourth\n- [ ] D\n### Phase 5 — Fifth\n- [x] E",
+      "cockpit",
+    );
+    const titles = [...container.querySelectorAll(".phase-title")].map((node) => node.textContent);
+    expect(titles).toEqual(["Second", "Fourth", "Fifth", "Third", "First"]);
+  });
+
+  it("reverses an all-complete Cockpit checklist without changing labels or item order", () => {
+    const { container } = preview(
+      "## Phases\n### Phase 1 — One\n- [x] Alpha\n- [x] Beta\n### Phase 2 — Two\n- [x] Gamma\n### Phase 3 — Three\n- [-] Delta",
+      "cockpit",
+    );
+    const indexes = [...container.querySelectorAll(".phase-index")].map((node) => node.textContent);
+    expect(indexes).toEqual(["Phase 3", "Phase 2", "Phase 1"]);
+    expect(container.querySelectorAll(".phase-card.done")).toHaveLength(3);
+    const phaseOneCard = [...container.querySelectorAll(".phase-card")][2]!;
+    expect(
+      [...phaseOneCard.querySelectorAll(".checklist-item-text")].map((n) => n.textContent),
+    ).toEqual(["Alpha", "Beta"]);
+  });
+
+  it("keeps Editor natural mode in document order for mixed and all-complete phases", () => {
+    const mixed = preview(
+      "## Phases\n### Phase 1 — First\n- [x] A\n### Phase 2 — Second\n- [ ] B\n### Phase 3 — Third\n- [x] C",
+    );
+    const mixedTitles = [...mixed.container.querySelectorAll(".phase-title")].map(
+      (node) => node.textContent,
+    );
+    expect(mixedTitles).toEqual(["Second", "First", "Third"]);
+    mixed.unmount();
+
+    const complete = preview(
+      "## Phases\n### Phase 1 — First\n- [x] A\n### Phase 2 — Second\n- [x] B",
+    );
+    const completeTitles = [...complete.container.querySelectorAll(".phase-title")].map(
+      (node) => node.textContent,
+    );
+    expect(completeTitles).toEqual(["First", "Second"]);
+  });
+
   it("renders and sorts individual historical phase headings in Cockpit", () => {
     const { container } = preview(
       "## Phase 1 — Finished\n- [x] Old work\n## Phase 2 — Active\n- [ ] Test details here.",

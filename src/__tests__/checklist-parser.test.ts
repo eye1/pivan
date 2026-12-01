@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   parseChecklistDocument,
   prioritizeIncompleteItems,
+  prioritizeIncompleteThenReverseCompleted,
   summarizeChecklistItems,
   isPhaseHeading,
   isSectionBodyComplete,
@@ -201,6 +202,41 @@ describe("summarizeChecklistItems", () => {
 // prioritizeIncompleteItems — exercises isChecklistItemComplete internally
 // ═══════════════════════════════════════════════════════════════════
 
+describe("prioritizeIncompleteThenReverseCompleted", () => {
+  it("keeps unfinished phases in order and reverses completed phases", () => {
+    const parsed = parseChecklistDocument(
+      "## Phases\n\n### Phase 1 — A\n- [x] a\n\n### Phase 2 — B\n- [ ] b\n\n### Phase 3 — C\n- [x] c\n\n### Phase 4 — D\n- [ ] d\n\n### Phase 5 — E\n- [x] e",
+    );
+    const sorted = prioritizeIncompleteThenReverseCompleted(parsed.phases);
+    expect(sorted.map((item) => item.text)).toEqual([
+      "Phase 2 — B",
+      "Phase 4 — D",
+      "Phase 5 — E",
+      "Phase 3 — C",
+      "Phase 1 — A",
+    ]);
+    expect(sorted.map((item) => item.sourceIndex)).toEqual([1, 3, 4, 2, 0]);
+  });
+
+  it("does not reorder nested children of a phase", () => {
+    const parsed = parseChecklistDocument(
+      "## Phases\n\n### Phase 1 — A\n- [x] first\n- [x] second\n- [ ] third",
+    );
+    const sorted = prioritizeIncompleteThenReverseCompleted(parsed.phases);
+    expect(sorted[0]!.children.map((child) => child.text)).toEqual(["first", "second", "third"]);
+  });
+
+  it("leaves the general prioritizer's completed order unchanged", () => {
+    const parsed = parseChecklistDocument(
+      "## Phases\n\n### Phase 1 — A\n- [x] a\n\n### Phase 2 — B\n- [x] b",
+    );
+    expect(prioritizeIncompleteItems(parsed.phases).map((item) => item.text)).toEqual([
+      "Phase 1 — A",
+      "Phase 2 — B",
+    ]);
+  });
+});
+
 describe("prioritizeIncompleteItems", () => {
   it("complete group phases sort to bottom, incomplete to top", () => {
     const parsed = parseChecklistDocument(`## Phases
@@ -324,7 +360,7 @@ describe("isSectionBodyComplete", () => {
 describe("sortPhaseHeadingSections", () => {
   const makeSection = (heading: string, body: string) => ({ heading, body });
 
-  it("moves complete ## Phase N sections to bottom, incomplete to top", () => {
+  it("moves incomplete ## Phase N sections first and reverses completed ones", () => {
     const sections = [
       makeSection("👉 What's left", "- [ ] something"),
       makeSection("Phase 0: done", "| S | ✅ |"),
@@ -336,8 +372,8 @@ describe("sortPhaseHeadingSections", () => {
     expect(sorted[0]!.heading).toBe("👉 What's left");
     expect(sorted[1]!.heading).toBe("Phase 2: active");
     expect(sorted[2]!.heading).toBe("Phase 3: todo");
-    expect(sorted[3]!.heading).toBe("Phase 0: done");
-    expect(sorted[4]!.heading).toBe("Phase 1: done");
+    expect(sorted[3]!.heading).toBe("Phase 1: done");
+    expect(sorted[4]!.heading).toBe("Phase 0: done");
   });
 
   it("leaves non-phase sections in their original positions", () => {
@@ -352,6 +388,24 @@ describe("sortPhaseHeadingSections", () => {
     expect(sorted[1]!.heading).toBe("Phase 1: todo");
     expect(sorted[2]!.heading).toBe("Notes");
     expect(sorted[3]!.heading).toBe("Phase 0: done");
+  });
+
+  it("reverses completed phase sections in Cockpit order, keeping incomplete document order", () => {
+    const sections = [
+      makeSection("Phase 0: done", "| S | ✅ |"),
+      makeSection("Phase 1: active", "| S | 🔴 |"),
+      makeSection("Phase 2: done", "| S | ✅ |"),
+      makeSection("Phase 3: todo", "- [ ] Step"),
+      makeSection("Phase 4: done", "- [x] Step"),
+    ];
+    const sorted = sortPhaseHeadingSections(sections);
+    expect(sorted.map((s) => s.heading)).toEqual([
+      "Phase 1: active",
+      "Phase 3: todo",
+      "Phase 4: done",
+      "Phase 2: done",
+      "Phase 0: done",
+    ]);
   });
 
   it("returns unchanged when fewer than 2 phase sections", () => {

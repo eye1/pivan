@@ -15,6 +15,7 @@ import {
   normalizeChecklistHeading,
   parsePhaseDisplay,
   prioritizeIncompleteItems,
+  prioritizeIncompleteThenReverseCompleted,
   sortPhaseHeadingSections,
   summarizeChecklistItems,
 } from "../documents/checklist-parser";
@@ -167,6 +168,11 @@ export function ChecklistStructuredPane({
     </section>
   ) : null;
 
+  const phaseOrder = (phases: ParsedChecklistItem[]) =>
+    mode === "cockpit"
+      ? prioritizeIncompleteThenReverseCompleted(phases)
+      : prioritizeIncompleteItems(phases);
+
   const isStructuredSection = (section: ParsedChecklistSection) => {
     const h = normalizeChecklistHeading(section.heading);
     return h === "phases" || h === "outputs" || isPhaseHeading(section.heading);
@@ -188,7 +194,7 @@ export function ChecklistStructuredPane({
             <ChecklistSummaryBadge items={document.phases} />
           </div>
           <div className="phase-list">
-            {prioritizeIncompleteItems(document.phases).map((phase, index) => (
+            {phaseOrder(document.phases).map((phase, index) => (
               <ChecklistPhaseCard key={`${phase.text}-${index}`} item={phase} index={index} />
             ))}
           </div>
