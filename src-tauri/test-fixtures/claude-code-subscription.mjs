@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Deterministic Claude stream-json fixture, never a real CLI or network client.
 import assert from "node:assert/strict";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const root = process.env.CLAUDE_FIXTURE_ROOT;
 assert(root, "Explicit disposable fixture root required");
@@ -76,6 +76,12 @@ for await (const line of frames) {
   if (latestText.includes("abort-fixture")) {
     appendFileSync(`${root}/aborting.jsonl`, JSON.stringify({ pid: process.pid }) + "\n");
     continue; // The real provider must cancel this owned child and its relay.
+  }
+  if (latestText.includes("signal-fixture") && !existsSync(`${root}/signal-killed`)) {
+    // First attempt only: die by signal like the real CLI did, then succeed on retry.
+    appendFileSync(`${root}/signal-killed`, "SIGTRAP\n");
+    process.kill(process.pid, "SIGTRAP");
+    await new Promise(() => {});
   }
   appendFileSync(`${root}/queries.jsonl`, JSON.stringify({ type: frame.type }) + "\n");
   const forbidden = latestText.includes("forbidden-fixture");

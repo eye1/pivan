@@ -9,6 +9,7 @@ import type {
 import { comparisonSelectionKey } from "../../../shared/git";
 import { splitFilePath } from "../../../parsers/path-helpers";
 import { comparisonCategoryPaths, type TaskGitStateView } from "../../git/domain/taskGitState";
+import { sortChangedEntries } from "../../git/domain/changedFileOrder";
 import { useTaskComparisons } from "../../git/hooks/useTaskGitInventory";
 import { EmptyState } from "../../../sharedComponents";
 import { fileNavRowProps, navigateFileRowsByArrow } from "./arrowFileNavigation";
@@ -55,9 +56,14 @@ function comparisonReadStatus(context: GitComparisonContext | undefined, view: T
   return { loading, message, statusMessage, reviewStatus };
 }
 
-/** Rows of one group as rendered: current Show more window, first entry per path. */
+/**
+ * Rows of one group as rendered: filename A–Z, then the current Show more window over
+ * those sorted unique paths. Uncommitted is one list across staged, unstaged and new.
+ */
 function groupRows(observation: GitComparison, group: "local" | "branch", visibleCount: number) {
-  const entries = group === "branch" ? observation.branchEntries : observation.localEntries;
+  const entries = sortChangedEntries(
+    group === "branch" ? observation.branchEntries : observation.localEntries,
+  );
   const names = comparisonCategoryPaths(entries);
   const shown = new Set(names.slice(0, visibleCount));
   return {

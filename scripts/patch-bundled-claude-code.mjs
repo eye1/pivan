@@ -134,10 +134,16 @@ function clone<T>(value: T): T {`,
       "    const deliver = (event: AnthropicStreamEvent) => {",
       "    const deliver = (event: AnthropicStreamEvent, receivedMs?: number) => {",
     );
-    return replace(
+    source = replace(
       source,
       "      input.onEvent?.(event);",
       "      input.onEvent?.(event, receivedMs);",
+    );
+    // Pi auto-retries only error text its classifier recognizes ("terminated").
+    return replace(
+      source,
+      'reject(new Error(`Claude Code exited from signal ${signal ?? "unknown"}`));',
+      'reject(new Error(`Claude Code process terminated by signal ${signal ?? "unknown"}`));',
     );
   }
   if (relative !== "src/stream.ts") throw new Error("Unsupported Claude Code patch target");
