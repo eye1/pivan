@@ -169,6 +169,7 @@ npm run -s build
 npm test                # Vitest; do not use Jest-only flags
 npx knip --production
 python3 scripts/check-rust-backend-guardrails.py
+python3 -m unittest scripts.tests.test_rust_backend_guardrails  # Includes the Tauri command contract check
 cargo test --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml task_metadata::tests:: -- --test-threads=1
 python3 scripts/collect_release_note_fragments.py --check
