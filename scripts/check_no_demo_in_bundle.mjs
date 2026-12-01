@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // T1896 gate: the production bundle must contain no demo transport, demo bridge
-// commands or demo mock data. Runs after `vite build` as part of `npm run build`.
+// commands or demo mock data. Runs as the `postbuild` npm hook after every `npm run build`.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 

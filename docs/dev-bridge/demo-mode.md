@@ -24,7 +24,7 @@ All three must hold, or the app uses the real backend exactly as before:
 - `VITE_PIVAN_DEMO=1`, which only the launcher sets in its allowlisted child environment (`launch-dev.sh` refuses the variable without a composed mock);
 - the marked workspace, which the dev server checks before serving `/__pivan_demo/mock.json`.
 
-`npm run build` runs `scripts/check_no_demo_in_bundle.mjs`, which fails if demo code, demo commands or mock data reach the production bundle.
+After every `npm run build`, the `postbuild` hook runs `scripts/check_no_demo_in_bundle.mjs`, which fails if demo code, demo commands or mock data reach the production bundle.
 
 ## Transport
 
