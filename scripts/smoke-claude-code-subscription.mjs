@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import "./test-claude-code-interrupted-replay.mjs";
+import "./test-claude-code-signal-exit.mjs";
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 assert(process.argv[2], "Usage: smoke-claude-code-subscription.mjs <fresh-task-scratch>");
 const root = resolve(process.argv[2]);
@@ -488,6 +489,8 @@ try {
       .some((record) => record.type === "tool_execution_end" && record.isError === true),
     "Pivan guard must still block a forbidden read",
   );
+  // Retry is disabled for the host-wide scenarios above; enable it for abort and signal exit.
+  await active.request("set_auto_retry", { enabled: true });
   start = active.records.length;
   await active.request("prompt", { message: "abort-fixture" });
   await active.wait((record) => record.type === "agent_start", start);
@@ -501,6 +504,28 @@ try {
   await active.request("abort");
   await active.wait((record) => record.type === "agent_settled" && record.aborted === true, start);
   await waitUntil(() => !processAlive(abortPid), "aborted provider child stopped");
+  assert(
+    !active.records.slice(start).some((record) => record.type === "auto_retry_start"),
+    "A user abort must never be auto-retried",
+  );
+  // A CLI child killed by a signal mid-turn is retried by Pi without a second prompt.
+  start = active.records.length;
+  await active.request("prompt", { message: "signal-fixture" });
+  await active.wait((record) => record.type === "auto_retry_start", start);
+  await active.wait((record) => record.type === "agent_settled", start);
+  const signalRecords = active.records.slice(start);
+  const retryStart = signalRecords.find((record) => record.type === "auto_retry_start");
+  assert.match(retryStart.errorMessage, /terminated by signal SIGTRAP/);
+  assert(signalRecords.some((record) => record.type === "auto_retry_end" && record.success));
+  assert(signalRecords.some((record) => JSON.stringify(record).includes("FIXTURE_RECOVERED")));
+  assert.equal(
+    signalRecords.filter(
+      (record) => record.type === "message_start" && record.message?.role === "user",
+    ).length,
+    1,
+    "Recovery must not need another user prompt",
+  );
+  await active.request("set_auto_retry", { enabled: false });
   start = active.records.length;
   await active.request("prompt", { message: "recover-fixture" });
   await active.wait((record) => record.type === "agent_settled", start);
@@ -571,7 +596,7 @@ try {
     "actual CLI prompt must contain the synthetic error result",
   );
   console.log(
-    "PASS: actual pinned bundle loader/catalog/auth, checked source patch/warm/input refusal, upstream receipt grouping, CLI provenance exclusion, Off exclusion/no discovery generation, Pi-owned guarded tool, abort/recovery and interrupted-history Resume. Provider-free fixture, not subscription/service/billing proof.",
+    "PASS: actual pinned bundle loader/catalog/auth, checked source patch/warm/input refusal, upstream receipt grouping, CLI provenance exclusion, Off exclusion/no discovery generation, Pi-owned guarded tool, abort without retry, signal-exit auto-retry, recovery and interrupted-history Resume. Provider-free fixture, not subscription/service/billing proof.",
   );
 } finally {
   await active.stop();
