@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./nativeTransport";
 
 export interface DevProcessCleanupResult {
   disabled: boolean;

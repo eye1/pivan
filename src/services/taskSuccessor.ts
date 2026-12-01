@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./nativeTransport";
 
 export type SuccessorOutcome = { status: string; message?: string; taskPath?: string };
 export type SuccessorRequest = { id: string; taskPath: string; workspaceRoot: string };

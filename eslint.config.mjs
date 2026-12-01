@@ -8,6 +8,7 @@ import {
   isReactUseEffect,
   noUserDispatchInEffect,
   noRawTauriInvoke,
+  nativeTransportOnlyThroughSeam,
 } from "./tooling/eslint/architecture.mjs";
 
 /**
@@ -390,6 +391,15 @@ export default tseslint.config(
     rules: {
       "no-raw-tauri-invoke/no-raw-tauri-invoke": "error",
     },
+  },
+  // T1896: every native invoke/listen/emit goes through the demo-aware seam.
+  {
+    files: ["src/**/*.ts", "src/**/*.tsx"],
+    ignores: ["src/__tests__/**", "src/piExtensions/**"],
+    plugins: {
+      "native-transport": { rules: { "only-through-seam": nativeTransportOnlyThroughSeam } },
+    },
+    rules: { "native-transport/only-through-seam": "error" },
   },
   {
     files: ["src/**/*.ts", "src/**/*.tsx"],

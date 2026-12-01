@@ -80,6 +80,7 @@
         "src/app/EditorKanban.tsx",
         "src/app/devBridgeKeys.ts",
         "src/app/devBridgeVelocity.ts",
+        "src/app/devBridgeDemo.ts",
         "src/app/useRemoteCiRepair.ts",
         "src/app/frontendRecovery.ts",
         "src/app/recoveryIdentity.ts",
@@ -155,6 +156,10 @@
         "src/services/toolBoundaryGuard.ts",
         "src/services/window.ts",
         "src/services/workspace.ts",
+        "src/services/nativeTransport.ts",
+        "src/demo/demoTransport.ts",
+        "src/demo/install.ts",
+        "src/demo/mockFormat.ts",
         "src/store/staleDevProcessCleanupScheduler.ts"
       ]
     },

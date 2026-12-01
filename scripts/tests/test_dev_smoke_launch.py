@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import socket
 import subprocess
@@ -155,6 +156,87 @@ class SmokeLaunchTests(unittest.TestCase):
         with patch.dict(os.environ, {**self.env, "PIVAN_MANAGED_GIT_TOOLS_ROOT": "/hostile/tools"}, clear=True):
             env = launcher.child_environment(self.fixture, run, "gate", [1234, 1235, 1236])
             self.assertNotIn("PIVAN_MANAGED_GIT_TOOLS_ROOT", env)
+
+    def demo_checkout(self, marker=True):
+        """Copy the real demo composer, format module and mocks; use the real Node."""
+        for name in ("scripts/demo_mock_compose.mjs", "src/demo/mockFormat.ts"):
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(SOURCE / name, self.repo / name)
+        shutil.copytree(SOURCE / "demo/mocks", self.repo / "demo/mocks")
+        shutil.copytree(SOURCE / "src", self.repo / "src", dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("__tests__", "*.css", "assets"))
+        node = shutil.which("node", path=os.environ["PATH"])
+        self.executable("node", f'#!/bin/bash\nexec {shlex.quote(node)} "$@"\n')
+        if marker:
+            (self.fixture / "AGENTS.md").write_text(launcher.DEMO_MARKER)
+
+    def test_demo_requires_marker_and_is_exclusive_with_other_fixtures(self):
+        self.demo_checkout(marker=False)
+        result = self.start("demonomarker", extra=("--demo",))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("marked disposable demo workspace", result.stderr)
+        self.assertFalse((self.scratch / "demonomarker").exists())
+        (self.fixture / "AGENTS.md").write_text(launcher.DEMO_MARKER)
+        for extra in (("--git-comparison-fixture",), ("--rpc-fixture", "pi-fidelity", "--source-harness"),
+                      ("--branch-health-fixture", "--source-harness")):
+            with self.subTest(extra=extra):
+                result = self.start("demoexclusive", extra=("--demo", *extra))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertRegex(result.stderr, "exclusive|requires its|marked disposable")
+                self.assertFalse((self.scratch / "demoexclusive").exists())
+        result = self.start("overlaynodemo", extra=("--overlay", str(self.root / "x.json")))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--overlay requires --demo", result.stderr)
+
+    def test_invalid_or_symlinked_overlay_refuses_before_run_allocation(self):
+        self.demo_checkout()
+        bad = self.root / "bad overlay.json"
+        bad.write_text('{"schema":"pivan.demo-overlay.v1","commands":{"read_log_tail":{"nothing":1}}}')
+        result = self.start("demobad", extra=("--demo", "--overlay", str(bad)))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("bad overlay.json: $.commands.read_log_tail.nothing: unknown field", result.stderr)
+        self.assertFalse((self.scratch / "demobad").exists())
+        self.assertEqual([], list(self.scratch.glob(".demo-mock-*")))
+        good = self.root / "good.json"
+        good.write_text('{"schema":"pivan.demo-overlay.v1","base":null}')
+        link = self.root / "link.json"
+        link.symlink_to(good)
+        result = self.start("demolink", extra=("--demo", "--overlay", str(link)))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("symlinks are not accepted", result.stderr)
+        self.assertFalse((self.scratch / "demolink").exists())
+
+    def test_demo_run_records_mock_identity_and_signals_only_the_child(self):
+        self.demo_checkout()
+        overlay = self.root / "remove one.json"
+        overlay.write_text('{"schema":"pivan.demo-overlay.v1","commands":{"read_log_tail":null}}')
+        result = self.start("demook", extra=("--demo", "--overlay", str(overlay)))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run = self.scratch / "demook"
+        receipt = launcher.read_receipt(run)
+        env = json.loads((run / "child-env.json").read_text())
+        self.assertEqual(env["VITE_PIVAN_DEMO"], "1")
+        self.assertEqual(env["PIVAN_DEMO_MOCK_FILE"], str(run / "demo-mock.json"))
+        composed = json.loads((run / "demo-mock.json").read_text())
+        self.assertEqual(composed["mock"]["schema"], "pivan.demo-mock.v1")
+        self.assertIn("scan_current_workspace", composed["mock"]["commands"])
+        self.assertEqual(receipt["demo"]["mock"], str(run / "demo-mock.json"))
+        self.assertTrue(receipt["demo"]["base"]["name"].endswith("demo/mocks/base.ts"))
+        self.assertEqual(receipt["demo"]["overlays"][0]["name"], str(overlay))
+        self.assertEqual(len(receipt["demo"]["overlays"][0]["sha256"]), 64)
+        self.assertEqual(self.invoke("stop", "--run-dir", str(run)).returncode, 0)
+
+    def test_ordinary_runs_never_inherit_the_demo_signal(self):
+        result = self.start("plain")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        env = json.loads((self.scratch / "plain/child-env.json").read_text())
+        self.assertNotIn("VITE_PIVAN_DEMO", env)
+        self.assertNotIn("PIVAN_DEMO_MOCK_FILE", env)
+        self.assertNotIn("demo", launcher.read_receipt(self.scratch / "plain"))
+        with patch.dict(os.environ, {**self.env, "VITE_PIVAN_DEMO": "1", "PIVAN_DEMO_MOCK_FILE": "/x"}, clear=True):
+            env = launcher.child_environment(self.fixture, self.scratch / "gate", "gate", [1234, 1235, 1236])
+        self.assertNotIn("VITE_PIVAN_DEMO", env)
+        self.assertNotIn("PIVAN_DEMO_MOCK_FILE", env)
 
     def test_native_git_opt_in_is_explicit_and_forwarded_without_credentials(self):
         with patch.dict(os.environ, self.env, clear=True):

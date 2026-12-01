@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./nativeTransport";
 
 export type ChainNode = { taskPath: string; identity: string; successor: string | null };
 export type TaskStartClaim = { sessionId: string; requestId: string };

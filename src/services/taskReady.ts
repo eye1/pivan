@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./nativeTransport";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 
 export type ReadyRequest = { eventId: string; taskPath: string; workspaceRoot: string };

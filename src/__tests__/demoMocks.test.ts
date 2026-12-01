@@ -1,0 +1,64 @@
+// Committed demo mocks (T1896): every mock validates, and none contains real
+// people, accounts, home paths, repositories or workspace names.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { composeDemoMock } from "../demo/mockFormat";
+
+const folder = join(__dirname, "../../demo/mocks");
+const files = readdirSync(folder).filter((name) => /\.(json|ts)$/.test(name));
+
+async function load(name: string): Promise<unknown> {
+  if (name.endsWith(".json")) return JSON.parse(readFileSync(join(folder, name), "utf8"));
+  const module = (await import(/* @vite-ignore */ join(folder, name))) as {
+    default: unknown | ((now: number) => unknown);
+  };
+  return typeof module.default === "function"
+    ? module.default(Date.UTC(2030, 0, 15))
+    : module.default;
+}
+
+/** Real identities and paths that must never appear in committed demo data. */
+const DENYLIST: Array<[string, RegExp]> = [
+  ["home path", /\/Users\/|\/home\/[a-z]/i],
+  ["application support path", /Library\/Application Support/i],
+  ["operator account", /\beye1\b/i],
+  ["real repository owner", /codexa|github\.com/i],
+  ["real product workspace", /pivan-workspace|repohub/i],
+  ["real epic slug", /harness-improvements|garmin|not-another-bible|pitch-deck/i],
+  ["e-mail address", /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/],
+  ["access token", /\b(gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,})\b/],
+];
+
+describe("committed demo mocks", () => {
+  it("has a base mock", () => {
+    expect(files).toContain("base.ts");
+  });
+
+  it.each(files)("%s validates as a complete demo mock", async (name) => {
+    const value = await load(name);
+    expect(() => composeDemoMock({ source: { name }, value }, [])).not.toThrow();
+  });
+
+  it.each(files)("%s contains only fictional identities and paths", async (name) => {
+    const text = readFileSync(join(folder, name), "utf8") + JSON.stringify(await load(name));
+    const hits = DENYLIST.filter(([, pattern]) => pattern.test(text)).map(([label]) => label);
+    expect(hits).toEqual([]);
+  });
+
+  it("the denylist catches each category it names", () => {
+    const samples = [
+      "/Users/someone/x",
+      "~/Library/Application Support/app",
+      "owner eye1",
+      "github.com/acme/x",
+      "my pivan-workspace",
+      "E0007-ai-garmin-connect-trainer",
+      "ada@example.org",
+      "ghp_abcdefghijklmnopqrstuvwxyz0123",
+    ];
+    DENYLIST.forEach(([label, pattern], index) =>
+      expect(pattern.test(samples[index]), label).toBe(true),
+    );
+  });
+});

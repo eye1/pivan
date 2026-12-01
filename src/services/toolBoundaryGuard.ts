@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./nativeTransport";
 
 export function setToolBoundaryGuardEnabled(sessionId: string, enabled: boolean): Promise<boolean> {
   return invoke<boolean>("set_tool_boundary_guard_enabled", { sessionId, enabled });

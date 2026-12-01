@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./nativeTransport";
 
 /** Native-validated publication fact; never reconstructed from a tool transcript. */
 export interface TaskCreatedReceipt {

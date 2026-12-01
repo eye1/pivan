@@ -1,4 +1,4 @@
-import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { emit, listen, type UnlistenFn } from "./nativeTransport";
 
 export type NativeEditMenuAction = "selectAll";
 export type NativeEditMenuState = Record<NativeEditMenuAction, boolean>;

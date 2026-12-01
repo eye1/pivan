@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./nativeTransport";
 import type { PiRpcShellContext } from "./piRpc";
 import type { PiSessionHistory } from "../shared/piActivity";
 import type { PiTimingBaseline } from "../shared/piSessionTiming";

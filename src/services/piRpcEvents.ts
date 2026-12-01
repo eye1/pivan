@@ -5,7 +5,7 @@
  * Each pi-rpc event type has one shared Tauri listener. React hooks register lightweight
  * session-scoped handlers that are routed by payload.sessionId inside this module.
  */
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listen, type UnlistenFn } from "./nativeTransport";
 import type {
   PiRpcStatusPayload,
   PiRpcTextPayload,

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./nativeTransport";
 import type { PiTimingTotals } from "../shared/piSessionTiming";
 
 export interface SavedSessionTiming {
