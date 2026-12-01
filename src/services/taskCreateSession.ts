@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./nativeTransport";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 
 export type CreatorClaim = { sessionId: string; requestId: string };

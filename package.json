@@ -6,11 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "postbuild": "node scripts/check_no_demo_in_bundle.mjs",
     "bundled-pi:prepare": "bash scripts/prepare-bundled-pi-cli.sh",
     "smoke:bundled-skills": "node scripts/smoke-bundled-harness-skills.mjs",
     "smoke:bundled-pi": "node scripts/smoke-bundled-pi-compatibility.mjs",
     "smoke:tool-log-origin": "node scripts/test-tool-log-origin.mjs",
     "preview": "vite preview",
+    "demo:open": "env -u BASH_ENV -u ENV bash scripts/launch_dev_smoke.sh demo-open",
     "tauri": "tauri",
     "dev-process:audit": "node scripts/dev_process_audit.mjs",
     "ui-blocking-profiler": "node scripts/ui-blocking-profiler.mjs",

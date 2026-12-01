@@ -38,6 +38,9 @@ Usage:
   scripts/dev_bridge.sh assert-text <text> [css-selector]
   scripts/dev_bridge.sh wait-for-selector '<css-selector>' [timeout-ms] [index]
   scripts/dev_bridge.sh wait-for-text <text> [timeout-ms] [css-selector]
+  scripts/dev_bridge.sh demo-status
+  scripts/dev_bridge.sh demo-scene-patch '<actions-json>'
+  scripts/dev_bridge.sh demo-run-script <script>
   scripts/dev_bridge.sh raw '<command-json>'
   scripts/dev_bridge.sh help [<command>|results]
 
@@ -186,6 +189,53 @@ Limit: a pid is not a process-birth identity, and commitSha (even "-dirty") does
   dirty or hot-reloaded inputs.
 Example:
   scripts/dev_bridge.sh get-about-info > "$EVIDENCE/expected-about.json"
+HELP
+      ;;
+    demo-status)
+      cat <<'HELP'
+Usage: scripts/dev_bridge.sh demo-status
+
+Report demo mode: the base mock and overlay identities (name and SHA-256), the named
+passthrough allowlist, and every native call that had no mock so far, with counts.
+
+Mode: full bridge only, in a demo run started by scripts/launch_dev_smoke.sh demo-open.
+Result: result.active true plus mock, passthrough and unmocked. Outside demo mode the app
+  refuses with 409 and result.active false.
+Limit: lists calls the frontend made, not what a screen would have shown with real data.
+Example:
+  scripts/dev_bridge.sh demo-status
+HELP
+      ;;
+    demo-scene-patch)
+      cat <<'HELP'
+Usage: scripts/dev_bridge.sh demo-scene-patch '<actions-json>'
+
+Replay existing user-intent actions to set a demo scene: a JSON array of 1-50
+{"type": ..., "payload": ...} objects, such as task selection, live session, cockpit
+visibility and tab, sidebar view and Kanban details. The whole list is checked first; one
+action outside the allowlist refuses the patch and dispatches nothing.
+
+Mode: full bridge only, in a demo run started by scripts/launch_dev_smoke.sh demo-open.
+Result: result.applied lists the dispatched action types. A refusal returns 409 with
+  result.allowed. Outside demo mode the app refuses with 409.
+Limit: not a state setter. React-local state (Pi session tabs, cockpit panes) uses click,
+  scroll and set-input-value instead.
+Example:
+  scripts/dev_bridge.sh demo-scene-patch '[{"type":"uiPrefs/cockpitShown"}]'
+HELP
+      ;;
+    demo-run-script)
+      cat <<'HELP'
+Usage: scripts/dev_bridge.sh demo-run-script <script>
+
+Play a named event script from the demo mock, for example a live session streaming text and
+tool calls. Events are delivered with their scripted delays.
+
+Mode: full bridge only, in a demo run started by scripts/launch_dev_smoke.sh demo-open.
+Result: result.steps is the number of scripted events. An unknown name or a non-demo run
+  refuses with 409.
+Example:
+  scripts/dev_bridge.sh demo-run-script live-session
 HELP
       ;;
     get-rendering-status)
@@ -803,6 +853,26 @@ print(json.dumps({"type":command,"selector":selector,"index":int(index)}))' "$1"
   wait-for-text)
     if [ $# -lt 2 ] || [ $# -gt 4 ]; then usage >&2; exit 2; fi
     json_wait_text "$2" "${3:-5000}" "${4:-}" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  demo-status)
+    if [ $# -ne 1 ]; then usage >&2; exit 2; fi
+    json_type "$1" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  demo-scene-patch)
+    if [ $# -ne 2 ]; then usage >&2; exit 2; fi
+    json=$(pivan_python -c 'import json,sys
+try:
+    actions=json.loads(sys.argv[1])
+except ValueError as error:
+    sys.exit("demo-scene-patch requires a JSON array: " + str(error))
+if not isinstance(actions, list):
+    sys.exit("demo-scene-patch requires a JSON array of actions")
+print(json.dumps({"type":"demo-scene-patch","actions":actions}))' "$2") || exit 2
+    post_json "$json"
+    ;;
+  demo-run-script)
+    if [ $# -ne 2 ]; then usage >&2; exit 2; fi
+    pivan_python -c 'import json,sys; print(json.dumps({"type":"demo-run-script","script":sys.argv[1]}))' "$2" | while IFS= read -r json; do post_json "$json"; done
     ;;
   raw)
     if [ $# -ne 2 ]; then usage >&2; exit 2; fi

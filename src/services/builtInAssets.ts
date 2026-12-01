@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./nativeTransport";
 import type { BuiltInAsset, BuiltInContent } from "../shared/builtInAssets";
 
 export function listBuiltInAssets(): Promise<BuiltInAsset[]> {

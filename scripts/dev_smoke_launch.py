@@ -21,6 +21,9 @@ from cargo_worktree import FD, acquire, lease
 
 REPO = Path(__file__).resolve().parent.parent
 SCHEMA = "pivan.disposable-dev.v1"
+# T1896 demo mode: the marked fictional workspace and the committed base mock.
+DEMO_MARKER = "# Disposable Pivan demo workspace\n"
+DEMO_BASE_MOCK = REPO / "demo/mocks/base.ts"
 
 
 def write_receipt(run: Path, receipt: dict) -> None:
@@ -452,6 +455,71 @@ def install_comparison_provider(run: Path, fixture: Path, env: dict[str, str]) -
     env["PIVAN_MANAGED_GIT_TOOLS_ROOT"] = str(run / "fixture-git-tools")
 
 
+def compose_demo_mock(scratch: Path, overlays: list[str], env: dict[str, str]) -> dict:
+    """Validate base + overlays with the frontend's own format module before any run exists."""
+    handle, pending = tempfile.mkstemp(prefix=".demo-mock-", suffix=".json", dir=scratch)
+    os.close(handle)
+    pending_path = Path(pending)
+    command = ["node", str(REPO / "scripts/demo_mock_compose.mjs"), "--base", str(DEMO_BASE_MOCK)]
+    for overlay in overlays:
+        command += ["--overlay", str(Path(overlay).absolute())]
+    command += ["--out", str(pending_path)]
+    result = subprocess.run(command, cwd=REPO, env=env, capture_output=True, text=True, timeout=60)
+    if result.returncode:
+        pending_path.unlink(missing_ok=True)
+        raise ValueError("demo mock refused: " + (result.stderr.strip() or result.stdout.strip())[-2000:])
+    identity = json.loads(result.stdout.strip().splitlines()[-1])
+    return {"path": pending_path, "base": identity["base"], "overlays": identity["overlays"]}
+
+
+def free_ports(count: int) -> list[int]:
+    sockets = []
+    try:
+        for _ in range(count):
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.bind(("127.0.0.1", 0))
+            sockets.append(sock)
+        return [sock.getsockname()[1] for sock in sockets]
+    finally:
+        for sock in sockets:
+            sock.close()
+
+
+def demo_open(args) -> int:
+    """Create the marked fictional demo workspace, then start an isolated demo run."""
+    scratch = Path(args.scratch).resolve(strict=True)
+    parent = scratch
+    if args.task_path:
+        sys.path.insert(0, str(REPO / "tools/pivan-harness/runtime/agent"))
+        from task_scratch import task_scratch_path
+        parent = task_scratch_path(args.task_path, category="disposable", create=True)
+    if not re.fullmatch(r"[A-Za-z0-9]{1,40}", args.instance):
+        raise ValueError("instance must contain 1-40 ASCII letters/digits")
+    fixture = parent / f"{args.instance}workspace"
+    if fixture.exists() or fixture.is_symlink():
+        raise ValueError(f"demo workspace already exists; choose another --instance: {fixture}")
+    for name in ("epics", ".agents/skills"):
+        (fixture / name).mkdir(parents=True)
+    (fixture / "README.md").write_text("# Demo workspace\n\nAll content shown in demo mode is fictional.\n")
+    (fixture / "AGENTS.md").write_text(DEMO_MARKER)
+    # Its own repository, so native Git never discovers an enclosing live one.
+    subprocess.run(["git", "init", "-q", str(fixture)], check=True)
+    ports = [args.port, args.hmr_port, args.bridge_port]
+    if not all(ports):
+        ports = free_ports(3)
+    launch = argparse.Namespace(
+        workspace=str(fixture), scratch=str(scratch), instance=args.instance, task_path=args.task_path,
+        source_harness=False, git_comparison_fixture=False, branch_health_fixture=False, rpc_fixture=None,
+        present_window=args.present_window, port=ports[0], hmr_port=ports[1], bridge_port=ports[2],
+        timeout=args.timeout, demo=True, overlay=args.overlay or [])
+    status = start(launch)
+    if status == 0:
+        run = (parent if args.task_path else scratch) / args.instance
+        print(f"Demo ready. Bridge: PIVAN_DEV_BRIDGE_PORT={ports[2]} scripts/dev_bridge.sh demo-status", flush=True)
+        print(f"Stop: env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir {shlex.quote(str(run))}", flush=True)
+    return status
+
+
 def start_admitted(args, target: Path | None, build_fd: int) -> int:
     evidence_root = managed_paths(args)
     fixture, run = validate_paths(args.workspace, args.scratch, args.instance)
@@ -495,6 +563,15 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
                 or (fixture / "AGENTS.md").read_text() != marker):
             raise ValueError(f"{fixture_name} requires its disposable fixture and --source-harness")
         env["PIVAN_PI_RPC_SOURCE"] = "system"
+    demo = getattr(args, "demo", False)
+    overlays = getattr(args, "overlay", None) or []
+    if overlays and not demo:
+        raise ValueError("--overlay requires --demo")
+    if demo and (fixture_name is not None or branch_fixture or comparison_fixture):
+        raise ValueError("--demo is exclusive with --rpc-fixture, --branch-health-fixture and --git-comparison-fixture")
+    if demo and (fixture / "AGENTS.md").read_text() != DEMO_MARKER:
+        raise ValueError("--demo requires its marked disposable demo workspace")
+    composed = compose_demo_mock(Path(args.scratch), overlays, env) if demo else None
     harness = source_harness_probe(env) if args.source_harness else None
     evidence = evidence_root / args.instance if evidence_root else run
     if evidence_root:
@@ -508,6 +585,11 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
     run.mkdir(mode=0o700)
     for name in ("home", "tmp", "bin", "repositories", "worktrees"):
         (run / name).mkdir()
+    if composed is not None:
+        mock_file = run / "demo-mock.json"
+        composed["path"].replace(mock_file)
+        env["VITE_PIVAN_DEMO"] = "1"
+        env["PIVAN_DEMO_MOCK_FILE"] = str(mock_file)
     (run / "bin/python3").symlink_to(sys.executable)
     env["PATH"] = str(run / "bin") + os.pathsep + env["PATH"]
     if comparison_fixture:
@@ -527,6 +609,8 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
     receipt = {"schema": SCHEMA, "status": "starting", "workspace": str(fixture), "runDir": str(run), "home": env["HOME"], "instance": args.instance, "ports": ports, "launchLog": str(evidence / "launch.log")}
     receipt["presentWindow"] = args.present_window
     receipt["syntheticGitComparisonProvider"] = comparison_fixture
+    if composed is not None:
+        receipt["demo"] = {"mock": env["PIVAN_DEMO_MOCK_FILE"], "base": composed["base"], "overlays": composed["overlays"]}
     if evidence_root:
         receipt.update(evidenceDir=str(evidence), disposableDir=str(run), buildDir=env["CARGO_TARGET_DIR"], taskPath=str(args.task_path),
                        buildBinding=build_binding(target),
@@ -586,10 +670,21 @@ def main() -> int:
     launch.add_argument("--branch-health-fixture", action="store_true", help="explicit protected-branch provider fixture; requires marked workspace/source harness and starts no Pi worker")
     launch.add_argument("--present-window", action="store_true", help="opt in to visible/focused dev startup without always-on-top; readiness is not a live-smoke pass")
     launch.add_argument("--rpc-fixture", choices=("pi-fidelity", "pi-measurement", "simple-kanban", "operator-messages", "guided-prompt-capture", "task-created", "task-ready", "task-create-session", "remote-ci-repair", "task-start-selection"), help="explicit disposable provider-free fixture; never inherited")
+    launch.add_argument("--demo", action="store_true", help="demo mode: fictional mocks instead of native data; requires the marked demo workspace")
+    launch.add_argument("--overlay", action="append", help="with --demo: demo overlay JSON applied in order (repeatable)")
     launch.add_argument("--port", type=int, required=True)
     launch.add_argument("--hmr-port", type=int)
     launch.add_argument("--bridge-port", type=int, required=True)
     launch.add_argument("--timeout", type=float, default=180, help="readiness seconds (default 180)")
+    demo = commands.add_parser("demo-open", help="create a marked fictional demo workspace and start demo mode")
+    demo.add_argument("--scratch", required=True, help="dedicated scratch root (canonical task root with --task-path)")
+    demo.add_argument("--task-path", help="explicit managed task identity")
+    demo.add_argument("--instance", default="demo", help="fresh run name (default: demo)")
+    demo.add_argument("--overlay", action="append", help="demo overlay JSON applied in order (repeatable)")
+    demo.add_argument("--present-window", action="store_true", help="explicitly authorized visible/focused window")
+    for name in ("--port", "--hmr-port", "--bridge-port"):
+        demo.add_argument(name, type=int, help="fixed port (default: three free ports)")
+    demo.add_argument("--timeout", type=float, default=180, help="readiness seconds (default 180)")
     shutdown = commands.add_parser("stop", help="request owned cleanup; retain all evidence")
     shutdown.add_argument("--run-dir", required=True)
     args = parser.parse_args()
@@ -597,6 +692,8 @@ def main() -> int:
         return stop(args.run_dir)
     if not 0 < args.timeout <= 1800:
         parser.error("timeout must be > 0 and <= 1800 seconds")
+    if args.command == "demo-open":
+        return demo_open(args)
     return start(args)
 
 

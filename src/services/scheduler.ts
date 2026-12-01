@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./nativeTransport";
 import {
   STORAGE_CACHE_ERRORS,
   STORAGE_RESOURCE_LIMITS,

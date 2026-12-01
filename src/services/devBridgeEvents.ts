@@ -1,7 +1,6 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, listen, type UnlistenFn } from "./nativeTransport";
 import type { StorageSmokeScenario } from "../lib/schedulerObservations";
 import type { RenderingRequest } from "../lib/renderingStatus";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export type DevBridgeResult = {
   ok: boolean;

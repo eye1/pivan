@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./nativeTransport";
 import type { ClaudeCodeSubscriptionSnapshot } from "../shared/claudeCodeSubscription";
 
 export function getClaudeCodeSubscription(): Promise<ClaudeCodeSubscriptionSnapshot> {

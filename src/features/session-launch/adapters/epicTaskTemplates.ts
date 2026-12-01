@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../../../services/nativeTransport";
 import type { EpicTaskTemplateCatalog } from "../domain/epicTaskTemplates";
 
 export function listEpicTaskTemplates(expectedWorkspaceRoot: string, epicId: string) {

@@ -84,6 +84,13 @@ case "${PIVAN_DEV_PRESENT_WINDOW:-0}" in
   *) echo "PIVAN_DEV_PRESENT_WINDOW must be 0 or 1" >&2; exit 2 ;;
 esac
 
+# Demo mode (T1896) is admitted only by the disposable launcher's --demo, which
+# composes the mock and marks the workspace; never from an ambient variable.
+if [ -n "${VITE_PIVAN_DEMO:-}" ] && { [ "$VITE_PIVAN_DEMO" != 1 ] || [ ! -f "${PIVAN_DEMO_MOCK_FILE:-}" ]; }; then
+  echo "VITE_PIVAN_DEMO is set outside a demo launch; use scripts/launch_dev_smoke.sh demo-open" >&2
+  exit 2
+fi
+
 CONFIG_FILE="${TMPDIR:-/tmp}/pivan-tauri-dev-${PIVAN_DEV_INSTANCE_ID}.json"
 LOG_FILE="${TMPDIR:-/tmp}/pivan-dev-${PIVAN_DEV_INSTANCE_ID}.log"
 APP_LABEL="Pivan Dev ${PIVAN_DEV_INSTANCE_ID}"

@@ -834,6 +834,12 @@ export function useDevBridge() {
               });
         }
         default:
+          // T1896: demo commands exist only in development builds; production drops this branch.
+          if (
+            import.meta.env.DEV &&
+            String((command as { type: unknown }).type).startsWith("demo-")
+          )
+            return (await import("../app/devBridgeDemo")).handleDemoCommand(command, dispatch);
           return fail("unknown command", { command });
       }
     };

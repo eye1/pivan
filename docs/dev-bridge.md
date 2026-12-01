@@ -22,6 +22,7 @@ Read a page when the task:
 - changes frame-dependent behavior such as animation, follow or scrolling, needs `--present-window` or `get-rendering-status`, or has a required assertion failing although capture works: [Live rendering and hidden WebView](dev-bridge/live-rendering.md).
 - must capture from or drive a production build, or use native inspection status and revocation: [Production bridge](dev-bridge/production.md).
 - investigates memory growth or UI stalls, or needs a manual diagnostic instance on a real workspace: [Memory and performance diagnostics](dev-bridge/diagnostics.md).
+- needs the real app on fictional mock data, such as for screenshots: [Demo mode](dev-bridge/demo-mode.md).
 - wants the Pi bridge or first-run wizard helper scripts, the tooltip focus and Escape recipe, a synthetic image paste or a fixed GUI prompt read: [Helpers and small recipes](dev-bridge/helpers-and-recipes.md).
 
 ## Quick path for task smoke

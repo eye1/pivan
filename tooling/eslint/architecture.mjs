@@ -60,6 +60,43 @@ export const noRawTauriInvoke = {
   },
 };
 
+// T1896: one native transport seam, so demo runs can never miss a call site.
+const nativeTransportModules = new Set(["@tauri-apps/api/core", "@tauri-apps/api/event"]);
+const nativeTransportSeam = "src/services/nativeTransport.ts";
+
+export const nativeTransportOnlyThroughSeam = {
+  meta: {
+    type: "problem",
+    docs: { description: "Route Tauri invoke/listen/emit through services/nativeTransport" },
+    schema: [],
+  },
+  create(context) {
+    const filename = (context.filename ?? "").replaceAll("\\", "/");
+    if (filename.endsWith(nativeTransportSeam)) return {};
+    function check(node, source) {
+      if (typeof source?.value === "string" && nativeTransportModules.has(source.value))
+        context.report({
+          node,
+          message: `Import native invoke/listen/emit from services/nativeTransport, not ${source.value} (T1896 demo transport seam).`,
+        });
+    }
+    return {
+      ImportDeclaration(node) {
+        check(node, node.source);
+      },
+      ExportNamedDeclaration(node) {
+        check(node, node.source);
+      },
+      ExportAllDeclaration(node) {
+        check(node, node.source);
+      },
+      ImportExpression(node) {
+        check(node, node.source);
+      },
+    };
+  },
+};
+
 export function isReactUseEffect(context, node) {
   const callee = node.callee;
   if (callee.type === "Identifier") {
