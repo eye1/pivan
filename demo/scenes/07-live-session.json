@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "description": "Blog shot 7: detail levels of a live, streaming session.",
+  "steps": [
+    {
+      "scenePatch": [
+        {
+          "type": "selection/taskOpened",
+          "payload": {
+            "epicId": "E0003",
+            "taskPath": "/demo/northwind/epics/E0003-trailhead-mobile-app/T0141-offline-trail-maps"
+          }
+        },
+        {
+          "type": "harness/liveSessionChanged",
+          "payload": 11
+        },
+        {
+          "type": "uiPrefs/cockpitShown"
+        },
+        {
+          "type": "tabs/tabActivated",
+          "payload": "task-cockpit:live"
+        },
+        {
+          "type": "uiPrefs/cockpitRailPanelSet",
+          "payload": "session"
+        }
+      ]
+    },
+    {
+      "runScript": "live-session"
+    },
+    {
+      "waitForText": "Starting the airplane-mode smoke",
+      "timeoutMs": 60000
+    },
+    {
+      "capture": "session",
+      "settleMs": 800
+    }
+  ]
+}

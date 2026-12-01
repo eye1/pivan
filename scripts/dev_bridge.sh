@@ -41,6 +41,7 @@ Usage:
   scripts/dev_bridge.sh demo-status
   scripts/dev_bridge.sh demo-scene-patch '<actions-json>'
   scripts/dev_bridge.sh demo-run-script <script>
+  scripts/dev_bridge.sh demo-capture <out> [css-selector] [scale]
   scripts/dev_bridge.sh raw '<command-json>'
   scripts/dev_bridge.sh help [<command>|results]
 
@@ -236,6 +237,26 @@ Result: result.steps is the number of scripted events. An unknown name or a non-
   refuses with 409.
 Example:
   scripts/dev_bridge.sh demo-run-script live-session
+HELP
+      ;;
+    demo-capture)
+      cat <<'HELP'
+Usage: scripts/dev_bridge.sh demo-capture <out> [css-selector] [scale]
+
+Write a PNG of the demo app's DOM at an explicit scale, once fonts are ready.
+
+Arguments:
+  out           PNG path. A relative path is resolved against your current directory.
+  css-selector  default: the whole document body. Pass "" to keep the default and set a scale.
+  scale         integer 1-3, output pixels per CSS pixel; default 2.
+Mode: full bridge, in a demo run started by scripts/launch_dev_smoke.sh demo-open.
+Result: result has outputPath, captureMethod, fileSize, pngSignatureOk and scale.
+Failure: HTTP 409 outside demo mode ("demo mode is not active"), for invalid arguments, or when
+  the selector matches nothing. Ordinary capture-self is unchanged and follows the display scale.
+Limit: a DOM reconstruction, not native pixels. It waits for no scene condition; wait first with
+  wait-for-selector or wait-for-text. The scene runner (npm run demo:scene) calls this.
+Example:
+  scripts/dev_bridge.sh demo-capture "$OUT/board.png" "" 2
 HELP
       ;;
     get-rendering-status)
@@ -873,6 +894,18 @@ print(json.dumps({"type":"demo-scene-patch","actions":actions}))' "$2") || exit 
   demo-run-script)
     if [ $# -ne 2 ]; then usage >&2; exit 2; fi
     pivan_python -c 'import json,sys; print(json.dumps({"type":"demo-run-script","script":sys.argv[1]}))' "$2" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  demo-capture)
+    if [ $# -lt 2 ] || [ $# -gt 4 ]; then usage >&2; exit 2; fi
+    json=$(pivan_python -c 'import json,os,sys
+out,selector,scale=(sys.argv[1:4]+["","",""])[:3]
+try:
+    payload={"type":"demo-capture","out":os.path.abspath(out),"scale":int(scale or 2),"responseTimeoutMs":60000}
+except ValueError:
+    sys.exit("demo-capture scale must be an integer")
+if selector: payload["selector"] = selector
+print(json.dumps(payload))' "$2" "${3:-}" "${4:-}") || exit 2
+    post_json "$json"
     ;;
   raw)
     if [ $# -ne 2 ]; then usage >&2; exit 2; fi

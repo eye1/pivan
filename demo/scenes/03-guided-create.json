@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "description": "Blog shot 3: a Guided Create session asking a questionnaire.",
+  "steps": [
+    {
+      "scenePatch": [
+        {
+          "type": "harness/liveSessionChanged",
+          "payload": 15
+        },
+        {
+          "type": "uiPrefs/cockpitShown"
+        },
+        {
+          "type": "tabs/tabActivated",
+          "payload": "task-cockpit:live"
+        },
+        {
+          "type": "uiPrefs/cockpitRailPanelSet",
+          "payload": "session"
+        }
+      ]
+    },
+    {
+      "waitForText": "Scope"
+    },
+    {
+      "capture": "questionnaire",
+      "settleMs": 800
+    }
+  ]
+}

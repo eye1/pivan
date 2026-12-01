@@ -46,6 +46,11 @@ describe("committed demo mocks", () => {
     expect(hits).toEqual([]);
   });
 
+  it("base accepts the app's raw session commands, so a running demo session shows no liveness error", async () => {
+    const base = (await load("base.ts")) as { commands: Record<string, unknown> };
+    expect(base.commands.pi_rpc_send_raw).toEqual({ value: null });
+  });
+
   it("the denylist catches each category it names", () => {
     const samples = [
       "/Users/someone/x",

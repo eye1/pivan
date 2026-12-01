@@ -7,8 +7,12 @@ vi.mock("../services/nativeTransport", () => ({
   activeDemoTransport: () => transport.current,
 }));
 
+const capture = vi.hoisted(() => ({ run: vi.fn() }));
+vi.mock("../lib/captureSelfScreenshot", () => ({ captureSelfScreenshot: capture.run }));
+
 import {
   DEMO_SCENE_ACTION_TYPES,
+  demoCapture,
   demoRunScript,
   demoScenePatch,
   demoStatus,
@@ -47,7 +51,41 @@ describe("demo bridge commands outside demo mode", () => {
       error: expect.stringContaining("demo mode is not active"),
     });
     await expect(demoRunScript("live")).resolves.toMatchObject({ ok: false });
+    await expect(demoCapture({ out: "/o.png", scale: 2 })).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringContaining("demo mode is not active"),
+    });
     expect(dispatch).not.toHaveBeenCalled();
+    expect(capture.run).not.toHaveBeenCalled();
+  });
+});
+
+describe("demo capture", () => {
+  it("captures at the requested scale and selector", async () => {
+    transport.current = Promise.resolve(fakeDemo());
+    capture.run.mockResolvedValue({ outputPath: "/o.png", pngSignatureOk: true });
+    await expect(demoCapture({ out: "/o.png", selector: ".card", scale: 2 })).resolves.toEqual({
+      ok: true,
+      outputPath: "/o.png",
+      pngSignatureOk: true,
+      scale: 2,
+    });
+    expect(capture.run).toHaveBeenCalledWith("/o.png", ".card", { scale: 2 });
+  });
+
+  it.each([
+    [{ scale: 2 }, "requires out"],
+    [{ out: "/o.png" }, "scale"],
+    [{ out: "/o.png", scale: 4 }, "scale"],
+    [{ out: "/o.png", scale: 1.5 }, "scale"],
+    [{ out: "/o.png", scale: 2, selector: "" }, "selector"],
+  ])("refuses %j before capturing", async (request, reason) => {
+    transport.current = Promise.resolve(fakeDemo());
+    capture.run.mockClear();
+    const result = await demoCapture(request);
+    expect(result).toMatchObject({ ok: false });
+    expect(String(result.error)).toContain(reason);
+    expect(capture.run).not.toHaveBeenCalled();
   });
 });
 

@@ -295,6 +295,7 @@ function kanban(now: number, epic: { id: string; slug: string }, task: Fictional
       : null,
     implementationStartedAt: started ? new Date(started).toISOString() : null,
     createdWithPivanVersion: "0.5.6",
+    firstImplementationPivanVersion: started ? "0.5.6" : undefined,
     plannerModel: PLANNER,
     planningSessionCostUsd: task.planningCostUsd ?? null,
     warnings: [],
@@ -943,6 +944,52 @@ export function drawRoute(map: MapView, route: Route) {
 }
 `;
 
+const OFFLINE_BADGE = `import type { MapView } from "./types";
+
+export function OfflineBadge({ map, downloadedAt }: { map: MapView; downloadedAt: Date }) {
+  if (!map.isOffline) return null;
+  const days = Math.round((Date.now() - downloadedAt.getTime()) / 86_400_000);
+  return <span className="offline-badge">Downloaded {days} days ago</span>;
+}
+`;
+
+/** Diff content per changed file; the first matching path wins, so each file shows its own change. */
+function comparisonContents(): Array<{ path: string; content: GitComparisonContent }> {
+  const added = (modified: string): GitComparisonContent => ({
+    original: "",
+    modified,
+    notice: null,
+  });
+  return [
+    {
+      path: "src/map/RouteOverlay.ts",
+      content: { original: ROUTE_OVERLAY_BEFORE, modified: ROUTE_OVERLAY_AFTER, notice: null },
+    },
+    { path: "src/map/OfflineBadge.tsx", content: added(OFFLINE_BADGE) },
+    {
+      path: "src/map/OfflineTileSource.ts",
+      content: added(
+        `export function offlineTileSource(region: string) {\n  return { region, url: \`cache://tiles/\${region}\` };\n}\n`,
+      ),
+    },
+    {
+      path: "src/map/TileCache.ts",
+      content: {
+        original: "export const cache = new Map<string, Uint8Array>();\n",
+        modified:
+          "export const cache = new Map<string, Uint8Array>();\nexport const TTL_DAYS = 30;\n\nexport function cachedTiles(region: string) {\n  return cache.get(region);\n}\n",
+        notice: null,
+      },
+    },
+    {
+      path: "src/map/__tests__/tileCache.test.ts",
+      content: added(
+        `import { cachedTiles } from "../TileCache";\n\ntest("returns nothing for an uncached region", () => {\n  expect(cachedTiles("alps-west")).toBeUndefined();\n});\n`,
+      ),
+    },
+  ];
+}
+
 const MAPS_WORKTREE = `${ROOT}/worktrees/trailhead-mobile-app/t0141-offline-trail-maps`;
 
 function comparison(now: number): GitComparison {
@@ -1127,6 +1174,9 @@ export default function baseMock(now: number): DemoMock {
       get_tool_boundary_guard_enabled: value(true),
       write_session_timing: value(1),
       pi_rpc_update_session_shell_context: value(null),
+      // Accepts the app's session-state probes and context reads (no replies, so the app never
+      // shows its "state could not be confirmed" diagnostic for a running demo session).
+      pi_rpc_send_raw: value(null),
       pi_rpc_resolve_session_path: value(null),
       // Smoke evidence
       list_task_screenshots: {
@@ -1148,11 +1198,11 @@ export default function baseMock(now: number): DemoMock {
       list_all_git_changes: value(gitStatus()),
       observe_git_comparison: value(comparison(now)),
       read_git_comparison_file: {
-        value: {
-          original: ROUTE_OVERLAY_BEFORE,
-          modified: ROUTE_OVERLAY_AFTER,
-          notice: null,
-        } satisfies GitComparisonContent,
+        cases: comparisonContents().map(({ path, content }) => ({
+          match: { entry: { path } },
+          value: content,
+        })),
+        default: { error: "No comparison content for this file in the demo workspace" },
       },
       cleanup_stale_dev_processes: value({
         disabled: true,

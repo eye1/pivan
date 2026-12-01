@@ -18,6 +18,7 @@
     "scripts/session_lifecycle_memory_profile.mjs!",
     "scripts/ui-blocking-profiler.mjs!",
     "scripts/demo_mock_compose.mjs!",
+    "scripts/demo_scene.mjs!",
     "scripts/check_no_demo_in_bundle.mjs!",
     "demo/mocks/*.ts!",
     "src-tauri/src/pi_auth_ops/helper.js!",
@@ -42,5 +43,6 @@
     "tooling/vitest-node-tests.ts",
     "tooling/vitest-sequencer.ts"
   ],
-  "ignoreDependencies": ["@tauri-apps/plugin-fs"]
+  "ignoreDependencies": ["@tauri-apps/plugin-fs"],
+  "ignoreBinaries": ["pivan-harness"]
 }

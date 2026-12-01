@@ -139,6 +139,15 @@ describe("capture-self rendering boundary", () => {
     document.body.removeAttribute("style");
   });
 
+  it("leaves the scale to the display for ordinary capture and sets it only when asked (T1897)", async () => {
+    await captureSelfScreenshot("out.png", "#footer");
+    expect(vi.mocked(html2canvas).mock.calls[0][1]).not.toHaveProperty("scale");
+    await captureSelfScreenshot("out.png", "#footer", {});
+    expect(vi.mocked(html2canvas).mock.calls[1][1]).not.toHaveProperty("scale");
+    await captureSelfScreenshot("out.png", "#footer", { scale: 2 });
+    expect(vi.mocked(html2canvas).mock.calls[2][1]).toEqual(expect.objectContaining({ scale: 2 }));
+  });
+
   it("propagates genuine rendering errors without writing PNG and cleans only its clone", async () => {
     renderError = new Error('unsupported color function "lab"');
     const before = document.body.innerHTML;

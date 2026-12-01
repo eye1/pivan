@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "description": "Blog shot 4: the Epic Assistant delegating background Create sessions.",
+  "steps": [
+    {
+      "scenePatch": [
+        {
+          "type": "harness/liveSessionChanged",
+          "payload": 16
+        },
+        {
+          "type": "uiPrefs/cockpitShown"
+        },
+        {
+          "type": "tabs/tabActivated",
+          "payload": "task-cockpit:live"
+        },
+        {
+          "type": "uiPrefs/cockpitRailPanelSet",
+          "payload": "session"
+        }
+      ]
+    },
+    {
+      "waitForText": "task-create-session"
+    },
+    {
+      "capture": "epic-assistant",
+      "settleMs": 800
+    }
+  ]
+}

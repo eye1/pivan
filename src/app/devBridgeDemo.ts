@@ -1,4 +1,4 @@
-// Demo-only bridge commands (T1896). Every command refuses unless the native
+// Demo-only bridge commands (T1896, T1897). Every command refuses unless the native
 // transport is running the demo adapter, which only a demo-admitted development
 // run loads. The scene patch replays existing user-intent actions from an
 // explicit allowlist; it is not a generic state setter.
@@ -20,6 +20,7 @@ import {
 import { epicSelected, userTaskOpened } from "../features/workspace/state/selectionSlice";
 import { userTabActivated } from "../features/editor/state/tabsSlice";
 import type { DevBridgeResult } from "../services/devBridgeEvents";
+import { captureSelfScreenshot } from "../lib/captureSelfScreenshot";
 
 type Creator = { type: string; (payload?: never): Action };
 
@@ -65,6 +66,32 @@ export async function demoRunScript(name: unknown): Promise<DevBridgeResult> {
   return result.ok ? { ok: true, script: name, steps: result.steps } : refuse(result.error);
 }
 
+const MAX_CAPTURE_SCALE = 3;
+
+interface DemoCaptureRequest {
+  out?: unknown;
+  selector?: unknown;
+  scale?: unknown;
+}
+
+/**
+ * Capture the current DOM at an explicit scale once fonts are ready (T1897). Demo runs only:
+ * ordinary `capture-self` keeps following the display's pixel ratio. The settle delay is the
+ * caller's: an in-app timer can stall in an unpresented (hidden) window, so none is used here.
+ */
+export async function demoCapture(request: DemoCaptureRequest): Promise<DevBridgeResult> {
+  if (!activeDemoTransport()) return refuse(NOT_DEMO);
+  const { out, selector, scale } = request;
+  if (typeof out !== "string" || !out) return refuse("demo-capture requires out");
+  if (selector !== undefined && (typeof selector !== "string" || !selector))
+    return refuse("demo-capture selector must be a non-empty string");
+  if (!Number.isInteger(scale) || (scale as number) < 1 || (scale as number) > MAX_CAPTURE_SCALE)
+    return refuse(`demo-capture scale must be an integer from 1 to ${MAX_CAPTURE_SCALE}`);
+  await document.fonts?.ready;
+  const result = await captureSelfScreenshot(out, selector, { scale: scale as number });
+  return { ok: true, ...result, scale };
+}
+
 /**
  * Validate the whole patch before dispatching anything, so a refused step
  * leaves the scene unchanged.
@@ -92,11 +119,12 @@ export async function demoScenePatch(
 
 /** Development-only entry from the bridge; unknown demo-* commands are refused. */
 export function handleDemoCommand(
-  command: { type: unknown; actions?: unknown; script?: unknown },
+  command: { type: unknown; actions?: unknown; script?: unknown } & DemoCaptureRequest,
   dispatch: (action: Action) => unknown,
 ): Promise<DevBridgeResult> | DevBridgeResult {
   if (command.type === "demo-status") return demoStatus();
   if (command.type === "demo-scene-patch") return demoScenePatch(command.actions, dispatch);
   if (command.type === "demo-run-script") return demoRunScript(command.script);
+  if (command.type === "demo-capture") return demoCapture(command);
   return refuse(`unknown demo command: ${String(command.type)}`);
 }

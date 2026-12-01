@@ -2,7 +2,7 @@
 
 ← [Dev bridge runbook](../dev-bridge.md)
 
-Read this page to open the real development app on fictional data, for example to stage blog or documentation screenshots, or when changing the demo transport, its mocks or the demo bridge commands. Demo mode runs on the [disposable launcher](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures); its isolation, readiness, stop and capture rules apply unchanged, and so does the [evidence contract](../dev-bridge.md#smoke-evidence-contract). Demo captures are not product images: the [curated product-image rule](../dev-bridge.md#curated-product-images) still decides what may be committed.
+Read this page to open the real development app on fictional data, to render committed scenes to PNG stills (for example blog screenshots), or when changing the demo transport, its mocks, its scenes or the demo bridge commands. Demo mode runs on the [disposable launcher](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures); its isolation, readiness, stop and capture rules apply unchanged, and so does the [evidence contract](../dev-bridge.md#smoke-evidence-contract). Demo captures are not product images: the [curated product-image rule](../dev-bridge.md#curated-product-images) still decides what may be committed.
 
 ## Open the app in demo mode
 
@@ -58,7 +58,9 @@ An overlay (schema `pivan.demo-overlay.v1`) is a regular JSON file of at most 2 
 - `scripts/dev_bridge.sh demo-run-script <name>` plays a mock script, for example `live-session` for a streaming session.
 - `scripts/dev_bridge.sh demo-status` lists the mock identities, the passthrough allowlist and every unmocked call with its count.
 
-Outside demo mode the three demo commands return 409 with `demo mode is not active`.
+- `scripts/dev_bridge.sh demo-capture <out> [css-selector] [scale]` writes a PNG at an integer scale of 1–3 (default 2) once fonts are ready. Ordinary `capture-self` is unchanged and follows the display's pixel ratio.
+
+Outside demo mode the four demo commands return 409 with `demo mode is not active`.
 
 Example: open the base mock's offline-maps task in the Cockpit on its Indicators tab.
 
@@ -71,4 +73,39 @@ scripts/dev_bridge.sh demo-scene-patch '[
   {"type":"uiPrefs/cockpitRailPanelSet","payload":"general"}]'
 ```
 
-An unpresented window becomes hidden a few seconds after launch, and views that poll only while visible (the Smoke gallery) then stop refreshing. Wait for the expected selector or text before capturing.
+A demo run reports the document as visible and delivers animation frames on a timer (`presentDemoWindow` in `src/demo/install.ts`), because an unpresented window otherwise reports hidden and stalls the Smoke gallery refresh and the frame-batched live-session stream. Wait for the expected selector or text before capturing; no step needs a presented window.
+
+## Scenes and stills
+
+A scene is a committed, reviewable JSON file that describes one shot or a short series; `demo/scenes/` holds the blog shots (01–08), an overlay variant (09) and an empty-base scene (10). One command renders it:
+
+```bash
+npm run demo:scene -- --task-path "$PIVAN_TASK_PATH" demo/scenes/01-kanban-board.json
+npm run demo:scene -- --out "$OUT" --scratch "$SCRATCH" demo/scenes/*.json   # standalone, chosen folder
+npm run demo:scene -- --check demo/scenes/*.json                                # validate only, launch nothing
+```
+
+Each scene runs on its own fresh `demo:open` instance that the command starts, uses and stops, also on failure or interrupt. It never attaches to or stops another instance. Without `--out`, stills go to the task scratch `evidence/screenshots/`. An existing output file is never overwritten, and the run refuses before launching when one would be.
+
+```json
+{
+  "schemaVersion": 1,
+  "mock": { "base": "default", "overlays": ["mine.json", { "schema": "pivan.demo-overlay.v1" }] },
+  "window": { "width": 1440, "height": 920, "scale": 2 },
+  "steps": [
+    { "scenePatch": [{ "type": "uiPrefs/cockpitShown" }] },
+    { "bridge": "click-selector", "selector": ".kanban-board-pane", "index": 0 },
+    { "runScript": "live-session" },
+    { "waitForText": "Ready", "selector": ".log", "timeoutMs": 10000 },
+    { "capture": "board", "selector": null, "settleMs": 400 }
+  ]
+}
+```
+
+- **Mock:** `base` is `"default"` (the committed base mock) or `null` for an empty base. Overlays are file paths (relative to the scene file; regular files, no symlinks, at most 2 MiB) or inline overlay objects.
+- **Window:** logical size and capture scale; the default is 1440×920 at 2x, so a full-page still measures 2880×1840 px. The runner resizes the window in physical pixels from the display's pixel ratio and fails when the OS clamps it.
+- **Steps** (in order; each failing step stops the run with its index and the bridge error): `scenePatch` (the allowlist above), `runScript`, `bridge` limited to `click-selector`, `scroll-selector` and `set-input-value`, `waitForSelector`, `waitForText` and `capture`. `raw` and `dispatch` are not steps. Wait on a selector or text, never a fixed sleep alone; `settleMs` (default 400) is the runner's own wait before a capture.
+- **Output:** `<scene>-<capture>.png`, where the scene name is the file name without `.json`, plus `<scene>-manifest.json` with the scene and overlay SHA-256, source revision, sizes and each still's hash.
+- A step that reaches an unmocked command surfaces the `demo mock missing: <command>` error from `demo-status`; add the mock to the base mock (or an overlay) instead of skipping it.
+
+Validation happens before any launch: schema, step allowlist, overlay files, mock composition and unique capture names refuse with `<file>: <JSON path>: <reason>`. The committed scenes are validated by `src/__tests__/demoScenes.test.ts` in the existing Vitest jobs, which also rejects real names and paths. Rendering the same scene twice gives the same file names and sizes; text that derives from the clock, such as the Details tab's last-updated time, differs between runs. Stills are local evidence: never commit or upload them, and read the [curated product-image rule](../dev-bridge.md#curated-product-images) before using one in documentation.

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "description": "Blog shot 8: Kanban analytics (velocity and median execution time).",
+  "steps": [
+    {
+      "scenePatch": [
+        {
+          "type": "uiPrefs/cockpitHidden"
+        }
+      ]
+    },
+    {
+      "bridge": "click-selector",
+      "selector": "[title=\"Open Kanban board (⌘6)\"]"
+    },
+    {
+      "waitForSelector": "[aria-label=\"Velocity\"]"
+    },
+    {
+      "bridge": "click-selector",
+      "selector": "[aria-label=\"Velocity\"]"
+    },
+    {
+      "waitForSelector": ".kanban-velocity-dialog, [role=\"dialog\"]"
+    },
+    {
+      "capture": "analytics",
+      "settleMs": 2500
+    }
+  ]
+}
