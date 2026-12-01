@@ -2,6 +2,7 @@
   "complete_dev_bridge_command": ["request_id", "result"],
   "get_memory_snapshot": [],
   "write_self_screenshot": ["output_path", "png_data_url"],
+  "capture_native_snapshot": ["caller", "output_path", "request"],
   "get_about_info": ["app"],
   "get_web_inspector_status": ["window"],
   "set_web_inspector_enabled": ["window", "enabled"],
