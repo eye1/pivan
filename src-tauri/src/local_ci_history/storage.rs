@@ -47,7 +47,7 @@ pub(super) fn append_history_line(
         .append(true)
         .open(&log_path)
         .map_err(|error| format!("Failed to open Local CI history file: {error}"))?;
-    let _file_lock = lock_history_file(&file)?;
+    lock_history_file_until_close(&file)?;
     let mut record = String::with_capacity(line.len() + 1);
     record.push_str(line);
     record.push('\n');
@@ -57,24 +57,12 @@ pub(super) fn append_history_line(
 }
 
 #[cfg(unix)]
-struct HistoryFileLock(i32);
-
-#[cfg(unix)]
-impl Drop for HistoryFileLock {
-    fn drop(&mut self) {
-        unsafe {
-            libc::flock(self.0, libc::LOCK_UN);
-        }
-    }
-}
-
-#[cfg(unix)]
-fn lock_history_file(file: &fs::File) -> Result<HistoryFileLock, String> {
+fn lock_history_file_until_close(file: &fs::File) -> Result<(), String> {
     use std::os::fd::AsRawFd;
     let fd = file.as_raw_fd();
     let result = unsafe { libc::flock(fd, libc::LOCK_EX) };
     if result == 0 {
-        Ok(HistoryFileLock(fd))
+        Ok(())
     } else {
         Err(format!(
             "Failed to lock Local CI history file: {}",
@@ -84,11 +72,8 @@ fn lock_history_file(file: &fs::File) -> Result<HistoryFileLock, String> {
 }
 
 #[cfg(not(unix))]
-struct HistoryFileLock;
-
-#[cfg(not(unix))]
-fn lock_history_file(_file: &fs::File) -> Result<HistoryFileLock, String> {
-    Ok(HistoryFileLock)
+fn lock_history_file_until_close(_file: &fs::File) -> Result<(), String> {
+    Ok(())
 }
 
 pub(super) fn prune_history(log_dir: &Path, today: NaiveDate) -> Result<(), String> {

@@ -121,6 +121,31 @@ mod contract {
         assert!(fixture.channel.invalidated);
     }
 
+    #[test]
+    fn revocation_marker_write_failure_does_not_restore_native_authority() {
+        let mut fixture = Fixture::new();
+        let workspace = fixture.workspace();
+        fixture.channel.models_enabled = true;
+        fs::create_dir(fixture.channel.directory.join("create-revoked.json")).unwrap();
+        assert!(creation::revoke(&fixture.channel.directory, None).is_err());
+
+        fixture.channel.invalidate();
+
+        assert!(fixture.channel.is_invalidated());
+        assert_eq!(
+            fixture
+                .channel
+                .operation(&workspace, "pending", None, None)
+                .unwrap(),
+            json!([])
+        );
+        assert!(fixture
+            .channel
+            .operation(&workspace, "claim", Some("request"), None)
+            .unwrap_err()
+            .contains("no automatic replay"));
+    }
+
     struct Fixture {
         root: tempfile::TempDir,
         a: PathBuf,

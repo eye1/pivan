@@ -22,12 +22,13 @@ export function serializeSessionMutation<T>(
   sessionId: string,
   operation: () => Promise<T>,
 ): Promise<T> {
-  const result = (pending.get(sessionId) ?? Promise.resolve()).catch(() => {}).then(operation);
+  const previous = pending.get(sessionId) ?? Promise.resolve();
+  const runNext = () => operation();
+  const result = previous.then(runNext, runNext);
   pending.set(sessionId, result);
-  void result
-    .finally(() => {
-      if (pending.get(sessionId) === result) pending.delete(sessionId);
-    })
-    .catch(() => {});
+  const releaseIfCurrent = () => {
+    if (pending.get(sessionId) === result) pending.delete(sessionId);
+  };
+  void result.then(releaseIfCurrent, releaseIfCurrent);
   return result;
 }

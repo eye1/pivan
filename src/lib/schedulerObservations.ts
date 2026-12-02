@@ -1,17 +1,13 @@
 import {
   createObservationRegistry,
+  guardJobObserver,
   SCHEDULER_JOBS,
   type JobObserver,
   type JobObservation,
 } from "../shared/schedulerObservations";
 
 const registry = createObservationRegistry();
-const noop: JobObserver = {
-  start: () => null,
-  finish: () => {},
-  active: () => {},
-  dispose: () => {},
-};
+const noop = guardJobObserver();
 export const readFrontendSchedulerObservations = () => [
   ...registry.snapshot(),
   ...(import.meta.env.DEV && storageFixture ? [storageFixture] : []),
@@ -127,36 +123,7 @@ export function observeJob(
       SCHEDULER_JOBS.find((job) => job.id === jobId)?.schedule ?? "Unavailable",
       Date.now,
     );
-    return {
-      start: () => {
-        try {
-          return observer.start();
-        } catch {
-          return null;
-        }
-      },
-      finish: (id, outcome) => {
-        try {
-          observer.finish(id, outcome);
-        } catch {
-          void 0;
-        }
-      },
-      active: (value) => {
-        try {
-          observer.active(value);
-        } catch {
-          void 0;
-        }
-      },
-      dispose: () => {
-        try {
-          observer.dispose();
-        } catch {
-          void 0;
-        }
-      },
-    };
+    return guardJobObserver(observer);
   } catch {
     return noop;
   }

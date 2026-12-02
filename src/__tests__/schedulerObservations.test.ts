@@ -1,10 +1,28 @@
 import { describe, expect, it } from "vitest";
 import {
   createObservationRegistry,
+  guardJobObserver,
   projectSchedulerRows,
   SCHEDULER_JOBS,
   type JobObservation,
 } from "../shared/schedulerObservations";
+
+it("isolates observation failures from every part of job execution", () => {
+  const unavailable = () => {
+    throw new Error("observation unavailable");
+  };
+  const observer = guardJobObserver({
+    start: unavailable,
+    finish: unavailable,
+    active: unavailable,
+    dispose: unavailable,
+  });
+  const id = observer.start();
+  expect(id).toBeNull();
+  expect(() => observer.finish(id, "success")).not.toThrow();
+  expect(() => observer.active(false)).not.toThrow();
+  expect(() => observer.dispose()).not.toThrow();
+});
 
 describe("Background quiet-turn observations", () => {
   const project = (

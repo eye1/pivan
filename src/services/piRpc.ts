@@ -207,13 +207,16 @@ export function piRpcSendAbort(sessionId: string): Promise<void> {
   return invoke<void>("pi_rpc_send_abort", { sessionId });
 }
 
-export function piRpcSendRaw(sessionId: string, json: string): Promise<void> {
-  let command: unknown;
+function inspectRawRpcEnvelope(json: string): { type?: unknown; id?: unknown } | null {
   try {
-    command = JSON.parse(json)?.type;
+    return JSON.parse(json);
   } catch {
-    void 0;
+    return null;
   }
+}
+
+export function piRpcSendRaw(sessionId: string, json: string): Promise<void> {
+  const command = inspectRawRpcEnvelope(json)?.type;
   if (["switch_session", "new_session", "fork", "clone"].includes(String(command))) {
     invalidatePiSessionMutation(sessionId);
     return serializeSessionMutation(sessionId, () =>
@@ -236,12 +239,7 @@ export async function piRpcSendRawAndWaitForResponsePayload(
   timeoutMs = 10_000,
 ): Promise<PiRpcResponsePayload> {
   const expected = new Set(expectedCommands);
-  let expectedResponseId: unknown = null;
-  try {
-    expectedResponseId = JSON.parse(json)?.id ?? null;
-  } catch {
-    expectedResponseId = null;
-  }
+  const expectedResponseId = inspectRawRpcEnvelope(json)?.id ?? null;
   let unlisten: UnlistenFn | null = null;
 
   pendingResponseWaits += 1;

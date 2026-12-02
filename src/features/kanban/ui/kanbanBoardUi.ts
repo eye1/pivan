@@ -125,12 +125,17 @@ export function normalizePersistedTaskAgeFilter(value: unknown): KanbanTaskAgeFi
     : null;
 }
 
-export function persistKanbanFilterPrefs(prefs: KanbanFilterPrefs) {
+function serializeKanbanFilterPrefs(prefs: KanbanFilterPrefs): string | null {
   try {
-    setPivanStorageItem(KANBAN_FILTER_PREF_KEY, JSON.stringify(prefs));
+    return JSON.stringify(prefs);
   } catch {
-    void 0;
+    return null;
   }
+}
+
+export function persistKanbanFilterPrefs(prefs: KanbanFilterPrefs) {
+  const serialized = serializeKanbanFilterPrefs(prefs);
+  if (serialized !== null) setPivanStorageItem(KANBAN_FILTER_PREF_KEY, serialized);
 }
 
 export function metadataText(value: string | number | null | undefined, fallback = "—") {

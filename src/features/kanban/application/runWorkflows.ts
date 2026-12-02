@@ -629,21 +629,24 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
             " The no-input failure could not be recorded in the task trace; inspect the preserved session and request.";
         }
       }
+      const preserveOriginalLaunchError = () => undefined;
       if (taskStartClaim && !launchAttempted)
-        await taskStartOperation(taskStartClaim, "finish", "skipped").catch(() => {});
+        await taskStartOperation(taskStartClaim, "finish", "skipped").catch(
+          preserveOriginalLaunchError,
+        );
       if (guidedReady)
         await taskReadyOperation(
           guidedReady.rpcSessionId,
           guidedReady.eventId,
           "finish",
           launchAttempted ? "uncertain" : "skipped",
-        ).catch(() => {});
+        ).catch(preserveOriginalLaunchError);
       if (successorRequestId)
         await taskSuccessorOperation(
           successorRequestId,
           "finish",
           launchAttempted ? "uncertain" : "skipped",
-        ).catch(() => {});
+        ).catch(preserveOriginalLaunchError);
       facts.error(message);
       throw message;
     } finally {

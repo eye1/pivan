@@ -46,6 +46,15 @@ function sessionNameFor(intake: GuidedCreateTaskIntake) {
   return `Create task · ${guidedCreateTaskCategoryLabel(intake)}`;
 }
 
+async function retainSessionUnlessCloseConfirmed(sessionId: string): Promise<string | undefined> {
+  try {
+    await piRpcCloseSession(sessionId);
+    return undefined;
+  } catch {
+    return sessionId;
+  }
+}
+
 export const startGuidedCreateTaskSession = createAsyncThunk<
   { rpcSessionId: string; cockpitSessionId: number; prompt: string },
   {
@@ -182,12 +191,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
         : formatError(error, "start guided task creation");
       if (intake.images?.length && startedSessionId) {
         if (!sendAttempted) {
-          try {
-            await piRpcCloseSession(startedSessionId);
-            startedSessionId = undefined;
-          } catch {
-            void 0;
-          }
+          startedSessionId = await retainSessionUnlessCloseConfirmed(startedSessionId);
         }
         if (startedSessionId) {
           message =
