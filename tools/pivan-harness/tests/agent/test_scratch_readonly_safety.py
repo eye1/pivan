@@ -4,8 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from test_task_retention import workspace, retention  # noqa: F401
-from test_scratch_readonly import readonly_bundle  # noqa: F401
+from retention_workspace import retention
 
 
 @pytest.mark.parametrize("damage", ["foreign", "flags", "sticky", "acl", "unknown-acl"])

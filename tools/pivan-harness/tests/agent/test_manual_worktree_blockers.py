@@ -4,9 +4,8 @@ import json
 
 import pytest
 
-from test_task_retention import workspace, git, retention  # noqa: F401
-from test_task_retention_worktrees import resources  # noqa: F401
-from test_manual_worktree_replay import isolate, check, commit, other_task  # noqa: F401
+from retention_workspace import git, retention
+from manual_worktree_fixture import isolate as isolate, check, commit, other_task
 from test_manual_worktree_history import CLOSE, START, recovered, recovered_documents, preserved, settled_v1
 from test_rh_kanban_json_validate import canonical
 import source_worktree_lifecycle as lifecycle

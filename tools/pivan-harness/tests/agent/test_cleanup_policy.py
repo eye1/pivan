@@ -2,9 +2,7 @@ from datetime import timedelta
 import json
 
 import pytest
-from test_task_retention import NOW, retention, workspace  # noqa: F401
-from test_task_retention_worktrees import resources  # noqa: F401
-from test_origin_branch_retention import branch_fixture  # noqa: F401
+from retention_workspace import NOW, retention
 from test_disposable_retention import closed
 from task_scratch_categories import resolve, verify
 import task_retention_policy as policy

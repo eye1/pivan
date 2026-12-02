@@ -2,7 +2,7 @@ import json
 from unittest import mock
 
 import pytest
-from test_remote_ci_repair_tasks import repair, incident, provider  # noqa: F401
+from remote_ci_repair_fixture import repair as repair, incident as incident, provider
 
 
 def locator():

@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from test_origin_branch_retention import make_branch_fixture
-from test_task_retention import workspace, git, NOW, retention  # noqa: F401
+from origin_branch_fixture import make_branch_fixture
+from retention_workspace import git, NOW, retention
 from task_retention_smoke_scope import Scope
 from task_scratch import path_identity
 from worktree_paths import worktree_path
