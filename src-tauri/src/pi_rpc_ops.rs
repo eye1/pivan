@@ -57,6 +57,14 @@ const BOUNDARY_ASSETS: &[(&str, &str)] = &[
         "toolBoundaryPolicy.ts",
         include_str!("../../src/piExtensions/toolBoundaryPolicy.ts"),
     ),
+    (
+        "bashReadInference.ts",
+        include_str!("../../src/piExtensions/bashReadInference.ts"),
+    ),
+    (
+        "bashReadEstimate.ts",
+        include_str!("../../src/piExtensions/bashReadEstimate.ts"),
+    ),
     ("pivanLogOrigin.mjs", PIVAN_LOG_ORIGIN_SOURCE),
     (
         "pivanToolBoundaryGuard.ts",

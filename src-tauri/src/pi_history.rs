@@ -959,6 +959,14 @@ fn append_tool_result_activity(
     if let Some(payload) = diff_payload {
         entry["diffPayload"] = serde_json::to_value(payload).unwrap_or(JsonValue::Null);
     }
+    if message["isError"] != true {
+        // The saved tool result keeps Pivan's additive Bash details; no custom entry.
+        if let Some(reads) =
+            pivan_domain::pi_history::inferred_reads::validated_inferred_reads(&message["details"])
+        {
+            entry["inferredReads"] = reads;
+        }
+    }
     entries.push(entry);
 }
 

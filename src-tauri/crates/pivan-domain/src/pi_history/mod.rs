@@ -5,6 +5,7 @@ pub mod activity_range;
 pub mod attachments;
 pub mod compactions;
 pub mod diff;
+pub mod inferred_reads;
 pub mod origin;
 pub mod settings;
 

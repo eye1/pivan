@@ -14,6 +14,50 @@ import time
 import uuid
 
 
+def emit_bash_reads(workspace, persist, emit):
+    """One exact native read plus one Bash chain reading a skill and two sources.
+
+    The Bash result carries the delegate's additive estimated-read details, sized
+    from these fixture files; the production delegate itself is covered offline.
+    """
+    files = {
+        ".agents/skills/demo/SKILL.md": "# Demo skill\n" + "Guidance line.\n" * 160,
+        "src/alpha.ts": "export const alpha = 1;\n" * 400,
+        "src/beta.ts": "export const beta = 2;\n" * 300,
+    }
+    for relative, text in files.items():
+        (workspace / relative).parent.mkdir(parents=True, exist_ok=True)
+        (workspace / relative).write_text(text)
+
+    def size(relative, first=None, last=None):
+        lines = (workspace / relative).read_text().splitlines(keepends=True)
+        chosen = lines if first is None else lines[first - 1:last]
+        return {"bytes": len("".join(chosen).encode()), "lines": len(chosen)}
+
+    read_id = str(uuid.uuid4())
+    read_args = {"path": str(workspace / "src/alpha.ts")}
+    returned = [{"type": "text", "text": (workspace / "src/alpha.ts").read_text()[:6000]}]
+    persist({"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": read_id, "name": "read", "arguments": read_args}]}})
+    emit({"type": "tool_execution_start", "toolCallId": read_id, "toolName": "read", "args": read_args})
+    persist({"type": "message", "message": {"role": "toolResult", "toolCallId": read_id, "toolName": "read", "content": returned, "isError": False}})
+    emit({"type": "tool_execution_end", "toolCallId": read_id, "toolName": "read", "result": {"content": returned}, "isError": False})
+
+    bash_id = str(uuid.uuid4())
+    command = (f"cd '{workspace}'; cat .agents/skills/demo/SKILL.md; "
+               "sed -n 1,300p src/alpha.ts && cat src/beta.ts")
+    reads = [
+        {"path": str(workspace / ".agents/skills/demo/SKILL.md"), "command": "cat", "startLine": None, "endLine": None, **size(".agents/skills/demo/SKILL.md")},
+        {"path": str(workspace / "src/alpha.ts"), "command": "sed", "startLine": 1, "endLine": 300, **size("src/alpha.ts", 1, 300)},
+        {"path": str(workspace / "src/beta.ts"), "command": "cat", "startLine": None, "endLine": None, **size("src/beta.ts")},
+    ]
+    details = {"pivanInferredReads": {"schemaVersion": 1, "reads": reads}}
+    output = [{"type": "text", "text": "(fixture output omitted)"}]
+    persist({"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": bash_id, "name": "bash", "arguments": {"command": command}}]}})
+    emit({"type": "tool_execution_start", "toolCallId": bash_id, "toolName": "bash", "args": {"command": command}})
+    persist({"type": "message", "message": {"role": "toolResult", "toolCallId": bash_id, "toolName": "bash", "content": output, "details": details, "isError": False}})
+    emit({"type": "tool_execution_end", "toolCallId": bash_id, "toolName": "bash", "result": {"content": output, "details": details}, "isError": False})
+
+
 def main():
     if "--version" in sys.argv:
         print("0.87.1")
@@ -128,6 +172,8 @@ def main():
                     emit({"type": "tool_execution_start", "toolCallId": call_id, "toolName": "read", "args": arguments})
                     persist({"type": "message", "message": {"role": "toolResult", "toolCallId": call_id, "toolName": "read", "content": returned, "isError": False}})
                     emit({"type": "tool_execution_end", "toolCallId": call_id, "toolName": "read", "result": {"content": returned}, "isError": False})
+            if text == "bash-reads":
+                emit_bash_reads(workspace, persist, emit)
             if context is not None and text == "context-stale":
                 emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "Synthetic activity"}})
                 threading.Thread(target=settle_stale, daemon=True).start()

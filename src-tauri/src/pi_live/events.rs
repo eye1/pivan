@@ -38,6 +38,8 @@ pub(crate) struct PiRpcEventPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) origin: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) inferred_reads: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) method: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) title: Option<String>,
@@ -486,6 +488,11 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 &tool_use_id,
             )
         });
+        // Display metadata from Pivan's Bash delegate; never for failed results.
+        let inferred_reads = details
+            .as_ref()
+            .filter(|_| !is_error)
+            .and_then(pivan_domain::pi_history::inferred_reads::validated_inferred_reads);
         let mut diff_payload_for_tool_result = None;
         if let Some(pending) = pending_file_edits.remove(&tool_use_id) {
             if !is_error {
@@ -518,6 +525,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 is_error: Some(is_error),
                 duration_ms,
                 origin,
+                inferred_reads,
                 diff_payload: diff_payload_for_tool_result,
                 ..Default::default()
             },

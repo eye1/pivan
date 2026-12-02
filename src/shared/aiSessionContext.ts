@@ -3,9 +3,15 @@ import { isReadEquivalentTool } from "./pi";
 import {
   toolCallEvidence,
   readContribution,
+  inferredReadContribution,
+  inferredReadsOf,
   type ToolCallEvidence,
   type ReadContribution,
 } from "./piToolEvidence";
+import type { InferredRead } from "./inferredReads";
+
+/** Exact native read results versus sizes estimated from a Bash command. */
+export type ReadBasis = "exact" | "inferred";
 import { toolKeyFromCompact } from "./piToolIdentity";
 
 type AiSessionMessageKind = "assistant" | "thinking";
@@ -42,6 +48,7 @@ interface ContextLoadSizeSummary {
 }
 
 interface ContextLoadSummary {
+  basis: ReadBasis;
   contributions: ReadContribution[];
   kind: "skill" | "command" | "pivan file";
   name: string;
@@ -52,6 +59,7 @@ interface ContextLoadSummary {
 }
 
 interface MarkdownReadSummary {
+  basis: ReadBasis;
   name: string;
   path: string;
   readCount: number;
@@ -64,9 +72,13 @@ export interface AiSessionContext {
   latestAssistantMessage: AiSessionMessage | null;
   failedToolCalls: FailedToolCallSummary[];
   contextLoads: ContextLoadSummary[];
+  /** Exact native reads only. */
   contextLoadTotalSize: ContextLoadSizeSummary;
+  /** Estimated Bash reads only; never added to the exact total. */
+  contextLoadInferredTotalSize: ContextLoadSizeSummary;
   markdownReads: MarkdownReadSummary[];
   markdownReadTotalSize: ContextLoadSizeSummary;
+  markdownReadInferredTotalSize: ContextLoadSizeSummary;
 }
 
 interface ToolUseSnapshot {
@@ -234,7 +246,7 @@ function readDedupKey(toolUseId: string | null | undefined, path: string): strin
   return toolUseId ? `tool:${toolUseId}` : `path:${path}`;
 }
 
-function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kib = bytes / 1024;
   if (kib < 1024) return `${kib.toFixed(kib >= 10 ? 0 : 1)} KB`;
@@ -242,14 +254,20 @@ function formatBytes(bytes: number): string {
   return `${mib.toFixed(mib >= 10 ? 0 : 1)} MB`;
 }
 
-function formatSizeSummary(summary: Omit<ContextLoadSizeSummary, "label">): string {
+function formatSizeSummary(
+  summary: Omit<ContextLoadSizeSummary, "label">,
+  basis: ReadBasis = "exact",
+): string {
   if (summary.availableReads === 0) return "size unavailable";
   const unavailableSuffix =
     summary.unavailableReads > 0 ? ` · ${summary.unavailableReads} size unavailable` : "";
-  return `${formatBytes(summary.bytes)}${unavailableSuffix}`;
+  return `${basis === "inferred" ? "≈ " : ""}${formatBytes(summary.bytes)}${unavailableSuffix}`;
 }
 
-function combineSizeSummaries(summaries: ContextLoadSizeSummary[]): ContextLoadSizeSummary {
+function combineSizeSummaries(
+  summaries: ContextLoadSizeSummary[],
+  basis: ReadBasis = "exact",
+): ContextLoadSizeSummary {
   const combined = emptySizeSummary();
   for (const summary of summaries) {
     combined.availableReads += summary.availableReads;
@@ -258,7 +276,7 @@ function combineSizeSummaries(summaries: ContextLoadSizeSummary[]): ContextLoadS
     combined.chars += summary.chars;
     combined.bytes += summary.bytes;
   }
-  combined.label = formatSizeSummary(combined);
+  combined.label = formatSizeSummary(combined, basis);
   return combined;
 }
 
@@ -301,7 +319,11 @@ function parseReadSizeMeta(meta: string | undefined): ReadResultSizeMetadata | n
   };
 }
 
-function addReadSize(size: ContextLoadSizeSummary, readSize?: ReadResultSizeMetadata | null): void {
+function addReadSize(
+  size: ContextLoadSizeSummary,
+  readSize: ReadResultSizeMetadata | null | undefined,
+  basis: ReadBasis,
+): void {
   if (readSize) {
     size.availableReads += 1;
     size.lines += readSize.lines;
@@ -310,13 +332,26 @@ function addReadSize(size: ContextLoadSizeSummary, readSize?: ReadResultSizeMeta
   } else {
     size.unavailableReads += 1;
   }
-  size.label = formatSizeSummary(size);
+  size.label = formatSizeSummary(size, basis);
 }
 
-function contextLoadSummaryKey(load: Pick<ContextLoadSummary, "kind" | "name" | "path">): string {
+/** Estimated size of one Bash read; characters are not estimated. */
+function inferredReadSize(read: InferredRead): ReadResultSizeMetadata | null {
+  if (read.bytes === null) return null;
+  const lines = read.lines ?? 0;
+  return { lines, chars: 0, bytes: read.bytes, label: `≈ ${formatBytes(read.bytes)}` };
+}
+
+function contextLoadSummaryKey(
+  load: Pick<ContextLoadSummary, "kind" | "name" | "path">,
+  basis: ReadBasis,
+): string {
   // Bundled and legacy/custom copies may share a name, but are distinct reads.
   // Preserve their actual paths rather than attributing old bytes to the bundle.
-  return load.kind === "command" ? `${load.kind}:${load.name}` : `${load.kind}:${load.path}`;
+  // The same file read exactly and inferred from Bash remains two rows.
+  const identity =
+    load.kind === "command" ? `${load.kind}:${load.name}` : `${load.kind}:${load.path}`;
+  return basis === "exact" ? identity : `${basis}:${identity}`;
 }
 
 function addContextLoad(
@@ -327,20 +362,23 @@ function addContextLoad(
   toolUseId?: string | null,
   readSize?: ReadResultSizeMetadata | null,
   contribution?: ReadContribution,
+  basis: ReadBasis = "exact",
+  dedupKeyOverride?: string,
 ): void {
   const load = contextLoadFromPath(path);
   if (!load) return;
-  const dedupKey = readDedupKey(toolUseId, load.path);
+  const dedupKey = dedupKeyOverride ?? readDedupKey(toolUseId, load.path);
   if (countedReads.has(dedupKey)) return;
   countedReads.add(dedupKey);
 
-  const summaryKey = contextLoadSummaryKey(load);
+  const summaryKey = contextLoadSummaryKey(load, basis);
   const previous = loads.get(summaryKey);
   const size = { ...(previous?.size ?? emptySizeSummary()) };
-  addReadSize(size, readSize);
+  addReadSize(size, readSize, basis);
 
   loads.set(summaryKey, {
     ...load,
+    basis,
     contributions: [...(previous?.contributions ?? []), ...(contribution ? [contribution] : [])],
     readCount: (previous?.readCount ?? 0) + 1,
     lastReadTs: Math.max(previous?.lastReadTs ?? 0, ts),
@@ -355,19 +393,23 @@ function addMarkdownRead(
   ts: number,
   toolUseId?: string | null,
   readSize?: ReadResultSizeMetadata | null,
+  basis: ReadBasis = "exact",
+  dedupKeyOverride?: string,
 ): void {
   const read = markdownReadFromPath(path);
   if (!read) return;
-  const dedupKey = readDedupKey(toolUseId, read.path);
+  const dedupKey = dedupKeyOverride ?? readDedupKey(toolUseId, read.path);
   if (countedReads.has(dedupKey)) return;
   countedReads.add(dedupKey);
 
-  const previous = reads.get(read.path);
+  const key = basis === "exact" ? read.path : `${basis}:${read.path}`;
+  const previous = reads.get(key);
   const size = { ...(previous?.size ?? emptySizeSummary()) };
-  addReadSize(size, readSize);
+  addReadSize(size, readSize, basis);
 
-  reads.set(read.path, {
+  reads.set(key, {
     ...read,
+    basis,
     readCount: (previous?.readCount ?? 0) + 1,
     lastReadTs: Math.max(previous?.lastReadTs ?? 0, ts),
     size,
@@ -416,6 +458,16 @@ function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiSessionMe
   return null;
 }
 
+function totalOf(
+  rows: Array<{ basis: ReadBasis; size: ContextLoadSizeSummary }>,
+  basis: ReadBasis,
+): ContextLoadSizeSummary {
+  return combineSizeSummaries(
+    rows.filter((row) => row.basis === basis).map((row) => row.size),
+    basis,
+  );
+}
+
 export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSessionContext {
   const messages: AiSessionMessage[] = [];
   const failedToolCalls: FailedToolCallSummary[] = [];
@@ -427,6 +479,39 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
   const countedContextReads = new Set<string>();
   const markdownReads = new Map<string, MarkdownReadSummary>();
   const countedMarkdownReads = new Set<string>();
+
+  // Each estimated read in one Bash call is its own contribution; a live and a
+  // compacted/hydrated representation of the same call count once.
+  function recordInferredReads(entry: PiRpcActivityEntry, toolUse: ToolUseSnapshot | null) {
+    const reads = inferredReadsOf(entry);
+    if (!reads.length) return;
+    const rawId = toolCallEvidence(entry, toolUse).toolUseId;
+    reads.forEach((read, index) => {
+      const dedupKey = `inferred:${rawId ? `tool:${rawId}` : `ts:${entry.ts}`}:${index}`;
+      const size = inferredReadSize(read);
+      addContextLoad(
+        contextLoads,
+        countedContextReads,
+        read.path,
+        entry.ts,
+        rawId,
+        size,
+        inferredReadContribution(entry, toolUse, read),
+        "inferred",
+        dedupKey,
+      );
+      addMarkdownRead(
+        markdownReads,
+        countedMarkdownReads,
+        read.path,
+        entry.ts,
+        rawId,
+        size,
+        "inferred",
+        dedupKey,
+      );
+    });
+  }
 
   function recordCompactResult(entry: Extract<PiRpcActivityEntry, { type: "compact" }>) {
     const original = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
@@ -456,6 +541,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         readSize,
       );
     }
+    recordInferredReads(entry, toolUse ?? null);
     if (original?.isError ?? entry.isError) {
       const input = toolUse?.input;
       failedToolCalls.push({
@@ -563,6 +649,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
           );
         }
       }
+      recordInferredReads(entry, toolUse ?? streamingToolInput ?? null);
       if (entry.isError) {
         failedToolCalls.push({
           id: entry.toolUseId,
@@ -606,8 +693,10 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
     latestAssistantMessage,
     failedToolCalls: failedToolCalls.sort((left, right) => right.ts - left.ts),
     contextLoads: sortedContextLoads,
-    contextLoadTotalSize: combineSizeSummaries(sortedContextLoads.map((load) => load.size)),
+    contextLoadTotalSize: totalOf(sortedContextLoads, "exact"),
+    contextLoadInferredTotalSize: totalOf(sortedContextLoads, "inferred"),
     markdownReads: sortedMarkdownReads,
-    markdownReadTotalSize: combineSizeSummaries(sortedMarkdownReads.map((read) => read.size)),
+    markdownReadTotalSize: totalOf(sortedMarkdownReads, "exact"),
+    markdownReadInferredTotalSize: totalOf(sortedMarkdownReads, "inferred"),
   };
 }

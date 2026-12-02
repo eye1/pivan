@@ -41,6 +41,8 @@ export interface PiRpcToolResultPayload {
   durationMs?: number;
   diffPayload?: PiRpcDiffPayload;
   origin?: ToolLogOrigin;
+  /** Native-validated estimated Bash file reads; parsed again before use. */
+  inferredReads?: unknown;
 }
 
 export interface PiRpcFileEditingPayload {

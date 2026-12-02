@@ -227,6 +227,7 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
           ? { exactResultBytes }
           : {}),
         ...(entry.readSize ? { readSize: entry.readSize } : {}),
+        ...(entry.inferredReads?.length ? { inferredReads: entry.inferredReads } : {}),
         ...(normalizeToolDurationMs(entry.durationMs) !== null
           ? { durationMs: entry.durationMs, durationBasis: entry.durationBasis ?? "observed" }
           : {}),

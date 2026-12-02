@@ -1,5 +1,6 @@
 import { assistantOutcome, sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import { parseToolLogOrigin } from "../../../shared/toolLogOrigin";
+import { parseInferredReads } from "../../../shared/inferredReads";
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type {
   PiRpcCompactionEndPayload,
@@ -447,8 +448,10 @@ export function createPiRpcEventRouter(
             )
           : undefined;
       const origin = parseToolLogOrigin(payload.origin, payload.toolUseId);
+      const inferredReads = payload.isError ? undefined : parseInferredReads(payload.inferredReads);
       facts.toolUseEnded({
         ...(origin ? { origin } : {}),
+        ...(inferredReads ? { inferredReads } : {}),
         sessionId: payload.sessionId,
         toolUseId: payload.toolUseId,
         content: payload.content,
