@@ -1322,3 +1322,168 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.totalExactSizeLabel).toBe("14 KB");
   });
 });
+
+describe("inferred Bash file reads", () => {
+  const src = "/ws/src/big.ts";
+  const skill = "/ws/.agents/skills/demo/SKILL.md";
+  const exactRead = (ts: number, bytes: number): PiRpcActivityEntry[] => [
+    { type: "tool-use", id: `read-${ts}`, name: "read", input: { path: src }, ts },
+    {
+      type: "tool-result",
+      toolUseId: `read-${ts}`,
+      toolName: "read",
+      filePath: src,
+      content: "",
+      isError: false,
+      readSize: { lines: 1, chars: bytes, bytes, label: `${bytes}` },
+      ts: ts + 1,
+    },
+  ];
+  const bash = (
+    id: string,
+    ts: number,
+    reads: Array<{ path: string; bytes: number | null }>,
+    isError = false,
+  ): PiRpcActivityEntry[] => [
+    { type: "tool-use", id, name: "bash", input: { command: "cat ..." }, ts },
+    {
+      type: "tool-result",
+      toolUseId: id,
+      toolName: "bash",
+      content: "x".repeat(10),
+      isError,
+      inferredReads: reads.map(({ path, bytes }) => ({
+        path,
+        command: "cat",
+        startLine: null,
+        endLine: null,
+        bytes,
+        lines: bytes === null ? null : 3,
+      })),
+      ts: ts + 1,
+    },
+  ];
+  const log: PiRpcActivityEntry[] = [
+    ...exactRead(1, 6_000),
+    ...bash("bash-1", 10, [
+      { path: src, bytes: 7_000 },
+      { path: "/ws/src/small.ts", bytes: 100 },
+      { path: skill, bytes: 900 },
+      { path: "/ws/src/unknown.ts", bytes: null },
+    ]),
+    ...bash("bash-2", 20, [{ path: src, bytes: 7_000 }]),
+    ...bash("bash-failed", 30, [{ path: "/ws/src/failed.ts", bytes: 9_000 }], true),
+  ];
+
+  it("adds tagged inferred rows beside unchanged exact rows and totals", () => {
+    const exactOnly = deriveLargestExactFileReads(exactRead(1, 6_000), null);
+    const model = deriveLargestExactFileReads(log, null);
+    expect(model.rows.map((row) => [row.basis, row.filePath, row.bytes, row.readCount])).toEqual([
+      ["inferred", src, 14_000, 2],
+      ["exact", src, 6_000, 1],
+    ]);
+    expect(model.rows[0]).toMatchObject({ sizeLabel: "≈ 14 KB", fileName: "big.ts" });
+    expect(model.rows[0].contributions.map((call) => call.toolUseId)).toEqual(["bash-1", "bash-2"]);
+    expect(model.rows[0].contributions[0]).toMatchObject({
+      name: "bash",
+      returnedBytes: null,
+      exactResultBytes: null,
+      inferred: { command: "cat", estimatedBytes: 7_000 },
+    });
+    for (const field of [
+      "completedReadCount",
+      "exactReadCount",
+      "unavailableReadCount",
+      "totalExactBytes",
+      "totalExactSizeLabel",
+      "belowThresholdExactReadCount",
+    ] as const)
+      expect(model[field], field).toEqual(exactOnly[field]);
+    expect(model).toMatchObject({
+      inferredReadCount: 4,
+      inferredFileCount: 2,
+      unavailableInferredReadCount: 1,
+      totalInferredBytes: 14_100,
+      totalInferredSizeLabel: "≈ 14 KB",
+    });
+  });
+
+  it("counts one Bash call once across compaction and keeps exact totals", () => {
+    const padding: PiRpcActivityEntry[] = Array.from({ length: 205 }, (_, i) => ({
+      type: "text",
+      delta: "later",
+      ts: 100 + i,
+    }));
+    const compacted = trimAndCompactActivity([...log, ...padding]);
+    expect(compacted.some((entry) => entry.type === "compact" && entry.inferredReads)).toBe(true);
+    const before = deriveLargestExactFileReads(log, null);
+    const after = deriveLargestExactFileReads(compacted, null);
+    expect(after.totalInferredBytes).toBe(before.totalInferredBytes);
+    expect(after.inferredReadCount).toBe(before.inferredReadCount);
+    expect(after.totalExactBytes).toBe(before.totalExactBytes);
+    expect(after.rows.map((row) => [row.basis, row.bytes])).toEqual(
+      before.rows.map((row) => [row.basis, row.bytes]),
+    );
+  });
+
+  it("lists inferred skill reads in context loads with a separate inferred total", () => {
+    const exactOnly = deriveAiSessionContext(exactRead(1, 6_000));
+    const context = deriveAiSessionContext(log);
+    expect(context.contextLoads).toEqual([
+      expect.objectContaining({
+        basis: "inferred",
+        kind: "skill",
+        name: "demo",
+        path: skill,
+        readCount: 1,
+        size: expect.objectContaining({ bytes: 900, label: "≈ 900 B" }),
+      }),
+    ]);
+    expect(context.contextLoads[0].contributions[0]).toMatchObject({
+      toolUseId: "bash-1",
+      inferred: { estimatedBytes: 900 },
+    });
+    expect(context.contextLoadTotalSize).toEqual(exactOnly.contextLoadTotalSize);
+    expect(context.contextLoadInferredTotalSize).toMatchObject({
+      availableReads: 1,
+      bytes: 900,
+      label: "≈ 900 B",
+    });
+    expect(context.failedToolCalls.map((call) => call.id)).toEqual(["bash-failed"]);
+    expect(sortContextLoadsByReadSize(context.contextLoads)).toHaveLength(1);
+  });
+
+  it("keeps exact and inferred reads of one context file as two rows", () => {
+    const context = deriveAiSessionContext([
+      { type: "tool-use", id: "r", name: "read", input: { path: skill }, ts: 1 },
+      {
+        type: "tool-result",
+        toolUseId: "r",
+        toolName: "read",
+        filePath: skill,
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 50, bytes: 50, label: "1 line" },
+        ts: 2,
+      },
+      ...bash("b", 3, [{ path: skill, bytes: 900 }]),
+    ]);
+    expect(context.contextLoads.map((row) => [row.basis, row.path, row.size.bytes])).toEqual([
+      ["inferred", skill, 900],
+      ["exact", skill, 50],
+    ]);
+    expect(context.contextLoadTotalSize.bytes).toBe(50);
+    expect(context.contextLoadInferredTotalSize.bytes).toBe(900);
+  });
+
+  it("adds inferred markdown reads with their own total", () => {
+    const context = deriveAiSessionContext(
+      bash("b", 1, [{ path: "/ws/docs/guide.md", bytes: 400 }]),
+    );
+    expect(context.markdownReads).toEqual([
+      expect.objectContaining({ basis: "inferred", name: "guide.md", readCount: 1 }),
+    ]);
+    expect(context.markdownReadTotalSize.availableReads).toBe(0);
+    expect(context.markdownReadInferredTotalSize).toMatchObject({ bytes: 400, label: "≈ 400 B" });
+  });
+});

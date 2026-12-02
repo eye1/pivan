@@ -318,3 +318,60 @@ describe("complete targeted widget analysis", () => {
     expect(packet(model("largestFileReads", log).prompt).targetRows).toHaveLength(14);
   });
 });
+
+describe("inferred Bash reads in widget analysis evidence", () => {
+  const inferredLog: PiRpcActivityEntry[] = [
+    { type: "tool-use", id: "bash-7", name: "bash", input: { command: "cat ..." }, ts: 1 },
+    {
+      type: "tool-result",
+      toolUseId: "bash-7",
+      toolName: "bash",
+      content: "output",
+      isError: false,
+      inferredReads: [
+        {
+          path: "/ws/src/big.ts",
+          command: "sed",
+          startLine: 1,
+          endLine: 200,
+          bytes: 8_000,
+          lines: 200,
+        },
+        {
+          path: "/ws/.agents/skills/demo/SKILL.md",
+          command: "cat",
+          startLine: null,
+          endLine: null,
+          bytes: 900,
+          lines: 30,
+        },
+      ],
+      ts: 2,
+    },
+  ];
+  it("labels inferred rows and contributions with their basis and source Bash tool", () => {
+    const files = packet(model("largestFileReads", inferredLog).prompt).targetRows;
+    expect(files).toEqual([
+      expect.objectContaining({ basis: "inferred", path: "/ws/src/big.ts", estimatedBytes: 8_000 }),
+    ]);
+    expect(files[0]).not.toHaveProperty("returnedBytes");
+    expect(files[0].contributions[0]).toMatchObject({
+      basis: "inferred",
+      sourceBashToolId: "bash-7",
+      returnedBytes: null,
+      inferred: { command: "sed", startLine: 1, endLine: 200, estimatedBytes: 8_000 },
+    });
+    const loads = packet(model("contextLoads", inferredLog).prompt).targetRows;
+    expect(loads).toEqual([
+      expect.objectContaining({ basis: "inferred", kind: "skill", name: "demo" }),
+    ]);
+    expect(loads[0].contributions[0]).toMatchObject({
+      basis: "inferred",
+      sourceBashToolId: "bash-7",
+    });
+    const exact = packet(model("largestFileReads").prompt).targetRows[0];
+    expect(exact).toMatchObject({ basis: "exact", returnedBytes: 6000 });
+    expect(exact.contributions[0]).toMatchObject({ basis: "exact" });
+    expect(exact.contributions[0]).not.toHaveProperty("sourceBashToolId");
+  });
+});

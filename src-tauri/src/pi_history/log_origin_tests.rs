@@ -95,3 +95,48 @@ fn tool_log_origin_repeated_ids_reject_orphan_late_and_malformed_markers() {
     }
     assert_eq!(fs::read_to_string(&path).unwrap(), bytes);
 }
+
+#[test]
+fn saved_bash_results_project_inferred_reads_through_load_and_hydration() {
+    let fixture = tempfile::tempdir().unwrap();
+    let path = fixture.path().join("inferred.jsonl");
+    let read = serde_json::json!({"path":"/w/.agents/skills/demo/SKILL.md","command":"cat","startLine":null,"endLine":null,"bytes":14,"lines":2});
+    let call = |id: &str| serde_json::json!({"type":"message","id":format!("in-{id}"),"message":{"role":"assistant","content":[{"type":"toolCall","id":id,"name":"bash","arguments":{"command":"cat SKILL.md"}}]}});
+    let result = |id: &str, is_error: bool, reads: serde_json::Value| serde_json::json!({"type":"message","id":format!("out-{id}"),"message":{"role":"toolResult","toolCallId":id,"toolName":"bash","isError":is_error,"content":[{"type":"text","text":"# Demo"}],"details":{"pivanInferredReads":{"schemaVersion":1,"reads":reads}}}});
+    let records = [
+        call("ok"),
+        result("ok", false, serde_json::json!([read.clone()])),
+        call("failed"),
+        result("failed", true, serde_json::json!([read.clone()])),
+        call("malformed"),
+        result("malformed", false, serde_json::json!([{"path":"relative"}])),
+    ];
+    let bytes = records.iter().map(|v| format!("{v}\n")).collect::<String>();
+    fs::write(&path, &bytes).unwrap();
+    let loaded = load_session_activity(&path, 100, None).unwrap();
+    let results = loaded["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["type"] == "tool-result")
+        .cloned()
+        .collect::<Vec<_>>();
+    assert_eq!(results.len(), 3);
+    assert_eq!(results[0]["inferredReads"], serde_json::json!([read]));
+    assert!(
+        results[1].get("inferredReads").is_none(),
+        "Failed calls infer nothing"
+    );
+    assert!(
+        results[2].get("inferredReads").is_none(),
+        "Malformed metadata is dropped"
+    );
+    let reference: PiRpcActivityHydrateRef =
+        serde_json::from_value(results[0]["hydrateRef"].clone()).unwrap();
+    let hydrated = hydrate_session_activity_entry(&reference, "tool-result").unwrap();
+    assert_eq!(
+        hydrated["entry"]["inferredReads"],
+        results[0]["inferredReads"]
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), bytes);
+}

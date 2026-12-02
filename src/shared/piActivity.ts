@@ -1,5 +1,6 @@
 import type { PiRpcDiffPayload } from "../types/piRpcDiff";
 import type { ToolLogOrigin } from "./toolLogOrigin";
+import type { InferredRead } from "./inferredReads";
 
 /** Complete applicable activity bounds, not phase coverage or the retained display window. */
 export interface PiSessionActivityRange {
@@ -120,6 +121,8 @@ export type PiRpcHydratableActivityEntry =
       resultMeta?: string;
       exactResultBytes?: number;
       readSize?: ReadResultSizeMetadata;
+      /** Estimated Bash file reads; never exact read bytes or returned output size. */
+      inferredReads?: InferredRead[];
       durationMs?: number;
       durationBasis?: "native-execution" | "observed";
       hydrateRef?: PiRpcActivityHydrateRef;
@@ -182,6 +185,7 @@ export type PiRpcActivityEntry =
       resultMeta?: string;
       exactResultBytes?: number;
       readSize?: ReadResultSizeMetadata;
+      inferredReads?: InferredRead[];
       durationMs?: number;
       durationBasis?: "native-execution" | "observed";
     };

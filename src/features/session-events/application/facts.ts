@@ -59,6 +59,7 @@ export interface SessionFacts {
     filePath?: string;
     diffPayload?: PiRpcDiffPayload;
     origin?: import("../../../shared/toolLogOrigin").ToolLogOrigin;
+    inferredReads?: import("../../../shared/inferredReads").InferredRead[];
   }): void;
   toolUseStarted(payload: { sessionId: string; id: string; name: string; input: unknown }): void;
   responsePhaseChanged(payload: {

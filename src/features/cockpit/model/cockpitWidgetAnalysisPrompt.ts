@@ -14,12 +14,12 @@ export const WIDGET_ANALYSES = {
   largestFileReads: {
     label: "Largest files read",
     question:
-      "Why were these reads large? Distinguish returned bytes from actual file size. Assess bloat/duplication, splitting/densifying and whether offset/limit partial reads would suffice. Distinguish generated evidence/output (fix the producer, e.g. summary mode) from tracked docs/skills (split/densify their owner); state unknown ownership rather than assume it.",
+      "Why were these reads large? Distinguish returned bytes from actual file size; inferred rows are Bash reads sized from the file and line range, not returned bytes. Assess bloat/duplication, splitting/densifying and whether offset/limit partial reads would suffice. Distinguish generated evidence/output (fix the producer, e.g. summary mode) from tracked docs/skills (split/densify their owner); state unknown ownership rather than assume it.",
   },
   contextLoads: {
     label: "Context files read",
     question:
-      "Assess oversized/repeated skill, AGENTS and task/epic-file loads, duplicate harness generations and avoidable reloads. Preserve distinct original paths/generations and necessary prereads; do not assume every reread violates current guidance.",
+      "Assess oversized/repeated skill, AGENTS and task/epic-file loads, duplicate harness generations and avoidable reloads; inferred rows come from Bash commands, not the read tool. Preserve distinct original paths/generations and necessary prereads; do not assume every reread violates current guidance.",
   },
   longestToolCalls: {
     label: "Longest lasting tool calls",
@@ -92,13 +92,21 @@ export function buildCockpitWidgetAnalysisPrompt(
   const evidence = deriveWidgetEvidence(input.activityLog);
   const target = evidence[input.widget];
   const calls = (rows: (typeof evidence.largestFileReads)[number]["contributions"] | undefined) =>
-    (rows ?? []).map((call) => ({ ...call, ...locator(call, input.rawSessionPath) }));
+    (rows ?? []).map((call) => ({
+      ...call,
+      ...locator(call, input.rawSessionPath),
+      basis: call.inferred ? "inferred" : "exact",
+      ...(call.inferred ? { sourceBashToolId: call.toolUseId } : {}),
+    }));
   let rows: unknown[];
   switch (input.widget) {
     case "largestFileReads":
       rows = evidence.largestFileReads.map((row) => ({
+        basis: row.basis,
         path: row.filePath,
-        returnedBytes: row.bytes,
+        ...(row.basis === "inferred"
+          ? { estimatedBytes: row.bytes }
+          : { returnedBytes: row.bytes }),
         readCount: row.readCount,
         ts: row.ts,
         contributions: calls(row.contributions),
@@ -106,6 +114,7 @@ export function buildCockpitWidgetAnalysisPrompt(
       break;
     case "contextLoads":
       rows = evidence.contextLoads.map((row) => ({
+        basis: row.basis,
         kind: row.kind,
         name: row.name,
         path: row.path,

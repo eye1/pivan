@@ -208,9 +208,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
         ),
       ).toBeTruthy();
       expect(files.textContent).not.toContain("All session files 5 KB or larger");
-      expect(
-        screen.getByText("Skills and Pivan task/epic files detected from read tool activity."),
-      ).toBeTruthy();
+      expect(screen.getByText("Skills and Pivan task/epic files read.")).toBeTruthy();
       expect(screen.queryByText(/Skills, slash-command docs, AGENTS.md/)).toBeNull();
       expect(files.textContent).not.toContain("below.ts");
       expect(files.textContent).not.toContain("decimal.ts");
@@ -319,5 +317,108 @@ describe("CockpitGeneralWidgets complete file list", () => {
     expect(document.activeElement).toBe(finalButton);
     fireEvent.click(finalButton);
     expect(onOpenReadFile).toHaveBeenCalledExactlyOnceWith("/ws/src/file-0.ts");
+  });
+
+  it("renders inferred Bash reads as tagged rows with approximate sizes and separate totals", () => {
+    const inferred = (path: string, bytes: number | null) => ({
+      path,
+      command: "cat" as const,
+      startLine: null,
+      endLine: null,
+      bytes,
+      lines: bytes === null ? null : 10,
+    });
+    const activity: PiRpcActivityEntry[] = [
+      read("exact", "/ws/src/both.ts", 6000),
+      { type: "tool-use", id: "bash-1", name: "bash", input: { command: "cat ..." }, ts: 1 },
+      {
+        type: "tool-result",
+        toolUseId: "bash-1",
+        toolName: "bash",
+        content: "out",
+        isError: false,
+        inferredReads: [
+          inferred("/ws/src/both.ts", 9000),
+          inferred("/ws/.agents/skills/demo/SKILL.md", 2048),
+          inferred("/ws/src/unknown.ts", null),
+        ],
+        ts: 2,
+      },
+    ];
+    const context = deriveAiSessionContext(activity);
+    render(
+      <CockpitGeneralWidgets
+        piRpcActivityLog={activity}
+        piSessionStatusSnapshot={{
+          status: "idle",
+          currentModel: null,
+          currentThinkingLevel: null,
+          contextPct: 0,
+          turnCount: 0,
+          sessionCost: 0,
+        }}
+        aiSessionContext={context}
+        workspaceRoot="/ws"
+        onOpenReadFile={vi.fn()}
+        onInspectTool={vi.fn()}
+      />,
+    );
+    const list = screen.getByLabelText("Largest files read");
+    const rows = within(list).getAllByRole("button");
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+      "Open both.ts (inferred)",
+      "Open both.ts",
+    ]);
+    const tag = within(rows[0]).getByText("Inferred");
+    expect(tag.getAttribute("title")).toBe(
+      "Estimated from a Bash command; size from the file and line range.",
+    );
+    expect(within(rows[1]).queryByText("Inferred")).toBeNull();
+    const rowMeta = [...list.querySelectorAll(".task-cockpit-result-size-badge")].map(
+      (badge) => badge.textContent,
+    );
+    expect(rowMeta).toEqual(["≈ 8.8 KB", "5.9 KB"]);
+    const totals = screen.getByLabelText("Largest files read totals").textContent;
+    expect(totals).toContain("2 shown");
+    expect(totals).toContain("Total 5.9 KB");
+    expect(totals).toContain("≈ 8.8 KB inferred · 1 size unavailable");
+    expect(screen.getByText("Read files 5 KB or larger, ranked by aggregate size.")).toBeTruthy();
+
+    const skills = document.querySelector(".task-cockpit-skills-widget") as HTMLElement;
+    expect(within(skills).getByText("Skills and Pivan task/epic files read.")).toBeTruthy();
+    expect(within(skills).getByRole("button", { name: "Open demo (inferred)" })).toBeTruthy();
+    expect(within(skills).getByText("≈ 2.0 KB")).toBeTruthy();
+    const contextTotals = screen.getByLabelText("Context files read totals").textContent;
+    expect(contextTotals).toContain("1 item");
+    expect(contextTotals).toContain("≈ 2.0 KB inferred");
+    expect(contextTotals).not.toContain("Total");
+  });
+
+  it("keeps exact-only widgets unchanged when no inferred reads exist", () => {
+    const activity = [read("large", "/ws/src/large.ts", 6000)];
+    render(
+      <CockpitGeneralWidgets
+        piRpcActivityLog={activity}
+        piSessionStatusSnapshot={{
+          status: "idle",
+          currentModel: null,
+          currentThinkingLevel: null,
+          contextPct: 0,
+          turnCount: 0,
+          sessionCost: 0,
+        }}
+        aiSessionContext={deriveAiSessionContext(activity)}
+        workspaceRoot="/ws"
+        onOpenReadFile={vi.fn()}
+        onInspectTool={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("Inferred")).toBeNull();
+    expect(screen.getByLabelText("Largest files read totals").textContent).not.toContain(
+      "inferred",
+    );
+    expect(
+      screen.getByText("Read files 5 KB or larger, ranked by aggregate exact bytes."),
+    ).toBeTruthy();
   });
 });

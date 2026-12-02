@@ -3,11 +3,14 @@ import {
   isContextLoadPath,
   recoverStreamingToolInput,
   type AiSessionContext,
+  type ReadBasis,
 } from "../../../shared/aiSessionContext";
 import { isReadEquivalentTool } from "../../../shared/pi";
 import {
   toolCallEvidence,
   readContribution,
+  inferredReadContribution,
+  inferredReadsOf,
   type ToolCallEvidence,
   type ReadContribution,
 } from "../../../shared/piToolEvidence";
@@ -76,6 +79,8 @@ export interface LongestToolCallDurationsModel {
 
 export interface LargestFileReadRow {
   id: string;
+  /** Exact returned bytes, or a size estimated from a Bash command's file and range. */
+  basis: ReadBasis;
   contributions: ReadContribution[];
   filePath: string;
   fileName: string;
@@ -86,6 +91,7 @@ export interface LargestFileReadRow {
 }
 
 export interface LargestFileReadsModel {
+  /** Exact and inferred rows together, ranked by bytes. */
   rows: LargestFileReadRow[];
   completedReadCount: number;
   exactReadCount: number;
@@ -93,6 +99,12 @@ export interface LargestFileReadsModel {
   totalExactBytes: number;
   totalExactSizeLabel: string;
   belowThresholdExactReadCount: number;
+  /** Estimated Bash reads: separate from every exact count and total above. */
+  inferredReadCount: number;
+  inferredFileCount: number;
+  unavailableInferredReadCount: number;
+  totalInferredBytes: number;
+  totalInferredSizeLabel: string;
 }
 
 interface ToolUseSnapshot {
@@ -555,6 +567,7 @@ function rowFromFileReadResult(
   if (bytes === null) return null;
   return {
     id: `file-read:${filePath}`,
+    basis: "exact",
     contributions: [readContribution(entry, toolUse, filePath, bytes)],
     filePath,
     fileName: fileNameFromPath(filePath),
@@ -574,6 +587,7 @@ function rowFromCompactFileReadResult(
   if (bytes === null) return null;
   return {
     id: `file-read:${filePath}`,
+    basis: "exact",
     contributions: [readContribution(entry, toolUse, filePath, bytes)],
     filePath,
     fileName: fileNameFromPath(filePath),
@@ -693,7 +707,8 @@ function addAggregatedFileReadRow(
   rowsByPath: Map<string, LargestFileReadRow>,
   row: LargestFileReadRow,
 ): void {
-  const identity = fileReadIdentity(row.filePath);
+  // The same file read exactly and inferred from Bash stays two distinct rows.
+  const identity = `${row.basis === "exact" ? "" : `${row.basis}:`}${fileReadIdentity(row.filePath)}`;
   const previous = rowsByPath.get(identity);
   if (!previous) {
     // Identity is not the opener target: preserve the first actual path spelling.
@@ -718,12 +733,41 @@ export function deriveLargestExactFileReads(
   limit: number | null = 10,
 ): LargestFileReadsModel {
   const rowsByPath = new Map<string, LargestFileReadRow>();
+  const inferredByPath = new Map<string, LargestFileReadRow>();
   let completedReadCount = 0;
   let unavailableReadCount = 0;
+  let inferredReadCount = 0;
+  let unavailableInferredReadCount = 0;
   const seenCalls = new Set<string>();
+  const seenInferredCalls = new Set<string>();
 
   for (const { entry, toolUse } of correlateToolResults(activityLog)) {
     const rawId = toolCallEvidence(entry, toolUse).toolUseId;
+    const inferredReads = inferredReadsOf(entry);
+    // A live and a compacted/hydrated representation of one Bash call count once.
+    const inferredKey = rawId ? `tool:${rawId}` : `ts:${entry.ts}`;
+    if (inferredReads.length && !seenInferredCalls.has(inferredKey)) {
+      seenInferredCalls.add(inferredKey);
+      for (const read of inferredReads) {
+        if (isContextLoadPath(read.path)) continue;
+        inferredReadCount += 1;
+        if (read.bytes === null) {
+          unavailableInferredReadCount += 1;
+          continue;
+        }
+        addAggregatedFileReadRow(inferredByPath, {
+          id: `file-read:inferred:${read.path}`,
+          basis: "inferred",
+          contributions: [inferredReadContribution(entry, toolUse, read)],
+          filePath: read.path,
+          fileName: fileNameFromPath(read.path),
+          bytes: read.bytes,
+          sizeLabel: `≈ ${formatBytes(read.bytes)}`,
+          readCount: 1,
+          ts: entry.ts,
+        });
+      }
+    }
     const key = rawId ? `${rawId}:${entry.ts}` : null;
     if (key && seenCalls.has(key)) continue;
     if (entry.type === "tool-result") {
@@ -758,20 +802,34 @@ export function deriveLargestExactFileReads(
     }
   }
 
-  const rows = Array.from(rowsByPath.values()).sort(
+  const exactRows = Array.from(rowsByPath.values());
+  const inferredRows = Array.from(inferredByPath.values()).map((row) => ({
+    ...row,
+    sizeLabel: `≈ ${formatBytes(row.bytes)}`,
+  }));
+  const rows = [...exactRows, ...inferredRows].sort(
     (left, right) =>
-      right.bytes - left.bytes || right.ts - left.ts || left.filePath.localeCompare(right.filePath),
+      right.bytes - left.bytes ||
+      right.ts - left.ts ||
+      left.filePath.localeCompare(right.filePath) ||
+      left.basis.localeCompare(right.basis),
   );
   const thresholdQualifying = rows.filter((row) => row.bytes >= MIN_LARGEST_FILE_READ_BYTES);
-  const exactReadCount = rows.length;
-  const totalExactBytes = rows.reduce((total, row) => total + row.bytes, 0);
+  const exactQualifying = thresholdQualifying.filter((row) => row.basis === "exact").length;
+  const totalExactBytes = exactRows.reduce((total, row) => total + row.bytes, 0);
+  const totalInferredBytes = inferredRows.reduce((total, row) => total + row.bytes, 0);
   return {
     rows: limit === null ? thresholdQualifying : thresholdQualifying.slice(0, limit),
     completedReadCount,
-    exactReadCount,
+    exactReadCount: exactRows.length,
     unavailableReadCount,
     totalExactBytes,
     totalExactSizeLabel: formatBytes(totalExactBytes),
-    belowThresholdExactReadCount: rows.length - thresholdQualifying.length,
+    belowThresholdExactReadCount: exactRows.length - exactQualifying,
+    inferredReadCount,
+    inferredFileCount: inferredRows.length,
+    unavailableInferredReadCount,
+    totalInferredBytes,
+    totalInferredSizeLabel: `≈ ${formatBytes(totalInferredBytes)}`,
   };
 }

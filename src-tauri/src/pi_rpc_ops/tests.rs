@@ -118,6 +118,8 @@ fn pi_rpc_command_args_disable_extension_discovery_and_load_pivan_guard() {
             "--extension".to_string(),
             "/pivan/pivanSessionCatalog.ts".to_string(),
             "--extension".to_string(),
+            "/pivan/pivanToolPromptWording.ts".to_string(),
+            "--extension".to_string(),
             "/pivan/skill package".to_string(),
             "--append-system-prompt".to_string(),
             "/pivan/skill package/pivan-skill-context.txt".to_string(),
@@ -165,6 +167,19 @@ fn catalog_extension_materialization_preserves_complete_packaged_bytes() {
     fs::write(&path, "incomplete old asset").unwrap();
     materialize_pivan_session_catalog(&path).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn tool_prompt_wording_extension_materializes_packaged_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(PIVAN_TOOL_PROMPT_WORDING_FILE);
+    fs::write(&path, "stale extension").unwrap();
+    materialize_pivan_tool_prompt_wording(&path).unwrap();
+    assert_eq!(
+        fs::read_to_string(path).unwrap(),
+        PIVAN_TOOL_PROMPT_WORDING_SOURCE
+    );
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
@@ -1610,6 +1625,60 @@ fn test_live_diff_retains_first_snapshot_and_emission_order() {
         assert_eq!(captured.len(), 1);
         assert_eq!(captured[0].0, "pi-rpc:tool-result");
         assert!(captured[0].1.get("diffPayload").is_none());
+    }
+}
+
+#[test]
+fn test_live_tool_result_projects_validated_inferred_reads_only_on_success() {
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    use tauri::Listener;
+
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "fixture".into(), 1);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    {
+        let events = events.clone();
+        app.listen("pi-rpc:tool-result", move |event| {
+            events
+                .lock()
+                .unwrap()
+                .push(serde_json::from_str::<JsonValue>(event.payload()).unwrap());
+        });
+    }
+    let read = serde_json::json!({"path":"/w/a.ts","command":"sed","startLine":1,"endLine":2,"bytes":6,"lines":2});
+    let details = serde_json::json!({
+        "pivanOrigin": {"workspaceRoot":"/w","cwd":"/w","values":{},"sessionId":"s","toolCallId":"call"},
+        "pivanInferredReads": {"schemaVersion":1,"reads":[read.clone()]}
+    });
+    let mut pending = HashMap::new();
+    for (is_error, details, expected) in [
+        (
+            false,
+            Some(details.clone()),
+            Some(serde_json::json!([read])),
+        ),
+        (true, Some(details), None),
+        (
+            false,
+            Some(
+                serde_json::json!({"pivanInferredReads":{"schemaVersion":1,"reads":[{"path":"rel"}]}}),
+            ),
+            None,
+        ),
+        (false, None, None),
+    ] {
+        events.lock().unwrap().clear();
+        emitter.handle_tool_result(
+            "call".into(),
+            "ok".into(),
+            is_error,
+            details,
+            None,
+            &mut pending,
+        );
+        let captured = events.lock().unwrap();
+        assert_eq!(captured.len(), 1);
+        assert_eq!(captured[0].get("inferredReads").cloned(), expected);
     }
 }
 
