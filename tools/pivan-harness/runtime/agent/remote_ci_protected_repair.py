@@ -60,7 +60,7 @@ def inspect(workspace, raw, *, query):
     numeric, canonical = provider.repository(repo, locator["repositoryId"])
     require(canonical == repo and numeric == locator["repositoryId"], "provider repository identity changed")
     require(locator["branch"] in provider.protected_branches(repo), "selected run ref is not currently protected")
-    provider.tip(repo, locator["branch"])
+    provider.require_protected_tip(repo, locator["branch"])
     prefix = f"repos/{repo}"
     endpoint = f"{prefix}/actions/runs/{locator['runId']}"
     run = query(["api", endpoint])
@@ -102,7 +102,7 @@ def inspect(workspace, raw, *, query):
     verify(final_run)
     require(final_run["conclusion"] == run["conclusion"], "protected run conclusion changed during inspection; refresh Remote CI")
     require(provider.repository(repo, numeric) == (numeric, repo), "provider repository changed during inspection")
-    provider.tip(repo, locator["branch"])
+    provider.require_protected_tip(repo, locator["branch"])
     failures = [{"jobId": int(job["detailsUrl"].rsplit("/", 1)[1]), "name": job["name"],
                  "jobUrl": job["detailsUrl"], "conclusion": job["conclusion"]}
                 for job in jobs if job["conclusion"] in {"failure", "timed_out", "action_required"}]
