@@ -46,7 +46,7 @@ def observe_latest_repository(repository, repo, provider, metadata, configured, 
     for offset in range(0, len(pairs), 6):
         group = [endpoints[winner_key(definition['id'], ref)] for ref, definition in pairs[offset:offset+6]]
         if time.monotonic() < min(provider.deadline, provider.quantum):
-            first_pages.update(provider.acquire(group, latest=True))
+            first_pages.update(provider.acquire_latest(group))
     for ref, definition in pairs:
         key = winner_key(definition['id'], ref)
         before = previous.get(key)

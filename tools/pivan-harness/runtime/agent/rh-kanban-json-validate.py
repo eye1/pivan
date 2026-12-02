@@ -425,8 +425,6 @@ def validate(
         "lastOutcome",
     }
     if scheduler is not None:
-        if isinstance(scheduler, dict):
-            scheduler = {key: value for key, value in scheduler.items() if key != "deadline"}
         scheduler = required_object(scheduler, scheduler_keys, "scheduler")
         if scheduler["runState"] not in SCHEDULER_STATES:
             raise ValidationError("scheduler.runState is invalid")

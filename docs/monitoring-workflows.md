@@ -214,9 +214,8 @@ rediscovery. Current first pages are grouped at most six exact endpoints; only
 this latest-manifest path permits at most three independent reads concurrently,
 within the same group/repository/whole deadline and 2 MiB response cap. Each
 response has isolated byte framing and exact URL/status validation; healthy
-siblings survive partial refusal. Existing independent full-reader groups remain
-sequential. No generic scheduler, background historical worker or request spray
-is introduced; later eligible-run pages stay bounded scalar reads.
+siblings survive partial refusal. Later eligible-run pages stay bounded scalar reads.
+No background historical worker or request spray is introduced.
 
 Configured `gh auth token --hostname github.com` is acquired once before worker
 admission. `curl -q --config -` sends credentials only through stdin to fixed
@@ -324,8 +323,8 @@ Read with [revision/verdict](#current-revision-and-retained-failure) and
 are not the widget's latest-execution report.
 
 New task activity may still enroll a delivered-PR/requested-revision context, but
-there is no new automatic finite certification. Normal polling does not
-call `attribute_tasks`, reserve certification time or mutate pending/frozen results.
+there is no automatic finite certification. Normal polling does not reserve
+certification time or mutate pending/frozen results.
 Task Details shows result-null contexts as **Unassessed**, never a promise of an
 automatic retry or a certificate derived from workflow green. No new on-demand
 replacement/worker/service is introduced.
@@ -383,7 +382,7 @@ worker/merge certificate.
 
 This is a compatibility anchor, not a handoff recipe. No new v1 grant/v2 handoff,
 background executor or timeout fallback exists. Native/application observers have
-no mutation port; direct helpers and stale submissions refuse. Foreground delivery
+no merge or dispatch port; stale submissions refuse. Foreground delivery
 alone owns authorized checked merge and provider confirmation.
 
 For managed delivery, apply [task's unified run contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract).
