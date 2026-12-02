@@ -118,6 +118,8 @@ fn pi_rpc_command_args_disable_extension_discovery_and_load_pivan_guard() {
             "--extension".to_string(),
             "/pivan/pivanSessionCatalog.ts".to_string(),
             "--extension".to_string(),
+            "/pivan/pivanToolPromptWording.ts".to_string(),
+            "--extension".to_string(),
             "/pivan/skill package".to_string(),
             "--append-system-prompt".to_string(),
             "/pivan/skill package/pivan-skill-context.txt".to_string(),
@@ -165,6 +167,19 @@ fn catalog_extension_materialization_preserves_complete_packaged_bytes() {
     fs::write(&path, "incomplete old asset").unwrap();
     materialize_pivan_session_catalog(&path).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn tool_prompt_wording_extension_materializes_packaged_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(PIVAN_TOOL_PROMPT_WORDING_FILE);
+    fs::write(&path, "stale extension").unwrap();
+    materialize_pivan_tool_prompt_wording(&path).unwrap();
+    assert_eq!(
+        fs::read_to_string(path).unwrap(),
+        PIVAN_TOOL_PROMPT_WORDING_SOURCE
+    );
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
