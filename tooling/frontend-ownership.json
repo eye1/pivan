@@ -427,7 +427,7 @@
     "session-launch": ["session-interaction", "editor", "monitoring"],
     "onboarding": ["session-interaction"],
     "session-events": ["kanban", "session-interaction", "git"],
-    "workspace": ["editor"],
+    "workspace": ["editor", "session-launch"],
     "git": ["workspace", "editor"],
     "monitoring": ["session-interaction"]
   },

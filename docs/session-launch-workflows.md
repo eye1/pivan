@@ -231,6 +231,8 @@ new tickets to dedicated guided creators, retaining normal complete-contract for
 layer/cost ceremony is introduced. Qualitative guidance points to bundled
 `task/task-lifecycle.md` and `documentation`, not duplicated tables in each consumer.
 
+The [Files Storage wrench](workspace-browsing.md#files-storage-estimates-t1512) also opens a confirmed workspace-level session with null shell context. Its initial role excludes heuristic task adoption on Resume; explicit task facts retain precedence.
+
 Existing Proposed review launch/identity/cancellation code remains solely for legacy
 inspection/recovery under saved gates; retirement never approves/finalizes/starts
 those records. UI and native Start/Resume/dispatcher denial remain independent.

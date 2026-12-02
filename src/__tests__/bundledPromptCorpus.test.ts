@@ -32,6 +32,7 @@ const ids = [
   "kanban-dispatcher",
   "cockpit-friction-proposal",
   "cockpit-widget-analysis",
+  "storage-cleanup",
 ] as const;
 function asset(id: string) {
   return {

@@ -10,7 +10,8 @@ export type PromptTemplateId =
   | "local-harness-check-repair"
   | "kanban-dispatcher"
   | "cockpit-friction-proposal"
-  | "cockpit-widget-analysis";
+  | "cockpit-widget-analysis"
+  | "storage-cleanup";
 
 export type WorkspacePromptTemplate = {
   id: PromptTemplateId;

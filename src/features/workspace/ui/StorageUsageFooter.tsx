@@ -1,14 +1,9 @@
+import { ManualPiSessionDialog } from "../../../components/ManualPiSessionDialog";
 import { useAppSelector } from "../../../store/hooks";
-import { readStorageCategory } from "../domain/storageUsageCompatibility";
+import { readStorageCategory, STORAGE_CATEGORY_LABELS } from "../domain/storageUsageCompatibility";
+import { STORAGE_CLEANUP_TITLE, useStorageCleanupAction } from "../hooks/useStorageCleanupAction";
 
-const ROWS = [
-  "Main repos",
-  "Worktrees",
-  "Task files",
-  "Artifacts",
-  "Disposable scratches",
-  "Other scratches",
-] as const;
+const CLEANUP_LABEL = "Find storage to clean up";
 const REASONS: Record<string, string> = {
   "time-budget": "Time limit",
   "entry-budget": "Entry limit",
@@ -43,10 +38,20 @@ function formatAllocated(bytes: number): string {
 export function StorageUsageFooter() {
   const root = useAppSelector((state) => state.workspace.summary?.root);
   const facts = useAppSelector((state) => state.workspace.storageUsage);
-  if (!root) return null;
+  const cleanup = useStorageCleanupAction();
+  const confirmation = cleanup.confirmation ? (
+    <ManualPiSessionDialog
+      key={cleanup.confirmation.id}
+      title={STORAGE_CLEANUP_TITLE}
+      description="The session finds cleanup candidates and waits. It removes only items you name later."
+      onCancel={cleanup.confirmation.dismiss}
+      onStart={cleanup.confirmation.start}
+    />
+  ) : null;
+  if (!root) return confirmation;
   const snapshot = facts?.snapshot?.workspaceRoot === root ? facts.snapshot : null;
   const stale = Boolean(facts?.error || snapshot?.stale);
-  const rows = ROWS.map((label, index) => {
+  const rows = STORAGE_CATEGORY_LABELS.map((label, index) => {
     const { row, bytes } = readStorageCategory(snapshot, index);
     const partial = row?.status === "partial";
     const retained = Boolean(row?.retained);
@@ -86,8 +91,22 @@ export function StorageUsageFooter() {
     <section className="storage-usage-footer" aria-label="Storage usage estimates">
       <div className="storage-usage-heading">
         <span>Storage</span>
-        <span>{status === "Partial" || status === "Stale" ? "" : status}</span>
+        <span className="storage-usage-status">
+          {status === "Partial" || status === "Stale" ? "" : status}
+        </span>
+        <button
+          type="button"
+          className="editor-action-btn"
+          aria-label={CLEANUP_LABEL}
+          title={cleanup.disabledReason ?? CLEANUP_LABEL}
+          aria-description={cleanup.disabledReason ?? undefined}
+          disabled={Boolean(cleanup.disabledReason)}
+          onClick={cleanup.request}
+        >
+          <span aria-hidden="true">🔧</span>
+        </button>
       </div>
+      {confirmation}
       <dl>
         {rows.map(({ label, bytes, partial, old, quality, reasons, value }) => (
           <div className="storage-usage-row" key={label}>
