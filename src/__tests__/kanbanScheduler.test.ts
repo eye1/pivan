@@ -467,7 +467,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain(
       "pivan-harness task-pr --repo <source-worktree> --task /ws/epics/E0001-test/T0001-test --title",
     );
-    expect(prompt).toContain("## Pivan task\n\n- Task: T0148 — pi-rpc-scheduler-poc");
+    expect(prompt).toContain("End the body with this line:\n\nTask: T0148 — pi-rpc-scheduler-poc");
     expect(
       buildKanbanRunningResumePrompt({
         taskId: "T0148",
@@ -633,8 +633,8 @@ describe("kanbanScheduler", () => {
       "Task-specific allowed actions: read task artifacts, update task handoff.",
     );
     expect(prompt).toContain("Task-specific forbidden actions: merge, deploy.");
-    expect(prompt).toContain("- Task: T0148 — pi-rpc-scheduler-poc");
-    expect(prompt).toContain("- Checklist: /ws/epics/E0001-test/T0001-test/checklist.md");
+    expect(prompt).toContain("\nTask: T0148 — pi-rpc-scheduler-poc");
+    expect(prompt).not.toMatch(/- Checklist:|- Task folder:/);
     expect(prompt).not.toMatch(/{{|}}/);
   });
 

@@ -106,8 +106,7 @@ pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE" --task 
   --analysis "<what you actually saw and why it passes or fails>"
 ```
 
-Copy its `Local smoke evidence: {...}` line into task state and the PR text
-(`gh pr edit --body-file` or `gh pr comment --body-file`). Images are local and temporary;
+Copy its `Local smoke evidence: {...}` line into task state. Images are local and temporary;
 the text record is the durable evidence. Old GitHub-hosted screenshot links stay as they are.
 
 ## Diagnose without changing the claim

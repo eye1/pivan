@@ -281,7 +281,7 @@ pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0001-
 pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0001-task --repo pivan-workspace --repo-path /authorized/selected/workspace
 pivan-harness worktree-audit
 pivan-harness validate-harness --scope E0007-task
-pivan-harness task-pr --repo /path/to/source-worktree --title "T0001 — Change" --body-file /tmp/pr.md
+pivan-harness task-pr --repo /path/to/source-worktree --title "Plain outcome (T0001)" --body-file /tmp/pr.md
 ```
 
 ## Creation readiness and scoped diagnostics
@@ -718,7 +718,7 @@ moves stages (`implementation`/Coding, `validation`/QA, `delivery`/Review/PR; al
 `pivan-harness smoke-evidence --source-worktree "/absolute/source worktree" --task T0123 --task-path "$PIVAN_TASK_PATH" --label "Scenario" --screenshot "$PIVAN_TASK_SCRATCH/screenshots/proof.png" --analysis "Actual inspected UI state and pass/fail rationale"`
 records inspected **local-only** evidence; it never stages, commits or uploads images. It needs the absolute source Git root and full canonical task/workspace identity (no task-ID lookup); relative inputs resolve in the source worktree. Screenshots must be regular non-symlink PNG/JPEG/WebP/GIF files up to 16 MiB inside that worktree or task scratch; others are copied atomically to unique names under task scratch `evidence/screenshots/`. Legacy root `screenshots/` records stay valid.
 
-Inspect the image before writing `--analysis`, then copy the printed `Local smoke evidence: {...}` record verbatim into task/PR text. It holds task identity, scenario, source revision/dirty state, image reference, capture/inspection outcome, analysis, timestamp, size/hash and a temporary-storage declaration. Images expire with scratch retention; the record stays valid. Malformed input refuses this command only. The session judges smoke adequacy; completion does not certify it. Deprecated `--repo`, `--head` and `--durable-ref` are accepted with a diagnostic but produce no links. `--dry-run` validates without writing.
+Inspect the image before writing `--analysis`, then copy the printed `Local smoke evidence: {...}` record verbatim into task state. It holds task identity, scenario, source revision/dirty state, image reference, capture/inspection outcome, analysis, timestamp, size/hash and a temporary-storage declaration. Images expire with scratch retention; the record stays valid. Malformed input refuses this command only. The session judges smoke adequacy; completion does not certify it. Deprecated `--repo`, `--head` and `--durable-ref` are accepted with a diagnostic but produce no links. `--dry-run` validates without writing.
 
 Both commands ship in the package; the old source scripts are compatibility entry points only.
 
