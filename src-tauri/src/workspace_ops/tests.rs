@@ -13,6 +13,9 @@ fn read_task_lock(path: &Path) -> Option<LockInfo> {
         path,
     )
 }
+use super::selection_compat::{
+    read_workspace_root_from_state_file, LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR,
+};
 use super::*;
 use crate::app_paths::{set_account_home_override, set_process_uid_override};
 
@@ -2147,7 +2150,10 @@ fn test_load_persisted_workspace_root_migrates_valid_legacy_repohub_selection() 
         .join(WORKSPACE_STATE_FILE_NAME);
     assert!(!current_state.exists());
 
+    let legacy_state = legacy_dir.join(WORKSPACE_STATE_FILE_NAME);
+    let original_legacy = fs::read(&legacy_state).unwrap();
     let loaded = load_persisted_workspace_root().expect("legacy selection should load");
+    assert_eq!(fs::read(&legacy_state).unwrap(), original_legacy);
     let preference: serde_json::Value = serde_json::from_slice(
         &fs::read(
             pivan_app_support_dir()
@@ -2195,6 +2201,7 @@ fn test_load_persisted_workspace_root_does_not_migrate_over_malformed_current_st
     )
     .unwrap();
 
+    assert!(legacy_auto_sync_workspace().is_none());
     assert!(load_persisted_workspace_root().is_none());
     assert_eq!(fs::read_to_string(current_state).unwrap(), "not json {{{");
 }

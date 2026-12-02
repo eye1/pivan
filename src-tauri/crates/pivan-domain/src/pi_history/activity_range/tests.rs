@@ -1,4 +1,19 @@
 use super::*;
+
+#[test]
+fn v1_activity_uses_physical_order_when_parent_keys_are_absent() {
+    let records = serde_json::json!([
+        {"type":"session","id":"legacy","ts":null},
+        {"type":"message","ts":1000},
+        {"type":"message","ts":2000}
+    ]);
+    assert_eq!(
+        derive(records.as_array().unwrap(), None, true),
+        serde_json::json!({"sessionId":"legacy", "stopMessageId":null, "complete":true,
+            "startMs":1000, "endMs":2000, "activityCount":2})
+    );
+}
+
 #[test]
 fn invalid_provenance_partial_intervals_and_ambiguous_scope_stay_unavailable() {
     let message = |ts: Value| {

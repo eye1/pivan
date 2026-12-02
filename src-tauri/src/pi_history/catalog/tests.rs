@@ -231,6 +231,29 @@ fn repair_streams_late_names_and_preserves_originals_and_restart_progress() {
     }
 }
 #[test]
+fn repair_imports_idless_v1_messages_without_rewriting_history() {
+    let (_dir, sessions, root) = fixture();
+    let path = sessions.join("old.jsonl");
+    let transcript = concat!(
+        "{\"type\":\"session\",\"version\":1,\"id\":\"old-header\",\"cwd\":\"/fixture\"}\n",
+        "{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"Original user label\"}}\n",
+        "{\"type\":\"session_info\",\"name\":\"Superseded name\"}\n",
+        "{\"type\":\"session_info\",\"name\":\"\"}\n",
+    );
+    fs::write(&path, transcript).unwrap();
+
+    let (entries, reads) = load_all(&sessions);
+    assert_eq!(entries[0].meta.label, "Original user label");
+    assert_eq!(entries[0].meta.session_id.as_deref(), Some("old-header"));
+    assert_eq!(reads.opens, 1);
+    let stored = read_record(&record_path(&root, &path).unwrap()).unwrap();
+    assert_eq!(stored.name, None);
+    assert_eq!(stored.cwd.as_deref(), Some("/fixture"));
+    assert_eq!(fs::read_to_string(path).unwrap(), transcript);
+    assert_eq!(load_all(&sessions).1.opens, 0);
+}
+
+#[test]
 fn repair_retains_completed_records_when_other_input_is_unsupported() {
     let (_dir, sessions, root) = fixture();
     let completed = sessions.join("completed.jsonl");

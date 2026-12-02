@@ -1,3 +1,4 @@
+mod reference_compat;
 use pivan_domain::pi_history::{
     bounded_session_activity_entries, hydrated_entry_matches, PiRpcActivityHydrateRef,
 };
@@ -95,25 +96,8 @@ pub fn hydrate_session_activity_entry(
     let path = Path::new(&reference.session_path);
     let mut cursor = store.open(path)?;
     while let Some((line_number, message_id)) = cursor.advance() {
-        if reference.line_number == Some(line_number)
-            || reference
-                .message_id
-                .as_ref()
-                .is_some_and(|id| message_id.as_ref() == Some(id))
+        if reference_compat::matches(reference, original_type, line_number, message_id.as_deref())?
         {
-            if matches!(original_type, "user-input" | "initial-prompt")
-                && (reference
-                    .line_number
-                    .is_some_and(|line| line != line_number)
-                    || reference
-                        .message_id
-                        .as_ref()
-                        .is_some_and(|id| message_id.as_ref() != Some(id)))
-            {
-                return Err(
-                    "Saved operator reference no longer matches the message identity".into(),
-                );
-            }
             if let Some(mut entry) = cursor
                 .project()
                 .into_iter()

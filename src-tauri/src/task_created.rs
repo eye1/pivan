@@ -11,20 +11,14 @@ use std::process::Command;
 
 mod notification;
 mod pending;
+mod producer_compat;
 mod publication;
+pub(crate) use producer_compat::should_attempt_receipt_channel;
 mod ready;
 
 use pivan_domain::task_authority::Receipt;
 use pivan_domain::task_authority::RETENTION_SECONDS;
 const MAX_RECEIPTS: usize = 64;
-
-pub(crate) fn producer_supports_receipts(runtime_root: &Path) -> bool {
-    fs::read(runtime_root.join("task-created-protocol.json"))
-        .ok()
-        .filter(|raw| raw.len() <= 1024)
-        .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok())
-        .is_some_and(|value| value["schemaVersion"] == 1 && value["taskCreatedReceipt"] == 1)
-}
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

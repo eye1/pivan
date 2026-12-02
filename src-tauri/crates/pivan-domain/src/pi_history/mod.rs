@@ -5,6 +5,7 @@ pub mod attachments;
 pub mod compactions;
 pub mod diff;
 pub mod inferred_reads;
+mod layout_compat;
 pub mod origin;
 pub mod settings;
 
@@ -77,33 +78,7 @@ pub fn resume_settings_entry(entry: &JsonValue) -> JsonValue {
 }
 
 pub fn saved_session_settings(entries: &[JsonValue]) -> JsonValue {
-    use std::collections::{HashMap, HashSet};
-    let index: HashMap<_, _> = entries
-        .iter()
-        .enumerate()
-        .filter(|(_, entry)| entry["type"] != "session")
-        .filter_map(|(i, entry)| entry["id"].as_str().map(|id| (id, i)))
-        .collect();
-    let mut branch = Vec::new();
-    if let Some(mut current) = entries
-        .iter()
-        .rposition(|entry| entry["type"] != "session" && entry["id"].is_string())
-    {
-        let mut visited = HashSet::new();
-        while visited.insert(current) {
-            branch.push(&entries[current]);
-            let Some(parent) = entries[current]["parentId"]
-                .as_str()
-                .and_then(|id| index.get(id))
-            else {
-                break;
-            };
-            current = *parent;
-        }
-        branch.reverse();
-    } else {
-        branch.extend(entries.iter());
-    }
+    let branch = layout_compat::settings_branch(entries);
     let nonempty = |value: &JsonValue| {
         value
             .as_str()

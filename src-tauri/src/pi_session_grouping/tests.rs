@@ -49,7 +49,8 @@ fn display_types_roundtrip_upgrade_and_absent_input_preserves_known_facts() {
         let fact = read_from(&root, &path, &workspace).unwrap().unwrap();
         assert_eq!(fact["displayType"], serde_json::json!(display_type));
         assert_eq!(fact["epicId"], "E0007");
-        assert_eq!(load(&root, &identity).unwrap().unwrap().schema_version, 2);
+        let written: Value = serde_json::from_slice(&fs::read(&target).unwrap()).unwrap();
+        assert_eq!(written["schemaVersion"], 2);
         super::save(&root, &identity, 3, Some(None), None).unwrap();
         let cleared = read_from(&root, &path, &workspace).unwrap().unwrap();
         assert!(cleared["epicId"].is_null());
@@ -309,7 +310,18 @@ fn write_legacy(
     epic: &str,
 ) -> PathBuf {
     fs::create_dir_all(root).unwrap();
-    let target = root.join(identity.legacy_filename(device));
+    let mut digest = Sha256::new();
+    for value in [
+        identity.transcript.as_os_str().as_encoded_bytes(),
+        identity.workspace.as_os_str().as_encoded_bytes(),
+        identity.header_id.as_bytes(),
+    ] {
+        digest.update((value.len() as u64).to_le_bytes());
+        digest.update(value);
+    }
+    digest.update(device.to_le_bytes());
+    digest.update(identity.inode.to_le_bytes());
+    let target = root.join(format!("{:x}.json", digest.finalize()));
     fs::write(
         &target,
         serde_json::json!({"schemaVersion": 2, "generation": generation, "epicId": epic,

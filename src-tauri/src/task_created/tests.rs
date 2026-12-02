@@ -204,19 +204,20 @@ fn retention_preserves_history_and_counts_unreadable_origins_toward_capacity() {
 #[test]
 fn producer_capability_distinguishes_old_tooling_without_parsing_commands() {
     let temp = tempfile::tempdir().unwrap();
-    assert!(!producer_supports_receipts(temp.path()));
+    assert!(!should_attempt_receipt_channel(temp.path(), false));
+    assert!(should_attempt_receipt_channel(temp.path(), true));
     fs::write(
         temp.path().join("task-created-protocol.json"),
         include_str!("../../../tools/pivan-harness/runtime/task-created-protocol.json"),
     )
     .unwrap();
-    assert!(producer_supports_receipts(temp.path()));
+    assert!(should_attempt_receipt_channel(temp.path(), false));
     fs::write(
         temp.path().join("task-created-protocol.json"),
         r#"{"schemaVersion":2,"taskCreatedReceipt":2}"#,
     )
     .unwrap();
-    assert!(!producer_supports_receipts(temp.path()));
+    assert!(!should_attempt_receipt_channel(temp.path(), false));
 }
 
 #[test]

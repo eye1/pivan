@@ -1,5 +1,10 @@
 use super::super::{context, generation, materialize, preview_path, validate};
+use super::generation_compat::{
+    LATER_CANONICAL_HELPER, LATER_CANONICAL_SKILL, RETIRED_HELPER, RETIRED_HELPER_ANCHOR,
+    RETIRED_SKILL_ANCHOR, RETIRED_SKILL_ASSETS,
+};
 use super::*;
+use sha2::{Digest, Sha256};
 
 fn pre_rename_path(path: &str) -> String {
     path.replace("/epic/", "/rh-epic/")
