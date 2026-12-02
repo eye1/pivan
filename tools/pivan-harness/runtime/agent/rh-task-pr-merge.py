@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import fcntl
 import json
 import os
@@ -18,10 +19,25 @@ import repo_ci_expectations
 
 FIELDS = "number,url,state,headRefOid,headRefName,baseRefName,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup,mergeCommit,mergedAt"
 SHA = re.compile(r"[0-9a-f]{40}")
+MERGE_STATES = ("BEHIND", "BLOCKED", "CLEAN", "DIRTY", "DRAFT", "HAS_HOOKS", "UNKNOWN", "UNSTABLE")
 
 
 class Refusal(RuntimeError):
     pass
+
+
+class MergeGateRefusal(Refusal):
+    def __init__(self, reason, pr, check, observed_at):
+        super().__init__(reason)
+        state = pr.get("mergeStateStatus")
+        self.observation = {
+            "mergeStateStatus": state if state in MERGE_STATES else None,
+            "check": check,
+            "pr": pr["number"],
+            "base": pr["baseRefName"],
+            "head": pr["headRefOid"],
+            "observedAt": observed_at,
+        }
 
 
 def command_environment():
@@ -81,8 +97,10 @@ def selector(value, repository):
 
 def view(repo, repository, number, head, base):
     try:
-        pr = json.loads(run(["gh", "pr", "view", str(number), "--repo", repository,
-                             "--json", FIELDS], repo).stdout)
+        response = run(["gh", "pr", "view", str(number), "--repo", repository,
+                        "--json", FIELDS], repo)
+        observed_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        pr = json.loads(response.stdout)
     except (ValueError, TypeError) as exc:
         raise Refusal("invalid provider metadata; inspect the exact PR") from exc
     if not isinstance(pr, dict) or pr.get("number") != number or selector(str(pr.get("url")), repository) != number:
@@ -96,24 +114,27 @@ def view(repo, repository, number, head, base):
         commit = merge_commit.get("oid") if isinstance(merge_commit, dict) else None
         if not isinstance(commit, str) or not SHA.fullmatch(commit) or not pr.get("mergedAt"):
             raise Refusal("merged provider metadata lacks commit/time evidence")
-    return pr
+    return pr, observed_at
 
 
-def merge_gates(pr, *, discovering_checks=False):
-    if pr["state"] != "OPEN" or pr.get("isDraft") is not False:
-        raise Refusal("PR is closed or draft")
-    if pr.get("reviewDecision") not in {"", "APPROVED"}:
-        raise Refusal("PR review is required, adverse or unknown")
-    allowed = {"CLEAN", "UNSTABLE", "HAS_HOOKS"}
-    if discovering_checks:
-        allowed.add("BLOCKED")
-    if pr.get("mergeStateStatus") not in allowed:
-        raise Refusal("PR conflict/protection/unknown mergeability gate")
+def merge_gates(pr, *, check, observed_at):
+    allowed = ("CLEAN", "UNSTABLE", "HAS_HOOKS")
+    if check in ("initial", "recheck"):
+        allowed += ("BLOCKED",)
     checks = pr.get("statusCheckRollup")
-    if not isinstance(checks, list):
-        raise Refusal("provider checks unavailable")
-    if any(not isinstance(check, dict) for check in checks):
-        raise Refusal("provider check metadata invalid")
+    if pr["state"] != "OPEN" or pr.get("isDraft") is not False:
+        reason = "PR is closed or draft"
+    elif pr.get("reviewDecision") not in {"", "APPROVED"}:
+        reason = "PR review is required, adverse or unknown"
+    elif pr.get("mergeStateStatus") not in allowed:
+        reason = "PR conflict/protection/unknown mergeability gate"
+    elif not isinstance(checks, list):
+        reason = "provider checks unavailable"
+    elif any(not isinstance(item, dict) for item in checks):
+        reason = "provider check metadata invalid"
+    else:
+        return
+    raise MergeGateRefusal(reason, pr, check, observed_at)
 
 
 def hosted_gate(repo, repository, pr, setup=None):
@@ -255,22 +276,22 @@ def main(argv=None):
         repository = origin(repo)
         number = selector(args.pr, repository)
         result.update(repository=repository, pr=number, url=f"https://github.com/{repository}/pull/{number}")
-        pr = view(repo, repository, number, args.head, args.base)
+        pr, observed_at = view(repo, repository, number, args.head, args.base)
         already = pr["state"] == "MERGED"
         if not already:
-            merge_gates(pr, discovering_checks=True)
-            pr = view(repo, repository, number, args.head, args.base)
+            merge_gates(pr, check="initial", observed_at=observed_at)
+            pr, observed_at = view(repo, repository, number, args.head, args.base)
             if pr["state"] == "MERGED":
                 already = True
             else:
-                merge_gates(pr, discovering_checks=True)
+                merge_gates(pr, check="recheck", observed_at=observed_at)
                 setup = repo_ci_expectations.load(args.task, repository, args.base)
                 evidence = hosted_gate(repo, repository, pr, setup)
                 result["merge"]["hostedChecks"] = evidence
                 if evidence["state"] != "success":
                     raise Refusal(evidence["reason"])
-                latest = view(repo, repository, number, args.head, args.base)
-                merge_gates(latest)
+                latest, observed_at = view(repo, repository, number, args.head, args.base)
+                merge_gates(latest, check="final", observed_at=observed_at)
                 if not setup.record["hostedCi"] and latest["statusCheckRollup"]:
                     raise Refusal("live hosted rollup contradicts saved CI=no; reconcile setup/guardrails")
                 setup.recheck()
@@ -282,7 +303,7 @@ def main(argv=None):
                         result["merge"]["requestError"] = (request.stderr or request.stdout).strip()[:1500]
                 except Refusal as exc:
                     result["merge"]["requestError"] = str(exc)
-                pr = view(repo, repository, number, args.head, args.base)
+                pr, _ = view(repo, repository, number, args.head, args.base)
         result["merge"]["state"] = pr["state"]
         if pr["state"] != "MERGED":
             result["merge"]["status"] = "not-merged"
@@ -296,6 +317,8 @@ def main(argv=None):
             sync(repo, repository, args.base, commit, result["sync"])
     except (RuntimeError, OSError) as exc:
         result["merge"]["reason"] = str(exc)
+        if isinstance(exc, MergeGateRefusal):
+            result["merge"]["mergeGate"] = exc.observation
     print(json.dumps(result, sort_keys=True))
     if result["merge"]["status"] not in {"merged", "already-merged"}:
         return 1

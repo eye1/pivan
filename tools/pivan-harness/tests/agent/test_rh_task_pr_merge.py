@@ -1,3 +1,4 @@
+from datetime import datetime
 import importlib.util
 import json
 import os
@@ -5,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from time import time
 
 import pytest
 
@@ -62,6 +64,7 @@ if [[ $1 == pr && $2 == view ]]; then
     response=open
     if $merged; then response=merged; fi
     if [[ $mode == move-on-recheck && $count -eq 1 ]]; then response=initial; fi
+    if [[ $count -eq 3 ]] && ! $merged; then response=final; fi
     exec /bin/cat "$FIXTURE/pr-$response.json"
 fi
 echo 'unexpected gh call' >&2
@@ -147,7 +150,9 @@ class Fixture:
         merged = {**initial, 'state': 'MERGED',
                   'mergeCommit': {'oid': environment['MERGE_SHA']}, 'mergedAt': '2026-10-14T10:00:00Z'}
         overrides = json.loads(environment.get('PR_OVERRIDES', '{}'))
-        for name, response in [('initial', initial), ('open', {**initial, **overrides}),
+        opened = {**initial, **overrides}
+        final = {**opened, **json.loads(environment.get('FINAL_PR_OVERRIDES', '{}'))}
+        for name, response in [('initial', initial), ('open', opened), ('final', final),
                                ('merged', {**merged, **overrides})]:
             (self.root / f'pr-{name}.json').write_text(json.dumps(response))
         from saved_ci_fixtures import catalog, record
@@ -224,6 +229,7 @@ def test_default_update_dirty_feature_is_preserved_and_repeat_is_noop(fixture):
                                   GIT_CONFIG_VALUE_0="/not-the-selected-primary")
     assert code == 0, report
     assert report['merge']['status'] == 'merged'
+    assert 'mergeGate' not in report['merge']
     assert report['sync']['status'] == 'updated'
     assert report['sync']['before'] == fixture.before
     assert report['sync']['after'] == report['sync']['fetched'] == fixture.head
@@ -323,8 +329,8 @@ def test_provider_decisions_use_plain_metadata(monkeypatch, overrides):
         return subprocess.CompletedProcess(args, 0, json.dumps(metadata), '')
     monkeypatch.setattr(POLICY, 'run', provider)
     with pytest.raises(POLICY.Refusal):
-        actual = POLICY.view(None, 'example/fixture', 42, 'a' * 40, 'main')
-        POLICY.merge_gates(actual)
+        actual, observed_at = POLICY.view(None, 'example/fixture', 42, 'a' * 40, 'main')
+        POLICY.merge_gates(actual, check='final', observed_at=observed_at)
     assert len(calls) == 1
     assert calls[0][:5] == ['gh', 'pr', 'view', '42', '--repo']
 
@@ -338,6 +344,39 @@ def test_provider_gates_no_mutation(fixture, overrides):
     assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
 
 
+@pytest.mark.parametrize('state,check,view_count', [('DIRTY', 'initial', 1), ('UNKNOWN', 'recheck', 2),
+                                                   ('BLOCKED', 'final', 3), (None, 'initial', 1)])
+def test_merge_gate_reports_bound_observation_without_mutation(fixture, state, check, view_count):
+    marker = 'fixture-sensitive-value'
+    overrides = {'unusedProviderField': marker}
+    state_override = {'mergeStateStatus': state if state is not None else marker}
+    if check != 'final':
+        overrides.update(state_override)
+    before = time()
+    code, report = fixture.invoke(
+        MODE='move-on-recheck' if check == 'recheck' else '',
+        PR_OVERRIDES=json.dumps(overrides),
+        FINAL_PR_OVERRIDES=json.dumps(state_override if check == 'final' else {}),
+        GH_TOKEN=marker,
+    )
+    assert code == 1, report
+    assert report['merge']['status'] == 'not-merged'
+    assert report['merge']['reason'].startswith('PR conflict/protection/unknown mergeability gate')
+    assert report['sync']['status'] == 'not-attempted'
+    gate = report['merge']['mergeGate'].copy()
+    observed_at = gate.pop('observedAt')
+    assert observed_at.endswith('Z')
+    assert before - 0.001 <= datetime.fromisoformat(observed_at.replace('Z', '+00:00')).timestamp() <= time()
+    assert gate == {'mergeStateStatus': state, 'check': check, 'pr': 42, 'base': 'main', 'head': fixture.head}
+    if check == 'final':
+        assert report['merge']['hostedChecks']['state'] == 'success'
+    assert len([call for call in fixture.calls('gh') if call['args'][:2] == ['pr', 'view']]) == view_count
+    assert not fixture.merges()
+    output = json.dumps(report)
+    assert marker not in output and str(fixture.root) not in output
+    assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
+
+
 def test_protection_pending_refusal_remains_distinguishable_for_exact_handoff(fixture):
     code, report = fixture.invoke(PR_OVERRIDES=json.dumps({
         'mergeStateStatus': 'BLOCKED',
@@ -345,6 +384,7 @@ def test_protection_pending_refusal_remains_distinguishable_for_exact_handoff(fi
     }))
     assert code == 1 and not fixture.merges()
     assert report['merge']['hostedChecks']['state'] == 'pending'
+    assert 'mergeGate' not in report['merge']
     assert 'required status checks pending' in report['merge']['reason']
 
 
@@ -352,6 +392,7 @@ def test_head_movement_on_fresh_recheck(fixture):
     code, report = fixture.invoke(MODE='move-on-recheck', PR_OVERRIDES=json.dumps({'headRefOid': 'f' * 40}))
     assert code == 1 and not fixture.merges()
     assert 'head/base changed' in report['merge']['reason']
+    assert 'mergeGate' not in report['merge']
 
 
 @pytest.mark.parametrize('mode,code,status,count', [('query-failed', 1, 'not-merged', 0), ('post-query-failed', 1, 'unknown', 1),
