@@ -55,35 +55,28 @@ class RestBatch:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return {endpoint: ValueError('Latest REST group budget exhausted')}
-            return self.read([endpoint], remaining)
+            return {endpoint: self._read_one(endpoint, remaining)}
         results = {}
         with ThreadPoolExecutor(max_workers=min(3, len(endpoints))) as workers:
             for response in workers.map(one, endpoints):
                 results.update(response)
         return results
 
-    def read(self, endpoints, timeout):
-        validate_endpoints(endpoints)
-        deadline = time.monotonic() + min(30, timeout)
-        require(timeout > 0, "REST acquisition budget exhausted")
-        token = self.token(deadline)
-        remaining = deadline - time.monotonic()
-        require(remaining > 0, "REST acquisition budget exhausted")
-        configs = []
-        for endpoint in endpoints:
-            configs.append("\n".join([
-                'url = "https://api.github.com/' + endpoint + '"',
-                'header = "Authorization: Bearer ' + token + '"',
-                'header = "Accept: application/vnd.github+json"',
-                'header = "X-GitHub-Api-Version: 2022-11-28"',
-                'user-agent = "Pivan-protected-observation"',
-                'proto = "=https"', 'globoff', 'path-as-is', 'silent', 'show-error',
-                f'max-time = {remaining:.6f}', f'max-filesize = {MAX_RESPONSE}',
-                'write-out = "\\nPIVAN-REST-END %{http_code} %{url_effective}\\n"',
-            ]))
+    def _read_one(self, endpoint, timeout):
+        url = f'https://api.github.com/{endpoint}'
+        config = '\n'.join([
+            f'url = "{url}"',
+            f'header = "Authorization: Bearer {self.credential}"',
+            'header = "Accept: application/vnd.github+json"',
+            'header = "X-GitHub-Api-Version: 2022-11-28"',
+            'user-agent = "Pivan-protected-observation"',
+            'proto = "=https"', 'globoff', 'path-as-is', 'silent', 'show-error',
+            f'max-time = {timeout:.6f}', f'max-filesize = {MAX_RESPONSE}',
+            'write-out = "\\nPIVAN-REST-END %{http_code} %{url_effective}\\n"',
+        ])
         try:
-            result = subprocess.run(["curl", "-q", "--config", "-"], input="\nnext\n".join(configs).encode("utf-8"),
-                capture_output=True, timeout=remaining, check=False)
+            result = subprocess.run(["curl", "-q", "--config", "-"], input=config.encode("utf-8"),
+                capture_output=True, timeout=timeout, check=False)
             raw = result.stdout
         except subprocess.TimeoutExpired as error:
             raw = error.stdout or b""
@@ -91,18 +84,13 @@ class RestBatch:
             raw = b""
         if isinstance(raw, str):
             raw = raw.encode("utf-8")
-        parts = END.split(raw)
-        results = {}
-        for index, endpoint in enumerate(endpoints):
-            offset = index * 3
-            try:
-                require(len(parts) > offset + 2 and parts[offset + 1] == b"200"
-                        and parts[offset + 2] == ("https://api.github.com/" + endpoint).encode("utf-8"),
-                        "fresh REST acquisition incomplete, refused or detached")
-                require(len(parts[offset]) <= MAX_RESPONSE, "REST response exceeds payload bound")
-                value = json.loads(parts[offset].decode("utf-8"))
-                require(isinstance(value, (dict, list)), "REST response shape unavailable")
-                results[endpoint] = value
-            except (ValueError, TypeError) as error:
-                results[endpoint] = ValueError(str(error)[:300])
-        return results
+        parts = END.split(raw, maxsplit=1)
+        try:
+            require(len(parts) == 4 and parts[1] == b"200" and parts[2] == url.encode("utf-8"),
+                    "fresh REST acquisition incomplete, refused or detached")
+            require(len(parts[0]) <= MAX_RESPONSE, "REST response exceeds payload bound")
+            value = json.loads(parts[0].decode("utf-8"))
+            require(isinstance(value, (dict, list)), "REST response shape unavailable")
+            return value
+        except (ValueError, TypeError) as error:
+            return ValueError(str(error)[:300])

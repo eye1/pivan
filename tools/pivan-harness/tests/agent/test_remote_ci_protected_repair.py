@@ -80,3 +80,20 @@ def test_unprotected_run_refuses_even_direct_helper(repair, incident):
         return protected_provider(args)
     with pytest.raises(ValueError, match="protected"):
         repair.inspect_protected(ws, locator(), query=unprotected)
+
+
+@pytest.mark.parametrize('bad_read', [1, 2])
+def test_protected_repair_requires_fresh_valid_tip_on_both_reads(repair, incident, bad_read):
+    ws, _, _ = incident
+    reads = 0
+    def malformed_tip(args):
+        nonlocal reads
+        value = protected_provider(args)
+        if args[1].endswith('/branches/main'):
+            reads += 1
+            if reads == bad_read:
+                value['commit']['sha'] = 'not-a-revision'
+        return value
+    with pytest.raises(ValueError, match='protected branch tip unavailable'):
+        repair.inspect_protected(ws, locator(), query=malformed_tip)
+    assert reads == bad_read
