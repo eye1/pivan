@@ -64,7 +64,7 @@ fn models_refuse_foreign_and_revoked_origins_without_admitting_creation() {
 }
 
 #[test]
-fn models_slots_are_correlated_reusable_and_retirable() {
+fn models_slots_are_correlated_reusable_and_marked_closed_on_drop() {
     let (root, old, workspace) = fixture();
     let runtime = root.path().join("runtime");
     write(&runtime.join("models-protocol.json"), &json!({"models":1})).unwrap();
@@ -99,7 +99,10 @@ fn models_slots_are_correlated_reusable_and_retirable() {
     }
     let directory = origin.directory.clone();
     drop(origin);
-    assert!(directory.join("retired.json").exists());
+    assert_eq!(
+        read(&directory.join("models-closed.json")).unwrap(),
+        json!({"closed": true})
+    );
 }
 
 fn submit(channel: &Channel, id: &str) {
@@ -132,7 +135,6 @@ fn creator_claim_and_commit_are_at_most_once_and_replay_preserves_identity() {
     assert!(channel
         .creator_operation(&workspace, &id, "started")
         .is_err());
-    assert!(!channel.creation.safe_to_close());
     let launched = Arc::new(AtomicUsize::new(0));
     let channel = Arc::new(Mutex::new(channel));
     let mut threads = vec![];
@@ -176,7 +178,6 @@ fn creator_claim_and_commit_are_at_most_once_and_replay_preserves_identity() {
             .unwrap()["status"],
         "started"
     );
-    assert!(channel.creation.safe_to_close());
     assert!(channel
         .creator_pending(&workspace)
         .unwrap()
@@ -306,7 +307,6 @@ fn revoked_origin_settles_unclaimed_and_claimed_but_preserves_launch_uncertainty
             .unwrap_err(),
         "Creator origin revoked by a conversation identity change; no creator launched. Inspect the retained request; fresh delegation uses the resulting conversation's new capability."
     );
-    assert!(channel.creation.safe_to_close());
 }
 
 #[test]
@@ -405,12 +405,6 @@ fn fresh_delegation_is_creator_only_and_never_inherits_origin_records() {
         read(&channel.directory.join(format!("create-outcome-{old}.json"))).unwrap()["status"],
         "rejected"
     );
-    let directory = channel.directory.clone();
-    drop(channel);
-    assert!(
-        directory.join("retired.json").is_file(),
-        "revocation marker keeps settled origins retirable"
-    );
 }
 #[test]
 fn partial_spawn_is_retained_as_launching_without_automatic_reconciliation_retry() {
@@ -434,7 +428,6 @@ fn partial_spawn_is_retained_as_launching_without_automatic_reconciliation_retry
         channel.creator_operation(&workspace, &id, "claim").unwrap()["status"],
         "already-consumed"
     );
-    assert!(!channel.creation.safe_to_close());
 }
 #[test]
 fn current_caller_stop_pause_is_rechecked_before_creator_spawn() {
@@ -479,37 +472,6 @@ fn delegated_identity_uses_existing_guided_publication_and_autostart_channel() {
         publication.is_some(),
         "Delegated creators must retain normal receipt/consent provisioning"
     );
-}
-
-#[test]
-fn creator_records_preserve_bounded_channel_retention_without_retiring_uncertainty() {
-    let (_root, mut channel, workspace) = fixture();
-    let directory = channel.directory.clone();
-    let id = "f".repeat(32);
-    submit(&channel, &id);
-    channel.creator_operation(&workspace, &id, "claim").unwrap();
-    assert!(retained_record(
-        &directory.join(format!("create-request-{id}.json")),
-        &workspace
-    )
-    .unwrap()
-    .is_err());
-    channel
-        .creator_operation(&workspace, &id, "rejected")
-        .unwrap();
-    assert!(
-        retained_record(&directory.join("create-context.json"), &workspace)
-            .unwrap()
-            .is_ok()
-    );
-    assert!(retained_record(
-        &directory.join(format!("create-outcome-{id}.json")),
-        &workspace
-    )
-    .unwrap()
-    .is_ok());
-    drop(channel);
-    assert!(directory.join("retired.json").is_file());
 }
 
 #[test]

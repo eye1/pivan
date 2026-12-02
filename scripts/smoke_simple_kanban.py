@@ -5,6 +5,8 @@ Only Pi/provider transport is substituted. This does not certify live GitHub,
 installed runtime adoption or production task closure. No operator workspace is used.
 """
 import argparse
+from contextlib import ExitStack
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -25,7 +27,7 @@ def main():
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--bridge-port", type=int, required=True)
     parser.add_argument("--start-lifecycle", action="store_true", help="prove confirmed canonical lifecycle and Active badge with no model checklist writes")
-    parser.add_argument("--retention", action="store_true", help="also prove protected capacity rejection and owned-claim rollback using disposable legacy records")
+    parser.add_argument("--retention", action="store_true", help="prove lease-based cleanup during Start and Resume using disposable channels")
     parser.add_argument("--attributed", action="store_true", help="accept fixture completion with failed worker, open PR, unfinished work and malformed optional reports")
     parser.add_argument("--continuation", action="store_true", help="explicitly start a failed/blocked fixture, then Resume with changed saved gates and preserved failure")
     parser.add_argument("--mechanical-readiness", action="store_true", help="inspect an incomplete packet through public CLI/app operations and Start with missing trace")
@@ -158,11 +160,9 @@ def main():
     def state():
         return json.loads((task / "kanban.json").read_text())
 
-    def pre_spawn_failed():
-        try:
-            return (state().get("scheduler") or {}).get("runState") == "failed"
-        except (FileNotFoundError, json.JSONDecodeError):
-            return False
+    def capture(name):
+        if not args.retention:
+            bridge("capture-self", str(screenshots / name))
 
     def lifecycle_smoke():
         original_checklists = {path: (path / "checklist.md").read_bytes() for path in (task, *lifecycle_tasks)}
@@ -244,7 +244,7 @@ def main():
             bridge("wait-for-text", "metadata warning", "10000", ".kanban-task-brief")
             bridge("assert-selector", '.kanban-detail-content:not(:has(.kanban-pr-link[href="https://github.com/eye1/pivan/pull/352"]))')
             bridge("assert-selector", '.kanban-detail-section:has(> p.kanban-detail-value):not(:has(.kanban-detail-actions))')
-            bridge("capture-self", str(screenshots / f"00-unsupported-schema{version}.png"))
+            capture(f"00-unsupported-schema{version}.png")
         for task_id in ("T0002", "T0005", "T0006"):
             selector = f'.kanban-card:has(.kanban-card-main[title*="{task_id}"])'
             bridge("assert-text", "metadata warning", selector)
@@ -260,43 +260,42 @@ def main():
             bridge("capture-self", str(screenshots / "00-failed-task-start-available.png"))
         bridge("click-selector", '.kanban-card:has(.kanban-card-main[title*="T0001"]) .kanban-card-actions button:last-child')
         bridge("wait-for-selector", '.kanban-start-dialog button[type="submit"]:not(:disabled)', "10000")
-        if args.retention:
-            store = run / "home/Library/Application Support/com.pivan.app/task-start-channels"
-            assert store.resolve().is_relative_to(run) and not store.is_symlink()
-            store.mkdir(parents=True, exist_ok=True)
-            legacy = []
-            for index in range(256):
-                path = store / f"session-legacy-fixture-{index:03d}"
-                path.mkdir()
-                (path / "legacy-fixture.json").write_text('{"disposable":true}\n')
-                legacy.append(path)
-        bridge("click-selector", '.kanban-start-dialog button[type="submit"]')
-        if args.retention:
-            wait(pre_spawn_failed, "truthful definite-pre-spawn rejection")
-            bridge("wait-for-text", "Task-start capacity blocked", "10000", ".kanban-transition-error")
-            bridge("wait-for-selector", '.kanban-start-dialog button[type="submit"]:not(:disabled)', "10000")
-            assert "Startup rejected before spawn" in state()["scheduler"]["lastOutcome"]
-            assert not (root / "workers.jsonl").exists(), "definite failure spawned a worker"
-            claims = workspace / ".pivan/kanban-start-claims"
-            wait(lambda: claims.exists() and not list(claims.iterdir()), "native-owned exclusive claim release")
-            assert not list(claims.iterdir()), "definite failure kept its exclusive claim"
-            assert all((path / "legacy-fixture.json").read_text() == '{"disposable":true}\n' for path in legacy)
-            time.sleep(.5)
-            bridge("capture-self", str(screenshots / "00-protected-capacity-start-rejected.png"))
-            reviewed = root / "reviewed-legacy-archive"
-            reviewed.mkdir()
-            for path in legacy: path.rename(reviewed / path.name)
-            (reviewed / "manifest.json").write_text(json.dumps({"fixture": True, "count": len(legacy), "workerEverStarted": False}) + "\n")
+        retention = None
+        with ExitStack() as fixtures:
+            if args.retention:
+                store = run / "home/Library/Application Support/com.pivan.app/task-start-channels"
+                assert store.resolve().is_relative_to(run) and not store.is_symlink()
+                store.mkdir(parents=True, exist_ok=True)
+                unheld = []
+                for index in range(300):
+                    path = store / f"session-unheld-fixture-{index:03d}"
+                    path.mkdir()
+                    (path / ".owner.lock").touch(exist_ok=False)
+                    unheld.append(path)
+                held = store / "session-held-fixture"
+                held.mkdir()
+                lease = fixtures.enter_context((held / ".owner.lock").open("xb"))
+                fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                legacy = store / "session-no-lease-fixture"
+                legacy.mkdir()
+                before = len(list(store.glob("session-*")))
             bridge("click-selector", '.kanban-start-dialog button[type="submit"]')
-        wait(lambda: (root / "first-start").exists(), "source worker declared QA")
-        assert state()["schemaVersion"] == 1 and state()["currentLane"] == "QA"
+            wait(lambda: (root / "first-start").exists(), "source worker declared QA")
+            assert state()["schemaVersion"] == 1 and state()["currentLane"] == "QA"
+            if args.retention:
+                after = len(list(store.glob("session-*")))
+                assert all(not path.exists() for path in unheld)
+                assert (held / ".owner.lock").is_file() and legacy.is_dir()
+                assert after < before
+                retention = {"unheldRemoved": len(unheld), "channelsBeforeStart": before,
+                             "channelsAfterStart": after, "heldKept": True, "noLeaseKept": True}
         if args.mechanical_readiness:
             assert (task / "trace.md").is_file(), "Start did not create missing trace"
             assert "started Pi RPC session" in (task / "trace.md").read_text()
             assert not (task / "plan.md").exists() and not (task / "tech-spec.md").exists()
         bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
         bridge("wait-for-selector", '.kanban-lane[aria-label="Validation lane"] .kanban-card-main[title*="T0001"]', "10000")
-        bridge("capture-self", str(screenshots / "01-explicit-qa.png"))
+        capture("01-explicit-qa.png")
         first = state()
         if args.continuation:
             assert first["guardrails"] == failed["guardrails"]
@@ -329,7 +328,10 @@ def main():
         wait(lambda: "without auto-sending `Continue from where you left off.`" in state()["scheduler"]["lastOutcome"], "suppressed Resume persistence")
         assert prompts.read_bytes() == before_prompts
         assert state()["currentLane"] == first["currentLane"] and state()["hitlGates"] == first["hitlGates"]
-        bridge("capture-self", str(screenshots / "02-suppressed-resume.png"))
+        capture("02-suppressed-resume.png")
+        if retention is not None:
+            assert not held.exists() and legacy.is_dir()
+            retention["releasedRemovedOnResume"] = True
         suppressed_rpc = state()["scheduler"]["piSession"].split()[0]
         bridge("raw", json.dumps({"type": "close-pi-session", "sessionId": suppressed_rpc}))
         session_file.write_bytes(original_history)
@@ -341,7 +343,7 @@ def main():
         dispatched = [json.loads(line) for line in prompts.read_text().splitlines()]
         assert len(dispatched) == 2 and dispatched[-1]["message"] == "Continue from where you left off."
         bridge("wait-for-text", "Continue from where you left off.", "10000", ".pi-activity-feed")
-        bridge("capture-self", str(screenshots / "02-continuation-message.png"))
+        capture("02-continuation-message.png")
         assert state()["currentLane"] == "QA"
         assert state()["hitlGates"] == first["hitlGates"]
         assert state()["scheduler"]["piSessionPath"] == first["scheduler"]["piSessionPath"]
@@ -350,7 +352,7 @@ def main():
             assert any(item["field"] == "scheduler" and item["value"]["lastOutcome"] == "Interrupted worker with failed validation" for item in state()["historicalExecutionEvidence"])
             assert (root / "original-red.log").read_text() == "Original assertion failed; never rewritten by continuation.\n"
         bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
-        bridge("capture-self", str(screenshots / "02-resumed-qa.png"))
+        capture("02-resumed-qa.png")
         if args.continuation:
             bridge("click-selector", '.kanban-card-main[title*="T0001"]')
             bridge("wait-for-text", "Local test: failed", "10000", '[aria-label="Engineering observations"]')
@@ -382,15 +384,18 @@ def main():
         assert (newer / "kanban.json").read_bytes() == original
         bridge("click-selector", '.kanban-card-main[title*="T0001"]')
         bridge("wait-for-text", "Done", "10000", ".kanban-detail-summary-group .kanban-detail-field:first-child dd")
-        bridge("capture-self", str(screenshots / "03-fixture-complete-current-record-retained.png"))
+        capture("03-fixture-complete-current-record-retained.png")
         for path, content in historical_bytes.items(): assert path.read_bytes() == content
         provenance = json.loads((run / "harness-invocation.json").read_text())
         assert provenance["kind"] == "app" and provenance["parentPid"] == about["pid"]
         assert Path(provenance["cli"]).resolve() == REPO / "tools/pivan-harness/cli.py"
         workers = [json.loads(line) for line in (root / "workers.jsonl").read_text().splitlines()]
         assert len(workers) == 2 and workers[0]["session"] == workers[1]["session"]
-        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True, "historicalFilesPreserved": len(historical_bytes), "retentionRejectionAndRecovery": args.retention, "attributedCompletion": args.attributed, "actionScopedContinuation": args.continuation, "mechanicalReadiness": args.mechanical_readiness}, indent=2) + "\n")
-        print(f"PASS: isolated Start, QA, exact-file Resume, source finalizer; inspect {screenshots}")
+        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True, "historicalFilesPreserved": len(historical_bytes), "channelCleanup": retention, "attributedCompletion": args.attributed, "actionScopedContinuation": args.continuation, "mechanicalReadiness": args.mechanical_readiness}, indent=2) + "\n")
+        if retention is not None:
+            print(f"PASS: isolated Start, QA, exact-file Resume, source finalizer; channel cleanup: {json.dumps(retention)}")
+        else:
+            print(f"PASS: isolated Start, QA, exact-file Resume, source finalizer; inspect {screenshots}")
     except Exception:
         for diagnostic in (("get-state",), ("capture-self", str(screenshots / "failure.png"))):
             try:
