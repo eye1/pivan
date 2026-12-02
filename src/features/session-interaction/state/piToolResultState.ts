@@ -20,7 +20,6 @@ export type CompletedToolResult = {
   durationMs?: number;
   toolName?: string;
   filePath?: string;
-  diffRecordId?: string;
   diffPayload?: PiRpcDiffPayload;
   origin?: ToolLogOrigin;
   inferredReads?: InferredRead[];
@@ -33,8 +32,7 @@ export function receiveToolResult(
   append: (session: PiRpcSessionState, entry: PiRpcActivityEntry) => void,
   completionTs: number,
 ): void {
-  const { toolUseId, content, isError, toolName, filePath, diffRecordId, diffPayload, origin } =
-    result;
+  const { toolUseId, content, isError, toolName, filePath, diffPayload, origin } = result;
   const nativeDuration = normalizeToolDurationMs(result.durationMs);
   const previous = session.activityLog.find(
     (entry) =>
@@ -90,8 +88,7 @@ export function receiveToolResult(
     ts: completionTs,
     ...(resolvedToolName ? { toolName: resolvedToolName } : {}),
     ...(resolvedFilePath ? { filePath: resolvedFilePath } : {}),
-    ...(diffRecordId ? { diffRecordId } : {}),
-    ...(diffPayload && !diffRecordId ? { diffPayload } : {}),
+    ...(diffPayload ? { diffPayload } : {}),
     ...(exactResultBytes !== null ? { exactResultBytes } : {}),
     ...(readSize ? { resultMeta: readSize.label, readSize } : {}),
     ...(result.inferredReads?.length && !isError ? { inferredReads: result.inferredReads } : {}),

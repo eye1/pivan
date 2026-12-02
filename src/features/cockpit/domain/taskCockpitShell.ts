@@ -6,7 +6,6 @@ const COCKPIT_TABS = [
   { id: "checklist", label: "Checklist", icon: "📋" },
   { id: "friction", label: "Friction", icon: "⚠️" },
   { id: "smoke-screenshots", label: "Smoke", icon: "📷" },
-  { id: "diff", label: "Diff", icon: "🔺" },
   { id: "git", label: "Git", icon: "🌿" },
   { id: "ai", label: "Debug", icon: "🔍" },
   { id: "details", label: "Details", icon: "ℹ️" },
@@ -51,8 +50,7 @@ export function deriveCockpitTabAvailability(input: {
 
 export function visibleCockpitTabs(availability: CockpitTabAvailability, hasAssignedTask: boolean) {
   return COCKPIT_TABS.filter((tab) => {
-    if (!hasAssignedTask)
-      return tab.id === "session" || tab.id === "general" || tab.id === "diff" || tab.id === "ai";
+    if (!hasAssignedTask) return tab.id === "session" || tab.id === "general" || tab.id === "ai";
     if (tab.id === "tech-spec") return availability.techSpec;
     if (tab.id === "friction") return availability.friction;
     if (tab.id === "smoke-screenshots") return availability.smoke;

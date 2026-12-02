@@ -209,7 +209,6 @@ export function PiHarnessPanel({
     }
     return () => captureSelection(textarea);
   }, [captureSelection, isActive, sessionId]);
-  const pendingCockpitPromptRef = useRef<string | null>(null);
   const wasRunningOrCompactingRef = useRef(false);
   const nameInitializationInFlightRef = useRef(false);
   const allowNameInitializationRef = useRef(initializeName);
@@ -346,9 +345,7 @@ export function PiHarnessPanel({
       const path = await forkAndPublishSessionHistory({
         dispatch,
         rpcSessionId: sessionId,
-        cockpitSessionId,
         entryId,
-        workspaceRoot,
         isCurrent,
       });
       if (path && isCurrent()) setActiveSessionPath(path);
@@ -565,7 +562,6 @@ export function PiHarnessPanel({
   usePiRpcEvents(
     sessionId,
     cockpitSessionId ?? null,
-    pendingCockpitPromptRef,
     dispatch,
     rpcSetters,
     workspaceRoot,
@@ -637,7 +633,6 @@ export function PiHarnessPanel({
     inputText,
     setInputText,
     inputRef,
-    pendingCockpitPromptRef,
     isRunning,
     session: sessionState,
     canSend: !isRestoringSession,
@@ -943,7 +938,6 @@ export function PiHarnessPanel({
                 cockpitSessionId,
                 session: s,
                 workspace: workspaceSummary ?? null,
-                workspaceRoot,
                 isCurrent,
               });
               if (isCurrent()) {

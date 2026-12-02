@@ -143,12 +143,12 @@ The design is deliberately simple: state in files, history in Git, a plan before
 - **The problem:** agent tools tend to offer either a stream of logs or a finished result with nothing in between.
 - **What Pivan does:** it lets you pick the depth for each task.
 
-  | Depth          | What you see                                                                         |
-  | -------------- | ------------------------------------------------------------------------------------ |
-  | Board          | A card with progress, session state, and pull request and CI status                  |
-  | Task details   | Brief, cost, execution time, models used, pull request and outcome                   |
-  | Cockpit        | Plan, checklist, trace, the session's edits as diffs, Git changes, smoke screenshots |
-  | Session, Debug | Every message, thinking step and tool call, with its input and result                |
+  | Depth          | What you see                                                          |
+  | -------------- | --------------------------------------------------------------------- |
+  | Board          | A card with progress, session state, and pull request and CI status   |
+  | Task details   | Brief, cost, execution time, models used, pull request and outcome    |
+  | Cockpit        | Plan, checklist, trace, Git changes, smoke screenshots                |
+  | Session, Debug | Every message, thinking step and tool call, with its input and result |
 
 - **Where you see it:** the Kanban board and the Cockpit.
 - **The limit:** Pivan organises review; it does not do the review for you. Reading a diff still takes the time it takes, and the Cockpit is dense at first.
@@ -181,7 +181,7 @@ This is a summary. The [user guide](user-guide.md) walks through a first task st
 - **Sidebar.** Four tabs: Epics (your projects and their tasks), Files, Diff and AI Sessions. Files browses the workspace, the source repositories and task worktrees, and the bundled skills.
 - **Kanban board.** Five columns: Intake, Implementation, Validation, Delivery and Done. Cards show progress and session state. Filters narrow the board by project, column, age and owner, and an analytics view charts completed tasks and median execution time by day or week.
 - **Create task.** Type or paste a rough idea, optionally pick a task type (friction scan, test coverage, refactoring, documentation, CI optimisation, or a template of your own), choose the planning model, and answer the questions that follow.
-- **Cockpit.** One task and its session, in twelve tabs: Session, Indicators, Plan, Tech Spec, Checklist, Trace, Friction, Smoke, Diff, Git, Debug and Details.
+- **Cockpit.** One task and its session, in eleven tabs: Session, Indicators, Plan, Tech Spec, Checklist, Trace, Friction, Smoke, Git, Debug and Details.
 - **Friction.** When a session hits avoidable process trouble it notes it in the task's friction file. You can turn a note into a proposed improvement task with one click; nothing is created without your approval.
 - **Editor.** Any file opens in a tab, and you can change it by hand when you want to.
 - **Background jobs.** A scheduler in the app watches CI, and cleans up worktrees and scratch files after tasks close.

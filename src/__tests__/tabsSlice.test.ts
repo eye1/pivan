@@ -8,15 +8,12 @@ import {
   tabContentDirtied,
   tabMarkdownModeChanged,
   gitDiffTabOpened,
-  agentDiffTabOpened,
-  agentDiffTabUpdated,
   tabsRefreshedFromDisk,
   worktreeBuffersRetained,
   userTabActivated,
   userTabClosed,
 } from "../features/editor/state/tabsSlice";
 import type { OpenTab, TabEditorViewState } from "../shared/editorTabs";
-import type { EditRecord } from "../shared/cockpitFacts";
 
 function makeTab(overrides: Partial<OpenTab> = {}): OpenTab {
   return {
@@ -282,8 +279,6 @@ describe("tabsSlice — markdown modes and content updates", () => {
 });
 
 describe("tabsSlice — diff and message tabs", () => {
-  const edit: EditRecord = { ts: 1, before: "old", after: "new" };
-
   it("opens and reactivates git diff tabs", () => {
     let state = tabsSlice.reducer(
       undefined,
@@ -312,75 +307,5 @@ describe("tabsSlice — diff and message tabs", () => {
     expect(state.order.filter((id) => id === tabId)).toHaveLength(1);
     expect(state.activeTabId).toBe(tabId);
     expect(state.previousActiveTabId).toBe("project:/a.ts");
-  });
-
-  it("opens agent diff tabs with total selection and updates only agent diff tabs", () => {
-    let state = tabsSlice.reducer(
-      undefined,
-      tabOpened(makeTab({ id: "project:/a.ts", path: "/a.ts" })),
-    );
-    state = tabsSlice.reducer(
-      state,
-      agentDiffTabOpened({
-        path: "/ws/a.ts",
-        edits: [edit, { ...edit, ts: 2, before: "new", after: "newer" }],
-      }),
-    );
-    const tabId = "agent-diff:/ws/a.ts";
-
-    expect(state.byId[tabId]).toMatchObject({
-      kind: "agent-diff",
-      agentDiffEdits: [edit, { ...edit, ts: 2, before: "new", after: "newer" }],
-      agentDiffSelectedIndex: "total",
-      agentDiffWindowStart: 0,
-    });
-
-    state = tabsSlice.reducer(
-      state,
-      agentDiffTabUpdated({ tabId, patch: { agentDiffSelectedIndex: 1, agentDiffWindowStart: 1 } }),
-    );
-    state = tabsSlice.reducer(
-      state,
-      agentDiffTabUpdated({ tabId: "project:/a.ts", patch: { agentDiffSelectedIndex: 0 } }),
-    );
-    state = tabsSlice.reducer(
-      state,
-      agentDiffTabUpdated({ tabId: "missing", patch: { agentDiffWindowStart: 99 } }),
-    );
-
-    expect(state.byId[tabId]).toMatchObject({ agentDiffSelectedIndex: 1, agentDiffWindowStart: 1 });
-    expect(state.byId["project:/a.ts"]).not.toHaveProperty("agentDiffSelectedIndex");
-  });
-
-  it("opens non-chainable agent diff tabs on the latest edit and replaces existing content", () => {
-    let state = tabsSlice.reducer(
-      undefined,
-      agentDiffTabOpened({
-        path: "/ws/non-chain.ts",
-        edits: [
-          { ts: 1, before: "a", after: "b" },
-          { ts: 2, before: "x", after: "y" },
-        ],
-      }),
-    );
-    state = tabsSlice.reducer(
-      state,
-      agentDiffTabOpened({
-        path: "/ws/non-chain.ts",
-        edits: [
-          { ts: 3, before: "m", after: "n" },
-          { ts: 4, before: "p", after: "q" },
-        ],
-      }),
-    );
-
-    expect(state.order).toEqual(["agent-diff:/ws/non-chain.ts"]);
-    expect(state.byId["agent-diff:/ws/non-chain.ts"]).toMatchObject({
-      agentDiffSelectedIndex: 1,
-      agentDiffEdits: [
-        { ts: 3, before: "m", after: "n" },
-        { ts: 4, before: "p", after: "q" },
-      ],
-    });
   });
 });

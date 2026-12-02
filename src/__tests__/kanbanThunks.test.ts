@@ -362,7 +362,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     const store = createTestStore({
       harness: {
         sessionStatuses: {},
-        sessionActivity: {},
         liveCockpitSessionId: 7,
         piRpcSessionIds: [7],
         piRpcSessionIdByCockpitId: { 7: "kanban-task-workflow-1" },
@@ -410,7 +409,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     const store = createTestStore({
       harness: {
         sessionStatuses: {},
-        sessionActivity: {},
         liveCockpitSessionId: 8,
         piRpcSessionIds: [8],
         piRpcSessionIdByCockpitId: { 8: "guided-create-task-20260813-150000Z" },
@@ -454,7 +452,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     const store = createTestStore({
       harness: {
         sessionStatuses: {},
-        sessionActivity: {},
         liveCockpitSessionId: 8,
         piRpcSessionIds: [8],
         piRpcSessionIdByCockpitId: { 8: "guided-create-task-20260813-150000Z" },
@@ -514,7 +511,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       const store = createTestStore({
         harness: {
           sessionStatuses: {},
-          sessionActivity: {},
           liveCockpitSessionId: 8,
           piRpcSessionIds: [8],
           piRpcSessionIdByCockpitId: { 8: rpcSessionId },

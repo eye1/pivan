@@ -58,7 +58,6 @@ const COCKPIT_TAB_TOOLTIPS: Partial<Record<CockpitTabId, string>> = {
   plan: "Task’s implementation plan.",
   "tech-spec": "Task’s technical specification.",
   checklist: "Task’s progress.",
-  diff: "Captured edits via edit/write tool calls.",
   git: "Repository changes.",
   ai: "AI messages and tool activity for easier inspection.",
   details: "Task’s operational details.",
@@ -117,7 +116,6 @@ export function TaskCockpitTabs({
   activeTab,
   hasAssignedTask,
   tabAvailability,
-  diffBadgeCount,
   gitBadgeCount,
   frictionBadgeCount,
   smokeBadgeCount,
@@ -127,7 +125,6 @@ export function TaskCockpitTabs({
   activeTab: CockpitTabId;
   hasAssignedTask: boolean;
   tabAvailability: CockpitTabAvailability;
-  diffBadgeCount: number;
   gitBadgeCount: number | string | null;
   frictionBadgeCount: number;
   smokeBadgeCount: number;
@@ -147,17 +144,15 @@ export function TaskCockpitTabs({
       <div className="task-cockpit-tab-rail">
         {visibleCockpitTabs(tabAvailability, hasAssignedTask).map((tab) => {
           const badge =
-            tab.id === "diff" && diffBadgeCount > 0
-              ? String(diffBadgeCount)
-              : tab.id === "git"
-                ? compactGitCount(gitBadgeCount)
-                : tab.id === "friction" && frictionBadgeCount > 0
-                  ? String(frictionBadgeCount)
-                  : tab.id === "smoke-screenshots" && smokeBadgeCount > 0
-                    ? String(smokeBadgeCount)
-                    : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
-                      ? `${checklistProgress.checked}/${checklistProgress.total}`
-                      : null;
+            tab.id === "git"
+              ? compactGitCount(gitBadgeCount)
+              : tab.id === "friction" && frictionBadgeCount > 0
+                ? String(frictionBadgeCount)
+                : tab.id === "smoke-screenshots" && smokeBadgeCount > 0
+                  ? String(smokeBadgeCount)
+                  : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
+                    ? `${checklistProgress.checked}/${checklistProgress.total}`
+                    : null;
           const tooltip = COCKPIT_TAB_TOOLTIPS[tab.id];
           return (
             <button

@@ -12,8 +12,6 @@ import type {
   PiRpcMessageEndPayload,
   PiRpcToolUsePayload,
   PiRpcToolResultPayload,
-  PiRpcFileEditingPayload,
-  PiRpcFileEditedPayload,
   PiRpcQuestionPayload,
   PiRpcCompactionStartPayload,
   PiRpcCompactionEndPayload,
@@ -71,8 +69,6 @@ export async function bufferPiRecovery(sessionId: string) {
     "message-end",
     "tool-use",
     "tool-result",
-    "file-editing",
-    "file-edited",
     "toolcall-update",
     "question",
     "done",
@@ -283,20 +279,6 @@ export function onPiRpcToolResult(
   sessionId?: string,
 ): Promise<UnlistenFn> {
   return subscribePiRpcEvent<PiRpcToolResultPayload>("pi-rpc:tool-result", handler, sessionId);
-}
-
-export function onPiRpcFileEditing(
-  handler: (payload: PiRpcFileEditingPayload) => void,
-  sessionId?: string,
-): Promise<UnlistenFn> {
-  return subscribePiRpcEvent<PiRpcFileEditingPayload>("pi-rpc:file-editing", handler, sessionId);
-}
-
-export function onPiRpcFileEdited(
-  handler: (payload: PiRpcFileEditedPayload) => void,
-  sessionId?: string,
-): Promise<UnlistenFn> {
-  return subscribePiRpcEvent<PiRpcFileEditedPayload>("pi-rpc:file-edited", handler, sessionId);
 }
 
 export function onPiRpcToolCallUpdate(

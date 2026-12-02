@@ -261,7 +261,6 @@ export function useOpenPiSession({
               cockpitSessionId,
               session: resumeSession!,
               workspace: workspaceSummary ?? null,
-              workspaceRoot,
               isCurrent: responseReadiness.isCurrent,
             }),
           sendRaw: (json) => piRpcSendRaw(sid, json),

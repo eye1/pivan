@@ -219,9 +219,7 @@ export function startFrontendRecovery(store: Store) {
                 !publishResumedSessionHistory({
                   dispatch: store.dispatch,
                   rpcSessionId: sessionId,
-                  cockpitSessionId,
                   history: attachment.history,
-                  workspaceRoot,
                 })
               )
                 throw new Error("Obsolete frontend history identity");
@@ -461,7 +459,6 @@ export function startFrontendRecovery(store: Store) {
             "smoke-screenshots",
             "plan",
             "tech-spec",
-            "diff",
             "git",
             "ai",
             "details",

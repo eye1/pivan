@@ -1,6 +1,6 @@
-export type EditSource = "pi-rpc" | "pi-rpc-tool-result-diff";
+type EditSource = "pi-rpc" | "pi-rpc-tool-result-diff";
 
-export type EditHunk = {
+type EditHunk = {
   toolCallId?: string;
   toolName?: string;
   path: string;

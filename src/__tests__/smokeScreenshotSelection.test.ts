@@ -109,7 +109,7 @@ describe("open-session Smoke intent", () => {
 
   it("retains intent on Idle, fact clear, repeated registration, and same-root refresh", () => {
     const { store, task, selected } = setup();
-    store.dispatch(agentIdle({ sessionId: 1, now: 1 }));
+    store.dispatch(agentIdle({ sessionId: 1 }));
     store.dispatch(sessionCleared(1));
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 1, rpcSessionId: "rpc-1" }));
     store.dispatch(taskRemembered({ sessionId: 1, taskPath: task.path }));

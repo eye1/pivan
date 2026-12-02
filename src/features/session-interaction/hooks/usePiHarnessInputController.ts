@@ -53,7 +53,6 @@ interface UsePiHarnessInputControllerArgs {
   inputText: string;
   setInputText: (text: string) => void;
   inputRef: MutableRefObject<HTMLTextAreaElement | null>;
-  pendingCockpitPromptRef: MutableRefObject<string | null>;
   compactionRequests?: CompactionRequestTracker;
   isRunning: boolean;
   /** Redux facts for this session, used for the queued message. */
@@ -76,7 +75,6 @@ export function usePiHarnessInputController({
   inputText,
   setInputText,
   inputRef,
-  pendingCockpitPromptRef,
   compactionRequests,
   isRunning,
   session,
@@ -136,12 +134,11 @@ export function usePiHarnessInputController({
 
   const surfaceRpcSendFailure = useCallback(
     (error: unknown, action: string) => {
-      pendingCockpitPromptRef.current = null;
       setIsCompacting(false);
       setCompactionLabel(null);
       dispatch(sessionError({ sessionId, message: formatError(error, action) }));
     },
-    [dispatch, pendingCockpitPromptRef, sessionId, setCompactionLabel, setIsCompacting],
+    [dispatch, sessionId, setCompactionLabel, setIsCompacting],
   );
 
   const surfaceAttachmentError = useCallback(
@@ -350,7 +347,6 @@ export function usePiHarnessInputController({
         },
         {
           recordInput: (value) => {
-            pendingCockpitPromptRef.current = value;
             dispatch(
               userInputSent({
                 sessionId,
@@ -367,14 +363,7 @@ export function usePiHarnessInputController({
         .catch((error: unknown) => surfaceRpcSendFailure(error, "send Pi input"))
         .finally(() => cleanupImageAttachments(attachments));
     },
-    [
-      cleanupImageAttachments,
-      dispatch,
-      onPromptSubmit,
-      pendingCockpitPromptRef,
-      sessionId,
-      surfaceRpcSendFailure,
-    ],
+    [cleanupImageAttachments, dispatch, onPromptSubmit, sessionId, surfaceRpcSendFailure],
   );
 
   const handleQuestionnaireAnswers = useCallback(

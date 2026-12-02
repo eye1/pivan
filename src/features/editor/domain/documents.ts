@@ -64,8 +64,7 @@ export function refreshableDocuments(tabs: readonly OpenTab[], request: RefreshR
   return tabs.filter((tab) => {
     if (filterPath && tab.path !== filterPath) return false;
     if (tab.sourceCheckout && !sourceRefresh) return false;
-    if (tab.kind === "git-diff" || tab.kind === "live-cockpit" || tab.kind === "agent-diff")
-      return false;
+    if (tab.kind === "git-diff" || tab.kind === "live-cockpit") return false;
     if (tab.isDirty) return false;
     return tab.isImage || tab.kind === "project-file" || tab.kind === "task-artifact";
   });

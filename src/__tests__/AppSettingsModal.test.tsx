@@ -439,7 +439,6 @@ describe("AppSettingsModal", () => {
       },
       harness: {
         sessionStatuses: {},
-        sessionActivity: {},
         liveCockpitSessionId: 7,
         piRpcSessionIds: [7],
         piRpcSessionIdByCockpitId: { 7: "rpc-7" },
@@ -465,7 +464,6 @@ describe("AppSettingsModal", () => {
       },
       harness: {
         sessionStatuses: {},
-        sessionActivity: {},
         liveCockpitSessionId: 7,
         piRpcSessionIds: [7, 8],
         piRpcSessionIdByCockpitId: { 7: "rpc-7", 8: "rpc-8" },

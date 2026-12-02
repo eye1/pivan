@@ -39,7 +39,6 @@ function Surface({
         activeTab={tab}
         hasAssignedTask={Boolean(taskPath)}
         tabAvailability={{ techSpec: false, friction: true, smoke: true, git: true }}
-        diffBadgeCount={2}
         gitBadgeCount={3}
         frictionBadgeCount={4}
         checklistProgress={{ checked: 1, total: 5 }}
@@ -116,7 +115,7 @@ describe("Cockpit shared Smoke metadata", () => {
       expect(badge()).toBeNull();
       expect(readTaskScreenshot).not.toHaveBeenCalled();
       expect(screen.queryByRole("img")).toBeNull();
-      for (const name of ["Diff2", "Git 3", "Friction4", "Checklist1/5"])
+      for (const name of ["Git 3", "Friction4", "Checklist1/5"])
         expect(screen.getByRole("button", { name })).toBeTruthy();
     },
   );

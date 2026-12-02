@@ -29,14 +29,8 @@ import {
   clearActivity,
   sessionPathUpdated,
 } from "../../session-interaction/state/piRpcSlice";
-import {
-  agentBusy,
-  agentIdle,
-  fileEditing,
-  harnessSessionEnded,
-} from "../../../store/slices/harnessSlice";
+import { agentBusy, agentIdle, harnessSessionEnded } from "../../../store/slices/harnessSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../../../store/slices/sessionsSlice";
-import { diffRecordsClearedForSession } from "../../../store/slices/diffRecordsSlice";
 import type { AppDispatch } from "../../../store/store";
 import type { SessionFacts } from "../application/index";
 
@@ -123,17 +117,11 @@ export function createSessionFacts(dispatch: AppDispatch): SessionFacts {
     agentIdle: (payload) => {
       dispatch(agentIdle(payload));
     },
-    fileEditing: (payload) => {
-      dispatch(fileEditing(payload));
-    },
     harnessSessionEnded: (payload) => {
       dispatch(harnessSessionEnded(payload));
     },
     cockpitSessionRemoved: (payload) => {
       dispatch(cockpitSessionRemoved(payload));
-    },
-    diffRecordsClearedForSession: (payload) => {
-      dispatch(diffRecordsClearedForSession(payload));
     },
     clearActivity: (payload) => {
       dispatch(clearActivity({ sessionId: payload, identityChanged: true }));

@@ -480,7 +480,7 @@ Result: result.selector and result.index. This acknowledges the click, not its e
 Failure: HTTP 409 when no element is at that position.
 Limit: a synthetic click, not trusted native input.
 Example:
-  scripts/dev_bridge.sh click-selector '.agent-diff-edit-tab' 0
+  scripts/dev_bridge.sh click-selector '.task-cockpit-tab' 0
 HELP
       ;;
     contextmenu-selector)

@@ -3,12 +3,10 @@ import {
   selectActivePiRpcCockpitSessionIds,
   selectLiveCockpitSessionId,
   selectLivePiRpcSessionId,
-  selectTurns,
 } from "../store/selectors/harnessSelectors";
 import { createTestStore } from "./factories/store";
 import {
   agentBusy,
-  fileEdited,
   agentIdle,
   harnessSessionEnded,
   userLiveSessionChanged,
@@ -23,7 +21,6 @@ import {
   textReceived,
   thinkingReceived,
 } from "../features/session-interaction/state/piRpcSlice";
-import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 import type { RootState } from "../store/store";
 
 function getState(): RootState {
@@ -37,10 +34,6 @@ describe("harnessSelectors — default state", () => {
 
   it("selectLivePiRpcSessionId returns null", () => {
     expect(selectLivePiRpcSessionId(getState())).toBeNull();
-  });
-
-  it("selectTurns returns empty array when no activity", () => {
-    expect(selectTurns(getState())).toEqual([]);
   });
 });
 
@@ -63,24 +56,9 @@ describe("harnessSelectors — populated state", () => {
     store.dispatch(sessionConnecting("sid-1"));
     store.dispatch(sessionConnected("sid-1"));
     store.dispatch(userLiveSessionChanged(1));
-    store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "editing" }));
-    store.dispatch(
-      fileEdited({
-        sessionId: 1,
-        filePaths: ["/a.ts"],
-        now: 1100,
-        diffPayload: { before: "old", after: "new" },
-      }),
-    );
-    store.dispatch(agentIdle({ sessionId: 1, now: 2000 }));
+    store.dispatch(agentBusy({ sessionId: 1 }));
     return store;
   }
-
-  it("selectTurns returns turns when session has activity", () => {
-    const store = makePopulatedStore();
-    const turns = selectTurns(store.getState() as RootState);
-    expect(turns.length).toBe(1);
-  });
 
   it("selectLiveCockpitSessionId and selectLivePiRpcSessionId return live Pi session", () => {
     const store = makePopulatedStore();
@@ -98,39 +76,6 @@ describe("harnessSelectors — populated state", () => {
     expect((store.getState() as RootState).harness.piRpcSessionIds).toEqual([1]);
     expect(selectActivePiRpcCockpitSessionIds(store.getState() as RootState)).toEqual([]);
   });
-
-  it("selectTurns hydrates edit payloads from diff records", () => {
-    const store = createTestStore();
-    store.dispatch(userLiveSessionChanged(1));
-    store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "editing" }));
-    store.dispatch(
-      diffRecordUpserted({
-        id: "pi:1:tool-1:/a.ts",
-        source: "pi-rpc-tool-result-diff",
-        path: "/a.ts",
-        createdTs: 1100,
-        before: "old from record",
-        after: "new from record",
-        sessionId: 1,
-        turnId: "turn-1-1000",
-        toolCallId: "tool-1",
-        toolName: "edit",
-      }),
-    );
-    store.dispatch(
-      fileEdited({
-        sessionId: 1,
-        filePaths: ["/a.ts"],
-        now: 1100,
-        diffRecordId: "pi:1:tool-1:/a.ts",
-      }),
-    );
-
-    const edit = selectTurns(store.getState() as RootState)[0].files["/a.ts"].edits[0];
-    expect(edit.before).toBe("old from record");
-    expect(edit.after).toBe("new from record");
-    expect(edit.toolCallId).toBe("tool-1");
-  });
 });
 
 describe("harnessSelectors — connection lifetime", () => {
@@ -145,9 +90,9 @@ describe("harnessSelectors — connection lifetime", () => {
     expect(store.getState().piRpc.sessions.resumed.isRunning).toBe(false);
     expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([12]);
     store.dispatch(userLiveSessionChanged(99));
-    store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
+    store.dispatch(agentBusy({ sessionId: 12 }));
     expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([12]);
-    store.dispatch(agentIdle({ sessionId: 12, now: 2 }));
+    store.dispatch(agentIdle({ sessionId: 12 }));
     expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([12]);
     // A retained tab and stale idle activity cannot outweigh actual disconnection.
     store.dispatch(sessionDisconnected("resumed"));
@@ -270,13 +215,5 @@ describe("harnessSelectors — active cockpit ID reference stability", () => {
     const reordered = selectActivePiRpcCockpitSessionIds(store.getState());
     expect(reordered).toEqual([3, 5]);
     expect(reordered).not.toBe(first);
-  });
-});
-
-describe("harnessSelectors — edge cases", () => {
-  it("selectTurns returns empty array when live session has no activity", () => {
-    const store = createTestStore();
-    store.dispatch(userLiveSessionChanged(1));
-    expect(selectTurns(store.getState() as RootState)).toEqual([]);
   });
 });

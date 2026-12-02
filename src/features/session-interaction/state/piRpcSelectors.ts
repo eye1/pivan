@@ -1,5 +1,4 @@
 import { createSelector } from "@reduxjs/toolkit";
-import { diffRecordToPiRpcDiffPayload } from "../../../shared/diffRecords";
 import type { RootState } from "../../../store/store";
 import {
   EMPTY_PI_SESSION_STATUS_SNAPSHOT,
@@ -109,76 +108,6 @@ export const selectPiStatuses = createSelector(
   },
 );
 
-type DiffRecordsById = RootState["diffRecords"]["byId"];
-type DiffRecordFact = DiffRecordsById[string];
-
-/**
- * Projection of one raw activity entry, valid while the entry and the canonical record it was
- * hydrated from keep their references. Keyed weakly by the raw entry, so trimmed entries and
- * removed sessions release their projections with the raw state.
- */
-const entryProjections = new WeakMap<
-  PiRpcActivityEntry,
-  { record: DiffRecordFact; projected: PiRpcActivityEntry }
->();
-
-function projectActivityEntry(
-  entry: PiRpcActivityEntry,
-  byDiffRecordId: DiffRecordsById,
-): PiRpcActivityEntry {
-  if (entry.type !== "tool-result" || !entry.diffRecordId || entry.diffPayload) return entry;
-  const record = byDiffRecordId[entry.diffRecordId];
-  if (!record) return entry;
-  const cached = entryProjections.get(entry);
-  if (cached?.record === record) return cached.projected;
-  const projected = {
-    ...entry,
-    diffPayload: diffRecordToPiRpcDiffPayload(record),
-    filePath: entry.filePath ?? record.path,
-    toolName: entry.toolName ?? record.toolName,
-  };
-  entryProjections.set(entry, { record, projected });
-  return projected;
-}
-
-/** Last projection per raw log, so an unrelated diff-record write cannot replace the array. */
-const logProjections = new WeakMap<PiRpcActivityEntry[], PiRpcActivityEntry[]>();
-
-function hydratePiRpcActivityLog(
-  log: PiRpcActivityEntry[],
-  byDiffRecordId: DiffRecordsById,
-): PiRpcActivityEntry[] {
-  if (log.length === 0) return log;
-
-  let changed = false;
-  const hydrated = log.map((entry) => {
-    const projected = projectActivityEntry(entry, byDiffRecordId);
-    if (projected !== entry) changed = true;
-    return projected;
-  });
-  if (!changed) return log;
-
-  const previous = logProjections.get(log);
-  if (previous && previous.every((entry, index) => entry === hydrated[index])) return previous;
-  logProjections.set(log, hydrated);
-  return hydrated;
-}
-
-/**
- * Memoized on the raw log and the canonical record map (both held weakly by Reselect's default
- * weakMapMemoize), never on a session id, so mounted sessions cannot evict each other and no
- * registry outlives a removed session. Returning the raw log when nothing needs hydration is the
- * intended pass-through, hence no identity-function check.
- */
-const selectHydratedActivityLog = createSelector(
-  [
-    (log: PiRpcActivityEntry[], _byDiffRecordId: DiffRecordsById) => log,
-    (_log: PiRpcActivityEntry[], byDiffRecordId: DiffRecordsById) => byDiffRecordId,
-  ],
-  hydratePiRpcActivityLog,
-  { devModeChecks: { identityFunctionCheck: "never" } },
-);
-
 function activityLogForSession(state: RootState, sessionId: string | null): PiRpcActivityEntry[] {
   if (!sessionId) return EMPTY_ACTIVITY_LOG;
   return state.piRpc.sessions[sessionId]?.activityLog ?? EMPTY_ACTIVITY_LOG;
@@ -188,7 +117,7 @@ export function selectPiRpcActivityLogForSession(
   state: RootState,
   sessionId: string | null,
 ): PiRpcActivityEntry[] {
-  return selectHydratedActivityLog(activityLogForSession(state, sessionId), state.diffRecords.byId);
+  return activityLogForSession(state, sessionId);
 }
 
 export function selectPiThinkingCapabilitiesForSession(state: RootState, sessionId: string | null) {

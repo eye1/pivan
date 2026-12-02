@@ -19,7 +19,6 @@ describe("TaskCockpitTabs presentation", () => {
         tabAvailability: { techSpec: hasReadableTechSpec, friction: true, smoke: true, git: true },
         frictionBadgeCount: 0,
         smokeBadgeCount: 0,
-        diffBadgeCount: 0,
         gitBadgeCount: 0,
         checklistProgress: null,
         onSelectTab,
@@ -58,7 +57,6 @@ describe("TaskCockpitTabs approved help text", () => {
     ["Plan", "Task\u2019s implementation plan."],
     ["Tech Spec", "Task\u2019s technical specification."],
     ["Checklist", "Task\u2019s progress."],
-    ["Diff", "Captured edits via edit/write tool calls."],
     ["Git", "Repository changes."],
     ["Debug", "AI messages and tool activity for easier inspection."],
     ["Details", "Task\u2019s operational details."],
@@ -72,7 +70,6 @@ describe("TaskCockpitTabs approved help text", () => {
         tabAvailability={{ techSpec: true, friction: true, smoke: true, git: true }}
         frictionBadgeCount={0}
         smokeBadgeCount={0}
-        diffBadgeCount={0}
         gitBadgeCount={0}
         checklistProgress={null}
         onSelectTab={vi.fn()}
@@ -94,7 +91,6 @@ describe("TaskCockpitTabs approved help text", () => {
         tabAvailability={{ techSpec: false, friction: true, smoke: true, git: true }}
         frictionBadgeCount={0}
         smokeBadgeCount={0}
-        diffBadgeCount={0}
         gitBadgeCount={0}
         checklistProgress={null}
         onSelectTab={vi.fn()}
@@ -110,10 +106,9 @@ describe("TaskCockpitTabs approved help text", () => {
 describe("TaskCockpitTabs responsive placement", () => {
   it("removes task controls without replacing or stealing focus from surviving buttons", () => {
     const props = {
-      activeTab: "diff" as const,
+      activeTab: "ai" as const,
       hasAssignedTask: true,
       tabAvailability: { techSpec: true, friction: true, smoke: true, git: true },
-      diffBadgeCount: 9,
       gitBadgeCount: 4,
       frictionBadgeCount: 2,
       smokeBadgeCount: 3,
@@ -121,16 +116,15 @@ describe("TaskCockpitTabs responsive placement", () => {
       onSelectTab: vi.fn(),
     };
     const { rerender } = render(<TaskCockpitTabs {...props} />);
-    const diff = screen.getByRole("button", { name: "Diff9" });
+    const diff = screen.getByRole("button", { name: "Debug" });
     diff.focus();
     rerender(<TaskCockpitTabs {...props} hasAssignedTask={false} />);
     expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
       "🤖Session",
       "📊Indicators",
-      "🔺Diff9",
       "🔍Debug",
     ]);
-    expect(screen.getByRole("button", { name: "Diff9" })).toBe(diff);
+    expect(screen.getByRole("button", { name: "Debug" })).toBe(diff);
     expect(diff).toHaveFocus();
     expect(diff).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByRole("button", { name: "Debug" }));
@@ -155,7 +149,6 @@ describe("TaskCockpitTabs responsive placement", () => {
         tabAvailability={{ techSpec: false, friction: true, smoke: true, git: true }}
         frictionBadgeCount={0}
         smokeBadgeCount={0}
-        diffBadgeCount={0}
         gitBadgeCount={0}
         checklistProgress={null}
         onSelectTab={onSelectTab}
@@ -196,7 +189,6 @@ describe("TaskCockpitTabs responsive placement", () => {
       tabAvailability: { techSpec: false, friction: true, smoke: true, git: true },
       frictionBadgeCount: 0,
       smokeBadgeCount: 0,
-      diffBadgeCount: 0,
       gitBadgeCount: 0,
       checklistProgress: null,
       onSelectTab,
@@ -214,7 +206,6 @@ describe("TaskCockpitTabs responsive placement", () => {
       "1",
       "1",
       "1",
-      "2",
       "2",
       "2",
       "2",
@@ -282,7 +273,6 @@ describe("TaskCockpitTabs badges", () => {
       tabAvailability: { techSpec: false, friction: true, smoke: true, git: true },
       frictionBadgeCount: 2,
       smokeBadgeCount: 3,
-      diffBadgeCount: 4,
       gitBadgeCount: 5,
       checklistProgress: { checked: 1, total: 5 },
       onSelectTab: vi.fn(),
@@ -290,13 +280,12 @@ describe("TaskCockpitTabs badges", () => {
     const { rerender } = render(<TaskCockpitTabs {...props} />);
     const trace = screen.getByRole("button", { name: "Trace" });
     trace.focus();
-    rerender(<TaskCockpitTabs {...props} diffBadgeCount={123456} />);
+    rerender(<TaskCockpitTabs {...props} />);
     expect(screen.getByRole("button", { name: "Trace" })).toBe(trace);
     expect(trace.querySelector(".task-cockpit-tab-badge")).toBeNull();
     expect(trace).toHaveFocus();
     expect(trace).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("button", { name: /Checklist/ })).toHaveTextContent("1/5");
-    expect(screen.getByRole("button", { name: /Diff/ })).toHaveTextContent("123456");
     rerender(<TaskCockpitTabs {...props} />);
     expect(trace.querySelector(".task-cockpit-tab-badge")).toBeNull();
     expect(trace).toHaveFocus();
@@ -309,7 +298,6 @@ describe("TaskCockpitTabs badges", () => {
       tabAvailability: { techSpec: false, friction: true, smoke: true, git: true },
       frictionBadgeCount: 2,
       smokeBadgeCount: 3,
-      diffBadgeCount: 4,
       gitBadgeCount: "1" as number | string | null,
       checklistProgress: { checked: 1, total: 5 },
       onSelectTab,
@@ -364,7 +352,6 @@ describe("TaskCockpitTabs badges", () => {
       expect(git.textContent).toBe(`🌿Git${expected}`);
       expect(git).toHaveFocus();
     }
-    expect(screen.getByRole("button", { name: /Diff/ })).toHaveTextContent("Diff4");
     expect(screen.getByRole("button", { name: /Friction/ })).toHaveTextContent("Friction2");
     expect(screen.getByRole("button", { name: /Smoke/ })).toHaveTextContent("Smoke3");
     expect(screen.getByRole("button", { name: /Checklist/ })).toHaveTextContent("Checklist1/5");
@@ -380,7 +367,6 @@ describe("TaskCockpitTabs badges", () => {
           tabAvailability={{ techSpec: false, friction: true, smoke: true, git: true }}
           frictionBadgeCount={2}
           smokeBadgeCount={count}
-          diffBadgeCount={3}
           gitBadgeCount={4}
           checklistProgress={{ checked: 1, total: 5 }}
           onSelectTab={onSelectTab}
@@ -412,7 +398,6 @@ describe("TaskCockpitTabs badges", () => {
         checklistProgress={progress}
         frictionBadgeCount={2}
         smokeBadgeCount={0}
-        diffBadgeCount={3}
         gitBadgeCount={4}
         onSelectTab={onSelectTab}
       />,
@@ -423,7 +408,6 @@ describe("TaskCockpitTabs badges", () => {
     expect(screen.getByRole("button", { name: /Plan/ }).getAttribute("aria-pressed")).toBe("true");
     for (const [name, count] of [
       [/Friction/, "2"],
-      [/Diff/, "3"],
       [/Git/, "4"],
     ] as const) {
       expect(
@@ -435,7 +419,7 @@ describe("TaskCockpitTabs badges", () => {
     expect(onSelectTab).toHaveBeenCalledWith("checklist");
   });
 
-  it("shares positive-only badge styling and preserves Diff/Git counts and selection", () => {
+  it("shares positive-only badge styling and preserves Git counts and selection", () => {
     const onSelectTab = vi.fn();
     const props = {
       activeTab: "plan" as const,
@@ -443,7 +427,6 @@ describe("TaskCockpitTabs badges", () => {
       tabAvailability: { techSpec: false, friction: true, smoke: true, git: true },
       frictionBadgeCount: 12,
       smokeBadgeCount: 0,
-      diffBadgeCount: 3,
       gitBadgeCount: 4,
       checklistProgress: null,
       onSelectTab,
@@ -452,20 +435,16 @@ describe("TaskCockpitTabs badges", () => {
     const badge = (name: RegExp) =>
       screen.getByRole("button", { name }).querySelector(".task-cockpit-tab-badge");
     expect(badge(/Friction/)?.textContent).toBe("12");
-    expect(badge(/Diff/)?.textContent).toBe("3");
     expect(badge(/Git/)?.textContent).toBe("4");
     fireEvent.click(screen.getByRole("button", { name: /Friction/ }));
     expect(onSelectTab).toHaveBeenCalledWith("friction");
     rerender(<TaskCockpitTabs {...props} frictionBadgeCount={0} activeTab="friction" />);
     expect(badge(/Friction/)).toBeNull();
-    expect(badge(/Diff/)?.textContent).toBe("3");
     expect(badge(/Git/)?.textContent).toBe("4");
     expect(screen.getByRole("button", { name: /Friction/ }).getAttribute("aria-pressed")).toBe(
       "true",
     );
-    rerender(
-      <TaskCockpitTabs {...props} frictionBadgeCount={0} diffBadgeCount={0} gitBadgeCount={0} />,
-    );
+    rerender(<TaskCockpitTabs {...props} frictionBadgeCount={0} gitBadgeCount={0} />);
     expect(document.querySelectorAll(".task-cockpit-tab-badge")).toHaveLength(0);
   });
 });
@@ -474,7 +453,6 @@ describe("TaskCockpitTabs Friction and Smoke availability", () => {
   const base = {
     activeTab: "plan" as const,
     hasAssignedTask: true,
-    diffBadgeCount: 0,
     gitBadgeCount: 0,
     checklistProgress: null,
     onSelectTab: vi.fn(),
@@ -497,7 +475,6 @@ describe("TaskCockpitTabs Friction and Smoke availability", () => {
       "📊Indicators",
       "📝Plan",
       "📋Checklist",
-      "🔺Diff",
       "🌿Git",
       "🔍Debug",
       "ℹ️Details",

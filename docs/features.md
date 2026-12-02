@@ -76,24 +76,23 @@ Five columns, in order:
 
 One session and, when it has one, its task. The tabs:
 
-| Tab        | Shows                                                                        |
-| ---------- | ---------------------------------------------------------------------------- |
-| Session    | The conversation: what the agent said and did, and where you answer          |
-| Indicators | Cost, time and context for the session                                       |
-| Plan       | The approach agreed for the task                                             |
-| Tech Spec  | The technical specification, when the task has one                           |
-| Checklist  | The task's steps and which are ticked                                        |
-| Trace      | A dated record of what was done and decided                                  |
-| Friction   | Avoidable trouble the session ran into                                       |
-| Smoke      | Screenshots captured while checking the running result                       |
-| Diff       | What the session edited: in the worktree, in scratch files and in task files |
-| Git        | How the task's branch compares with its base, file by file                   |
-| Debug      | Every model message and tool call with its input and result, for diagnosis   |
-| Details    | The same task details as on the board                                        |
+| Tab        | Shows                                                                      |
+| ---------- | -------------------------------------------------------------------------- |
+| Session    | The conversation: what the agent said and did, and where you answer        |
+| Indicators | Cost, time and context for the session                                     |
+| Plan       | The approach agreed for the task                                           |
+| Tech Spec  | The technical specification, when the task has one                         |
+| Checklist  | The task's steps and which are ticked                                      |
+| Trace      | A dated record of what was done and decided                                |
+| Friction   | Avoidable trouble the session ran into                                     |
+| Smoke      | Screenshots captured while checking the running result                     |
+| Git        | How the task's branch compares with its base, file by file                 |
+| Debug      | Every model message and tool call with its input and result, for diagnosis |
+| Details    | The same task details as on the board                                      |
 
-A session without a task, such as an epic assistant, shows only Session, Indicators, Diff and Debug. Tech Spec appears only when the task has one.
+A session without a task, such as an epic assistant, shows only Session, Indicators and Debug. Tech Spec appears only when the task has one.
 
-The header above the tabs shows the epic, the task, whether it is active, its column on the board and its checklist progress. Tabs carry counts where they help: ticked checklist items, friction entries, smoke screenshots and edited files.
+The header above the tabs shows the epic, the task, whether it is active, its column on the board and its checklist progress. Tabs carry counts where they help: ticked checklist items, friction entries and smoke screenshots.
 
 ### Session
 
@@ -144,17 +143,9 @@ When the agent asks structured questions, they appear as a form in the feed. Eac
 
 Each of these lists has an **Analyze** action that starts a session to explain the numbers and suggest what to change.
 
-### Diff
+### Git
 
-![The Cockpit Diff tab: the files a session edited, and one edit shown as a diff](images/cockpit-diff.webp)
-
-Everything the session edited, as it edited it. This is the session's own record, so it is available before anything is committed.
-
-- **Worktree, Scratch, Task.** Edits to the code, to temporary files and to the task's own files are listed separately.
-- **Session files.** Each file with its number of edits and the lines touched. The two buttons on a file are **Reveal file** and **Open diff in a tab**.
-- **Edit history.** A file edited several times shows each edit in order, so you can step through how it got to its current state.
-
-The **Git** tab answers a different question: how the task's branch differs from its base as a whole.
+The **Git** tab shows how the task's branch differs from its base as a whole, file by file. Each `edit` and `write` in the Session feed also shows its own diff inline, under the tool call.
 
 ### Friction
 

@@ -178,6 +178,34 @@ def main():
                 active = False
                 emit({"type": "agent_settled", "aborted": False})
             continue
+        if text == "inline-diffs":
+            # Real edit/write wire shapes against fixture files: an edit, a write over
+            # an existing file and a write that creates a file (empty previous content).
+            (workspace / "smoke-edit.txt").write_text("alpha\nline two\n")
+            (workspace / "smoke-over.txt").write_text("old content\n")
+            (workspace / "smoke-new.txt").unlink(missing_ok=True)
+            steps = (
+                ("edit", {"path": str(workspace / "smoke-edit.txt"), "edits": [{"oldText": "alpha", "newText": "beta"}]},
+                 {"diff": "-1 alpha\n+1 beta\n 2 line two"}, "alpha\nline two\n", "beta\nline two\n"),
+                ("write", {"path": str(workspace / "smoke-over.txt"), "content": "new content\n"}, None, None, "new content\n"),
+                ("write", {"path": str(workspace / "smoke-new.txt"), "content": "created from empty\n"}, None, None, "created from empty\n"),
+            )
+            for tool_name, args, details, _before, after in steps:
+                tool_id = f"inline-{tool_name}-{uuid.uuid4()}"
+                tool = {"type": "toolCall", "id": tool_id, "name": tool_name, "arguments": args}
+                emit({"type": "message_update", "assistantMessageEvent": {"type": "toolcall_end", "contentIndex": 0, "toolCall": tool}})
+                persist({"role": "assistant", "content": [tool], "timestamp": int(time.time() * 1000)})
+                emit({"type": "tool_execution_start", "toolCallId": tool_id, "toolName": tool_name, "args": args})
+                Path(args["path"]).write_text(after)
+                content = [{"type": "text", "text": f"Synthetic {tool_name} result."}]
+                result = {"content": content, **({"details": details} if details else {})}
+                emit({"type": "tool_execution_end", "toolCallId": tool_id, "toolName": tool_name, "result": result, "isError": False, "durationMs": 40})
+                persist({"role": "toolResult", "toolCallId": tool_id, "toolName": tool_name, "content": content,
+                         **({"details": details} if details else {}), "isError": False, "durationMs": 40,
+                         "timestamp": int(time.time() * 1000)})
+            active = False
+            emit({"type": "agent_settled", "aborted": False})
+            continue
         if text.startswith("You are a dedicated Pivan widget-analysis session"):
             # The normal prompt was persisted above; capture only, never publish tickets.
             active = False

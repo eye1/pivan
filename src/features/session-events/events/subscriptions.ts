@@ -46,19 +46,6 @@ export const sessionEventSource: SessionEventSource = {
         }),
       sid,
     ),
-  handleFileEditing: (handler, sid) =>
-    events.onPiRpcFileEditing(
-      (payload) => profileUiEventHandler("pi-rpc", "file-editing", () => handler(payload)),
-      sid,
-    ),
-  handleFileEdited: (handler, sid) =>
-    events.onPiRpcFileEdited(
-      (payload) =>
-        profileUiEventHandler("pi-rpc", "file-edited", () => handler(payload), {
-          hasDiff: Boolean(payload.diffPayload),
-        }),
-      sid,
-    ),
   handleQuestion: (handler, sid) =>
     events.onPiRpcQuestion(
       (payload) => profileUiEventHandler("pi-rpc", "question", () => handler(payload)),

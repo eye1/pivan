@@ -1,23 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { relativeTime, workspaceRelativePath } from "../utils";
-
-afterEach(() => {
-  vi.useRealTimers();
-});
-
-describe("relativeTime", () => {
-  it("formats just-now, second, minute, and hour boundaries", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(1_700_000_000_000);
-
-    expect(relativeTime(1_700_000_000_000 - 4_000)).toBe("just now");
-    expect(relativeTime(1_700_000_000_000 - 5_000)).toBe("5s ago");
-    expect(relativeTime(1_700_000_000_000 - 59_000)).toBe("59s ago");
-    expect(relativeTime(1_700_000_000_000 - 60_000)).toBe("1m ago");
-    expect(relativeTime(1_700_000_000_000 - 59 * 60_000)).toBe("59m ago");
-    expect(relativeTime(1_700_000_000_000 - 60 * 60_000)).toBe("1h ago");
-  });
-});
+import { describe, expect, it } from "vitest";
+import { workspaceRelativePath } from "../utils";
 
 describe("workspaceRelativePath", () => {
   it("returns workspace-relative paths when inside the root", () => {

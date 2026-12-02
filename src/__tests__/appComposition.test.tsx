@@ -14,7 +14,7 @@ import {
 } from "../features/session-interaction/state/piRpcSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { makeTaskSummary, makeEpicSummary, makeKanbanMetadata } from "./factories/index";
-import { agentDiffTabOpened, gitDiffTabOpened } from "../features/editor/state/tabsSlice";
+import { gitDiffTabOpened } from "../features/editor/state/tabsSlice";
 import { gitSlice } from "../features/git/state/gitSlice";
 import { installResizeObserverMock } from "./test-utils";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
@@ -237,38 +237,10 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   expect(store.getState().selection).toEqual(selection);
 
   await act(async () => {
-    store.dispatch(
-      agentDiffTabOpened({
-        path: "/ws/edits.ts",
-        edits: Array.from({ length: 7 }, (_, index) => ({
-          ts: index + 1,
-          before: `version ${index}`,
-          after: `version ${index + 1}`,
-          source: "pi-rpc" as const,
-        })),
-      }),
-    );
-  });
-  expect(screen.getByTestId("agent-read-only-diff-viewer")).toHaveTextContent("version 7");
-  fireEvent.click(screen.getByRole("button", { name: /older/ }));
-  fireEvent.click(screen.getByRole("button", { name: /^edit 1 ·/ }));
-  expect(store.getState().tabs.byId["agent-diff:/ws/edits.ts"]).toMatchObject({
-    agentDiffSelectedIndex: 0,
-    agentDiffWindowStart: 0,
-  });
-  expect(screen.getByTestId("agent-read-only-diff-viewer")).toHaveTextContent("version 1");
-  fireEvent.click(screen.getByRole("button", { name: /newer/ }));
-  fireEvent.click(screen.getByRole("button", { name: "All edits" }));
-  expect(store.getState().tabs.byId["agent-diff:/ws/edits.ts"]).toMatchObject({
-    agentDiffSelectedIndex: "total",
-    agentDiffWindowStart: 2,
-  });
-  await act(async () => {
     store.dispatch(gitDiffTabOpened({ path: "/ws/diff.ts" }));
   });
   const gitViewer = screen.getByTestId("git-read-only-diff-viewer");
   await waitFor(() => expect(gitViewer).toHaveTextContent("new git"));
-  expect(screen.queryByTestId("agent-read-only-diff-viewer")).not.toBeInTheDocument();
   act(() => {
     store.dispatch(gitSlice.actions.gitDiffLoadStarted({ path: "/ws/diff.ts", requestId: "b" }));
   });

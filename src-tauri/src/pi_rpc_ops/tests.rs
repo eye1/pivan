@@ -1569,7 +1569,11 @@ fn test_live_diff_retains_first_snapshot_and_emission_order() {
     let app = mock_builder().build(mock_context(noop_assets())).unwrap();
     let emitter = EventLoopEmitter::new(app.handle().clone(), "fixture".into(), 1);
     let events = Arc::new(Mutex::new(Vec::new()));
-    for name in ["pi-rpc:file-edited", "pi-rpc:tool-result"] {
+    for name in [
+        "pi-rpc:file-editing",
+        "pi-rpc:file-edited",
+        "pi-rpc:tool-result",
+    ] {
         let events = events.clone();
         app.listen(name, move |event| {
             events.lock().unwrap().push((
@@ -1591,11 +1595,10 @@ fn test_live_diff_retains_first_snapshot_and_emission_order() {
     let captured = events.lock().unwrap().clone();
     assert_eq!(
         captured.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
-        ["pi-rpc:file-edited", "pi-rpc:tool-result"]
+        ["pi-rpc:tool-result"]
     );
     assert_eq!(captured[0].1["diffPayload"]["before"], "first\n");
     assert_eq!(captured[0].1["diffPayload"]["after"], "final\n");
-    assert_eq!(captured[0].1["diffPayload"], captured[1].1["diffPayload"]);
 
     for (is_error, details) in [
         (true, Some(serde_json::json!({"diff":"-1 old\n+1 new"}))),

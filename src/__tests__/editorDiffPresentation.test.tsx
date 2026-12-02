@@ -1,9 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { AgentDiffViewer } from "../features/editor/ui/AgentDiffViewer";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { GitDiffViewer } from "../features/git/ui/GitDiffViewer";
-import type { AgentDiffTab } from "../shared/editorTabs";
-import { makeProjectFileTab } from "./factories/index";
 
 // Real views/renderers/pagination; no Redux, Kanban, session or native setup.
 describe("editor diff presentation contracts", () => {
@@ -55,61 +52,5 @@ describe("editor diff presentation contracts", () => {
     expect(screen.getByText("Image missing")).toBeInTheDocument();
     rerender(<GitDiffViewer {...text} isActive={false} />);
     expect(screen.queryByTestId("git-read-only-diff-viewer")).not.toBeInTheDocument();
-  });
-
-  it("keeps contiguous total, empty/stale selection and Pi-tool hunks distinct", () => {
-    const tab: AgentDiffTab = {
-      ...makeProjectFileTab(),
-      kind: "agent-diff",
-      agentDiffEdits: [
-        { ts: 1, before: "first", after: "middle" },
-        { ts: 2, before: "middle", after: "last" },
-      ],
-      agentDiffWindowStart: 0,
-      agentDiffSelectedIndex: "total",
-    };
-    const onSelectEdit = vi.fn();
-    const props = { tab, isActive: true, onSelectEdit, onShiftWindow: vi.fn() };
-    const { rerender } = render(<AgentDiffViewer {...props} />);
-    expect(screen.getByTestId("agent-read-only-diff-viewer")).not.toHaveClass(
-      "read-only-diff-viewer--git-wrap",
-    );
-    expect(screen.getByTestId("agent-read-only-diff-viewer")).toHaveTextContent("first");
-    expect(screen.getByTestId("agent-read-only-diff-viewer")).toHaveTextContent("last");
-    fireEvent.click(screen.getByRole("button", { name: /^edit 1 ·/ }));
-    expect(onSelectEdit).toHaveBeenCalledWith(0);
-    const toolTab: AgentDiffTab = {
-      ...tab,
-      agentDiffEdits: [
-        {
-          ts: 3,
-          before: "removed",
-          after: "inserted",
-          source: "pi-rpc-tool-result-diff",
-          hunks: [
-            {
-              path: tab.path,
-              beforeStartLine: 42,
-              beforeEndLine: 42,
-              afterStartLine: 42,
-              afterEndLine: 42,
-              oldText: "removed",
-              newText: "inserted",
-            },
-          ],
-        },
-      ],
-    };
-    rerender(<AgentDiffViewer {...props} tab={toolTab} />);
-    expect(screen.queryByRole("button", { name: "All edits" })).not.toBeInTheDocument();
-    const tool = screen.getByTestId("pi-tool-diff-agent");
-    expect(tool).toHaveTextContent("42");
-    expect(tool).toHaveTextContent("inserted");
-    rerender(<AgentDiffViewer {...props} tab={{ ...tab, agentDiffSelectedIndex: 99 }} />);
-    expect(screen.getByTestId("agent-read-only-diff-viewer")).not.toHaveTextContent("last");
-    rerender(<AgentDiffViewer {...props} tab={{ ...tab, agentDiffEdits: [] }} />);
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    rerender(<AgentDiffViewer {...props} isActive={false} />);
-    expect(screen.queryByTestId("agent-read-only-diff-viewer")).not.toBeInTheDocument();
   });
 });

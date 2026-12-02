@@ -1,4 +1,4 @@
-import type { OpenTab, AgentDiffTab, LiveCockpitTab } from "../../shared/editorTabs";
+import type { OpenTab, LiveCockpitTab } from "../../shared/editorTabs";
 
 type GitDiffTab = Extract<OpenTab, { kind: "git-diff" }>;
 
@@ -78,28 +78,6 @@ export function makeGitDiffTab(overrides: Partial<GitDiffTab> = {}): GitDiffTab 
     imageUrl: null,
     isReadOnly: true,
     kind: "git-diff",
-    ...overrides,
-  };
-}
-
-/** Agent diff tab factory — per-file agent diff from the cockpit turn timeline. */
-export function makeAgentDiffTab(overrides: Partial<AgentDiffTab> = {}): AgentDiffTab {
-  return {
-    id: "agent-diff:turn-1/0/src/file.ts",
-    path: "/src/file.ts",
-    name: "file.ts",
-    content: "",
-    savedContent: "",
-    isDirty: false,
-    language: "diff",
-    isMarkdown: false,
-    isImage: false,
-    imageUrl: null,
-    isReadOnly: true,
-    kind: "agent-diff",
-    agentDiffEdits: [],
-    agentDiffSelectedIndex: 0,
-    agentDiffWindowStart: 0,
     ...overrides,
   };
 }

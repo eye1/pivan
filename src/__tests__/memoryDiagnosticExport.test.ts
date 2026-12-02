@@ -247,10 +247,7 @@ describe("memoryDiagnosticExport", () => {
         },
       },
       registeredCockpitSessionIds: [1],
-      harnessSessionActivity: { 1: { last: "busy" } },
       cockpitSessionRecords: { 1: { taskPath: "/ws/epics/E/T" } },
-      diffRecordIds: ["diff-1"],
-      diffSessionIndex: { 1: ["diff-1"] },
     });
 
     // Lifecycle projection is shared with the bridge; DOM sampling is covered by
@@ -276,12 +273,7 @@ describe("memoryDiagnosticExport", () => {
 
     expect(report.schemaVersion).toBe("pivan.memory-diagnostic.v2");
     expect(report.ownership).toBeNull();
-    expect(report.bounds.ownershipScanLimits).toEqual({
-      tabs: 512,
-      indexedDiffRecords: 10_000,
-      agentDiffSnapshots: 10_000,
-      hunksPerGroup: 10_000,
-    });
+    expect(report.bounds.ownershipScanLimits).toEqual({ tabs: 512 });
     expect(JSON.stringify(report)).not.toMatch(/rss/i);
     expect(report.bounds.rawPromptContentIncluded).toBe(false);
     expect(report.dom?.lifecycle.activityLogEntryCount).toBe(3);

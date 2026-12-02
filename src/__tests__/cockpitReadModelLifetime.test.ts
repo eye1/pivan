@@ -3,7 +3,6 @@ import { createElement } from "react";
 import { Provider, useSelector } from "react-redux";
 import { render } from "@testing-library/react";
 import { store } from "../store/store";
-import { selectTurns } from "../store/selectors/harnessSelectors";
 import {
   selectCockpitArtifactView,
   selectCockpitChecklist,
@@ -11,12 +10,8 @@ import {
   selectCockpitFriction,
   selectCockpitPlan,
   selectCockpitTechSpec,
-  selectCockpitSessionFiles,
-  selectCockpitCapturedFiles as selectCockpitSessionFilesIncludingHarness,
 } from "../features/cockpit/state/cockpitSelectors";
 import {
-  agentBusy,
-  fileEdited,
   harnessSessionEnded,
   piRpcSessionRegistered,
   piRpcSessionUnregistered,
@@ -27,46 +22,15 @@ import {
   sessionCleared,
   sessionRemoved,
 } from "../store/slices/sessionsSlice";
-import { diffRecordUpserted, diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { createTestStore } from "./factories/store";
-import { makeWorkspaceSummary } from "./factories/index";
-import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 
 // Real production reducers, selector graph and middleware registration; no native effects.
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 
 function seedSession(sessionId: number) {
-  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/fixture" })));
-  const path = `/fixture/tmp/E0005/T0001/source-worktree/${sessionId}.ts`;
   const payload = `synthetic-${sessionId}:` + "x".repeat(8192);
   store.dispatch(
     piRpcSessionRegistered({ cockpitSessionId: sessionId, rpcSessionId: `rpc-${sessionId}` }),
-  );
-  store.dispatch(agentBusy({ sessionId, now: 1000 }));
-  store.dispatch(
-    diffRecordUpserted({
-      id: `record-${sessionId}`,
-      sessionId,
-      source: "pi-rpc-tool-result-diff",
-      path,
-      createdTs: 1100,
-      before: payload,
-      after: payload + "changed",
-      hunks: [
-        {
-          path,
-          beforeStartLine: 1,
-          beforeEndLine: 1,
-          afterStartLine: 1,
-          afterEndLine: 1,
-          oldText: payload,
-          newText: payload + "changed",
-        },
-      ],
-    }),
-  );
-  store.dispatch(
-    fileEdited({ sessionId, filePaths: [path], now: 1100, diffRecordId: `record-${sessionId}` }),
   );
   store.dispatch(
     cockpitContentLoaded({
@@ -83,29 +47,22 @@ function seedSession(sessionId: number) {
       techSpecContent: payload,
     }),
   );
-  return { path, payload };
+  return { payload };
 }
 
 function readCockpit(sessionId: number) {
   store.dispatch(userLiveSessionChanged(sessionId));
-  const state = store.getState();
-  selectCockpitArtifactView(state);
-  selectCockpitSessionFiles(state);
-  selectCockpitSessionFilesIncludingHarness(state);
+  selectCockpitArtifactView(store.getState());
 }
 
 function closeSession(sessionId: number) {
   store.dispatch(harnessSessionEnded({ sessionId }));
   store.dispatch(sessionRemoved(sessionId));
-  store.dispatch(diffRecordsClearedForSession(sessionId));
   store.dispatch(piRpcSessionUnregistered(sessionId));
 }
 
 function expectEmptyCachedResults() {
   // Deliberately do not invoke selectors with the new state: no mounted reader may rescue cleanup.
-  expect(selectTurns.lastResult()).toEqual([]);
-  expect(selectCockpitSessionFiles.lastResult()).toEqual([]);
-  expect(selectCockpitSessionFilesIncludingHarness.lastResult()).toEqual([]);
   expect(selectCockpitChecklist.lastResult()).toEqual({ path: null, content: "" });
   for (const selector of [
     selectCockpitTrace,
@@ -131,18 +88,12 @@ afterEach(() => {
 
 describe("Cockpit bulk read-model lifetime", () => {
   it("releases every cached bulk result after closure without a mounted reader", () => {
-    const { path, payload } = seedSession(1);
+    const { payload } = seedSession(1);
     readCockpit(1);
-    expect(selectTurns.lastResult()[0].files[path].edits[0].hunks?.[0].oldText).toBe(payload);
     expect(selectCockpitTrace.lastResult().content).toBe(payload);
-    expect(selectCockpitSessionFiles.lastResult()).toHaveLength(1);
-    expect(selectCockpitSessionFilesIncludingHarness.lastResult()).toHaveLength(1);
 
     closeSession(1);
-    const state = store.getState();
-    expect(state.harness.sessionActivity[1]).toBeUndefined();
-    expect(state.sessions.byId[1]).toBeUndefined();
-    expect(state.diffRecords.byId["record-1"]).toBeUndefined();
+    expect(store.getState().sessions.byId[1]).toBeUndefined();
     expectEmptyCachedResults();
   });
 
@@ -151,8 +102,6 @@ describe("Cockpit bulk read-model lifetime", () => {
     store.dispatch(userLiveSessionChanged(1));
     function CockpitReader() {
       useSelector(selectCockpitArtifactView);
-      useSelector(selectCockpitSessionFiles);
-      useSelector(selectCockpitSessionFilesIncludingHarness);
       return null;
     }
     const view = render(
@@ -162,7 +111,7 @@ describe("Cockpit bulk read-model lifetime", () => {
         children: createElement(CockpitReader),
       }),
     );
-    expect(selectCockpitSessionFiles.lastResult()).toHaveLength(1);
+    expect(selectCockpitArtifactView.lastResult().traceTab).not.toBeNull();
     view.unmount();
     closeSession(1);
     expectEmptyCachedResults();
@@ -200,15 +149,10 @@ describe("Cockpit bulk read-model lifetime", () => {
     const active = store.getState();
     closeSession(1);
     const after = store.getState();
-    expect(after.harness.sessionActivity[2]).toBe(active.harness.sessionActivity[2]);
     expect(after.sessions.byId[2]).toBe(active.sessions.byId[2]);
-    expect(after.diffRecords.byId["record-2"]).toBe(active.diffRecords.byId["record-2"]);
     expect(after.harness.liveCockpitSessionId).toBe(2);
-    expect(selectTurns.lastResult()[0].files[second.path].edits[0].before).toBe(second.payload);
     expect(selectCockpitTrace.lastResult().content).toBe(second.payload);
     expect(selectCockpitArtifactView.lastResult().traceTab?.content).toBe(second.payload);
-    expect(selectCockpitSessionFiles.lastResult()[0].path).toBe(second.path);
-    expect(selectCockpitSessionFilesIncludingHarness.lastResult()[0].path).toBe(second.path);
     expect(after.tabs).toBe(active.tabs);
     expect(after.selection).toBe(active.selection);
     expect(after.uiPrefs).toBe(active.uiPrefs);
@@ -218,13 +162,8 @@ describe("Cockpit bulk read-model lifetime", () => {
     seedSession(1);
     seedSession(2);
     readCockpit(2);
-    const turns = selectTurns.lastResult();
-    const files = selectCockpitSessionFiles.lastResult();
     const trace = selectCockpitTrace.lastResult();
     closeSession(1);
-    // Diff-index changes may rehydrate edits, but surviving payload identity/content stays correct.
-    expect(selectTurns.lastResult()).toEqual(turns);
-    expect(selectCockpitSessionFiles.lastResult()).toEqual(files);
     expect(selectCockpitTrace.lastResult()).toEqual(trace);
     expect(store.getState().harness.liveCockpitSessionId).toBe(2);
   });
@@ -234,7 +173,6 @@ describe("Cockpit bulk read-model lifetime", () => {
       seedSession(1);
       readCockpit(1);
       store.dispatch(piRpcSessionUnregistered(1));
-      store.dispatch(diffRecordsClearedForSession(1));
       store.dispatch(sessionRemoved(1));
       store.dispatch(harnessSessionEnded({ sessionId: 1 }));
       closeSession(1);
@@ -243,34 +181,14 @@ describe("Cockpit bulk read-model lifetime", () => {
     }
   });
 
-  it("refreshes cleared artifacts without removing still-live turn data", () => {
+  it("refreshes cleared artifacts", () => {
     seedSession(1);
     readCockpit(1);
-    const turns = selectTurns.lastResult();
     store.dispatch(sessionCleared(1));
     expect(selectCockpitTrace.lastResult().content).toBeNull();
     expect(selectCockpitChecklist.lastResult().content).toBe("");
     expect(selectCockpitArtifactView.lastResult().techSpecTab).toBeNull();
-    expect(selectTurns.lastResult()).toBe(turns);
     expect(store.getState().harness.piRpcSessionIds).toContain(1);
-  });
-
-  it("does not eagerly project hidden views on ordinary streaming facts", () => {
-    seedSession(1);
-    readCockpit(1);
-    const turns = selectTurns.lastResult();
-    const recomputations = selectTurns.recomputations();
-    store.dispatch(
-      fileEdited({
-        sessionId: 1,
-        filePaths: ["/fixture/new.ts"],
-        now: 1200,
-        diffPayload: { before: "old", after: "new" },
-      }),
-    );
-    expect(selectTurns.recomputations()).toBe(recomputations);
-    expect(selectTurns.lastResult()).toBe(turns);
-    expect(selectTurns(store.getState())[0].files["/fixture/new.ts"]).toBeDefined();
   });
 
   it("refreshes committed removal state even if a downstream subscriber throws", () => {
@@ -281,11 +199,9 @@ describe("Cockpit bulk read-model lifetime", () => {
       throw failure;
     });
     try {
-      expect(() => store.dispatch(harnessSessionEnded({ sessionId: 1 }))).toThrow(failure);
-      expect(store.getState().harness.sessionActivity[1]).toBeUndefined();
-      expect(selectTurns.lastResult()).toEqual([]);
-      expect(selectCockpitSessionFiles.lastResult()).toEqual([]);
-      expect(selectCockpitSessionFilesIncludingHarness.lastResult()).toEqual([]);
+      expect(() => store.dispatch(sessionRemoved(1))).toThrow(failure);
+      expect(store.getState().sessions.byId[1]).toBeUndefined();
+      expectEmptyCachedResults();
     } finally {
       unsubscribe();
     }

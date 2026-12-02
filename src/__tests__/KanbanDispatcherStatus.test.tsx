@@ -82,7 +82,7 @@ function registeredStore() {
     [10, "manual"],
   ] as const) {
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId }));
-    store.dispatch(agentIdle({ sessionId: cockpitSessionId, now: 1 }));
+    store.dispatch(agentIdle({ sessionId: cockpitSessionId }));
     store.dispatch(sessionConnecting(rpcSessionId));
     store.dispatch(sessionConnected(rpcSessionId));
     setStatus(store, "running", rpcSessionId);

@@ -60,7 +60,6 @@ pub enum CockpitPanel {
     SmokeScreenshots,
     Plan,
     TechSpec,
-    Diff,
     Git,
     Ai,
     Details,

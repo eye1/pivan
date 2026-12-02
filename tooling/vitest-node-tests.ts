@@ -3,13 +3,11 @@
 // the DOM project. Type-only imports and comments do not require a browser.
 // Keep storage, hooks, rendered UI and browser-lifetime integration in jsdom.
 export const nodeTestFiles = [
-  "CockpitDiffLayoutCss",
   "CockpitTabLayout",
   "KanbanVelocityDialogCss",
   "ReadOnlyDiffViewerCss",
   "TaskCockpitShell",
   "actionLogPayload",
-  "agentDiffWindow",
   "aiActivityBrowser",
   "aiSessionContext",
   "appCssUnusedClasses",
@@ -21,7 +19,6 @@ export const nodeTestFiles = [
   "cockpitGeneralCorrelation",
   "cockpitGeneralPresentation",
   "cockpitOptimizationSessionPrompt",
-  "cockpitResume",
   "cockpitTurnHelpers",
   "coverageScript",
   "defaultPiModel",
@@ -100,7 +97,6 @@ export const nodeTestFiles = [
   "schedulerService",
   "selectionSlice",
   "serviceInvokeWrappers",
-  "sessionActivity",
   "sessionEventWorkflow",
   "sessionInteractionWorkflows",
   "sessionLaunchWorkflows",

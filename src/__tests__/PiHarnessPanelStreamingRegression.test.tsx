@@ -33,8 +33,6 @@ vi.mock("../services/piRpcEvents", () => {
     onPiRpcMessageEnd: subscribe("messageEnd"),
     onPiRpcToolUse: subscribe("toolUse"),
     onPiRpcToolResult: subscribe("toolResult"),
-    onPiRpcFileEditing: subscribe("fileEditing"),
-    onPiRpcFileEdited: subscribe("fileEdited"),
     onPiRpcQuestion: subscribe("question"),
     onPiRpcDone: subscribe("done"),
     onPiRpcAgentStart: subscribe("agentStart"),
@@ -97,12 +95,7 @@ vi.mock("../features/git/nativeSync", () => ({
   isNativePiGitSyncEnabled: () => false,
 }));
 
-vi.mock("../store/thunks/harnessThunks", () => ({
-  processPiRpcFileEdited: (payload: unknown) => ({
-    type: "harness/processPiRpcFileEdited",
-    payload,
-  }),
-}));
+vi.mock("../store/thunks/harnessThunks", () => ({}));
 
 function createStreamingStore() {
   return createTestStore({

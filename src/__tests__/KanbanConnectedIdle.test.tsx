@@ -132,8 +132,8 @@ describe("Kanban connected-idle read model", () => {
       store.dispatch(sessionConnected("recorded-rpc"));
       store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "recorded-rpc" }));
       store.dispatch(userLiveSessionChanged(99));
-      if (activity === "idle") store.dispatch(agentIdle({ sessionId: 7, now: 1 }));
-      if (activity === "running") store.dispatch(agentBusy({ sessionId: 7, now: 1 }));
+      if (activity === "idle") store.dispatch(agentIdle({ sessionId: 7 }));
+      if (activity === "running") store.dispatch(agentBusy({ sessionId: 7 }));
       const metadata = makeKanbanMetadata();
       const task = makeTaskSummary({
         slug: "connected-idle-fixture",

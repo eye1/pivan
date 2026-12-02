@@ -28,7 +28,7 @@ vi.mock("../services/devBridgeEvents", () => ({
 vi.mock("../store/hooks", () => ({
   useAppDispatch: () => bridge.dispatch,
   useAppSelector: () => bridge.selectorValue,
-  useAppStore: () => ({ getState: () => ({ tabs: { byId: {} }, diffRecords: { byId: {} } }) }),
+  useAppStore: () => ({ getState: () => ({ tabs: { byId: {} } }) }),
 }));
 
 async function command(payload: Record<string, unknown>) {

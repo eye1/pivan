@@ -16,13 +16,12 @@ import {
   sessionConnecting,
   sessionStatusSnapshotUpdated,
   textReceived,
+  toolUseEnded,
   turnIdle,
   type PiRpcActivityEntry,
 } from "../features/session-interaction/state/piRpcSlice";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
-import { ingestDiffBackedActivity, makeActivityDiffRecord } from "./factories/activityDiffRecord";
 
 let triggerContentResize: () => Promise<void>;
 
@@ -88,7 +87,7 @@ const {
     mockReadWorkspaceFile: vi.fn(),
     mockScanWorkspace: vi.fn(),
     mockUsePiRpcEvents: vi.fn((...args: unknown[]) => {
-      latestSetters = args[4] as typeof latestSetters;
+      latestSetters = args[3] as typeof latestSetters;
       return vi.fn();
     }),
     resetPiRpcEventSetters: () => {
@@ -278,33 +277,38 @@ function renderPanel(opts: RenderOptions = {}) {
   return result;
 }
 
-it("keeps connected Session diff-backed activity stable after mount and unrelated traffic", () => {
-  const record = makeActivityDiffRecord();
+it("keeps connected Session inline diff activity stable after mount and unrelated traffic", () => {
   const { store } = renderPanel();
   const feedLog = () => vi.mocked(ActivityFeed).mock.lastCall![0].activityLog;
   expect(feedLog()).toEqual([]);
 
-  act(() => ingestDiffBackedActivity(store.dispatch, "s1", record));
+  act(() =>
+    store.dispatch(
+      toolUseEnded({
+        sessionId: "s1",
+        toolUseId: "guard-edit",
+        content: "edit complete",
+        isError: false,
+        toolName: "edit",
+        filePath: "/ws/src/guard-inline.ts",
+        diffPayload: { before: "const before = true;", after: "const after = true;" },
+      }),
+    ),
+  );
   const projected = feedLog();
   expect(projected).toEqual([
     expect.objectContaining({
       type: "tool-result",
-      filePath: record.path,
+      filePath: "/ws/src/guard-inline.ts",
       toolName: "edit",
-      diffRecordId: record.id,
-      diffPayload: expect.objectContaining({ before: record.before, after: record.after }),
+      diffPayload: expect.objectContaining({ before: "const before = true;" }),
     }),
   ]);
   const rawLog = store.getState().piRpc.sessions.s1.activityLog;
-  expect(rawLog[0]).not.toHaveProperty("diffPayload");
-  expect(rawLog[0]).not.toHaveProperty("filePath");
-  expect(rawLog[0]).not.toHaveProperty("toolName");
+  expect(projected).toBe(rawLog);
 
   const before = store.getState();
   act(() => store.dispatch(sessionConnecting("unrelated")));
-  act(() =>
-    store.dispatch(diffRecordUpserted(makeActivityDiffRecord({ id: "unrelated", sessionId: 2 }))),
-  );
   expect(store.getState()).not.toBe(before);
   expect(store.getState().piRpc.sessions.s1.activityLog).toBe(rawLog);
   expect(feedLog()).toBe(projected);
@@ -1149,11 +1153,11 @@ describe("PiHarnessPanel — input behavior", () => {
       { store },
     );
     const firstSetters =
-      mockUsePiRpcEvents.mock.calls[mockUsePiRpcEvents.mock.calls.length - 1]?.[4];
+      mockUsePiRpcEvents.mock.calls[mockUsePiRpcEvents.mock.calls.length - 1]?.[3];
 
     rerender(<PiHarnessPanel sessionId="s1" draftText="" onDraftTextChange={secondDraftHandler} />);
     const secondSetters =
-      mockUsePiRpcEvents.mock.calls[mockUsePiRpcEvents.mock.calls.length - 1]?.[4];
+      mockUsePiRpcEvents.mock.calls[mockUsePiRpcEvents.mock.calls.length - 1]?.[3];
 
     expect(secondSetters).toBe(firstSetters);
   });
@@ -1167,13 +1171,13 @@ describe("PiHarnessPanel — input behavior", () => {
       { store },
     );
     const firstSetters =
-      mockUsePiRpcEvents.mock.calls[mockUsePiRpcEvents.mock.calls.length - 1]?.[4];
+      mockUsePiRpcEvents.mock.calls[mockUsePiRpcEvents.mock.calls.length - 1]?.[3];
 
     rerender(<PiHarnessPanel sessionId="s1" draftText="" onDraftTextChange={secondDraftHandler} />);
     const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: "kept outside listeners" } });
     const secondSetters =
-      mockUsePiRpcEvents.mock.calls[mockUsePiRpcEvents.mock.calls.length - 1]?.[4];
+      mockUsePiRpcEvents.mock.calls[mockUsePiRpcEvents.mock.calls.length - 1]?.[3];
 
     expect(secondSetters).toBe(firstSetters);
     expect(firstDraftHandler).not.toHaveBeenCalled();

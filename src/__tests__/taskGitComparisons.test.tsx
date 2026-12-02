@@ -137,7 +137,6 @@ function BadgeLifetimeHarness({ visible }: { visible: boolean }) {
         activeTab={visible ? "git" : "general"}
         hasAssignedTask
         tabAvailability={{ techSpec: false, friction: true, smoke: true, git: true }}
-        diffBadgeCount={4}
         gitBadgeCount={taskComparisonBadge(badgeMetadata, roots, comparison.context, false)}
         frictionBadgeCount={0}
         smokeBadgeCount={0}
@@ -377,7 +376,6 @@ describe("task comparison acquisition and presentation", () => {
     await screen.findByText(/Last-known \/ incomplete:.*offline/);
     expect(await screen.findByRole("button", { name: "Git 2+" })).toBe(git);
     expect(git.textContent).toBe("🌿Git2+");
-    expect(screen.getByRole("button", { name: "Diff4" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Refresh Git" })).toBeTruthy();
   });
   it("keeps metadata live without selected-content reads while hidden and revalidates on return", async () => {

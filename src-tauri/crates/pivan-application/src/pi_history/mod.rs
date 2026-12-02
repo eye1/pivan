@@ -1,7 +1,6 @@
 //! Read-only persisted activity orchestration. No live emission, settlement or sync port.
 use pivan_domain::pi_history::{
-    bounded_session_activity_entries, hydrated_entry_matches, resumed_edit_activity_entries,
-    PiRpcActivityHydrateRef,
+    bounded_session_activity_entries, hydrated_entry_matches, PiRpcActivityHydrateRef,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -92,13 +91,8 @@ pub fn load_session_activity(
                     "operatorKey":entry["operatorKey"], "hydrateRef":entry["hydrateRef"]})
             }).collect()
     };
-    let edit_entries = if max_entries == 0 {
-        Vec::new()
-    } else {
-        resumed_edit_activity_entries(&entries)
-    };
     Ok(
-        serde_json::json!({"sessionPath": path.to_string_lossy(), "entries": bounded_session_activity_entries(entries, max_entries), "editEntries": edit_entries, "operatorEntries": operator_entries, "activityRange": activity_range, "savedSettings": pivan_domain::pi_history::saved_session_settings(&setting_entries)}),
+        serde_json::json!({"sessionPath": path.to_string_lossy(), "entries": bounded_session_activity_entries(entries, max_entries), "operatorEntries": operator_entries, "activityRange": activity_range, "savedSettings": pivan_domain::pi_history::saved_session_settings(&setting_entries)}),
     )
 }
 

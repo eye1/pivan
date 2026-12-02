@@ -5,8 +5,6 @@ import type { RootState } from "../store/store";
 import type { WorkspaceSummary } from "../types";
 import type { PiResumeSessionSummary } from "../types/piRpc";
 import type { AppDispatch } from "../store/store";
-import type { ResumedCockpitState } from "../lib/cockpitResume";
-import { deriveResumedCockpitStateFromPiActivity } from "../lib/cockpitResume";
 import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
 import { piRpcLoadSessionActivity, piRpcSendRawAndWaitForResponsePayload } from "../services/piRpc";
 import {
@@ -14,9 +12,7 @@ import {
   activityHistoryRequested,
   piRpcSlice,
 } from "../features/session-interaction/state/piRpcSlice";
-import { sessionActivityLoaded } from "../store/slices/harnessSlice";
 import { sessionCleared } from "../store/slices/sessionsSlice";
-import { diffRecordsUpserted } from "../store/slices/diffRecordsSlice";
 import { processTaskActivatedForLivePiRpcSession } from "../store/thunks/harnessThunks";
 import {
   forkAndPublishSessionHistory,
@@ -60,14 +56,12 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendRawAndWaitForResponsePayload: vi.fn(),
 }));
 vi.mock("../lib/piSessionTaskInference", () => ({ inferTaskForResumedPiSession: vi.fn() }));
-vi.mock("../lib/cockpitResume", () => ({ deriveResumedCockpitStateFromPiActivity: vi.fn() }));
 vi.mock("../store/thunks/harnessThunks", () => ({
   processTaskActivatedForLivePiRpcSession: vi.fn(() => activationThunk),
 }));
 
 const loadHistory = vi.mocked(piRpcLoadSessionActivity);
 const inferTask = vi.mocked(inferTaskForResumedPiSession);
-const deriveState = vi.mocked(deriveResumedCockpitStateFromPiActivity);
 const activateTask = vi.mocked(processTaskActivatedForLivePiRpcSession);
 const unwrapActivation = vi.fn<() => Promise<void>>();
 
@@ -118,45 +112,12 @@ const inferredTask: NonNullable<ReturnType<typeof inferTaskForResumedPiSession>>
   },
   source: "explicit-task-path",
 };
-const resumed: ResumedCockpitState = {
-  activity: {
-    editingNowPath: null,
-    currentTurnId: null,
-    turns: [
-      {
-        turnId: "restored-turn",
-        cockpitSessionId: 42,
-        startedTs: 1000,
-        endedTs: 2000,
-        status: "complete",
-        promptPreview: "Restore my work",
-        files: {},
-      },
-    ],
-  },
-  diffRecords: [
-    {
-      id: "restored-diff",
-      source: "pi-rpc-tool-result-diff",
-      path: "/workspace/notes.md",
-      createdTs: 1500,
-      before: "before",
-      after: "after",
-      sessionId: 42,
-      rpcSessionId: "rpc-resume",
-      turnId: "restored-turn",
-      toolCallId: "edit-1",
-      toolName: "edit",
-    },
-  ],
-};
 const input = {
   dispatch: dispatch as AppDispatch,
   rpcSessionId: "rpc-resume",
   cockpitSessionId: 42,
   session,
   workspace,
-  workspaceRoot: "/workspace",
 };
 const historyAction = activityLoaded({
   sessionId: input.rpcSessionId,
@@ -189,7 +150,6 @@ function expectNoCockpitWork() {
   expect(inferTask).not.toHaveBeenCalled();
   expect(activateTask).not.toHaveBeenCalled();
   expect(unwrapActivation).not.toHaveBeenCalled();
-  expect(deriveState).not.toHaveBeenCalled();
 }
 
 beforeEach(() => {
@@ -199,7 +159,6 @@ beforeEach(() => {
   historyStore.dispatch(piRpcSlice.actions.sessionConnected(input.rpcSessionId));
   loadHistory.mockResolvedValue(history);
   inferTask.mockReturnValue(inferredTask);
-  deriveState.mockReturnValue(resumed);
   unwrapActivation.mockResolvedValue(undefined);
 });
 
@@ -281,7 +240,7 @@ describe("loadSelectedResumeSessionState", () => {
     },
   );
 
-  it("publishes recorded cockpit activity and exact diffs before awaiting matched task activation", async () => {
+  it("publishes history before awaiting matched task activation", async () => {
     const activation = deferred<void>();
     const activationStarted = deferred<void>();
     unwrapActivation.mockImplementation(() => {
@@ -302,69 +261,27 @@ describe("loadSelectedResumeSessionState", () => {
       taskPath: inferredTask.taskPath,
     });
     expect(unwrapActivation).toHaveBeenCalledTimes(1);
-    expect(dispatched()).toEqual([
-      historyAction,
-      sessionActivityLoaded({ sessionId: 42, activity: resumed.activity }),
-      diffRecordsUpserted(resumed.diffRecords),
-      activationThunk,
-    ]);
+    expect(dispatched()).toEqual([historyAction, activationThunk]);
 
     activation.resolve();
     await loading;
-
-    expect(deriveState).toHaveBeenCalledExactlyOnceWith({
-      entries: history.entries,
-      sessionId: 42,
-      rpcSessionId: input.rpcSessionId,
-      workspaceRoot: "/workspace",
-    });
-    expect(dispatched()).toEqual([
-      historyAction,
-      sessionActivityLoaded({ sessionId: 42, activity: resumed.activity }),
-      diffRecordsUpserted(resumed.diffRecords),
-      activationThunk,
-    ]);
+    expect(dispatched()).toEqual([historyAction, activationThunk]);
   });
 
-  it.each([
-    { cockpitSessionId: 42, workspaceRoot: null },
-    { cockpitSessionId: 0, workspaceRoot: undefined },
-  ])(
-    "restores activity without diffs and clears unmatched task context for cockpit $cockpitSessionId",
-    async ({ cockpitSessionId, workspaceRoot }) => {
-      inferTask.mockReturnValue(null);
-      deriveState.mockImplementation(() => {
-        expect(dispatched()).toEqual([historyAction]);
-        return { activity: resumed.activity, diffRecords: [] };
-      });
+  it.each([42, 0])("clears unmatched task context for cockpit %s", async (cockpitSessionId) => {
+    inferTask.mockReturnValue(null);
 
-      await loadSelectedResumeSessionState({
-        ...input,
-        cockpitSessionId,
-        workspace: null,
-        workspaceRoot,
-      });
+    await loadSelectedResumeSessionState({ ...input, cockpitSessionId, workspace: null });
 
-      expect(inferTask).toHaveBeenCalledExactlyOnceWith({
-        workspace: null,
-        session,
-        entries: history.entries,
-      });
-      expect(activateTask).not.toHaveBeenCalled();
-      expect(unwrapActivation).not.toHaveBeenCalled();
-      expect(deriveState).toHaveBeenCalledExactlyOnceWith({
-        entries: history.entries,
-        sessionId: cockpitSessionId,
-        rpcSessionId: input.rpcSessionId,
-        workspaceRoot,
-      });
-      expect(dispatched()).toEqual([
-        historyAction,
-        sessionActivityLoaded({ sessionId: cockpitSessionId, activity: resumed.activity }),
-        sessionCleared(cockpitSessionId),
-      ]);
-    },
-  );
+    expect(inferTask).toHaveBeenCalledExactlyOnceWith({
+      workspace: null,
+      session,
+      entries: history.entries,
+    });
+    expect(activateTask).not.toHaveBeenCalled();
+    expect(unwrapActivation).not.toHaveBeenCalled();
+    expect(dispatched()).toEqual([historyAction, sessionCleared(cockpitSessionId)]);
+  });
 
   it("propagates the original history error without dispatching or processing cockpit state", async () => {
     const error = new Error("History unavailable");
@@ -377,20 +294,14 @@ describe("loadSelectedResumeSessionState", () => {
     expectNoCockpitWork();
   });
 
-  it("propagates activation rejection while retaining independently published recorded edit facts", async () => {
+  it("propagates activation rejection while retaining the published history", async () => {
     const error = new Error("Task activation failed");
     unwrapActivation.mockRejectedValue(error);
 
     await expect(loadSelectedResumeSessionState(input)).rejects.toBe(error);
 
     expect(unwrapActivation).toHaveBeenCalledTimes(1);
-    expect(dispatched()).toEqual([
-      historyAction,
-      sessionActivityLoaded({ sessionId: 42, activity: resumed.activity }),
-      diffRecordsUpserted(resumed.diffRecords),
-      activationThunk,
-    ]);
-    expect(deriveState).toHaveBeenCalledTimes(1);
+    expect(dispatched()).toEqual([historyAction, activationThunk]);
   });
 
   it("rejects a late history completion after the originating launch lifetime is cancelled", async () => {

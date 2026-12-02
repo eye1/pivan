@@ -4,21 +4,17 @@ import { useAppDispatch } from "../../../store/hooks";
 import { openFile } from "../../editor/commands";
 import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
 import { inspectCockpitAiTool } from "../../../store/thunks/cockpitAiInspectionThunks";
-import { cockpitDiffSelected } from "../../../store/slices/sessionsSlice";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
 import { formatError } from "../../../lib/format";
 import { normalizePath } from "../../../parsers/path-helpers";
 import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
-import type { CockpitDiffSelection } from "../../../shared/cockpitFacts";
 
 export function useCockpitCommands({
   livePiRpcSessionId,
-  liveCockpitSessionId,
   inspectionSessionPath,
   inspectionActivityGeneration,
 }: {
   livePiRpcSessionId: string | null;
-  liveCockpitSessionId: number | null;
   inspectionSessionPath: string | null;
   inspectionActivityGeneration: number;
 }) {
@@ -98,16 +94,9 @@ export function useCockpitCommands({
     [dispatch],
   );
 
-  function selectDiff(selection: CockpitDiffSelection | null) {
-    if (liveCockpitSessionId !== null) {
-      dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection }));
-    }
-  }
-
   return {
     handleInspectTool,
     handleReadFileOpen,
     handleMarkdownLinkClick,
-    selectDiff,
   };
 }

@@ -60,7 +60,7 @@ No `tsconfig` exclusion of `src/__tests__`. No `it.skip` to dodge breakage. If a
 
 ### A13 — One action per logical event; derivation over orchestration
 
-Thunks may dispatch multiple actions only for multi-fact IO transactions, such as `loadStarted → loadLoaded/loadFailed` or “write a diff record, mark the file edited, then refresh touched tabs.” Cross-cutting invariants belong in selectors, not repeated dispatch chains.
+Thunks may dispatch multiple actions only for multi-fact IO transactions, such as `loadStarted → loadLoaded/loadFailed` or “load a task’s artifacts, then publish them.” Cross-cutting invariants belong in selectors, not repeated dispatch chains.
 
 `extraReducers` are for intra-slice reactions only: a slice may react to a foreign action because its own state needs cleanup or UX adjustment. They must not orchestrate another slice.
 
@@ -72,10 +72,10 @@ Thunks may dispatch multiple actions only for multi-fact IO transactions, such a
 
 Pi RPC, file-watcher, native git, and backend events write only domain/session facts such as:
 
-- `harnessSlice.sessionStatuses`, `sessionActivity`, Pi RPC session registration/context;
-- `sessionsSlice` cockpit task path, diff selected path, checklist/trace/friction/plan content;
+- `harnessSlice.sessionStatuses`, Pi RPC session registration/context;
+- `sessionsSlice` cockpit task path, checklist/trace/friction/plan content;
 - `piRpcSlice` connection, running, activity, active question, and error facts;
-- `diffRecordsSlice`, `workspaceSlice`, `tabsSlice` content refreshes, and `gitSlice` status/diff/native-sync facts;
+- `workspaceSlice`, `tabsSlice` content refreshes, and `gitSlice` status/diff/native-sync facts;
 - `ciMonitorSlice` local Check/legacy PR facts and `remoteCiMonitorSlice` versioned protected-branch health plus finite task checked-result facts; historical requests are read-only, not active alarms.
 
 User gestures own UI intent:
@@ -98,9 +98,9 @@ Every slice field added or kept must have at least one selector or component rea
 2. **External events must not dispatch UI intent actions/thunks.** The two [lint boundaries](frontend-lint-enforcement.md#custom-architecture-checks) recognize `user[A-Z]...` names (including public aliases and `userOpenCockpit`, `userToggleCockpit`, `userOpenLogPreview`) plus the following exhaustive explicit spellings, owned by the shared `userIntentNames` set in [`tooling/eslint/architecture.mjs`](../tooling/eslint/architecture.mjs):
    - Raw members of actions with user-prefixed aliases: `tabActivated`, `tabClosed`, `editorOpened`, `cockpitShown`, `cockpitHidden`, `recentsPickerShown`, `recentsPickerHidden`, `liveSessionChanged`, `taskOpened`, `selectionCleared`.
    - Sidebar, settings, selection and detail navigation: `sidebarViewChanged`, `filesSubtabChanged`, `cockpitRailPanelSet`, `appSettingsOpened`, `appSettingsClosed`, `epicSelected`, `taskBrowsed`, `kanbanDetailOpened`, `kanbanDetailClosed`, `sidebarHiddenSet`.
-   - Document viewing/rendering: `tabOpened`, `logPreviewOpened`, `gitDiffTabOpened`, `agentDiffTabOpened`, `tabMarkdownModeChanged`, `globalMarkdownModeChanged`.
+   - Document viewing/rendering: `tabOpened`, `logPreviewOpened`, `gitDiffTabOpened`, `tabMarkdownModeChanged`, `globalMarkdownModeChanged`.
    - Explicit browser reveals: `gitRepositoryRevealed`, `gitRepositoryRevealDismissed`, `fileBrowserRevealRequested`, `fileBrowserDirectoryRevealed`, `workspaceBrowserRevealed`.
-   - Inspection choices: `cockpitAiToolInspected`, `cockpitAiMessageInspected`, `cockpitAiSelectionChanged`, `cockpitAiActivityCategoryEnabledSet`, `cockpitDiffCategoryToggled`, `smokeScreenshotSelected`.
+   - Inspection choices: `cockpitAiToolInspected`, `cockpitAiMessageInspected`, `cockpitAiSelectionChanged`, `cockpitAiActivityCategoryEnabledSet`, `smokeScreenshotSelected`.
    - Known direct gesture commands: `openFile`, `openBuiltInAsset`, `openTaskArtifactForTask`, `openTaskByPath`, `revealDirectoryInFileBrowser`, `revealFileInProjectBrowser`, `chooseSmokeScreenshot`. This names direct calls; it does not follow arbitrary thunk bodies.
 3. **Derived UI changes happen through selectors.** If new facts should affect what appears, derive it from state; do not imperatively dispatch UI actions from the event handler.
 4. **Only user gestures originate UI intent.** Clicks, keyboard shortcuts, and explicit surface controls are the source of UI intent. Nested gesture handlers registered by an effect are not effect execution. The narrow [T1393 same-native frontend reset exception](#same-native-frontend-reset) lets `src/app/frontendRecovery.ts` apply validated prior intent as [bootstrap composition](frontend-reset-recovery.md#owners-and-lifetimes); it is deliberately outside whole-file event-only routing, not a general event or effect exemption.
@@ -197,11 +197,6 @@ operator-approved saved-HITL preservation fix. No new slice or persisted selecti
 is introduced.
 
 ## Cockpit read-model boundary
-
-Diff category choice is app-run-wide nonpersisted `uiPrefs` intent, independent of
-session lifecycle. Its selected path remains per-session `sessions` state; no Diff
-follow flag is kept. [Captured Diff categories](cockpit-projections.md#captured-diff-categories-t1634)
-owns classification, capability-read lifetime and stable fallback semantics.
 
 [Cockpit projections](cockpit-projections.md) owns framework-free artifact reads,
 activation and activity/inspection projections. Redux adapters in
@@ -302,7 +297,6 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 | `recents`         | Bounded recent file entries and positions                                                                                                                                            | `src/features/editor/state/recentsSlice.ts`, `src/features/editor/state/recentsSelectors.ts`                                             |
 | `modal`           | Create/delete file-entry modal requests                                                                                                                                              | `src/features/workspace/state/modalSlice.ts`                                                                                             |
 | `piRpc`           | Pi RPC connection/running status, activity log, selected/effective model and thinking facts, selected-model thinking capabilities, streaming text/thinking/tool/question/error state | `src/features/session-interaction/state/piRpcSlice.ts`, `src/features/session-interaction/state/piRpcSelectors.ts`                       |
-| `diffRecords`     | Full before/after edit records keyed by id with session/path indexes                                                                                                                 | `src/store/slices/diffRecordsSlice.ts`, `src/shared/diffRecords.ts`                                                                      |
 | `ciMonitor`       | Existing task PR records plus the local harness Check snapshot and local sweep status/error                                                                                          | `src/features/monitoring/state/ciMonitorSlice.ts`, `src/features/monitoring/state/ciMonitorSelectors.ts`                                 |
 | `remoteCiMonitor` | Versioned protected-branch facts, finite task results, last-known receipt and remote sweep/error lifecycle                                                                           | `src/features/monitoring/state/remoteCiMonitorSlice.ts`, `src/features/monitoring/state/remoteCiMonitorSelectors.ts`                     |
 
@@ -424,7 +418,7 @@ outer adapters publish facts to existing single state owners. Pure application c
 accepts explicit capabilities, never AppDispatch or React setters. Disposal rejects
 late Git completion and new receipt follow-up effects without cancelling native work.
 
-`usePiRpcEvents.ts` subscribes to typed Pi RPC events through service wrappers. It writes Pi runtime facts, harness session activity, diff records, cockpit content, and git-sync outcomes. It may notify users about git-sync issues. It must not open/close/activate tabs or cockpit; Pi session row clicks and cockpit controls are user gestures.
+`usePiRpcEvents.ts` subscribes to typed Pi RPC events through service wrappers. It writes Pi runtime facts, harness session status, cockpit content, and git-sync outcomes. It may notify users about git-sync issues. It must not open/close/activate tabs or cockpit; Pi session row clicks and cockpit controls are user gestures.
 
 Successful Pi `edit`/`write` completion rereads matching task artifacts through the numeric originating cockpit session, including optional `tech-spec.md`, while watcher-only writes use bounded loaded-path matching for all registered sessions and the live-session fallback. Both routes write session facts only and retain stale-read rejection; neither may change live-session or other UI intent.
 
@@ -496,7 +490,7 @@ For ranked event/action durations without browser devtools, use the [UI-blocking
 - Thunk tests: mock Tauri/service calls and assert action sequence/final state.
 - Component/hook tests: use `renderWithProviders` / `renderHookWithProviders` from `src/__tests__/test-utils.tsx` when Redux is involved. Both helpers and custom test Providers use `stabilityCheck="always"` so selectors that become unstable after mount are checked too. A specialized Provider must preserve this setting; any intentional override needs a narrow, evidenced reason.
 - Shared test setup fails Node and DOM tests on react-redux selector-stability diagnostics regardless of selector name, and on Reselect input-selector instability. It preserves the original diagnostic text and forwards unrelated warnings normally. Warning spies must forward through the guard rather than silently replace it. React-redux's equality function still defines stability; these Provider props do not configure Reselect's separate input checks. Identity-function checks retain their framework defaults and are not stability failures; intentional Reselect pass-through identity opt-outs remain valid. Production Provider settings are unchanged.
-- Connected Session and Cockpit regressions mount stable activity, then ingest a tool result backed by a canonical diff record (not an inline payload) and unrelated store traffic. They exercise real selector wiring and assert hydrated projections; direct selector tests alone do not protect this render-time failure mode.
+- Connected Session and Cockpit regressions mount stable activity, then ingest a tool result carrying its inline `diffPayload` and unrelated store traffic. They exercise real selector wiring and assert that the raw log reference stays stable; direct selector tests alone do not protect this render-time failure mode.
 - Integration smoke: use app/dev bridge only for runtime behavior Redux-only tests cannot cover.
 - Never use skipped tests or TypeScript exclusions as state-refactor escape hatches.
 

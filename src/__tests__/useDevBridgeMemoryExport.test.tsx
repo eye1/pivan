@@ -89,9 +89,19 @@ describe("retained bridge memory export", () => {
     await waitFor(() => expect(getMemorySnapshot).toHaveBeenCalledOnce());
     act(() =>
       store.dispatch(
-        tabsSlice.actions.agentDiffTabOpened({
+        tabsSlice.actions.tabOpened({
+          id: "project:SECRET_PATH",
           path: "SECRET_PATH",
-          edits: [{ ts: 1, before: "SECRET_BEFORE", after: "SECRET_AFTER" }],
+          name: "SECRET_NAME",
+          content: "SECRET_CONTENT",
+          savedContent: "SECRET_CONTENT",
+          isDirty: false,
+          language: "text",
+          isMarkdown: false,
+          isImage: false,
+          imageUrl: null,
+          isReadOnly: false,
+          kind: "project-file",
         }),
       ),
     );
@@ -116,15 +126,17 @@ describe("retained bridge memory export", () => {
         activityLogTypeCounts: [{ value: "user-input", count: 1 }],
       }),
     ]);
-    expect(result.export.ownership.agentDiff).toMatchObject({
+    expect(result.export.ownership.editor).toMatchObject({
       tabs: 1,
-      records: 1,
-      beforeAfterChars: 25,
+      contentChars: 14,
+      savedContentChars: 14,
       truncated: false,
     });
+    expect(result.export.ownership).not.toHaveProperty("agentDiff");
+    expect(result.export.ownership).not.toHaveProperty("indexedDiff");
     expect(JSON.stringify(result.export)).not.toMatch(/SECRET|rss/i);
     expect(store.getState()).toEqual(before);
-    expect(store.getState().tabs.order).toEqual(["agent-diff:SECRET_PATH"]);
+    expect(store.getState().tabs.order).toEqual(["project:SECRET_PATH"]);
     expect(document.querySelector(".about-modal")).toBeNull();
   });
 

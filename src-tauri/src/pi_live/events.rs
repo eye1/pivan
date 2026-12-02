@@ -441,17 +441,6 @@ impl<R: Runtime> EventLoopEmitter<R> {
         pending_file_edits: &mut PendingFileEditMap,
     ) {
         if let Some(pending) = pending_file_edit(&id, &name, &input) {
-            self.emit(
-                "pi-rpc:file-editing",
-                PiRpcEventPayload {
-                    session_id: self.sid.clone(),
-                    cockpit_session_id: Some(self.numeric_id),
-                    tool_use_id: Some(id.clone()),
-                    name: Some(name.clone()),
-                    file_path: Some(pending.path.to_string_lossy().to_string()),
-                    ..Default::default()
-                },
-            );
             pending_file_edits.entry(id.clone()).or_insert(pending);
         }
 
@@ -496,22 +485,8 @@ impl<R: Runtime> EventLoopEmitter<R> {
         let mut diff_payload_for_tool_result = None;
         if let Some(pending) = pending_file_edits.remove(&tool_use_id) {
             if !is_error {
-                let file_path = pending.path.to_string_lossy().to_string();
-                if let Ok(diff_payload) = finalized_edit_diff_payload(pending, details.as_ref()) {
-                    diff_payload_for_tool_result = Some(diff_payload.clone());
-                    self.emit(
-                        "pi-rpc:file-edited",
-                        PiRpcEventPayload {
-                            session_id: self.sid.clone(),
-                            cockpit_session_id: Some(self.numeric_id),
-                            tool_use_id: Some(tool_use_id.clone()),
-                            name: Some(diff_payload.tool_name.clone()),
-                            file_path: Some(file_path),
-                            diff_payload: Some(diff_payload),
-                            ..Default::default()
-                        },
-                    );
-                }
+                diff_payload_for_tool_result =
+                    finalized_edit_diff_payload(pending, details.as_ref()).ok();
             }
         }
 

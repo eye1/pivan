@@ -52,7 +52,6 @@ function setup() {
   const router = createPiRpcEventRouter({
     sessionId: SID,
     cockpitSessionId: null,
-    pendingPromptPreviewRef: { current: null },
     dispatch: store.dispatch,
     setters,
     setRpcCommands: vi.fn(),

@@ -34,13 +34,6 @@ export {
   makeTaskArtifactTab,
   makeLiveCockpitTab,
   makeGitDiffTab,
-  makeAgentDiffTab,
-} from "./factories/index";
-export {
-  makeCockpitTurn,
-  makeTurnFile,
-  makeEditRecord,
-  makeTurnWithFiles,
 } from "./factories/index";
 export { makeWorkspaceSummary, makeEpicSummary } from "./factories/index";
 export { makeKanbanMetadata, makeKanbanGuardrail } from "./factories/index";

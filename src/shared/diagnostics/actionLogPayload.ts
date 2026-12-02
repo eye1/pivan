@@ -115,25 +115,6 @@ registerPayloadSerializer("sessions/cockpitContentLoaded", (payload: unknown) =>
   };
 });
 
-// ── harness/fileEdited — full before/after file content per agent edit ──
-
-registerPayloadSerializer("harness/fileEdited", (payload: unknown) => {
-  const p = payload as {
-    sessionId?: number;
-    filePaths?: string[];
-    now?: number;
-    diffPayload?: { before?: string; after?: string };
-  };
-  return {
-    sessionId: p.sessionId ?? "?",
-    fileCount: p.filePaths?.length ?? 0,
-    filePaths: p.filePaths ?? [],
-    hasDiff: p.diffPayload != null,
-    beforeLen: p.diffPayload?.before?.length ?? 0,
-    afterLen: p.diffPayload?.after?.length ?? 0,
-  };
-});
-
 // ── piRpc/* — streaming/tool payloads can be cumulative or full-file content ──
 
 registerPayloadSerializer("piRpc/textReceived", (payload: unknown) => {

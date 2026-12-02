@@ -148,11 +148,9 @@ If a session ends before the task is done, or you closed it, there are two ways 
 Pivan does not decide that the work is good. You do. Before you rely on a finished task:
 
 - Read the session's closing summary. It names the pull request and says what was and was not verified.
-- Open the **Diff** tab in the Cockpit to see what the session changed, file by file and edit by edit.
+- Open the **Git** tab in the Cockpit to see what the task's branch changed, file by file. Each `edit` and `write` in the Session feed also shows its diff under the tool call.
 - If the project uses GitHub, open the pull request for the full review view and CI results.
 - Look at the **Smoke** tab if the task produced screenshots of the running result.
-  ![The Cockpit Diff tab: the files a session edited, and one edit shown as a diff](images/cockpit-diff.webp)
-
 - Open the card's **Details** for the summary: status, what it cost, how long it took and the state of the pull request.
 
 ![Task details for a finished task: status, cost, execution time, task files and the pull request](images/task-details.webp)

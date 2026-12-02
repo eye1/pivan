@@ -4,7 +4,6 @@ import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import {
   processTaskActivatedForLivePiRpcSession,
   refreshCockpitContentForTouchedFiles,
-  processPiRpcFileEdited,
 } from "../store/thunks/harnessThunks";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { cockpitAiMessageInspected, cockpitRailPanelSet } from "../store/slices/uiPrefsSlice";
@@ -112,23 +111,6 @@ describe("connected Cockpit assignment, artifacts and inspection", () => {
     expect(screen.getByText("First technical specification")).toBeInTheDocument();
     selectTab("Debug");
     expect(screen.getByText("Protected assistant message")).toBeInTheDocument();
-    await act(async () => {
-      await store
-        .dispatch(
-          processPiRpcFileEdited({
-            sessionId: 1,
-            rpcSessionId: "rpc-1",
-            filePath: "/ws/tmp/E0001/T0996/source-worktree/file.ts",
-            diffPayload: { before: "old", after: "new", source: "pi-rpc-tool-result-diff" },
-          }),
-        )
-        .unwrap();
-    });
-    selectTab("Diff");
-    expect(screen.getByLabelText("Session diff files")).toHaveTextContent("file.ts");
-    expect(store.getState().sessions.byId[1].cockpitDiffSelection?.path).toBe(
-      "/ws/tmp/E0001/T0996/source-worktree/file.ts",
-    );
     let release!: (value: string) => void;
     services.read.mockImplementationOnce(
       () =>
@@ -153,7 +135,7 @@ describe("connected Cockpit assignment, artifacts and inspection", () => {
     expect(store.getState().sessions.byId[1].cockpitTechSpecContent).toBeNull();
     expect(store.getState().harness.liveCockpitSessionId).toBe(1);
     expect(store.getState().selection).toEqual(initialSelection);
-    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("diff");
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("ai");
     expect(screen.queryByRole("button", { name: /Tech Spec/ })).toBeNull();
     selectTab("Checklist");
     expect(screen.getByText("Unstructured second checklist")).toBeInTheDocument();

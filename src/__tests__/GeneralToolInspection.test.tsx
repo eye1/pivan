@@ -14,9 +14,6 @@ import { renderWithProviders } from "./test-utils";
 import { PiSessionShellContext } from "../features/session-launch/hooks/usePiSessionShell";
 import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
 
-vi.mock("../features/cockpit/hooks/useCockpitAutoSelect", () => ({
-  useCockpitAutoSelect: () => null,
-}));
 vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionHarnessDock: () => null }));
 
 function renderCockpitWithAiActivity(activityLog: PiRpcActivityEntry[]) {

@@ -4,7 +4,6 @@ import {
   taskRemembered,
   sessionCleared,
   sessionRemoved,
-  cockpitDiffSelected,
 } from "../store/slices/sessionsSlice";
 import type { SessionsState } from "../store/slices/sessionsSlice";
 
@@ -19,11 +18,9 @@ function reduce(
   return actions.reduce((s, a) => sessionsSlice.reducer(s, a) as SessionsState, state);
 }
 
-// Helper to seed a session with diff selection + task path
+// Helper to seed a session with a task path
 function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
-  let s = reduce(state, taskRemembered({ sessionId: sid, taskPath: "/ws/epics/E0001/T0001" }));
-  s = reduce(s, cockpitDiffSelected({ sessionId: sid, selection: { path: "/a.ts" } }));
-  return s;
+  return reduce(state, taskRemembered({ sessionId: sid, taskPath: "/ws/epics/E0001/T0001" }));
 }
 
 // ---------------------------------------------------------------------------
@@ -66,7 +63,6 @@ describe("sessionsSlice — session cleared", () => {
 
     expect(s.byId[1]).toEqual({
       taskPath: null,
-      cockpitDiffSelection: null,
       cockpitChecklistPath: null,
       cockpitChecklistContent: "",
       cockpitTracePath: null,
@@ -118,31 +114,6 @@ describe("sessionsSlice — session removed", () => {
   });
 });
 
-describe("sessionsSlice — cockpit diff selection", () => {
-  it("sets cockpit diff selection", () => {
-    const sel = { path: "/a.ts" };
-    const s = reduce(emptyState, cockpitDiffSelected({ sessionId: 1, selection: sel }));
-    expect(s.byId[1].cockpitDiffSelection).toEqual(sel);
-  });
-
-  it("clears cockpit diff selection", () => {
-    const sel = { path: "/a.ts" };
-    let s = reduce(emptyState, cockpitDiffSelected({ sessionId: 1, selection: sel }));
-    s = reduce(s, cockpitDiffSelected({ sessionId: 1, selection: null }));
-    expect(s.byId[1].cockpitDiffSelection).toBeNull();
-  });
-
-  it("stores only the path without a follow mode or changing another session", () => {
-    const s = reduce(
-      seedFullSession(emptyState, 2),
-      cockpitDiffSelected({ sessionId: 1, selection: { path: "/b.ts" } }),
-    );
-    expect(s.byId[1].cockpitDiffSelection).toEqual({ path: "/b.ts" });
-    expect(s.byId[2].cockpitDiffSelection).toEqual({ path: "/a.ts" });
-    expect(s.byId[1]).not.toHaveProperty("cockpitFollowLatest");
-  });
-});
-
 describe("sessionsSlice — multi-session isolation", () => {
   it("updates for one session do NOT affect another session", () => {
     let s = seedFullSession(emptyState, 1);
@@ -151,6 +122,5 @@ describe("sessionsSlice — multi-session isolation", () => {
 
     expect(s.byId[1].taskPath).toBeNull();
     expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T0001");
-    expect(s.byId[2].cockpitDiffSelection).toEqual({ path: "/a.ts" });
   });
 });

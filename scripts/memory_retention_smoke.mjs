@@ -18,13 +18,12 @@ const TAB_IDS = [
   "checklist",
   "friction",
   "smoke-screenshots",
-  "diff",
   "git",
   "ai",
   "details",
   "trace",
 ];
-const TAB_LABELS = { session: "Session", general: "Indicators", ai: "Debug", diff: "Diff" };
+const TAB_LABELS = { session: "Session", general: "Indicators", ai: "Debug" };
 
 // Tech Spec, Friction and Smoke appear in the rail only when the task has that content.
 const OPTIONAL_TABS = {
@@ -100,9 +99,7 @@ export async function runRetentionSmoke(options) {
       const state = await bridge.command({ type: "get-state", responseTimeoutMs: 20_000 });
       if (
         !Array.isArray(state.tabs) ||
-        state.tabs.some(
-          (tab) => typeof tab?.id !== "string" || ["git-diff", "agent-diff"].includes(tab.kind),
-        )
+        state.tabs.some((tab) => typeof tab?.id !== "string" || tab.kind === "git-diff")
       )
         throw new Error("diff workload requires known tab identities and no existing diff tabs");
       initialTabIds = new Set(state.tabs.map((tab) => tab.id));
@@ -170,7 +167,6 @@ export async function runRetentionSmoke(options) {
       await bridge.wait(options.settleMs);
       await record("editor-diff-closed");
     }
-    await switchTab("diff");
     const report = {
       schemaVersion: "pivan.memory-retention.v3",
       ok: true,

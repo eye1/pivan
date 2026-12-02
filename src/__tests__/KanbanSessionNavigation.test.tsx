@@ -65,7 +65,7 @@ function setup(status = "running", link = "recorded cockpit:9", visible = true) 
     [10, "manual"],
   ] as const) {
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId }));
-    store.dispatch(agentIdle({ sessionId: cockpitSessionId, now: 1 }));
+    store.dispatch(agentIdle({ sessionId: cockpitSessionId }));
     store.dispatch(sessionConnecting(rpcSessionId));
     store.dispatch(sessionConnected(rpcSessionId));
     store.dispatch(status === "idle" ? turnIdle(rpcSessionId) : turnRunning(rpcSessionId));

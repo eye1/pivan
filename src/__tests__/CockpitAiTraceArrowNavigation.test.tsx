@@ -7,9 +7,6 @@ import { renderWithProviders } from "./test-utils";
 import { PiSessionShellContext } from "../features/session-launch/hooks/usePiSessionShell";
 import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
 
-vi.mock("../features/cockpit/hooks/useCockpitAutoSelect", () => ({
-  useCockpitAutoSelect: () => null,
-}));
 vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionHarnessDock: () => null }));
 vi.mock("../services/piRpc", async (original) => ({
   ...(await original<typeof import("../services/piRpc")>()),
@@ -25,14 +22,13 @@ function renderDebugWithActivity(activityLog: unknown[]) {
     harness: {
       ...defaults.harness,
       sessionStatuses: {},
-      sessionActivity: {},
       liveCockpitSessionId: 1,
       piRpcSessionIds: [],
       piRpcSessionIdByCockpitId: { 1: "rpc-1" },
     },
     sessions: {
       ...defaults.sessions,
-      byId: { "1": { taskPath: null, cockpitDiffSelection: null } as never },
+      byId: { "1": { taskPath: null } as never },
     },
     piRpc: {
       ...defaults.piRpc,

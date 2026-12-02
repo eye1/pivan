@@ -55,34 +55,3 @@ fn resume_settings_missing_malformed_empty_and_cycles_are_bounded() {
     );
     assert!(minimal["message"].get("content").is_none());
 }
-
-#[test]
-fn edit_projection_preserves_correlation_order_context_and_excludes_failures() {
-    let entries = serde_json::json!([
-        {"type":"user-input","text":"first"},
-        {"type":"tool-use","id":"edit","name":"edit","input":{"path":"src.rs"}},
-        {"type":"tool-use","id":"read","name":"read"},
-        {"type":"tool-result","toolUseId":"read"},
-        {"type":"tool-result","toolUseId":"edit","diffPayload":{"before":"old","after":"new"}},
-        {"type":"user-input","text":"second"},
-        {"type":"tool-use","id":"failed","name":"edit"},
-        {"type":"tool-result","toolUseId":"failed","isError":true},
-        {"type":"tool-use","id":"unfinished","name":"write"},
-        {"type":"tool-result","toolUseId":"missing","toolName":"edit"},
-        {"type":"tool-use","id":"write","name":"WRITE","input":{"file_path":"new.rs","text":"created"}},
-        {"type":"tool-result","toolUseId":"write","isError":false}
-    ]);
-    let entries = entries.as_array().unwrap();
-    assert_eq!(
-        resumed_edit_activity_entries(entries),
-        vec![
-            entries[0].clone(),
-            entries[1].clone(),
-            entries[4].clone(),
-            entries[5].clone(),
-            entries[10].clone(),
-            entries[11].clone()
-        ]
-    );
-    assert!(resumed_edit_activity_entries(&[]).is_empty());
-}

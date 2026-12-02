@@ -1,21 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
-import {
-  comparisonOpened,
-  comparisonReadStarted,
-  comparisonReadFinished,
-} from "../features/git/state/gitSlice";
 import {
   processGuidedTaskCreationEvidence,
   reconcileTaskCreatedReceipts,
-  processPiRpcFileEdited,
   processTaskActivatedForLivePiRpcSession,
   refreshCockpitContentForTouchedFiles,
 } from "../store/thunks/harnessThunks";
 import { selectVisibleTabs } from "../features/editor/state/tabsSelectors";
 import { selectCockpitTaskPath } from "../features/cockpit/state/cockpitSelectors";
-import { diffPayloadIdentity } from "../shared/diffRecords";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 
@@ -429,7 +421,6 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
 
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.taskPath).toBe(TASK_PATH);
-    expect(state.harness.sessionActivity[1]).toBeDefined();
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toContain("# Test checklist");
     expect(state.sessions.byId[1]?.cockpitFrictionPath).toBe(`${TASK_PATH}/friction.md`);
     expect(state.sessions.byId[1]?.cockpitFrictionContent).toContain("# Test checklist");
@@ -467,7 +458,6 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     await activation.unwrap();
 
     expect(store.getState().sessions.byId[1]).toBeUndefined();
-    expect(store.getState().harness.sessionActivity[1]).toBeUndefined();
     expect(store.getState().uiPrefs).toEqual(ui);
     expect(store.getState().selection).toEqual(selection);
     expect(mockReadFile).not.toHaveBeenCalled();
@@ -608,7 +598,6 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.taskPath).toBeNull();
     expect(state.harness.liveCockpitSessionId).toBe(1);
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("plan");
-    expect(state.harness.sessionActivity[2]).toBeUndefined();
   });
 
   it("persists guided Create planning cost after validated stub evidence resolves the exact created task", async () => {
@@ -745,10 +734,9 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[3]?.cockpitFrictionContent).toBe("# T0615 friction.md");
     expect(state.sessions.byId[3]?.cockpitPlanContent).toBe("# T0615 plan.md");
     expect(state.sessions.byId[3]?.cockpitTechSpecContent).toBe("# T0615 tech-spec.md");
-    expect(state.harness.sessionActivity[3]).toBeUndefined();
   });
 
-  it("refreshes all guided Create artifacts from direct Pi writes on the originating session", async () => {
+  it("refreshes all guided Create artifacts from touched files on the originating session", async () => {
     const store = createHarnessStore();
     const guidedWorkspace = {
       ...WS,
@@ -809,19 +797,13 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       Promise.resolve(`# final ${path.split("/").pop()}`),
     );
 
-    await Promise.all(
-      ["checklist.md", "trace.md", "friction.md", "plan.md", "tech-spec.md"].map((filename) =>
-        store.dispatch(
-          processPiRpcFileEdited({
-            sessionId: 2,
-            filePath: `${OTHER_TASK_PATH}/${filename}`,
-            diffPayload: { before: "stub", after: `final ${filename}` },
-            rpcSessionId: "guided-create-task-20260715-093000Z",
-            toolCallId: `write-${filename}`,
-            toolName: "write",
-          }),
+    await store.dispatch(
+      refreshCockpitContentForTouchedFiles({
+        sessionId: 2,
+        filePaths: ["checklist.md", "trace.md", "friction.md", "plan.md", "tech-spec.md"].map(
+          (filename) => `${OTHER_TASK_PATH}/${filename}`,
         ),
-      ),
+      }),
     );
 
     const state = store.getState() as RootState;
@@ -1127,239 +1109,6 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     );
   });
 
-  it("invalidates only matching comparisons for new canonical origin-bound edits, not duplicate or stale origins", async () => {
-    const store = createHarnessStore();
-    setupLivePiRpcSession(store, 1);
-    for (const [id, root] of [
-      ["matching", "/ws"],
-      ["other", "/other"],
-    ]) {
-      store.dispatch(comparisonOpened(id));
-      store.dispatch(comparisonReadStarted({ contextId: id, requestId: id }));
-      store.dispatch(
-        comparisonReadFinished({
-          contextId: id,
-          requestId: id,
-          observations: [
-            {
-              root,
-              branch: "feature",
-              head: "abc",
-              target: null,
-              branchError: "unavailable",
-              metadataPaths: [],
-              branchEntries: [],
-              localEntries: [],
-              branchLimited: false,
-              localLimited: false,
-              observedAt: 1,
-            },
-          ],
-        }),
-      );
-    }
-    const intent = store.getState().uiPrefs;
-    const payload = {
-      sessionId: 1,
-      filePath: "src/a.ts",
-      diffPayload: { before: "old", after: "new" },
-      rpcSessionId: "rpc-1",
-      toolCallId: "edit-one",
-      toolName: "edit",
-    };
-    await store.dispatch(processPiRpcFileEdited(payload));
-    expect(store.getState().git.comparisonContexts.matching.invalidationRevision).toBe(1);
-    expect(store.getState().git.comparisonContexts.other.invalidationRevision).toBe(0);
-    await store.dispatch(processPiRpcFileEdited(payload));
-    await store.dispatch(
-      processPiRpcFileEdited({ ...payload, rpcSessionId: "obsolete", toolCallId: "stale-edit" }),
-    );
-    expect(store.getState().git.comparisonContexts.matching.invalidationRevision).toBe(1);
-    await store.dispatch(
-      processPiRpcFileEdited({
-        ...payload,
-        diffPayload: { before: "new", after: "newer bytes" },
-        toolCallId: "edit-two",
-      }),
-    );
-    expect(store.getState().git.comparisonContexts.matching.invalidationRevision).toBe(2);
-    expect(store.getState().uiPrefs).toBe(intent);
-  });
-  it("canonicalizes relative Pi edit paths to workspace paths", async () => {
-    const store = createHarnessStore();
-    setupLiveSession(store, 1);
-
-    await store.dispatch(
-      processPiRpcFileEdited({
-        sessionId: 1,
-        filePath: "src/a.ts",
-        diffPayload: { before: "old", after: "new" },
-        rpcSessionId: "sid-1",
-        toolCallId: "tool-1",
-        toolName: "edit",
-      }),
-    );
-
-    const state = store.getState() as RootState;
-    const recordId = `pi:1:tool-1:/ws/src/a.ts:${diffPayloadIdentity({ before: "old", after: "new" })}`;
-    expect(state.diffRecords.byId[recordId]?.path).toBe("/ws/src/a.ts");
-    expect(state.harness.sessionActivity[1]?.turns[0].files["/ws/src/a.ts"]).toBeDefined();
-  });
-
-  it("refreshes touched clean tabs while preserving dirty edits and image data URLs", async () => {
-    const store = createHarnessStore();
-    setupLiveSession(store, 1);
-    mockReadFile.mockImplementation((path: string) => Promise.resolve(`# refreshed ${path}`));
-
-    store.dispatch({
-      type: "tabs/tabOpened",
-      payload: {
-        id: "project:/ws/src/a.ts",
-        path: "/ws/src/a.ts",
-        name: "a.ts",
-        content: "old",
-        savedContent: "old",
-        isDirty: false,
-        language: "typescript",
-        isMarkdown: false,
-        isImage: false,
-        imageUrl: null,
-        isReadOnly: false,
-        kind: "project-file",
-      },
-    });
-    store.dispatch({
-      type: "tabs/tabOpened",
-      payload: {
-        id: "project:/ws/src/dirty.ts",
-        path: "/ws/src/dirty.ts",
-        name: "dirty.ts",
-        content: "local edit",
-        savedContent: "old",
-        isDirty: true,
-        language: "typescript",
-        isMarkdown: false,
-        isImage: false,
-        imageUrl: null,
-        isReadOnly: false,
-        kind: "project-file",
-      },
-    });
-    store.dispatch({
-      type: "tabs/tabOpened",
-      payload: {
-        id: "project:/ws/assets/logo.png",
-        path: "/ws/assets/logo.png",
-        name: "logo.png",
-        content: "",
-        savedContent: "",
-        isDirty: false,
-        language: "plaintext",
-        isMarkdown: false,
-        isImage: true,
-        imageUrl: "old-url",
-        isReadOnly: true,
-        kind: "project-file",
-      },
-    });
-
-    await store.dispatch(
-      processPiRpcFileEdited({
-        sessionId: 1,
-        filePath: "/ws/src/a.ts",
-        diffPayload: { before: "old", after: "new" },
-      }),
-    );
-    await store.dispatch(
-      processPiRpcFileEdited({
-        sessionId: 1,
-        filePath: "/ws/src/dirty.ts",
-        diffPayload: { before: "old", after: "local edit" },
-      }),
-    );
-    await store.dispatch(
-      processPiRpcFileEdited({
-        sessionId: 1,
-        filePath: "/ws/assets/logo.png",
-        diffPayload: { before: "", after: "binary" },
-      }),
-    );
-
-    const state = store.getState() as RootState;
-    expect(state.tabs.byId["project:/ws/src/a.ts"]?.content).toBe("# refreshed /ws/src/a.ts");
-    expect(state.tabs.byId["project:/ws/src/a.ts"]?.isDirty).toBe(false);
-    expect(state.tabs.byId["project:/ws/src/dirty.ts"]?.content).toBe("local edit");
-    expect(state.tabs.byId["project:/ws/assets/logo.png"]?.imageUrl).toBe(
-      "data:image/png;base64,refreshed",
-    );
-  });
-
-  it("keeps existing tab content when touched file refresh fails", async () => {
-    const store = createHarnessStore();
-    setupLiveSession(store, 1);
-    mockReadFile.mockRejectedValueOnce(new Error("gone"));
-
-    store.dispatch({
-      type: "tabs/tabOpened",
-      payload: {
-        id: "project:/ws/src/missing.ts",
-        path: "/ws/src/missing.ts",
-        name: "missing.ts",
-        content: "keep me",
-        savedContent: "keep me",
-        isDirty: false,
-        language: "typescript",
-        isMarkdown: false,
-        isImage: false,
-        imageUrl: null,
-        isReadOnly: true,
-        kind: "project-file",
-      },
-    });
-
-    await store.dispatch(
-      processPiRpcFileEdited({
-        sessionId: 1,
-        filePath: "/ws/src/missing.ts",
-        diffPayload: { before: "old", after: "new" },
-      }),
-    );
-
-    expect((store.getState() as RootState).tabs.byId["project:/ws/src/missing.ts"]?.content).toBe(
-      "keep me",
-    );
-  });
-
-  it("leaves cockpit content unchanged when touched files do not match current cockpit paths", async () => {
-    const store = createHarnessStore();
-    setupLiveSession(store, 1);
-    store.dispatch({
-      type: "sessions/cockpitContentLoaded",
-      payload: {
-        sessionId: 1,
-        checklistPath: TASK_PATH + "/checklist.md",
-        checklistContent: "# old content",
-        tracePath: TASK_PATH + "/trace.md",
-        traceContent: "# old trace",
-        frictionPath: TASK_PATH + "/friction.md",
-        frictionContent: null,
-        planPath: TASK_PATH + "/plan.md",
-        planContent: "# old plan",
-      },
-    });
-
-    await store.dispatch(
-      refreshCockpitContentForTouchedFiles({
-        sessionId: 1,
-        filePaths: [TASK_PATH + "/v1/other.md"],
-      }),
-    );
-
-    const state = store.getState() as RootState;
-    expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# old content");
-    expect(mockReadFile).not.toHaveBeenCalledWith(TASK_PATH + "/checklist.md");
-  });
-
   it("clears tech spec content when its refresh read fails", async () => {
     const store = createHarnessStore();
     setupLiveSession(store, 1);
@@ -1430,34 +1179,6 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.cockpitTraceContent).toBe("# old trace");
     expect(state.sessions.byId[1]?.cockpitFrictionContent).toBe("# old friction");
     expect(state.sessions.byId[1]?.cockpitPlanContent).toBe("# old plan");
-  });
-
-  it("preserves session diff records while clearing stale diff selection when a new task activates", async () => {
-    const store = createHarnessStore();
-    setupLivePiRpcSession(store, 1);
-    store.dispatch({
-      type: "sessions/cockpitDiffSelected",
-      payload: { sessionId: 1, selection: { path: "/ws/old.ts" } },
-    });
-    store.dispatch(
-      diffRecordUpserted({
-        id: "pi:1:tool-1:/ws/old.ts",
-        source: "pi-rpc-tool-result-diff",
-        path: "/ws/old.ts",
-        createdTs: 1000,
-        before: "old",
-        after: "new",
-        sessionId: 1,
-      }),
-    );
-
-    await store.dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: TASK_PATH }));
-
-    const state = store.getState() as RootState;
-    expect(state.sessions.byId[1]?.taskPath).toBe(TASK_PATH);
-    expect(state.sessions.byId[1]?.cockpitDiffSelection).toBeNull();
-    expect(state.diffRecords.bySessionId[1]).toContain("pi:1:tool-1:/ws/old.ts");
-    expect(state.diffRecords.byId["pi:1:tool-1:/ws/old.ts"]?.before).toBe("old");
   });
 
   it("keeps cockpit visibility user-driven while content follows live session", async () => {

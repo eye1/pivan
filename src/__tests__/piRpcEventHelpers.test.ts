@@ -3,10 +3,7 @@ import { mergeCommands, type CommandEntry } from "../shared/pi";
 import { rememberToolInfo, takeToolInfo } from "../features/session-events/domain/toolMetadata";
 import { handlePiRpcResponse } from "./factories/sessionEventAdapterHarness";
 import { createPiRpcEventRouter } from "./factories/sessionEventAdapterHarness";
-import {
-  processGuidedTaskCreationEvidence,
-  processPiRpcFileEdited,
-} from "../store/thunks/harnessThunks";
+import { processGuidedTaskCreationEvidence } from "../store/thunks/harnessThunks";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import {
   sessionConnected,
@@ -16,7 +13,6 @@ import {
 import { agentBusy } from "../store/slices/harnessSlice";
 import {
   compactionLabel,
-  piRpcDiffRecordSessionId,
   resolvePiRpcCockpitSessionId,
   shouldHandlePiRpcSessionEvent,
 } from "../features/session-events/domain/routing";
@@ -33,10 +29,6 @@ vi.mock("../services/piRpcRefresh", () => ({
 vi.mock("../store/thunks/harnessThunks", () => ({
   processGuidedTaskCreationEvidence: vi.fn((payload) => ({
     type: "harness/processGuidedTaskCreationEvidence/mock",
-    payload,
-  })),
-  processPiRpcFileEdited: vi.fn((payload) => ({
-    type: "harness/processPiRpcFileEdited/mock",
     payload,
   })),
 }));
@@ -195,7 +187,6 @@ describe("Pi RPC event routing helpers", () => {
     expect(resolvePiRpcCockpitSessionId({ cockpitSessionId: 7, payloadCockpitSessionId: 7 })).toBe(
       7,
     );
-    expect(piRpcDiffRecordSessionId(null)).toBe(-1);
   });
 
   it("keeps compaction labels stable for event handlers", () => {
@@ -214,7 +205,6 @@ describe("Pi RPC event router", () => {
       cockpitSessionId: 12,
       workspaceRoot: "/workspace",
       isCancelled: () => false,
-      pendingPromptPreviewRef: { current: null },
       dispatch: dispatch as never,
       setters: makeSetters(),
       runGitSync: vi.fn(),
@@ -270,7 +260,6 @@ describe("Pi RPC event router", () => {
       cockpitSessionId: 3,
       workspaceRoot: "/workspace",
       isCancelled: () => false,
-      pendingPromptPreviewRef: { current: null },
       dispatch: dispatch as never,
       setters: makeSetters(),
       runGitSync: vi.fn(),
@@ -307,69 +296,13 @@ describe("Pi RPC event router", () => {
     expect(ended()).toEqual([[read], undefined, undefined]);
   });
 
-  it("routes backend-scoped file edits before the local cockpit tab id prop is hydrated", () => {
-    const dispatch = vi.fn();
-    const router = createPiRpcEventRouter({
-      sessionId: "sid-1",
-      cockpitSessionId: null,
-      workspaceRoot: "/workspace",
-      isCancelled: () => false,
-      pendingPromptPreviewRef: { current: null },
-      dispatch: dispatch as never,
-      setters: makeSetters(),
-      runGitSync: vi.fn(),
-      setRpcCommands: vi.fn(),
-      setWorkspaceCommands: vi.fn(),
-    });
-
-    const diffPayload = {
-      before: "",
-      after: "LIVE_WRITE_T814_OK\n",
-      source: "pi-rpc" as const,
-      toolCallId: "tool-write",
-      toolName: "write",
-      hunks: [],
-    };
-
-    router.handleFileEdited({
-      sessionId: "sid-1",
-      cockpitSessionId: 9,
-      toolUseId: "tool-write",
-      name: "write",
-      filePath: "/workspace/tmp/T0814-live-write-smoke.txt",
-      diffPayload,
-    });
-
-    expect(processPiRpcFileEdited).toHaveBeenCalledWith({
-      sessionId: 9,
-      filePath: "/workspace/tmp/T0814-live-write-smoke.txt",
-      diffPayload,
-      rpcSessionId: "sid-1",
-      toolCallId: "tool-write",
-      toolName: "write",
-    });
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "harness/processPiRpcFileEdited/mock",
-      payload: {
-        sessionId: 9,
-        filePath: "/workspace/tmp/T0814-live-write-smoke.txt",
-        diffPayload,
-        rpcSessionId: "sid-1",
-        toolCallId: "tool-write",
-        toolName: "write",
-      },
-    });
-  });
-
   it("routes active-session connection and streaming events through explicit dependencies", () => {
     const dispatch = vi.fn();
     const runGitSync = vi.fn();
-    const pendingPromptRef = { current: "prompt preview" };
     const router = createPiRpcEventRouter({
       sessionId: "sid-1",
       cockpitSessionId: 4,
       isCancelled: () => false,
-      pendingPromptPreviewRef: pendingPromptRef,
       dispatch: dispatch as never,
       setters: makeSetters(),
       runGitSync,
@@ -387,15 +320,12 @@ describe("Pi RPC event router", () => {
     expect(dispatch).toHaveBeenCalledWith(sessionConnected("sid-1"));
     expect(runGitSync).toHaveBeenCalledWith("start");
     expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(
-      agentBusy({ sessionId: 4, now: expect.any(Number), note: "prompt preview" }),
-    );
+    expect(dispatch).toHaveBeenCalledWith(agentBusy({ sessionId: 4 }));
     expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "hello" }));
     expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: " again" }));
     expect(
       dispatch.mock.calls.filter(([action]) => action.type === turnRunning("sid-1").type),
     ).toHaveLength(1);
-    expect(pendingPromptRef.current).toBeNull();
   });
 });
 

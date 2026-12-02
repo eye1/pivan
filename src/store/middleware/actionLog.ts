@@ -114,7 +114,7 @@ function buildDigest(state: RootState): Record<string, unknown> {
 //
 // • `harness/process` — internal Pi RPC cockpit thunk lifecycle actions
 //   (pending/fulfilled/rejected) that carry no debugging insight beyond the
-//   surface-level actions (taskActivated, fileEdited, etc.) already provide.
+//   surface-level actions (taskRemembered, etc.) already provide.
 const EXCLUDED_PATTERNS: string[] = [
   "harness/refreshTouchedFiles",
   "harness/process",

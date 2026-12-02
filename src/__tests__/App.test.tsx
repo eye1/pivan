@@ -41,13 +41,12 @@ beforeEach(() => {
 vi.mock("../store/hooks", () => ({
   useAppDispatch: () => mocks.dispatch,
   useAppStore: () => ({
-    getState: () => ({ tabs: { byId: {}, order: [] }, diffRecords: { byId: {}, order: [] } }),
+    getState: () => ({ tabs: { byId: {}, order: [] } }),
   }),
   useAppSelector: vi.fn((selector: (state: unknown) => unknown) => {
     return selector({
       harness: {
         sessionStatuses: {},
-        sessionActivity: {},
         liveCockpitSessionId: null,
         piRpcSessionIds: [],
         piRpcSessionIdByCockpitId: {},
@@ -84,7 +83,6 @@ vi.mock("../store/hooks", () => ({
       modal: { createEntryRequest: null, deleteEntryRequest: null },
       recents: { entries: [] },
       piRpc: { sessions: {} },
-      diffRecords: { byId: {}, order: [], bySessionId: {}, byPath: {} },
       ciMonitor: { recordsByTaskPath: {}, inFlight: false, lastSweepAt: null },
     });
   }),
@@ -97,16 +95,12 @@ vi.mock("../store/slices/harnessSlice", async (importOriginal) => {
     harnessSessionEnded: vi.fn(() => ({ type: "harness/harnessSessionEnded", payload: {} })),
     agentBusy: vi.fn(() => ({ type: "harness/agentBusy", payload: {} })),
     agentIdle: vi.fn(() => ({ type: "harness/agentIdle", payload: {} })),
-    fileEditing: vi.fn(() => ({ type: "harness/fileEditing", payload: {} })),
-    fileEdited: vi.fn(() => ({ type: "harness/fileEdited", payload: {} })),
-    taskActivated: vi.fn(() => ({ type: "harness/taskActivated", payload: {} })),
     liveSessionChanged: vi.fn(() => ({ type: "harness/liveSessionChanged", payload: {} })),
     harnessSlice: {
       ...actual.harnessSlice,
       reducer: (s: unknown) =>
         s ?? {
           sessionStatuses: {},
-          sessionActivity: {},
           liveCockpitSessionId: null,
           piRpcSessionIds: [],
           piRpcSessionIdByCockpitId: {},
@@ -120,7 +114,6 @@ vi.mock("../store/slices/sessionsSlice", async (importOriginal) => {
   return {
     ...actual,
     sessionEnded: vi.fn(() => ({ type: "sessions/sessionEnded", payload: {} })),
-    cockpitDiffSelected: vi.fn(() => ({ type: "sessions/cockpitDiffSelected", payload: {} })),
     sessionsSlice: { ...actual.sessionsSlice, reducer: (s: unknown) => s ?? { byId: {} } },
   };
 });
@@ -133,10 +126,6 @@ vi.mock("../features/workspace/state/selectionSlice", () => ({
   selectionSlice: {
     reducer: (s: unknown) => s ?? { epicId: null, taskPath: null, browsedPath: null },
   },
-}));
-
-vi.mock("../features/cockpit/state/sessionsSelectors", () => ({
-  selectCockpitDiffSelection: () => null,
 }));
 
 vi.mock("../features/workspace/state/selectionSelectors", () => ({
@@ -208,8 +197,6 @@ vi.mock("../hooks/useTabs", () => ({
     refreshOpenCleanTabsFromDisk: vi.fn(),
     refreshActiveTab: vi.fn(),
     openGitDiffTab: vi.fn(),
-    openAgentDiffTab: vi.fn(),
-    updateAgentDiffTab: vi.fn(),
   }),
 }));
 
@@ -221,8 +208,6 @@ vi.mock("../hooks/useAutocommitMode", () => ({
 
 vi.mock("../hooks/useCockpitSessionState", () => ({
   useCockpitSessionState: () => ({
-    cockpitDiffSelection: null,
-    handleSetCockpitDiffSelection: vi.fn(),
     cleanupSession: vi.fn(),
   }),
 }));
