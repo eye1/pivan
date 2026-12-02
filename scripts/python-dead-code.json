@@ -42,38 +42,6 @@
       "reason": "signal.signal callback forward(number, frame) requires the externally supplied frame argument."
     },
     {
-      "fingerprint": "d160359889d6fb5f3704449c7e209961148dae77048baee0c1b660a522733718",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/branch_health.py",
-      "symbol": "observe_repository",
-      "disposition": "debt",
-      "reason": "T1678 removed the normal audit caller. This unchanged legacy full-reader orchestration is retained under the task's compatibility/no-blanket-deletion boundary; no production caller remains and it is not a current monitoring owner."
-    },
-    {
-      "fingerprint": "ca59bd96029b92ee021558553ec7186f4eeab594c5f2fdafe1c20ba7a602509b",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/branch_health.py",
-      "symbol": "attribute_tasks",
-      "disposition": "debt",
-      "reason": "T1678 explicitly retires new automatic finite certification. The unchanged former private producer is retained as honest legacy debt, with no production caller, reservation, CLI replacement or background worker; stored finite results and independent readers remain untouched."
-    },
-    {
-      "fingerprint": "e733232f25ea28a269ab6514832958cf8abbe4e2e46ce8d109439847dce1a5dc",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/branch_health_events.py",
-      "symbol": "observe_events",
-      "disposition": "debt",
-      "reason": "T1678 removes normal event/history discovery and recovery fanout. This unchanged legacy implementation has no production caller and is not a deferred audit owner; retained separately from current context predicates and independent fresh proof."
-    },
-    {
-      "fingerprint": "d36e9f0c11745379179c4694d3f0df41d8a7c1d1a923dcb35002d84abb16fa44",
-      "kind": "class",
-      "path": "tools/pivan-harness/runtime/agent/branch_health_monitor.py",
-      "symbol": "MonitoringMetadata",
-      "disposition": "debt",
-      "reason": "T1678 uses DefinitionMetadata/schema2 and treats old schema1 as a miss. This unchanged prior detail-cache class is retained legacy debt, not evidence of current use, a finite-result cache or a hidden normal observer."
-    },
-    {
       "fingerprint": "0e8dc61afb01c48db39b119b7ceba33643e7aa39febee45f9b8274cfa900a245",
       "kind": "function",
       "path": "tools/pivan-harness/runtime/agent/incremental_ci_coverage.py",
@@ -120,14 +88,6 @@
       "symbol": "validate_delegation_authority",
       "disposition": "debt",
       "reason": "Legacy delegated-authority validator has no production caller; retained existing debt, not an active grant path."
-    },
-    {
-      "fingerprint": "f09e9f91803f5db05957c77a62c30083ed2d97a5ecf06c9141c24f411509c9a6",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/rh-kanban-remote-ci.py",
-      "symbol": "merge_handoff",
-      "disposition": "debt",
-      "reason": "Direct-call compatibility refusal has no production caller; retained existing test-visible debt, not an active handoff API."
     },
     {
       "fingerprint": "b2e1cb9127951626a91524ff29bbc488b0bb0c6cf767e00caa6f2b27c2ab86a0",
