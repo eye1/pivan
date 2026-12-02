@@ -22,6 +22,8 @@ export interface GuidedLaunchCapabilities {
   warnings(warnings: string[]): void;
 }
 
+const continueWithoutNameProvenance = () => undefined;
+
 export async function launchGuidedSession(
   request: GuidedLaunchRequest,
   ports: GuidedLaunchCapabilities,
@@ -49,7 +51,7 @@ export async function launchGuidedSession(
   current();
   await ports.name(request.sessionName);
   current();
-  await ports.rememberName(request.sessionName).catch(() => {});
+  await ports.rememberName(request.sessionName).catch(continueWithoutNameProvenance);
   current();
   warnings.push(...(await ports.configure()));
   current();

@@ -28,6 +28,8 @@ function timestamp(): string {
   return new Date().toISOString();
 }
 
+const dropUnwrittenPerformanceSample = () => undefined;
+
 export function tracePerformance(type: string, payload: Record<string, unknown> = {}) {
   const duration = payload.durationMs ?? payload.reducerDurationMs ?? payload.driftMs;
   if (typeof duration === "number") {
@@ -48,7 +50,7 @@ export function tracePerformance(type: string, payload: Record<string, unknown> 
     workspaceRoot,
     line,
     force: true,
-  }).catch(() => {});
+  }).catch(dropUnwrittenPerformanceSample);
 }
 
 export function startMainThreadStallMonitor(): () => void {

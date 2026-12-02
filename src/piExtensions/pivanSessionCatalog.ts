@@ -46,6 +46,39 @@ const imageRules =
   "Reject foreign workspaces/tasks, symlinked sources/destinations, traversal and escaping paths. Use generated safe names, exclusive no-overwrite writes and exact containment. Read back and compare size and SHA-256 with the source, inspect the retained image, verify task-relative links resolve and the copy is Git-ignored and untracked. Preserve existing/foreign files on failure. A manifest is not a tool receipt or retention proof.\n" +
   "Never commit or upload images or promote them into tracked content. Keep input-images/ separate from smoke screenshots/. Verified copies outlive source disposal but expire with task scratch; record essential interpretation, verification and truthful local-only temporary links in durable task text. Existing guided creation's stronger per-ticket retention/readiness contract still applies.\n";
 
+function generatedImageCount(suffix: string): number | null {
+  try {
+    const manifest: unknown = JSON.parse(suffix.slice(0, suffix.indexOf("\n")));
+    if (
+      !Array.isArray(manifest) ||
+      manifest.length === 0 ||
+      !manifest.every(
+        (value: Record<string, unknown>) =>
+          value &&
+          Object.keys(value).join(",") === "id,sourcePath,mimeType,byteSize" &&
+          typeof value.id === "string" &&
+          typeof value.sourcePath === "string" &&
+          typeof value.mimeType === "string" &&
+          Number.isSafeInteger(value.byteSize) &&
+          Number(value.byteSize) >= 0,
+      ) ||
+      suffix !== `${JSON.stringify(manifest)}\n${imageRules}`
+    )
+      return null;
+    return manifest.length;
+  } catch {
+    return null;
+  }
+}
+
+function discardUnpublishedCatalogTempBestEffort(path: string): void {
+  try {
+    unlinkSync(path);
+  } catch {
+    return;
+  }
+}
+
 export function userFallback(content: unknown): string | undefined {
   let text =
     typeof content === "string"
@@ -61,30 +94,9 @@ export function userFallback(content: unknown): string | undefined {
   const index = text.lastIndexOf(imageHeader);
   if (index >= 0) {
     const suffix = text.slice(index + imageHeader.length);
-    const newline = suffix.indexOf("\n");
-    try {
-      const manifest: unknown = JSON.parse(suffix.slice(0, newline));
-      if (
-        Array.isArray(manifest) &&
-        manifest.length > 0 &&
-        manifest.every(
-          (value: Record<string, unknown>) =>
-            value &&
-            Object.keys(value).join(",") === "id,sourcePath,mimeType,byteSize" &&
-            typeof value.id === "string" &&
-            typeof value.sourcePath === "string" &&
-            typeof value.mimeType === "string" &&
-            Number.isSafeInteger(value.byteSize) &&
-            Number(value.byteSize) >= 0,
-        ) &&
-        suffix === `${JSON.stringify(manifest)}\n${imageRules}`
-      ) {
-        text =
-          text.slice(0, index) ||
-          `${manifest.length} image${manifest.length === 1 ? "" : "s"} attached`;
-      }
-    } catch {
-      void 0;
+    const count = generatedImageCount(suffix);
+    if (count !== null) {
+      text = text.slice(0, index) || `${count} image${count === 1 ? "" : "s"} attached`;
     }
   }
   if (!text) return undefined;
@@ -132,11 +144,7 @@ export function publishSession(
     renameSync(temporary, target);
   } finally {
     if (descriptor !== undefined) closeSync(descriptor);
-    try {
-      if (created) unlinkSync(temporary);
-    } catch {
-      void 0;
-    }
+    if (created) discardUnpublishedCatalogTempBestEffort(temporary);
   }
 }
 

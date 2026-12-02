@@ -124,7 +124,7 @@ async function copySelectedText(text: string): Promise<void> {
       await navigator.clipboard.writeText(text);
       return;
     } catch {
-      void 0;
+      return copySelectedTextWithFallback(text);
     }
   }
 

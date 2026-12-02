@@ -22,6 +22,7 @@ export function observeLocalMonitor(
   let cancelled = false;
   let unlisten: (() => void) | null = null;
 
+  const retainMonitorFailureWithoutHistory = () => undefined;
   const recordError = (
     monitorStage: "scheduler-start" | "snapshot-listener",
     summary: string,
@@ -29,7 +30,7 @@ export function observeLocalMonitor(
   ) => {
     void ports
       .recordHistoryError({ workspaceRoot: request.workspaceRoot, monitorStage, summary, error })
-      .catch(() => undefined);
+      .catch(retainMonitorFailureWithoutHistory);
   };
   const startFailed = (error: unknown) => {
     if (cancelled) return;

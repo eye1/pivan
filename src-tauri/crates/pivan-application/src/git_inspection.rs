@@ -45,12 +45,17 @@ pub fn inspect_candidate(
             )
         });
     }
-    let Ok(status) = result else {
-        return Ok(None);
-    };
-    let has_divergence = matches!(candidate.root_kind, GitRootKind::HarnessControl)
+    Ok(changed_status_if_readable(result, &candidate.root_kind))
+}
+
+fn changed_status_if_readable(
+    result: Result<GitRepoStatus, String>,
+    root_kind: &GitRootKind,
+) -> Option<GitRepoStatus> {
+    let status = result.ok()?;
+    let has_divergence = matches!(root_kind, GitRootKind::HarnessControl)
         && (status.ahead_by.unwrap_or(0) > 0 || status.behind_by.unwrap_or(0) > 0);
-    Ok((!status.files.is_empty() || has_divergence).then_some(status))
+    (!status.files.is_empty() || has_divergence).then_some(status)
 }
 
 fn build_status(

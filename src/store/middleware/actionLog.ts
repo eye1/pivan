@@ -115,7 +115,7 @@ function isActionLogForcedOn(): boolean {
   return getPivanStorageItem("state-log") === "force-on";
 }
 
-async function flushLogLine(line: string) {
+async function flushLogLineBestEffort(line: string) {
   if (!workspaceRoot) return;
   try {
     await appendStateLogLine({
@@ -124,7 +124,7 @@ async function flushLogLine(line: string) {
       force: isActionLogForcedOn(),
     });
   } catch {
-    void 0;
+    return;
   }
 }
 
@@ -144,7 +144,7 @@ function emitLogEntry(
     duration_ms_since_prev: prevPerfTs > 0 ? Math.round(perfNow - prevPerfTs) : 0,
   };
   prevPerfTs = perfNow;
-  void flushLogLine(JSON.stringify(entry));
+  void flushLogLineBestEffort(JSON.stringify(entry));
 }
 
 function flushBufferedToolCallUpdate(key: string, perfNow = performance.now()) {
@@ -349,7 +349,7 @@ export const actionLogMiddleware: Middleware<object, RootState> =
         perfNow,
       );
     } catch {
-      void 0;
+      return result;
     }
 
     return result;

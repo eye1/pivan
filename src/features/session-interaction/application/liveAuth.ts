@@ -24,7 +24,8 @@ export function createLiveAuthWorkflow(ports: {
       const id = operationId;
       if (!id) return false;
       operationId = null;
-      void ports.cancel(id).catch(() => undefined);
+      const keepLocalAuthRetired = () => undefined;
+      void ports.cancel(id).catch(keepLocalAuthRetired);
       finish();
       return true;
     },

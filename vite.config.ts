@@ -9,6 +9,14 @@ const hmrPort = Number(process.env.PIVAN_DEV_HMR_PORT ?? devPort + 1);
 
 const DEMO_WORKSPACE_MARKER = "# Disposable Pivan demo workspace\n";
 
+function hasDemoWorkspaceMarker(workspace: string): boolean {
+  try {
+    return readFileSync(join(workspace, "AGENTS.md"), "utf8") === DEMO_WORKSPACE_MARKER;
+  } catch {
+    return false;
+  }
+}
+
 function demoMockServer(): Plugin {
   return {
     name: "pivan-demo-mock",
@@ -23,12 +31,8 @@ function demoMockServer(): Plugin {
         };
         const workspace = process.env.PIVAN_WORKSPACE_ROOT ?? "";
         const composed = process.env.PIVAN_DEMO_MOCK_FILE ?? "";
-        let marker = "";
-        try {
-          marker = readFileSync(join(workspace, "AGENTS.md"), "utf8");
-        } catch {
-        }
-        if (process.env.VITE_PIVAN_DEMO !== "1" || !composed || marker !== DEMO_WORKSPACE_MARKER) {
+        const markedWorkspace = hasDemoWorkspaceMarker(workspace);
+        if (process.env.VITE_PIVAN_DEMO !== "1" || !composed || !markedWorkspace) {
           send(403, JSON.stringify({ error: "not a demo-admitted development run" }));
           return;
         }
