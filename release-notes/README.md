@@ -21,7 +21,6 @@ Each fragment is Markdown with small front matter followed by the exact bullet(s
 ```markdown
 ---
 task: T0123
-pr: pending
 category: Changed
 release_note_required: true
 ---
@@ -44,7 +43,6 @@ For test-only, internal-only, abandoned, or non-shipping changes, record the no-
 ```markdown
 ---
 task: T0124
-pr: none
 category: Internal
 release_note_required: false
 reason: test-only refactor with no operator-facing behavior change

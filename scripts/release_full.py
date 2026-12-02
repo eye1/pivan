@@ -678,7 +678,7 @@ def command_self_test(_: argparse.Namespace) -> int:
         frag_dir = root / "release-notes/unreleased"
         frag_dir.mkdir(parents=True, exist_ok=True)
         (frag_dir / "T999-example.md").write_text(
-            "---\ntask: T999\npr: pending\ncategory: Fixed\nrelease_note_required: true\n---\n- T999 — Fixed an example.\n"
+            "---\ntask: T999\ncategory: Fixed\nrelease_note_required: true\n---\n- T999 — Fixed an example.\n"
         )
         consumed = promote_release_notes(root, "0.1.1", "T0998", "2026-01-02")
         assert consumed == 1
