@@ -2,12 +2,12 @@ import math
 import re
 import stat
 
-from task_retention_policy import instant
-
 TAG = "scheduled-inode-birth-v1"
 
 
 def validate_generation_records(records):
+    from task_retention_policy import instant
+
     if not isinstance(records, dict) or len(records) > 100000:
         raise ValueError("invalid/bounded terminal generation ledger")
     try:
@@ -37,6 +37,8 @@ def validate_generation_records(records):
 
 
 def validate_physical_clock(record):
+    from task_retention_policy import instant
+
     epoch = instant(record["clockAt"])
     first, last = instant(record["firstObservedAt"]), instant(record["lastObservedAt"])
     if last < first or epoch > first:
