@@ -1,6 +1,3 @@
-//! Canonical task identities and explicitly retained historical associations.
-//! Historical paths are evidence aliases, never accepted task selectors.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;

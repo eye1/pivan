@@ -61,8 +61,6 @@ export function WebInspectorControl() {
       });
     return () => {
       scope.active = false;
-      // Closing About cancels UI continuations, not an admitted native request.
-      // Inspection is explicitly process-lived; reopening reads native truth.
     };
   }, []);
 

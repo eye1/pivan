@@ -1,8 +1,3 @@
-"""Explicit worktree-only settlement proof. Never an automatic clock or writer API.
-
-Return original metadata alongside committed interpretation evidence so every
-confirmation and last pre-effect check binds the original supported metadata.
-"""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -23,11 +18,6 @@ STATUS = r"^(?:## Status:|\*\*Status:\*\*)\s*(.+)$"
 
 
 def protected(task, metadata):
-    """Archive labels are not liveness; current locks/claims/CI still protect.
-
-    The caller MUST independently check current target/task file and cwd use.
-    This predicate alone is never removal permission.
-    """
     if metadata:
         scheduler = metadata.get("scheduler") or {}
         if (metadata.get("stopConditions") or metadata.get("pushback")
@@ -38,17 +28,10 @@ def protected(task, metadata):
 
 
 def current_use(task):
-    """Independent present-use proof for an unrelated historical null claimant."""
     return file_use(retention.command, [task], own_pins=[task])
 
 
 def recovery_prefix(root, task, checklist, metadata, provenance):
-    """Recognize one exact appended recovery fact using immutable Git evidence.
-
-    No timestamp sorting, generic trailing-entry discard or reason-only trust.
-    Prove it was added after an already committed terminal prefix, and bind the
-    source document digest/line/time at that commit. Later genuine reopens fail.
-    """
     transitions = metadata.get("transitions", [])
     if not transitions or transitions[-1].get("reason") not in (RECOVERY_REASON, RECOVERY_0994):
         return metadata, None
@@ -119,7 +102,6 @@ def recovery_prefix(root, task, checklist, metadata, provenance):
 
 
 def read_task(root, task):
-    """Manual settled-state assessment; returns raw documents and bound proof."""
     task_workspace(task, root)
     checklist = (task / "checklist.md").read_text()
     path = task / "kanban.json"
@@ -155,6 +137,5 @@ def read_task(root, task):
     reason = protected(task, metadata)
     if reason:
         raise ValueError(reason)
-    # Assessment is not authority to mutate the raw metadata or scheduler.
     return checklist, metadata, [path_identity(task), history[0], admitted,
                                  {"settlement": generation, "recovery": recovery}]

@@ -7,8 +7,6 @@ import { piRpcSlice } from "../../features/session-interaction/state/piRpcSlice"
 
 let nextRequestId = 0;
 
-// No value means read the confirmed runtime value. Retry passes the failed desired
-// value explicitly. Never sample the selected session after awaiting IO.
 export const applyToolBoundaryGuard =
   (sessionId: string, cockpitSessionId: number, enabled?: boolean) =>
   async (dispatch: AppDispatch, getState: () => RootState): Promise<void> => {

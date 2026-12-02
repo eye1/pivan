@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Validate task-pr boundary results without owning GitHub mutations or CI policy."""
 import importlib.util
 import json
 import sys

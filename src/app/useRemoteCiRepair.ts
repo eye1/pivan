@@ -6,7 +6,6 @@ import { scanCurrentWorkspace } from "../services/workspace";
 import { createRemoteCiRepair, type RemoteCiRepairHandler } from "../services/remoteCiRepair";
 import { startKanbanSchedulerDispatcher } from "../features/kanban/state/kanbanThunks";
 
-/** Explicit monitor gesture composes with the existing normal Start owner, never a snapshot. */
 export function useRemoteCiRepair(): RemoteCiRepairHandler {
   const store = useStore<RootState>();
   const dispatch = useAppDispatch();

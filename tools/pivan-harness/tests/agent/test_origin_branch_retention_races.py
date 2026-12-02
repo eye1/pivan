@@ -1,4 +1,3 @@
-"""Race, provider and uncertain-effect contracts atop disposable bare origins."""
 import json
 import subprocess
 from datetime import timedelta
@@ -42,7 +41,6 @@ def test_exact_head_nonlinear_delivery(branch_fixture, mode):
         pr["merge_commit_sha"] = head
     provider["prs"] = [pr, pr] if mode == "duplicate" else [pr]
     result = rows(branch_fixture, apply=True)
-    # All delivery shapes are disposable under current closed-at policy.
     assert result[0]["state"] == "deleted", result
     assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
@@ -84,7 +82,6 @@ def test_provider_evidence_is_exhaustive_qualified_and_not_saved_state(branch_fi
     else:
         provider["prs"] = [pr]
     row = rows(branch_fixture, apply=True)[0]
-    # PR delivery data is not requested or consumed by scheduled cleanup.
     assert row["state"] == "deleted", row
 
 
@@ -136,8 +133,6 @@ def test_fresh_boundaries_preserve_replacements(branch_fixture, monkeypatch, tmp
         assert result[0]["state"] != "deleted", result
         assert git(remote, "rev-parse", "refs/heads/t0001-feature") == (replacement if moment in ("after-plan", "server-lease") else head)
     else:
-        # Accepted post-observation lifecycle/association/provider races and
-        # activity/local-content changes do not reinstate permission proofs.
         assert result[0]["state"] == "deleted", result
         assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
@@ -160,7 +155,6 @@ def test_uncertain_push_reconciles_without_blind_replay(branch_fixture, monkeypa
     ledger_path = root / "tmp/.pivan-maintenance/retention-v1.json"
     ledger = json.loads(ledger_path.read_text())
     assert len(ledger["originBranchEffects"]) == 1
-    # Evict all reports: effect identity remains independently durable.
     ledger["reports"] = []
     ledger_path.write_text(json.dumps(ledger))
     reconciled = rows(branch_fixture, apply=True, now=NOW + timedelta(hours=1))[0]
@@ -189,7 +183,7 @@ def test_same_origin_other_clone_and_shared_base_are_excluded(branch_fixture, tm
     git(root, "commit", "-m", "shared base")
     result = rows(branch_fixture, apply=True)
     assert next(row for row in result if row["ref"] == "refs/heads/t0001-feature")["state"] == "skipped", result
-    assert not any(row.get("ref") == "refs/heads/other" for row in result)  # Absent refs spend no live slot.
+    assert not any(row.get("ref") == "refs/heads/other" for row in result)
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
 

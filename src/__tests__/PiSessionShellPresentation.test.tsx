@@ -94,8 +94,6 @@ describe("grouped AI sessions presentation", () => {
 
   it("does not infer menu dismissal from leave/blur; preserves the existing no-default-menu contract", () => {
     const f = fixture();
-    // App has no session menu (including no portal); global default prevention
-    // is repeated locally. This is wiring evidence, NOT native popup proof.
     expect(fireEvent.contextMenu(f.rows[0])).toBe(false);
     expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(f.shell.value.selectPiSession).not.toHaveBeenCalled();
@@ -125,7 +123,7 @@ describe("grouped AI sessions presentation", () => {
     fireEvent.pointerLeave(f.list);
     expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(true, false);
     fireEvent.pointerDown(document.body);
-    expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(true, false); // actual focus remains in list
+    expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(true, false);
     fireEvent.blur(close, { relatedTarget: document.body });
     expect(f.shell.value.setSessionListInteraction).toHaveBeenLastCalledWith(false, true);
     expect(f.shell.value.closePiSession).toHaveBeenCalledExactlyOnceWith("a");

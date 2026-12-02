@@ -2,8 +2,6 @@ use super::*;
 use crate::test_support::{env_guard, EnvVarGuard, HomeGuard};
 use std::path::Path;
 
-// Explicit function guards also identify this separate file as test-only to
-// the repository's production-source guardrail scanner.
 #[cfg(test)]
 fn executable(path: &Path, body: &str) {
     use std::os::unix::fs::PermissionsExt;
@@ -70,7 +68,6 @@ fn native_selection_cache_tracks_managed_repair_and_shared_source_replacement() 
     assert_eq!(diagnostic.origin, "fallback");
     assert_eq!(diagnostic.path, selected.path);
     assert!(selected.reason.contains("2.43.0 below minimum"));
-    // A new managed source must invalidate fallback cache without waiting for TTL.
     let repaired = root.join("brew/repaired-git");
     fake_git(&repaired, "2.55.0", "repaired");
     executable(
@@ -245,7 +242,7 @@ fn native_recording_preserves_streams_context_and_one_record_per_actual_child() 
                     .then(|| serde_json::from_slice(&fs::read(path).unwrap()).unwrap())
             })
             .collect();
-    assert_eq!(records.len(), 4); // stream, failed native, native parent, adapter child
+    assert_eq!(records.len(), 4);
     assert_eq!(
         records
             .iter()
@@ -385,7 +382,6 @@ fn native_reader_correlates_helper_interval_then_observes_release_without_git_ch
         .unwrap();
     assert_eq!(ready, "held\n");
     let held = observe_index_lock(&root).unwrap();
-    // Release the disposable helper before assertions to avoid orphaning it.
     helper
         .stdin
         .take()

@@ -1,5 +1,3 @@
-//! Fixed-depth metadata fan-out beneath an already exclusively pinned container.
-//! No descendant content traversal, aliases, retained name list or deletion effects.
 use super::{pin, same_directory};
 use std::ffi::{CStr, CString, OsStr};
 use std::fs::File;

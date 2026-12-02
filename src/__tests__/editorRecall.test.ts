@@ -179,7 +179,7 @@ describe("Editor document/log return intent", () => {
     store.dispatch(gitDiffTabOpened({ path: "/ws/change.ts" }));
     const diff = store.getState().tabs.activeTabId!;
     store.dispatch(userTabActivated(a.id));
-    store.dispatch(userTabClosed(diff)); // removes generic previous-tab fallback
+    store.dispatch(userTabClosed(diff));
     store.dispatch(userTabClosed(a.id));
     expect(store.getState().tabs.activeTabId).toBe(log);
     store.dispatch(userOpenEditor());
@@ -252,10 +252,10 @@ describe("Editor document/log return intent", () => {
     expect(store.getState().tabs.documentViewHistory).toEqual([b.id]);
     const active = store.getState().tabs.activeTabId;
     store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/other" })));
-    expect(store.getState().tabs.activeTabId).toBe(active); // facts never navigate
+    expect(store.getState().tabs.activeTabId).toBe(active);
     store.dispatch(userOpenEditor());
     expect(selectActiveTab(store.getState())).toBeNull();
-    store.dispatch(userTabActivated(b.id)); // explicit view in the new workspace
+    store.dispatch(userTabActivated(b.id));
     store.dispatch(userOpenEditor());
     expect(selectActiveTab(store.getState())?.id).toBe(b.id);
     store.dispatch(summaryRefreshed(makeWorkspaceSummary({ root: "/third" })));

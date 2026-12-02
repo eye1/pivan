@@ -1,9 +1,3 @@
-"""S1 acceptance regressions, pinned before the paired runtime/guidance change.
-
-These deliberately test the approved replacement contract, not today's evidence
-certificate. Public CLI fixtures are disposable; no installed runtime or live
-task is mutated. Existing ownership/refusal tests remain in their original suites.
-"""
 from copy import deepcopy
 import fcntl
 import shlex
@@ -28,11 +22,9 @@ def completion_task(tmp_path):
 
 
 def public_finalize(workspace, task, *arguments, synthetic_channels=None):
-    # The source command must never inherit a live completion/start capability.
     env = {key: value for key, value in os.environ.items()
            if key not in {"PIVAN_TASK_START_CHANNEL", "PIVAN_TASK_SUCCESSOR_CHANNEL",
                           "PIVAN_TASK_CREATED_CHANNEL", "PIVAN_TASK_PATH"}}
-    # Only explicitly constructed disposable bindings may cross this scrub.
     env.update(synthetic_channels or {})
     return subprocess.run(
         [sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"), str(HARNESS_ROOT),
@@ -97,7 +89,6 @@ def test_explicit_completion_preserves_accepted_observations(completion_task, ob
         assert "[ ] Fixture work complete." in (task / "checklist.md").read_text()
     if observation == "open-pr":
         assert after["handoffNextAction"] == metadata["handoffNextAction"]
-    # Attribution is ordinary lifecycle reporting, not a required rationale schema.
     assert "tester" in json.dumps(after["transitions"]) + result.stdout
 
 
@@ -277,7 +268,6 @@ def test_public_finalize_large_history_original_binding(completion_task, channel
             "state": "open", "ci": "failure", "taskLink": str(task)}]}]
     metadata["historicalExecutionEvidence"] = [{"field": "lastOutcome", "value": "failure", "reason": "synthetic CI observation"}]
     (task / "kanban.json").write_text(json.dumps(metadata))
-    # This test's local channels never come from the session environment.
     start_binding = {"schemaVersion": 1, "workspaceRoot": str(workspace), "rpcSessionId": "synthetic-rpc",
                      "taskPath": str(task), "runId": metadata["scheduler"]["runId"],
                      "sessionPath": metadata["scheduler"]["piSessionPath"]}
@@ -362,8 +352,6 @@ def test_busy_enrollment_public_close_and_explicit_recovery(completion_task, loc
     path = task / "kanban.json"
     before = json.loads(path.read_text())
     before["futureField"] = {"opaque": ["retain"]}
-    # Explicit hosted coverage retains the legacy task registration/lock owner;
-    # ordinary branch enrollment intentionally no longer acquires these locks.
     before["stopConditions"] = ["hosted-ci"]
     path.write_text(json.dumps(before))
     pr = workspace / "merged-pr.json"
@@ -373,7 +361,6 @@ def test_busy_enrollment_public_close_and_explicit_recovery(completion_task, loc
         "mergeCommit": {"oid": "b" * 40},
         "statusCheckRollup": [{"name": "tests", "workflowName": "CI"}],
     }))
-    # Disposable native binding only; never inherit this session's channel.
     channel = workspace / "synthetic-channel"
     channel.mkdir()
     binding = {"schemaVersion": 1, "workspaceRoot": str(workspace), "rpcSessionId": "synthetic-rpc",
@@ -410,7 +397,7 @@ def test_busy_enrollment_public_close_and_explicit_recovery(completion_task, loc
     assert recovered.returncode == 0, recovered.stdout + recovered.stderr
     assert "Lifecycle preexisting: yes" in recovered.stdout
     assert "Lifecycle written this invocation: no" in recovered.stdout
-    assert (task / "checklist.md").read_bytes() == closed  # includes closure ID/time and attribution
+    assert (task / "checklist.md").read_bytes() == closed
     assert not (task / ".lock").exists()
     saved = json.loads(path.read_text())
     assert len(saved["remoteCi"]["activeRequests"]) == 1
@@ -433,6 +420,6 @@ def test_failed_tail_reports_persisted_completion_not_failed_lifecycle(completio
     (task.parent / "INDEX.md").write_text("# Broken index\n")
     result = public_finalize(workspace, task, "--close-authorized")
     assert "## Status: ✅ Done" in (task / "checklist.md").read_text()
-    assert (task / ".lock").exists()  # Independent incomplete tail remains visible.
+    assert (task / ".lock").exists()
     assert "RESULT: failed" not in result.stdout
     assert "partial" in result.stdout.lower() or "persisted" in result.stdout.lower()

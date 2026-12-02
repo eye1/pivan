@@ -1,4 +1,3 @@
-//! Compatibility for stale submissions: retain outcomes and refuse new effects.
 use super::{valid_id, write, Channel};
 use serde_json::json;
 use std::path::Path;
@@ -26,8 +25,6 @@ impl Channel {
                 continue;
             };
             let outcome = self.directory.join(format!("handoff-outcome-{id}.json"));
-            // Unknown/acknowledged outcomes may already have crossed an external
-            // boundary. Never replay or rewrite them as revoked/rolled back.
             if !outcome.exists() {
                 write(
                     &outcome,

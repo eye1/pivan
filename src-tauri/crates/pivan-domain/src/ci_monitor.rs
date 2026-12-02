@@ -1,5 +1,3 @@
-//! Local Check and PR observation values; classification grants no mutation authority.
-
 #[cfg(test)]
 mod tests;
 use crate::local_ci_history::{LocalCiHistoryCheck, LocalCiHistoryObservation};

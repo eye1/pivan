@@ -12,7 +12,6 @@ export type ReplayManifest = {
   sources: Array<{ file: string; partition: "sample" | "holdout"; byteLimit?: number }>;
   baselineVersion: string;
   proposedVersion: string;
-  // Optional explicit reconstruction, never silently inferred from today's env.
   baselineRoots?: AllowedRoots;
   baselineContextProvenance?:
     "declared-reconstruction-not-contemporaneous" | "recorded-contemporaneous";
@@ -280,7 +279,6 @@ export async function replayManifest(
 }
 
 export type BlockedCallIndexEntry = { session: string; timestamp: string; tool: string };
-/** Frozen result-index replay: only indexed blocked calls are classified; bodies never leave memory. */
 export async function replayBlockedCalls(
   index: BlockedCallIndexEntry[],
   context: {

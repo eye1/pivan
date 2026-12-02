@@ -26,7 +26,6 @@ import { PiRpcPreSpawnRejection } from "../shared/piRpcStartup";
 
 type ListenCallback = (event: { payload: PiRpcResponsePayload }) => void;
 
-// Drain pending microtask chains (listen -> send -> .catch -> settle).
 async function flushSettlement() {
   await Promise.resolve();
   await Promise.resolve();
@@ -219,14 +218,13 @@ describe("piRpc service wrappers", () => {
 
     it("resolves when a matching response event arrives and cleans up the listener", async () => {
       vi.useFakeTimers();
-      mockInvoke.mockResolvedValueOnce(undefined); // piRpcSendRaw
+      mockInvoke.mockResolvedValueOnce(undefined);
       const harness = setupListener();
 
       const promise = piRpcSendRawAndWaitForResponse("sid-1", '{"type":"get_state"}', [
         "get_state",
       ]);
 
-      // Let the listen() promise resolve so unlisten/send are wired up.
       await vi.advanceTimersByTimeAsync(0);
       expect(harness.captured).not.toBeNull();
 
@@ -252,18 +250,15 @@ describe("piRpc service wrappers", () => {
 
       await vi.advanceTimersByTimeAsync(0);
 
-      // Wrong session — should not settle.
       harness.captured!.callback({
         payload: { sessionId: "sid-other", command: "get_state", data: {} },
       });
       await vi.advanceTimersByTimeAsync(0);
-      // Wrong command — should not settle.
       harness.captured!.callback({
         payload: { sessionId: "sid-1", command: "other_command", data: {} },
       });
       await vi.advanceTimersByTimeAsync(0);
 
-      // A matching event finally settles the promise.
       harness.captured!.callback({
         payload: { sessionId: "sid-1", command: "get_state", data: {} },
       });
@@ -278,8 +273,6 @@ describe("piRpc service wrappers", () => {
       const harness = setupListener();
 
       const promise = piRpcSendRawAndWaitForResponse("sid-1", "{}", ["get_state"], 1000);
-      // Attach the rejection handler before firing the timer so the rejection
-      // is never observed as unhandled.
       const assertion = expect(promise).rejects.toThrowError(
         /Timed out waiting for Pi RPC response/,
       );
@@ -287,12 +280,10 @@ describe("piRpc service wrappers", () => {
       await vi.advanceTimersByTimeAsync(0);
       await vi.advanceTimersByTimeAsync(1000);
       await assertion;
-      // Listener must be cleaned up after timeout.
       expect(harness.removeListener).toHaveBeenCalledTimes(1);
     });
 
     it("rejects when listen() fails", async () => {
-      // listen() rejects before send is ever attempted, so no invoke mock is set.
       mockListen.mockImplementationOnce(() => Promise.reject(new Error("listen unavailable")));
 
       await expect(
@@ -315,12 +306,10 @@ describe("piRpc service wrappers", () => {
           reason = (error as Error).message;
         },
       );
-      // Drain the listen -> send -> .catch -> reject microtask chain.
       await flushSettlement();
 
       expect(resolved).toBe(false);
       expect(reason).toBe("send failed");
-      // Send failure runs through finish() which calls cleanup() -> unlisten().
       expect(harness.removeListener).toHaveBeenCalledTimes(1);
     });
 
@@ -330,7 +319,6 @@ describe("piRpc service wrappers", () => {
 
       const removeListener = vi.fn();
       let resolveListen!: () => void;
-      // listen() stays pending until the test resolves it.
       mockListen.mockImplementationOnce((_event: string, _callback: ListenCallback) => {
         return new Promise<() => void>((resolve) => {
           resolveListen = () => resolve(removeListener);
@@ -342,19 +330,15 @@ describe("piRpc service wrappers", () => {
         /Timed out waiting for Pi RPC response/,
       );
 
-      // Fire the timeout before listen resolves -> settle via timeout.
       await vi.advanceTimersByTimeAsync(1000);
       await assertion;
 
-      // Now resolve listen: the already-settled branch must call removeListener
-      // and must NOT attempt to send or re-reject.
       resolveListen();
       await vi.advanceTimersByTimeAsync(0);
       await Promise.resolve();
       await Promise.resolve();
 
       expect(removeListener).toHaveBeenCalledTimes(1);
-      // send should never have been requested because settlement happened first.
       expect(mockInvoke).not.toHaveBeenCalledWith("pi_rpc_send_raw", expect.anything());
     });
   });

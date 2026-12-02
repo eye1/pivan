@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""Validate pivan-workspace harness markdown consistency.
-
-Read-only guardrail for CI and local checks. It validates:
-- core harness files exist and are non-empty
-- AGENTS.md is the only root context file
-- app-owned bundled skill identities coexist with optional workspace skills/plugins
-- app-owned prompt commands need no workspace copies; legacy/custom bytes remain untouched
-- legacy Claude-specific source paths are absent
-- every epic is listed in README.md exactly once
-- every epic has canonical **Status:** metadata in epic.md
-- INDEX.md does not carry duplicate epic-level **Status:** metadata
-- initiative epics with all terminal tasks are marked ✅ Done in epic.md and README.md
-- perpetual epics remain 🔵 Active — ongoing in epic.md and README.md
-- every existing epic repos.json follows Repository Catalog Schema v1
-- every task checklist passes pivan-harness checklist verify rules
-"""
 
 from __future__ import annotations
 
@@ -32,12 +16,10 @@ ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = ROOT / "README.md"
 EPICS = ROOT / "epics"
 AGENTS = ROOT / "AGENTS.md"
-# Complete app-owned identity set, verified against packaged assets by tests.
 BUNDLED_SKILL_NAMES = frozenset({
     "bash-cli", "ci-design", "clean-code", "delivery-engineering", "documentation",
     "pragmatic-engineering", "epic", "gh-git", "resolve-conflicts", "task", "smoke-testing",
 })
-# Existing ordered registries keep their bytes and old base associations.
 LEGACY_SKILL_TARGETS = {
     "rh-epic": "epic",
     "rh-gh-git": "gh-git",
@@ -271,9 +253,6 @@ def validate_core_harness_files(root: Path = ROOT) -> list[str]:
         violations.append("CLAUDE.md: legacy root context must be removed; AGENTS.md is canonical")
     if legacy_claude_dir.exists():
         violations.append(".claude/: legacy Claude-specific harness config must be removed")
-
-    # Built-ins are packaged with Pivan, not copied into every workspace.
-    # An absent optional skill tree/registry is valid.
 
     violations.extend(validate_plugin_registry(root))
     return violations

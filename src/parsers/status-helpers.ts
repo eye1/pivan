@@ -1,7 +1,5 @@
 import type { EpicSummary, TaskSummary } from "../types";
 
-// Epic & task status helpers
-
 export function isOngoingEpic(epic: EpicSummary) {
   const status = epic.statusText?.toLowerCase() ?? "";
   return status.includes("ongoing") || status.startsWith("🔵 active");

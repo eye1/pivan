@@ -1,4 +1,3 @@
-"""JSON catalog structure, saved-CI preservation and public verifier contracts."""
 import copy
 import json
 from pathlib import Path

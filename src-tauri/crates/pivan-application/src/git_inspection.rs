@@ -1,12 +1,9 @@
-//! Read-only inspection use cases. No shell runner or mutation authority is exposed.
 use pivan_domain::git_inspection::{
     git_text_content, normalize_git_hub_remote, parse_git_status_line, repo_sort_key,
     GitImagePreview, GitRepoCandidate, GitRepoStatus, GitRootKind,
 };
 use std::path::{Path, PathBuf};
 
-/// Native discovery owns canonical filesystem identities and shallow enumeration.
-/// The adapter retains bounded parallelism; each candidate uses `inspect_candidate`.
 pub trait GitCatalog {
     fn discover(&self, workspace: &Path) -> Result<Vec<GitRepoCandidate>, String>;
     fn scan(
@@ -48,7 +45,6 @@ pub fn inspect_candidate(
             )
         });
     }
-    // Partial changed-only inventory historically suppresses unreadable roots.
     let Ok(status) = result else {
         return Ok(None);
     };
@@ -93,8 +89,6 @@ fn build_status(
     })
 }
 
-/// Each operation admits its request immediately before observations. Returned paths
-/// are observations, not persistent authorization or permission to mutate.
 pub trait GitPaths {
     fn admit(&self, requested: &str) -> Result<PathBuf, String>;
     fn root(&self, path: &Path) -> Result<Option<PathBuf>, String>;
@@ -189,8 +183,6 @@ fn relative_path(file: &Path, root: &Path) -> Result<String, String> {
         })
 }
 
-/// Native byte readers enforce bounds before allocation, preserve blob identity,
-/// and distinguish missing files from unreadable/dangling symlinks.
 pub enum ImageBytes {
     Bytes(Vec<u8>),
     Fallback(GitImagePreview),

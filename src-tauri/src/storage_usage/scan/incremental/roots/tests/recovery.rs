@@ -225,7 +225,7 @@ fn final_close_expiry_releases_an_incomplete_cursor_without_rearming_the_episode
     assert!(s.cursors.iter().any(|w| w.key == root));
     let before = s.records[&root].sample.as_ref().unwrap().end;
     s.records.get_mut(&root).unwrap().final_mono = Some(Instant::now() - Duration::from_millis(1));
-    f.finish(&mut s, 1_300_000, 4096); // expiry cannot be postponed by frozen/backward wall time
+    f.finish(&mut s, 1_300_000, 4096);
     assert!(!s.cursors.iter().any(|w| w.key == root));
     assert_eq!(s.records[&root].sample.as_ref().unwrap().end, before);
     assert!(s.records[&root].policy.final_until.is_none());
@@ -337,7 +337,6 @@ fn worktree_hint_requires_current_physical_workspace_task_and_git_registration()
         policy::worktree_task(&desc, &f.workspace, &f.repos),
         Some(task.clone())
     );
-    // A renumbered historical device is not a replacement; a different inode is.
     data["workspaceIdentity"][0] = serde_json::json!(u64::MAX - 1);
     fs::write(&receipt, serde_json::to_vec(&data).unwrap()).unwrap();
     assert_eq!(
@@ -416,7 +415,7 @@ fn cache_scope_eviction_schema_and_oversized_inputs_are_bounded() {
                 .unwrap();
         }
     }
-    assert!(incompatible.load().is_err()); // rejected from metadata before payload allocation/parse
+    assert!(incompatible.load().is_err());
     incompatible.changed();
     incompatible
         .checkpoint(&BTreeMap::new(), &AtomicBool::new(false), now)
@@ -453,8 +452,6 @@ fn path_pool_and_non_utf8_root_keys_do_not_turn_cache_failure_into_scan_failure(
             .sum::<usize>()
             <= MAX_ROOT_PATH_BYTES
     );
-    // APFS rejects invalid UTF-8 names with EILSEQ. Exercise the byte-key and
-    // serialization boundary directly, without pretending those files exist.
     let cache_dir = f._temp.path().canonicalize().unwrap().join("cache");
     let mut actual = RootSession::default();
     let result = actual.cycle_at(
@@ -500,7 +497,7 @@ fn path_pool_and_non_utf8_root_keys_do_not_turn_cache_failure_into_scan_failure(
     assert_eq!(cache.state, "memory-only");
     assert!(cache.write_error);
     assert_eq!(cache.last_error, Some("cache-serialization"));
-    assert_eq!(fs::read(cached).unwrap(), prior); // no lossy alias or discarded valid checkpoint
+    assert_eq!(fs::read(cached).unwrap(), prior);
 }
 
 #[test]
@@ -558,7 +555,6 @@ fn cache_failures_preserve_a_valid_slot_and_interrupted_temps_recover_under_the_
                 _ => "cache-directory-sync",
             })
         );
-        // A backoff opportunity preserves the original failure, without writing/rescanning.
         c.fault.point = None;
         let failure = c.last_error;
         c.checkpoint(
@@ -595,5 +591,5 @@ fn cache_failures_preserve_a_valid_slot_and_interrupted_temps_recover_under_the_
         )
         .is_err());
     assert_eq!(c.last_error, Some("cache-binding"));
-    assert_eq!(fs::read_dir(&path).unwrap().count(), 0); // never write through an unbound old cache descriptor
+    assert_eq!(fs::read_dir(&path).unwrap().count(), 0);
 }

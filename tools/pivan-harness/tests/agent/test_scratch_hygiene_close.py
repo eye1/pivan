@@ -1,4 +1,3 @@
-"""First-close integration uses attributed completion, not a second certificate."""
 import json
 
 import pytest

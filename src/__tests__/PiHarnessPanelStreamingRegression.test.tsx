@@ -518,7 +518,6 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
         });
       });
       expect(screen.getByText("then summarise")).toBeInTheDocument();
-      // A second queue attempt is refused and keeps the draft.
       type("and one more");
       fireEvent.keyDown(textarea(), { key: "Enter" });
       expect(piRpcSendInput).toHaveBeenCalledTimes(1);
@@ -568,7 +567,6 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
         .find((command) => command.type === "clear_queue");
       expect(clear).toBeDefined();
       expect(piRpcSendAbort).not.toHaveBeenCalled();
-      // Edit is disabled while the cancel is in flight.
       expect(screen.getByRole("button", { name: /Edit queued/ })).toBeDisabled();
 
       act(() => {

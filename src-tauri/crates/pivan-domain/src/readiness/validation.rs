@@ -1,5 +1,3 @@
-//! A completed helper evaluation is not necessarily successful validation.
-//! Wire decoding/correlation/effect allowlists remain the native adapter's job.
 pub struct ValidationEvaluation<'a> {
     pub exit_code: Option<i64>,
     pub stdout: &'a str,

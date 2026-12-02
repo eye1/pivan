@@ -1,4 +1,3 @@
-//! Scoped picker admission over durable metadata, never transcript-summary caching.
 use super::{catalog, pi_agent_dir};
 use pivan_application::pi_history::{SessionCatalog, SessionCatalogMeta};
 use serde::Deserialize;
@@ -75,7 +74,6 @@ fn admit(request: &PickerRequest) -> Result<Arc<Scope>, String> {
     Ok(scope)
 }
 
-/// Admit before blocking work: obsolete waiters cannot start an import/catalog read.
 pub(crate) async fn snapshot(query: String, request: PickerRequest) -> Result<JsonValue, String> {
     let scope = admit(&request)?;
     if request.cancel {
@@ -126,8 +124,6 @@ fn page(
 ) -> Result<JsonValue, String> {
     let mut accounting = catalog::ReadAccounting::default();
     let result = page_with_accounting(root, query, cursor, view, cancelled, &mut accounting);
-    // Development-only, one bounded line per request for actual GUI read-accounting.
-    // No messages, labels, query text or transcript paths are logged.
     #[cfg(debug_assertions)]
     eprintln!(
         "PIVAN_RESUME_READ_AUDIT catalog_opens={} catalog_bytes={} ok={}",
@@ -187,8 +183,6 @@ fn page_with_accounting(
     query.hash(&mut hash);
     workspace.hash(&mut hash);
     view.epic_filter.hash(&mut hash);
-    // Continuations bind catalog facts and ordered membership. Appends never
-    // invalidate names; only a changed order or displayed metadata changes the view.
     for entry in &entries {
         entry.path.hash(&mut hash);
         entry.meta.label.hash(&mut hash);

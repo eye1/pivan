@@ -91,7 +91,6 @@ export function EditorArea() {
   const remoteCiMonitorInFlight = useAppSelector(selectRemoteCiMonitorInFlight);
   const remoteCiMonitorLastError = useAppSelector(selectRemoteCiMonitorLastError);
 
-  // Tabs — from Redux
   const activeTabId = useAppSelector(selectActiveTabId);
   const activeTab = useAppSelector(selectActiveTab);
   const editorEmpty = activeTabId === EDITOR_EMPTY_TAB_ID;
@@ -100,7 +99,6 @@ export function EditorArea() {
   const markdownModes = useAppSelector((s: RootState) => s.tabs.markdownModeByTabId);
   const markdownModesByPath = useAppSelector((s: RootState) => s.tabs.markdownModeByPath ?? {});
 
-  // Git diff
   const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
   const diffOriginalContent = useAppSelector(selectDiffOriginalContent);
   const diffModifiedContent = useAppSelector(selectDiffModifiedContent);
@@ -126,7 +124,6 @@ export function EditorArea() {
     return resolveTabMarkdownMode(activeTab, markdownModes, markdownModesByPath);
   }, [showKanbanBoard, activeTab, markdownModes, markdownModesByPath]);
 
-  // T083 — breadcrumb: filename from tab name, trail is workspace-relative directory path
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? "");
   const breadcrumb = useMemo(() => {
     if (showKanbanBoard) return { filename: "Kanban board", trail: "" };
@@ -134,13 +131,11 @@ export function EditorArea() {
     if (activeTab.kind === "built-in") return { filename: activeTab.name, trail: "" };
     const path = activeTab.path;
     const filename = activeTab.name;
-    // Strip workspace root prefix to get relative path
     const relPath =
       workspaceRoot && path.startsWith(workspaceRoot)
         ? path.slice(workspaceRoot.length).replace(/^\//, "")
         : path;
     const parts = relPath.split("/");
-    // Trail = everything except the filename
     const trail = parts.length > 1 ? parts.slice(0, -1).join("/") : "";
     return { filename, trail };
   }, [showKanbanBoard, activeTab, workspaceRoot]);
@@ -228,8 +223,6 @@ export function EditorArea() {
   return (
     <section className="panel editor-panel">
       <div className="panel-header editor-tabs">
-        {/* T083 — breadcrumb + actions (no tab strip) */}
-        {/* Markdown mode buttons first (left), so right-side controls stay fixed */}
         {!showKanbanBoard && activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
           <div className="tab-strip">
             {(canChooseMarkdownSource(activeTab)
@@ -324,7 +317,6 @@ export function EditorArea() {
           <span className="editor-toolbar-divider" aria-hidden="true" />
 
           <div className="editor-toolbar-group">
-            {/* Cockpit open */}
             <button
               className={`editor-action-btn editor-action-btn--featured${mainSurface === "cockpit" ? " active" : ""}`}
               onClick={handleCockpitOpen}
@@ -341,7 +333,6 @@ export function EditorArea() {
               </span>
             </button>
 
-            {/* Kanban board toggle */}
             <button
               className={`editor-action-btn editor-action-btn--featured${showKanbanBoard ? " active" : ""}`}
               onClick={openKanbanBoard}
@@ -378,7 +369,6 @@ export function EditorArea() {
           <span className="editor-toolbar-divider" aria-hidden="true" />
 
           <div className="editor-toolbar-group">
-            {/* App settings */}
             <button
               className={`editor-action-btn${showAppSettings ? " active" : ""}`}
               onClick={() => dispatch(appSettingsOpened("general"))}
@@ -427,7 +417,6 @@ export function EditorArea() {
               </svg>
             </button>
 
-            {/* About */}
             <button
               className={`editor-action-btn${showAbout ? " active" : ""}`}
               onClick={() => setShowAbout(true)}

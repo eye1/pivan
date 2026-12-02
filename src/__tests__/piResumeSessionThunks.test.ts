@@ -65,8 +65,6 @@ const inferTask = vi.mocked(inferTaskForResumedPiSession);
 const activateTask = vi.mocked(processTaskActivatedForLivePiRpcSession);
 const unwrapActivation = vi.fn<() => Promise<void>>();
 
-// Record the orchestration's dispatch boundary, not the activation thunk's internals.
-// Only its dispatch result exposes unwrap; plain action dispatch returns the action.
 let historyStore = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
 const dispatch = vi.fn((action: unknown): unknown => {
   if (action === activationThunk) return { unwrap: unwrapActivation };
@@ -136,7 +134,6 @@ function deferred<T>() {
 }
 
 function dispatched() {
-  // Query thunks and the pending-read token are bookkeeping, not published history.
   return dispatch.mock.calls
     .map(([action]) => action)
     .filter(

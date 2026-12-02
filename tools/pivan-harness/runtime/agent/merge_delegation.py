@@ -1,4 +1,3 @@
-"""Strict persisted controls for one exact unattended merge, not task policy."""
 from datetime import datetime
 import re
 

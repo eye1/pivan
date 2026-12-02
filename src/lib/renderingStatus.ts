@@ -78,7 +78,6 @@ function identityOnly(value: RenderingIdentity): RenderingIdentity {
   return Object.fromEntries(identityKeys.map((key) => [key, value[key]])) as RenderingIdentity;
 }
 
-/** Short-lived observation with injected effects; no DOM events, layout reads or application state. */
 export function observeRenderingStatus(
   request: RenderingRequest,
   env: RenderingEnvironment,

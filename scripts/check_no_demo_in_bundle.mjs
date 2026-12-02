@@ -1,11 +1,8 @@
 #!/usr/bin/env node
-// T1896 gate: the production bundle must contain no demo transport, demo bridge
-// commands or demo mock data. Runs as the `postbuild` npm hook after every `npm run build`.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const root = process.argv[2] ?? "dist";
-// Strings that exist only in demo code or committed demo mocks.
 const MARKERS = [
   "pivan.demo-mock.v1",
   "pivan.demo-overlay.v1",

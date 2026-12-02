@@ -36,8 +36,6 @@ function formatOngoingEpicCounts(tasks: TaskSummary[]) {
   return parts;
 }
 
-// EpicTaskGroup — renders epic rows with epic-level links only.
-
 export function EpicTaskGroup({
   title,
   epics,

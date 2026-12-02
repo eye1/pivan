@@ -13,7 +13,6 @@ import { getPiRpcListenerCounts } from "../services/piRpcEvents";
 import { getPiRpcPendingResponseWaitCount } from "../services/piRpc";
 import { getPiRpcPendingMutationSessionCount } from "../services/piRpcMutations";
 
-/** Sample once on explicit export; retains no extra buffer/request references. */
 export function getMemoryDiagnosticOwnershipStats(input: MemoryOwnershipInput) {
   return projectMemoryOwnership(input, {
     ...getPiRpcListenerCounts(),

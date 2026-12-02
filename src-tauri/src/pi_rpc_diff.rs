@@ -1,4 +1,3 @@
-//! Pi wire decoding adapter; pure projection lives in the domain crate.
 use pivan_domain::pi_history::diff::PiRpcDiffPayload;
 #[cfg(test)]
 use pivan_domain::pi_history::diff::MAX_RPC_DIFF_PAYLOAD_BYTES;

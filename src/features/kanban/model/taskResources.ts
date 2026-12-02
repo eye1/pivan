@@ -14,7 +14,6 @@ export type TaskResource = {
   reason: string | null;
 };
 
-/** Require the displayed task's exact canonical identity in the selected workspace. */
 function canonicalTaskLocation(summary: WorkspaceSummary | null, task: TaskSummary) {
   if (!summary || !isCanonicalTaskId(task.id)) return null;
   const epic = summary.epics.find((epic) =>
@@ -49,7 +48,6 @@ export function taskScratchPath(
   return location ? `${location.root}/tmp/${location.epicId}/${location.taskId}` : null;
 }
 
-/** Local resources never depend on source catalog or repository association. */
 export function projectTaskLocalFolders(
   summary: WorkspaceSummary | null,
   task: TaskSummary,
@@ -69,7 +67,6 @@ export function projectTaskLocalFolders(
   }));
 }
 
-/** Exact identities only: owner qualifiers, branch strings and physical paths are never guessed. */
 export function projectTaskSources(
   repositories: readonly KanbanRepository[],
   catalog: readonly SourceCheckout[],
@@ -95,13 +92,11 @@ export function projectTaskSources(
   const rows: TaskResource[] = [];
   const names = [...new Set(repositories.map((repo) => repo.name))].sort();
   for (const name of names) {
-    // Distinct literal feature branches are independent allocations, not conflicts.
     const branches = [
       ...new Set(repositories.filter((repo) => repo.name === name).map((r) => r.featureBranch)),
     ].sort((a, b) => (a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1));
     const identityReason = !name.trim() ? "Repository identity unavailable." : null;
     const entries = catalog.filter((checkout) => checkout.repository === name);
-    // One primary clone per logical repository, never decorated with an allocation branch.
     rows.push(
       ...resolveRole(name, null, "Primary clone", `${name}:Primary clone`, identityReason, false),
     );
@@ -121,8 +116,6 @@ export function projectTaskSources(
       worktree: boolean,
     ): TaskResource[] {
       const base = { repository: name || null, branch };
-      // A pending scan retains completed exact association facts. Unknown/failed
-      // observations are not success; completed removal/conflict still wins.
       const freshnessReason =
         catalogReason ??
         (worktree &&

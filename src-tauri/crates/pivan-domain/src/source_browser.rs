@@ -1,4 +1,3 @@
-//! Source request values and lexical capability checks; no discovered root authority.
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path};
 

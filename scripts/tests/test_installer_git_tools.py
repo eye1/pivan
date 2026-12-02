@@ -1,4 +1,3 @@
-"""Disposable Homebrew and managed-layout fixtures; no privileged installation."""
 import json
 import os
 from pathlib import Path

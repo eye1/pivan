@@ -7,7 +7,6 @@ import {
   workspaceAutoSyncFailed,
 } from "../slices/uiPrefsSlice";
 
-/** Native persistence is authoritative. Request identity rejects late workspace results. */
 export const applyWorkspaceAutoSync = createAsyncThunk<void, boolean | undefined>(
   "uiPrefs/applyWorkspaceAutoSync",
   async (enabled, { dispatch, getState, requestId }) => {

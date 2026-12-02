@@ -15,7 +15,6 @@ const rows = () =>
 const geometry = () =>
   Array.from(document.querySelectorAll("rect[data-category]"), (tile) => tile.outerHTML);
 
-// Explicit aggregate weights keep ordering fixtures independent of estimator heuristics.
 const weighted = (): ContextComposition => ({
   ...known(50000),
   estimate: {

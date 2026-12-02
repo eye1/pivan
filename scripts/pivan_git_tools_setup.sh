@@ -1,5 +1,4 @@
 #!/bin/bash
-# Explicit installer/repair only. Requires the unchanged managed Python setup.
 GIT_TOOLS_ROOT="${PIVAN_MANAGED_GIT_TOOLS_ROOT:-/Library/Pivan/git-tools}"
 GIT_TOOLS_POLICY="$SETUP_DIR/managed_tools.py"
 if [ ! -f "$GIT_TOOLS_POLICY" ]; then
@@ -37,7 +36,6 @@ provision_git_tool() (
   managed_git_paths_safe || exit 1
   wrapper="$(mktemp "$GIT_TOOLS_ROOT/bin/.$tool.XXXXXX")" || exit 1
   runtime_module="/Library/Pivan/prerequisites/managed_tools.py"
-  # Disposable non-production roots use the trusted source module, not host repair.
   if [ "$GIT_TOOLS_ROOT" != /Library/Pivan/git-tools ]; then runtime_module="$GIT_TOOLS_POLICY"; fi
   metadata="$("$HARNESS_PYTHON_PATH" -I -B -c 'import json,sys; print(json.dumps({"source":sys.argv[1],"version":sys.argv[2]}))' \
     "$source" "$version")" || exit 1
@@ -46,11 +44,8 @@ provision_git_tool() (
     "$(shell_quote "$runtime_module")" "$tool" "$(shell_quote "$GIT_TOOLS_ROOT")" >"$wrapper" || exit 1
   chmod 0755 "$wrapper" || exit 1
   /bin/bash -n "$wrapper" || exit 1
-  # Validate the actual shared source immediately before the commit point.
   git_tool_policy probe "$tool" "$source" >/dev/null || exit 1
   managed_git_paths_safe || exit 1
-  # Source metadata and executable dispatcher are one atomic publication unit.
-  # Readiness parses the trusted comment; it never executes the wrapper to inspect it.
   if [ -f "$GIT_TOOLS_ROOT/bin/$tool" ] && cmp -s "$wrapper" "$GIT_TOOLS_ROOT/bin/$tool"; then
     rm -f "$wrapper"
   else
@@ -62,7 +57,6 @@ provision_git_tool() (
 
 ensure_managed_git_tool() {
   local tool="$1" brew user prefix source version installed action minimum
-  # Validate destination BEFORE executing any managed entrypoint or Homebrew.
   if [ -e "$GIT_TOOLS_ROOT" ] || [ -L "$GIT_TOOLS_ROOT" ]; then
     managed_git_paths_safe || { mark_failed "unsafe managed Git/gh destination; administrator review required"; return; }
   else

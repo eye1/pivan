@@ -130,7 +130,6 @@ describe("Create task screenshot draft", () => {
           getData: () => text,
         },
       });
-      // JSDOM has no browser paste default: emulate it only if the event is accepted.
       if (accepted) fireEvent.change(input, { target: { value: text } });
       expect(accepted).toBe(false);
       expect(input.value).toBe("existing draft");

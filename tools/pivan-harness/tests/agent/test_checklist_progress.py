@@ -1,4 +1,3 @@
-"""Cross-language behavior and reader/writer compatibility, not close authority."""
 import importlib.util
 import json
 import sys
@@ -54,8 +53,6 @@ Test.
     assert not has_unchecked_phase_items(content)
     pending_child = content.replace('- [-] Removed', '- [-] Parent\n  - [ ] Child')
     assert has_unchecked_phase_items(pending_child)
-    # Schema no longer cross-checks the retired summary; close readiness still
-    # independently sees the pending child above.
     assert load('rh-checklist')._verify_content(pending_child, tmp_path / 'checklist.md') == []
 
 
@@ -69,10 +66,10 @@ def test_finalizer_changes_only_lifecycle_and_never_adds_progress(tmp_path):
         assert finalizer.set_checklist_done(path)
         from task_closure import fact
         closed = path.read_text()
-        at, identity = fact(closed)  # Required owner date/identity, not progress metadata.
+        at, identity = fact(closed)
         expected = content.replace('🟡 In progress', '✅ Done').replace(
             '## Status: ✅ Done\n', f'## Status: ✅ Done\n**Closed at:** {at}\n**Closure ID:** {identity}\n')
-        assert closed == expected  # Every unrelated byte, including legacy progress, stays exact.
+        assert closed == expected
         assert not finalizer.set_checklist_done(path)
         assert path.read_text() == closed
     path.write_text('## Phases\n- [-] Parent\n  + [ ] Pending\n')

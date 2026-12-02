@@ -3,14 +3,6 @@ import { render, screen } from "@testing-library/react";
 import { FileSearchResults } from "../features/workspace/ui/FileSearchResults";
 import type { FileSearchResult } from "../types";
 
-// ---------------------------------------------------------------------------
-// Mocks for FileSearchResults (pure component, no Tauri deps)
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Results factory
-// ---------------------------------------------------------------------------
-
 function makeResult(overrides: Partial<FileSearchResult> = {}): FileSearchResult {
   return {
     name: "test.ts",
@@ -19,10 +11,6 @@ function makeResult(overrides: Partial<FileSearchResult> = {}): FileSearchResult
     ...overrides,
   };
 }
-
-// ---------------------------------------------------------------------------
-// FileSearchResults
-// ---------------------------------------------------------------------------
 
 describe("FileSearchResults", () => {
   it("shows searching state", () => {
@@ -111,7 +99,6 @@ describe("FileSearchResults", () => {
       <FileSearchResults query="file" results={results} isSearching={false} onOpenFile={vi.fn()} />,
     );
     expect(screen.getByText("50 results")).toBeDefined();
-    // All 50 result buttons rendered
     expect(container.querySelectorAll(".file-search-result").length).toBe(50);
   });
 });

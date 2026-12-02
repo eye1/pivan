@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Audit task-scoped localhost dev-server process trees.
-
-The CLI is read-only: it groups localhost dev-server wrappers and children and
-classifies ownership conservatively. The app's automatic cleanup reuses
-build_audit/apply_safe_only to stop only safe stale task process groups.
-"""
 
 from __future__ import annotations
 
@@ -155,9 +149,6 @@ def rel(path: Path) -> str:
 def is_under(path: str | Path | None, root: Path) -> bool:
     if not path:
         return False
-    # Reject foreign paths lexically before any filesystem operation. Process
-    # command text is not authority to inspect another app's cwd. Do not follow
-    # symlinks within an owned root either: an escape must remain review-only.
     candidate = Path(os.path.abspath(path))
     boundary = Path(os.path.abspath(root))
     try:
@@ -303,8 +294,6 @@ def git_root_for(path: str | None) -> Path | None:
     git_env = dict(os.environ)
     for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"):
         git_env.pop(name, None)
-    # The empty entry tells Git not to resolve symlinks in ceiling paths. Stop
-    # discovery before the parent of the selected root, including non-repos.
     git_env["GIT_CEILING_DIRECTORIES"] = os.pathsep + str(boundary.parent)
     res = run(["git", "-C", path, "rev-parse", "--show-toplevel"], timeout=5, env=git_env)
     if res.code != 0 or not res.stdout or not is_under(res.stdout, boundary):

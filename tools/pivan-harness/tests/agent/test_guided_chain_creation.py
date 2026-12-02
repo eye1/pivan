@@ -1,4 +1,3 @@
-"""Declaration-only recipe evidence, not a new runtime validator or LLM/UI proof."""
 import json
 from pathlib import Path
 
@@ -14,7 +13,6 @@ def write_record(task, value):
 
 
 def declare(root, members):
-    """Test-local metadata-only correction; preserve complete canonical records."""
     records = []
     for index, task in enumerate(members):
         value = json.loads((task / "kanban.json").read_text())
@@ -30,7 +28,6 @@ def declare(root, members):
 
 
 def verify_recipe(root, members):
-    """Combine existing pure schema/traversal owners with intended-list checks."""
     if not members or len(set(members)) != len(members):
         raise ValueError("Duplicate or empty intended list")
     for index, task in enumerate(members):
@@ -58,7 +55,6 @@ def chain(tmp_path, monkeypatch):
     root = tmp_path.resolve()
     members = []
     for index in range(13):
-        # Exercise cross-epic links without crossing workspace boundaries.
         task = root / f"epics/E{1 + index % 2:04d}-fixture/T{index + 1:04d}-member"
         task.mkdir(parents=True)
         checklist = "# Fixture\n\n## Status: 🟡 Not started\n"
@@ -94,18 +90,18 @@ def test_thirteen_member_missing_declarations_then_metadata_only_repair(chain):
     declared = tree_bytes(root)
     nodes = verify_recipe(root, members)
     assert len(nodes) == 13 and sum(node["successor"] is not None for node in nodes) == 12
-    assert tree_bytes(root) == declared  # verification is read-only
-    assert declared.keys() == before.keys()  # no ledgers, claims, channels or registrations
+    assert tree_bytes(root) == declared
+    assert declared.keys() == before.keys()
     for relative, original in before.items():
         if relative.name == "kanban.json":
             value = json.loads(declared[relative])
             value.pop("successor", None)
-            assert value == json.loads(original)  # gates, scheduler, repos, costs, all other fields
+            assert value == json.loads(original)
         else:
-            assert declared[relative] == original  # preserve all blockers
+            assert declared[relative] == original
     assert "successor" not in json.loads((members[-1] / "kanban.json").read_text())
     declare(root, members)
-    assert tree_bytes(root) == declared  # already-correct declarations do not churn
+    assert tree_bytes(root) == declared
 
 
 def test_single_member_omits_successor(chain):
@@ -171,7 +167,6 @@ def test_symlink_escape_and_unexpected_edge_are_not_repaired(chain):
         declare(root, list(reversed(members)))
     assert tree_bytes(root) == before
     target = members[1]
-    # Alias to a noncanonical path is rejected without following authority channels.
     alias = root / "epics/E0001-fixture/T0099-alias"
     alias.symlink_to(target, target_is_directory=True)
     value = json.loads((members[0] / "kanban.json").read_text())

@@ -1,4 +1,3 @@
-//! Typed native adapter for the independent, versioned app operational contract.
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -13,8 +12,6 @@ const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 
 pub(crate) enum Operation<'a> {
     Validate,
-    // Legacy read-only wire operation remains covered, but storage display no
-    // longer uses deletion permission as physical membership.
     #[cfg(test)]
     StorageDisposableInventory,
     VerifyTaskReady(&'a Path),
@@ -504,7 +501,6 @@ fn call_with_deadline(
     let started_at = chrono::Utc::now().to_rfc3339();
     let started = Instant::now();
     let result = call_process(workspace, operation, cancelled, budget, &id);
-    // Non-admitted attempts must not replace the actual sweep's observations.
     let not_admitted = result.as_ref().is_ok_and(|report| {
         (report["deferred"] == true
             && report["counts"]["failed"] == 0
@@ -614,8 +610,6 @@ fn call_process(
     let (output_tx, output_rx) = std::sync::mpsc::channel();
     let error_tx = output_tx.clone();
     let input_tx = output_tx.clone();
-    // The writer endpoint is the parent's lifetime capability. Closing it
-    // requests cancellation through EOF, even with intervening launchers.
     let (parent_tx, parent_rx) = std::sync::mpsc::channel();
     let mut parent_stream = Some(parent_rx);
     thread::spawn(move || {
@@ -642,8 +636,6 @@ fn call_process(
     let status = loop {
         let cancel_requested = cancelled.is_some_and(|flag| flag.load(Ordering::Acquire));
         if graceful_cancellation && cancel_requested && !cancellation_sent {
-            // Never signal a guessed Python PID: launchers may remain its parent.
-            // EOF lets an in-flight operation finish, then refuses new mutations.
             parent_stream.take();
             cancellation_sent = true;
         }

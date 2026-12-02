@@ -131,8 +131,6 @@ export function updateKanbanPlanningSessionCostContent({
 export function assertKanbanFinalizationState(kanbanContent: string) {
   const metadata = parseKanbanJsonContent(kanbanContent);
   if (!metadata) throw new Error("Scheduler Kanban content must match schemaVersion 1.");
-  // Worker state and task lifecycle are independent observations. This codec
-  // checks representation, never evidence adequacy or lifecycle permission.
 }
 
 export function assertKanbanImplementationStartPersisted(content: string, expectedContent: string) {
@@ -290,8 +288,6 @@ export function buildKanbanSchedulerFiles({
   if (!normalizeSingleLine(request.resumePrompt)) throw new Error("Resume prompt is required.");
   if (!normalizeSingleLine(request.traceSummary)) throw new Error("Trace summary is required.");
 
-  // Report the supplied worker outcome without inferring it from narrative or
-  // optional evidence selectors. Lifecycle completion belongs to its own writer.
   const effectiveRequest = request;
   if (
     effectiveRequest.implementationStartedAt !== undefined &&
@@ -312,7 +308,6 @@ export function buildKanbanSchedulerFiles({
   if (effectiveRequest.runState === "running" && effectiveRequest.firstImplementationPivanVersion) {
     metadata.firstImplementationPivanVersion ??= effectiveRequest.firstImplementationPivanVersion;
   }
-  // Worker observations never normalize or replace current operator controls.
   if (effectiveRequest.implementationStartedAt && effectiveRequest.runState === "running") {
     const first =
       metadata.implementationStartedAt ??
@@ -331,8 +326,6 @@ export function buildKanbanSchedulerFiles({
     }
     metadata.implementationStartedAt = first;
   }
-  // Only the explicit launch fact establishes entry. Generic running/resume
-  // updates and default Coding metadata are not implementation-start evidence.
   if (
     effectiveRequest.implementationStartedAt &&
     effectiveRequest.runState === "running" &&
@@ -353,8 +346,6 @@ export function buildKanbanSchedulerFiles({
     !effectiveRequest.implementationStartedAt &&
     metadata.currentLane !== "Intake";
   recordWorkerObservation(metadata, task, timestamp, effectiveRequest);
-  // Worker observations describe operation, not dominant work. Only an actual
-  // fresh Start selects Implementation; Resume, failure and settlement retain stage.
   const freshStart =
     effectiveRequest.implementationStartedAt && effectiveRequest.runState === "running";
   const retainCompletedLifecycle =

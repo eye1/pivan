@@ -2,7 +2,6 @@ export const MEMORY_TREND_CONSTANTS = {
   pollMs: 60_000,
   footprintCacheMs: 30_000,
   historyWindowMs: 6 * 60 * 60_000,
-  // Six hours at the minute cadence, including both window boundaries; current run only.
   maxSamples: 361,
   collectionTimeToleranceMs: 1_500,
 } as const;
@@ -57,7 +56,6 @@ export function formatMemoryKb(kb: number | null | undefined): string {
   return gb < 10 ? `${gb.toFixed(1)}G` : `${Math.round(gb)}G`;
 }
 
-/** Explicit-clock pruning also runs during failures, cache replays and idle collection. */
 export function pruneMemoryHistory(state: MemoryTrendState, now: number): MemoryTrendState {
   const cutoff = now - MEMORY_TREND_CONSTANTS.historyWindowMs;
   const samples = state.samples
@@ -99,9 +97,6 @@ export function recordMemoryObservation(
   const previous =
     state.metric === "footprint" ? state.samples[state.samples.length - 1] : undefined;
 
-  // Observations may reuse a backend sample during its cache lifetime.
-  // Collection time, rather than value, distinguishes a fresh plateau sample
-  // from a repeated cache hit while still allowing equal fresh values.
   if (
     collectedAtMs < observation.observedAtMs - MEMORY_TREND_CONSTANTS.historyWindowMs ||
     (previous &&

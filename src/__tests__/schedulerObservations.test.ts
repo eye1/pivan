@@ -23,7 +23,7 @@ describe("Background quiet-turn observations", () => {
     const peer = "session-liveness";
     const failed = registry.observe(failedJob, "/A", "session-old", "cadence", () => now);
     failed.finish(failed.start(), "failure");
-    now = 90; // Attempt order, not wall clock, owns retained latest facts.
+    now = 90;
     const success = registry.observe(peer, "/A", "session-new", "cadence", () => now);
     success.finish(success.start(), "success");
     const sameCheckPeer = registry.observe(
@@ -55,7 +55,7 @@ describe("Background quiet-turn observations", () => {
     expect(old()).toMatchObject({ active: false, current: null, latest: { outcome: "failure" } });
     failed.active(true);
     failed.finish(failed.start(), "success");
-    expect(old()?.latest?.outcome).toBe("success"); // Not an indefinite failure ledger.
+    expect(old()?.latest?.outcome).toBe("success");
     expect(snapshot[0].latest?.outcome).toBe("failure");
   });
 
@@ -180,16 +180,16 @@ describe("scheduler execution facts", () => {
       now -= 10;
       assertOrder(registry.snapshot());
       for (const observer of observers) observer.start();
-      assertOrder(registry.snapshot()); // Running retains the previous result.
+      assertOrder(registry.snapshot());
       for (const observer of observers) observer.dispose();
-      assertOrder(registry.snapshot()); // Inactive retains the previous result.
+      assertOrder(registry.snapshot());
       for (const observer of observers) observer.active(true);
     }
     const session = registry.observe("session-liveness", "/A", "session-2", "15s", () => now);
     session.start();
     const grouped = projectSchedulerRows(registry.snapshot(), "/A", true);
     expect(grouped.find(({ id }) => id === "session-liveness")?.activeCount).toBe(2);
-    assertOrder(registry.snapshot()); // A conditional row becoming Running stays at the bottom.
+    assertOrder(registry.snapshot());
     registry.retireWorkspace("/A");
     registry.observe("task-reconcile", "/B", "workspace", "2s", () => now);
     assertOrder(registry.snapshot());

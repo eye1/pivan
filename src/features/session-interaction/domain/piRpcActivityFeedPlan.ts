@@ -17,7 +17,6 @@ type QuestionnaireMessageParts = NonNullable<
   ReturnType<typeof parsePivanQuestionnaireMessageParts>
 >;
 
-/** Session defaults only; native/manual disclosure remains owned by the rendered row. */
 export function buildActivityFeedExpansionPlan(
   activityLog: PiRpcActivityEntry[],
   renderPlan: ActivityFeedRenderPlan,
@@ -42,8 +41,6 @@ export function buildActivityFeedExpansionPlan(
       (entry.type === "text" || (entry.type === "thinking" && !entry.complete));
     if (isStreaming) streamingIndexes.add(i);
 
-    // Result arrival, not the paired display position, ages the shared slot.
-    // Excluded/unpaired completions deliberately leave it empty.
     if (entry.type === "tool-result") {
       const useIndex = toolUseIndexByResultIndex.get(i);
       const use = useIndex === undefined ? undefined : activityLog[useIndex];

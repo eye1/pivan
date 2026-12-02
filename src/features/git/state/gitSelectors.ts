@@ -3,8 +3,6 @@ import { classifyGitSyncPath } from "../domain/gitSync";
 import type { RootState } from "../../../store/store";
 import { comparisonSelectionKey } from "../../../shared/git";
 
-/** Render-ready last-accepted data, never a native-current/admission fact. Each
- * mounted consumer owns one memoizer; Redux remains the only result owner. */
 export const createComparisonContextSelector = () =>
   createSelector(
     [
@@ -172,7 +170,6 @@ export const selectHarnessDivergenceIndicator = createSelector(
   },
 );
 
-/** Exact sidebar membership, not complete inventory or repository/branch display names. */
 export function gitRepositoryRevealReason(
   statuses: ReturnType<typeof selectReposWithChanges>,
   repoRoot: string | null,

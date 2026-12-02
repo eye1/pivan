@@ -1,9 +1,3 @@
-"""Synthetic T1608 oracle, not live T1601 state or a provider capture.
-
-Reconstructs its zero-job cancellation -> executable failure -> renamed/conditional
-success shape, including creation before the older cancellation's update. No
-recognized workflow/classifier tree is supplied. Existing unrelated sentinels stay.
-"""
 import copy
 import json
 from pathlib import Path
@@ -64,11 +58,8 @@ def dataset(stage='recovered'):
     add(['run', 'view', str(FAILED), '--repo', 'example-org/startup-fixture', '--json', 'jobs', '--attempt', '1'],
         {'jobs': [{**failed_job, 'url': failed_job['html_url']}]})
     add(['api', prefix + f"/compare/{request['requiredSha']}...{failure['headSha']}"], {'status': 'ahead'})
-    # Explicitly unsupported fingerprints prove the independent coverage boundary
-    # still refuses these trees; alarm retirement must not query them at all.
     add(['api', prefix + f"/git/trees/{request['requiredSha']}?recursive=1"],
         {'truncated': False, 'tree': [{'path': '.github/workflows/ci.yaml', 'type': 'blob', 'sha': 'unrecognized-workflow'}]})
-    # The later workflow succeeds with a renamed job and legitimate conditional skip.
     for key, response in responses.items():
         args, raw = json.loads(key), response['data']
         if str(SUCCESS) not in ' '.join(args) or not isinstance(raw, dict) or 'jobs' not in raw:
@@ -102,7 +93,6 @@ def setup(root, *, data=None):
 
 
 def projection():
-    """Actual public process output for unchanged status/repair readers."""
     import subprocess
     import tempfile
     from fixtures import async_ci_native

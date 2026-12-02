@@ -1,8 +1,3 @@
-"""Retention ownership receipts bound to Git's registered worktree identity.
-
-Only newly created worktrees may acquire a receipt. Legacy/unowned worktrees are
-preserved; an alias or a branch-name match alone cannot establish exclusive owner.
-"""
 from __future__ import annotations
 
 import json
@@ -12,7 +7,6 @@ from pathlib import Path
 import subprocess
 import sys
 
-# Also invoked directly by task-worktree, outside the CLI import router.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from task_scratch import path_identity, same_object, task_workspace
@@ -31,7 +25,6 @@ def git(path, *args):
 
 
 def git_path(path, *args):
-    # Older compatible Git may echo an unsupported path-format option first.
     output = git(path, *args).splitlines()
     if not output:
         raise ValueError("Git ownership probe returned no path")
@@ -39,11 +32,6 @@ def git_path(path, *args):
 
 
 def git_paths(path, *fields):
-    """One complete current topology observation, never a reusable permission.
-
-    Keep git_path's older-Git option-echo compatibility, but do not accept a
-    partial/extra result as positive evidence for any of the requested fields.
-    """
     raw = git(path, "rev-parse", "--path-format=absolute", *fields)
     output = raw.splitlines()
     if output and output[0] == "--path-format=absolute":
@@ -62,9 +50,6 @@ def registration_paths(worktree):
     if admin.is_symlink() or not admin.parent.samefile(common / "worktrees"):
         raise ValueError("worktree is not in the repository registration directory")
     registered = Path((admin / "gitdir").read_text().strip())
-    # Git may record macOS /var while callers use /private/var. Compare the
-    # registered physical directory/file, not spelling; this reference is never
-    # a deletion target, and retention separately rejects candidate aliases.
     if (registered.name != ".git" or registered.is_symlink()
             or not registered.parent.samefile(worktree)
             or not registered.samefile(worktree / ".git")):
@@ -81,7 +66,6 @@ def owner(worktree):
 
 
 def read_owner(worktree, admin):
-    """Receipt for the caller's just-validated registration, within its boundary."""
     path = admin / NAME
     if path.is_symlink():
         raise ValueError("redirected worktree ownership receipt")
@@ -107,19 +91,12 @@ def bind(worktree, workspace, task, *, created):
             "exclusive": bool(created and task), "identity": path_identity(worktree),
             "registration": path_identity(admin)}
     if created and task:
-        # Written only on successful physical creation, never on reuse/rebind.
         data["createdAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         from task_retention_identity import binding
         try:
             data["scheduledBinding"] = binding(worktree, workspace, task, admin)
         except (OSError, ValueError):
-            # Do not turn unavailable scheduled evidence into a new creation or
-            # manual-reader requirement. The incomplete legacy evidence remains
-            # readable; scheduled retention diagnoses and preserves it.
             pass
-    # A reuser encountering an unowned worktree writes a nonexclusive receipt.
-    # O_EXCL arbitrates with a concurrent creator: ownership can never be upgraded
-    # after another caller was admitted. An incomplete receipt fails closed.
     try:
         with path.open("x") as handle:
             json.dump(data, handle, sort_keys=True)

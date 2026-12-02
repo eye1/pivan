@@ -1,9 +1,3 @@
-"""Independent real publication refusals in the existing eight-worker pool.
-
-The shared fixture module remains stdlib-only. These were one indivisible
-17-subtest call (53.50s hosted), although every case owns separate repositories.
-No new executor, tier, CI shard or worker is introduced.
-"""
 from pathlib import Path
 import tempfile
 

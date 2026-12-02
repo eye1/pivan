@@ -1,4 +1,3 @@
-/** Preserve the existing permissive JSON contract; individual preferences validate only where they already did. */
 export function decodePreference<T>(raw: string | null, fallback: T): T {
   if (raw === null) return fallback;
   try {

@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""Regression checks for T0147's E0001-owned merge-triggered CI/CD boundary.
-
-The task run contract must keep these concepts; exact wording is not pinned (T1736).
-"""
 
 from pathlib import Path
 import unittest

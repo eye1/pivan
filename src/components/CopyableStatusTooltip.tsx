@@ -18,12 +18,9 @@ const COPY_FEEDBACK_RESET_MS = 1600;
 type CopyFeedbackState = "idle" | "copied" | "failed";
 
 type CopyableStatusTooltipProps = {
-  /** Short authored accessible name fallback. Native titles are suppressed. */
   hint: string;
-  /** Complete diagnostic text, also the exact appropriate clipboard payload. */
   tooltip: string;
   children: ReactElement;
-  /** Additive direct activation for memory's native button; other actions remain untouched. */
   trigger?: "separate" | "child";
   content?: ReactNode;
   surfaceClassName?: string;
@@ -32,9 +29,6 @@ type CopyableStatusTooltipProps = {
   closeDelayMs?: number;
 };
 
-/** Widget-owned delayed hover / immediate focus details, without moving focus.
- * Local disclosure mechanics only; diagnostics and consumer actions retain their owners.
- */
 export function CopyableStatusTooltip({
   hint,
   tooltip,
@@ -148,7 +142,6 @@ export function CopyableStatusTooltip({
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || (!open && openTimerRef.current === null)) return;
-      // A nested model/thinking picker owns its first Escape, not this disclosure.
       if (event.target instanceof Element && event.target.closest('[aria-modal="true"]')) return;
       event.stopPropagation();
       dismiss();
@@ -235,7 +228,6 @@ export function CopyableStatusTooltip({
       ref={wrapperRef}
       {...interaction}
       onMouseEnter={(event) => {
-        // React portal events bubble here too; only genuine widget entry admits hover.
         if (!event.currentTarget.contains(event.target as Node)) return;
         pointerWithinRef.current = true;
         cancelClose();
@@ -248,7 +240,6 @@ export function CopyableStatusTooltip({
         if (!restoringFocusRef.current) reveal();
       }}
       onClick={(event) => {
-        // Never reinterpret portalled Copy/footer events or native primary/label actions.
         if (!event.currentTarget.contains(event.target as Node)) return;
         const target = event.target as Element;
         if (trigger === "child" || !target.closest("button, a, input, label, select, textarea"))

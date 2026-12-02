@@ -48,7 +48,6 @@ function guardConfiguration(previous: GuardMode): {
   }
 }
 
-// Independent paid cache-warming opt-in; not changed by filesystem mode/off.
 function cacheWarmingExplicitlyEnabled(): boolean {
   try {
     const home = homedir();
@@ -74,8 +73,6 @@ function structuredDecision(event: ToolCallEvent, cwd: string): GuardDecision {
   const raw = input?.path ?? (event.toolName === "ls" ? "." : undefined);
   if (typeof raw !== "string" || !raw) return parserDecision("unknown", "path-field-missing");
   const roots = resolveAllowedRoots({ cwd });
-  // Pinned Pi structured paths normalize spaces/@/tilde and collapse dots BEFORE
-  // filesystem lookup, unlike physical shell symlink/parent semantics.
   const spaces = (value: string) => value.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ");
   const normalized = spaces(raw).replace(/^@/, "");
   if (normalized.startsWith("file:") || (normalized.startsWith("~") && !roots.home))
@@ -116,7 +113,7 @@ export default function pivanToolBoundaryGuard(pi: PiLikeApi, delegatedBash = fa
         elapsedMs: Math.round(elapsedMs * 100) / 100,
       });
     } catch {
-      shadowActive = false; // Advisory recording failure cannot block baseline execution.
+      shadowActive = false;
     }
     if (elapsedMs > 250 || ["parser-unavailable", "parser-limit"].includes(proposed.reasonCode))
       shadowActive = false;
@@ -199,7 +196,6 @@ export default function pivanToolBoundaryGuard(pi: PiLikeApi, delegatedBash = fa
     }
     return undefined;
   });
-  // Wired explicitly to the sole delegate after spawnHook and before local exec.
   return async (
     spawn: SpawnContext,
     options: {

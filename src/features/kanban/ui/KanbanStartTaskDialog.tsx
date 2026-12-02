@@ -34,11 +34,8 @@ export function StartTaskConfirmationDialog({
     navigation?: KanbanStartNavigationOptions,
   ) => void;
   defaultStayInKanban?: boolean;
-  /** T396 — App Settings default for QA manual smoke gate (optional, defaults to false) */
   defaultQaSmokeGate?: boolean;
-  /** T396 — App Settings default for Review/PR approval gate (optional, defaults to false) */
   defaultReviewPrGate?: boolean;
-  /** T147 — App Settings default for deploy/release approval gate (optional, defaults to false) */
   defaultDeployReleaseGate?: boolean;
 }) {
   const [stayInKanban, setStayInKanban] = useState(defaultStayInKanban);

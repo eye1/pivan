@@ -1,6 +1,5 @@
 export const SOURCES_ROOT = "pivan:sources";
 
-/** Frontend catalog membership is a projection; native operations retain path admission. */
 export interface SourceCapability {
   path: string;
   repository: string;
@@ -12,7 +11,6 @@ export function checkoutForPath<T extends SourceCapability>(
   return catalog.find((checkout) => path === checkout.path || path.startsWith(`${checkout.path}/`));
 }
 
-/** Collapsed repository/ancestor rows suspend descendant reads, without deleting expansion intent. */
 export function visibleSourceCheckout(
   catalog: readonly SourceCapability[],
   expanded: readonly string[],

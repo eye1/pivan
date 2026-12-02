@@ -1,27 +1,19 @@
-//! Fresh delegation-only creator capability after a confirmed conversation identity change.
-//! Pre-change revocation stays in `pi_live::send`. Renewal requires Pi's own success
-//! response for the newest outstanding identity command and is generation fenced.
-//! Revoked origins stay attached only for exact-request observation and settlement.
 use super::{RpcGlobalState, SharedStartChannel};
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// Bounded per live session: beyond this, delegation stays unavailable (manual Create).
 pub(crate) const MAX_ORIGINS: usize = 16;
 
 #[derive(Default)]
 pub(crate) struct Renewal {
     generation: u64,
     outstanding: VecDeque<(&'static str, u64)>,
-    /// Revoked earlier channels of this live session, oldest first.
     pub(crate) origins: Vec<SharedStartChannel>,
 }
 
 impl Renewal {
-    /// Record an identity command after its successful transport write. Pi answers
-    /// stdin commands in order, so responses correlate first-in, first-out.
     pub(crate) fn sent(&mut self, wire_kind: &'static str) {
         self.generation = self.generation.saturating_add(1);
         if self.outstanding.len() == MAX_ORIGINS {
@@ -30,8 +22,6 @@ impl Renewal {
         self.outstanding.push_back((wire_kind, self.generation));
     }
 
-    /// The generation to renew, only for a success response that settles the newest
-    /// outstanding identity command. Failures, mismatches and older responses never renew.
     pub(crate) fn confirmed(&mut self, value: &Value) -> Option<u64> {
         if value["type"] != "response" {
             return None;
@@ -42,7 +32,6 @@ impl Renewal {
         }
         let (kind, generation) = self.outstanding.pop_front()?;
         if kind != command {
-            // Unknown ordering: fail closed until the next confirmed command.
             self.outstanding.clear();
             return None;
         }
@@ -60,8 +49,6 @@ fn runtime_root() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(crate::harness_runtime::INSTALLED_HARNESS_RUNTIME))
 }
 
-/// Provision outside the registry lock, then install only if the same generation and
-/// channel are still current. A superseded fresh channel is dropped (and retired).
 pub(crate) fn renew(
     state: &Arc<Mutex<HashMap<String, super::PiRpcSessionHandle>>>,
     session_id: &str,
@@ -101,8 +88,6 @@ pub(crate) fn renew(
 }
 
 impl RpcGlobalState {
-    /// Exact-request routing across a session's generations: the one channel whose
-    /// private directory holds this request. Never a fallback to the current origin.
     pub(crate) fn creator_channel(
         &self,
         session: &str,

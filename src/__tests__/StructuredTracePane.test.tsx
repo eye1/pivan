@@ -4,10 +4,6 @@ import { TracePreviewPane } from "../shared/ui/StructuredTracePane";
 import type { ParsedTraceDocument, ParsedTraceEntry } from "../shared/taskArtifacts";
 import { makeTaskArtifactTab } from "./factories/index";
 
-// ---------------------------------------------------------------------------
-// Mocks
-// ---------------------------------------------------------------------------
-
 const workspace = await vi.hoisted(async () => {
   const { createWorkspaceMocks } = await import("./factories/workspaceMocks");
   return createWorkspaceMocks({
@@ -18,10 +14,6 @@ vi.mock("../services/workspace", () => ({
   readWorkspaceAssetDataUrl: workspace.mocks.readWorkspaceAssetDataUrl,
 }));
 beforeEach(() => workspace.reset());
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 function makeEntry(overrides: Partial<ParsedTraceEntry> = {}): ParsedTraceEntry {
   return {
@@ -39,14 +31,6 @@ function makeDocument(entries: ParsedTraceEntry[]): ParsedTraceDocument {
     hasStructuredSurface: true,
   };
 }
-
-// ---------------------------------------------------------------------------
-// TraceEntryCard
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// TracePreviewPane
-// ---------------------------------------------------------------------------
 
 describe("TracePreviewPane", () => {
   it("renders empty state with zero entries", () => {
@@ -69,7 +53,6 @@ describe("TracePreviewPane", () => {
     const { container } = render(
       <TracePreviewPane tab={tab} document={doc} onOpenMarkdownLink={vi.fn()} />,
     );
-    // Newest-first: the entry with "Second entry" should appear first
     const cards = container.querySelectorAll(".trace-entry-card");
     expect(cards.length).toBe(2);
     expect(cards[0].textContent).toContain("Latest entry");

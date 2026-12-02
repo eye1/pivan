@@ -1,6 +1,4 @@
 #!/bin/bash
-# Prepare the pinned Pi CLI package tree that Tauri bundles as an app resource.
-# Runtime uses external node to execute the bundled CLI and does not require npm.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
@@ -82,10 +80,8 @@ fi
 if [ "$needs_install" -eq 1 ]; then
   echo "Preparing bundled Pi CLI $EXPECTED_VERSION in $BUNDLE_DIR"
   (
-    # npm must see one physical package identity, not a logical checkout alias.
     cd -P "$BUNDLE_DIR"
     if [ -f "$PACKAGE_LOCK" ]; then
-      # Consume the pinned graph without rewriting tracked inputs.
       npm ci --prefix "$PWD" --omit=dev --no-audit --no-fund
     else
       npm install --prefix "$PWD" --omit=dev --no-audit --no-fund
@@ -106,8 +102,6 @@ if [ "$actual_version" != "$EXPECTED_VERSION" ]; then
   exit 1
 fi
 
-# Exact-input/result-checked replay and upstream receipt corrections.
-# Final inventory verification also covers unchanged warm preparations.
 node "$SCRIPT_DIR/patch-bundled-claude-code.mjs" "$BUNDLE_DIR"
 
 parser_assets_ready

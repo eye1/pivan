@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Report the macOS identity that matters for Pivan production screenshots.
-#
-# This intentionally does not try to read the macOS TCC database: recent macOS
-# versions usually deny direct reads. Instead it prints the stable app path,
-# bundle identifier, signing team, and active process paths so agents can decide
-# whether a Screen Recording prompt is a real blocker or stale/noisy guidance.
 set -u
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)

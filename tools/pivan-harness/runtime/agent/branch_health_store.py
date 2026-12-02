@@ -1,4 +1,3 @@
-"""Durable selected-workspace branch facts; never task or scratch owned."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -114,7 +113,7 @@ def validate(value, workspace):
     for name, repo in value['repositories'].items():
         latest = repo.get('latestResults')
         if latest is None:
-            continue  # Existing durable evidence is not migrated or replayed.
+            continue
         require(isinstance(latest, dict) and set(latest) == {'schemaVersion', 'refs', 'rows', 'notConfigured', 'checkedAt'}
                 and type(latest['schemaVersion']) is int and latest['schemaVersion'] == 1
                 and isinstance(latest['checkedAt'], str) and isinstance(latest['refs'], list)
@@ -153,7 +152,6 @@ def validate(value, workspace):
                          'current': False, 'outcomes': {}, 'failures': {}, 'history': []} for ref in latest['refs']}
         for ref, configuration in latest['notConfigured'].items():
             anchors[ref].update(state='not-configured', configuration=configuration)
-        # Reuse strict existing row/revision checks; never relax finite/full readers.
         validate({'schemaVersion': 2, 'workspace': str(workspace), 'generation': 0, 'tasks': {},
                   'repositories': {name: {'repository': name, 'branches': anchors, 'contexts': contexts}}}, workspace)
     for task in value["tasks"].values():
@@ -176,11 +174,6 @@ def validate(value, workspace):
 
 
 def same_directory(recorded, current):
-    """Durable binding: the saved inode of a directory; the saved device number is history only.
-
-    OS device numbers are renumbered by reboot/remount, so they are never authority.
-    Current-operation descriptor pins keep comparing the live (device, inode) pair.
-    """
     return (isinstance(recorded, list) and len(recorded) == 2
             and all(type(item) is int and item >= 0 for item in recorded)
             and recorded[1] == current[1])
@@ -257,15 +250,11 @@ class Store:
         value = validate(json.loads(raw), self.workspace)
         require(same_directory(value.get("workspaceIdentity"), self.workspace_identity),
                 "branch-health workspace generation replaced")
-        # Validated v1 facts are retained verbatim; only the derived store's
-        # version changes on its next normal atomic write. Old participants refuse.
         value["schemaVersion"] = 2
         return value
 
     @contextmanager
     def observation(self):
-        # Observation single-flight is independent of the short persistence lock:
-        # concurrent enrollment remains available during provider reads.
         with self.directory() as directory:
             fd = os.open("observe.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
                          0o600, dir_fd=directory)

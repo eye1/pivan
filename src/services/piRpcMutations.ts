@@ -1,9 +1,6 @@
-// Serialize multi-request name transactions with underlying Pi session mutations.
-// Tokens invalidate callers immediately, before an identity mutation waits its turn.
 const pending = new Map<string, Promise<unknown>>();
 const tokens = new Map<string, object>();
 
-/** Sessions with a pending serialized chain, not the number of queued operations. */
 export function getPiRpcPendingMutationSessionCount(): number {
   return pending.size;
 }

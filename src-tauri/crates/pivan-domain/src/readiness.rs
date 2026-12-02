@@ -1,4 +1,3 @@
-//! Readiness reports and deterministic evaluation of explicit probe outcomes.
 use serde::{Deserialize, Serialize};
 
 pub mod validation;
@@ -16,7 +15,6 @@ const PI_SETTINGS_DOCS_URL: &str = "https://pi.dev/docs/latest/settings";
 pub const UNIFIED_INSTALLER_DOCS_URL: &str =
     "https://github.com/codexa-bh/pivan#new-machine-install-with-pivan-workspace";
 
-/// Canonical manual Pi install command for Terminal remediation.
 pub const PI_INSTALL_COMMAND: &str = "curl -fsSL https://pi.dev/install.sh | sh";
 pub const PI_NOT_FOUND_SUMMARY: &str =
     "pi not found on the app PATH or as a normal Terminal command for the console user";
@@ -947,7 +945,6 @@ pub struct PiRuntimeDiagnostics {
     pub npm_role: String,
 }
 
-/// Report identity only; native launcher argv and handles never enter the core.
 pub struct PiRuntimeIdentity {
     pub source: String,
     pub pi_path: String,

@@ -119,16 +119,11 @@ interface UiPrefsState {
     applying: boolean;
     error: string | null;
   };
-  /** Presentation only; collection and current-run history remain mounted. */
   memoryIndicatorVisible: boolean;
   sidebarView: SidebarView;
-  /** Files-local user intent, remembered only during this app session. */
   filesSubtab: "workspace" | "sources" | "built-ins";
-  /** Nonpersisted token: delayed explicit file reveals cannot overwrite newer browsing intent. */
   fileBrowserIntentGeneration: number;
-  /** Successful explicit directory reveal pulse for controlled scroll/search reconciliation. */
   fileBrowserRevealRevision: number;
-  /** One-shot, nonpersisted repository reveal; group expansion and DOM refs stay in Sidebar. */
   gitRepositoryReveal: {
     workspaceRoot: string;
     taskPath: string;
@@ -140,40 +135,23 @@ interface UiPrefsState {
   activeCockpitRailPanel: CockpitRailPanel;
   cockpitPanelIntentGeneration: number;
   sidebarHidden: boolean;
-  /** T300 — GUI-local default model for fresh Pi sessions; null means use Pi default */
   defaultPiModel: DefaultPiModel | null;
-  /** T340 — GUI-local default thinking level for fresh Pi sessions; null means use Pi default */
   defaultPiThinkingLevel: DefaultPiThinkingLevel;
-  /** T057 — cockpit visibility is purely user-driven boolean, not persisted */
   cockpitVisible: boolean;
-  /** T083 — recents picker modal visibility; purely user-driven */
   recentsPickerVisible: boolean;
-  /** User-owned App Settings route; shared toolbar and /settings, never persisted. */
   appSettingsSection: "general" | "pi" | null;
-  /** T379 — user-owned Latest AI category filters; session-scoped, not persisted. */
   cockpitAiActivityEnabledCategories: CockpitAiActivityEnabledCategories;
-  /** Tool-type filters (Read, Write/Edit, Other); all off by default, session-scoped, not persisted. */
   cockpitAiToolGroups: CockpitAiToolGroups;
-  /** Exact inspection pin; null follows Latest. One bounded, nonpersisted UI intent. */
   cockpitAiSelection: CockpitAiSelection | null;
-  /** Lightweight per-open-session intent only; image resources stay in the active viewer. */
   smokeScreenshotBySession: Record<number, SmokeScreenshotSelection>;
-  /** T084/T377 — notifications; `autoDismissMs` makes low-severity notices transient. */
   notifications: Notification[];
   workspaceError: string | null;
-  /** T396 — GUI-local default Kanban Start QA manual smoke gate; persisted, default false */
   defaultKanbanQaSmokeGate: boolean;
-  /** T396 — GUI-local default Kanban Start Review/PR approval gate; persisted, default false */
   defaultKanbanReviewPrGate: boolean;
-  /** T147 — GUI-local default Kanban Start deploy/release approval gate; persisted, default false */
   defaultKanbanDeployReleaseGate: boolean;
-  /** Latest explicit Details target; survives board navigation, never persisted. */
   kanbanDetailTarget: { workspaceRoot: string; taskPath: string } | null;
-  /** Successful Start choice keyed by full workspace root; dialog drafts are local. */
   kanbanStayInKanbanByWorkspace: Record<string, boolean>;
-  /** Single persisted intake default, not active navigation; cleared on workspace change. */
   newSessionEpic: NewSessionEpicPreference | null;
-  /** App-wide persisted preference; each creation session captures its own consent. */
   guidedCreateAutostart: boolean;
 }
 
@@ -181,8 +159,6 @@ function clearMismatchedWorkspaceIntent(
   state: UiPrefsState,
   action: PayloadAction<WorkspaceSummary>,
 ) {
-  // Authoritative root facts, including initial hydration, own invalidation.
-  // Loading/no summary and same-root catalog refresh never delete the default.
   const root = action.payload.root;
   for (const [id, selection] of Object.entries(state.smokeScreenshotBySession)) {
     if (root && selection.workspaceRoot !== root) delete state.smokeScreenshotBySession[Number(id)];
@@ -220,7 +196,7 @@ const initialState: UiPrefsState = {
   kanbanStayInKanbanByWorkspace: {},
   newSessionEpic: null,
   guidedCreateAutostart: false,
-  sidebarView: "pi-sessions" as SidebarView, // default to AI Sessions on restart
+  sidebarView: "pi-sessions" as SidebarView,
   filesSubtab: "workspace",
   sidebarWidth: loadPref<number>("sidebar-width", 310),
   hideDone: loadPref<boolean>("hide-done", false),
@@ -232,11 +208,11 @@ const initialState: UiPrefsState = {
   sidebarHidden: loadPref<boolean>("sidebar-hidden", false),
   defaultPiModel: loadPref<DefaultPiModel | null>("default-pi-model", null),
   defaultPiThinkingLevel: loadPref<DefaultPiThinkingLevel>("default-pi-thinking-level", null),
-  cockpitVisible: false, // not persisted — cockpit opens only through explicit user action
-  recentsPickerVisible: false, // not persisted — ephemeral UI state
+  cockpitVisible: false,
+  recentsPickerVisible: false,
   appSettingsSection: null,
-  cockpitAiActivityEnabledCategories: DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES, // not persisted — reset on app restart
-  cockpitAiToolGroups: { ...DEFAULT_COCKPIT_AI_TOOL_GROUPS }, // not persisted — reset on app restart
+  cockpitAiActivityEnabledCategories: DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES,
+  cockpitAiToolGroups: { ...DEFAULT_COCKPIT_AI_TOOL_GROUPS },
   cockpitAiSelection: null,
   smokeScreenshotBySession: {},
   notifications: [],
@@ -294,7 +270,6 @@ export const uiPrefsSlice = createSlice({
       state.cleanup.applying = true;
       state.cleanup.operation = action.payload.saving ? "save" : "read";
       state.cleanup.error = null;
-      // A fresh read must not present an old projection as the current saved file.
       if (!action.payload.saving) state.cleanup.value = null;
     },
     cleanupReceived(state, action: PayloadAction<{ requestId: string; value: CleanupPreference }>) {
@@ -415,7 +390,6 @@ export const uiPrefsSlice = createSlice({
       state.cockpitPanelIntentGeneration += 1;
       state.activeCockpitRailPanel = action.payload;
     },
-    /** One-time validated prior intent; never ordinary live-event navigation. */
     recoveryTabsApplied(
       state,
       action: PayloadAction<{
@@ -443,29 +417,23 @@ export const uiPrefsSlice = createSlice({
       state.defaultPiModel = null;
       persistPref("default-pi-model", null);
     },
-    /** T340 — user chooses a GUI-local default thinking level */
     defaultPiThinkingLevelSet(state, action: PayloadAction<string>) {
       state.defaultPiThinkingLevel = action.payload;
       persistPref("default-pi-thinking-level", action.payload);
     },
-    /** T340 — user clears the GUI-local default thinking level (Use Pi default) */
     defaultPiThinkingLevelCleared(state) {
       state.defaultPiThinkingLevel = null;
       persistPref("default-pi-thinking-level", null);
     },
-    /** T057 — user clicks cockpit button to open it (visibility only; content is session-derived) */
     cockpitShown(state) {
       state.cockpitVisible = true;
     },
-    /** T057 — user clicks cockpit button to close it */
     cockpitHidden(state) {
       state.cockpitVisible = false;
     },
-    /** T083 — user opens recents picker via Cmd+E */
     recentsPickerShown(state) {
       state.recentsPickerVisible = true;
     },
-    /** T083 — user dismisses recents picker */
     recentsPickerHidden(state) {
       state.recentsPickerVisible = false;
     },
@@ -475,7 +443,6 @@ export const uiPrefsSlice = createSlice({
         sessionId: string;
         sessionPath: string | null;
         toolId: string;
-        /** Group of the inspected call; enabled alongside the pin without touching other filters. */
         toolGroup?: CockpitAiToolGroup;
       }>,
     ) {
@@ -510,7 +477,6 @@ export const uiPrefsSlice = createSlice({
       const { cockpitSessionId, ...selection } = action.payload;
       state.smokeScreenshotBySession[cockpitSessionId] = selection;
     },
-    /** T379 — user toggles Latest AI category filters; keep at least one category enabled. */
     cockpitAiActivityCategoryEnabledSet(
       state,
       action: PayloadAction<{ category: CockpitAiActivityCategory; enabled: boolean }>,
@@ -523,7 +489,6 @@ export const uiPrefsSlice = createSlice({
       state.cockpitAiActivityEnabledCategories = next;
       state.cockpitAiSelection = null;
     },
-    /** T1830 — user toggles a top-level tool-type filter; at least one filter of any kind stays enabled. */
     cockpitAiToolGroupEnabledSet(
       state,
       action: PayloadAction<{ group: CockpitAiToolGroup; enabled: boolean }>,
@@ -533,9 +498,7 @@ export const uiPrefsSlice = createSlice({
       state.cockpitAiToolGroups = next;
       state.cockpitAiSelection = null;
     },
-    /** T084/T377 — push a notification; persistent unless it carries `autoDismissMs`. */
     notificationPush(state, action: PayloadAction<Notification>) {
-      // IDs also key the rendered banners: repeated observations update one slot.
       const index = state.notifications.findIndex((notice) => notice.id === action.payload.id);
       if (index < 0) state.notifications.push(action.payload);
       else state.notifications[index] = action.payload;
@@ -544,21 +507,17 @@ export const uiPrefsSlice = createSlice({
       state.notifications = state.notifications.filter((n) => n.id !== action.payload);
     },
     workspaceErrorSet(state, action: PayloadAction<string | null>) {
-      // Skip no-op updates — most calls clear an error that's already null
       if (state.workspaceError === action.payload) return;
       state.workspaceError = action.payload;
     },
-    /** T396 — user sets the default QA manual smoke gate for Kanban Start dialogs */
     defaultKanbanQaSmokeGateSet(state, action: PayloadAction<boolean>) {
       state.defaultKanbanQaSmokeGate = action.payload;
       persistPref("kanban-default-qa-smoke-gate", action.payload);
     },
-    /** T396 — user sets the default Review/PR approval gate for Kanban Start dialogs */
     defaultKanbanReviewPrGateSet(state, action: PayloadAction<boolean>) {
       state.defaultKanbanReviewPrGate = action.payload;
       persistPref("kanban-default-review-pr-gate", action.payload);
     },
-    /** T147 — user sets the default deploy/release approval gate for Kanban Start dialogs */
     defaultKanbanDeployReleaseGateSet(state, action: PayloadAction<boolean>) {
       state.defaultKanbanDeployReleaseGate = action.payload;
       persistPref("kanban-default-deploy-release-gate", action.payload);
@@ -570,7 +529,6 @@ export const uiPrefsSlice = createSlice({
       state.gitRepositoryReveal = null;
       state.sidebarView = "tasks";
     });
-    // Invalidate intent from public lifecycle facts; Idle/artifact clear are not close.
     builder.addCase(sessionRemoved, (state, action) => {
       delete state.smokeScreenshotBySession[action.payload];
     });
@@ -589,7 +547,6 @@ export const uiPrefsSlice = createSlice({
       if (selection && selection.taskPath !== action.payload.taskPath)
         delete state.smokeScreenshotBySession[action.payload.sessionId];
     });
-    // Public fact names avoid importing a feature into the shared preference owner.
     builder.addMatcher(
       (action): action is PayloadAction<WorkspaceSummary> =>
         action.type === "workspace/workspaceLoaded" || action.type === "workspace/summaryRefreshed",

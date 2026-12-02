@@ -70,7 +70,7 @@ fn upstream_pairs_use_source_receipts_not_pipe_spacing_and_exclude_thinking() {
     assert_eq!(d.basis, "upstreamChunks");
     assert_eq!((d.tokens, d.elapsed_ms), (10, 4000));
     assert_eq!(s.first_ms, Some(1));
-    assert_eq!(s.elapsed_ms, 1); // A buffered native receipt must not compress the source interval.
+    assert_eq!(s.elapsed_ms, 1);
 }
 
 #[test]
@@ -85,7 +85,7 @@ fn same_source_chunk_never_gains_time_from_native_processing_and_rollback_fails_
     assert!(m.current_snapshot(5000).model_output.decode.is_none());
     m.model_delta_at(6000, 2000, OutputSubtype::Text, 0, "ghi", str::len);
     let d = m.current_snapshot(6000).model_output.decode.unwrap();
-    assert_eq!((d.tokens, d.elapsed_ms), (3, 1000)); // All first-chunk tokens were excluded.
+    assert_eq!((d.tokens, d.elapsed_ms), (3, 1000));
     m.model_delta_at(7000, 1999, OutputSubtype::Text, 0, "bad", str::len);
     let s = m.current_snapshot(7000);
     assert!(s.model_output.decode.is_none());
@@ -147,7 +147,7 @@ fn decode_bursts_do_not_poison_later_measurable_spans_and_reset_clears_pairs() {
     m.model_delta(6000, OutputSubtype::Text, 1, "same", str::len);
     m.model_delta(6001, OutputSubtype::Text, 1, "x", str::len);
     let d = m.current_snapshot(10000).model_output.decode.unwrap();
-    assert_eq!((d.tokens, d.elapsed_ms), (1, 1)); // no cap or extrapolation
+    assert_eq!((d.tokens, d.elapsed_ms), (1, 1));
     m.finish_outcome(10000, None, Outcome::Failed);
     assert!(m.current_snapshot(10000).model_output.complete);
     m.reset();
@@ -465,7 +465,7 @@ fn response_average_includes_wait_and_excludes_following_tools() {
     m.start(0);
     m.text_start(1000, 0);
     m.text_delta(2000, 0, "hello", |_| 1);
-    m.start(3000); // duplicate does not reset
+    m.start(3000);
     m.text_delta(4000, 0, " world", |_| 2);
     m.text_end(4000, 0);
     let s = m.snapshot(4500);
@@ -493,7 +493,7 @@ fn retries_and_invalid_or_hidden_usage_never_join_attempts() {
     m.finish(4000, Some(200.0), true);
     assert!(m.snapshot(4000).completed.is_none());
     m.start(5000);
-    m.finish(10000, Some(100.0), true); // hidden reasoning, no visible output
+    m.finish(10000, Some(100.0), true);
     let s = m.snapshot(10000);
     assert_eq!(s.completed.unwrap().duration_ms, 5000);
     assert_eq!(s.first_ms, None);
@@ -528,14 +528,14 @@ fn unavailable_tokenizer_preserves_timing_without_fake_zero_estimate() {
 fn matching_blocks_sum_time_and_counts_not_gaps_or_arguments() {
     let mut m = Measurements::default();
     m.start(0);
-    m.first_output(50); // independent tool-argument First
+    m.first_output(50);
     m.text_start(100, 0);
-    m.text_start(200, 0); // duplicate cannot restart
+    m.text_start(200, 0);
     m.text_delta(350, 0, "one", str::len);
     m.text_end(400, 0);
-    m.text_end(450, 0); // duplicate cannot add time
+    m.text_end(450, 0);
     m.thinking(500);
-    m.first_output(900); // arguments do not contribute tokens/time
+    m.first_output(900);
     m.text_start(1000, 2);
     m.text_delta(1100, 2, "two", str::len);
     m.text_end(1200, 2);
@@ -558,11 +558,11 @@ fn empty_block_is_measured_zero_but_missing_and_malformed_are_unavailable() {
             m.text_start(100, 0);
         }
         match case {
-            0 => {} // measured empty block
+            0 => {}
             1 => m.text_delta(200, 0, "outside", str::len),
-            2 => m.text_start(200, 1), // overlap
+            2 => m.text_start(200, 1),
             3 => m.text_delta(90, 0, "backwards", str::len),
-            4 => m.thinking(200), // missing end before exclusion
+            4 => m.thinking(200),
             5 => m.output_without_estimate(200),
             6 => m.text_delta(200, 1, "foreign", str::len),
             8 => {
@@ -596,7 +596,7 @@ fn interrupt_reset_and_tool_only_cannot_publish_text_rate() {
     m.start(400);
     m.first_output(450);
     m.finish(600, Some(500.0), true);
-    assert_eq!(m.statistics.summary.answer.first_ms_sum, 250.0); // interrupted 200 + tool-only 50
+    assert_eq!(m.statistics.summary.answer.first_ms_sum, 250.0);
     assert_eq!(m.statistics.summary.text.rate_measured_count, 0);
     m.reset();
     m.start(700);

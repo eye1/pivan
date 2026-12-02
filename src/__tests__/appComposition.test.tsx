@@ -22,8 +22,6 @@ import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks"
 import { applyClaudeCodeSubscription } from "../store/thunks/claudeCodeSubscriptionThunks";
 import { readFrontendSchedulerObservations } from "../lib/schedulerObservations";
 
-// Only the native/environment boundary is replaced. App, feature UI/workflows,
-// registered reducers, selectors, providers and portals are production modules.
 const native = vi.hoisted(() => ({
   invoke: vi.fn(),
   listeners: new Map<string, Set<(event: { payload: unknown }) => void>>(),
@@ -195,10 +193,8 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   expect(await screen.findByPlaceholderText("Type a message for pi...")).toHaveValue(
     "unsent session draft",
   );
-  // Retirement leaves no passive backup observer or acknowledged projection.
   expect(native.listeners.get("artifact-backup")?.size ?? 0).toBe(0);
   expect(store.getState().uiPrefs).not.toHaveProperty("artifactBackup");
-  // Both extracted seams remain real, with the existing provider/draft alive.
   fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
   const filters = screen.getByRole("button", { name: "Filters" });
   expect(filters).toHaveAttribute("aria-expanded", "false");
@@ -209,8 +205,6 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   fireEvent.keyDown(window, { key: "6", metaKey: true });
   expect(screen.queryByRole("dialog", { name: /velocity/i })).not.toBeInTheDocument();
   const card = screen.getByText("composition-task").closest("article")!;
-  // Keep the task-cancel identity assertion independent of acknowledged native
-  // preference facts. Use the real owner and mocked native boundary, not a UI mock.
   await act(async () => {
     await store.dispatch(applyClaudeCodeSubscription({ kind: "read" }));
   });
@@ -249,8 +243,6 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   expect(screen.queryByTestId("git-read-only-diff-viewer")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute("aria-expanded", "true");
   fireEvent.click(screen.getByRole("button", { name: "Open live cockpit" }));
-  // The existing portal switches between dock and fallback host; the provider,
-  // not textarea DOM identity, owns draft continuity across those switches.
   expect(screen.getByPlaceholderText("Type a message for pi...")).toHaveValue(
     "unsent session draft",
   );
@@ -268,7 +260,6 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   for (const event of ["file-changed", "ci-monitor:snapshot", "workspace-git-background"]) {
     expect(native.listeners.get(event)?.size, event).toBe(1);
   }
-  // Selected-workspace observation discovers enrollment independently of old task requests.
   expect(native.listeners.get("remote-ci-monitor:snapshot")?.size ?? 0).toBe(1);
   fireEvent.click(screen.getByRole("button", { name: /Reset workspace/i }));
   fireEvent.click(screen.getByRole("button", { name: /^Cancel$/i }));
@@ -278,7 +269,6 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   fireEvent.keyDown(window, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(store.getState().selection).toEqual(selection);
-  // Two actual workspace commands share the real generation guard; only IO is delayed.
   let finishOld!: (value: typeof workspace) => void;
   native.invoke.mockImplementationOnce(
     () =>
@@ -302,8 +292,6 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
     content: "# Composition document\n\nProtected fixture content.",
   });
   expect(store.getState().selection).toEqual(selection);
-  // A creator arrives as facts only; Open must use the real provider selection
-  // gesture, not only Redux live-session intent (which leaves the old tab active).
   const backgroundCreatorId = "guided-create-task-request-background";
   act(() => {
     store.dispatch(sessionConnected(backgroundCreatorId));
@@ -341,8 +329,6 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   );
   fireEvent.mouseDown(document.querySelector(".window-drag-strip")!, { button: 0 });
   expect(native.drag).toHaveBeenCalledOnce();
-  // Connected removal regression: real Editor/store/projection under admitted DNS
-  // failure, beyond two former recovery intervals. Only transport/time are replaced.
   vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
   autoSyncEnabled = true;
   await act(async () => {

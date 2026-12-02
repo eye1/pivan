@@ -1,4 +1,3 @@
-//! Retained notification-only session safety observations; no background sender.
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::mpsc::Sender;

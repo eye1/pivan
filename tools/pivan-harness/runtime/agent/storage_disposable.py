@@ -1,8 +1,3 @@
-"""Bounded read-only reuse of current scratch-category proof for disk estimates.
-
-Unproven/held/orphan allocations remain evidence/default. Never allocate state,
-read task contents, adopt directories or invoke retention to discover categories.
-"""
 import os
 from pathlib import Path
 import re
@@ -22,12 +17,10 @@ def inventory(workspace):
     deadline = time.monotonic() + MAX_SECONDS
     try:
         with state_directory(workspace) as directory:
-            # Listing only this exact private registration directory, not tmp or epics.
             with os.scandir(directory) as entries:
                 for entry in entries:
                     examined += 1
                     if examined > MAX_RECEIPTS or time.monotonic() >= deadline:
-                        # An incomplete proof inventory cannot imply a complete split.
                         return {"targets": [], "complete": False}
                     if not re.fullmatch(r"scratch-category-E[0-9]{4}-T[0-9]{4}-disposable\.json", entry.name):
                         continue
@@ -44,7 +37,6 @@ def inventory(workspace):
                         info = target.lstat()
                         targets.append({"path": str(target), "device": info.st_dev, "inode": info.st_ino})
                     except (OSError, ValueError, KeyError, TypeError):
-                        # Missing/stale/foreign/recovery proof never shortens classification.
                         continue
     except FileNotFoundError:
         pass

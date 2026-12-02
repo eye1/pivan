@@ -1,4 +1,3 @@
-"""Pure terminal-task retention clocks. Never use mtime or display completion dates."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -28,12 +27,6 @@ def iso(value):
 
 
 def terminal_generation(checklist, metadata, revision):
-    """Extract a conservative clock; the caller supplies durable admission revision.
-
-    A transition is usable only when it is the last lifecycle transition, has an
-    unambiguous terminal destination and every dated transition is ordered. A
-    missing terminal timestamp receives grace, never a guessed historical date.
-    """
     statuses = re.findall(r"^(?:## Status:|\*\*Status:\*\*)\s*(.+)$", checklist, re.M)
     if len(statuses) != 1:
         raise ValueError("ambiguous checklist status")
@@ -48,7 +41,6 @@ def terminal_generation(checklist, metadata, revision):
         if not isinstance(metadata, dict) or metadata.get("schemaVersion") != 1:
             raise ValueError("malformed Kanban metadata")
         lane = metadata.get("currentLane")
-        # Older cancelled tasks may project to Done. This is not itself a clock.
         if lane not in (None, "Done", TERMINAL[status]):
             raise ValueError("checklist/Kanban terminal state conflict")
         transitions = metadata.get("transitions", [])
@@ -77,7 +69,6 @@ def terminal_generation(checklist, metadata, revision):
 
 
 def current_closure(checklist, now, seconds):
-    """One current owner-written date; no board, history or observation clock."""
     if now.tzinfo is None or now.utcoffset() != timedelta(0):
         raise ValueError("injected clock must be UTC")
     statuses = re.findall(r"^(?:## Status:|\*\*Status:\*\*)[^\S\n]*(.+)$", checklist, re.M)
@@ -116,7 +107,6 @@ def plan_scratch(checklist, metadata, revision, now, *, category=None, policy=No
 
 
 def validate_legacy_worktree_clock(record):
-    """Preserve old physical clocks without treating them as terminal-age proof."""
     epoch = instant(record["clockAt"])
     first, last = instant(record["firstObservedAt"]), instant(record["lastObservedAt"])
     if last < first or epoch > first:
@@ -132,7 +122,6 @@ def validate_legacy_worktree_clock(record):
 
 
 def plan_worktree(checklist, metadata, revision, previous, now, *, policy=None):
-    """Current closure only; compatible records retain journals, never authority."""
     decision = current_closure(checklist, now, (policy or Policy()).worktreeSeconds)
     if decision["state"] == "nonterminal":
         record = {"generation": None, "terminalAt": None, "notTerminalSince": iso(now),
@@ -145,12 +134,6 @@ def plan_worktree(checklist, metadata, revision, previous, now, *, policy=None):
 
 
 def plan_clock(checklist, metadata, revision, previous, now, *, retention=RETENTION):
-    """Return decision plus proposed ledger record, without persistence or I/O.
-
-    The first observation of unknown history starts grace. Changing generation
-    replaces that record; nonterminal state invalidates it. Callers must preserve
-    the old record on diagnostic failures and persist only during explicit apply.
-    """
     if now.tzinfo is None or now.utcoffset() != timedelta(0):
         raise ValueError("injected clock must be UTC")
     generation = terminal_generation(checklist, metadata, revision)
@@ -170,8 +153,6 @@ def plan_clock(checklist, metadata, revision, previous, now, *, retention=RETENT
             raise ValueError("clock rollback or corrupt grace record")
         record = {**previous, "lastObservedAt": iso(now)}
     else:
-        # Changed lifecycle provenance without a new terminal timestamp could be
-        # an unobserved reopen/reclose. It never inherits a previously old epoch.
         use_terminal = terminal_at and (previous is None or terminal_at != previous.get("terminalAt"))
         if previous and previous.get("notTerminalSince") and terminal_at:
             use_terminal = use_terminal and instant(terminal_at) > instant(previous["notTerminalSince"])

@@ -1,4 +1,3 @@
-"""Copied fixture seeds never share mutable Git files, refs, origins or checkouts."""
 from pathlib import Path
 import shutil
 import subprocess

@@ -1,7 +1,6 @@
 import type { AppDispatch, RootState } from "../store";
 import { smokeScreenshotSelected, type SmokeScreenshotSelection } from "../slices/uiPrefsSlice";
 
-/** A synchronous user gesture, never called by metadata/image completion effects. */
 export const chooseSmokeScreenshot =
   (selection: SmokeScreenshotSelection & { cockpitSessionId: number }) =>
   (dispatch: AppDispatch, getState: () => RootState) => {

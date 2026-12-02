@@ -15,7 +15,6 @@ import {
 } from "../../../shared/piSessionStatus";
 import type { PiSessionTiming } from "../../../shared/piSessionTiming";
 
-/** Avg first alone rounds sub-hour seconds to tenths, carrying before splitting units. */
 function formatAverageFirstMs(ms: number): string {
   if (ms >= 3_600_000) return formatSessionElapsedMs(ms);
   const tenths = Math.round(ms / 100);
@@ -27,7 +26,6 @@ function formatAverageFirstMs(ms: number): string {
   return minutes ? `${minutes}m ${label}` : label;
 }
 
-/** Scalar projection with a visibility-aware presentation clock; never dispatches facts. */
 export function CockpitCallStatistics({
   statistics,
   cost,

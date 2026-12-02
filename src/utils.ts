@@ -3,7 +3,6 @@ export function workspaceRelativePath(path: string, root: string | null): string
   return path;
 }
 
-/** Don't make a known absolute file look identical to an unbound relative read. */
 export function unambiguousWorkspaceRelativePath(
   path: string,
   root: string | null,

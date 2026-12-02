@@ -1,9 +1,3 @@
-"""Disposable real-origin fixture and fake provider transport for native smoke.
-
-Only the provider boundary is faked; the source-native scheduler, app wire,
-retention orchestration, Git leases/deletion and lifecycle remain real. Never
-accept an arbitrary origin outside this newly prepared fixture.
-"""
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -54,7 +48,6 @@ def prepare(root):
     git(primary, "commit", "-m", "old delivered tip", date=old)
     git(primary, "remote", "add", "origin", str(remote))
     git(primary, "push", "origin", "main")
-    # Protection/refusal is server-enforced; no proactive provider gate.
     for bare, refs in ((remote, ['t0006-protected']),):
         hook = bare / 'hooks/update'
         patterns = '|'.join('refs/heads/' + ref + ':0000000000000000000000000000000000000000' for ref in refs)
@@ -108,9 +101,6 @@ def prepare(root):
         (task / "kanban.json").write_text(json.dumps(metadata))
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
-    # Keep 1,500 committed associations in a compact 30-packet catalog, now
-    # dominated by stale/malformed refs. None may spend live candidate slots.
-    # One old, delivered local ref is published between native opportunities.
     git(primary, "branch", "t0200-late")
     facts["t0200-late"] = {"protected": False, "prs": []}
     remaining = 1500 - 18
@@ -131,15 +121,12 @@ def prepare(root):
         (task / "kanban.json").write_text(json.dumps(metadata))
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
-    # This exact base conflict exists in the one current observation. A separate
-    # writer later adds another claim, demonstrating the accepted late race.
     claimant = workspace / 'epics/E0001-history/T0100-historical-null/kanban.json'
     value = json.loads(claimant.read_text())
     value['repositories'][0]['baseBranch'] = 't0007-conflict'
     claimant.write_text(json.dumps(value))
     tasks[str(claimant.parent.relative_to(workspace))]['kanban'] = claimant.read_text()
     git(primary, "push", "origin", "main:unrelated")
-    # Selected workspace is deliberately outside the managed repositories root.
     workspace_remote = root / "workspace-origin.git"
     git(root, "init", "--bare", str(workspace_remote))
     hook = workspace_remote / 'hooks/update'
@@ -162,8 +149,6 @@ def prepare(root):
         workspace_facts[branch] = {"protected": label == "protected", "permission": label == "permission", "prs": []}
     git(workspace, "add", ".")
     git(workspace, "commit", "-m", "terminal fixture associations", date=old)
-    # Commit ownership first, then replace metadata without removing the old
-    # live resource. The source-native scheduler must prove both independently.
     followup = "t0001-followup"
     git(primary, "branch", followup)
     git(primary, "push", "origin", followup)
@@ -228,7 +213,6 @@ def prepare(root):
 
 
 def write_bookkeeping(root, action):
-    """Separate cooperating writer, controlled to run inside slow proof windows."""
     from task_completion import task_writer
     root = root.resolve()
     before = json.loads((root / "before.json").read_text())
@@ -249,7 +233,6 @@ def write_bookkeeping(root, action):
             value["repositories"][0]["pullRequests"] = [{"number": 101,
                 "url": "https://github.com/fixture/demo/pull/101", "state": "merged",
                 "ci": f"bookkeeping observation {len(events)}", "taskLink": "T0101"}]
-            # Alternate unrelated nonclaiming additions/removals as well as CI.
             value["repositories"] = value["repositories"][:1]
             if len(events) % 2 == 0:
                 value["repositories"].append({"name": "demo", "baseBranch": "main",
@@ -266,8 +249,6 @@ def app(root, args):
     import task_retention_branches as branches
     import cli
     root = root.resolve()
-    # CLI startup deliberately replaces PATH with managed tooling. Bind only
-    # gh's executable here, not its parser/policy, to keep this fixture offline.
     real_run = branches.run
     def run(budget, primary, *arguments, **kwargs):
         if arguments[0] == "gh":
@@ -289,7 +270,7 @@ def app(root, args):
         nonlocal wrote_claim
         write("churn")
         if not wrote_claim:
-            write("claim")  # Accepted after the one current association scan.
+            write("claim")
             wrote_claim = True
         return original_apply(*arguments)
     branches.apply = apply
@@ -301,15 +282,12 @@ def app(root, args):
         return real_api(budget, primary, endpoint)
     branches.provider_repository, branches.api = provider, api
     result = cli.main(args)
-    # The connected native story must preserve a real explicit exact-base
-    # conflict, not merely provider-open/protected or age exclusions.
     if not git(root / "repositories/demo", "ls-remote", "origin", "refs/heads/t0007-conflict"):
         raise ValueError("native historical ownership conflict was not preserved")
     return result
 
 
 def gh_response(root, endpoint):
-    """Real subprocess wire fixture, including the actual known HTTP refusal."""
     from urllib.parse import parse_qs, unquote, urlparse
     root = root.resolve()
     workspace = endpoint.startswith("repos/fixture/workspace")

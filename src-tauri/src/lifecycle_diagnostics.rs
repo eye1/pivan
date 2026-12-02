@@ -1,4 +1,3 @@
-//! Best-effort bounded native/WebKit facts, never provider content or worker authority.
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -14,7 +13,6 @@ static WRITE: Mutex<Counters> = Mutex::new(Counters {
     sequence: 0,
     document_generation: 0,
 });
-// Independent of journal configuration, locks and I/O; recreated with the native process.
 static UI_DOCUMENTS: UiDocumentCounter = UiDocumentCounter(AtomicU64::new(0));
 const MAX_UI_RELOADS: u64 = (1_u64 << 53) - 1;
 
@@ -23,8 +21,6 @@ struct UiDocumentCounter(AtomicU64);
 impl UiDocumentCounter {
     fn observe(&self, label: &str, event: Event) -> Option<u64> {
         if label == "main" && event == Event::DocumentLoadStarted {
-            // compare/exchange supports both older Rust and newer toolchains that
-            // deprecate fetch_update; saturation must remain atomic under contention.
             let mut starts = self.0.load(Ordering::Relaxed);
             loop {
                 let next = starts.saturating_add(1).min(MAX_UI_RELOADS + 1);
@@ -107,7 +103,6 @@ impl Counters {
     }
 }
 
-// The adapter sends a closed numeric vocabulary, never notification text or userInfo.
 #[cfg(any(target_os = "macos", test))]
 fn macos_event(code: u32) -> Option<Event> {
     match code {
@@ -150,8 +145,6 @@ fn entry(event: Event, boot: &str, counters: &Counters, uptime: Duration) -> ser
     })
 }
 
-/// Start process-lifetime observers only once, from native app setup on the main thread.
-/// None of these observations authorize UI reload, session recovery or worker cleanup.
 pub(crate) fn start() {
     START.call_once(|| {
         #[cfg(target_os = "macos")]
@@ -160,7 +153,6 @@ pub(crate) fn start() {
                 fn pivan_lifecycle_os_version(major: *mut i64, minor: *mut i64, patch: *mut i64);
             }
             let (mut major, mut minor, mut patch) = (0, 0, 0);
-            // NSProcessInfo supplies numeric OS identity, without spawning a command.
             unsafe { pivan_lifecycle_os_version(&mut major, &mut minor, &mut patch) };
             let _ = OS_VERSION.set([major, minor, patch]);
         }
@@ -175,12 +167,9 @@ pub(crate) fn start() {
                     record(event);
                 }
             }
-            // The Objective-C adapter retains process-lifetime notification tokens.
             unsafe { pivan_lifecycle_observe(observe) };
             record(Event::MacosObserversStarted);
         }
-        // A native heartbeat is not a renderer-health check. Sleep once per iteration:
-        // waking after a long gap must never generate a backlog/catch-up burst.
         let observer = crate::scheduler_observations::observe("heartbeat", None, true, "5 min");
         let _ = std::thread::Builder::new()
             .name("pivan-lifecycle".into())
@@ -222,8 +211,6 @@ fn record_result(event: Event) -> bool {
     };
     counters.advance(event);
     let uptime = CLOCK.get_or_init(Instant::now).elapsed();
-    // Sequence numbers include attempted writes; gaps are not invented success.
-    // No logging error may change app/worker behavior or leak paths in an error log.
     append(root, &entry(event, boot, &counters, uptime).to_string()).is_ok()
 }
 
@@ -288,7 +275,6 @@ pub(crate) fn configure<R: tauri::Runtime>(
         if webview.label() == "main" {
             record(Event::WebcontentTerminated);
         }
-        // Preserve Tauri's default crash fallback, never kill/restart Pi here.
         if webview.reload().is_err() && webview.label() == "main" {
             record(Event::WebcontentReloadFailed);
         }

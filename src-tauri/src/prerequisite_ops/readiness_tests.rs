@@ -1,4 +1,3 @@
-//! Connected characterization: real selection, subprocesses and report mapping.
 #![cfg(unix)]
 use super::*;
 use crate::test_support::{env_guard, HomeGuard};

@@ -1,4 +1,3 @@
-"""The provider-free fixture exercises normal Resume without injecting phase totals."""
 import json
 import os
 from pathlib import Path

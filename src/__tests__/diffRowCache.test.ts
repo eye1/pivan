@@ -59,7 +59,6 @@ describe("bounded exact-input diff rows", () => {
 
   it("bounds retained inputs plus rows by bytes, not just entry count", () => {
     const sample = createDiffRowCache().get("a", "A", 3);
-    // 512 entry + full UTF-16 inputs + 160 row + both retained row texts.
     expect(sample.estimatedBytes).toBe(512 + 4 + 160 + 4);
     const cache = createDiffRowCache({ maxBytes: sample.estimatedBytes + 1 });
     cache.get("a", "A", 3);

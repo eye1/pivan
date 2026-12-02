@@ -1,4 +1,3 @@
-"""Actual pinned-scanner boundary fixtures; no candidate module is imported."""
 import importlib.util
 import json
 from pathlib import Path
@@ -95,7 +94,6 @@ def test_changed_baseline_and_now_used_finding_are_stale(repo):
 
 
 def test_cross_module_name_use_requires_stale_disposition_maintenance(repo):
-    # Vulture tracks names globally, not which module owns the called function.
     original = "def discover():\n    return 1\n"
     put(repo, "old.py", original)
     config = accept(repo)
@@ -112,14 +110,12 @@ def test_cross_module_name_use_requires_stale_disposition_maintenance(repo):
     assert "new=0 stale=1" in result.stdout
     assert (repo / "old.py").read_text() == original
 
-    # Retire only the reviewed stale entry; this does not prove old.py is used.
     config["entries"].clear()
     (repo / check.CONFIG).write_text(json.dumps(config))
     result = invoke(repo)
     assert result.returncode == 0, result.stderr
     assert "new=0 stale=0" in result.stdout
 
-    # If the masking usage goes away, both definitions must be reviewed again.
     put(repo, "caller.py", "print('no production discover call')\n")
     result = invoke(repo)
     assert result.returncode == 3, result.stderr

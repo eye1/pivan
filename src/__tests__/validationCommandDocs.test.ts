@@ -26,7 +26,6 @@ function collectTextFiles(path: string): string[] {
   return readdirSync(path).flatMap((entry) => collectTextFiles(join(path, entry)));
 }
 
-// Runner dispatch/stage contracts belong to executable Python fixtures, not command inventories.
 describe("validation command documentation", () => {
   it("canonical format:js script is cacheless (no --cache flag)", () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf8"));

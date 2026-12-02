@@ -74,7 +74,6 @@ def test_rejections(fixture, monkeypatch, case):
 def test_finalizer_only_publishes_after_successful_tail(fixture, monkeypatch, stage):
     root, predecessor, target, channel, binding = fixture
     successor.register(target)
-    # Isolate finalizer ordering, not acceptance/PR policy, covered by finalizer suite.
     monkeypatch.setattr(finalizer, "register_base_remote_ci", lambda *args: True)
     monkeypatch.setattr(finalizer, "verify_lock_owner", lambda *args: True)
     monkeypatch.setattr(finalizer, "verify_checklist", lambda *args: stage != "verify")
@@ -134,7 +133,6 @@ def test_growth_after_stat_is_bounded_and_refused(tmp_path, monkeypatch, limit):
 @pytest.mark.parametrize("limit", [16384, 262144])
 def test_encoded_publication_and_replay_boundary(tmp_path, limit):
     path = tmp_path / "record.json"
-    # Default JSON publication escapes é: encoded size, not characters, binds.
     payload = {"text": "é" * (limit // 12)}
     size = len(json.dumps(payload).encode("utf-8"))
     payload["text"] += "a" * (limit - size)

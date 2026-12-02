@@ -29,7 +29,6 @@ export function resetChoiceMocks() {
   modelChoices.invalidate();
 }
 
-/** Isolate task/UI mutation stories from independently acknowledged native facts. */
 export function seedModelContext(store: ReturnType<typeof createTestStore>) {
   store.dispatch(claudeCodeRequested({ requestId: "known-context", operation: "read" }));
   store.dispatch(

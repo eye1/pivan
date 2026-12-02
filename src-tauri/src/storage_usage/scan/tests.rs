@@ -74,7 +74,7 @@ fn allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only() {
         + blocks(&repo.join("outside alias"));
     assert_eq!(result[0].allocated_bytes, Some(expected));
     assert!(blocks(&sparse) < fs::metadata(&sparse).unwrap().len());
-    assert_eq!(result[3].allocated_bytes, Some(0)); // missing optional artifacts
+    assert_eq!(result[3].allocated_bytes, Some(0));
     assert_eq!(
         result[5].allocated_bytes,
         Some(blocks(&f.workspace.join("tmp")) + blocks(&f.workspace.join("tmp/source-worktree")))
@@ -240,7 +240,7 @@ fn ordered_exhaustion_makes_progress_without_freshening_skipped_rows() {
     );
     assert!(scratch_first[5].attempted);
     assert_eq!(scratch_first[5].status, "partial");
-    assert!(scratch_first[4].allocated_bytes.is_none()); // unvisited carve is not a fresh zero
+    assert!(scratch_first[4].allocated_bytes.is_none());
     for i in 0..6 {
         rows[i] = super::super::merge_category(&rows[i], first[i].clone(), 100, 1);
     }
@@ -324,10 +324,6 @@ fn reordered_shared_inodes_and_coupled_scratch_are_disjoint_even_after_partial_c
                 + blocks(&f.workspace.join("tmp/E0005/T0001"))
         )
     );
-    // Visit all five tmp entries (E0005, T0001, disposable, shared,
-    // evidence-link), regardless of readdir order. The old budget of three
-    // could stop at the new canonical ancestors before observing any link.
-    // Earlier non-scratch coverage is still unvisited, so sharing is unresolved.
     let partial = scan([5, 0, 1, 2, 3], 5);
     for row in &partial[4..6] {
         assert_ne!(row.status, "complete");
@@ -475,7 +471,6 @@ const MAX_ENTRIES: usize = 2_000_000;
 
 pub(super) const MAX_TIME: Duration = Duration::from_secs(60);
 
-// Test-only legacy proof inputs ensure observation never depends on deletion permission.
 #[allow(dead_code)]
 #[derive(Clone, Debug)]
 struct ProofTarget {
@@ -534,14 +529,12 @@ impl Scan<'_> {
     }
     fn count(&mut self, node: Node, category: usize) {
         self.disposable_visited |= category == 4;
-        // Defer multi-link non-directory blocks, never discover additional paths.
         if !node.directory && node.links > 1 {
             let entry = self
                 .shared
                 .entry(node.identity())
                 .or_insert((node, category, 0));
             entry.2 |= 1 << category;
-            // Display order is canonical: Disposable precedes Other within tmp.
             if category < entry.1 {
                 entry.1 = category;
             }
@@ -836,8 +829,6 @@ fn measure_with_budget(
     let mut roots: Vec<&Path> = data.iter().map(PathBuf::as_path).collect();
     roots.extend(repositories);
     roots.extend(worktrees);
-    // Reject lexical overlap before opening/enumerating any root. Pin additionally
-    // refuses alias ancestors, so canonical overlap cannot hide behind a symlink.
     let unsafe_topology = roots.iter().any(|p| {
         !p.is_absolute()
             || *p == Path::new("/")
@@ -886,11 +877,9 @@ fn measure_with_budget(
         }
     }
     if !scan.disposable_visited && scan.categories[5].status != "complete" {
-        // No current carve was measured: an incomplete dependency is not a zero reading.
         scan.categories[4].allocated_bytes = None;
         scan.categories[4].status = "unavailable";
     }
-    // Both outputs depend on a complete tmp traversal, including carved descendants.
     if scan.categories[4].status != "complete" || scan.categories[5].status != "complete" {
         scan.reason(4, "scratch-split-incomplete");
         scan.reason(5, "scratch-split-incomplete");

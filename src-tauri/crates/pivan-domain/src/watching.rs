@@ -1,4 +1,3 @@
-//! Lexical watch scope; native subscription ownership is deliberately separate.
 use std::path::{Path, PathBuf};
 
 const IGNORE_PATTERNS: &[&str] = &[
@@ -38,14 +37,10 @@ impl WatchScope {
         }
     }
 
-    /// Positive Workspace tree admission for native subscription planning.
-    /// Scratch/legacy repositories and Git metadata have separate explicit owners.
     pub fn accepts_native_workspace_path(&self, path: &Path) -> bool {
         let Ok(relative) = path.strip_prefix(&self.workspace_root) else {
             return false;
         };
-        // Retained outputs and legacy private backup configuration have no
-        // automatic observer. Reject before native traversal or metadata reads.
         !relative.starts_with("artifacts")
             && !relative.starts_with(".pivan/artifact-backup")
             && !relative
@@ -128,8 +123,6 @@ pub fn is_git_metadata_path(path: &Path) -> bool {
         || matches!(rest, [dir, _worktree, logs, name] if dir == "worktrees" && logs == "logs" && name == "HEAD")
 }
 
-/// Directory inodes needed to discover narrow Git metadata; not recursive roots
-/// and not delivered Git facts merely because their topology changes.
 pub fn is_git_watch_container(path: &Path) -> bool {
     let parts: Vec<_> = path.components().map(|part| part.as_os_str()).collect();
     let Some(index) = parts.iter().position(|part| *part == ".git") else {
@@ -162,7 +155,6 @@ pub fn is_ignored(path: &Path) -> bool {
 }
 
 impl WatchScope {
-    /// Apply before any event-time filesystem observation.
     pub fn accepts(&self, path: &Path) -> bool {
         self.contains(path)
             && !self.is_legacy_workspace_repo_path(path)

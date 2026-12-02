@@ -1,8 +1,6 @@
-//! Compatibility command for app-owned compiled GUI prompts. No workspace I/O.
 use pivan_application::workspace::files::{self, PromptRead};
 use pivan_domain::workspace::files::WorkspacePromptTemplate;
 
-// Single text authority for dev and packaged builds. Missing/non-UTF-8 assets fail compilation.
 const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
     (
         "harness-prompts/questionnaire-clarification.md",
@@ -73,7 +71,6 @@ pub(crate) fn read_workspace_prompt_template(
     files::read_prompt(&NativePromptRead, id)
 }
 
-/// The browser shares both existing embedded authorities, never a second path list.
 fn browser_corpus(
 ) -> impl Iterator<Item = (pivan_domain::workspace::files::BuiltInAsset, &'static [u8])> {
     use pivan_domain::workspace::files::BuiltInAsset;

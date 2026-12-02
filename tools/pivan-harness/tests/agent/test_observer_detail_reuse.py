@@ -1,8 +1,3 @@
-"""Retained explicit-proof transport safety; task-observer cache is retired.
-
-Branch persistence, recency/reuse, interruption and fair budgets are covered at
- their current owner in test_branch_health.py, not by rewriting task alarms.
-"""
 import json
 import os
 from pathlib import Path

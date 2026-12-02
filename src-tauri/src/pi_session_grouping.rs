@@ -1,4 +1,3 @@
-//! Optional display-only epic association. Never transcript mutation or execution authority.
 #[cfg(test)]
 mod tests;
 use serde::{Deserialize, Serialize};
@@ -42,8 +41,6 @@ struct Identity {
     header_id: String,
     inode: u64,
 }
-/// Historical sidecars also recorded the OS device number. It is read as evidence only:
-/// devices are renumbered by reboot/remount and never decide whether a grouping applies.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SavedIdentity {
@@ -129,7 +126,6 @@ impl Identity {
         hash.update(self.inode.to_le_bytes());
         format!("{:x}.json", hash.finalize())
     }
-    /// Pre-T1754 name, which also hashed the saved device number.
     fn legacy_filename(&self, device: u64) -> String {
         let mut hash = Sha256::new();
         for field in [
@@ -230,8 +226,6 @@ fn consistent(saved: &SavedEnvelope, identity: &Identity) -> bool {
         && saved.identity.is(identity)
         && saved.generation != 0
 }
-/// Historical sidecars are named by a hash that included the saved device. A bounded
-/// directory scan finds the one record for the same transcript/workspace/header/inode.
 fn legacy(root: &Path, identity: &Identity) -> Result<Option<SavedEnvelope>, String> {
     let paths = fs::read_dir(root)
         .map_err(|_| "Grouping directory unavailable")?
@@ -256,7 +250,7 @@ fn legacy_candidates(
             continue;
         }
         let Ok(Some(saved)) = read_saved(&path) else {
-            continue; // Unrelated or malformed neighbours are preserved untouched.
+            continue;
         };
         let named = saved.identity.device.is_some_and(|device| {
             path.file_name()
@@ -313,7 +307,6 @@ fn save(
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
         .open(root)
         .map_err(|_| "Grouping directory unavailable")?;
-    // Directory-inode flock serializes compare/publish across app processes too.
     if unsafe { libc::flock(directory.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         return Err("Grouping storage busy".into());
     }
@@ -325,7 +318,6 @@ fn save(
         return Err("Unknown grouping epic".into());
     }
     let saved = load(root, identity)?;
-    // Absent knowledge preserves the prior fact, including explicit ordinary type.
     let epic_id = epic
         .map(|value| value.map(str::to_owned))
         .unwrap_or_else(|| saved.as_ref().and_then(|value| value.epic_id.clone()));
@@ -343,7 +335,6 @@ fn save(
         }
     }
     check_root(root)?;
-    // v2 fences older strict v1 writers: their load refuses before replacement.
     let bytes = serde_json::to_vec(&Envelope {
         schema_version: 2,
         identity: identity.clone(),
@@ -366,8 +357,6 @@ fn save(
     Ok(())
 }
 
-/// One native live owner. Identity commands revoke inherited launch context; only a
-/// subsequent explicit context update can bind a newly observed target.
 #[derive(Default)]
 pub(crate) struct LiveGrouping {
     desired: Option<Option<String>>,
@@ -404,7 +393,6 @@ impl LiveGrouping {
             return Ok(());
         }
         let identity = Identity::read(Path::new(path), Path::new(workspace))?;
-        // An authoritative invalid assignment clears the old fallback, never guesses.
         let epic = self.desired.as_ref().map(|epic| {
             epic.as_deref()
                 .filter(|epic| valid_epic(&identity.workspace, epic))
@@ -421,9 +409,6 @@ impl LiveGrouping {
     }
 }
 
-/// Inventory optional sidecars once, then validate only relevant exact histories.
-/// No catalog/header ID is trusted as a replacement for the current file header.
-/// Unusable optional evidence stays diagnostic, just like selected-history recovery.
 pub(crate) fn picker_epics(
     root: &Path,
     workspace: &Path,

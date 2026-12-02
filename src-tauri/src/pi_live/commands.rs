@@ -1,4 +1,3 @@
-//! Command encoding and legacy aliases stay on the Pi wire boundary.
 use pivan_domain::pi_live::CommandIntent;
 use serde_json::Value;
 
@@ -11,11 +10,9 @@ pub(super) fn intent(kind: &str) -> CommandIntent {
     }
 }
 
-/// Pi `response.command` values for identity commands after alias encoding.
 pub(super) const IDENTITY_WIRE_KINDS: [&str; 4] =
     ["new_session", "clone", "switch_session", "fork"];
 
-/// The wire kind an identity-changing command is answered under, if any.
 pub(super) fn identity_wire_kind(kind: &str) -> Option<&'static str> {
     match kind {
         "new_session" => Some("new_session"),
@@ -66,7 +63,6 @@ pub(super) fn encode(original: &str, value: &Value) -> Result<String, String> {
             validated_thinking_level(value.get("level").unwrap_or(&Value::Null))?;
             return Ok(original.to_owned());
         }
-        // Direct RPC commands and unknown extensions preserve original bytes.
         _ => return Ok(original.to_owned()),
     };
     if let Some(id) = value.get("id") {

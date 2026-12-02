@@ -1,4 +1,3 @@
-"""Isolation/negative contracts for the test-only once-selected Git boundary."""
 import os
 from pathlib import Path
 import shutil
@@ -31,7 +30,6 @@ else
   printf '%s\\n' "$@"
 fi
 ''')
-    # Deterministic candidates, but real selector, adapter rejection and probe.
     monkeypatch.setattr(policy, "installed_candidates", lambda tool, path: [adapter, backing])
     env = dict(os.environ, PATH=str(adapter.parent),
                PIVAN_MANAGED_GIT_TOOLS_ROOT=str(tmp_path / "absent managed root"))
@@ -132,7 +130,7 @@ def test_nested_invocations_and_fixture_overrides_remain_isolated(tmp_path, monk
     with fixture_git_path(env):
         outer = env["PATH"]
         with fixture_git_path(env) as selected:
-            assert selected is None  # Already direct Git; no second selection.
+            assert selected is None
             assert env["PATH"] == outer
         independent = dict(original)
         with fixture_git_path(independent):
@@ -140,7 +138,6 @@ def test_nested_invocations_and_fixture_overrides_remain_isolated(tmp_path, monk
             assert independent["PATH"] != outer
         assert not inner.exists()
         assert Path(outer.split(os.pathsep)[0]).is_dir()
-        # Dedicated runtime/adapter tests can override PATH inside the session.
         override = executable(tmp_path / "fixture override" / "git", "exit 37\n")
         child_env = dict(env, PATH=str(override.parent))
         assert subprocess.run(["git"], env=child_env).returncode == 37
@@ -149,7 +146,6 @@ def test_nested_invocations_and_fixture_overrides_remain_isolated(tmp_path, monk
 
 
 def test_layout_waits_for_maintenance_writer_before_copy_and_reuses_seed(tmp_path, monkeypatch):
-    """Controlled child lifetime + real Git policy; no timing/stress assumption."""
     cache = tmp_path / "seed cache"
     cache.mkdir()
     children = []
@@ -175,8 +171,6 @@ lock.unlink()
         repo.mkdir()
         subprocess.run(["git", "init", "-b", "main", str(repo)],
                        check=True, capture_output=True)
-        # Model the maintenance child's lifetime from the effective real-Git
-        # configuration, rather than relying on a machine's auto-GC threshold.
         synchronous = subprocess.run(
             ["git", "-C", str(repo), "config", "--type=bool", "--get",
              "maintenance.autoDetach"], check=True, capture_output=True, text=True,
@@ -192,17 +186,14 @@ lock.unlink()
 
     def copy_file(src, dst):
         if Path(src).name == "maintenance.lock":
-            # Deterministically remove an enumerated lock via its owner.
-            # Real copy2/copytree must propagate the missing-file error.
             finish(children[-1])
         return shutil.copy2(src, dst)
 
     def copy_after_enumeration(source, destination, *args, **kwargs):
-        if not args:  # Recursive copytree calls already carry copy_file.
+        if not args:
             kwargs["copy_function"] = copy_file
         return copytree(source, destination, *args, **kwargs)
 
-    # Force the unsafe ambient policy so the unfixed helper fails consistently.
     monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
     monkeypatch.setenv("GIT_CONFIG_KEY_0", "maintenance.autoDetach")
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")
@@ -226,7 +217,6 @@ def test_layout_construction_config_restores_nested_failure_and_explicit_overrid
     monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
     monkeypatch.setenv("GIT_CONFIG_KEY_0", "user.name")
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", "Inherited identity")
-    # Even dormant entries that construction temporarily uses must be restored.
     monkeypatch.setenv("GIT_CONFIG_KEY_1", "unused.key")
     monkeypatch.setenv("GIT_CONFIG_VALUE_1", "dormant")
     original = dict(os.environ)
@@ -242,7 +232,6 @@ def test_layout_construction_config_restores_nested_failure_and_explicit_overrid
         assert config("--get", "user.name") == "Inherited identity"
         for option in ("gc.autoDetach", "maintenance.autoDetach"):
             assert config("--type=bool", "--get", option) == "false"
-            # Tests deliberately overriding automatic behavior remain meaningful.
             assert subprocess.run(
                 ["git", "-c", f"{option}=true", "config", "--get", option],
                 check=True, capture_output=True, text=True,
@@ -288,7 +277,6 @@ def test_failed_layout_build_is_not_cached_and_copy_errors_propagate(tmp_path, i
         assert copy_repository_layout(target, key="recover", build=build)
         assert (target / "repo/complete").read_text() == "complete"
         assert not (target / "partial").exists()
-        # A real dangling source is still an error, not silently ignored.
         (builds[-1] / "repo/missing").symlink_to("absent")
         with pytest.raises(shutil.Error):
             copy_repository_layout(tmp_path / "broken copy", key="recover", build=build)
@@ -372,7 +360,6 @@ def test_complete_publication_seed_has_independent_objects_refs_and_origins(tmp_
         assert git(remote2, "rev-parse", "main").stdout.strip() == head
         assert git(seed / "remote.git", "rev-parse", "main").stdout.strip() == head
         assert not (ws2 / "only-first.txt").exists()
-        # Never merge a cached layout into an existing caller-owned target.
         with pytest.raises(FileExistsError):
             init_repo_with_remote(second)
         assert git(ws2, "rev-parse", "HEAD").stdout.strip() == head

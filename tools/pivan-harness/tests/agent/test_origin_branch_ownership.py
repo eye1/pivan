@@ -1,4 +1,3 @@
-"""Current exact/named associations replace committed ownership archaeology."""
 from copy import deepcopy
 from datetime import timedelta
 import json

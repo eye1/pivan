@@ -1,12 +1,9 @@
-"""Bounded owned-process execution for the offline captured CI replay."""
 import os
 from pathlib import Path
 import signal
 import subprocess
 import time
 
-# A complete replay measured ~5.4s locally before contention, including real
-# per-query adapter/version checks. Keep seconds-scale headroom, not 60s waits.
 REPLAY_TIMEOUT = 15
 
 
@@ -20,8 +17,6 @@ def run(command, *, cwd, env, input=None, timeout=REPLAY_TIMEOUT):
         stdout, stderr = child.communicate(input=input, timeout=timeout)
         return subprocess.CompletedProcess(command, child.returncode, stdout, stderr)
     except subprocess.TimeoutExpired as error:
-        # Killing only the CLI leaves its runtime/provider children holding pipes
-        # open. This private session contains only the fixture's owned children.
         try:
             os.killpg(child.pid, signal.SIGKILL)
         except ProcessLookupError:

@@ -54,8 +54,6 @@ Port: PIVAN_DEV_BRIDGE_PORT, else PIVAN_SMOKE_BRIDGE_PORT, else 17654.
 USAGE
 }
 
-# Help for one command. Text only: no request, no interpreter. Every dispatch label at the
-# end of this file has a topic here; scripts/tests/test_dev_bridge_help_cli.py compares them.
 command_help() {
   case "$1" in
     results)

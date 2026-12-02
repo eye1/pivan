@@ -1,5 +1,3 @@
-// Fenced literal payloads keep Markdown-like content from obscuring input ownership.
-// Choose a fence longer than any payload run so supplied delimiters stay literal.
 export function renderGuidedCreateTaskLiteralContext(payload: string, language = "text"): string {
   const runs = payload.match(/`+/g) ?? [];
   const fence = "`".repeat(Math.max(3, ...runs.map((run) => run.length + 1)));

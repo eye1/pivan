@@ -2,13 +2,7 @@ import type { LogTailSnapshot, LogPreviewView } from "./logTail";
 
 export type MarkdownMode = "source" | "preview";
 export const LIVE_COCKPIT_TAB_ID = "task-cockpit:live";
-/** Explicit Editor intent with no eligible open document; not a physical tab. */
 export const EDITOR_EMPTY_TAB_ID = "editor:empty";
-
-// OpenTab — discriminated union
-//
-// Each tab variant has a `kind` field that is the reliable discriminant for
-// render branches.
 
 type BaseTab = {
   sourceCheckout?: string;
@@ -25,21 +19,16 @@ type BaseTab = {
   isReadOnly: boolean;
 };
 
-/** Normal workspace file opened from the project browser. Editable. */
 type ProjectFileTab = BaseTab & { kind: "project-file" };
 
-/** Task artifact file (checklist, plan, trace) opened from the task explorer. Read-only. */
 type TaskArtifactTab = BaseTab & { kind: "task-artifact" };
 
-/** Immutable compiled asset; path is a logical identity, never a disk path. */
 type BuiltInTab = BaseTab & { kind: "built-in" };
 
-/** Singleton live cockpit tab. Marker shape only — content is in sessionsSlice (T057). */
 export type LiveCockpitTab = BaseTab & {
   kind: "live-cockpit";
 };
 
-/** Git HEAD vs working-tree diff tab for a specific file. */
 type GitDiffTab = BaseTab & { kind: "git-diff" };
 
 export type LogPreviewTab = BaseTab & {
@@ -68,7 +57,6 @@ type TabEditorSelection = {
   positionColumn: number;
 };
 
-/** Bounded recent-file metadata, never a Monaco snapshot or draft. */
 export interface RecentFilePosition {
   scrollTop: number;
   cursorLine: number;

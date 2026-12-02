@@ -12,7 +12,6 @@ import type { PiSessionShellContextValue } from "./usePiSessionShell";
 export type OpenPiSession = PiSessionShellContextValue["openPiSession"];
 export type OrdinaryPiSessionOptions = NonNullable<Parameters<OpenPiSession>[0]>;
 
-/** One ordinary-launch landing: Sidebar AI Sessions plus the Cockpit Session tab. */
 export function useStartOrdinaryPiSession(
   openPiSession: OpenPiSession,
   hideKanbanBoard?: () => void,

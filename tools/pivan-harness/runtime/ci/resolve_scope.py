@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Resolve validate-harness --scope values to epics/ relative epic or epic/task paths.
-
-Accepts E000N, E000N-slug, epics/... and absolute epic/task paths. Prints one
-resolved value per line; exits 2 with a message for unknown or ambiguous values.
-"""
 from __future__ import annotations
 
 import re

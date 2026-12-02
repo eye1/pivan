@@ -1,5 +1,3 @@
-// Compile/run as documented in docs/session-lifecycle-diagnostics.md.
-// These in-process notifications never request host sleep or touch the operator app.
 #import "../src/lifecycle_observers.m"
 #include <assert.h>
 #include <stdio.h>
@@ -28,7 +26,6 @@ int main(void) {
             NSNotificationCenter *wrong = index < 4 ? application : workspace;
             [wrong postNotificationName:names[index] object:nil];
             assert(count == index);
-            // Untrusted payloads must never cross the callback: only the closed code.
             [right postNotificationName:names[index] object:nil
                               userInfo:@{@"secret": @"must-not-be-forwarded"}];
             assert(count == index + 1);
@@ -57,7 +54,7 @@ int main(void) {
         count = 0;
         BOOL observed = NO, online = YES;
         connection_path_changed(YES, &observed, &online, capture);
-        assert(count == 0); // Initial availability is not restoration.
+        assert(count == 0);
         connection_path_changed(NO, &observed, &online, capture);
         connection_path_changed(YES, &observed, &online, capture);
         connection_path_changed(YES, &observed, &online, capture);

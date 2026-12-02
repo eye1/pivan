@@ -1,8 +1,6 @@
 import { relative } from "node:path";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
 
-// Rounded outlier body seconds from Linux run 44432082561/1 (e19cbdfc),
-// default workers. Hints affect balance, never enrollment or results.
 const bodySeconds: Record<string, number> = {
   "TaskResources.component.test.tsx": 17.74,
   "EditorArea.test.tsx": 8.36,
@@ -27,8 +25,6 @@ const bodySeconds: Record<string, number> = {
 
 export function estimatedSeconds(file: string, project: string): number {
   const name = file.split("/").pop()!;
-  // Run-level environment/setup/import proportions suggest ~0.6s per DOM
-  // file after allowing for Node files; these are estimates, not file timings.
   return (
     (project === "node" ? 0.1 : 0.6) + (bodySeconds[name] ?? (project === "node" ? 0.05 : 0.15))
   );
@@ -60,5 +56,4 @@ export default class FrontendSequencer extends BaseSequencer {
     }
     return batches[shard.index - 1].files;
   }
-  // Inherit Vitest's failed/unknown/longest-first sorting and timing-only cache.
 }

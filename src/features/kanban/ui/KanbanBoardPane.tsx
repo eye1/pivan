@@ -62,7 +62,6 @@ export type { KanbanFilterToolbarState } from "./kanbanBoardUi";
 
 const NO_LIVE_SESSIONS: number[] = [];
 
-// The editor retains this stable callback; isolate it from board/catalog props.
 function useFilterToggle(setFiltersCollapsed: Dispatch<SetStateAction<boolean>>) {
   return useCallback(() => {
     setFiltersCollapsed((collapsed) => !collapsed);
@@ -367,8 +366,6 @@ export function KanbanBoardPane({
         ) {
           return;
         }
-        // Capture also covers controls that stop bubbling. Portals are not board clicks,
-        // and deliberate detail openers replace the target without a preceding close.
         dispatch(kanbanDetailClosed());
       }}
     >

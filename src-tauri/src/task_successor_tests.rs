@@ -21,7 +21,6 @@ mod contract {
                 fs::create_dir_all(task).unwrap();
                 fs::write(task.join("checklist.md"), "## Status: 🟡 Not started\n").unwrap();
             }
-            // Existing v1 consent remains readable; the retired UI creation path is gone.
             transaction(&workspace, |root, ledger| {
                 ledger.edges.push(Edge {
                     predecessor: a.to_string_lossy().into_owned(),
@@ -182,7 +181,6 @@ mod contract {
         assert_eq!(f.op("claim")["status"], "claimed");
         assert_eq!(f.op("claim")["status"], "already-consumed");
         assert_eq!(f.op("pending"), json!([]));
-        // Re-read disk exactly as restart does: no memory-only consent or replay flags.
         assert_eq!(f.op("verify")["status"], "claimed");
         assert_eq!(f.op("begin")["status"], "claimed");
         operation(

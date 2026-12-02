@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Validate executable v1 and completed historical Kanban integrity without writes."""
 from __future__ import annotations
 
 import argparse
@@ -42,7 +41,6 @@ class ValidationError(ValueError):
 
 
 def checklist_status(kanban_path: Path) -> str:
-    """Read the sibling checklist status, returning an empty string on ambiguity."""
     checklist = kanban_path.with_name("checklist.md")
     try:
         lines = checklist.read_text().splitlines()
@@ -53,7 +51,6 @@ def checklist_status(kanban_path: Path) -> str:
 
 
 def lifecycle_profile(kanban_path: Path) -> str:
-    """Derive validation strictness from the sibling checklist, failing safe."""
     status = checklist_status(kanban_path)
     if status == "🟡 In progress":
         return "active"
@@ -77,8 +74,6 @@ def validate(
         diagnostics = []
 
     def required_object(value: Any, keys: set[str], path: str) -> dict[str, Any]:
-        # Unknown v1 keys are opaque; they neither satisfy required keys nor
-        # participate in validation of recognized values.
         if not isinstance(value, dict) or not keys <= set(value):
             actual = set(value) if isinstance(value, dict) else set()
             raise ValidationError(
@@ -430,7 +425,6 @@ def validate(
         "lastOutcome",
     }
     if scheduler is not None:
-        # Legacy task deadlines accept any JSON value but never affect validation or execution.
         if isinstance(scheduler, dict):
             scheduler = {key: value for key, value in scheduler.items() if key != "deadline"}
         scheduler = required_object(scheduler, scheduler_keys, "scheduler")
@@ -470,7 +464,6 @@ class Result:
 
 
 def is_scratch_kanban_path(path: Path) -> bool:
-    """Return true for task-local scratch/smoke kanban files outside canonical state."""
     if path.name != "kanban.json":
         return False
     parts = path.parts
@@ -500,7 +493,6 @@ _terminal_state_module: Any | None = None
 
 
 def terminal_state_module() -> Any:
-    """Load the read-only terminal verifier without importing a hyphenated module by name."""
     global _terminal_state_module
     if _terminal_state_module is not None:
         return _terminal_state_module
@@ -544,7 +536,6 @@ def _path_is_relative_to(path: Path, base: Path) -> bool:
 
 
 def scope_roots_for_values(root: Path, scope_values: list[str]) -> list[Path]:
-    """Normalize CLI scope values to workspace paths using path-boundary matching."""
     scope_roots: list[Path] = []
     for value in scope_values:
         if not value:
@@ -613,8 +604,6 @@ def lock_lifecycle_diagnostics(
     substate = str(data.get("substate") or "") if isinstance(data, dict) else ""
     scheduler = data.get("scheduler") if isinstance(data, dict) and isinstance(data.get("scheduler"), dict) else {}
     run_state = str(scheduler.get("runState") or "")
-    # Routine ownership is not a diagnostic, even for unrelated scoped tasks.
-    # Terminal-pending locks still need their existing inspection/warning path.
     retained_ownership = (
         lane in ACTIVE_LOCK_LANES
         and ((profile == "active" and status == "🟡 In progress") or status == "🔴 Blocked")
@@ -652,8 +641,6 @@ def lock_lifecycle_diagnostics(
         finding_text = "; ".join(f"{finding.severity}: {finding.message}" for finding in terminal.findings) or terminal.outcome
         raise ValidationError(f"unsafe Done evidence pending task lock at {lock_path}: terminal verifier returned {terminal.outcome} ({finding_text})")
 
-    # Retained ownership is independent of execution outcome. Schema validation
-    # and structural lifecycle inspection remain separate checks in run().
     if retained_ownership:
         return []
 
@@ -664,11 +651,6 @@ def lock_lifecycle_diagnostics(
 
 
 def completion_tail_diagnostics(path: Path, data: Any, *, scope_roots: list[Path] | None = None) -> list[str]:
-    """Read-only lifecycle disagreement, independent of execution-lock presence.
-
-    The workspace wrapper already invokes this validator: keep the warning here
-    rather than duplicating it in the core reverse-direction consistency check.
-    """
     task = task_dir_for_kanban(path)
     if task is None or checklist_status(path) != "✅ Done" or not isinstance(data, dict):
         return []
@@ -714,7 +696,6 @@ def run(
 
 
 def read_creation_file(path: Path) -> str:
-    """Read a regular non-symlink input without blocking on a FIFO."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, encoding="utf-8") as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
@@ -723,7 +704,6 @@ def read_creation_file(path: Path) -> str:
 
 
 def validate_creation_configuration(task_dir: Path) -> str:
-    """Check new-creation configuration only; never admit or mutate a worker."""
     target = task_dir.absolute()
     if (target != target.resolve(strict=True) or not target.is_dir()
             or task_dir_for_kanban(target / "kanban.json") is None):
@@ -747,8 +727,6 @@ def validate_creation_configuration(task_dir: Path) -> str:
     defects = []
     if data["modeType"] != "Dispatcher-managed":
         defects.append("modeType must be Dispatcher-managed")
-    # Match the existing eligibility.ts A(\\d), case-insensitive A1-or-higher
-    # policy, including supported legacy spellings; do not impose a new enum.
     autonomy = re.search(r"A([0-9])", data["autonomyLevel"] or "", re.IGNORECASE)
     if autonomy is None or int(autonomy[1]) < 1:
         defects.append("autonomyLevel must satisfy the existing A1-or-higher Start policy")
@@ -816,7 +794,6 @@ def main() -> int:
     for result in results:
         warning_count += len(result.warnings)
         task = task_dir_for_kanban(result.path)
-        # Unknown paths stay visible; scope affects presentation, not validation.
         if (scope_roots is not None and not args.show_out_of_scope_warnings
                 and task is not None and not task_in_scope(task, scope_roots)):
             omitted_count += len(result.warnings)

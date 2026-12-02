@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Deterministic Claude stream-json fixture, never a real CLI or network client.
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -19,8 +18,6 @@ if (process.argv.includes("auth")) {
           loggedIn: ready,
           subscriptionType: ready ? "fixture" : undefined,
         });
-  // A forced exit after console.log can truncate piped status output. Finish
-  // the write and let Node settle naturally, like a well-behaved status CLI.
   await new Promise((resolve) => process.stdout.write(`${output}\n`, resolve));
   process.exitCode = mode === "error" ? 2 : ready ? 0 : 1;
 }
@@ -75,10 +72,9 @@ for await (const line of frames) {
     : String(frame.message?.content ?? "");
   if (latestText.includes("abort-fixture")) {
     appendFileSync(`${root}/aborting.jsonl`, JSON.stringify({ pid: process.pid }) + "\n");
-    continue; // The real provider must cancel this owned child and its relay.
+    continue;
   }
   if (latestText.includes("signal-fixture") && !existsSync(`${root}/signal-killed`)) {
-    // First attempt only: die by signal like the real CLI did, then succeed on retry.
     appendFileSync(`${root}/signal-killed`, "SIGTRAP\n");
     process.kill(process.pid, "SIGTRAP");
     await new Promise(() => {});

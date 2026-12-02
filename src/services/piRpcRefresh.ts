@@ -9,7 +9,6 @@ const PI_RPC_REQUESTS = {
 
 type PiRpcRequest = (typeof PI_RPC_REQUESTS)[keyof typeof PI_RPC_REQUESTS];
 
-// One bounded IO high-water mark, not rendered usage or per-session history.
 let contextUsageSequence = 0;
 
 function sendPiRpcRequest(sessionId: string, request: PiRpcRequest): void {
@@ -22,7 +21,6 @@ function sendPiRpcRequest(sessionId: string, request: PiRpcRequest): void {
   );
 }
 
-/** Read-only probe; send acceptance is not a runtime-state response. */
 export function probePiRpcState(sessionId: string): {
   requestId: string;
   sent: Promise<void>;
@@ -34,7 +32,6 @@ export function probePiRpcState(sessionId: string): {
   };
 }
 
-/** Correlated read-only context commands. Never requests a provider or mutates context. */
 export function sendPiContextRead(
   sessionId: string,
   command: "get_state" | "get_messages" | "get_session_stats",
@@ -51,7 +48,6 @@ export function refreshPiRpcStats(sessionId: string): void {
   sendPiRpcRequest(sessionId, PI_RPC_REQUESTS.getSessionStats);
 }
 
-/** Returns the IO boundary preceding these reads, for compaction freshness fencing. */
 export function refreshPiRpcSessionSnapshot(sessionId: string): number {
   const boundary = contextUsageSequence;
   refreshPiRpcState(sessionId);

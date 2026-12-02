@@ -26,7 +26,7 @@ describe("selectionSlice", () => {
   it("epicSelected on same epic toggles off (collapses)", () => {
     let s = reduce(empty, epicSelected("E0001"));
     s = reduce(s, epicSelected("E0001"));
-    expect(s.epicId).toBeNull(); // second click collapses
+    expect(s.epicId).toBeNull();
   });
 
   it("epicSelected(null) deselects", () => {
@@ -59,11 +59,9 @@ describe("selectionSlice", () => {
   });
 
   it("taskOpened is atomic — one dispatch replaces multiple setters", () => {
-    // Audit §2 observation 2: previously 3 setter calls for one user action
     const s = reduce(empty, userTaskOpened({ epicId: "E0007", taskPath: "/t/T0053" }));
     expect(s.epicId).toBe("E0007");
     expect(s.taskPath).toBe("/t/T0053");
     expect(s.browsedPath).toBe("/t/T0053");
-    // One action log entry instead of 3
   });
 });

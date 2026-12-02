@@ -55,7 +55,6 @@ fn lifecycle_runs_without_frontend_and_rejects_old_generations_and_revisions() {
         invocations += 1;
         assert_eq!(received.workspace_root, "/a");
         assert!(runtime.current(observed, &received));
-        // Hold an admitted operation across A -> B -> A.
         runtime.reconcile(Some("/b".into()), Ok(request("/b", 1, true)));
         runtime.reconcile(Some("/a".into()), Ok(a.clone()));
         assert!(!runtime.current(observed, &received));
@@ -104,7 +103,6 @@ fn lock_observation_order_root_revision_off_and_failure_are_read_only() {
         "present"
     );
     let snapshot = runtime.observed_snapshot_with(|_| {
-        // A newer request has reserved order but has not completed yet.
         let mut state = runtime.lock_state();
         state.snapshot.sequence += 1;
         state.snapshot.lock_observation = None;

@@ -1,4 +1,3 @@
-"""Bounded GitHub protected-branch observations, independent of checked merge."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -14,7 +13,7 @@ from branch_health_store import require
 ADVERSE = {"failure", "timed_out", "action_required", "error", "startup_failure"}
 PENDING = {"queued", "requested", "waiting", "pending", "in_progress"}
 MAX_PAGES = 10
-LATEST_PAGE_SIZE = 25  # Latest-only reads avoid transferring 100 obsolete executions.
+LATEST_PAGE_SIZE = 25
 MISSING = object()
 GRACE_SECONDS = 300
 RECENT_SECONDS = 7 * 86400
@@ -44,8 +43,8 @@ class Provider:
         self.batch_query = batch_query
         self.transport = None
         self.partial = None
-        self.monitor = None  # Legacy full-reader opt-in; latest normal polling never uses detail caching.
-        self.tip_overviews = {}  # Single-consumption, observation-local grouped first reads.
+        self.monitor = None
+        self.tip_overviews = {}
 
     def fresh_reader(self):
         reader = Provider(self.query, batch_query=self.batch_query)
@@ -67,11 +66,10 @@ class Provider:
         return json.loads(result.stdout)
 
     def acquire(self, endpoints, *, latest=False):
-        """Group only selected independent fresh reads, never cache across scopes."""
         remaining = min(self.deadline, self.quantum) - time.monotonic()
         require(remaining > 0, "branch-health provider budget exhausted; deferred to next sweep")
         if self.query is not None and self.batch_query is None:
-            return {}  # Existing scalar fixture/consumer contract remains unchanged.
+            return {}
         try:
             if self.batch_query is not None:
                 result = self.batch_query(endpoints)
@@ -133,7 +131,6 @@ class Provider:
         return value["id"], repository_name(value.get("full_name"))
 
     def protected_branches(self, repository):
-        # GitHub's protected filter includes classic branch protection and rulesets.
         rows = self.pages(f"repos/{repository}/branches?protected=true")
         names = [row.get("name") for row in rows]
         require(all(isinstance(name, str) and name for name in names)
@@ -163,8 +160,6 @@ class Provider:
             try:
                 rows = self.get(f"repos/{repository}/contents/.github/workflows?ref={quote(ref, safe='')}")
             except ValueError as error:
-                # A 404 alone cannot distinguish absence from permission/ref failure.
-                # Successful parent listings can prove complete directory absence.
                 if '404' not in str(error):
                     raise
                 root = self.get(f"repos/{repository}/contents?ref={quote(ref, safe='')}")
@@ -205,11 +200,6 @@ class Provider:
         return bound
 
     def latest_run(self, repository, provider_id, branch, definition, now, *, first=MISSING):
-        """Empirical newest-first order explicitly accepted by T1678's operator.
-
-        Validate each whole page before selection; this cannot detect an unseen
-        out-of-order newer run. No historical drain or updated-at/rerun ranking.
-        """
         endpoint = f"repos/{repository}/actions/workflows/{definition['id']}/runs?branch={quote(branch, safe='')}"
         total, seen, prior_number, prior_created, consumed = None, set(), None, None, 0
         for page in range(1, MAX_PAGES + 1):
@@ -247,7 +237,7 @@ class Provider:
                 if event.startswith("pull_request"):
                     continue
                 if eligible:
-                    continue  # Obsolete run details are not current-result obligations.
+                    continue
                 require(isinstance(run.get('head_branch'), str) and run['head_branch'],
                         'Latest workflow execution ref unavailable')
                 if run['head_branch'] != branch:
@@ -259,7 +249,7 @@ class Provider:
                 require((head['id'] == provider_id) == (head_name == repository),
                         'Latest workflow head repository identity changed; refresh required')
                 if head['id'] != provider_id:
-                    continue  # Positively foreign/fork execution never supplies protected scope.
+                    continue
                 eligible.append(run)
             consumed += len(rows)
             if eligible:
@@ -282,7 +272,7 @@ class Provider:
         try:
             value = self.acquired(endpoint, self.tip_overviews)
         finally:
-            self.tip_overviews.pop(endpoint, None)  # Final tip rebind must actually be fresh.
+            self.tip_overviews.pop(endpoint, None)
         sha = (value.get("commit") or {}).get("sha")
         require(value.get("name") == branch and value.get("protected") is True
                 and isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha),
@@ -309,8 +299,6 @@ class Provider:
             requirements.append((context, None))
         for check in classic.get("checks", []):
             requirements.append((check["context"], None if check.get("app_id") == -1 else check.get("app_id")))
-        # Active rules include inherited ruleset requirements. This is monitoring
-        # discovery only, never acquisition/refresh of saved merge expectations.
         rules = self.pages(f"repos/{repository}/rules/branches/{quote(branch, safe='')}", first=first)
         require(isinstance(rules, list), "effective branch rules unavailable")
         for rule in rules:
@@ -321,7 +309,6 @@ class Provider:
                     requirements.append((check["context"], check.get("integration_id")))
         require(all(isinstance(name, str) and name and (app is None or (type(app) is int and app > 0))
                     for name, app in requirements), "malformed required monitoring context")
-        # Rich producer binding supersedes the same unbound classic context.
         result = sorted({(name, app) for name, app in requirements
                          if app is not None or not any(n == name and a is not None for n, a in requirements)},
                         key=lambda item: (item[0], item[1] or 0))
@@ -365,9 +352,7 @@ class Provider:
             try:
                 reusable_timestamp = instant(run["created_at"]) <= instant(run["updated_at"]) <= time.time()
             except ValueError:
-                pass  # Unknown immutable-detail identity is a fresh read, never a cache hit.
-        # Independent full readers retain their healthy immutable-detail opt-in.
-        # A refused monitor proof must not fall through to that weaker opt-in.
+                pass
         reusable = (self.monitor is None and cold and previous and previous.get("state") == "passed"
                 and previous.get("scope") == f"workflow:{run['workflow_id']}"
                 and previous.get("url") == run["html_url"]
@@ -387,8 +372,6 @@ class Provider:
         workflow_endpoint = f"repos/{repository}/actions/workflows/{run['workflow_id']}"
         jobs_endpoint = prefix + f"/attempts/{run['run_attempt']}/jobs"
         first_jobs = jobs_endpoint + "?per_page=100&page=1"
-        # Final run rebind follows job acquisition, including all pages. Do not
-        # prefetch it with page one of a possibly paginated jobs connection.
         workflow_known = self.monitor is not None and self.monitor.workflow(run)
         endpoints = ([] if workflow_known else [workflow_endpoint]) + [prefix if reusable else first_jobs]
         batch = self.acquire(endpoints)
@@ -434,7 +417,6 @@ class Provider:
         return result
 
     def adverse_siblings(self, repository, branch, sha, previous, manifests):
-        """Incomplete discovery cannot erase a positively bound adverse sibling."""
         outcomes = {}
         for value in manifests:
             if not isinstance(value, dict):
@@ -452,7 +434,7 @@ class Provider:
                 try:
                     self.run_identity(repository, branch, sha, row)
                 except PROVIDER_ERRORS:
-                    continue  # A sibling from another ref/event/repository is not evidence.
+                    continue
                 scope = f"workflow:{row['workflow_id']}"
                 known = previous.get("outcomes", {}).get(scope, {})
                 if known.get("runId") == row["id"] and row["run_attempt"] < known.get("attempt", 1):
@@ -498,8 +480,6 @@ class Provider:
             requirements = self.requirements(repository, branch, detail,
                 first=batch.get(first_page(rules_endpoint), MISSING))
         except PROVIDER_ERRORS as error:
-            # A sibling requirement refusal must not discard already acquired
-            # adverse manifests. Unknown requirements still prevent Passed.
             requirements = []
             errors.append(str(error))
         try:
@@ -541,15 +521,11 @@ class Provider:
                 outcomes[f"workflow:{key}"] = self.workflow(repository, branch, sha, row,
                     previous=previous.get("outcomes", {}).get(f"workflow:{key}"), cold=cold)
             except PROVIDER_ERRORS as error:
-                # The bound provider manifest may already contain a real adverse
-                # result. Incomplete jobs/rebinding cannot erase that observation.
                 errors.append(str(error))
                 outcomes[f"workflow:{key}"] = {"scope": f"workflow:{key}", "path": row["path"],
                     "state": "failed" if row.get("conclusion") in ADVERSE else "unavailable",
                     "revision": sha, "runId": row["id"], "attempt": row["run_attempt"],
                     "createdAt": row["created_at"], "url": row["html_url"], "reason": str(error)[:500]}
-        # A workflow that failed on a recently included branch revision must not
-        # disappear merely because a different workflow ran at the current tip.
         try:
             recent = pages(recent_endpoint, "workflow_runs")
         except PROVIDER_ERRORS as error:
@@ -569,18 +545,10 @@ class Provider:
                 historical[scope] = candidate
                 if self.monitor is None:
                     prior_failures[scope] = self.workflow(repository, branch, old_sha, candidate)
-        # All adverse manifests still receive identity/ancestry validation above.
-        # Monitoring acquires only the newest-per-scope detail the reducer consumes,
-        # independent of provider ordering; overwritten payloads have no durable owner.
-        # Independent full readers retain their original fresh-detail/refusal behavior.
         if self.monitor is not None:
             for scope, candidate in historical.items():
                 prior = self.monitor.historical_outcome(candidate, previous)
                 prior_failures[scope] = self.workflow(repository, branch, candidate['head_sha'], candidate, previous=prior)
-        # A past passing optional workflow is not proof it applies to this
-        # change (path filters/configuration can differ). Do not turn historical
-        # positives into a perpetual inventory. Actual unresolved failures do
-        # require same-scope recovery; required contexts are discovered separately.
         expected = {key: row.get("path") for key, row in previous.get("failures", {}).items()
                     if key.startswith("workflow:")}
         expected.update({key: row.get("path") for key, row in prior_failures.items()})

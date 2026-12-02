@@ -1,4 +1,3 @@
-//! Workspace-open maintenance, independent of Pi and Remote CI readiness.
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
@@ -152,7 +151,6 @@ pub(crate) fn stop(
     run_id: String,
 ) -> Result<(), String> {
     let mut scheduler = state.lock().map_err(|error| error.to_string())?;
-    // An old React cleanup cannot stop the replacement workspace's scheduler.
     if scheduler.identity.as_ref() == Some(&(PathBuf::from(workspace), run_id)) {
         scheduler.cancel();
     }

@@ -1,4 +1,3 @@
-//! Epic-local guidance presets: literal metadata, never executable templates.
 pub const MAX_TEMPLATE_BYTES: u64 = 64 * 1024;
 pub const MAX_TEMPLATE_ENTRIES: usize = 64;
 
@@ -35,7 +34,6 @@ pub fn valid_template_stem(stem: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
 }
 
-/// Deliberately not YAML: exactly two literal, single-line metadata fields.
 pub fn parse_template(content: &str) -> Result<(String, String, String), String> {
     if content.len() as u64 > MAX_TEMPLATE_BYTES {
         return Err("Template exceeds 64 KiB".into());

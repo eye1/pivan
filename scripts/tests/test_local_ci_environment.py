@@ -1,4 +1,3 @@
-"""Executable local-CI session-boundary and selected pytest preflight contracts."""
 from pathlib import Path
 import re
 import subprocess
@@ -61,7 +60,6 @@ class TestLocalCiEnvironment(unittest.TestCase):
         result = subprocess.run(["/bin/bash", "-ec", shell, "probe", sys.executable, str(probe)],
                                 env=env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        # A genuine child failure must retain its exit status, not become success.
         failed = subprocess.run(["/bin/bash", "-ec", "\n".join(functions) +
                                  "\nrun_isolated_pivan_root_tests /bin/bash -c 'exit 37'"], env=env)
         self.assertEqual(failed.returncode, 37)

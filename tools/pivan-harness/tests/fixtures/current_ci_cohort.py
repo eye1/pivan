@@ -1,4 +1,3 @@
-"""T1265 exact four-obligation capture; no live/provider decision substitution."""
 import copy
 import gzip
 import json
@@ -14,10 +13,6 @@ DATA = Path(__file__).with_name("current_ci_cohort.json.gz")
 def load():
     with gzip.open(DATA, "rt") as stream:
         data = json.load(stream)
-    # T1608: supplemental reconstructed provider envelopes, NOT new captures.
-    # The frozen zero-job cancellation predates canonical-workflow/attempt-jobs
-    # reads. Keep the capture bytes unchanged; explicitly supply those bindings
-    # for this replay rather than weakening production's positive proof.
     prefix = "repos/eye1/pivan/actions"
     responses = data["responses"]
     def key(endpoint):
@@ -32,8 +27,6 @@ def load():
 
 def setup(root, *, dataset=None):
     tasks = real_ci_incidents.setup(root, dataset=load() if dataset is None else dataset)
-    # The dev app runs ordinary workspace validation on startup. Use a complete
-    # disposable packet/catalog, not malformed navigation unrelated to CI proof.
     all_tasks = [*tasks.items(), ("T0999", root / "epics/E9999-fixture/T0999-fixture")]
     for task_id, task in all_tasks:
         (task / "checklist.md").write_text(

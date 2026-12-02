@@ -1,4 +1,3 @@
-//! Workspace capabilities through explicit native observations and effects.
 #[cfg(test)]
 mod file_tests;
 pub mod files;
@@ -31,10 +30,8 @@ pub trait WorkspaceCatalog: TaskRead {
     fn path_is_directory(&self, path: &Path) -> bool;
     fn path_is_file(&self, path: &Path) -> bool;
     fn path_is_symlink(&self, path: &Path) -> bool;
-    /// Direct directories, sorted by native filename before lossy display conversion.
     fn sorted_directories(&self, path: &Path) -> Result<Vec<Directory>, String>;
     fn current_user(&self, root: &Path) -> WorkspaceCurrentUser;
-    /// Validated aliases, including canonical target checks, or the unchanged error.
     fn historical_paths(&self, root: &Path) -> Result<BTreeMap<String, String>, String>;
 }
 

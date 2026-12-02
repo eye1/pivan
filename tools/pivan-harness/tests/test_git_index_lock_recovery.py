@@ -1,8 +1,3 @@
-"""Public flows with isolated ps input; real lsof and unpatched live-Git refusal.
-
-Successful recovery needs a deterministic process inventory, not a quiescent host.
-Only these test children replace ps acquisition; production guard code is unchanged.
-"""
 import json
 import os
 from pathlib import Path
@@ -42,7 +37,6 @@ def unrelated_git(fixture):
     try:
         holder.stdin.write(b'HEAD\n')
         holder.stdin.flush()
-        # A response is an actual Git readiness handshake, not an arbitrary sleep.
         assert holder.stdout.readline() == b'HEAD missing\n'
         assert holder.poll() is None
         yield holder
@@ -71,9 +65,6 @@ def invariants(repo):
 def dispatch(repo, env, *args, isolated_inventory=True):
     command = [sys.executable, str(PACKAGE / 'cli.py')]
     if isolated_inventory:
-        # Replace only external ps acquisition in a disposable test process.
-        # The production parser/guard, exact-path lsof, CLI and all Git/file
-        # identity/confirmation/effect checks still execute normally.
         command = [sys.executable, '-c', '''
 import os, sys
 sys.path.insert(0, sys.argv.pop(1))
@@ -103,7 +94,6 @@ def test_public_dispatch_recovery_and_live_unrecorded_holder(fixture, unrelated_
     refused, result = dispatch(repo, env, "recover", "--expect", expected)
     assert refused.returncode == 1 and result["reason"] == "fresh-exact-target-confirmation-required"
     assert lock.exists() and invariants(repo) == before
-    # An unrecorded Python holder is not mistaken for a stale Git process.
     holder = subprocess.Popen([sys.executable, "-c", "import sys; f=open(sys.argv[1]); print('ready',flush=True); sys.stdin.read()", str(lock)],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
     try:
@@ -170,8 +160,6 @@ def test_unpatched_public_dispatch_refuses_real_unrelated_git_without_mutation(f
     repo, env, lock = fixture
     before = invariants(repo)
     lock_bytes = lock.read_bytes()
-    # Establish exact-target confirmation under deterministic fixture inventory,
-    # then exercise the *unmodified* public command with a known unrelated Git.
     _, inspected = dispatch(repo, env, 'inspect')
     assert inspected['eligible'], inspected
     actual, result = dispatch(repo, env, 'inspect', isolated_inventory=False)
@@ -255,7 +243,6 @@ def test_effect_time_races_and_failures_are_truthful(fixture, monkeypatch, failu
         if failure == "unknown":
             raise recovery.Refused("holder-inspection-incomplete")
         if failure in ("live", "pid-reused"):
-            # Any current possible owner refuses, irrespective of historical PID identity.
             return dict(qualified(snapshot), gitPids=[os.getpid()])
         if failure == "replacement":
             replacement = lock.with_name("replacement")

@@ -1,5 +1,3 @@
-// Estimated sizes for recognised Bash file reads, attached to the Bash result as
-// additive Pivan display metadata. Fails open: any problem yields no inferred reads.
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { parseShell } from "./toolBoundaryParser.ts";
@@ -31,13 +29,11 @@ const MAX_PATH_CHARS = 4096;
 
 type Budget = { remaining: number };
 
-/** Regular file contents within budget, or its size alone when over budget. */
 async function readRegularFile(
   path: string,
   wantContent: boolean,
   budget: Budget,
 ): Promise<{ size: number; content: Buffer | null } | null> {
-  // O_NOFOLLOW: a final-component symlink is not resolved; O_NONBLOCK: FIFOs never hang.
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = await file.stat();
@@ -59,7 +55,6 @@ async function readRegularFile(
   }
 }
 
-/** Byte offsets where each line starts, plus total length as a sentinel. */
 function lineStarts(content: Buffer): number[] {
   const starts = [0];
   for (let i = 0; i < content.length; i++)
@@ -69,7 +64,6 @@ function lineStarts(content: Buffer): number[] {
   return starts;
 }
 
-/** Bytes and line count for 1-based inclusive [start, end] against known lines. */
 function sliceSize(starts: number[], start: number, end: number): { bytes: number; lines: number } {
   const total = starts.length - 1;
   const first = Math.min(start, total + 1);
@@ -119,7 +113,6 @@ async function estimateOperand(
   return { ...base, startLine, endLine, bytes, lines };
 }
 
-/** Sizes for recognised operands; missing, non-regular and unreadable files are dropped. */
 async function estimateBashReads(operands: BashReadOperand[]): Promise<InferredRead[]> {
   const budget = { remaining: MAX_CALL_READ_BYTES };
   const result: InferredRead[] = [];
@@ -129,16 +122,12 @@ async function estimateBashReads(operands: BashReadOperand[]): Promise<InferredR
       const read = await estimateOperand(operand, budget);
       if (read) result.push(read);
     } catch {
-      /* Missing, denied, symlinked or vanished: no inferred read for this operand. */
+      void 0;
     }
   }
   return result;
 }
 
-/**
- * Details for one successful Bash invocation, or undefined. The origin must come
- * from the invocation's own receipt so the cwd and literals are actual, not guessed.
- */
 export async function inferBashReads(
   command: string,
   origin: InferenceOrigin | undefined,

@@ -1,4 +1,3 @@
-"""Behavioral completion and wiring contracts for the repository CI verdict."""
 import copy
 import itertools
 import json
@@ -44,7 +43,6 @@ class RequiredCiTests(unittest.TestCase):
                 self.assertEqual(result["state"], "success")
                 inactive = {job["name"] for job in jobs if job["conclusion"] == "skipped"}
                 self.assertEqual(set(result["notApplicable"]), inactive)
-        # A metadata-only classification is not docs-only and still requires classification.
         needs, jobs = fixture(["README.md"])
         needs["classify-changes"]["outputs"].update(docs_only="false", release_metadata_only="true")
         self.assertEqual(evaluate(needs, jobs)["state"], "success")
@@ -160,8 +158,6 @@ class RequiredCiTests(unittest.TestCase):
         with self.assertRaises(OSError): ci.current_jobs(lambda page: (_ for _ in ()).throw(OSError("provider 403")))
 
     def test_actual_script_boundary_success_and_negative_provider_cases(self):
-        # A fresh process executes the real script entry, with only HTTP replaced.
-        # No production transport escape hatch or remote mutations are introduced.
         runner = '''import io, json, os, runpy
 from urllib import request
 payload = json.loads(os.environ["FIXTURE_JOBS"])
@@ -239,7 +235,6 @@ runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
         self.assertEqual(dependencies, jobs - {"required-ci"})
         self.assertNotIn("continue-on-error", text)
         self.assertIn("scripts.tests.test_required_ci", text)
-        # Every concrete matrix member must be represented, without a YAML policy engine.
         for group in ("node-checks", "rust-checks"):
             body = text.split("  " + group + ":\n", 1)[1].split("    steps:", 1)[0]
             names = re.findall(r"^            name: (.+)$", body, re.M)

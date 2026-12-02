@@ -83,8 +83,6 @@ function App() {
     void startWindowDragging();
   };
 
-  // Render
-
   return (
     <PiSessionShellProvider>
       <div

@@ -92,8 +92,6 @@ def main():
         bridge("focus-selector", ".workspace-ci-indicator--remote")
         bridge("wait-for-text", "Nightly macOS Validation — Failed", "15000", ".remote-ci-details")
         bridge("assert-text", "CI — Passed", ".remote-ci-details")
-        # Local Check intentionally has no visible badge without a reportable result.
-        # Its independent owner is unchanged and covered by the adjacent connected tests.
         report = bridge("raw", json.dumps({"type": "protected-report-smoke", "expectedInstance": about["devInstanceId"]}))
         (args.evidence / "report-copy.json").write_text(json.dumps(report, indent=2) + "\n")
         inspect()
@@ -122,7 +120,6 @@ def main():
             bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
         assert not (root / "implementation.jsonl").exists()
         assert len(list((ws / "epics/E9999-test-epic").glob("T*"))) == 1
-        # Explicit multiple/zero routing, using only this fixture's reviewed local bare origin.
         original_epic = ws / "epics/E9999-test-epic"; second = second_epic(ws)
         catalog = (original_epic / "repos.json").read_text()
         commit("Fixture second explicit destination")

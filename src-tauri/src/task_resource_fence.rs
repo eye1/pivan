@@ -1,5 +1,3 @@
-//! Cross-process admission on the workspace directory inode, never task scratch.
-//! Pure admission allocates no files. Python retention takes LOCK_EX on this inode.
 use std::fs::File;
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -92,7 +90,6 @@ impl AdmissionLease {
         result
     }
 
-    /// Latest bounded native transport observation; never a retention journal.
     pub(crate) fn record_retention_transport(
         &self,
         value: &serde_json::Value,
@@ -135,8 +132,6 @@ impl AdmissionLease {
         } else if std::io::Error::last_os_error().raw_os_error() != Some(libc::ENOENT) {
             return Err(std::io::Error::last_os_error().to_string());
         }
-        // A separate atomic file avoids native/helper read-modify-write races on
-        // the deletion ledger. No native observation can authorize an effect.
         let temporary = std::ffi::CString::new(format!(
             ".retention-native-{}-{}.tmp",
             std::process::id(),
@@ -211,9 +206,6 @@ impl AdmissionLease {
                 std::io::Error::last_os_error()
             ));
         }
-        // The shared admission lease prevents a sweep seeing this half-written.
-        // Keep the receipt after session/app exit: background group members may
-        // still need resources even when their cwd is elsewhere.
         let mut file = unsafe { File::from_raw_fd(fd) };
         let bytes = serde_json::to_vec(&serde_json::json!({"schemaVersion": 1, "workspaceIdentity": [root.dev(), root.ino()], "processGroup": group})).map_err(|error| error.to_string())?;
         file.write_all(&bytes)

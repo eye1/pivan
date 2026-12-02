@@ -1,5 +1,3 @@
-// Known v1 fields are typed here. Codecs retain additional own JSON fields at
-// every object boundary, but consumers must never interpret them as controls.
 export type KanbanGuardrailStatus =
   "not-required" | "not-started" | "running" | "passed" | "failed" | "skipped" | "needs-operator";
 
@@ -191,7 +189,6 @@ type KanbanPushback = {
 export type KanbanHitlGates = {
   qaManualSmoke: boolean;
   reviewPr: boolean;
-  /** T147 — absent in older kanban.json files and normalized to false */
   deployRelease?: boolean;
 };
 
@@ -234,7 +231,6 @@ type KanbanSchedulerMetadata = {
 
 export type KanbanMetadata = {
   schemaVersion: 1;
-  /** Workspace-relative declaration only; native consent is separate. */
   successor?: string;
   modeType: string | null;
   autonomyLevel: string | null;
@@ -258,13 +254,9 @@ export type KanbanMetadata = {
   transitions: KanbanTransition[];
   pushback: KanbanPushback | null;
   scheduler: KanbanSchedulerMetadata | null;
-  /** Sole persisted execution-start instant; absent/null means unknown legacy history. */
   implementationStartedAt?: string | null;
-  /** Creating harness distribution; absent/null means unavailable, never backfilled. */
   createdWithPivanVersion?: string | null;
-  /** Actual guided model at the original publication attempt; never inferred on read. */
   plannerModel?: string | null;
-  /** First prospectively observed confirmed implementation session, not delivery success. */
   firstImplementationPivanVersion?: string | null;
   planningSessionCostUsd?: number | null;
   warnings: string[];

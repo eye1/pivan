@@ -1,8 +1,3 @@
-"""Public packaged creation -> attributed completion, without certification.
-
-Only disposable Git remotes are used. Optional report state never becomes an
-operation protocol; original bytes and negative mechanical controls survive.
-"""
 import json
 import os
 from pathlib import Path
@@ -22,7 +17,6 @@ def public(workspace, *arguments):
     env = {key: value for key, value in os.environ.items()
            if not key.startswith("PIVAN_TASK_") and key not in {
                "PIVAN_HARNESS_RUNTIME_ROOT", "PIVAN_TERMINAL_READINESS_CAPABILITY"}}
-    # Deliberately damaged obsolete app capability must not gate this operation.
     env["PIVAN_TERMINAL_READINESS_CAPABILITY"] = "{obsolete broken capability"
     return subprocess.run([sys.executable, str(HARNESS_ROOT / "cli.py"),
                            "--workspace", str(workspace), *arguments],
@@ -44,7 +38,6 @@ def publish(tmp_path):
         listed = git(remote, "ls-tree", "--name-only", publication["commit"],
                      "--", str(task.relative_to(workspace) / name))
         assert listed.stdout == ""
-    # Descriptive provenance is ordinary metadata, never an evidence participant.
     metadata = json.loads((task / "kanban.json").read_text())
     assert metadata["createdWithPivanVersion"]
     assert "firstImplementationPivanVersion" not in metadata

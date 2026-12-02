@@ -8,7 +8,6 @@ function useObservation(role: SessionShellLifetimeRole, target: object | null) {
   }, [role, target]);
 }
 
-/** Commit-only observers, each in a separate scope outside the provider render. */
 export function useSessionShellLifetime(
   workspaceSummary: object | null,
   renamePiSession: object,

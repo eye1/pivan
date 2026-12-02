@@ -1,6 +1,5 @@
 import { validTimingTotals, type PiTimingTotals } from "../../../shared/piSessionTiming";
 
-/** Pure projections of one raw exclusive snapshot. Never infer legacy stream subtypes. */
 export function correctedTiming(raw: PiTimingTotals | null) {
   if (!raw) return { totals: null, partial: true };
   if (!validTimingTotals(raw))

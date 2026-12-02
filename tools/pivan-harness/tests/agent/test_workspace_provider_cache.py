@@ -1,4 +1,3 @@
-"""Ephemeral query reuse for explicit legacy proof decisions, not task sweeps."""
 import subprocess
 from collections import Counter
 from unittest.mock import patch
@@ -71,4 +70,4 @@ def test_uncached_provider_read_cannot_borrow_a_prior_decision_dto():
         operation()
         assert provider.call_count == 2
     assert mod._PROVIDER_CACHE is None
-    assert not hasattr(mod, "gh_command")  # No mutation/executor port remains here.
+    assert not hasattr(mod, "gh_command")

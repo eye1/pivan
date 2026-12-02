@@ -76,7 +76,7 @@ export async function buildWorkspaceHarnessSyncRepairPrompt(
   );
 }
 
-/** @public Synchronous renderer of a supplied template; production uses the async builder. */
+/** @public */
 export function buildHarnessSyncRepairPrompt(
   template: WorkspacePromptTemplate,
   input: HarnessSyncRepairPromptInput,

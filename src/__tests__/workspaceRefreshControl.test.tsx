@@ -56,8 +56,6 @@ it("keeps accessible Refresh beside expanded Search, busy through the read and p
   const refresh = screen.getByRole("button", { name: "Refresh Workspace files" });
   expect(refresh.tagName).toBe("BUTTON");
   refresh.focus();
-  // detail=0 is the DOM activation shape used by keyboard button activation;
-  // native trusted key delivery is not claimed by this component fixture.
   fireEvent.click(refresh, { detail: 0 });
   expect(refresh.getAttribute("aria-busy")).toBe("true");
   expect(refresh).toHaveProperty("disabled", true);

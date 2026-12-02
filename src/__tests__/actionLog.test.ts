@@ -7,7 +7,6 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: invokeMock,
 }));
 
-// Mock Tauri event API — other store modules import it at module load time.
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(() => Promise.resolve(() => {})),
 }));
@@ -491,7 +490,6 @@ describe("actionLog middleware", () => {
     const { store, actionLog } = await createTestStore();
     const digest = vi.fn(() => ({ workspaceReady: true }));
     actionLog.registerSliceLogDigest("workspace", digest);
-    // The workspace-only reducer accepts this action, but its known serializer throws.
     const malformed = { type: "tabs/tabContentSaved", payload: null };
 
     expect(store.dispatch(malformed)).toBe(malformed);

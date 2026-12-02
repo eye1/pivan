@@ -16,14 +16,11 @@ export function MarkdownSearchBar({ containerRef }: MarkdownSearchBarProps) {
   const markElementsRef = useRef<NodeListOf<HTMLElement> | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
 
-  // Initialize mark instance when container becomes available
   useEffect(() => {
     if (containerRef.current) {
       markInstanceRef.current = new Mark(containerRef.current);
     }
   }, [containerRef]);
-
-  // ---- callbacks (must be defined before effects that reference them) ----
 
   const clearMarks = useCallback(() => {
     markInstanceRef.current?.unmark();
@@ -43,9 +40,6 @@ export function MarkdownSearchBar({ containerRef }: MarkdownSearchBarProps) {
     setTimeout(() => inputRef.current?.focus(), 0);
   }, []);
 
-  // ---- effects ----
-
-  // Keyboard shortcut: Cmd+F / Ctrl+F to toggle
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "f") {
@@ -61,7 +55,6 @@ export function MarkdownSearchBar({ containerRef }: MarkdownSearchBarProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [visible, open, dismiss]);
 
-  // Listen for external open-from-button event
   useEffect(() => {
     const handler = () => open();
     window.addEventListener("md-preview-search-open", handler);
@@ -147,7 +140,6 @@ export function MarkdownSearchBar({ containerRef }: MarkdownSearchBarProps) {
     [navigate, dismiss],
   );
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       clearMarks();

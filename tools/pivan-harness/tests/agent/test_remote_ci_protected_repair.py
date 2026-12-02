@@ -1,4 +1,3 @@
-"""Receipt-less protected runs own one repair; legacy feature entry points retire."""
 import json
 from unittest import mock
 
@@ -29,7 +28,7 @@ def protected_provider(args):
 
 def test_receiptless_protected_nightly_has_no_original_dependency(repair, incident):
     ws, task, _ = incident
-    (task / "kanban.json").unlink()  # An original receipt is neither required nor fabricated.
+    (task / "kanban.json").unlink()
     with mock.patch.object(repair, "repair_epics", return_value=([], {}, [])):
         result = repair.inspect_protected(ws, locator(), query=protected_provider)
     facts = json.loads(result["selection"])

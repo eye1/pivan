@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-// Demo scene runner (T1897): render committed or local scene files to PNG stills.
-//
-//   npm run demo:scene -- [--out <dir>] [--task-path <dir> | --scratch <dir>] [--timeout <s>] <scene.json>...
-//   npm run demo:scene -- --check <scene.json>...
-//
-// Each scene is validated first (schema, allowlisted steps, overlays, mock composition) and
-// refuses before any launch with `<file>: <JSON path>: <reason>`. A valid scene is then run
-// on its own fresh `demo:open` instance, which this command starts, uses and stops (also on
-// failure or interrupt); it never attaches to or stops an instance it did not start. Stills
-// are staged in the run's scratch, verified, then published without overwriting anything.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -91,7 +81,6 @@ function parseArguments(argv) {
   return options;
 }
 
-/** Read a regular, non-symlink file within the size cap; errors name the scene field. */
 function readLimitedFile(file, sceneFile, path) {
   const fail = (message) => {
     throw new DemoSceneError(sceneFile, path, `${file}: ${message}`);
@@ -109,7 +98,6 @@ function readLimitedFile(file, sceneFile, path) {
   return readFileSync(file);
 }
 
-/** Parse and validate one scene file, including its overlay files, before anything launches. */
 function loadScene(file) {
   const name = sceneNameFromFile(file);
   let bytes;
@@ -125,7 +113,6 @@ function loadScene(file) {
     throw new DemoSceneError(file, "$", `invalid JSON: ${error.message}`);
   }
   const scene = parseDemoScene(value, file);
-  // Overlays in application order: the empty-base marker first, then the scene's own.
   const overlays = [];
   if (scene.mock.base === null)
     overlays.push({ label: "empty-base", bytes: Buffer.from(JSON.stringify(EMPTY_BASE_OVERLAY)) });
@@ -144,7 +131,6 @@ function loadScene(file) {
   return { name, file, scene, sceneSha256: sha256(bytes), overlays };
 }
 
-/** Write the scene's overlays as files and compose them with the base mock (launcher-grade check). */
 function composeCheck(loaded, folder) {
   const files = loaded.overlays.map((overlay, index) => {
     const path = join(folder, `overlay-${index + 1}.json`);
@@ -158,7 +144,6 @@ function composeCheck(loaded, folder) {
   const result = spawnSync("node", args, { cwd: repo, encoding: "utf8" });
   if (result.status !== 0) {
     let detail = (result.stderr || result.stdout).trim().replace(/^ERROR: /, "");
-    // Overlays were staged under neutral names; report the operator's own overlay instead.
     files.forEach((file, index) => {
       detail = detail.split(file).join(loaded.overlays[index].label);
     });
@@ -186,7 +171,6 @@ function bridgeClient(port) {
   };
 }
 
-/** The one instance this process started; the only one it may stop. */
 const owned = { runDir: null, child: null };
 
 function stopOwned() {
@@ -199,7 +183,6 @@ function stopOwned() {
     env: cleanEnvironment(),
     timeout: 60_000,
   });
-  // `stop` exits 1 for a run that had already failed; only a run left alive is a problem.
   const status = JSON.parse(readFileSync(join(runDir, "receipt.json"), "utf8")).status;
   if (status !== "stopped" && status !== "failed")
     console.error(
@@ -294,7 +277,6 @@ function verifyAndDescribe(loaded, captures) {
   });
 }
 
-/** Publish verified stills and the manifest; an existing file is never replaced. */
 function publish(outDir, loaded, described, receipt) {
   mkdirSync(outDir, { recursive: true });
   const manifest = buildManifest({
@@ -347,7 +329,6 @@ async function main() {
       }).stdout.trim();
   if (!scratchRoot) throw new UsageError("could not resolve the task scratch folder");
   const outDir = options.out ?? join(scratchRoot, "evidence", "screenshots");
-  // Refuse before launching anything when a target already exists.
   for (const loaded of loadedScenes)
     for (const file of sceneOutputFiles(loaded.name, loaded.scene))
       if (existsSync(join(outDir, file)))

@@ -1,4 +1,3 @@
-"""Offline command probes for the real local CI shell dispatcher (also on Linux)."""
 import json
 import os
 from pathlib import Path
@@ -150,8 +149,6 @@ class TestLocalCiToolchain(unittest.TestCase):
                               (self.selected, ("cargo", "rustc", "rustdoc"))):
             for name in names:
                 self.executable(folder / name, '#!/bin/bash\nexec /bin/bash "$PROBE_DRIVER" "$0" "$@"\n')
-                # Retain Python driver for tests extending actual Python/managed
-                # adapter behavior; ordinary native-shaped stubs use Bash.
                 (folder / (name + ".py")).write_text(DRIVER)
 
     def executable(self, path, content):
@@ -323,8 +320,6 @@ class TestLocalCiToolchain(unittest.TestCase):
         self.assertTrue(any(c["args"][:2] == ["rustc", "--offline"] for c in commands))
 
     def test_unrelated_profiles_never_probe_nightly(self):
-        # Harness/full fast execution can hit platform-specific Bash 3.2 checks
-        # on Linux; profile independence must hold even there.
         for profile in ("frontend", "harness", "exempt", "none", "rust", "full"):
             for tier in ("fast", "final"):
                 if tier == "final" and profile in ("rust", "full"):
@@ -338,7 +333,6 @@ class TestLocalCiToolchain(unittest.TestCase):
                     self.assertFalse(any(c["args"][:1] == ["udeps"] for c in self.commands()))
 
     def selected_checks(self):
-        """Project commands only; exclude classification and prerequisite probes."""
         checks = []
         for command in self.commands():
             name, args = command["name"], command["args"]
@@ -367,7 +361,6 @@ class TestLocalCiToolchain(unittest.TestCase):
         for failure, status, count in (("rust-format", 41, 2), ("backend-script", 42, 3),
                                        ("backend-unittest", 43, 4)):
             with self.subTest(failure=failure):
-                # The competing frontend failure must never get a chance to run.
                 output = self.run_ci(profile="full", scenario=failure + ",frontend-tests", success=False)
                 self.assertEqual(self.last_result.returncode, status)
                 self.assertEqual(self.selected_checks(), early[:count])
@@ -423,7 +416,7 @@ class TestLocalCiToolchain(unittest.TestCase):
         for tier, profiles in (("fast", FAST_STAGES), ("final", FINAL_STAGES)):
             for profile, expected in profiles.items():
                 if not BASH_32 and profile in ("full", "harness"):
-                    continue  # Linux still exercises early failures above, before this platform gate.
+                    continue
                 with self.subTest(profile=profile, tier=tier):
                     output = self.run_ci(profile=profile, tier=tier)
                     stages = re.findall(r"^━━━ (.*?) ━━━$", output, re.M)

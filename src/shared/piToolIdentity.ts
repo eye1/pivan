@@ -1,6 +1,5 @@
 import type { PiRpcActivityEntry } from "./piActivity";
 
-/** Retained compact identity stays authoritative even after detail hydration. */
 export function toolKeyFromCompact(
   entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
 ): string {

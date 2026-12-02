@@ -187,9 +187,6 @@ fn managed_python_probe_is_read_only_exact_path_and_recovers() {
     let dir = tempfile::tempdir().unwrap();
     let program = dir.path().join("managed python");
     let path = program.to_str().unwrap();
-    // Allow cold macOS fixture startup (measured at ~3.12s). Keep the
-    // deliberately hanging case's short timeout and elapsed bound below;
-    // production Python policy is unchanged.
     let probe = || check_managed_python(path, Duration::from_secs(5));
     let missing = probe();
     assert_eq!(missing.id, "python3");

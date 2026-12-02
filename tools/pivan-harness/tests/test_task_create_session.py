@@ -1,4 +1,3 @@
-"""Creator request producer contracts; native integration has separate macOS smoke."""
 import importlib.util
 import json
 from pathlib import Path
@@ -32,7 +31,7 @@ def test_optimize_ci_identity_survives_immutable_request_readback_and_replay(cha
     value = {"epicId": "E0005", "idea": "one investment\n`literal`", "taskType": "optimize-ci"}
     request_id = "f" * 32
     result = creator.request(value, request_id, wait=0)
-    assert result["status"] == "unknown"  # persistence is not startup
+    assert result["status"] == "unknown"
     path = channel / f"create-request-{request_id}.json"
     original = path.read_bytes()
     payload = json.loads(original)
@@ -119,14 +118,12 @@ def test_fresh_capability_receives_new_requests_while_old_ids_stay_in_their_orig
     value = {"epicId": "E0005", "idea": "idea"}
     original = "2" * 32
     (old / f"create-request-{original}.json").write_text(json.dumps({"version": 1, "id": original, "input": value}))
-    # Same ID after renewal: observed in its original origin, never republished in the fresh one.
     assert creator.request(value, original, wait=0)["status"] == "unknown"
     assert not (fresh / f"create-request-{original}.json").exists()
     with pytest.raises(ValueError, match="conflicts"):
         creator.request({**value, "idea": "changed"}, original, wait=0)
     (old / f"create-outcome-{original}.json").write_text(json.dumps({"requestId": original, "status": "rejected", "message": "native"}))
     assert creator.request(value, original, wait=0, observe=True)["message"] == "native"
-    # A new request lands only in the fresh delegation-only capability.
     assert creator.request(value, "3" * 32, wait=0)["status"] == "unknown"
     assert (fresh / ("create-request-" + "3" * 32 + ".json")).exists()
     assert not (old / ("create-request-" + "3" * 32 + ".json")).exists()

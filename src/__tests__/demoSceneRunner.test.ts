@@ -36,7 +36,6 @@ const ok = (result: Record<string, unknown> = {}): BridgeReply => ({
   result: { ok: true, ...result },
 });
 
-/** A fake bridge: a 1440x920 CSS window on a 2x display unless a command is scripted to fail. */
 function fakeBridge(
   fail: (command: Record<string, unknown>) => BridgeReply | null = () => null,
   maxCssWidth = 4000,

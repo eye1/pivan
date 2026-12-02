@@ -41,7 +41,6 @@ vi.mock("../services/workspace", () => ({
 
 function createStore() {
   const store = createTestStore();
-  // Directory IO now correctly requires the selected workspace generation.
   store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
   return store;
 }

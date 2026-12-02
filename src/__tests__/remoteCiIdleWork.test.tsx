@@ -58,7 +58,6 @@ it("shows fresh errors/failures immediately after hidden idle and disposes on re
   expect(screen.getByRole("status")).toBeVisible();
   expect(vi.getTimerCount()).toBe(1);
   openIndicatorDetails(screen.getByRole("status"));
-  // jsdom focus queues a zero-delay selectionchange, independently of our clock.
   act(() => vi.advanceTimersByTime(0));
   expect(screen.getByLabelText("Last checked: 2026-11-05T20:00:00Z")).toHaveTextContent(
     "1 hour ago",
@@ -131,7 +130,6 @@ it("keeps time-dependent last-good relevance correct at 72h, future dates and cl
   expect(screen.getByRole("status")).toHaveTextContent("!");
   act(() => vi.advanceTimersByTime(30_000));
   expect(screen.queryByRole("status")).toBeNull();
-  // Unlike stable active healthy facts, this hidden projection can change with time.
   expect(vi.getTimerCount()).toBe(1);
   vi.setSystemTime(NOW - 30_000);
   act(() => vi.advanceTimersByTime(30_000));

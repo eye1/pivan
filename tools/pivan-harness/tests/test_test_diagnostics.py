@@ -1,4 +1,3 @@
-"""Routine timing visibility must not override explicit pytest diagnostic options."""
 from types import SimpleNamespace
 
 import pytest

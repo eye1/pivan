@@ -1,4 +1,3 @@
-//! Native file observations and Tauri event-name/payload projection.
 use crate::pi_protocol::{error_message_from_value, input_path, sanitize_diagnostic};
 use crate::pi_rpc_diff::{diff_payload_from_pi_tool_diff, file_edit_payload};
 use pivan_domain::pi_history::diff::PiRpcDiffPayload;
@@ -90,8 +89,6 @@ pub(crate) struct PiRpcEventPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) diff_payload: Option<PiRpcDiffPayload>,
 }
-
-// ── Event emission helper ──
 
 pub(super) fn emit_event<R: Runtime>(app: &AppHandle<R>, event: &str, payload: PiRpcEventPayload) {
     let _ = app.emit(event, payload);
@@ -233,7 +230,6 @@ impl<R: Runtime> EventLoopEmitter<R> {
             payload.recovery_sequence = Some(recovery.sequence);
             emit_event(&self.app, event, payload);
         } else {
-            // Optional recovery must never suppress ordinary live delivery.
             emit_event(&self.app, event, payload);
         }
     }
@@ -352,8 +348,6 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 tool_call_id,
             } => {
                 let entry = tool_call_acc.entry(content_index).or_default();
-                // An interrupted call may leave this index occupied. New identity
-                // starts fresh; only an exact identified duplicate preserves args.
                 if tool_call_id.is_empty() || entry.tool_call_id != tool_call_id {
                     *entry = ToolCallAccumulatorEntry {
                         tool_name,
@@ -361,7 +355,6 @@ impl<R: Runtime> EventLoopEmitter<R> {
                         ..Default::default()
                     };
                 }
-                // Even an empty argument stream is model output, not model waiting.
                 self.emit(
                     "pi-rpc:toolcall-update",
                     PiRpcEventPayload {
@@ -477,7 +470,6 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 &tool_use_id,
             )
         });
-        // Display metadata from Pivan's Bash delegate; never for failed results.
         let inferred_reads = details
             .as_ref()
             .filter(|_| !is_error)
@@ -721,7 +713,6 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 success: Some(true),
                 response_id: id,
                 data: Some(serde_json::json!({
-                    // Keep Pi identity distinct from the outer RPC transport identity.
                     "sessionId": data.get("sessionId"),
                     "sessionFile": data.get("sessionFile"),
                     "tokens": tokens,
@@ -729,7 +720,6 @@ impl<R: Runtime> EventLoopEmitter<R> {
                     "contextUsage": context_usage,
                     "assistantMessages": assistant_msgs,
                     "sessionCompactionCount": saved_counts.map(|counts| counts.compactions),
-                    // Raw saved U; the shared presentation subtracts one assumed initial prompt.
                     "sessionUserMessageCount": saved_counts.and_then(|counts| counts.user_messages),
                 })),
                 ..Default::default()

@@ -77,7 +77,6 @@ fn directory_permissions_are_errors_not_empty_catalogs() {
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
     let result = discover(&root, "fixture", "E0005");
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
-    // Root can intentionally bypass DAC permissions in container CI.
     if unsafe { libc::geteuid() } != 0 {
         assert!(result.unwrap_err().contains("Cannot list"));
     }

@@ -197,8 +197,6 @@ fn actual_vnode_registration_excludes_churn_and_reports_partial_failure() {
     fs::write(root.join(".git/HEAD"), "ref: refs/heads/task").unwrap();
     let (events, _) = native.receive(Duration::from_millis(250)).unwrap();
     assert!(events.contains(&root.join(".git/HEAD")));
-    // Plan an existing path, remove it before native setup: error preserves
-    // exact path and partial registration is never represented as success.
     let failure = collect_plan(&scope, &roots, &[]).unwrap();
     fs::remove_file(root.join("README.md")).unwrap();
     let mut partial = Native::new().unwrap();

@@ -1,5 +1,3 @@
-//! Connected non-live story; real filesystem and protocol projection throughout.
-
 #[test]
 fn operator_originals_survive_tail_bounds_and_cold_reads_without_rewriting_bytes() {
     let dir = tempfile::tempdir().unwrap();
@@ -147,7 +145,6 @@ fn persisted_story_preserves_transcript_unknown_settings_and_foreign_files() {
         hydrate_session_activity_entry(&stale, "tool-result").unwrap_err(),
         "Referenced session entry was not found in the session history file"
     );
-    // Historical identity intentionally accepts either line number OR message id.
     stale.line_number = reference.line_number;
     assert_eq!(
         hydrate_session_activity_entry(&stale, "tool-result").unwrap(),

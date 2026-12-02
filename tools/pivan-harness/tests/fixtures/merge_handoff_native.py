@@ -1,4 +1,3 @@
-"""Disposable native/portable integration fixture. Only provider I/O is replaced."""
 import json
 from pathlib import Path
 import sys
@@ -47,8 +46,6 @@ def main():
         return original_load(relative)
     app.load_domain = load
     mod.pr_view_for_request = lambda *_args, **_kwargs: json.loads((root / "pr.json").read_text())
-    # Native admission still crosses the real hosted-success evaluator. Replace
-    # its provider I/O too, never query live GitHub for example/fixture.
     provider = no_workflows(json.loads((root / "pr.json").read_text()))
     def query(args):
         with (root / "provider-reads.jsonl").open("a") as out:

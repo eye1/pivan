@@ -304,7 +304,6 @@ describe("full bridge keyboard commands", () => {
     expect(changed).toHaveBeenCalledOnce();
   });
   it("reports mixed synthetic image paste cancellation and actual draft value", async () => {
-    // JSDOM lacks ClipboardEvent; the bridge defines clipboardData on this event.
     vi.stubGlobal("ClipboardEvent", Event);
     const input = document.createElement("textarea");
     input.id = "paste";

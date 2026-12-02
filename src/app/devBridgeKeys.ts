@@ -16,7 +16,6 @@ function arrowFocusError(key: unknown, requireFocus: unknown, target: HTMLElemen
     : null;
 }
 
-/** Synthetic focus and key delivery to one addressed element; never trusted native input. */
 export function deliverKeyCommand(
   command: Extract<
     DevBridgeCommand,

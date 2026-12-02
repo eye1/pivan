@@ -11,18 +11,12 @@ import { EDITOR_EMPTY_TAB_ID, LIVE_COCKPIT_TAB_ID } from "../../../shared/editor
 import { buildTabId } from "../../../parsers/path-helpers";
 import { inferLanguage } from "../../../parsers/path-helpers";
 
-// Tabs slice — owns open tabs, active tab, markdown mode settings.
-// Largest slice (~400 LOC). Editor content per-keystroke stays local (A4);
-// only saved content lives here. Autosave dispatches `contentSaved` with
-// full content. `contentLoaded` on open/refresh from disk.
-
 interface TabsState {
   byId: Record<string, OpenTab>;
   order: string[];
   activeTabId: string | null;
   previousActiveTabId: string | null;
   activationRequestId: number;
-  /** Eligible explicit views, most recent first; transient and bounded by open tabs. */
   documentViewHistory: string[];
   documentWorkspaceRoot: string | null;
   markdownModeByTabId: Record<string, MarkdownMode>;
@@ -75,7 +69,6 @@ export const tabsSlice = createSlice({
   name: "tabs",
   initialState,
   reducers: {
-    /** Open a new tab or replace an existing one with same id. */
     tabOpened(state, action: PayloadAction<OpenTab>) {
       const tab = action.payload;
       if (!state.byId[tab.id]) {
@@ -88,7 +81,6 @@ export const tabsSlice = createSlice({
       recordDocumentView(state, tab.id);
     },
 
-    /** Explicit return navigation never reopens a file or replaces its buffer. */
     editorOpened(state) {
       const tabId =
         (state.documentViewHistory ?? []).find((id) => {
@@ -201,7 +193,6 @@ export const tabsSlice = createSlice({
         tab.view = action.payload.view;
     },
 
-    /** Close a tab. If it was active, restore the previously-active tab. */
     tabClosed(state, action: PayloadAction<string>) {
       const tabId = action.payload;
       delete state.byId[tabId];
@@ -228,7 +219,6 @@ export const tabsSlice = createSlice({
       state.previousActiveTabId = null;
     },
 
-    /** Activate a tab by id (physical or virtual). */
     tabActivated(state, action: PayloadAction<string | null>) {
       state.activationRequestId = (state.activationRequestId ?? 0) + 1;
       if (state.activeTabId !== action.payload) {
@@ -238,8 +228,6 @@ export const tabsSlice = createSlice({
       recordDocumentView(state, action.payload);
     },
 
-    /** Content updated by user keystrokes — marks tab dirty. Content lives in
-     *  component-local useState; only the dirty flag needs to be in Redux. */
     tabContentDirtied(state, action: PayloadAction<{ tabId: string }>) {
       const tab = state.byId[action.payload.tabId];
       if (!tab || tab.isReadOnly) return;
@@ -248,7 +236,6 @@ export const tabsSlice = createSlice({
         (state.editRevisionByTabId[action.payload.tabId] ?? 0) + 1;
     },
 
-    /** Content loaded from disk (open, refresh). Sets both content and savedContent. */
     tabContentLoaded(state, action: PayloadAction<{ tabId: string; content: string }>) {
       const tab = state.byId[action.payload.tabId];
       if (!tab) return;
@@ -257,8 +244,6 @@ export const tabsSlice = createSlice({
       tab.isDirty = false;
     },
 
-    /** Content saved to disk (autosave). Also snapshots tab.content so an inactive
-     *  released editor can be reconstructed from Redux without losing edits. */
     tabContentSaved(
       state,
       action: PayloadAction<{ tabId: string; content: string; editRevision?: number }>,
@@ -269,15 +254,10 @@ export const tabsSlice = createSlice({
       const newerEdits =
         editRevision !== undefined && editRevision !== (state.editRevisionByTabId[tabId] ?? 0);
       tab.savedContent = content;
-      // A save acknowledges its own buffer, not keystrokes typed during IO.
-      // Keep those in Monaco (or the release snapshot), never copy them per-key into Redux.
       if (!newerEdits) tab.content = content;
       tab.isDirty = newerEdits;
     },
 
-    /** Snapshot the active Monaco editor before it is released. This preserves
-     *  dirty buffer text plus cursor/scroll state while the heavy editor DOM is
-     *  unmounted. */
     tabEditorSnapshotCaptured(
       state,
       action: PayloadAction<{
@@ -300,8 +280,6 @@ export const tabsSlice = createSlice({
       }
     },
 
-    /** Per-tab markdown mode changed. Also remember by path so Cmd+E/close/reopen
-     *  can restore the user's source/preview/split choice for markdown files. */
     tabMarkdownModeChanged(state, action: PayloadAction<{ tabId: string; mode: MarkdownMode }>) {
       state.markdownModeByTabId[action.payload.tabId] = action.payload.mode;
       const tab = state.byId[action.payload.tabId];
@@ -310,12 +288,10 @@ export const tabsSlice = createSlice({
       }
     },
 
-    /** Global markdown mode changed (applies to new tabs). */
     globalMarkdownModeChanged(state, action: PayloadAction<MarkdownMode>) {
       state.globalMarkdownMode = action.payload;
     },
 
-    /** Open a git diff tab. */
     gitDiffTabOpened(state, action: PayloadAction<{ path: string }>) {
       const { path } = action.payload;
       const tabId = buildTabId(path, "git-diff");
@@ -347,19 +323,16 @@ export const tabsSlice = createSlice({
       state.activeTabId = tabId;
     },
 
-    /** User-confirmed disk removal preserves even in-flight-save buffers for recovery. */
     worktreeBuffersRetained(state, action: PayloadAction<string>) {
       for (const tab of Object.values(state.byId)) {
         if (tab.path === action.payload || tab.path.startsWith(`${action.payload}/`)) {
           tab.isReadOnly = true;
-          // Disk no longer holds this buffer. Protect it from refresh and late save ACKs.
           tab.isDirty = true;
           state.editRevisionByTabId[tab.id] = (state.editRevisionByTabId[tab.id] ?? 0) + 1;
         }
       }
     },
 
-    /** Refresh all clean tabs from disk (bulk operation). */
     tabsRefreshedFromDisk(state, action: PayloadAction<OpenTab[]>) {
       for (const tab of action.payload) {
         if (state.byId[tab.id]) {
@@ -369,8 +342,6 @@ export const tabsSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
-    // React only to authoritative workspace facts for our own recall cleanup.
-    // Action types avoid a reverse editor -> workspace feature dependency.
     builder.addMatcher(
       (action): action is PayloadAction<WorkspaceSummary> =>
         action.type === "workspace/workspaceLoaded" || action.type === "workspace/summaryRefreshed",

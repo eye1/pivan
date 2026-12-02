@@ -5,7 +5,6 @@ import { useSessionOutputFollow } from "../hooks/useSessionOutputFollow";
 import { isReadEquivalentTool } from "../../../shared/pi";
 import { sessionToolOutputPreview } from "../domain/sessionToolOutputPreview";
 
-/** Shared output stays full unless its caller explicitly selects the Session policy. */
 export function PiToolOutput({
   content,
   toolName,
@@ -47,8 +46,6 @@ function SessionToolOutput({
     preview,
     omittedLineCount,
   );
-  // Keep the original terminators when no trimming was needed. Each span includes
-  // its separator so selection/copy and pre.textContent remain ordinary output text.
   const lines = useMemo(() => preview.match(/[^\n]*\n|[^\n]+$/g) ?? [], [preview]);
   return (
     <>

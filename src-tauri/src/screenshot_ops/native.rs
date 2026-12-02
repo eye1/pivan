@@ -124,8 +124,6 @@ mod macos {
         height: usize,
         error: *const ffi::c_char,
     ) {
-        // The helper owns the context until dispose; it lends the bytes and error
-        // for this call only. No filesystem work happens in a native callback.
         let send = unsafe { &*context.cast::<Reply>() };
         let value = if !error.is_null() {
             Err(unsafe { ffi::CStr::from_ptr(error) }
@@ -144,8 +142,6 @@ mod macos {
     }
 
     extern "C" fn dispose(context: *mut ffi::c_void) {
-        // The helper releases its one owned context, including if WebKit drops
-        // the completion without invoking it.
         drop(unsafe { Box::from_raw(context.cast::<Reply>()) });
     }
 
@@ -162,8 +158,6 @@ mod macos {
                 if remaining.is_zero() {
                     return;
                 }
-                // with_webview supplies the main-thread WKWebView. The helper copies
-                // rect synchronously and manages the view/context across completion.
                 let rect = request.rect.as_ref().map_or(ptr::null(), ptr::from_ref);
                 unsafe {
                     pivan_webkit_snapshot(

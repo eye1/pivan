@@ -1,5 +1,3 @@
-//! Version-2 disk boundary. No compression, interning or loss of per-observation facts.
-//! Counts are cumulative across records and checked before allocation or iteration.
 use super::super::{
     accounting::{Membership, Sample, MAX_DIRECTORY_IDS, MAX_IDENTITIES, MAX_MEMBERSHIPS},
     catalog::Descriptor,
@@ -16,8 +14,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 mod tests;
 
 const SCOPE_BYTES: usize = 96 * 1024;
-// Maximum wire costs, including all option values and two 128-byte episodes.
-// Path bytes have their own admitted global pool. Keys are derived, not stored.
 pub(super) const MAX_PAYLOAD: usize = SCOPE_BYTES
     + MAX_ROOT_PATH_BYTES
     + MAX_ROOTS * 768
@@ -150,7 +146,6 @@ pub(super) fn encode(
             return Err("cache-serialization");
         }
         charge(&mut budget.paths, path.len(), MAX_ROOT_PATH_BYTES)?;
-        // Keep the existing explicit refusal for non-UTF8 records; never lossy paths.
         if r.desc.path.to_str().is_none() {
             return Err("cache-serialization");
         }
@@ -325,7 +320,6 @@ impl<'a> Decoder<'a> {
         minimum_bytes: usize,
         mut read: impl FnMut(&mut Self) -> Result<T>,
     ) -> Result<Vec<T>> {
-        // Refuse truncated/adversarial lengths before reserving even bounded objects.
         if count > self.bytes.len() / minimum_bytes {
             return Err("cache-invalid");
         }
@@ -392,7 +386,6 @@ pub(super) fn decode(
             let churn = d.boolean()?;
             let n = d.count(MAX_IDENTITIES)?;
             charge(&mut budget.memberships, n, MAX_MEMBERSHIPS).map_err(|_| "cache-invalid")?;
-            // A Node without optional blocks/birth costs 68 bytes, plus membership tags.
             let shared = d.vector(n, 70, |d| {
                 Ok(Membership {
                     node: d.node()?,

@@ -5,20 +5,12 @@ type RecentsState = ReturnType<typeof recentsSlice.reducer>;
 
 const { reducer } = recentsSlice;
 
-// ---------------------------------------------------------------------------
-// Initial state
-// ---------------------------------------------------------------------------
-
 describe("recentsSlice — initial state", () => {
   it("has empty entries", () => {
     const state = reducer(undefined, { type: "@@INIT" });
     expect(state.entries).toEqual([]);
   });
 });
-
-// ---------------------------------------------------------------------------
-// fileOpened
-// ---------------------------------------------------------------------------
 
 describe("recentsSlice — fileOpened", () => {
   it("adds a file to empty recents", () => {
@@ -47,7 +39,6 @@ describe("recentsSlice — fileOpened", () => {
 
   it("gets trimmed at MAX_ENTRIES (20)", () => {
     let state: RecentsState = { entries: [] };
-    // Add 25 files
     for (let i = 0; i < 25; i++) {
       state = reducer(
         state,
@@ -55,15 +46,10 @@ describe("recentsSlice — fileOpened", () => {
       );
     }
     expect(state.entries).toHaveLength(20);
-    // Most recent (f24) should be first, oldest remaining (f5) should be last
     expect(state.entries[0].path).toBe("/f24.md");
     expect(state.entries[19].path).toBe("/f5.md");
   });
 });
-
-// ---------------------------------------------------------------------------
-// positionSaved
-// ---------------------------------------------------------------------------
 
 describe("recentsSlice — positionSaved", () => {
   it("updates the view position for an existing recent file", () => {
@@ -95,5 +81,3 @@ describe("recentsSlice — positionSaved", () => {
     expect(state).toEqual(opened);
   });
 });
-
-// ---------------------------------------------------------------------------

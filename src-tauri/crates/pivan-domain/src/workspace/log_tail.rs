@@ -1,4 +1,3 @@
-//! Dedicated read-only snapshot contract; ordinary editor limits are unchanged.
 use serde::{Deserialize, Serialize};
 
 pub const MAX_LOG_TAIL_BYTES: u64 = 64 * 1024;

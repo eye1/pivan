@@ -74,7 +74,7 @@ describe("protected-branch current report", () => {
     expect(report.label).toBe("☁ CI ! 1");
     for (const link of report.rows[0].runLinks)
       expect(report.tooltip).toContain(`${link.label}: ${link.url}`);
-    expect(raw.summary.branches).toBe(6); // No reinterpretation of the strict wire count.
+    expect(raw.summary.branches).toBe(6);
   });
   it("retains adverse and pending links with unavailable precedence, without diagnostics", () => {
     const report = view(

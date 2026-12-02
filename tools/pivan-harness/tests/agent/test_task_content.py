@@ -1,8 +1,3 @@
-"""Task-content retirement: real-Git no-effects and independent close safety.
-
-Old commit/filter/rename/hook tests are intentionally replaced: no attachment
-inspection or commit producer survives. Shared writer/Git invariants remain tested.
-"""
 from __future__ import annotations
 
 import fcntl
@@ -162,7 +157,6 @@ def test_concurrent_noncooperating_write_is_detected_before_done(tmp_path, monke
         else:
             put(task / "checklist.md", "concurrent task writer\n")
         return original(workspace, index, expected)
-    # Ensure an earlier commit exists for the head mutation experiment.
     git(tmp_path, "commit", "--allow-empty", "-qm", "Fixture second commit")
     monkeypatch.setattr(completion, "recheck_git", intervene)
     result = finish(task)

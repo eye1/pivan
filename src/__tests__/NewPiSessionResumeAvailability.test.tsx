@@ -20,7 +20,6 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 vi.mock("../services/devBridgeEvents", () => ({ onDevBridgeCommand: vi.fn(async () => () => {}) }));
-// Keep actual shell membership/launch/close owners, without mounting unrelated RPC listeners.
 vi.mock("../features/session-launch/ui/PiSessionShellPresentation", () => ({
   PiSessionHarnessStack: () => null,
 }));
@@ -91,7 +90,6 @@ async function setup(store = makeStore()) {
 }
 
 beforeEach(() => {
-  // Remembered New AI Session epic is persisted; keep each case's starting epic isolated.
   localStorage.clear();
   mocks.start.mockReset();
   mocks.invoke.mockReset().mockImplementation(async (command, args) => {
@@ -174,7 +172,6 @@ describe("New AI Session Resume open-file availability", () => {
   it("retains disconnected background rows with an accessible reason and leaves same-label files eligible", async () => {
     const store = makeStore();
     openHistory(store, "first", histories[0].path);
-    // Retained RPC facts without a tab do not reserve a history.
     store.dispatch(sessionConnecting("stale"));
     store.dispatch(sessionPathUpdated({ sessionId: "stale", sessionPath: histories[1].path }));
     const { rows, start } = await setup(store);
@@ -217,7 +214,7 @@ describe("New AI Session Resume open-file availability", () => {
     expect(rows()[0]).toBeDisabled();
     fireEvent.click(screen.getByText("Close second"));
     await waitFor(() => expect(rows()[0]).toBeEnabled());
-    expect(start).toBeDisabled(); // never auto-select another history
+    expect(start).toBeDisabled();
     act(() => {
       openHistory(store, "first", histories[0].path);
       openHistory(store, "second", histories[1].path);
@@ -288,7 +285,6 @@ describe("New AI Session Resume open-file availability", () => {
     const fallback = mocks.invoke.getMockImplementation()!;
     mocks.invoke.mockImplementation(async (command, args) => {
       if (command === "pi_rpc_resolve_session_path") {
-        // Same microtask: the check must read Redux, not a render-captured path set.
         store.dispatch(sessionPathUpdated({ sessionId: "first", sessionPath: histories[0].path }));
         return histories[0].path;
       }

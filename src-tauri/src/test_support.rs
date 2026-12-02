@@ -56,8 +56,6 @@ pub(crate) fn env_guard() -> TestEnvironmentGuard {
         .get_or_init(|| Mutex::new(()))
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    // Defense in depth: even direct cargo test from Pi must not let a
-    // fixture's HOME fallback resolve to the operator's live roots.
     TestEnvironmentGuard {
         _lock: lock,
         routing: take_session_routing(),

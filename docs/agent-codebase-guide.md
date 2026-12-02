@@ -85,6 +85,7 @@ Before changing code, read [Source ownership](source-ownership.md#ownership-rule
 it owns the cross-layer responsibility matrix and practical defaults.
 This route is required for code changes, including existing packet prerequisites.
 Then follow the feature/state routes above for the affected behavior.
+Code carries no comments: record a decision in [docs/adr](adr/README.md) and let `scripts/check_no_comments.py` enforce it.
 
 ## App surfaces and runtime model
 

@@ -4,7 +4,6 @@ import { validActivityRange } from "../../../shared/piSessionStatus";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 
 export interface PiActivityRangeState {
-  /** Undefined is a fresh live identity; null is unavailable historical coverage. */
   activityRange?: PiSessionActivityRange | null;
   activityIdentityGeneration?: number;
   activityRuntimeSessionId?: string;
@@ -20,7 +19,6 @@ export interface PiActivityRangeState {
   };
 }
 
-/** Identity changes, not presentation clearing, discard the logical activity span. */
 export function resetActivityIdentity(session: PiRpcSessionState) {
   session.activityIdentityGeneration = (session.activityIdentityGeneration ?? 0) + 1;
   session.activityRange = undefined;
@@ -29,7 +27,6 @@ export function resetActivityIdentity(session: PiRpcSessionState) {
   session.activityHistoryRequest = undefined;
 }
 
-/** Only accepted activity boundaries call this; metadata and render ticks never do. */
 export function observeActivityBoundary(session: PiRpcSessionState, ts: number) {
   if (!Number.isSafeInteger(ts) || ts < 0) return;
   session.activityBoundarySequence = (session.activityBoundarySequence ?? 0) + 1;
@@ -92,7 +89,6 @@ export function isActivityHistoryCurrent(
   );
 }
 
-/** Called with entries as one accepted history fact, before display replacement. */
 export function acceptActivityHistory(
   session: PiRpcSessionState,
   input: {
@@ -121,8 +117,6 @@ export function acceptActivityHistory(
   const samePath = !session.activeSessionPath || session.activeSessionPath === input.sessionPath;
   const sameIdentity =
     samePath && (!previous?.sessionId || previous.sessionId === range?.sessionId);
-  // A complete persisted start supersedes connection-shell noise. Only accepted
-  // same-identity activity after the read began can advance the restored end.
   const liveAfterRead = Boolean(
     request && (session.activityBoundarySequence ?? 0) > request.boundarySequence,
   );

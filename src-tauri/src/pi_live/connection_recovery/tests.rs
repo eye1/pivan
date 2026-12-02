@@ -123,7 +123,7 @@ fn retry_success_idle_and_completion_never_replay() {
     live.observe(&json!({"type":"auto_retry_start"}));
     settled(&mut live);
     assert!(live.policy.reserve_read(1).is_none());
-    failure(&mut live); // Late old error after completed work has no input authority.
+    failure(&mut live);
     settled(&mut live);
     live.policy.hint(2);
     assert!(live.policy.reserve_read(2).is_none());

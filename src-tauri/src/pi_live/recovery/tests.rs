@@ -59,7 +59,6 @@ fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_tas
             .unwrap()["displayType"],
         "epic"
     );
-    // A later explicit context change on Resume must not erase the saved type.
     resumed.update_grouping_context(context("E0007"));
     assert_eq!(
         crate::pi_session_grouping::read(&path, &workspace)

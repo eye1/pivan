@@ -1,7 +1,6 @@
 export type ParsedChecklistItem = {
   text: string;
   checked: boolean | null;
-  /** Item-only cancellation; descendants retain their own work state. */
   cancelled?: boolean;
   children: ParsedChecklistItem[];
   sourceIndex?: number;

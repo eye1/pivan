@@ -1,8 +1,6 @@
 use super::*;
 #[test]
 fn retention_smoke_contract_is_narrow_and_portable() {
-    // Keep this wire contract exercised on Linux too: destructive connected
-    // fixtures are macOS-only, but all-target guardrails compile test DTOs.
     let manifest = "/ws/tmp/E0005/T0001/retention-smoke/allowlist.json";
     for apply in [false, true] {
         let (name, payload, deadline) = Operation::RetentionSmoke { manifest, apply }.contract();
@@ -158,7 +156,6 @@ fn protected_no_jobs_requires_explicit_matching_run_failure() {
     damaged["failures"] =
         json!([{"jobId":1,"name":"fake","jobUrl":"invented","conclusion":"failure"}]);
     assert!(validate_result("remote-ci.repair-inspect", &damaged).is_err());
-    // Ordinary job evidence remains compatible, with no no-job discriminator.
     damaged.as_object_mut().unwrap().remove("runFailure");
     assert!(validate_result("remote-ci.repair-inspect", &damaged).is_ok());
 }

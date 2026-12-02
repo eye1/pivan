@@ -33,7 +33,6 @@ export type EditorPiSessionLaunchActionsInput = {
   tabs: PiSessionShellContextValue["tabs"];
 };
 
-// Keep persistent dialog actions out of the launch hook's catalog-bearing scope.
 type RepairDialogLifetime = {
   current: { generation: number; mounted: boolean; workspaceRoot?: string };
 };

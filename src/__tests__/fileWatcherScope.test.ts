@@ -18,8 +18,6 @@ import { openFile, refreshOpenCleanTabsFromDisk } from "../features/editor/comma
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const disposers: Array<() => void> = [];
 async function settle() {
-  // A task boundary drains the complete promise chain, including obsolete
-  // queued requests, without depending on a guessed microtask count.
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 beforeEach(() => {
@@ -215,7 +213,6 @@ it.each(["source-worktree", "source-worktrees/assessment-workflow"])(
     expect(
       vi.mocked(invoke).mock.calls.filter(([command]) => command === "set_file_watcher_interests"),
     ).toHaveLength(scopeCalls);
-    // A separate genuine scratch tab retains fact-only content refresh.
     const scratch = "/ws/tmp/E0009/T0008/real.md";
     store.dispatch(
       tabOpened(

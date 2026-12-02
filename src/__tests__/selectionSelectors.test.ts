@@ -9,10 +9,6 @@ import {
 } from "../features/workspace/state/selectionSelectors";
 import type { RootState } from "../store/store";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 const WS = makeWorkspaceSummary({
   epics: [
     {
@@ -36,10 +32,6 @@ const WS = makeWorkspaceSummary({
   ],
 });
 
-// ---------------------------------------------------------------------------
-// T0056 B2 — Validating selectors
-// ---------------------------------------------------------------------------
-
 describe("selectionSelectors — validating (T0056 B2)", () => {
   it("selectSelectedEpicId returns epic when it exists in workspace", () => {
     const store = createTestStore();
@@ -55,7 +47,6 @@ describe("selectionSelectors — validating (T0056 B2)", () => {
   it("selectSelectedEpicId returns null when epic not in workspace", () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
-    // Set a stale epic ID that doesn't exist in the workspace
     store.dispatch({ type: "selection/epicSelected", payload: "E0999" });
 
     expect(selectSelectedEpicId(store.getState() as RootState)).toBeNull();
@@ -77,7 +68,6 @@ describe("selectionSelectors — validating (T0056 B2)", () => {
   it("selectSelectedTaskPath returns null when task not in workspace", () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
-    // Set a stale task path that doesn't exist
     store.dispatch({
       type: "selection/taskOpened",
       payload: { epicId: "E0001", taskPath: "/ws/epics/E0001-test-epic/T0999-ghost" },
@@ -119,7 +109,6 @@ describe("selectionSelectors — validating (T0056 B2)", () => {
       payload: "/ws/epics/E0001-test-epic/T0999-ghost",
     });
 
-    // Browsed is stale → null; falls back to selected task path
     expect(selectHighlightedTaskPath(store.getState() as RootState)).toBe(
       "/ws/epics/E0001-test-epic/T0001-test-task",
     );
@@ -132,7 +121,6 @@ describe("selectionSelectors — validating (T0056 B2)", () => {
       type: "selection/taskOpened",
       payload: { epicId: "E0001", taskPath: "/ws/epics/E0001-test-epic/T0001-test-task" },
     });
-    // Browsing the same valid task
     store.dispatch({
       type: "selection/taskBrowsed",
       payload: "/ws/epics/E0001-test-epic/T0001-test-task",

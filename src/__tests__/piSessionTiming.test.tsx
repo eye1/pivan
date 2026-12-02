@@ -104,13 +104,13 @@ describe("exclusive current-connection timing", () => {
     at(22000);
     expect(totals()?.split).toEqual({ thinking: 10000, text: 2000, arguments: 8000 });
     store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "output" }));
-    expect(timing()?.streamSubtype).toBe("arguments"); // Empty metadata cannot invent unsplit time.
+    expect(timing()?.streamSubtype).toBe("arguments");
     const baseline = captureSessionTiming(timing()!, "a", "/saved/a", 22000, 9)!;
     store.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/saved/a" }));
     store.dispatch(piRpcSlice.actions.recoveryTimingApplied(baseline));
     expect(timing()?.outputGeneration).toBeNull();
     publish(5, "arguments", 8);
-    expect(timing()?.outputGeneration).toBeNull(); // Never rebind over an incompatible checkpoint.
+    expect(timing()?.outputGeneration).toBeNull();
     const fresh = session();
     fresh.store.dispatch(turnRunning("a"));
     fresh.store.dispatch(
@@ -130,7 +130,7 @@ describe("exclusive current-connection timing", () => {
         }),
       }),
     );
-    expect(fresh.timing()?.outputGeneration).toBeNull(); // Midstream attachment is not a full population.
+    expect(fresh.timing()?.outputGeneration).toBeNull();
   });
   it("invalidates only a newer malformed cut, not duplicate or stale native facts", () => {
     const { store, timing } = session();
@@ -157,7 +157,7 @@ describe("exclusive current-connection timing", () => {
     publish(measurement);
     expect(timing()?.outputGeneration).toBe(3);
     publish({ ...measurement, modelOutput: { ...measurement.modelOutput!, activeTokens: NaN } });
-    expect(timing()?.outputGeneration).toBe(3); // Duplicate rejected without poisoning current facts.
+    expect(timing()?.outputGeneration).toBe(3);
     publish({
       ...measurement,
       sequence: 2,
@@ -205,9 +205,9 @@ describe("exclusive current-connection timing", () => {
         Date.now(),
       ).outputRate;
     publish(1);
-    expect(timing()?.outputGeneration).toBeNull(); // No matching frontend coverage needed.
+    expect(timing()?.outputGeneration).toBeNull();
     expect(rate()).toBe(20);
-    publish(1, 0); // Stale malformed data cannot poison the accepted pair.
+    publish(1, 0);
     expect(rate()).toBe(20);
     publish(2, 0);
     expect(rate()).toBeNull();
@@ -224,8 +224,8 @@ describe("exclusive current-connection timing", () => {
         },
       }),
     );
-    expect(rate()).toBeNull(); // Same-native attachment cannot promote Claude delivery into generation.
-    publish(3); // A late older native-delivery snapshot cannot undo the new meaning.
+    expect(rate()).toBeNull();
+    publish(3);
     expect(rate()).toBeNull();
     store.dispatch(sessionDisconnected("a"));
     expect(rate()).toBeNull();
@@ -486,7 +486,6 @@ describe("exclusive current-connection timing", () => {
     store.dispatch(clearActivity("a"));
     store.dispatch(activityLoaded({ sessionId: "a", entries: [] }));
     at(84000);
-    // This is an input-intent receipt, not a correlated accepted RPC response.
     store.dispatch(userInputSent({ sessionId: "a", text: "next" }));
     expect(totals()?.idle).toBe(0);
     at(85000);
@@ -544,10 +543,9 @@ describe("exclusive current-connection timing", () => {
       if (terminal === "disconnect") store.dispatch(sessionDisconnected("a"));
       if (terminal === "compaction-abort") {
         store.dispatch(compactionEnded({ sessionId: "a", reason: "manual", aborted: true }));
-        // Operation cancellation must not end this still-unanswered question/run.
         expect(store.getState().piRpc.sessions.a.isRunning).toBe(true);
         expect(timing()?.pendingIdle).not.toBeNull();
-        store.dispatch(turnIdle("a")); // Only actual run settlement discards it.
+        store.dispatch(turnIdle("a"));
       }
       at(20000);
       store.dispatch(questionAnswered({ sessionId: "a", id: "q" }));
@@ -709,8 +707,6 @@ describe("exclusive current-connection timing", () => {
       row.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
     ).toHaveLength(7);
     expect(row.querySelectorAll(".cockpit-context-composition dt")).toHaveLength(1);
-    // Six metrics, chart and Total, plus one compact unavailable context row;
-    // subthreshold timing rows add no focus stop.
     expect(row.querySelectorAll('[tabindex="0"]')).toHaveLength(9);
     expect(row.querySelector(".cockpit-call-statistics-storage")).toBeNull();
     expect(screen.queryByText("Timing details")).toBeNull();

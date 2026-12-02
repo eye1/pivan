@@ -1,13 +1,9 @@
 import type { PiSessionLaunchIdentity } from "../../../shared/piSessionIdentity";
 
-/** Facts about the originating registered session; never derived from names or global selection. */
 interface ForkConfirmationFacts {
   launchIdentity?: PiSessionLaunchIdentity | null;
-  /** True when this RPC session has a native guided-Create publication channel record. */
   hasCreationChannel: boolean;
-  /** Explicit task assignment of this registered session. */
   taskPath: string | null;
-  /** Saved Kanban scheduler transcript path of that task, when one exists. */
   savedConversationPath: string | null;
 }
 
@@ -47,7 +43,6 @@ export function forkConfirmationCopy(kind: ForkConfirmationKind): ForkConfirmati
   }
 }
 
-/** Saved scheduler transcript of the assigned task, read from the loaded workspace summary. */
 export function findSavedConversationPath(
   summary: {
     epics: Array<{

@@ -1,4 +1,3 @@
-"""Allocation metadata/PR/retention compatibility without live resource effects."""
 import json
 import runpy
 from pathlib import Path

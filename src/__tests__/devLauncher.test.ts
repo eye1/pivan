@@ -43,8 +43,6 @@ function fixture(useAlias = false) {
   const cli = resolve(bundle, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
   const manifest = JSON.parse(readFileSync(resolve(bundle, "package.json"), "utf8"));
   const version = manifest.dependencies["@earendil-works/pi-coding-agent"];
-  // npm is synthetic here; preserve the real inventory shape with inert bytes.
-  // Exact upstream bytes/loading are separately covered by the package smoke.
   const inventoryPath = resolve(bundle, "claude-code-resource.json");
   const inventory = JSON.parse(readFileSync(inventoryPath, "utf8"));
   for (const path of Object.keys(inventory.sha256)) {
@@ -55,8 +53,6 @@ function fixture(useAlias = false) {
     inventory.sha256[path] = createHash("sha256").update(bytes).digest("hex");
   }
   writeFileSync(inventoryPath, JSON.stringify(inventory));
-  // Installation is mocked; parser ABI and source-patch preflight run real Node.
-  // Synthetic extension bytes already match the final inventory (the warm path).
   for (const [name, files] of Object.entries({
     "web-tree-sitter": ["package.json", "web-tree-sitter.js", "web-tree-sitter.wasm"],
     "tree-sitter-bash": ["package.json", "tree-sitter-bash.wasm"],
@@ -174,8 +170,6 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     const result = launch({ PIVAN_DEV_PRESENT_WINDOW: undefined });
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("Bundled Pi CLI ready:");
-    // A detached cold macOS shell may take ~3.12s to start; readiness is
-    // asynchronous, not a one-second performance guarantee.
     await vi.waitFor(() => expect(existsSync(resolve(root, "launched"))).toBe(true), {
       timeout: 5000,
     });
@@ -208,8 +202,6 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
     const { root, launch } = fixture(useAlias);
     const result = launch({ PIVAN_DEV_PRESENT_WINDOW: "1" });
     expect(result.status, result.stderr).toBe(0);
-    // The shell returns before its detached mock runs. Wait for that writer
-    // before afterEach removes the fixture, just as in the cold/warm test.
     await vi.waitFor(
       () =>
         expect(readFileSync(resolve(root, "launched"), "utf8").trim().split("\n")).toEqual([
@@ -227,7 +219,6 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
       backgroundThrottling: "disabled",
     });
     expect(config.app.windows[0]).not.toHaveProperty("alwaysOnTop");
-    // The override replaces the window array; neither it nor the base opts into topmost.
     const base = JSON.parse(readFileSync(resolve("src-tauri/tauri.conf.json"), "utf8"));
     expect(base.app.windows[0]).not.toHaveProperty("alwaysOnTop");
     expect(config.app).not.toHaveProperty("security");

@@ -1,4 +1,3 @@
-//! Same-session recovery: only a successful append may change the recovery latch.
 use pivan_domain::local_ci_history::{
     bounded_diagnostic, classify_history_line, LocalCiHistoryEvent, LocalCiHistoryObservation,
     LOCAL_CI_HISTORY_SCHEMA_VERSION,
@@ -10,8 +9,6 @@ pub trait HistoryAppend {
     fn append(&mut self, workspace: &str, timestamp: &str, line: &str) -> Result<(), String>;
 }
 
-/// Caller holds the original recovery lock across serialization and append.
-/// A failed append consumes its event sequence but neither arms nor clears recovery.
 pub fn record(
     observation: &LocalCiHistoryObservation,
     workspace_identity: &str,

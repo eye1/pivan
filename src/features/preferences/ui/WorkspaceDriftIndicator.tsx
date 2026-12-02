@@ -1,7 +1,6 @@
 import { useWorkspaceDriftCheck } from "../hooks/useWorkspaceDriftCheck";
 import "./WorkspaceDrift.css";
 
-// The parent keys this local owner by selected root, so no previous-root facts render.
 export function WorkspaceDriftIndicator({ root }: { root: string | null }) {
   const { state, recheck } = useWorkspaceDriftCheck(root);
   const report = state.status === "checked" ? state.report : null;

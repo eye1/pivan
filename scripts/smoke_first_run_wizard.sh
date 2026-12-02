@@ -1,16 +1,6 @@
 #!/usr/bin/env bash
 set -eu
 
-# Drive the first-run wizard through the local dev bridge without mutating real
-# workspaces or Pi global config. The native folder picker is intentionally not
-# opened by this bridge smoke; component tests mock the chosen folder path.
-# Launch the app separately with an invalid or missing PIVAN_WORKSPACE_ROOT so the
-# wizard is visible, for example:
-#
-#   PIVAN_DEV_INSTANCE_ID=t270 PIVAN_DEV_PORT=15270 PIVAN_DEV_BRIDGE_PORT=18270 \
-#     PIVAN_WORKSPACE_ROOT=/tmp/pivan-missing-t270 ./launch-dev.sh
-#   PIVAN_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
-
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 

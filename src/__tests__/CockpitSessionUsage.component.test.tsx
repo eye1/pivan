@@ -82,7 +82,6 @@ it("renders session-owned cache usage only in connected Indicators and preserves
 
 it("keeps comparable mismatch floors and the note slot session-owned across Indicators and Session", () => {
   vi.useFakeTimers();
-  // Recovery and activity cutoff must describe the same horizon, not years-apart clocks.
   vi.setSystemTime(1000000100000);
   const defaults = createTestStore().getState();
   const store = createTestStore({
@@ -139,14 +138,13 @@ it("keeps comparable mismatch floors and the note slot session-owned across Indi
   expect(slot.textContent).toContain("1m 00s (60.0%)");
   act(() => store.dispatch(userLiveSessionChanged(2)));
   expect(document.querySelector(".cockpit-timing-note")).toBe(slot);
-  expect(slot.textContent).toBe(""); // 59,999ms is still below the raw floor.
+  expect(slot.textContent).toBe("");
   fireEvent.click(screen.getByRole("button", { name: /^Session/ }));
   expect(screen.getByText("Session fixture dock")).toBeTruthy();
   expect(document.querySelector(".cockpit-timing-note")).toBeNull();
   act(() => store.dispatch(userLiveSessionChanged(1)));
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
   expect(document.querySelector(".cockpit-timing-note")?.textContent).toContain("1m 00s (60.0%)");
-  // A later recovery cannot reconstruct phase coverage at an earlier activity cutoff.
   vi.setSystemTime(1000000100001);
   act(() =>
     store.dispatch(

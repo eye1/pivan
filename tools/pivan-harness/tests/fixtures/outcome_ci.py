@@ -1,12 +1,3 @@
-"""T1465 disposable replay: saved incident facts, explicit synthetic provider DTOs.
-
-outcome_ci_incident.json retains the actual request ID/revisions/run IDs/jobs and
-receipt times read from E0011/T0010 on 2026-10-30; local paths are sanitized.
-Provider manifests/attempt envelopes and compare responses below are reconstructed
-fixture evidence, NOT a fresh provider capture or an exact-checkout certification.
-In particular the PR run's provider head is not its tested merge-ref checkout.
-No workflow/input trees or same-job replacements are supplied.
-"""
 import copy
 import json
 from pathlib import Path
@@ -71,8 +62,6 @@ def dataset(route='main-only'):
     else:
         incident['remoteCi']['runHistory'] = [original, main, nightly]
 
-    # Separate workflow failure stays actionable, never covered by the target's
-    # green workflow. Same task, independent immutable enrollment and raw history.
     sentinel = copy.deepcopy(request)
     sentinel['workflow'] = {'name': 'Unrelated CI', 'path': '.github/workflows/unrelated.yml', 'id': None}
     from terminal_gate_facts import owner
@@ -91,7 +80,6 @@ def dataset(route='main-only'):
 
 def setup(root, route='main-only'):
     tasks = real_ci_incidents.setup(root, dataset=dataset(route))
-    # Generic fixture materializes only disposable state, not historical paths.
     epic = root / 'epics/E0011-family-adventure-books'
     tasks['T0010'].parent.rename(epic)
     task = tasks['T0010'] = epic / 'T0010-incident'

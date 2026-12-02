@@ -1,8 +1,3 @@
-"""Pure checklist facts. Stored Progress metadata is never an input.
-
-Keep the contract in parity with the frontend parser and Rust task domain;
-shared fixtures live in tooling/fixtures/checklist-progress.json.
-"""
 from __future__ import annotations
 
 import re
@@ -10,7 +5,6 @@ from collections.abc import Iterator
 
 
 def visible_lines(content: str) -> Iterator[str]:
-    """Mask fenced examples, including their headings and checklist markers."""
     fence = ""
     for line in content.splitlines():
         match = re.match(r"^\s*(`{3,}|~{3,})", line)
@@ -34,7 +28,6 @@ def task_status(content: str) -> str | None:
 
 
 def phase_lines(content: str) -> Iterator[str]:
-    """Only the first canonical Phases section, matching the GUI parser."""
     active = False
     for line in visible_lines(content):
         if re.match(r"^#{1,2}\s+", line):
@@ -75,5 +68,4 @@ def derived_progress_percent(content: str) -> int:
 
 
 def has_unchecked_phase_items(content: str) -> bool:
-    # Readiness intentionally checks all pending items, not rounded percentage.
     return any(re.match(r"^\s*[-*+]\s+\[ \](?:\s|$)", line) for line in phase_lines(content))

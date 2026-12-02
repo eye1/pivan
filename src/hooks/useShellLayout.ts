@@ -4,12 +4,6 @@ import { sidebarWidthChanged } from "../store/slices/uiPrefsSlice";
 import { usePanelResize } from "./usePanelResize";
 import type { RootState } from "../store/store";
 
-/**
- * Bundles shell layout state and resize wiring.
- *
- * Returns CSS-variable-ready `sidebarWidth`, the `workspaceLayoutRef` for the main
- * layout container, and the `startSidebarResize` mouse handler.
- */
 export function useShellLayout() {
   const dispatch = useAppDispatch();
   const sidebarWidth = useAppSelector((s: RootState) => s.uiPrefs.sidebarWidth);

@@ -1,4 +1,3 @@
-"""Connected public-CLI fixtures: exact local/remote Git effects, no service mocks."""
 import fcntl
 import json
 import os
@@ -44,8 +43,6 @@ def repository(tmp_path):
     if not copy_repository_layout(tmp_path, key="workspace-operational-publish", build=initialize_repository):
         return initialize_repository(tmp_path)
     root, remote = tmp_path / "selected workspace", tmp_path / "origin.git"
-    # Only the initial committed history is reused. Every tested publication
-    # still operates on separate local and bare repositories via the normal CLI.
     git(root, "remote", "set-url", "origin", str(remote))
     return root, remote
 
@@ -127,7 +124,6 @@ def test_rejected_push_observe_and_exact_resume_without_duplicate(repository):
 
 
 def test_supplied_package_publishes_exact_files_with_modes_and_isolation(repository):
-    """T1767: an installed-as-supplied skill (Markdown, script, dependency metadata) is publishable."""
     root, remote = repository
     package = ".agents/skills/supplied-skill"
     files = {f"{package}/SKILL.md": "---\nname: supplied-skill\n---\n",
@@ -151,7 +147,6 @@ def test_supplied_package_publishes_exact_files_with_modes_and_isolation(reposit
     assert {row.split("\t")[1]: row.split()[0] for row in tree} == {
         name: "100755" if name == script else "100644" for name in files}
     assert git(remote, "show", f"{commit}:{script}").decode() == files[script].strip()
-    # Unselected package bytes and foreign staging stay local and untouched.
     assert git(root, "status", "--porcelain", "--", f"{package}/LICENSE").decode().startswith("??")
     assert git(root, "ls-files", "--stage", "--", "unrelated.md") == before
 

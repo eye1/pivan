@@ -59,7 +59,6 @@ fn pi_membership_is_current_app_tree_only_with_dedup_and_bounded_work() {
         pi_tree(&[row(20, 10, "pi")], 10),
         Err(PiMemoryUnavailable::AppIdentity)
     );
-    // Disconnected cycles cannot acquire app ancestry or stall traversal.
     let mut cycle = rows.clone();
     cycle.extend([row(70, 71, "pi"), row(71, 70, "tool")]);
     assert_eq!(pi_tree(&cycle, 10).unwrap().len(), 6);
@@ -137,7 +136,7 @@ fn pi_sum_skips_arrivals_exits_reuse_denial_and_changed_parent_edges() {
         (24, observed(0, 700)),
     ]);
     let mut last = first.clone();
-    last.insert(21, observed(3, 250)); // keep the first footprint
+    last.insert(21, observed(3, 250));
     last.insert(22, observed(9, 500));
     last.insert(23, Err("permission denied".into()));
     assert_eq!(

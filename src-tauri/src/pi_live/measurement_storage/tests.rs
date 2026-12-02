@@ -129,7 +129,6 @@ fn existing_state_refresh_republishes_restored_answer_facts_without_recount_or_i
     assert_eq!(current.call_statistics.summary.answer.output_ms_sum, 3000.0);
     assert_eq!(current.call_statistics.summary.text.output_tokens_sum, 20.0);
     assert_eq!(current.call_statistics.summary.text.output_ms_sum, 4000.0);
-    // Restored text-v3 facts never become new-basis runtime output.
     assert_eq!(current.model_output.finalized_tokens, 0);
     assert_eq!(current.model_output.active_tokens, 0);
     assert_eq!(current.model_output.finalized_attempts, 0);
@@ -174,7 +173,6 @@ fn asynchronous_restore_reconciles_new_calls_and_switches_without_inheritance() 
         s.call_statistics.summary.calls == 0 && s.call_statistics.persistence == Persistence::Saved
     });
     assert!(!snapshot.call_statistics.restored);
-    // Departing dirty A was serialized before B restore; reopen A must retain its terminal facts.
     runtime
         .observe(&serde_json::json!({"type":"response","command":"resume_session","success":true}));
     runtime.observe(&state(&a));
@@ -377,7 +375,7 @@ fn legacy_bytes_and_evicted_scalars_survive_prospective_text_save() {
         );
         assert_eq!(fs::read(root.join(identity.filename())).unwrap(), bytes);
         fs::write(root.join(identity.text_filename()), b"corrupt prospective").unwrap();
-        assert!(load(&root, &identity).is_err()); // never hide corruption with legacy fallback
+        assert!(load(&root, &identity).is_err());
     }
 }
 

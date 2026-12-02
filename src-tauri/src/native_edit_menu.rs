@@ -1,4 +1,3 @@
-//! Scoped Select All routing; other native editing owners remain unchanged.
 use serde::Deserialize;
 use tauri::{Emitter, Listener, Manager, Runtime};
 

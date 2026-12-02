@@ -1,4 +1,3 @@
-"""Provider-only required results, exact source/attempt binding and zero-effect refusals."""
 import copy
 import json
 from types import SimpleNamespace
@@ -168,8 +167,6 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     path.write_text(json.dumps(data))
     assert not hasattr(mod, "gh_command")
     monkeypatch.setattr(mod, "_gh_json", provider.query)
-    # The historical unattended execution/reconciliation API is removed, not
-    # another route around fresh foreground admission. Its record stays inert.
     monkeypatch.setattr(mod, "pr_view_for_request", lambda _: current)
     before = path.read_bytes()
     assert not hasattr(mod, "process_merge_pending_request")
@@ -306,8 +303,6 @@ def actions_case(fault):
 
 @pytest.mark.parametrize("fault", FAULTS)
 def test_actions_negative_entrypoints_never_issue_merge(tmp_path, monkeypatch, capsys, fault):
-    # A matching current-attempt job reporting failure is retained as a
-    # required failure even when its check disagrees; it must never merge.
     exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, actions_case(fault),
                                "failed" if fault == "wrong-job-result" else "unknown")
 
@@ -351,7 +346,7 @@ def test_optional_job_failure_cannot_replace_repository_owned_verdict():
                               status="completed", conclusion="failure"))
     result = provider.observe()
     assert result["state"] == "pending" and not result["failures"]
-    assert result["jobs"][1]["conclusion"] == "failure"  # Actual diagnostics, no applicability guess.
+    assert result["jobs"][1]["conclusion"] == "failure"
 
 
 def test_legacy_collision_and_source_supersession_refuse():
@@ -435,7 +430,7 @@ def test_neutral_base_tip_advance_does_not_transfer_or_invalidate_same_head_proo
     result = provider.observe()
     assert result["state"] == "success" and result["target"]["headRefOid"] == HEAD
     assert result["expectedSources"] == [{"context": "Required CI", "appId": 1}]
-    assert result["providerSources"] == []  # Operator facts are not provider-discovered facts.
+    assert result["providerSources"] == []
     assert result["sources"][0]["appId"] == 1 and reads == 2
 
 
@@ -474,7 +469,7 @@ def test_merge_evaluation_never_uses_observer_cached_dtos(tmp_path, monkeypatch,
     monkeypatch.setattr(mod, "observe_workspace_result", lambda *_: pytest.fail("branch health used as merge approval"))
     assert not hasattr(mod, "merge_check_summary")
     exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, "pending")
-    assert provider.calls  # Fresh pending required checks refused the actual merge.
+    assert provider.calls
 
 
 def test_actual_foreground_subprocess_imports_without_packaged_classifier(tmp_path):

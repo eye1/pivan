@@ -1,4 +1,3 @@
-"""Canonical task scratch and bounded legacy exceptions (also embedded in Pi shell context)."""
 from pathlib import Path
 import json
 import os
@@ -11,7 +10,6 @@ EXCEPTIONS = "tmp/task-scratch-legacy.json"
 
 
 def no_symlink_components(path, root):
-    """Reject redirected ancestors, including dangling symlinks, without traversing them."""
     path, root = Path(path), Path(root)
     relative = path.relative_to(root)
     current = root
@@ -46,7 +44,6 @@ def task_scratch_path(task, workspace=None, create=False, *, category=None):
     scratch = root / "tmp" / task.parent.name[:5] / task.name[:5]
     no_symlink_components(scratch, root)
     if create:
-        # Only the new task leaf is private; never chmod existing/race-winning paths.
         scratch.mkdir(mode=0o700, parents=True, exist_ok=True)
         no_symlink_components(scratch, root)
     return scratch
@@ -58,18 +55,12 @@ def path_identity(path):
 
 
 def same_object(recorded, current):
-    """Durable comparison of a saved path_identity: inode, type and birth, never the saved device.
-
-    Device numbers are renumbered by reboot/remount. Birth is compared only when both
-    sides have it (legacy records may lack it). Live-operation pins compare the full list.
-    """
     return (isinstance(recorded, list) and isinstance(current, list) and len(recorded) == len(current) == 4
             and all(type(item) is int for item in recorded[:3]) and recorded[1:3] == current[1:3]
             and (recorded[3] is None or current[3] is None or recorded[3] == current[3]))
 
 
 def protected_reason(task):
-    """Only unambiguously terminal, unlocked, non-running task metadata is inactive."""
     task = Path(task)
     if os.path.lexists(task / ".lock"):
         return "execution lock present"
@@ -108,7 +99,6 @@ def known_task_status(task):
 
 
 def legacy_exception(task):
-    """Read compatibility is limited to the recorded inode of a still-protected task."""
     task = Path(task)
     try:
         root = task_workspace(task)

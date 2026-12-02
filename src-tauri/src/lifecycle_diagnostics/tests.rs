@@ -23,7 +23,7 @@ fn ui_reload_snapshot_excludes_startup_other_windows_and_non_start_events() {
         }
         counter.observe("other", Event::DocumentLoadStarted);
         assert_eq!(counter.reload_count(), expected);
-        assert_eq!(counter.reload_count(), expected); // Reads never advance it.
+        assert_eq!(counter.reload_count(), expected);
     }
     assert_eq!(UiDocumentCounter(AtomicU64::new(0)).reload_count(), 0);
 }
@@ -31,7 +31,6 @@ fn ui_reload_snapshot_excludes_startup_other_windows_and_non_start_events() {
 #[test]
 fn ui_reload_accounting_needs_no_journal_and_survives_write_failure() {
     let counter = UiDocumentCounter(AtomicU64::new(0));
-    // No configured ROOT or journal mutex is involved in observation/snapshot.
     counter.observe("main", Event::DocumentLoadStarted);
     let tmp = tempfile::tempdir().unwrap();
     let invalid_root = tmp.path().join("file-not-directory");
@@ -215,7 +214,6 @@ fn document_generation_only_advances_on_load_and_sequence_orders_all_facts() {
         assert_eq!(counters.sequence, index as u64 + 1);
         assert_eq!(counters.document_generation, generations[index]);
     }
-    // New process counters do not restore the previous document generation.
     let fresh = Counters::default();
     assert_eq!((fresh.sequence, fresh.document_generation), (0, 0));
 }

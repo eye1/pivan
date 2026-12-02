@@ -11,15 +11,9 @@ import {
 interface PendingFork {
   kind: ForkConfirmationKind;
   entryId: string;
-  /** Originating RPC session, connection and transcript when the entry was chosen. */
   context: string;
 }
 
-/**
- * Gates a fork behind a consequence confirmation when the originating registered
- * session is task-related. Ordinary sessions fork immediately. A confirmation is
- * bound to its originating context and is dropped, never retargeted, if that changes.
- */
 export function usePiForkConfirmation({
   rpcSessionId,
   cockpitSessionId,
@@ -76,7 +70,6 @@ export function usePiForkConfirmation({
   };
   const cancel = useCallback(() => setPending(null), [setPending]);
 
-  /** Reads the latest value synchronously: the picker closes in the same click that requests. */
   const isPending = () => pendingRef.current !== null;
 
   return { pending, request, confirm, cancel, isPending };

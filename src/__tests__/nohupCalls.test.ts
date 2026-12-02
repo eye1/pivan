@@ -153,7 +153,6 @@ describe("recorded nohup command projection", () => {
       matchingIds: ["a"],
     });
     expect(deriveNohupCalls([{ ...hydrated, hydratedEntry: undefined }]).count).toBe(1);
-    // Legacy details have no proven command provenance; explicit hydration can resolve them.
     expect(deriveNohupCalls([compact({ hydratedEntry: raw })]).count).toBe(1);
     expect(deriveNohupCalls([compact()])).toMatchObject({ count: 0, unavailableInputs: 1 });
   });

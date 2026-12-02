@@ -69,10 +69,8 @@ fn materialized_context_carries_orientation_once_on_creation_and_reuse() {
     let root = materialize(support.path()).unwrap();
     let prompt = root.join("pivan-skill-context.txt");
     let initial = fs::read_to_string(&prompt).unwrap();
-    // Test the materialization boundary, not an editorial prose snapshot.
     assert_eq!(initial.matches(GUI_CREATION_ROUTING).count(), 1);
     assert!(initial.contains(&root.join(".agents/skills").display().to_string()));
-    // One app-owned rule reaches every GUI startup, not selected prompt copies.
     assert!(GUI_CREATION_ROUTING.contains("task-create-session --input"));
     assert!(GUI_CREATION_ROUTING.contains("explicit operator instruction"));
     assert!(GUI_CREATION_ROUTING.contains("friction sweeps"));
@@ -188,7 +186,6 @@ fn prompt_inventory_rejects_damage_without_mutating_retained_generations() {
         );
         fs::remove_file(&prompt).unwrap();
         if relative == "prompts/rh-hygiene.md" {
-            // Even an empty unexpected prompt directory is not active inventory.
             assert!(materialize(support.path()).is_err());
             #[cfg(unix)]
             {

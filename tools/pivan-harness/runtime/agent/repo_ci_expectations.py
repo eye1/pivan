@@ -1,7 +1,3 @@
-"""Inert saved CI setup from the admitted primary workspace's reviewed catalog.
-
-Configuration acquisition is explicit; recurring observation never discovers settings.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -29,7 +25,6 @@ def parse(text, repository, base):
 
 
 def validate_document(document, repository=None, base=None):
-    """Validate the unchanged inner v2 contract, optionally selecting an exact target."""
     require(isinstance(document, dict) and set(document) == {"schemaVersion", "repositories"}
             and type(document["schemaVersion"]) is int and document["schemaVersion"] == 2
             and isinstance(document["repositories"], list) and len(document["repositories"]) <= 100,
@@ -137,7 +132,6 @@ def load(task, repository, base):
 
 
 def discover(query, repository, base):
-    """Explicit acquisition only. Return a candidate, never persist or infer no-CI."""
     from required_hosted_checks import provider_requirements
     requirements = provider_requirements(query, "repos/" + repository.lower(), base)
     require(requirements, "provider exposes no required checks; operator must supply CI yes/no and expectations")

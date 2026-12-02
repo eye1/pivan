@@ -164,7 +164,6 @@ describe("selected saved-session inline diff integration", () => {
     const log = store.getState().piRpc.sessions["rpc-resume"].activityLog;
     const edit = log.find((entry) => entry.type === "tool-result" && entry.toolUseId === "edit");
     expect(edit).toMatchObject({ diffPayload: { before: "exact old", after: "exact new" } });
-    // A result without a recorded diff stays a plain row.
     const write = log.find((entry) => entry.type === "tool-result" && entry.toolUseId === "write");
     expect(write).toBeDefined();
     expect(write).not.toHaveProperty("diffPayload");

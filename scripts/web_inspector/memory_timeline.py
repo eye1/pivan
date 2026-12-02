@@ -1,4 +1,3 @@
-"""Memory-only native timeline validation; no heap parsing or retainer claims."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -21,7 +20,6 @@ class MemoryTimeline:
 
 
 def public_summary(value):
-    """Validate and copy a closed numeric projection, including persisted status."""
     try:
         if not isinstance(value, dict) or set(value) != {"samples", "excludedLeadingSamples", "incidentalRecords", "durationSeconds", "categories"}:
             raise ValueError
@@ -88,8 +86,6 @@ def validate_memory_timeline(path: Path, limits: Limits) -> MemoryTimeline:
                 name = next((name for name in INCIDENTAL if kind == "timeline-record-type-" + name), None)
                 if name is None:
                     raise CaptureError("non-memory-record-rejected")
-                # Safari emits these even with only Memory selected. Never copy
-                # incidental URLs, script details or other payload into analysis.
                 incidental[name] += 1
                 continue
             timestamp = record["timestamp"]
@@ -107,8 +103,6 @@ def validate_memory_timeline(path: Path, limits: Limits) -> MemoryTimeline:
                     raise CaptureError("invalid-memory-category")
                 seen.add(name)
                 values[name] = amount
-            # Safari can export a sampling interval beginning before recording start.
-            # Validate it, but never use out-of-window bytes as the capture baseline.
             if timestamp < start:
                 leading_samples += 1
                 continue

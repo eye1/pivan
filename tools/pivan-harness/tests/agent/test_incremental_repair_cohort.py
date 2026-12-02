@@ -1,8 +1,3 @@
-"""Frozen unbound-attempt captures stay conservative at legacy proof readers.
-
-No repository transfer or attempt identity is inferred to satisfy an old oracle;
-ordinary background task-alarm counts are intentionally no longer a contract.
-"""
 import json
 from unittest.mock import patch
 

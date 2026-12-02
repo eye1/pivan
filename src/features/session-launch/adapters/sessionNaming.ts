@@ -6,8 +6,6 @@ import {
 } from "../../../services/piRpcMutations";
 import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../../../lib/piSessionName";
 
-// Imperative RPC transaction state, not a second source of displayed names.
-// Unknown/reopened sessions deliberately have no automatic-name authority.
 const owners = new WeakMap<object, { name: string; sessionFile: string }>();
 
 function forgetAutomaticSessionName(sessionId: string) {
@@ -80,7 +78,6 @@ export function renameOperatorSession(
   name: string,
   project: (name: string) => void,
 ) {
-  // Revoke before waiting: a pending automatic completion cannot project over /name.
   forgetAutomaticSessionName(sessionId);
   return serializeSessionMutation(sessionId, async () => {
     await request(sessionId, "set_session_name", name);

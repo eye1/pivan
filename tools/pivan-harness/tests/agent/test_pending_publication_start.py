@@ -1,4 +1,3 @@
-"""Pending preparation cannot replace the real same-origin publication Start gate."""
 import json
 import sys
 
@@ -33,7 +32,6 @@ def test_supported_start_refuses_pending_then_uses_one_reconciled_publication(tm
     assert reconciled.returncode == 0, reconciled.stderr
     assert json.loads(reconciled.stdout)["commit"] == retained["commit"]
     assert requests() == []
-    # This is helper transport acknowledgment, not proof a native worker started.
     outcome = {"status": "started", "message": "fixture transport acknowledgment only"}
     (channel / f"outcome-{retained['commit']}.json").write_text(json.dumps(outcome))
     started = run([*cli, "task-start", str(task)], cwd=ws, env=env)

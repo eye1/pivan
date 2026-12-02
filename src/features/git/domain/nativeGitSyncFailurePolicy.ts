@@ -1,6 +1,5 @@
 import type { GitOperationReference, GitSyncDiagnostic } from "../../../shared/git";
 
-/** Compact native sideband only; payload/argv/output never enters diagnostics. */
 export function gitFailureFacts(error: unknown): {
   message: string;
   operationReferences?: GitOperationReference[];
@@ -123,7 +122,6 @@ function transientDiagnostic(
   };
 }
 
-/** Restore native retained failure counts without replaying missed events. */
 export function projectBackgroundGitFailure(
   reasonPath: string,
   error: string,
@@ -144,7 +142,6 @@ export function projectBackgroundGitFailure(
   );
 }
 
-/** Classify and advance one consumer's episode; callers retain all IO and reset ownership. */
 export function advanceNativeGitSyncFailure(
   context: NativeGitSyncFailureContext,
   previous: NativeGitSyncFailureEpisode | null,

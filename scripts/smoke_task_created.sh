@@ -1,7 +1,4 @@
 #!/bin/bash
-# Drive a fresh isolated dev app prepared by task_created_rpc_driver.py.
-# Usage: PIVAN_DEV_BRIDGE_PORT=18866 scripts/smoke_task_created.sh <scratch-root>
-# See docs/integration-event-sources.md for safe launch/setup instructions.
 set -euo pipefail
 ROOT="${1:?absolute disposable smoke root required}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,8 +6,6 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DRIVER="$REPO/tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py"
 bridge() {
   if "$REPO/scripts/dev_bridge.sh" "$@"; then return 0; fi
-  # Tauri listener replacement can drop a dev-only request during render churn.
-  # Retry only idempotent observations, never publication/session creation.
   case "$1" in
     wait-for-*|assert-*|get-about-info|set-input-value) "$REPO/scripts/dev_bridge.sh" "$@" ;;
     click-selector)
@@ -47,11 +42,9 @@ bridge wait-for-text 'T0001 — smoke-created' 15000 '.task-cockpit-title'
 bridge click-selector '.task-cockpit-tab' 2
 bridge wait-for-text 'Finalized T0001 via receipt smoke' 15000
 pivan_python "$DRIVER" --verify "$ROOT"
-# Replay the same retained receipt; no publication or task fact is synthesized.
 bridge click-selector '.task-cockpit-tab' 0
 bridge send-pi-input replay
 bridge assert-text 'T0001 — smoke-created' '.task-cockpit-title'
-# Close the originating actor, then use the real preselected Resume UI.
 SESSION_PATH="$(pivan_python "$DRIVER" --session-path "$ROOT" T0001)"
 bridge close-pi-session
 bridge click-selector '[aria-label="New AI Session"]'
@@ -69,8 +62,6 @@ capture() {
   PIVAN_CAPTURE_BRIDGE_PORT="${PIVAN_DEV_BRIDGE_PORT:?}" "$REPO/scripts/capture_app_window.sh" "$ROOT/screenshots/resumed-assignment.png"
 }
 capture || capture
-# Exercise actual attributed completion on the resumed source app's created task.
-# This mutation is never retried by bridge(); optional report files remain absent.
 bridge click-selector '.task-cockpit-tab' 0
 bridge send-pi-input complete
 bridge click-selector '.task-cockpit-tab' 4

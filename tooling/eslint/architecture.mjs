@@ -1,4 +1,3 @@
-// Local syntax/binding analysis only: this is not a cross-file call graph.
 function variableFor(context, node) {
   let scope = context.sourceCode.getScope(node);
   while (scope) {
@@ -60,7 +59,6 @@ export const noRawTauriInvoke = {
   },
 };
 
-// T1896: one native transport seam, so demo runs can never miss a call site.
 const nativeTransportModules = new Set(["@tauri-apps/api/core", "@tauri-apps/api/event"]);
 const nativeTransportSeam = "src/services/nativeTransport.ts";
 
@@ -115,10 +113,7 @@ export function isReactUseEffect(context, node) {
   );
 }
 
-// Explicit UI-intent spellings supplement user[A-Z] aliases (A14/A14.2).
-// These names are reserved at the enforced boundaries, not inferred from types.
 const userIntentNames = new Set([
-  // Raw slice members with existing user-prefixed public aliases.
   "tabActivated",
   "tabClosed",
   "editorOpened",
@@ -129,7 +124,6 @@ const userIntentNames = new Set([
   "liveSessionChanged",
   "taskOpened",
   "selectionCleared",
-  // Surface, sidebar, settings and task navigation.
   "sidebarViewChanged",
   "filesSubtabChanged",
   "cockpitRailPanelSet",
@@ -140,26 +134,22 @@ const userIntentNames = new Set([
   "kanbanDetailOpened",
   "kanbanDetailClosed",
   "sidebarHiddenSet",
-  // Document viewing and rendering choices, not content refresh facts.
   "tabOpened",
   "logPreviewOpened",
   "gitDiffTabOpened",
   "tabMarkdownModeChanged",
   "globalMarkdownModeChanged",
-  // Explicit browser reveal intent.
   "gitRepositoryRevealed",
   "gitRepositoryRevealDismissed",
   "fileBrowserRevealRequested",
   "fileBrowserDirectoryRevealed",
   "workspaceBrowserRevealed",
-  // Inspection pins and filters.
   "cockpitAiToolInspected",
   "cockpitAiMessageInspected",
   "cockpitAiSelectionChanged",
   "cockpitAiActivityCategoryEnabledSet",
   "cockpitAiToolGroupEnabledSet",
   "smokeScreenshotSelected",
-  // Known direct gesture commands; no analysis of arbitrary thunk bodies.
   "openFile",
   "openBuiltInAsset",
   "openTaskArtifactForTask",
@@ -170,8 +160,6 @@ const userIntentNames = new Set([
   "inspectCockpitAiTool",
 ]);
 
-// Recognize imported action aliases and static member forms without claiming
-// Redux type inference or changing dispatch/execution analysis.
 export function dispatchedUserAction(context, node) {
   if (!(
     (node.callee.type === "Identifier" && node.callee.name === "dispatch") ||
@@ -200,7 +188,6 @@ function isFunction(node) {
 }
 
 function effectCallback(context, node) {
-  // Direct callback assertions erase to the same expression at runtime.
   while (node?.type === "TSAsExpression") node = node.expression;
   if (!node) return undefined;
   if (isFunction(node)) return node;
@@ -229,8 +216,6 @@ function runsInEffect(node, callbacks) {
   while (current) {
     if (isFunction(current)) {
       if (callbacks.has(current)) return true;
-      // A directly invoked function executes now; a directly returned function
-      // is React cleanup. Other nested functions are deferred, not execution.
       const parent = current.parent;
       if (parent?.type === "ReturnStatement" && parent.argument === current) {
         let owner = parent.parent;

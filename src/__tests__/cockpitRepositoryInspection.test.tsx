@@ -11,8 +11,6 @@ import { renderWithProviders } from "./test-utils";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import type { SourceCheckout } from "../services/sourceBrowser";
 
-// Real pane/widgets, public editor commands, native wrappers and Redux. Only
-// native transport and the unrelated live Pi dock are replaced; no worker starts.
 const transport = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: transport }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));

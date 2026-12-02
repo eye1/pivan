@@ -1,5 +1,3 @@
-// Loaded explicitly by native Pivan, never by resource discovery. The configured
-// built-in delegate retains Pi's schema, prompt, renderers, truncation and lifecycle.
 import {
   createBashToolDefinition,
   createLocalBashOperations,
@@ -18,8 +16,6 @@ import { randomUUID } from "node:crypto";
 const OBSERVE_RECEIPT_MS = 50;
 const INFER_READS_MS = 250;
 
-// Display-only metadata for Cockpit read widgets. Loaded lazily and bounded in
-// time; any failure leaves the Bash result exactly as the delegate returned it.
 async function inferredReads(command, origin) {
   let timer;
   try {
@@ -66,8 +62,6 @@ function freshDiagnosticEnvironment(env) {
 export default function pivanLogOrigin(pi, beforeBashSpawn) {
   let settings;
   const configure = (_event, ctx) => {
-    // Same public merger and trust policy used by Pi. This snapshot configures the
-    // sole active Bash delegate; no settings/preferences are written or retained.
     settings = SettingsManager.create(ctx.cwd, getAgentDir(), {
       projectTrusted: ctx.isProjectTrusted(),
     });
@@ -89,9 +83,6 @@ export default function pivanLogOrigin(pi, beforeBashSpawn) {
           return createLocalBashOperations({ shellPath }).exec(command, cwd, options);
         },
       });
-      // These configurations cannot admit an observationally quiet Bash hook.
-      // Delegate unchanged rather than alter a custom shell/debug program or
-      // invent facts. The UI leaves their unproven relative/variable paths plain.
       if (
         (shellPath && !/^bash(?:\.exe)?$/.test(basename(shellPath))) ||
         process.env.SHELLOPTS?.split(":").includes("errexit") ||
@@ -151,8 +142,6 @@ export default function pivanLogOrigin(pi, beforeBashSpawn) {
                 sessionId,
                 toolCallId,
               };
-              // A compatible additive entry, excluded from provider context. One per
-              // invocation; no output, complete environment or per-tick history.
               pi.appendEntry("pivan-tool-origin", { schemaVersion: 1, ...origin });
               onUpdate?.({
                 ...last,
@@ -162,7 +151,7 @@ export default function pivanLogOrigin(pi, beforeBashSpawn) {
               await file.close();
             }
           } catch {
-            /* Missing/partial/unavailable receipt means unproven context. */
+            void 0;
           }
         })().finally(() => {
           observation = undefined;
@@ -201,7 +190,6 @@ export default function pivanLogOrigin(pi, beforeBashSpawn) {
         );
         await observe();
         if (!origin) return result;
-        // A non-zero exit is an error result; aborts and timeouts throw above.
         const pivanInferredReads =
           result.isError || typeof args?.command !== "string"
             ? undefined

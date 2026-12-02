@@ -105,7 +105,6 @@ describe("session tool-boundary guard", () => {
     const label = screen.getByText("Tool-boundary guard", { selector: "label span" });
     expect(label).toBeVisible();
     expect(label.closest("label")).toContainElement(toggle);
-    // The native checkbox remains the only sequential keyboard stop in the label.
     expect(toggle).not.toHaveAttribute("tabindex", "-1");
     expect(label.closest("label")).toHaveAttribute("tabindex", "-1");
     expect(toggle).toHaveAccessibleDescription(

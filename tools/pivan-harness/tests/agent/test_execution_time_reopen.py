@@ -1,4 +1,3 @@
-"""A prior close must not suppress a later lifecycle's completion timestamp."""
 import importlib.util
 import json
 import sys
@@ -29,8 +28,6 @@ def test_reclosed_task_records_new_completion_once(tmp_path):
     before = path.read_bytes()
     assert not finalizer.set_kanban_done(path)
     assert path.read_bytes() == before
-    # A recovered original event may be appended later in audit order without
-    # constituting a new lifecycle. Compare instants, not just array positions.
     result["transitions"].append({"at": "2026-07-10T07:00:00Z", "fromLane": None, "toLane": "Coding", "reason": "reviewed historical start recovery"})
     result["transitions"].insert(0, {"at": None, "toLane": "Coding", "reason": "legacy undated activity"})
     path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")

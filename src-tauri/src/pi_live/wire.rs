@@ -1,4 +1,3 @@
-//! Pi JSONL decoding and diagnostic classification; no Tauri event delivery.
 use crate::pi_protocol::{
     error_message_from_value, message_content_text, project_assistant_message, sanitize_diagnostic,
     text_mentions_provider_rate_limit_error, tool_call_block_input, tool_failure_detail,
@@ -23,7 +22,6 @@ pub(super) fn json_mentions_context_overflow(value: &serde_json::Value) -> bool 
     }
 }
 
-/// Map a raw JSONL line to a typed PiRpcEvent.
 pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
     let record = jsonl_record_without_delimiter(raw);
     if record.is_empty() {
@@ -300,8 +298,6 @@ pub(super) fn message_tool_use_at_content_index(
     val: &serde_json::Value,
     content_index: usize,
 ) -> Option<&serde_json::Value> {
-    // Match by assistantMessageEvent.contentIndex; taking the first tool_use can
-    // associate streamed edit args with a previous read/bash call.
     val.get("message")
         .and_then(|m| m.get("content"))
         .and_then(|c| c.as_array())
@@ -396,7 +392,6 @@ pub(super) fn map_queue_update_event(val: &serde_json::Value) -> PiRpcEvent {
             steering_count,
             follow_up_count,
         },
-        // A partial/malformed snapshot cannot erase a previously known queue.
         _ => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
     }
 }

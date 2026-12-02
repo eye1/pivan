@@ -1,4 +1,3 @@
-"""Stdlib-only shared observer workload for portable/native/public fixtures."""
 import json
 from collections import Counter
 
@@ -11,7 +10,6 @@ NOW = "2026-10-10T16:30:00Z"
 
 
 def workload(root):
-    """Four shared contracts, one distinct contract, idle and malformed neighbors."""
     saved = {}
     helper = remote.RemoteCiRegistrationTests()
     for index in range(1, 9):
@@ -77,8 +75,6 @@ class VersionedProvider(Provider):
             self.calls[tuple(args)] += 1
             return {"id": self.account}
         if args[:1] == ["api"] and "/actions/runs/" in args[-1]:
-            # Exact attempt protocol is now required for rerun-safe cache misses.
-            # Keep both adverse attempts real and distinct; never answer green.
             self.calls[tuple(args)] += 1
             repo = "example-org/distinct" if "distinct" in args[-1] else "example-org/repohub-gui"
             rid = int(args[-1].split("/actions/runs/")[1].split("/")[0])

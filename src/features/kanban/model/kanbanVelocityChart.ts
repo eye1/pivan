@@ -67,7 +67,6 @@ type LineExecutionTime = {
   medianMs: number | null;
 };
 
-/** Daily plots the pooled rolling median (no floor); other modes use the floored bucket median. */
 function selectLineExecutionTime(bucket: KanbanVelocityBucket): LineExecutionTime {
   if (bucket.rollingExecutionTime) {
     const stats = bucket.rollingExecutionTime;
@@ -204,7 +203,6 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
             : MEDIAN_EXECUTION_TIME_SERIES_NAME,
         type: "line" as const,
         yAxisIndex: 1,
-        // Daily rolling windows can genuinely be empty; leave a gap instead of bridging it.
         connectNulls: model.mode !== "daily",
         symbol: "circle",
         symbolSize: 7,

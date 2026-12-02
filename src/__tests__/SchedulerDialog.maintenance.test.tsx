@@ -68,7 +68,7 @@ it("omits quiet-turn content during loading, empty, running and completed refres
       expect(disclosure).toHaveAttribute("aria-expanded", "true");
     }
     observer.finish(observer.start(), "failure");
-    observer.start(); // A current attempt and retained failure must both stay unexposed.
+    observer.start();
     await refresh();
     observer.active(false);
     await refresh();

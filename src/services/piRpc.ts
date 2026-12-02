@@ -42,7 +42,6 @@ export function piRpcStartSession(
   sessionId: string,
   sessionPrompt?: string,
   options?: {
-    /** Optional known display category, separate from all Start authority. */
     displayType?: import("../shared/piSessionIdentity").PiSessionDisplayType;
     sessionPath?: string | null;
     sessionContext?: PiRpcShellContext | null;
@@ -176,7 +175,6 @@ export function piRpcPrepareGuidedImages(
   return invoke<PiRpcTempImageAttachment[]>("pi_rpc_prepare_guided_images", { sessionId, images });
 }
 
-/** How Pi queues a prompt sent while a run is in progress. */
 export type PiRpcStreamingBehavior = "steer" | "followUp";
 
 export function piRpcSendInput(
@@ -214,7 +212,7 @@ export function piRpcSendRaw(sessionId: string, json: string): Promise<void> {
   try {
     command = JSON.parse(json)?.type;
   } catch {
-    /* Native transport owns malformed JSON errors. */
+    void 0;
   }
   if (["switch_session", "new_session", "fork", "clone"].includes(String(command))) {
     invalidatePiSessionMutation(sessionId);
@@ -227,7 +225,6 @@ export function piRpcSendRaw(sessionId: string, json: string): Promise<void> {
 
 let pendingResponseWaits = 0;
 
-/** Only this response helper's unsettled promises, not all SDK/native IPC. */
 export function getPiRpcPendingResponseWaitCount(): number {
   return pendingResponseWaits;
 }

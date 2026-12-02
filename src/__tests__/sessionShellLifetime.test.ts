@@ -7,10 +7,7 @@ async function freshTracker() {
 }
 import { SESSION_SHELL_LIFETIME_CAPACITY } from "../shared/diagnostics/memoryDiagnosticExport";
 
-// Deterministic accounting controls, not a claim that any engine ran GC.
 async function controlledTracker() {
-  // Vitest 5 itself weakly tracks vi.fn mocks. Plain counters keep this global
-  // WeakRef control independent of the runner's mock registry (and avoid recursion).
   const cells: { deref: () => object | undefined; derefCalls: number; clear: () => void }[] = [];
   vi.stubGlobal("WeakRef", function ControlledWeakRef(target: object) {
     let value: object | undefined = target;
@@ -102,7 +99,7 @@ describe("bounded passive session-shell lifetime observations", () => {
     const { tracker, cells } = await controlledTracker();
     for (let i = 0; i < 100; i += 1) tracker.observe("workspaceSummary", { privatePayload: i });
     cells.forEach((cell) => (cell.derefCalls = 0));
-    cells[0].clear(); // Already evicted: no evidence about its eventual lifetime is reported.
+    cells[0].clear();
     cells[99].clear();
     const sample = tracker.sample();
     expect(sample.counts!.workspaceSummary).toEqual({

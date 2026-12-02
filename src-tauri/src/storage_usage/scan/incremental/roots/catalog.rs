@@ -1,5 +1,3 @@
-//! Resumable shallow discovery; an incomplete/failed generation never proves
-//! absence. Catalog containers own only their blocks and non-delegated entries.
 use super::{
     io_reason, open_at, pin, Directory, Membership, Node, Sample, SharedMap, SharedRecognition,
     MAX_BYTES, MAX_IDENTITIES, MAX_PATH, MAX_ROOTS,
@@ -187,8 +185,6 @@ impl Catalog {
             frame.start = frame.start.min(now);
             frame.end = frame.end.max(now);
         }
-        // Re-pin retained ancestors on each bounded discovery step. Never read
-        // an unbound old descriptor after a catalog parent was replaced.
         for i in 0..self.frames.len() {
             let frame = &self.frames[i];
             let current = match pin(&frame.desc.path).and_then(|f| Node::file(&f)) {

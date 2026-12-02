@@ -1,7 +1,3 @@
-// Kanban handoff text stored in kanban.json `handoffResumePrompt`. No model reads it:
-// an actual Resume sends only "Continue from where you left off." to the preserved
-// session. These are short factual one-liners for humans and later agents.
-
 export const DEFAULT_KANBAN_START_NEXT_ACTION =
   "Start one Pi session to complete the task from canonical task files.";
 export const DEFAULT_KANBAN_START_RESUME_PROMPT =
@@ -40,7 +36,6 @@ export function buildKanbanInterruptedResumePrompt(input: { taskId: string; runI
   return `Resume ${input.taskId} run ${input.runId} by reopening its preserved Pi session file, then read checklist.md, plan.md, trace.md, and kanban.json. ${controls}`;
 }
 
-// Async names kept for the run-workflow ports; no template I/O.
 export const buildWorkspaceKanbanPreflightResumePrompt = async (
   input: Parameters<typeof buildKanbanPreflightResumePrompt>[0],
 ) => buildKanbanPreflightResumePrompt(input);

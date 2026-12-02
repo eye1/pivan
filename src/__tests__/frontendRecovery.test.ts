@@ -202,7 +202,6 @@ describe("same-native frontend bootstrap", () => {
   it("protects newer tab gestures even when they return to the default value", async () => {
     const { api, store, recovery } = await start();
     const { uiPrefsSlice } = await import("../store/slices/uiPrefsSlice");
-    // The bootstrap was read, but all live attachment work is still pending.
     bootstrap.checkpoint!.sidebarView = "project";
     bootstrap.checkpoint!.filesSubtab = "sources";
     bootstrap.checkpoint!.cockpitPanel = "general";

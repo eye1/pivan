@@ -42,7 +42,7 @@ def test_symlinked_state_cannot_redirect_generation_writes(tmp_path):
     outside.mkdir()
     (tmp_path / "tmp").symlink_to(outside, target_is_directory=True)
     with fence.admission(tmp_path):
-        pass  # Pure admission neither traverses nor creates state.
+        pass
     with pytest.raises(OSError):
         fence.invalidate(tmp_path)
     assert list(outside.iterdir()) == []

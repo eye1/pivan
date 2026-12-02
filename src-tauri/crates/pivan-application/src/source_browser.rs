@@ -1,6 +1,3 @@
-//! On-demand source operations. Configured roots come from composition, never the
-//! request. Fresh identity checks precede each operation; observations are not
-//! cached permits. No watcher, workspace selection or native-sync capability.
 use pivan_domain::source_browser::{
     checkout_at_depth, ordinary_absolute, validate_target_identity, validate_target_request,
     SourceCheckout, SourceRequest,
@@ -10,11 +7,8 @@ use pivan_domain::workspace::files::{
 };
 use std::path::{Path, PathBuf};
 
-/// Concrete filesystem/OS effects. Keep native failure strings and lazy observation
-/// order; source authority differs from workspace editor/admission semantics.
 pub trait SourceAccess {
     fn canonical_path(&self, path: &Path) -> Result<PathBuf, String>;
-    /// Observe absence without following aliases, including missing ancestors.
     fn directory_missing(&self, root: &Path, path: &Path) -> Result<bool, String>;
     fn path_exists(&self, path: &Path) -> bool;
     fn path_is_directory(&self, path: &Path) -> bool;

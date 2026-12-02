@@ -154,7 +154,6 @@ describe("TaskCockpitPane — Git eligibility from a recorded feature branch", (
   ])(
     "hides Git, shows Session and activates no comparison work with %s",
     async (_label, repositories) => {
-      // Matching roots and a dirty global inventory exist: they are not eligibility.
       const { store } = renderTask(withRepositories(repositories), "git");
 
       expect(screen.queryByRole("button", { name: /^Git/ })).toBeNull();
@@ -168,7 +167,6 @@ describe("TaskCockpitPane — Git eligibility from a recorded feature branch", (
       expect(screen.queryByLabelText("Git comparison activity")).toBeNull();
       expect(store.getState().git.comparisonContexts).toEqual({});
       expect(gitServiceMocks.readGitComparisonFile).not.toHaveBeenCalled();
-      // The stored selection is an input and is never rewritten.
       expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("git");
     },
   );

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Isolated actual helper/native/dispatcher smoke; replaces only Pi transport/provider."""
 import json
 import os
 from pathlib import Path
@@ -20,7 +19,6 @@ def append(path, value):
 
 
 def persist_fixture(workspace):
-    # Dev native sync is off; the actual publisher requires clean generated paths.
     subprocess.run(["git", "add", "--", "epics", "README.md"], cwd=workspace, check=True, capture_output=True)
     dirty = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=workspace)
     if dirty.returncode:
@@ -29,14 +27,12 @@ def persist_fixture(workspace):
 
 
 def rough_idea(message):
-    # Only operator fixture data selects failure/multi modes, never incidental
-    # words in mandatory generated guidance (for example 'partial effects').
     marker = "### Operator additions — rough idea from creation dialog\n\n"
     if marker in message:
         return message.split(marker, 1)[1].split("\n\nEnd of operator additions.", 1)[0]
     if "Operator's rough idea:\n" in message:
         return message.split("Operator's rough idea:\n", 1)[1].split("\n\n", 1)[0]
-    return message  # Direct small fixture inputs retain their original semantics.
+    return message
 
 
 def create_tickets(workspace, root, message):
@@ -75,8 +71,6 @@ def create_tickets(workspace, root, message):
                 if time.monotonic() > deadline:
                     raise RuntimeError("manual race fixture release deadline exceeded")
                 time.sleep(0.1)
-        # Wait for actual receipt assignment/cost persistence before the next clean publish.
-        # Native acknowledgment follows the frontend's awaited assignment effects.
         deadline = time.monotonic() + 30
         acknowledged = channel / "acknowledged"
         while not acknowledged.exists() or int(acknowledged.read_text()) < receipt["sequence"]:
@@ -84,8 +78,6 @@ def create_tickets(workspace, root, message):
                 raise RuntimeError("native publication acknowledgment deadline exceeded")
             time.sleep(0.1)
         created.append(task)
-    # Publish/finalize the batch before workers can mutate shared generated state.
-    # Keep the actual publisher's clean-path guard intact; do not retry publication.
     for task in created:
         if enabled:
             command = [sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-task-ready.py"), str(task)]
@@ -134,16 +126,12 @@ def run(prompt_handler=None):
             emit({"type": "agent_end", "messages": []})
             emit({"type": "agent_settled"})
 
-    # Metadata requests remain responsive while the real helper waits for native delivery.
-    # This models Pi RPC concurrency, not an alternate receipt producer or dispatcher.
     for line in sys.stdin:
         request = json.loads(line)
         kind = request.get("type")
         data = {}
-        # Fixture-only sequencing evidence: no credentials or prompt bodies in this log.
         append(root / "preferences.jsonl", {"session": str(session), "creator": "PIVAN_TASK_CREATED_CHANNEL" in os.environ, "command": kind, "model": model["id"], "thinking": thinking})
         if kind in ("new_session", "clone", "fork", "switch_session") and (root / "fail-next-identity").exists():
-            # Fixture-only: Pi refuses one identity change, so native must not renew.
             (root / "fail-next-identity").unlink()
             emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Fixture refused identity change"})
             continue

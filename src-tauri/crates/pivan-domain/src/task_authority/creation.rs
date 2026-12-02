@@ -1,4 +1,3 @@
-//! Additive guided creator input values. No task publication or Start authority.
 use serde::{Deserialize, Serialize};
 
 pub const RECORD_LIMIT: u64 = 32768;

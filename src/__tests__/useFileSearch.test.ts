@@ -128,7 +128,6 @@ describe("useFileSearch", () => {
     });
     act(() => vi.advanceTimersByTime(200));
 
-    // Change query before first resolves
     const secondResults = [{ name: "bar.ts", path: "/bar.ts", relativePath: "bar.ts" }];
     mockSearchWorkspaceFiles.mockResolvedValueOnce(secondResults);
 
@@ -140,7 +139,6 @@ describe("useFileSearch", () => {
 
     expect(result.current.fileSearchResults).toEqual(secondResults);
 
-    // Resolve stale first — should be ignored
     first.resolve([{ name: "stale.ts", path: "/stale.ts", relativePath: "stale.ts" }]);
     await act(() => Promise.resolve());
     expect(result.current.fileSearchResults).toEqual(secondResults);

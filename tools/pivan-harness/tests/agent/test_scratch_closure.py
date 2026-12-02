@@ -1,4 +1,3 @@
-"""Real auto-sync commit boundaries; historical IDs are patterns, never live targets."""
 from datetime import timedelta
 import importlib.util
 import json
@@ -9,7 +8,6 @@ import pytest
 from test_task_retention import workspace, NOW, git, retention  # noqa: F401
 from test_rh_kanban_remote_ci import canonical
 
-# Complete incident mapping retained from the approved packet.
 HISTORICAL = {
     "board-first": ["E0005/T1206", "E0005/T1229", "E0009/T0001"],
     "status-first": ["E0005/T1252", "E0005/T1304", "E0005/T1379", "E0005/T1383"],
@@ -99,7 +97,6 @@ def test_nonkanban_positive_controls_exact_subsecond_boundary(workspace, status,
     root, task, scratch = workspace
     epoch = retention.instant(at)
     modern_close(root, task, epoch, status)
-    # Unclassified historical evidence remains protected between48h and7days.
     audit = retention.sweep(root, now=retention.instant("2026-10-28T18:00:00Z"))
     assert audit["counts"]["retained"] == 1 and scratch.exists(), audit
     before = retention.sweep(root, apply=True, now=epoch + timedelta(days=7, microseconds=-1))
@@ -123,8 +120,6 @@ def test_split_tail_uncommitted_event_refuses_then_committed_accepts(workspace, 
     assert result["counts"]["deleted"] == 0 and scratch.exists(), result
     commit(root, "remaining close committed")
     assert retention.sweep(root, apply=True, now=NOW + timedelta(days=8))["counts"]["deleted"] == 0
-    # Board history cannot replace an absent owner date.
-
 
 @pytest.mark.parametrize("change", ["notes", "board", "date", "status", "id"])
 def test_modern_semantic_effect_fence(workspace, monkeypatch, change):
@@ -146,7 +141,7 @@ def test_modern_semantic_effect_fence(workspace, monkeypatch, change):
     monkeypatch.setattr(retention, "remove_scratch", race)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
     assert result["counts"]["deleted"] == 1, result
-    assert not scratch.exists()  # Accepted post-observation writer race.
+    assert not scratch.exists()
 
 
 @pytest.mark.parametrize("modern", [False, True])
@@ -180,7 +175,7 @@ def test_explicit_resolution_preserves_date_and_attribution_then_commits(workspa
     assert "accepted by original actor" in resolved
     path.write_text(resolved)
     result = retention.sweep(root, now=NOW + timedelta(days=8))
-    assert result["counts"]["eligible"] == 1  # Current date needs no commit proof.
+    assert result["counts"]["eligible"] == 1
     commit(root, "explicit owner-backed historical resolution")
     assert resolve_legacy(root, task, resolved, data) == resolved
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
@@ -336,7 +331,6 @@ def test_preclose_done_then_actual_close_across_commits(workspace, order):
     for action in actions:
         action()
         commit(root, "async actual close write")
-    # Leave the board away from Done; this is not a canonical reopen.
     metadata["currentLane"] = "Review/PR"
     metadata["transitions"].append({"toLane": "Review/PR", "fromLane": "Done", "at": retention.iso(NOW + timedelta(days=1)),
                                     "reason": "descriptive delivery routing"})
@@ -361,7 +355,6 @@ def test_uncommitted_additional_actual_close_event_is_not_ignored(workspace):
 def test_real_history_truncation_and_shallow_never_invent_age(workspace):
     root, task, scratch = workspace
     modern_close(root, task)
-    # More than the retained candidate history, not a mocked history list.
     for number in range(129):
         with (task / "checklist.md").open("a") as stream:
             stream.write(f"\nObservation {number}\n")

@@ -1,4 +1,3 @@
-"""Retired `docs` built-in and the bundled task schema contracts (T1743)."""
 from __future__ import annotations
 
 import json

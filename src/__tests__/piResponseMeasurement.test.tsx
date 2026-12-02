@@ -52,8 +52,8 @@ afterEach(() => {
 describe("session statistics scalar projection", () => {
   it("preserves other metrics/order but never mixes legacy text or provider sums into Output", () => {
     const fixture = statistics(2000);
-    fixture.summary.firstMsSum = 7000; // legacy any-output data must not drive Avg first
-    fixture.summary.outputTokensSum = 99999; // provider output must not drive Output
+    fixture.summary.firstMsSum = 7000;
+    fixture.summary.outputTokensSum = 99999;
     const before = structuredClone(fixture);
     render(
       <CockpitCallStatistics
@@ -154,7 +154,7 @@ describe("session statistics scalar projection", () => {
     expect(elapsed?.ms).toBe(ms);
     expect(metric("Cost")).toBe("$0.21");
     expect(metric("Calls")).toBe("5");
-    expect(metric("Output")).toBe("—"); // Legacy unpaired population, including zero-ms cases.
+    expect(metric("Output")).toBe("—");
   });
   it.each([
     [0, "0s"],
@@ -187,7 +187,7 @@ describe("session statistics scalar projection", () => {
     expect(metric("Avg first")).toBe("1.3s");
     view.rerender(<CockpitCallStatistics statistics={statistics(0, 2, 0)} />);
     expect(metric("Avg first")).toBe("0s");
-    expect(metric("Output")).toBe("—"); // Old text zero is not matched new-basis zero.
+    expect(metric("Output")).toBe("—");
     view.rerender(<CockpitCallStatistics statistics={statistics(0, 0, 0, 0, 0)} />);
     expect(metric("Avg first")).toBe("—");
     expect(metric("Output")).toBe("—");
@@ -330,7 +330,6 @@ describe("session statistics scalar projection", () => {
     const waiting = publish(2, "waiting", 100, 1000, 1);
     view.rerender(renderBoth(waiting));
     expect(metric("Output")).toBe("100 tok/s");
-    // Equal token counts over 1s and 9s: ratio of sums = 20, not mean rates ~55.6 or last ~11.1.
     const completed = publish(3, "idle", 200, 10000, 2);
     view.rerender(renderBoth(completed));
     expect(metric("Output")).toBe("20 tok/s");
@@ -379,7 +378,7 @@ describe("session statistics scalar projection", () => {
       ),
     ).toBe(true);
     for (const modelOutput of [
-      { ...output, rateBasis: "upstreamStream" }, // Native milliseconds cannot become upstream provenance.
+      { ...output, rateBasis: "upstreamStream" },
       {
         ...output,
         rateBasis: "nativeDelivery",
@@ -403,7 +402,7 @@ describe("session statistics scalar projection", () => {
       { ...output, finalizedTokens: -1 },
       { ...output, finalizedAttempts: 3 },
       { ...output, finalizedAttempts: 0.5 },
-      { ...output, finalizedAttempts: 0 }, // No finalized tokens before a finalized attempt.
+      { ...output, finalizedAttempts: 0 },
       { ...output, finalizedTokens: Number.MAX_SAFE_INTEGER },
       { ...output, subtype: "unknown" },
       { ...output, complete: undefined },

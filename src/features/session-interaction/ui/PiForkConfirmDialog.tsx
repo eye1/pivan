@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { forkConfirmationCopy, type ForkConfirmationKind } from "../domain/forkConfirmation";
 
-/** Consent step shown before a task-related fork mutates anything. Cancel is the safe default. */
 export function PiForkConfirmDialog({
   kind,
   onCancel,

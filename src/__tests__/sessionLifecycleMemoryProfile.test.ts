@@ -220,7 +220,6 @@ describe("session lifecycle memory profile helpers", () => {
       makeSample(2, "settled", 150_000),
       makeSample(3, "settled", 230_000),
     ];
-    // Older/partial reports are valid inputs, but missing counters are unknown.
     Reflect.deleteProperty(samples[1].lifecycle, "piRpcSessionCount");
     expect(classifyMemoryTrend(samples, { growthThresholdKb: 50_000 }).classification).toBe(
       "inconclusive",

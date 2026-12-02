@@ -6,7 +6,6 @@ import { startKanbanSchedulerDispatcher } from "../state/kanbanThunks";
 import { scanCurrentWorkspace } from "../../../services/workspace";
 import type { RootState } from "../../../store/store";
 
-/** Native retained claims are authoritative; this consumer never projects UI navigation intent. */
 export const reconcileTaskReady = createAsyncThunk<
   void,
   { rpcSessionId: string; excluded?: string[] }

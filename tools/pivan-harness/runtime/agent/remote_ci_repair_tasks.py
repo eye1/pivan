@@ -1,8 +1,3 @@
-"""Explicit protected-run repair through the canonical publication/normal Start owners.
-
-Git-private logical records coalesce all whole-run gestures. Historical keys remain
-readable but cannot allocate, broaden consent or start a feature repair.
-"""
 from __future__ import annotations
 
 from functools import wraps
@@ -85,7 +80,7 @@ def logical_key(facts):
     else:
         fields = ("workspace", "workspaceIdentity", "originalTask", "originalIdentity", "repository", "runId", "attempt")
         if "scope" not in facts:
-            fields += ("jobId",)  # Preserve the historical algorithm, never reinterpret old consent.
+            fields += ("jobId",)
         elif facts["scope"] == "run-v1":
             fields += ("scope",)
         else:
@@ -94,7 +89,6 @@ def logical_key(facts):
 
 
 def without_device(facts):
-    """Facts as durable evidence: the saved workspace device number is history, not identity."""
     identity = facts.get("workspaceIdentity")
     if isinstance(identity, list) and len(identity) == 2:
         facts = {**facts, "workspaceIdentity": identity[1:]}
@@ -102,7 +96,6 @@ def without_device(facts):
 
 
 def durable_key(facts):
-    """Key for new records. Historical device-keyed names stay valid via logical_key()."""
     return logical_key(without_device(facts))
 
 
@@ -113,7 +106,6 @@ def valid_key(record):
 
 
 def find_record(directory, key):
-    """Exact durable name, else one retained record whose facts map to the same durable key."""
     path = directory / (key + ".json")
     if path.exists():
         return path
@@ -213,7 +205,7 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
             raise ValueError("chosen epic/catalog changed since inspection; refresh before allocation")
         record = {"version": 1, "key": key, "facts": facts, "destination": destination,
                   "start": {"state": "not-requested"}, "result": {}, "taskPath": None, "attemptPath": None}
-        store(path, record)  # Before reservation: a crash must never reallocate.
+        store(path, record)
         def bind(reservation, attempt_path):
             record["taskPath"] = reservation["task_dir"]
             record["attemptPath"] = str(attempt_path)

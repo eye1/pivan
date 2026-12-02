@@ -1,5 +1,4 @@
 #!/bin/bash
-# Fake installer Python effects; real identity/layout code still uses Python.
 set -eu
 python=$1
 path=$2

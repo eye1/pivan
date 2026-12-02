@@ -1,4 +1,3 @@
-//! Git-sync policy inputs and outcomes. These are observations, not mutation permits.
 mod paths;
 pub use paths::{
     epic_index_conflict_slug, epic_status_path_slug, is_operational_state_path, local_ahead_path,
@@ -12,7 +11,6 @@ pub struct RepositoryFacts {
     pub behind: u32,
 }
 
-/// Next stage after fetch and a fresh repository observation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PullStage {
     UpToDate,

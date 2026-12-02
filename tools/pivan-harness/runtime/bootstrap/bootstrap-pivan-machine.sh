@@ -1,8 +1,4 @@
 #!/bin/bash
-# Bootstrap/check a Pivan workstation.
-# Default profile is for normal operators who use an installed Pivan app
-# while developing other repos. Pivan source/build checks are opt-in.
-# Bash 3.2 compatible.
 set -u
 
 ROOT_DIR="${PIVAN_WORKSPACE_ROOT:-$(pwd -P)}"
@@ -14,7 +10,6 @@ if [ -n "${PIVAN_GUI_PATH:-}" ]; then
 else
   GUI_PATH=$(python3 "$REPOSITORY_PATH_RESOLVER" resolve --repo pivan) || exit 1
 fi
-# The unified installer installs to /Applications; install-prod.sh source builds default to ~/Applications.
 if [ -n "${PIVAN_PROD_APP_PATH:-}" ]; then
   APP_PATH="$PIVAN_PROD_APP_PATH"
 elif [ -d /Applications/Pivan.app ] || [ ! -d "$HOME/Applications/Pivan.app" ]; then

@@ -26,7 +26,6 @@ export const loadSourceDirectory = createAsyncThunk<
   },
   { condition: ({ path }, { getState }) => !getState().sourceBrowser.requests[path] },
 );
-// Commit the lifetime guard before IO; discovery never changes nested expansion intent.
 export const initializeSourcesVisit = createAsyncThunk<
   void,
   void,
@@ -49,7 +48,7 @@ export const toggleSourceDirectory = createAsyncThunk<
   { path: string; open: boolean },
   { state: RootState; dispatch: AppDispatch }
 >("sourceBrowser/toggleDirectory", async ({ path, open }, { dispatch, getState }) => {
-  if (path === SOURCES_ROOT) return; // Catalog refresh has its own explicit control.
+  if (path === SOURCES_ROOT) return;
   dispatch(actions.expansionChanged({ path, open }));
   if (!open) return;
   const checkout = checkoutForPath(getState().sourceBrowser.catalog, path);

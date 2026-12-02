@@ -23,7 +23,6 @@ fn assert_image(value: ComparisonContent, bytes: &[u8], expected_source: &str) {
 fn every_scope_uses_its_own_new_side_or_deleted_old_side() {
     for scope in ["branch", "staged", "unstaged", "untracked"] {
         for status in ["A", "M", "D"] {
-            // Untracked has only a new side; modified/deleted are not Git states.
             if scope == "untracked" && status != "A" {
                 continue;
             }
@@ -52,7 +51,6 @@ fn every_scope_uses_its_own_new_side_or_deleted_old_side() {
                 if scope == "branch" {
                     run(root, &["commit", "-m", "after image"]);
                 }
-                // Do not accidentally show a working file in staged/branch comparisons.
                 std::fs::write(root.join(path), &disk).unwrap();
             }
             seed(root, Ok(None));
@@ -105,7 +103,6 @@ fn image_failures_are_previews_not_diff_errors_in_each_scope() {
     for scope in ["branch", "staged", "unstaged", "untracked"] {
         let dir = fixture();
         let root = dir.path();
-        // For unstaged, keep the baseline tracked before replacing its bytes.
         for path in ["oversize.png", "corrupt.png", "link.png"] {
             if scope == "unstaged" {
                 std::fs::write(root.join(path), png(2)).unwrap();
@@ -157,7 +154,6 @@ fn working_missing_nonregular_escape_and_large_valid_raster_are_bounded() {
     let dir = fixture();
     let root = dir.path();
     let mut bytes = png(3);
-    // Valid PNG with trailing data, above the text limit but below image limit.
     bytes.resize(BYTE_LIMIT + 100, 0);
     std::fs::write(root.join("large-valid.png"), &bytes).unwrap();
     let comparison = observe_part(

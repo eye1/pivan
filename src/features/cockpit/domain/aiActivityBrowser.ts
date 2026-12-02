@@ -8,7 +8,6 @@ import { toolKeyFromCompact } from "../../../shared/piToolIdentity";
 import { normalizeToolDurationMs } from "../../../shared/piRpcActivityLog";
 
 export type AiActivityCategory = "assistant" | "thinking" | "tool" | "operator";
-/** Message categories are direct filters; tool calls are filtered by tool-type group instead. */
 export type AiActivityMessageCategory = Exclude<AiActivityCategory, "tool">;
 
 interface AiActivityMessageItem {
@@ -133,7 +132,6 @@ function resultPreview(result?: ToolResultEntry, compact?: CompactEntry): string
     return previewText(value, 240);
   }
   if (compact) {
-    // File details can be paths rather than captured output. Preserve read/file semantics.
     if (compact.filePath)
       return previewText(compact.resultMeta ?? compact.meta ?? compact.detail ?? "", 240);
     return previewText(

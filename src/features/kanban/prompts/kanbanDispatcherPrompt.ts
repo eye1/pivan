@@ -55,7 +55,6 @@ function buildDispatcherPromptContext({
 }
 
 function renderDispatcherPrompt(template: WorkspacePromptTemplate, input: DispatcherPromptInput) {
-  // Fail closed on obsolete constraints in either compiled copy; never repair workspace files.
   const content = template.content.replace(/^Deadline: {{\s*deadline\s*}}\r?\n/gm, "");
   if (/\bdeadline\b/i.test(content)) {
     throw new PromptTemplateRenderError(
@@ -76,7 +75,7 @@ export async function renderWorkspaceSingleCardDispatcherPrompt(input: Dispatche
   );
 }
 
-/** @public Synchronous renderer of a supplied template; production uses the async builder. */
+/** @public */
 export function renderSingleCardDispatcherPrompt(
   template: WorkspacePromptTemplate,
   input: DispatcherPromptInput,

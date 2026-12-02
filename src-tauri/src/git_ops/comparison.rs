@@ -1,4 +1,3 @@
-//! Bounded, freshly admitted read-only Cockpit comparisons. No fetch/index/ref writes.
 use super::inspection::NativeDiff;
 use pivan_application::{
     git_comparison::{bind_provider, name_status, ProviderTarget, FILE_LIMIT},
@@ -26,8 +25,6 @@ static CONTENT: OnceLock<Mutex<VecDeque<(String, ComparisonContent)>>> = OnceLoc
 type MetadataCache = VecDeque<(String, (Vec<ComparisonEntry>, bool))>;
 static METADATA: OnceLock<Mutex<MetadataCache>> = OnceLock::new();
 
-// Read both pipes concurrently and kill/wait the process group on every outcome.
-// Overflow is an honest unavailable result, never a truncated successful patch.
 fn output(command: &mut Command) -> Result<Vec<u8>, String> {
     output_bounded(command, BYTE_LIMIT)
 }
@@ -111,8 +108,6 @@ fn output_bounded(command: &mut Command, limit: usize) -> Result<Vec<u8>, String
 fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     output(
         crate::managed_git_tools::command("git")
-            // Every command in this comparison owner is read-only. Optional
-            // locks alone do not guard diff's refresh_index_quietly path.
             .args(["-c", "diff.autoRefreshIndex=false"])
             .arg("-C")
             .arg(root)
@@ -166,8 +161,6 @@ fn relative(reader: &NativeDiff<'_>, root: &Path, requested: &str) -> Result<Pat
     Ok(file)
 }
 fn repositories(root: &Path) -> Result<Vec<(String, String)>, String> {
-    // Git expands insteadOf URLs here just as remote get-url does. One native
-    // observation replaces remote-list + origin + one lookup per remote.
     let remotes = text(root, &["remote", "-v"])?;
     Ok(remotes
         .lines()
@@ -203,8 +196,6 @@ fn provider(
             return fact.clone().map(|fact| (fact, false));
         }
     }
-    // Commit-associated PRs include fork -> upstream targets. Listing only the
-    // origin repository's base PRs would falsely confirm no-PR for a fork.
     let (owner, name) = repo
         .split_once('/')
         .ok_or("Missing repository owner/name")?;
@@ -294,8 +285,6 @@ fn target(
         }
     }
     if !qualifiers.is_empty() {
-        // A recognized qualifier cannot silently fall back to another remote or
-        // repository. A simultaneously existing bare interpretation is ambiguous.
         if qualifiers.len() != 1 || !refs.is_empty() {
             return Err(
                 "Target remote-tracking ref missing or ambiguous; fetch separately if needed"
@@ -465,7 +454,6 @@ fn metadata_paths(
     Ok(paths)
 }
 
-// One process captures related native identities; this is not cached admission.
 type FeatureIdentity = (String, String, PathBuf, Vec<PathBuf>);
 fn feature_identity(root: &Path) -> Result<FeatureIdentity, String> {
     let bytes = match git(
@@ -484,7 +472,6 @@ fn feature_identity(root: &Path) -> Result<FeatureIdentity, String> {
     ) {
         Ok(bytes) => bytes,
         Err(error) => {
-            // Unborn branches have no commit yet, but still admit local content.
             if !sha(root, "HEAD").unwrap_or_default().is_empty() {
                 return Err(error);
             }
@@ -540,7 +527,6 @@ pub(super) fn observe_part(
         let (entries, limited) = committed_entries(&root, &branch, &head, &target)?;
         Ok((target, entries, limited))
     });
-    // Reject a moving feature rather than pairing metadata from different revisions.
     let final_identity = feature_identity(&root).ok();
     if final_identity
         .as_ref()
@@ -666,7 +652,6 @@ pub(super) fn content(
                     return Err("Target identity changed; refresh comparison".into());
                 }
             }
-            // Images never enter the native committed-text cache.
             return image::content(&root, &file, comparison, entry);
         }
         let (original, modified) = match entry.scope.as_str() {
@@ -675,7 +660,6 @@ pub(super) fn content(
                 if sha(&root, &target.reference)? != target.sha {
                     return Err("Target identity changed; refresh comparison".into());
                 }
-                // Retained immutable bytes/proof never replace fresh admission/revision checks.
                 let key = serde_json::to_string(&(
                     &root,
                     &comparison.branch,
@@ -697,8 +681,6 @@ pub(super) fn content(
                         return Ok(content);
                     }
                 }
-                // Only a prior native-validated pinned result can reuse immutable
-                // merge-base proof. Frontend-supplied identities cannot seed it.
                 if text(&root, &["merge-base", &comparison.head, &target.sha])? != target.merge_base
                 {
                     return Err("Target identity changed; refresh comparison".into());
@@ -768,7 +750,6 @@ pub(super) fn content(
     {
         return Err("Git identity changed during content read; refresh".into());
     }
-    // A failed content read is not empty content, including binary or huge blobs.
     Ok(result.unwrap_or_else(|error: String| ComparisonContent {
         original: None,
         modified: None,

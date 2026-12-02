@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Capture Pivan's own app content through the local bridge without macOS
-# Screen Recording / screencapture. The optional second argument is retained for
-# backwards compatibility and ignored; pass a CSS selector as the third argument
-# to capture a specific DOM subtree.
 set -eu
 
 usage() {
@@ -35,7 +31,6 @@ cd "$ROOT_DIR"
 . "$ROOT_DIR/scripts/python_runtime.sh"
 pivan_select_python || exit $?
 
-# Normal task capture is canonical, unique and independent of source CWD.
 if [ -z "$OUT" ]; then
   OUT=$("$PYTHON" - "$ROOT_DIR" <<'PY'
 import os, sys, uuid

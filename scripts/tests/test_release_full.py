@@ -1,4 +1,3 @@
-"""Prospective note promotion, preserving genuine fragments and historical bytes."""
 import argparse
 
 import pytest

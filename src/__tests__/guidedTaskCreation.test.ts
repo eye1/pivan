@@ -87,7 +87,6 @@ describe("screenshot intake contracts", () => {
     }
   });
   it("forwards source paths literally in both builders, without frontend normalization", async () => {
-    // Deliberately noncanonical data: validation/normalization is native-owned.
     const sourcePath = "/var/alias-like/../literal source.png";
     const literal = { ...intake, images: [{ ...image, tempPath: sourcePath }] };
     for (const prompt of [
@@ -291,7 +290,6 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
     const fenced = section.slice(0, -`\n\n${end}`.length);
     const match = /^(`{3,})text\n([\s\S]*)\n\1$/.exec(fenced);
     expect(match).not.toBeNull();
-    // No payload line can prematurely close the wrapper in Markdown.
     expect(match![2]).not.toMatch(new RegExp(`^${match![1]}\\x60*\\s*$`, "m"));
     return match![2];
   }
@@ -363,7 +361,6 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
       guidedCreateTaskCategoryGuidance(intake),
     );
     expect(literalPayload(operator, "End of operator additions.")).toBe(intake.idea);
-    // Selected semantics, not an exhaustive prose snapshot or a speed benchmark.
     for (const safeguard of [
       "trustworthy prior task findings",
       "selected repository's recorded targets",
@@ -524,8 +521,6 @@ it("keeps Create-specific safeguards while the shared startup asset owns clarifi
   expect(example.questions[0].options.length).toBeGreaterThan(0);
 });
 
-// Independent semantic checks: parity alone would accept a shared but incomplete policy.
-// Chain repair authority is owned by task-lifecycle and the successor recipe; the prompt routes there.
 function expectBoundedChainFixAuthority(prompt: string) {
   expect(prompt).toContain("`task/task-lifecycle.md` → Requested executable chains");
   expect(prompt).toContain("`docs/task-successors.md` → Guided creation recipe");
@@ -669,7 +664,6 @@ describe("guided task creation prompt", () => {
           "read `delivery-engineering` and apply its Small-batch planning and scope alarms",
         );
         expect(prompt).toContain("approved batch boundary");
-        // Full normative scenarios stay in the skill, not duplicated into both prompts.
         expect(prompt).not.toContain("Many commits or checklist phases");
         expect(prompt).not.toContain("Always read .agents/skills/delivery-engineering/SKILL.md");
         expect(prompt).not.toMatch(/\{\{\w+\}\}/);
@@ -791,7 +785,6 @@ describe("guided task creation prompt", () => {
       .split("### Requested executable chains")[1]
       .split("## Start a new iteration")[0];
     const recipe = readFileSync("docs/task-successors.md", "utf8");
-    // The skill routes to the recipe section, which owns the contract text.
     expect(creation).toContain("Bounded task-needed fixes in new chain contracts");
     expect(recipe).toContain("Bounded task-needed fixes in new chain contracts");
     expect(recipe).toContain("pre-existing bugs and test flakiness");
@@ -1045,7 +1038,6 @@ describe("guided task creation prompt", () => {
           target: { mode: "existing" as const, epicId: "E0007" },
         },
       };
-      // Exercise the real scaffold composition, not only the shortened template mock.
       vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
         id: "guided-create-task",
         relativePath: ".agents/prompts/guided-create-task.md",
@@ -1428,13 +1420,9 @@ describe("guided task creation prompt", () => {
       },
     });
 
-    // No mandatory full-index read for existing epics.
     expect(prompt).not.toContain("Read for task lookup");
     expect(prompt).not.toMatch(/read the selected epic[^.]*INDEX\.md;/i);
-    // epic.md remains a required preread.
     expect(prompt).toContain("read its `epic.md` and `repos.json`");
-    // Bounded duplicate/overlap lookup instruction is present and strengthened.
-    // Direct and compiled renderers share the same dense bounded-lookup wording.
     expect(prompt).toContain("read only matching candidate checklists");
     expect(prompt).toContain("do not load the whole `INDEX.md`");
   });

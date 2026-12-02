@@ -1,4 +1,3 @@
-"""Race-controlled S1 negative controls: exact target, writer and partial effects."""
 import fcntl
 import json
 import os

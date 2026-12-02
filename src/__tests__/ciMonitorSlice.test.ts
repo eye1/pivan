@@ -79,7 +79,6 @@ describe("ciMonitorSlice sweep/snapshot state transitions", () => {
     const state = ciMonitorSlice.reducer(previous, ciMonitorSweepStarted());
     expect(state.inFlight).toBe(true);
     expect(state.lastError).toBeNull();
-    // lastSweepAt is preserved across a new sweep start.
     expect(state.lastSweepAt).toBe("2026-06-19T00:00:00Z");
   });
 
@@ -142,7 +141,6 @@ describe("ciMonitorSlice sweep/snapshot state transitions", () => {
       first,
       ciMonitorSnapshotReceived(snapshot({ prRecords: [baseRecord({ taskPath: "/ws/C" })] })),
     );
-    // /ws/A and /ws/B are gone; only /ws/C remains (replacement, not merge).
     expect(Object.keys(second.recordsByTaskPath)).toEqual(["/ws/C"]);
   });
 

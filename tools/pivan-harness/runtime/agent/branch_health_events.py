@@ -1,4 +1,3 @@
-"""Independent workflow event contexts; never branch-tip/finite-delivery proof."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -10,9 +9,6 @@ from urllib.parse import urlencode
 from branch_health_provider import ADVERSE, MAX_PAGES, MISSING, PROVIDER_ERRORS, RECENT_SECONDS, instant
 from branch_health_store import require
 
-# GitHub Actions non-PR trigger kinds. Exact ref/event API queries prevent an
-# excluded feature/PR flood from occupying the protected discovery window.
-# Common operator-facing kinds lead the fair rotation; known stored kinds join it.
 EVENTS = ("schedule", "workflow_dispatch", "repository_dispatch", "workflow_run", "workflow_call",
           "branch_protection_rule", "check_run", "check_suite", "create", "delete", "deployment",
           "deployment_status", "discussion", "discussion_comment", "fork", "gollum", "issue_comment",
@@ -58,7 +54,6 @@ def manifest(provider, repository, endpoint, *, first=MISSING):
 
 
 def protected_event(repo, context):
-    """Independent events only; protected push proof belongs to branch tips."""
     branch = repo["branches"].get(context.get("ref"))
     return bool(isinstance(context.get("event"), str)
                 and (context["event"] != "push" or branch and branch.get("current") is False)
@@ -78,8 +73,6 @@ def monitored(repo):
     return bool(repo.get("error") or repo.get("eventError") or current_contexts(repo)
                 or (not rows and not repo.get("discoveredAt")))
 
-
-# Legacy discovery implementation only; current polling never calls this owner.
 def observe_events(repository, repo, provider, now, reduce):
     contexts = repo.setdefault("contexts", {})
     errors, latest, adverse, discovered = [], {}, {}, []
@@ -92,8 +85,6 @@ def observe_events(repository, repo, provider, now, reduce):
     other = [[kind, ref] for kind in kinds[2:] for ref in refs]
     scopes = []
     if common:
-        # Alternate common and other opportunities, not a long rare-kind queue
-        # ahead of the next schedule/manual poll. The same two-page cap applies.
         for offset in range(0, max(len(common), len(other)), 2):
             scopes.extend(common[(offset + index) % len(common)] for index in range(2))
             scopes.extend(other[offset:offset + 2])
@@ -131,14 +122,12 @@ def observe_events(repository, repo, provider, now, reduce):
             errors.append("Protected event discovery incomplete; continuing rotating pages next sweep")
     except PROVIDER_ERRORS as error:
         errors.append(str(error)[:300])
-        page = 1  # Rebind a changed/refused page on the next ordinary observation.
+        page = 1
     repo["eventPage"] = page
     repo["eventScope"] = scopes[cursor] if scopes else None
     repo["eventScopeCursor"] = cursor
 
     def consider(run):
-        # Reject excluded manifests before PR parsing, identity/detail work or
-        # per-run diagnostics. The repository manifest is not a global PR monitor.
         if not protected_event(repo, {"event": run.get("event"), "ref": run.get("head_branch"), "pr": None}):
             return
         try:
@@ -162,13 +151,9 @@ def observe_events(repository, repo, provider, now, reduce):
 
     for run in discovered:
         consider(run)
-    # A finite discovery window is not failure expiry. Read latest relevant
-    # manifests for known unresolved scopes, with its own fair continuation.
     unresolved = sorted(key for key, row in contexts.items() if row["failures"] and protected_event(repo, row["context"]) and key not in latest)
     cursor = repo.get("recoveryCursor", 0) % max(1, len(unresolved))
     selected = (unresolved[cursor:] + unresolved[:cursor])[:4]
-    # Rebind known current healthy contexts in unused recovery slots, so a new
-    # failure/attempt is not delayed behind the rare-kind discovery rotation.
     healthy = sorted(key for key, row in contexts.items() if not row["failures"] and row.get("current", True)
                      and protected_event(repo, row["context"]) and key not in latest)
     current_cursor = repo.get("contextCursor", 0) % max(1, len(healthy))
@@ -176,8 +161,6 @@ def observe_events(repository, repo, provider, now, reduce):
     endpoints = {key: f"repos/{repository}/actions/workflows/{contexts[key]['context']['workflowId']}/runs?" + urlencode(
                     {"event": contexts[key]['context']['event'], "branch": contexts[key]['context']['ref'], "per_page": 100, "page": 1})
                  for key in selected + refresh}
-    # These at-most-four independent first pages share the existing sequential
-    # transport. Partial siblings remain separate; no request/cursor is replayed.
     batch = provider.acquire(list(endpoints.values())) if endpoints else {}
     for key, endpoint in endpoints.items():
         context = contexts[key]["context"]
@@ -192,8 +175,6 @@ def observe_events(repository, repo, provider, now, reduce):
                 if (run.get("event") == context["event"] and run.get("head_branch") == context["ref"]
                         and run.get("workflow_id") == context["workflowId"]):
                     consider(run)
-            # Creation-sorted pages are not an updated/rerun watermark. Retained
-            # exact IDs absent behind a flood still get a fair current-attempt read.
             seen = {run['id'] for run in rows}
             known = [*contexts[key].get('outcomes', {}).values(), *contexts[key]['failures'].values()]
             exact = {item['runId'] for item in known if total > len(rows) and item.get('runId') and item['runId'] not in seen}
@@ -207,8 +188,6 @@ def observe_events(repository, repo, provider, now, reduce):
             errors.append(str(error)[:300])
     repo["recoveryCursor"] = cursor + len(selected)
     repo["contextCursor"] = current_cursor + len(refresh)
-    # Record every validated adverse manifest before expensive detail work. Even
-    # a quantum boundary cannot evict a newly discovered negative observation.
     for key, run in latest.items():
         context = run_context(repository, run)
         previous = contexts.get(key, {"branch": label(context), "repository": repository, "state": "unavailable",
@@ -238,7 +217,6 @@ def observe_events(repository, repo, provider, now, reduce):
                         "priorFailures": prior, "error": "Workflow event details deferred" if outcome.get("reason") else None}
             contexts[key] = reduce(repository, label(context), previous, observed, provider, now)
         except PROVIDER_ERRORS as error:
-            # The validated manifest is still real adverse evidence, not a pass.
             try:
                 contexts[key] = reduce(repository, label(context), previous,
                     {"revision": run["head_sha"], "context": context, "outcomes": {scope: outcome}, "error": str(error)[:500]}, provider, now)
@@ -246,10 +224,8 @@ def observe_events(repository, repo, provider, now, reduce):
                 contexts[key] = {**previous, "state": "unavailable", "error": str(error)[:500], "attemptedAt": now}
     for key, row in contexts.items():
         if not protected_event(repo, row["context"]):
-            continue  # Preserve excluded legacy records byte-for-byte as history.
+            continue
         if errors and key not in latest and row.get('current', True):
-            # Failed discovery/recovery is not a fresh successful check of an
-            # unvisited known scope. Preserve its last checkedAt and evidence.
             row.update(state='unavailable', recoveryPending=False, error='; '.join(dict.fromkeys(errors))[:500], attemptedAt=now)
         row["current"] = bool(row["failures"] or any(instant(item["createdAt"]) >= instant(cutoff)
                               for item in row.get("outcomes", {}).values() if item.get("createdAt")))

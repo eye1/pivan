@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""
-rh-checklist.py — verify, list and complete selected phase checklist items.
-
-LLMs freely edit checklist.md. After every edit, run:
-    pivan-harness checklist verify <path>
-
-Exit 0 = valid. Exit 1 = violation(s) printed to stderr.
-
-Rules enforce exactly what the GUI parser expects.
-"""
 
 from __future__ import annotations
 
@@ -32,12 +22,10 @@ BLOCKED_BY_RE = re.compile(r"^Blocked by:\s+E\d{4}/T(?!0000)[0-9]{4}\s+[—–-]
 
 
 def is_blocked_by_line(line: str) -> bool:
-    """Return true for the documented structured blocker line."""
     return bool(BLOCKED_BY_RE.match(line))
 
 
 def is_valid_created_at(value: str) -> bool:
-    """Return true for canonical RFC3339 UTC timestamps emitted by task stubs."""
     if not re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$", value):
         return False
     try:
@@ -48,16 +36,13 @@ def is_valid_created_at(value: str) -> bool:
 
 
 def verify(path: Path) -> list[str]:
-    """Return list of violation strings. Empty list = valid."""
     return _verify_content(path.read_text(encoding="utf-8"), path)
 
 
 def _verify_content(content: str, path: Path) -> list[str]:
-    """Validate one snapshot, shared by the imported API and CLI."""
     violations = []
     lines = list(visible_lines(content))
 
-    # R1: H1 — must have "# Task TNNNN" or "# Checklist" heading
     h1_found = False
     for line in lines:
         if re.match(r'^#\s+(Task\s+T(?!0000)[0-9]{4}|Checklist)\s', line):
@@ -66,7 +51,6 @@ def _verify_content(content: str, path: Path) -> list[str]:
     if not h1_found:
         violations.append("R1: Missing or invalid H1 (expected '# Task TNNNN — Title')")
 
-    # R2+R3: Status section exists with exact canonical status
     status_line = None
     for i, line in enumerate(lines):
         if re.match(r'^##\s+Status:', line):
@@ -80,9 +64,6 @@ def _verify_content(content: str, path: Path) -> list[str]:
             allowed = ", ".join(sorted(VALID_STATUSES))
             violations.append(f"R3: Status invalid (expected one of: {allowed})")
 
-    # R16: Root-layout checklist navigation must not show stale versioned labels.
-    # Historical vN task-state folders are retired for active task state; root
-    # plan.md/trace.md links should render as plain "plan" and "trace".
     is_root_checklist = path.name == "checklist.md" and not re.fullmatch(r"v\d+", path.parent.name)
     if is_root_checklist:
         for line_no, line in enumerate(lines, 1):
@@ -91,7 +72,6 @@ def _verify_content(content: str, path: Path) -> list[str]:
                     f"R16: Stale versioned root nav label on line {line_no} (use 'plan'/'trace', not 'vN plan'/'vN/plan' labels)"
                 )
 
-    # R4: Epic metadata (legacy Progress is tolerated but ignored)
     meta_block = []
     in_meta = False
     for line in lines:
@@ -106,11 +86,6 @@ def _verify_content(content: str, path: Path) -> list[str]:
     if "**Epic:**" not in meta_text:
         violations.append("R4: Missing '**Epic:**' metadata line")
 
-    # R14/R15: New task stubs in creation mode must name their creator and
-    # carry a canonical creation timestamp. Historical finalized checklists
-    # without this metadata remain valid to avoid a broad backfill. If either
-    # field is present, it must not be blank; present Created at values must be
-    # canonical RFC3339 UTC timestamps.
     created_by_match = re.search(r'^\*\*Created by:\*\*[ \t]*(.*)$', meta_text, re.MULTILINE)
     created_at_match = re.search(r'^\*\*Created at:\*\*[ \t]*(.*)$', meta_text, re.MULTILINE)
     task_creation_match = re.search(r'^\*\*Task creation state:\*\*[ \t]*(\S.*)?$', meta_text, re.MULTILINE)
@@ -128,13 +103,9 @@ def _verify_content(content: str, path: Path) -> list[str]:
     elif task_creation_state == "creating":
         violations.append("R15: Missing '**Created at:**' metadata line for checklist in task creation state 'creating'")
 
-    # Progress is derived; neither legacy metadata nor 100% grants close authority.
     status_val = status_line[len("## Status:"):].strip() if status_line else ""
     is_active = status_val in {"🟡 Not started", "🟡 In progress", "🔵 Proposed"}
 
-    # R6/R8/R13 retired: legacy summaries impose no authoring obligations.
-
-    # R7: Goal section exists (required only for active tasks)
     goal_found = False
     for line in lines:
         if re.match(r'^##\s+Goal', line):
@@ -145,7 +116,6 @@ def _verify_content(content: str, path: Path) -> list[str]:
 
     phases_section = any(re.match(r'^##\s+Phases?\b', line) for line in lines)
 
-    # R9: Phase headings must match "### Phase N — Name" format
     if phases_section:
         in_phases = False
         for line in lines:
@@ -159,8 +129,6 @@ def _verify_content(content: str, path: Path) -> list[str]:
                    not re.match(r'^###\s+Phase\s+\S+$', line):
                     violations.append(f"R9: Phase heading format invalid: '{line.strip()[:60]}' (expected '### Phase N — Name' or '### Phase N')")
 
-    # R10: Checkbox items under phase headings; documented Blocked by lines may
-    # appear immediately under a phase heading before the phase's checkbox items.
     if phases_section:
         in_phases = False
         in_phase = False
@@ -192,7 +160,6 @@ def _verify_content(content: str, path: Path) -> list[str]:
                     ):
                         violations.append(f"R10: Non-checkbox line in phase body: '{stripped[:60]}'")
 
-    # R11: Notes section must be last (if present)
     note_idx = None
     section_count = 0
     for i, line in enumerate(lines):
@@ -203,20 +170,17 @@ def _verify_content(content: str, path: Path) -> list[str]:
     if note_idx is not None and note_idx != section_count:
         violations.append("R11: '## Notes' must be the last section")
 
-    # R12: No orphaned text before the first ## section (after breadcrumbs + H1)
     first_section_idx = None
     for i, line in enumerate(lines):
         if re.match(r'^##\s+', line):
             first_section_idx = i
             break
     if first_section_idx is not None:
-        # Find H1 index
         h1_idx = None
         for i in range(first_section_idx):
             if re.match(r'^#\s+', lines[i]):
                 h1_idx = i
                 break
-        # Check for orphan text between H1 and first ## section
         check_start = (h1_idx + 1) if h1_idx is not None else 0
         for i in range(check_start, first_section_idx):
             stripped = lines[i].strip()
@@ -249,7 +213,6 @@ def item_operation(operation: str, path: Path, selectors: list[str]) -> None:
         if violations:
             raise ValueError("Candidate checklist invalid:\n" + "\n".join(violations))
         snapshot.replace(candidate.encode("utf-8"))
-        # Results describe only a completed write/no-op, never an intended edit.
         for item in selected:
             result = "changed" if item.state == " " else "already-done"
             print(f"{item.address} {result}: {item.text}")

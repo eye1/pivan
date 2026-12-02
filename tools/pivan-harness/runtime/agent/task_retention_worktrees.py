@@ -1,4 +1,3 @@
-"""Strict Git removal proof; target-scoped exceptions are explicit manual intent only."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -51,7 +50,6 @@ def manual_components(root, task, repo, index):
 
 
 def manual_reference(root, task, repo, index, target):
-    """Exclude only provably different canonical paths, never unknown identity."""
     field, repo_component, branch_component = manual_components(root, task, repo, index)
     if repo_component is not None:
         candidate_parent = canonical_root() / repo_component
@@ -76,9 +74,7 @@ def manual_reference(root, task, repo, index, target):
 
 
 def receipt_backed_drift_resource(root, task, repo, index, target):
-    """Recover a stale recorded branch only for an independently owned target."""
     field, repo_component, branch_component = manual_components(root, task, repo, index)
-    # A different verified repository is unrelated even if its branch is absent.
     if repo_component is not None and repo_component != target.parent.name:
         return None
     if repo_component is None or branch_component is None:
@@ -123,11 +119,9 @@ def read_references(root, task):
 
 
 class AliasInventoryIncomplete(ValueError):
-    """An incomplete alias inventory cannot prove absence of competing claims."""
-
+    pass
 
 def source_aliases(root, scratch):
-    """Bounded current default and explicit-allocation claims, never follow parents."""
     result = []
     observed = 0
     no_symlink_components(scratch, root)
@@ -188,7 +182,7 @@ def associated(root, task, metadata, scratch, *, manual_target=None, allow_branc
             if recovered is not None:
                 resources.append(recovered)
     if scheduled:
-        return resources  # Task metadata plus exclusive receipt, not mutable scratch aliases.
+        return resources
     aliases = source_aliases(root, scratch)
     targets = {str(item["path"]) for item in resources} | alias_targets
     for alias in aliases:
@@ -220,7 +214,6 @@ def merged_proof(primary, worktree, branch, base, metadata):
         return result.returncode == 0
     if reachable(head):
         return head
-    # Squash/rebase delivery needs exact-head merged-PR evidence plus reachability.
     result = subprocess.run(["gh", "pr", "list", "--state", "all", "--head", branch,
                              "--limit", "100", "--json", "state,headRefOid,baseRefName,mergeCommit"],
                             cwd=primary, text=True, capture_output=True, timeout=30, check=False)
@@ -261,7 +254,6 @@ def scheduled_owner(root, task, path, admin):
 
 
 def historical_null_reference(root, task, other, resource, repo, index, *, manual_legacy=None):
-    """Explicit nulls need independent manual committed settled nonownership."""
     import task_manual_settlement as manual_settlement
     import task_retention as retention
 
@@ -325,7 +317,6 @@ def shared_reference(root, task, resource, tasks, *, manual=False, manual_legacy
                 if relevant:
                     raise metadata_refusal(root, other, f"repositories[{index}]", "worktree is referenced by another task")
         else:
-            # Preserve the restored automatic caller's conservative catalog policy.
             no_symlink_components(metadata_path, root)
             if metadata_path.exists():
                 metadata = json.loads(metadata_path.read_text())
@@ -356,7 +347,6 @@ def shared_reference(root, task, resource, tasks, *, manual=False, manual_legacy
 
 
 class PlanningClaims(list):
-    """One sweep-local current association view; late claimants are an accepted race."""
     def __init__(self, root, tasks, *, reader=None):
         super().__init__(tasks)
         self.reader = reader
@@ -390,7 +380,7 @@ class PlanningClaims(list):
             try:
                 add(other, read_references(root, other))
             except (OSError, ValueError):
-                pass  # Unrelated malformed metadata does not defeat an exclusive receipt.
+                pass
             try:
                 scratch = task_scratch_path(other, root)
                 aliases = source_aliases(root, scratch)
@@ -418,24 +408,14 @@ class PlanningClaims(list):
 
 
 def scheduled_shared_reference(root, task, resource, tasks):
-    """Refuse actual exact-target sharing, not unrelated catalog uncertainty.
-
-    The exclusive inode/registration-bound receipt is the primary owner proof.
-    Other tasks cannot veto it merely through absent/malformed unrelated records.
-    Never follow their redirected scratch/catalog paths.
-    """
     if isinstance(tasks, PlanningClaims):
         claims = tasks
     else:
-        # Standalone callers build one current view; scheduler always carries its
-        # existing observation through the concrete effect checks.
         from task_retention import canonical_tasks
         claims = PlanningClaims(root, canonical_tasks(root))
     if claims.incomplete:
         raise ValueError("current source-alias inventory bound exhausted; preserve")
     owners = set(claims.targets.get(str(resource["path"]), set()))
-    # Logical names may differ from physical namespaces; compare the independently
-    # verified primary identity as well as literal physical/alias claims.
     for name in (resource["primary"].name, resource["metadata"].get("name")):
         if isinstance(name, str) and name:
             owners.update(claims.repositories.get((str(repository_path(name)), resource["path"].name), set()))
@@ -444,7 +424,6 @@ def scheduled_shared_reference(root, task, resource, tasks):
 
 
 def legacy_candidate(root, path, tasks):
-    """Read-only manual association proof, never adoption or an ownership receipt."""
     admin = registration(path)
     try:
         (admin / NAME).lstat()
@@ -460,8 +439,6 @@ def legacy_candidate(root, path, tasks):
             try:
                 relevant = manual_reference(root, task, repo, index, path)
             except ValueError:
-                # Defer only a supported explicit null, never missing/invalid identity.
-                # It must later pass independent committed nonownership in inspect.
                 _, name, branch = manual_components(root, task, repo, index)
                 if (name == path.parent.name and branch is None
                         and "featureBranch" in repo and repo["featureBranch"] is None):
@@ -491,11 +468,6 @@ def legacy_candidate(root, path, tasks):
 
 
 def residual_proof(root, task, resource, proof, tasks):
-    """Retry only a journaled scheduled effect's exact surviving identities.
-
-    Git may remove .git/content before failing to remove the directory or admin.
-    Never adopt a replacement path/receipt, prune globally or recursively delete.
-    """
     path, primary = resource["path"], resource["primary"]
     admin = Path(proof["admin"])
     common = Path(git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
@@ -535,9 +507,6 @@ def residual_proof(root, task, resource, proof, tasks):
             if registration(path) != admin or scheduled_owner(root, task, path, admin) != receipt:
                 raise ValueError("scheduled residual Git association changed; preserve")
     else:
-        # Git can drop admin/receipt even after physical removal fails. The
-        # durable started-effect proof binds the still-identical directory, not
-        # an adopted worktree; a new registration/link must refuse this retry.
         listed = git(primary, "worktree", "list", "--porcelain").splitlines()
         if f"worktree {path}" in listed:
             raise ValueError("scheduled residual has a replacement registration; preserve")
@@ -570,9 +539,6 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
     if path in (primary, root) or not path.is_dir():
         raise ValueError("primary or missing worktree is protected")
     if scheduled:
-        # Compose compatible fields only inside this inspection. Keep a second
-        # complete target/receipt observation below, after the independent
-        # primary probe and filesystem work; nothing is shared across calls.
         admin, actual_common = registration_paths(path)
         receipt = scheduled_owner(root, task, path, admin)
     elif manual_legacy is None:
@@ -597,7 +563,7 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
     if not scheduled and git(path, "branch", "--show-current") != resource["branch"]:
         raise ValueError("worktree branch ownership changed")
     if scheduled:
-        head = None  # Mutable Git content/HEAD is not ownership proof.
+        head = None
     else:
         if git(path, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"):
             raise ValueError("dirty or untracked worktree content")
@@ -621,11 +587,6 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
 
 @contextmanager
 def measurement_change(path, proof, *, scheduled):
-    """Only an already-admitted physical removal may notify its measured root.
-
-    Match native short SH sampling with EX through the original effect. A partial
-    or lost reply leaves a durable stamp; no byte delta, report or new permission.
-    """
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
     fd = os.open(path, flags)
     try:
@@ -661,11 +622,9 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
         if inspect(root, task, resource, tasks, scheduled=True) != proof:
             raise ValueError("scheduled ownership/topology changed at effect boundary")
         if before_remove is not None:
-            before_remove()  # parent/task lifecycle after final bounded Git probes
+            before_remove()
     admin = Path(proof["admin"]) if scheduled else registration(path)
     if scheduled and resource.get("residualProof") and not os.path.lexists(admin):
-        # Supported no-follow traversal, only for the freshly revalidated exact
-        # started-effect inode whose original registration Git already removed.
         from task_resource_fence import DIRECTORY_FLAGS
         from task_retention import legacy_safety
         parent = os.open(path.parent, DIRECTORY_FLAGS)
@@ -688,9 +647,6 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
             raise RuntimeError("scheduled residual removal left target/registration")
         return
     if scheduled and resource.get("residualProof") and path.exists() and not os.path.lexists(path / ".git"):
-        # Git cannot remove a partially deleted directory without its .git link.
-        # Reconstruct only that link inside the journaled, freshly verified inode;
-        # do not adopt a directory, alter refs, prune registrations or recurse.
         from task_resource_fence import DIRECTORY_FLAGS
         directory = os.open(path, DIRECTORY_FLAGS)
         try:
@@ -710,8 +666,6 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
             before_remove()
     args = ["git", "-C", str(resource["primary"]), "worktree", "remove"]
     if scheduled:
-        # Git requires force twice for an explicitly locked worktree. This is
-        # scheduled-only: no unlock, process signals, ref deletion or manual waiver.
         args.extend(["--force", "--force"])
     with measurement_change(path, proof, scheduled=scheduled):
         result = subprocess.run([*args, "--", str(path)],

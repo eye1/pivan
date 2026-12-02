@@ -1,4 +1,3 @@
-"""Native/public CLI smoke fixture; only GitHub is substituted, never live task state."""
 import json
 import os
 import shlex
@@ -104,8 +103,6 @@ else:
     print('Unexpected GitHub operation', file=sys.stderr)
     sys.exit(2)
 ''')
-    # Version probes need no Python startup; provider execution also retains
-    # isolated stdlib startup, never an inherited PATH adapter or site package.
     provider.write_text("#!/bin/sh\n"
         "if [ \"$#\" -eq 1 ] && [ \"$1\" = --version ]; then\n"
         "  printf '%s\\n' '[\"--version\"]' >> queries.jsonl\n"
@@ -115,11 +112,9 @@ else:
 
 
 def environment(root):
-    # Fixture routing replaces inherited session channels without copying credentials.
     env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_") and key not in (
         "BASH_ENV", "ENV", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_CONFIG_DIR")}
     env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(HARNESS / "runtime")
-    # The CLI never searches the current directory; name the fixture workspace.
     env["PIVAN_WORKSPACE_ROOT"] = str(root)
     env["PATH"] = str(root / ".test-bin") + os.pathsep + env["PATH"]
     return env
@@ -131,24 +126,14 @@ def main():
         setup(Path(args[0]).resolve(strict=True))
         return 0
     if mode in {"--cli", "--provider-cli"}:
-        # Both paths exercise the actual CLI/app protocol with an owned fake gh,
-        # never the operator's managed GitHub record. Normal --cli preserves tool
-        # selection/version adapters; provider-domain stories opt into direct
-        # fixture tools because repeated tool-policy probes are not their subject.
         sys.path.insert(0, str(HARNESS))
         import cli
         import managed_tools
-        # The public command is retired (T1743); fixtures still drive the internal
-        # registration script through the real dispatcher/admission path.
         cli.COMMANDS.setdefault("kanban-remote-ci", "agent/rh-kanban-remote-ci.py")
         cli.COMMANDS.setdefault("kanban-terminal-state", "agent/rh-kanban-terminal-state.py")
         original = managed_tools.write_adapters
         os.environ['PIVAN_FIXTURE_GH'] = str(Path.cwd() / '.test-bin/gh')
         if mode == "--provider-cli":
-            # Frozen-provider decision/restart stories do not test managed tool
-            # selection for every query. Keep actual CLI/protocol/provider argv,
-            # but select real Git once and bind only this fixture's fake gh.
-            # Normal --cli/app/native consumers retain the real adapters below.
             selected_git = managed_tools.select("git")["path"]
             provider = Path.cwd() / ".test-bin/gh"
             if provider.is_symlink() or not provider.is_file() or not os.access(provider, os.X_OK):

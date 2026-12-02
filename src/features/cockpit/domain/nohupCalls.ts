@@ -7,7 +7,6 @@ export interface NohupCalls {
   matchingIds: string[];
   mostRecentId: string | null;
   unavailableInputs: number;
-  // Activity loads are bounded tails without a completeness flag, even when empty.
   fullHistoryCoverage: "unknown";
 }
 
@@ -24,10 +23,8 @@ function commandFromInput(input: unknown): string | null {
   return typeof command === "string" ? command : null;
 }
 
-// Marker semantics, not shell execution analysis: quoted mentions intentionally count.
 const NOHUP_MARKER = /(^|[^A-Za-z0-9_.-])nohup(?=$|[^A-Za-z0-9_.-])/;
 
-/** Selected available activity only; no IO, hydration, result scanning or lifetime state. */
 export function deriveNohupCalls(activity: PiRpcActivityEntry[]): NohupCalls {
   const calls = new Map<string, CommandEvidence>();
   let unidentifiedInputs = 0;
@@ -37,7 +34,6 @@ export function deriveNohupCalls(activity: PiRpcActivityEntry[]): NohupCalls {
       return;
     }
     const previous = calls.get(id);
-    // Final input wins even when a late/incomplete streaming preview follows it.
     if (!previous || evidence.authority >= previous.authority) calls.set(id, evidence);
   }
   for (const entry of activity) {
@@ -81,7 +77,6 @@ export function deriveNohupCalls(activity: PiRpcActivityEntry[]): NohupCalls {
         entry.originalType === "tool-result" ||
         entry.originalType === "tool-call-streaming"
       ) {
-        // Untagged legacy previews and result-only tails cannot establish command input.
         retain(entry.toolUseId ?? null, {
           name: entry.toolName,
           command: null,

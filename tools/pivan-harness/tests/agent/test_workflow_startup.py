@@ -1,4 +1,3 @@
-"""Workflow startup repair needs positive identity, complete jobs and actual coverage."""
 import copy
 import json
 from unittest.mock import patch
@@ -17,7 +16,6 @@ def query_for(data):
 
 
 def proof_fixture(path):
-    """Reader fixture from actual pure proof, without historical packet writes."""
     before = json.loads(path.read_text())
     request = before['remoteCi']['activeRequests'][0]
     action, updated, proof = mod.observe_request(request, history=before['remoteCi']['runHistory'])
@@ -39,15 +37,15 @@ def test_startup_repair_preserves_id_raw_failure_controls_and_registration(tmp_p
         action, _, after = proof_fixture(path)
         assert action == 'success-cleared' and path.read_bytes() == original
         assert query.call_count < 50
-        query.reset_mock()  # Independent retained-reader decision, not one background sweep.
+        query.reset_mock()
         assert {k:v for k,v in before.items() if k != 'remoteCi'} == {k:v for k,v in after.items() if k != 'remoteCi'}
         assert all(h in after['remoteCi']['runHistory'] for h in before['remoteCi']['runHistory'])
         success = next(h for h in after['remoteCi']['runHistory'] if h['conclusion'] == 'success')
         assert success['runId'] == REPAIR and success['requestIds'] == [request['requestId']]
         assert [j['name'] for j in success['checks']] == ['unit']
         assert mod.retained_contract_passed(after, request)
-        assert query.call_count < 50  # Decision bound, independent of a second reader invocation.
-        path.write_text(json.dumps(after))  # Explicit retained-reader fixture, not an observer write.
+        assert query.call_count < 50
+        path.write_text(json.dumps(after))
         settled = path.read_bytes()
         assert not mod.upsert_request(path, request)['changed']
         assert path.read_bytes() == settled
@@ -105,8 +103,6 @@ def test_startup_unproven_repair_stays_failed(tmp_path, fault):
     task=workflow_startup.setup(tmp_path,dataset=data)['T1378']
     with patch.object(mod,'gh_json',side_effect=query_for(data)):
         action, _, _ = proof_fixture(task/'kanban.json')
-    # T1465: old job inventory is not a recovery obligation. Completeness,
-    # identity, attempt and chronology negatives still retain the alarm.
     recovered = fault in ('skipped', 'unknown-required', 'observed-failure')
     assert (action == 'success-cleared') == recovered
 

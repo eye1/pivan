@@ -1,4 +1,3 @@
-//! Declaration snapshots and native approval. Editable metadata never grants authority.
 use super::{
     bytes, completed, directory_identity, identity, read, same_identity, task, transaction, write,
     Binding, Edge, Run,
@@ -77,7 +76,6 @@ fn approvable(path: &Path) -> Result<(), String> {
     Err("Approve only an unstarted task or its current running session; never replay terminal/recovery tasks".into())
 }
 
-/// The caller is either a displayed manual snapshot or a natively verified session grant.
 pub(crate) fn approve_chain(workspace: &Path, snapshot: &[ChainNode]) -> Result<Value, String> {
     let start = snapshot.first().ok_or("Missing chain snapshot")?;
     transaction(workspace, |root, ledger| {
@@ -118,7 +116,7 @@ pub(crate) fn approve_chain(workspace: &Path, snapshot: &[ChainNode]) -> Result<
                     && same_identity(&edge.predecessor_identity, &node.identity)
                     && edge.successor_identity == successor_identity
             }) {
-                continue; // Unchanged approval remains bound to the same revision.
+                continue;
             }
             ledger
                 .edges
@@ -137,8 +135,6 @@ pub(crate) fn approve_chain(workspace: &Path, snapshot: &[ChainNode]) -> Result<
     })
 }
 
-/// Invoked only for a live native session after canonical finalizer acknowledgment and settlement.
-/// Older run records remain immutable. No directory scan/terminal catch-up is performed.
 pub(crate) fn complete_session(
     workspace: &Path,
     predecessor: &str,

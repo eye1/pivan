@@ -36,7 +36,6 @@ export function validateWorkload(options) {
   integer(options.maxDurationMs, "--max-duration-ms", 1, 2_147_483_647);
 }
 
-// Reserve before contacting a target; never replace an earlier capture or symlink.
 export function reserveReport(path) {
   const absolute = resolve(path);
   mkdirSync(dirname(absolute), { recursive: true, mode: 0o700 });
@@ -109,7 +108,6 @@ export function createProfilingBridge({
     } catch (error) {
       if (controller.signal.aborted)
         throw new Error("bridge request timed out; target work may still be running");
-      // Only our bounded, static diagnostics escape; never reflect a response body.
       if (
         error instanceof Error &&
         /^(bridge |invalid bridge|missing bridge|profiling run)/.test(error.message)

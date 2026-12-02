@@ -1,4 +1,3 @@
-"""Standard-library-only task artifacts shared by Python, Rust and app smoke tests."""
 import importlib.util
 from pathlib import Path
 import sys

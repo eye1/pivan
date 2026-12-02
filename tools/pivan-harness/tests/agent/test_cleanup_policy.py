@@ -1,4 +1,3 @@
-"""Configurable durations retain the existing closure and containment fences."""
 from datetime import timedelta
 import json
 

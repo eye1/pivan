@@ -1,4 +1,3 @@
-//! Read-only structural totals. Message/tool bodies are skipped by serde, never retained.
 use serde::Deserialize;
 use std::collections::HashSet;
 
@@ -21,7 +20,6 @@ pub struct CompactionProjection {
 }
 
 impl CompactionProjection {
-    /// Any malformed record invalidates the complete total, unlike display-history parsing.
     pub fn observe(&mut self, line: &[u8], expected_id: &str) -> Option<()> {
         let entry: Entry = serde_json::from_slice(line).ok()?;
         if entry.id.trim().is_empty() || entry.kind.is_empty() {
@@ -48,8 +46,6 @@ impl CompactionProjection {
     }
 }
 
-/// Counts user message records across all retained branches, independently of display text.
-/// Message bodies are ignored; malformed message envelopes make this scalar unavailable.
 #[derive(Default)]
 pub struct UserMessageProjection {
     ids: HashSet<String>,
@@ -73,7 +69,6 @@ struct MessageRole {
 }
 
 impl UserMessageProjection {
-    // Header identity/completeness is checked by the companion CompactionProjection.
     pub fn observe(&mut self, line: &[u8]) -> Option<()> {
         let record: RecordKind = serde_json::from_slice(line).ok()?;
         if record.kind == "message" {

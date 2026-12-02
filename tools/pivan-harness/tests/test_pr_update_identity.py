@@ -1,4 +1,3 @@
-"""Actual source and source-independent package PR identity/patch contracts."""
 from copy import deepcopy
 import json
 import os
@@ -154,7 +153,7 @@ def test_identified_scalar_patch_preserves_omissions_and_controls(installed, inv
         "kind": "accepted-unmerged", "reason": "Retained independent decision"})
     repos = [repository(prs=[legacy, selected, pr(960)])]
     if explicit_repo:
-        repos.append(repository("other"))  # Equal numbers are repository-scoped.
+        repos.append(repository("other"))
     before = seed(installed, repos)
     result = invoke_pr(*(["--repo", "sample"] if explicit_repo else []), *identity, flag, value)
     assert result.returncode == 0, result.stderr

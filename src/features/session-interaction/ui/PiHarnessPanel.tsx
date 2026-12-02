@@ -2,16 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { flushSessionTiming } from "../state/piTimingPersistence";
 
-// ── Types ──
-
 import type {
   AvailableModel,
   PiResumeSessionSummary,
   QuestionParams,
   TreeEntry,
 } from "../../../types/piRpc";
-
-// ── Lib utilities ──
 
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import type { RootState } from "../../../store/store";
@@ -58,8 +54,6 @@ import { refreshPiRpcSessionSnapshot } from "../../../services/piRpcRefresh";
 import { restorePiResumePreferences } from "../adapters/resumePreferences";
 import { openFile } from "../../editor/commands";
 
-// ── Extracted sub-components ──
-
 import { SelectPickerModal } from "./PiSelectPickerModal";
 import { ModelPickerModal } from "./PiModelPickerModal";
 import { SessionTreeModal } from "./PiSessionTreeModal";
@@ -67,8 +61,6 @@ import { PiForkConfirmDialog } from "./PiForkConfirmDialog";
 import { usePiForkConfirmation } from "../hooks/usePiForkConfirmation";
 import { SessionThinkingPicker } from "./SessionThinkingPicker";
 import { usePiThinkingCapabilities } from "../hooks/usePiThinkingCapabilities";
-
-// ── Hooks ──
 
 import { usePiRpcEvents, type PiRpcEventSetters } from "../../../hooks/usePiRpcEvents";
 import { usePiAutocomplete } from "../hooks/usePiAutocomplete";
@@ -86,8 +78,6 @@ import { PiHarnessInputBar } from "./PiHarnessInputBar";
 import type { QuestionnaireDraft, QuestionnaireDraftsByInstance } from "../domain/questionnaire";
 import { PiHarnessStatusBar } from "./PiHarnessStatusBar";
 import { PiAuthDialog } from "./PiAuthDialog";
-
-// ── Main component ──
 
 const EMPTY_ACTIVITY_LOG: PiRpcActivityEntry[] = [];
 
@@ -109,13 +99,6 @@ interface PiHarnessPanelProps {
   isActive?: boolean;
 }
 
-/**
- * Pi Harness Panel — displays live pi agent activity in a structured feed
- * with an input bar for sending messages to the pi session.
- *
- * A14-compliant: Pi RPC events write data only; UI visibility is derived
- * from data presence or user gestures. Tauri transport lives in services.
- */
 export function PiHarnessPanel({
   sessionId,
   cockpitSessionId,
@@ -214,9 +197,6 @@ export function PiHarnessPanel({
   const allowNameInitializationRef = useRef(initializeName);
   const sessionNameFallbackRef = useRef(defaultSessionName?.trim() ?? "");
 
-  // ── Session-scoped data state (written by Pi RPC events only) ──
-  // Keep this ownership local to the panel so RPC subscriptions do not depend on
-  // extracted runtime hook callbacks or parent draft setter identity.
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
   const [compactionRequests] = useState(createCompactionRequestTracker);
   const [isCompacting, setIsCompacting] = useState(false);
@@ -229,7 +209,6 @@ export function PiHarnessPanel({
   const [settingsData, setSettingsData] = useState<Record<string, unknown> | null>(null);
   const [treeEntries, setTreeEntries] = useState<TreeEntry[]>([]);
 
-  // ── Derived modal visibility (A14: data → visibility, user gesture → close) ──
   const [userClosedModelPicker, setUserClosedModelPicker] = useState(false);
   const [userClosedResumePicker, setUserClosedResumePicker] = useState(false);
   const [userClosedTree, setUserClosedTree] = useState(false);
@@ -261,7 +240,6 @@ export function PiHarnessPanel({
   const showResumePicker = resumeSessions.length > 0 && !userClosedResumePicker;
   const showTree = treeEntries.length > 0 && !userClosedTree;
 
-  // ── Autocomplete hook (extracted from inline state) ──
   const ac = usePiAutocomplete(
     inputText,
     allCommands,
@@ -269,12 +247,10 @@ export function PiHarnessPanel({
   );
   const { showAutocomplete, autocompleteItems, autocompleteIdx, acRef } = ac;
 
-  // ── Question select: derive picker from Redux (no bridging useEffect) ──
   const activeQuestion = useAppSelector((s: RootState) =>
     sessionId && isActive ? (s.piRpc.sessions[sessionId]?.activeQuestion ?? null) : null,
   );
 
-  // Reset question dismissed flag when a new question arrives — intentional effect
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- A new question must clear dismissal of the previous question, while dismissing the current one stays a user gesture.
     if (activeQuestion) setQuestionDismissed(false);
@@ -291,7 +267,6 @@ export function PiHarnessPanel({
     };
   }, [activeQuestion, questionDismissed]);
 
-  // ── Redux-derived session state ──
   const sessionState = useAppSelector((s: RootState) =>
     sessionId && isActive ? s.piRpc.sessions[sessionId] : null,
   );
@@ -398,8 +373,6 @@ export function PiHarnessPanel({
       if (target.type === "ignore") return;
 
       try {
-        // Document operations own success/error publication. A handled native
-        // read rejection resolves this thunk too; do not erase its diagnostic.
         await dispatch(openFile({ path: target.path, source: "project" })).unwrap();
       } catch (openError) {
         dispatch(workspaceErrorSet(formatError(openError, `open link ${rawHref}`)));
@@ -439,14 +412,12 @@ export function PiHarnessPanel({
   const { canHydrateCompactEntry, handleHydrateCompactEntry, handleReleaseCompactEntry } =
     usePiActivityHydration(sessionId, activityLog, durableSessionPath);
 
-  // ── Focus input when parent signals ──
   useEffect(() => {
     if (focusCounter && focusCounter > 0) {
       inputRef.current?.focus();
     }
   }, [focusCounter]);
 
-  // ── Restore focus when pickers close ──
   useEffect(() => {
     inputRef.current?.focus();
   }, [userClosedModelPicker, userClosedResumePicker, userClosedTree, thinkingPickerTarget]);
@@ -497,13 +468,10 @@ export function PiHarnessPanel({
   );
 
   useLayoutEffect(() => {
-    // Invalidate user picker intent across runtime identity/model/connection changes,
-    // including A→B→A; stale capability replies cannot revive old choices.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Clear saved picker intent on identity/model/connection changes, including A→B→A, so stale capability replies cannot revive it.
     setThinkingPickerTarget(null);
   }, [sessionId, currentModel, isConnected, activeSessionPath]);
 
-  // ── Tauri event listeners (hook delegates transport and detailed routing) ──
   const rpcSetters = useMemo(
     (): PiRpcEventSetters => ({
       setCurrentModel: (currentModel, contextWindow) =>
@@ -569,7 +537,6 @@ export function PiHarnessPanel({
     compactionRequests,
   );
 
-  // Global display/command configuration only; never seeds effective thinking.
   useEffect(() => {
     if (!isActive || !isConnected || settingsData !== null) return;
     void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
@@ -596,7 +563,6 @@ export function PiHarnessPanel({
     let measuredHeight = 0;
     const resizeInput = () => {
       const { clientWidth: width, clientHeight: height } = panel;
-      // The Session dock can mount in the hidden fallback portal before it is visible.
       if (width === 0 || height === 0) {
         measuredWidth = measuredHeight = 0;
         return;
@@ -606,7 +572,6 @@ export function PiHarnessPanel({
       measuredHeight = height;
       const maxHeight = Math.max(32, Math.floor(height * 0.5));
       textarea.style.height = "0px";
-      // scrollHeight includes padding, but not the border of this border-box textarea.
       const contentHeight = textarea.scrollHeight + textarea.offsetHeight - textarea.clientHeight;
       textarea.style.height = `${Math.max(32, Math.min(contentHeight, maxHeight))}px`;
       textarea.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
@@ -649,7 +614,6 @@ export function PiHarnessPanel({
     onAuthCommand: setAuthDialogRequest,
   });
 
-  // ── Answer a question ──
   const handleAnswer = useCallback(
     (value: string) => {
       if (!activeQuestion) return;
@@ -669,7 +633,6 @@ export function PiHarnessPanel({
 
   return (
     <div className="pi-panel" ref={panelRef}>
-      {/* Active question banner */}
       {activeQuestion && activeQuestion.method !== "select" && (
         <div className="pi-question-banner">
           <div className="pi-question-text">
@@ -710,7 +673,6 @@ export function PiHarnessPanel({
         </div>
       )}
 
-      {/* Select method — derived from activeQuestion (no bridging useEffect) */}
       {selectPicker && (
         <SelectPickerModal
           title={selectPicker.title}
@@ -723,14 +685,12 @@ export function PiHarnessPanel({
         />
       )}
 
-      {/* Compaction status banner */}
       {isCompacting && (
         <div className="pi-compaction-banner" role="status" aria-live="polite">
           {compactionLabel ?? "Auto-compacting..."}
         </div>
       )}
 
-      {/* Error banner */}
       {error && (
         <div className="pi-error-banner">
           <span>⚠️ {error}</span>
@@ -744,7 +704,6 @@ export function PiHarnessPanel({
         </div>
       )}
 
-      {/* Activity feed */}
       <div
         className="pi-activity-feed"
         ref={activityFeedRef}
@@ -805,7 +764,6 @@ export function PiHarnessPanel({
         </div>
       </div>
 
-      {/* Input bar */}
       <PiHarnessStatusBar
         status={status}
         waitingForModel={isActive && sessionStatusSnapshot.waitingForModel}
@@ -865,7 +823,6 @@ export function PiHarnessPanel({
         />
       ) : null}
 
-      {/* Model picker modal — visibility derived from data presence */}
       {showModelPicker && (
         <ModelPickerModal
           models={availableModels}
@@ -874,7 +831,6 @@ export function PiHarnessPanel({
         />
       )}
 
-      {/* Resume session picker — visibility derived from data presence */}
       {showResumePicker && (
         <SelectPickerModal
           title="Resume Session"
@@ -964,7 +920,6 @@ export function PiHarnessPanel({
         onClose={() => setThinkingPickerTarget(null)}
       />
 
-      {/* Session tree modal — visibility derived from data presence */}
       {showTree && (
         <SessionTreeModal
           entries={treeEntries}

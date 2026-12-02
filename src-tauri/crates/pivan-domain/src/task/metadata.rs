@@ -2,11 +2,8 @@ use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-// Opaque v1 additions stay at their original wire paths, never policy inputs.
 type KanbanExtensions = BTreeMap<String, serde_json::Value>;
 
-// A required nullable key is distinct from an optional (omitted) key. Serde's
-// Option default otherwise silently accepts missing known controls.
 fn required_nullable<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -141,7 +138,6 @@ pub struct KanbanScheduler {
     pub session_cost_usd: Option<f64>,
     #[serde(deserialize_with = "required_nullable")]
     pub started: Option<String>,
-    // Accept any obsolete value without exposing or serializing a task clock.
     #[serde(default, rename = "deadline", skip_serializing)]
     pub _legacy_deadline: serde::de::IgnoredAny,
     #[serde(deserialize_with = "required_nullable")]
@@ -370,7 +366,6 @@ pub struct KanbanRemoteCiCoverageMerge {
     pub pr_url: String,
 }
 
-// Optional means omitted, not JSON null; deserialize the concrete object first.
 fn deserialize_coverage<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<KanbanRemoteCiCoverage>, D::Error> {
@@ -864,7 +859,6 @@ fn validate_remote_ci_coverage(
         return Err(format!("{path}.version must be 1"));
     }
     require_non_empty(&coverage.required_sha, &format!("{path}.requiredSha"))?;
-    // Chrono admits year zero/leap seconds, unlike the canonical Python calendar.
     if !is_coverage_calendar_instant(&coverage.created_at) {
         return Err(format!("{path}.createdAt must be a valid calendar instant"));
     }
@@ -905,7 +899,6 @@ fn is_coverage_calendar_instant(value: &str) -> bool {
     if !value.is_ascii() || !matches!(value.len(), 20 | 25) || value.starts_with("0000-") {
         return false;
     }
-    // Match Python fromisoformat's normalized offset, retaining original bytes.
     let offset_valid = if value.len() == 20 {
         value.ends_with('Z')
     } else {
@@ -1200,10 +1193,6 @@ pub fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
     metadata
 }
 
-/// Successful lifecycle evidence, not activity. Compatibility is deliberately
-/// limited to affirmative finalizer-result bullets in canonical dated entries.
-/// Multiple distinct closes without a dated explicit reopen are ambiguous.
-/// Legacy minute precision stays unzoned; it is not promoted to an exact instant.
 pub fn trace_lifecycle_completed_at(content: &str) -> Option<String> {
     let mut entry_at = None;
     let mut completed = None;
@@ -1220,8 +1209,6 @@ pub fn trace_lifecycle_completed_at(content: &str) -> Option<String> {
             }
             continue;
         }
-        // Any heading ends the previous entry, including malformed dates and
-        // subheadings. Indented/quoted examples are never canonical entries.
         if line.starts_with('#') {
             let label = line
                 .split_once(" — ")
@@ -1245,8 +1232,6 @@ pub fn trace_lifecycle_completed_at(content: &str) -> Option<String> {
             && !reopen
             && line != "- Canonical checklist status: ✅ Done."
         {
-            // Do not silently carry an old close across contradictory or
-            // unsupported explicit lifecycle observations.
             return None;
         }
         let close = [
@@ -1256,8 +1241,6 @@ pub fn trace_lifecycle_completed_at(content: &str) -> Option<String> {
         .iter()
         .any(|prefix| {
             line.strip_prefix(prefix).is_some_and(|rest| {
-                // Do not accept finalized=false, intentions, quoted commands,
-                // worker success, or a result whose lifecycle did not persist.
                 let rest = rest.strip_prefix("-partial").unwrap_or(rest);
                 (rest.starts_with(',') || rest.starts_with(';'))
                     && rest.split([',', ';', '.']).any(|clause| {
@@ -1287,8 +1270,6 @@ pub fn trace_lifecycle_completed_at(content: &str) -> Option<String> {
     completed.map(|at| at.format("%Y-%m-%dT%H:%M:00").to_string())
 }
 
-/// Generic terminal-board age compatibility. This is intentionally not
-/// successful-completion evidence and must never authorize resource deletion.
 pub fn latest_trace_heading_completed_at(content: &str) -> Option<String> {
     let latest = content
         .lines()
@@ -1390,7 +1371,6 @@ fn markdown_section_lines<'a>(content: &'a str, heading: &str) -> Vec<&'a str> {
     lines
 }
 
-/// Full presentation text; compact excerpts retain their original paragraph/length rules.
 pub fn extract_full_markdown_section(content: &str, heading: &str) -> Option<String> {
     let text = markdown_section_lines(content, heading)
         .into_iter()

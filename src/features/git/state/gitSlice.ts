@@ -22,10 +22,9 @@ interface DetailsGitObservation {
   requestId: string | null;
 }
 
-/** @public Redux slice state — public API contract */
+/** @public */
 export interface GitState {
   comparisonContexts: Record<string, GitComparisonContext>;
-  /** Data only, never read permission or current-byte proof. Original provenance survives reuse. */
   comparisonResults: {
     contextId: string;
     key: string;
@@ -37,7 +36,6 @@ export interface GitState {
   inventory: GitStatusInventory;
   workspaceRoot: string | null;
   workspaceGeneration: number;
-  /** Only mounted Details contexts; not a cache or automatic Git interest. */
   detailsObservations: Record<string, DetailsGitObservation>;
   allReposGitStatus: MultiRepoGitStatus | null;
   selectedDiffPath: string | null;
@@ -77,10 +75,6 @@ const initialState: GitState = {
   currentGitSyncDiagnostic: null,
 };
 
-/**
- * Cheap structural equality check for multi-repo status.
- * Compares repo count → roots → displayed root metadata → per-repo file count → file paths+status codes.
- */
 function areRepoStatusesEqual(a: MultiRepoGitStatus | null, b: MultiRepoGitStatus): boolean {
   if (a === null) return false;
   if (a.length !== b.length) return false;
@@ -145,7 +139,6 @@ function invalidateRoot(context: GitComparisonContext, root: string, path: strin
   if (context.dirtyRoots === null) return;
   const previous = context.dirtyRoots[root];
   if (previous === null) return;
-  // Bound retained burst facts; whole-root freshness is the conservative fallback.
   context.dirtyRoots[root] =
     path === null || (previous?.length ?? 0) >= 500
       ? null
@@ -198,8 +191,6 @@ function selectComparison(state: GitState, contextId: string, selected: GitCompa
   const retained = state.comparisonResults.find(
     (item) => item.contextId === contextId && item.key === key,
   );
-  // The selector projects retained data; these remain current selection's
-  // actually accepted native facts rather than a second restored copy.
   context.content = null;
   context.contentObservation = null;
   if (retained) {
@@ -223,8 +214,6 @@ export const gitSlice = createSlice({
         typeof action.payload === "string"
           ? { contextId: action.payload, taskPath: action.payload }
           : action.payload;
-      // Four recent reviews, not four mounted viewers. A real association change
-      // invalidates that task's previous facts, selection and viewport together.
       for (const [id, context] of Object.entries(state.comparisonContexts)) {
         if (id !== contextId && context.taskPath === taskPath) delete state.comparisonContexts[id];
       }
@@ -262,13 +251,10 @@ export const gitSlice = createSlice({
       opened.targetRequestId = null;
       opened.contentRequestId = null;
       opened.selectionRevision += 1;
-      // A first opening already has an unread epoch. Only a retained return
-      // needs a new epoch; preserve the initial invalidation fact contract.
       if (retained) opened.invalidationRevision += 1;
       opened.refreshTarget = true;
       opened.dirtyRoots = null;
       opened.active = true;
-      // Insertion order is recency; never evict another active consumer.
       for (const id of Object.keys(state.comparisonContexts)) {
         if (Object.keys(state.comparisonContexts).length <= 4) break;
         if (!state.comparisonContexts[id].active) delete state.comparisonContexts[id];
@@ -354,7 +340,6 @@ export const gitSlice = createSlice({
       if (state.comparisonContexts[action.payload.contextId])
         selectComparison(state, action.payload.contextId, action.payload.selected);
     },
-    /** Visible-panel initial default: never replaces any existing selection. */
     comparisonDefaultSelected(
       state,
       action: PayloadAction<{ contextId: string; selected: GitComparisonSelection }>,
@@ -474,7 +459,6 @@ export const gitSlice = createSlice({
               (readRoots && !readRoots.includes(observation.root))),
         ),
       ].sort((a, b) => a.root.localeCompare(b.root));
-      // Provider completion must not obsolete an independently admitted local read.
       if (!targetOnly || context.selected?.entry.scope === "branch") context.revision += 1;
       context.error =
         Object.entries(context.rootErrors)
@@ -565,8 +549,6 @@ export const gitSlice = createSlice({
         context.content = action.payload.content;
         context.contentObservation = action.payload.observation;
         const { content, observation, selectionKey: key, contextId } = action.payload;
-        // UTF-16 strings including keys/entry metadata plus duplicate active/retained
-        // overlap and fixed object overhead. An estimate, not measured JS heap.
         const estimatedBytes =
           1024 +
           4 *
@@ -653,12 +635,10 @@ export const gitSlice = createSlice({
       state.inventory.phase = "loading";
       state.inventory.error = null;
     },
-    /** Multi-repo git status load started. */
     allReposGitLoadStarted(state) {
       state.isLoadingAllReposGitStatus = true;
     },
 
-    /** Multi-repo git status loaded with selection fallback across all repos. */
     allReposGitStatusLoaded(state, action: PayloadAction<MultiRepoGitStatus>) {
       state.isLoadingAllReposGitStatus = false;
       receiveInventory(state, action.payload);
@@ -668,31 +648,25 @@ export const gitSlice = createSlice({
       selectDiffPath(state, nextSelectedDiffPath(state.selectedDiffPath, changes));
     },
 
-    /** Background git status refresh — updates data only, never changes user selection. */
     allReposGitStatusRefreshed(state, action: PayloadAction<MultiRepoGitStatus>) {
       receiveInventory(state, action.payload);
       const changes = projectGitChanges(action.payload);
       if (areRepoStatusesEqual(state.allReposGitStatus, changes)) return;
       state.allReposGitStatus = changes;
-      // Preserve selectedDiffPath: if the selected file still exists, it stays;
-      // if it disappeared, leave it as-is (user will see a notice instead of auto-jumping).
     },
 
-    /** Multi-repo git status load failed. */
     allReposGitStatusLoadFailed(state, action: PayloadAction<string | undefined>) {
       state.isLoadingAllReposGitStatus = false;
       state.inventory.phase = "failed";
       state.inventory.error = action.payload ?? "Git status scan failed";
     },
 
-    /** Diff load started for a path. */
     gitDiffLoadStarted(state, action: PayloadAction<{ path: string; requestId: string }>) {
       selectDiffPath(state, action.payload.path);
       state.isLoadingDiff = true;
       state.diffRequestId = action.payload.requestId;
     },
 
-    /** Diff loaded successfully. */
     gitDiffLoaded(
       state,
       action: PayloadAction<{
@@ -714,7 +688,6 @@ export const gitSlice = createSlice({
       state.diffOriginalContent = action.payload.original;
       state.diffModifiedContent = action.payload.modified;
       const preview = action.payload.preview ?? null;
-      // Preserve the image object and mounted renderer on byte-identical refreshes.
       const previous = state.diffPreview;
       if (!(
         previous?.kind === "image" &&
@@ -728,7 +701,6 @@ export const gitSlice = createSlice({
       state.diffNotice = action.payload.notice;
     },
 
-    /** Retain the last comparison on an applicable failed revalidation. */
     gitDiffLoadFailed(
       state,
       action: PayloadAction<{ path: string; requestId: string; message: string }>,
@@ -743,33 +715,27 @@ export const gitSlice = createSlice({
       state.diffNotice = action.payload.message;
     },
 
-    /** User explicitly selected a different diff path. */
     gitDiffPathSelected(state, action: PayloadAction<string | null>) {
       selectDiffPath(state, action.payload);
     },
 
-    /** Set diff notice manually. */
     gitDiffNoticeSet(state, action: PayloadAction<string | null>) {
       state.diffNotice = action.payload;
     },
 
-    /** File watcher observed a workspace path that may need native git sync. */
     gitSyncPathMarked(state, action: PayloadAction<string>) {
       markGitSyncPaths(state, [action.payload]);
     },
 
-    /** File watcher observed multiple workspace paths that may need native git sync. */
     gitSyncPathsMarked(state, action: PayloadAction<string[]>) {
       markGitSyncPaths(state, action.payload);
     },
 
-    /** Native git sync attempt started for currently eligible pending paths. */
     gitSyncStarted(state, action: PayloadAction<{ attemptedAt: number }>) {
       state.isGitSyncRunning = true;
       state.lastGitSyncAttemptAt = action.payload.attemptedAt;
     },
 
-    /** Native git sync finished successfully; flushed paths are no longer pending. */
     gitSyncSucceeded(state, action: PayloadAction<{ paths: string[] }>) {
       state.isGitSyncRunning = false;
       const cleared = new Set(action.payload.paths);
@@ -781,17 +747,14 @@ export const gitSlice = createSlice({
         state.currentGitSyncDiagnostic = null;
     },
 
-    /** Native git sync failed; keep paths pending so a later lifecycle boundary can retry. */
     gitSyncFailed(state) {
       state.isGitSyncRunning = false;
     },
 
-    /** Current native git diagnostic for the toolbar Git indicator. */
     gitSyncDiagnosticSet(state, action: PayloadAction<GitSyncDiagnostic>) {
       state.currentGitSyncDiagnostic = action.payload;
     },
 
-    /** Clear current native git diagnostic after a successful or superseding sync path. */
     gitSyncDiagnosticCleared(state) {
       state.currentGitSyncDiagnostic = null;
     },
@@ -817,7 +780,6 @@ export const gitSlice = createSlice({
     builder.addCase(workspaceAutoSyncRequested, (state) => {
       state.nativeBackground = null;
       state.pendingGitSyncPaths = [];
-      // Changing/reloading admission is not a successful Git operation.
       state.lastGitSyncAttemptAt = null;
     });
     builder.addCase(workspaceLoaded, resetWorkspace);

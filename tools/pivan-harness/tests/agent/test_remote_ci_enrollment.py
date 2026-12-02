@@ -1,4 +1,3 @@
-"""Public enrollment compatibility, not alarm recovery or merge admission."""
 import copy
 import json
 import tempfile

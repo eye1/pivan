@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Disposable helper → native → background creator → questionnaire/publication smoke.
-
-Only Pi/provider transport is substituted. Never writes channel records or launches
-creators/workers itself. The real packaged helper and normal guided dispatcher do it.
-"""
 import json
 import os
 from pathlib import Path
@@ -34,13 +29,10 @@ def handle(workspace, root, message, emit, session, model, thinking):
         entry = {"outcome": outcome, "returncode": result.returncode}
         if outcome.get("models"):
             first = outcome["models"][0]
-            # No Start authority: a syntactically valid ref reaches the consent guard.
             target = workspace / "epics/E9999-test-epic/T9999-model-smoke"
             start = subprocess.run(["pivan-harness", "task-start", str(target), "--model", first["ref"]],
                                    cwd=workspace, capture_output=True, text=True, timeout=5)
             entry["startValidation"] = json.loads(start.stdout)
-            # Observe a never-submitted ID: the real helper validates the overrides
-            # before looking for a retained record, without launching a creator.
             create = subprocess.run(["pivan-harness", "task-create-session", "--input", "-",
                                      "--observe", "--request-id", uuid.uuid4().hex], cwd=workspace,
                                     input=json.dumps({"epicId": "E9999", "idea": "Model smoke",
@@ -64,15 +56,12 @@ def handle(workspace, root, message, emit, session, model, thinking):
         path.write_text(json.dumps(saved["input"]))
         result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/cli.py"), "--workspace", str(workspace), "task-create-session", "--input", str(path), "--request-id", saved["id"]], cwd=workspace, env=os.environ.copy(), text=True, capture_output=True, timeout=25)
         outcome = json.loads(result.stdout)
-        # Which origin holds the request: the inherited (pre-identity-change) channel or a fresh one.
         inherited = Path(os.environ.get("PIVAN_TASK_START_CHANNEL", "/nonexistent"))
         append(root / "creator-requests.jsonl", {"scenario": scenario, "requestId": saved["id"], "outcome": outcome, "returncode": result.returncode,
                                                   "inheritedOrigin": (inherited / ("create-request-" + saved["id"] + ".json")).exists(),
                                                   "inheritedRevoked": (inherited / "create-revoked.json").exists()})
         assistant(emit, session, "Creator request " + outcome["status"] + ". No ticket publication is implied.")
         return
-    # Both retained and current guided launchers deliver ordinary prompt text;
-    # only the Pi/provider fixture is substituted, never publication or authority.
     if ("Operator's rough idea:" in message or
             "### Operator additions — rough idea from creation dialog\n\n" in message):
         pending_prompt = message

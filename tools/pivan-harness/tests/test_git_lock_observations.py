@@ -1,4 +1,3 @@
-"""Read-only current facts are not a lock-holder or recovery certificate."""
 import os
 from pathlib import Path
 import subprocess
@@ -29,7 +28,7 @@ def test_actual_contention_then_absence_keeps_failed_reference_and_ahead_separat
     assert git(env, "commit", "-m", "initial").returncode == 0
     initial = git(env, "rev-parse", "HEAD").stdout
     lock = root / ".git/index.lock"
-    lock.write_bytes(b"")  # Owned fixture, not an operator lock.
+    lock.write_bytes(b"")
     identity = tools.repository_identity("git", [], True, env)
     store = tools.OperationStore(env)
     writer = store.begin("add", identity, {}, None, producer="native")
@@ -43,13 +42,12 @@ def test_actual_contention_then_absence_keeps_failed_reference_and_ahead_separat
     assert present["confidence"] == "unknown"
     assert present["operations"][0]["relation"] == "historical-failure"
     assert lock.read_bytes() == b""
-    lock.unlink()  # Simulate the fixture owner releasing its file.
+    lock.unlink()
     absent = observe(checkout)
     assert absent["presence"] == "absent"
     assert absent["operations"] == present["operations"]
     assert absent["observedAt"] >= present["observedAt"]
     assert git(env, "rev-parse", "HEAD").stdout == initial
-    # Unrelated retained-content history is unchanged by another observation.
     (root / "retained.md").write_text("not operational state")
     assert git(env, "add", "retained.md").returncode == 0
     assert git(env, "commit", "-m", "retained content").returncode == 0
@@ -77,7 +75,7 @@ def test_candidate_requires_exact_checkout_index_and_fresh_birth_boot(checkout, 
     assert observe(checkout)["operations"] == []
     monkeypatch.setattr(tools, "process_identity", lambda pid: dict(actual(pid), boot=None))
     assert observe(checkout)["confidence"] == "unknown"
-    writer.close()  # Crash leftover remains running, never proof of liveness.
+    writer.close()
     monkeypatch.setattr(tools, "process_identity", lambda pid: {"pid": pid, "birth": None, "boot": None})
     assert observe(checkout)["operations"] == []
     store.close()
@@ -104,8 +102,6 @@ def test_linked_worktree_and_index_override_do_not_correlate_common_dir_only(che
     result = tools.observe_index_lock("git", routed)
     assert result["presence"] == "present" and result["indexPath"] == str(alternate)
     assert result["operations"] == []
-    # Real Git resolves the final index symlink; alias.lock is unrelated even
-    # though an acquisition failure's stderr can print that original alias.
     (root / "alias").symlink_to(root / ".git/index")
     (root / "alias.lock").write_bytes(b"")
     routed_alias = dict(env, GIT_INDEX_FILE=str(root / "alias"))

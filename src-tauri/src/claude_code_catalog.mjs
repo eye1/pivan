@@ -1,5 +1,3 @@
-// Native-only bounded metadata helper. Never imports into the browser, loads
-// discovered extensions, refreshes unrelated providers, or sends a generation.
 import { pathToFileURL } from "node:url";
 const [cliPath, extensionPath] = process.argv.slice(1);
 const cancellation = new AbortController();
@@ -26,7 +24,6 @@ try {
       throw new Error("Unexpected bundled provider registration");
     }
     runtime.registerNativeProvider(registrations[0].provider);
-    // Only this enabled provider may discover a network catalog. No inference.
     const result = await runtime.refresh({
       providers: ["claude-code"],
       allowNetwork: process.env.PI_OFFLINE === undefined,
@@ -34,9 +31,6 @@ try {
     });
     if (result.aborted || result.errors.size) throw new Error("Claude Code catalog unavailable");
   }
-  // create(refreshOnCreate:false) has no availability snapshot yet. Observe
-  // credentials without refreshing them; use the provider-scoped result for
-  // Claude so its implicit registration refresh cannot overwrite our result.
   const available = await runtime.getAvailable(general ? undefined : "claude-code", { signal });
   const models = available
     .filter((model) =>
@@ -48,8 +42,6 @@ try {
       reasoning: model.reasoning,
       thinkingLevels: model.thinkingLevels,
       availableThinkingLevels: model.availableThinkingLevels,
-      // Never serialize source labels, raw auth, tokens or request configuration.
-      // Non-OAuth configured credentials can be custom headers/ambient auth.
       authMethod: !general
         ? "subscription"
         : runtime.isUsingOAuth(model.provider)
@@ -66,7 +58,6 @@ try {
     }),
   );
 } catch {
-  // Never serialize CLI output, credential metadata or provider payloads.
   console.log(
     JSON.stringify({
       models: [],

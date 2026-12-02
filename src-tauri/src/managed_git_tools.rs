@@ -1,5 +1,3 @@
-//! Narrow Git/gh policy boundary. The embedded Python is also shipped in both
-//! installers and the harness, so minimums, probes and diagnostics cannot drift.
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs;
@@ -40,7 +38,6 @@ fn python() -> Result<(String, bool), String> {
         if let Ok(selected) = std::env::var("PIVAN_HARNESS_PYTHON") {
             return Ok((selected, true));
         }
-        // Portable contributor/CI builds do not require the macOS installation.
         if !std::path::Path::new(installed).is_file() {
             return crate::exec_env::resolved_path("python3")
                 .map(|path| (path, false))
@@ -154,7 +151,6 @@ pub(crate) fn select(tool: &str) -> Result<Selection, String> {
     Ok(selected)
 }
 
-/// About uses the same policy without caching or an unbounded outer process.
 pub(crate) fn select_for_diagnostics(tool: &str) -> Result<Selection, String> {
     let output = crate::diagnostic_probe::output(
         python_command()?
@@ -222,8 +218,6 @@ pub(crate) fn child_path(path: &str) -> Result<String, String> {
     Ok(format!("{}:{path}", adapters()?.display()))
 }
 
-/// Preserve Command's builder API at the existing native spawn sites. Failure
-/// produces an actionable failed command, never an unchecked ambient Git/gh.
 pub(crate) fn command(tool: &str) -> Command {
     match select(tool).and_then(|selected| {
         let path = child_path(&crate::exec_env::startup_safe_augmented_path())?;
@@ -249,8 +243,6 @@ pub(crate) fn command(tool: &str) -> Command {
                 &selected.path,
                 &id,
             ]);
-            // Available selected workspace is routing, never task ownership.
-            // Background/inspection callers must not inherit a launcher's task.
             command.env_remove("PIVAN_TASK_PATH");
             command.env_remove("PIVAN_LOG_ORIGIN_SESSION");
             command.env_remove("PIVAN_LOG_ORIGIN_CALL");
@@ -261,8 +253,6 @@ pub(crate) fn command(tool: &str) -> Command {
             command.env_remove("PIVAN_LOG_ORIGIN_INVOCATION");
             command.env_remove("PIVAN_LOG_OWNER_WORKSPACE");
             let workspace = crate::workspace_ops::runtime_workspace_root().or_else(|| {
-                // Explicit contributor/fixture routing is available context, not
-                // a reason to restore/publish persisted workspace selection.
                 cfg!(debug_assertions)
                     .then(|| std::env::var_os("PIVAN_WORKSPACE_ROOT").map(PathBuf::from))
                     .flatten()
@@ -313,9 +303,6 @@ thread_local! {
     static REFERENCES: std::cell::RefCell<Vec<serde_json::Value>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Attempted references only; allocation is not evidence of persistence.
-/// Lookup can be unavailable (including an unspawned Command).
-/// Never infer that a referenced operation caused an error or held a lock.
 pub(crate) fn with_operation_references<T>(
     job: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
@@ -334,7 +321,6 @@ pub(crate) fn with_operation_references<T>(
     })
 }
 
-/// Fixed read-only observer, using the same identity/reader owner as producers.
 pub(crate) fn observe_index_lock(workspace: &std::path::Path) -> Result<serde_json::Value, String> {
     let raw = crate::diagnostic_probe::output(
         python_command()?

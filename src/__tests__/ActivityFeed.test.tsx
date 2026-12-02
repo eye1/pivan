@@ -1899,11 +1899,9 @@ describe("ActivityFeed", () => {
 
     const { container, getByText } = renderFeed(log, false);
 
-    // Body is markdown, not raw pre
     expect(container.querySelector(".pi-initial-prompt-body > .pi-entry-markdown")).not.toBeNull();
     expect(container.querySelector(".pi-initial-prompt-body > .pi-entry-pre")).toBeNull();
 
-    // Markdown structures rendered
     expect(container.querySelector("h3")?.textContent).toBe("Task prompt");
     expect(getByText("Item one")).toBeTruthy();
     expect(getByText("Item two")).toBeTruthy();
@@ -1912,10 +1910,8 @@ describe("ActivityFeed", () => {
       "const x = 1;",
     );
 
-    // Bold text rendered
     expect(container.querySelector(".pi-entry-markdown strong")?.textContent).toBe("prompt");
 
-    // Safe link exists and is a button
     const linkButton = getByText("a link");
     expect(linkButton.tagName).toBe("BUTTON");
     expect(linkButton.classList.contains("pi-markdown-link-button")).toBe(true);
@@ -1970,16 +1966,13 @@ describe("ActivityFeed", () => {
 
     expect(entry?.hasAttribute("open")).toBe(false);
 
-    // Body content not mounted yet
     expect(container.querySelector(".pi-initial-prompt-body .pi-entry-markdown")).toBeNull();
     expect(container.querySelector(".pi-initial-prompt-body .pi-entry-pre")).toBeNull();
     expect(entry!.querySelector("summary")?.textContent).not.toContain("buried content");
     expect(container.textContent).not.toContain("buried content");
 
-    // Open it
     fireEvent.click(entry!.querySelector("summary")!);
 
-    // Now markdown body is mounted
     expect(container.querySelector(".pi-initial-prompt-body > .pi-entry-markdown")).not.toBeNull();
     expect(getByText("buried content")).toBeTruthy();
     expect(container.querySelector("h3")?.textContent).toBe("Hidden");

@@ -1,4 +1,3 @@
-//! Read-only Git inspection values. These are also the existing serde wire values.
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -111,7 +110,6 @@ pub fn normalize_git_hub_remote(remote: &str) -> Option<String> {
     None
 }
 
-// Preserve porcelain-v1 parsing, including existing quoting/rename behavior.
 pub fn parse_git_status_line(
     repo_root: &Path,
     line: &str,

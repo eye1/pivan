@@ -1,4 +1,3 @@
-"""T1459: current closure authority and bounded task-name association."""
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -197,7 +196,6 @@ def test_exact_record_wins_over_incidental_name_not_explicit_claim(branch_fixtur
     other = task.parent / 'T0002-named'
     other.mkdir()
     (other / 'checklist.md').write_text('## Status: 🟡 In progress\n')
-    # An incidental name is not an owner; an actual competing exact record is.
     if competing_explicit:
         (other / 'kanban.json').write_text(json.dumps(metadata))
     before = git(primary, 'show-ref'), (primary / '.git/config').read_bytes(), (task / 'kanban.json').read_bytes()

@@ -173,7 +173,6 @@ function record(value: unknown, path: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${path} must be an object.`);
   }
-  // Copy own JSON properties only; inherited keys never supply known controls.
   return { ...value } as Record<string, unknown>;
 }
 
@@ -182,8 +181,6 @@ function requiredKeys(value: Record<string, unknown>, keys: readonly string[], p
   if (missing.length) {
     throw new Error(`${path} schema mismatch (missing: ${missing.join(", ")}).`);
   }
-  // Extra v1 fields stay opaque. Each projection spreads the original own
-  // properties first, then overwrites only validated/normalized known fields.
 }
 
 function nullableString(value: unknown, path: string): string | null {
@@ -690,7 +687,6 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
   const scheduler =
     item.scheduler === null ? null : record(item.scheduler, "kanban.json.scheduler");
   if (scheduler) {
-    // Legacy task deadlines are inert input, never part of the active read/write model.
     const currentScheduler = { ...scheduler };
     delete currentScheduler.deadline;
     requiredKeys(currentScheduler, SCHEDULER_KEYS, "kanban.json.scheduler");

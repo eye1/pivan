@@ -101,7 +101,6 @@ describe("useAppLifecycle shortcuts", () => {
     expect(store.getState().uiPrefs.sidebarView).toBe("project");
   });
 
-  // T0374 — Sidebar shortcut expand/collapse toggle semantics.
   it("reveals the Sidebar and selects the requested tab when collapsed", () => {
     const store = renderLifecycle({
       uiPrefs: {
@@ -136,7 +135,6 @@ describe("useAppLifecycle shortcuts", () => {
 
   it("collapses the Sidebar when the shortcut targets the visible active tab", () => {
     const store = renderLifecycle();
-    // Fresh sidebarView is "pi-sessions" and sidebarHidden is false.
     fireEvent.keyDown(window, { key: "1", metaKey: true });
 
     const state = store.getState().uiPrefs;
@@ -162,11 +160,9 @@ describe("useAppLifecycle shortcuts", () => {
       },
     });
 
-    // Hidden + same tab -> reveal (no redundant view dispatch).
     fireEvent.keyDown(window, { key: "3", metaKey: true });
     expect(store.getState().uiPrefs).toMatchObject({ sidebarHidden: false, sidebarView: "diff" });
 
-    // Visible + same tab -> collapse.
     fireEvent.keyDown(window, { key: "3", metaKey: true });
     expect(store.getState().uiPrefs).toMatchObject({ sidebarHidden: true, sidebarView: "diff" });
   });

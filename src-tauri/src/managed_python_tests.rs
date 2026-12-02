@@ -1,4 +1,3 @@
-// Keep the test-only boundary visible to the production-source guardrail scanner.
 #[cfg(test)]
 mod contracts {
     use super::super::*;
@@ -85,7 +84,6 @@ mod contracts {
             output,
             "managed:space argument\nmanaged:nested\noriginal-node\nmanaged:explicit-command\n"
         );
-        // The child process starts with a Python-only adapter, independently of Bash.
         let output = Command::new("/bin/sh")
             .args(["-c", "python3 child"])
             .env("PATH", child_path(&f.context, &f.path))
@@ -125,7 +123,6 @@ python3 deactivated
     fn failures_never_fall_back_and_non_python_and_project_recover() {
         for failure in ["missing", "nonexecutable", "broken", "unsupported"] {
             let f = Fixture::new();
-            // Prove the same session works before runtime loss, not just fresh startup.
             assert_eq!(passed(f.run("python3 before")), "managed:before\n");
             match failure {
                 "missing" => fs::remove_file(&f.runtime).unwrap(),

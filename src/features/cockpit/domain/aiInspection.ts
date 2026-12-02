@@ -25,7 +25,6 @@ export function projectAiInspection(input: {
     enabledToolGroups,
     isRunning,
   } = input;
-  // Tool calls are chosen only by their group, classified once per aggregated call; counts stay unfiltered.
   const browsableAiMessages = browser.items.filter((item) =>
     item.kind === "tool"
       ? enabledToolGroups[classifyCockpitAiToolName(item.name)]

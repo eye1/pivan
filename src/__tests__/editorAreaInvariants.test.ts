@@ -1,9 +1,3 @@
-// ---------------------------------------------------------------------------
-// editorAreaInvariants — fitness-function tests pinning EditorArea + CSS
-// architectural rules. Post-T0118: TabEditorPane remains extracted, but only the
-// active heavyweight editor/diff body mounts; inactive tabs live as metadata.
-// ---------------------------------------------------------------------------
-
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -19,10 +13,6 @@ const tabEditorPaneSource = fs.readFileSync(
   "utf8",
 );
 const appCssSource = readAppCssWithImports();
-
-// ---------------------------------------------------------------------------
-// T0069: TabEditorPane extraction
-// ---------------------------------------------------------------------------
 
 describe("TabEditorPane extraction (T0069)", () => {
   it("TabEditorPane owns localContent and autosave, without retired summary state", () => {
@@ -57,12 +47,6 @@ describe("TabEditorPane extraction (T0069)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Markdown pane rendering (in TabEditorPane post-T0069)
-// Source and preview modes remain; preview scroll restore per tab is preserved
-// via markdownPreviewScrollTop/Left view-state fields.
-// ---------------------------------------------------------------------------
-
 describe("markdown pane rendering (in TabEditorPane)", () => {
   it("scrollBeyondLastLine is disabled on the markdown editor", () => {
     expect(tabEditorPaneSource).toContain("scrollBeyondLastLine: false");
@@ -82,10 +66,6 @@ describe("markdown pane rendering (in TabEditorPane)", () => {
     expect(tabEditorPaneSource).toContain("markdownPreviewScrollLeft");
   });
 });
-
-// ---------------------------------------------------------------------------
-// Active-only heavy surface strategy (inactive tabs release DOM/resources)
-// ---------------------------------------------------------------------------
 
 describe("active-only tab panel strategy", () => {
   it("uses one active tab-panel-inner class and no inactive-retention class", () => {

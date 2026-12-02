@@ -1,7 +1,6 @@
 use super::super::{context, generation, materialize, preview_path, validate};
 use super::*;
 
-// Fixture mapping is independent of production historical recognition/order.
 fn pre_rename_path(path: &str) -> String {
     path.replace("/epic/", "/rh-epic/")
         .replace("/gh-git/", "/rh-gh-git/")
@@ -58,17 +57,13 @@ fn seed_inventory_with_retired(
             )
         })
         .collect();
-    // Model authentic additive inventories without changing retained digest order.
     assets.retain(|(p, _)| {
         (*p != ".agents/skills/smoke-testing/SKILL.md" || skills >= 9)
             && (*p != ".agents/skills/pragmatic-engineering/SKILL.md" || skills >= 10)
             && (*p != ".agents/skills/ci-design/SKILL.md" || skills >= 11)
             && (*p != ".agents/skills/rh-epic/repo-catalog-schema.md" || skills >= 12)
-            // Pre-rename history never contained the later canonical-only skill.
             && *p != LATER_CANONICAL_SKILL
     });
-    // Preserve original positions for fleet-era fixtures; post-retirement history
-    // omits the complete set. Counts above retain their historical additive labels.
     if retired {
         let anchor = assets
             .iter()
@@ -85,8 +80,6 @@ fn seed_inventory_with_retired(
         }
     }
     if prompt {
-        // Model the pre-removal format independently of the production inventory.
-        // Synthetic retained bytes, not a copy of the retired shipped template.
         assets.insert(
             1,
             (
@@ -94,7 +87,6 @@ fn seed_inventory_with_retired(
                 b"Historical prompt fixture\n".to_vec(),
             ),
         );
-        // Prompt-era generations also carried the now-retired legacy Proposed helper.
         let anchor = assets
             .iter()
             .position(|(p, _)| *p == RETIRED_HELPER_ANCHOR)
@@ -335,7 +327,6 @@ fn renamed_retained_generation_uses_original_bytes_not_current_compiled_bytes() 
     );
 }
 
-// Model a retained canonical inventory with its own digest, not the current name.
 fn seed_canonical_without(support: &Path, omitted: &[&str]) -> (PathBuf, String) {
     let root = materialize(support).unwrap();
     for relative in omitted {
@@ -346,7 +337,6 @@ fn seed_canonical_without(support: &Path, omitted: &[&str]) -> (PathBuf, String)
             fs::remove_file(asset).unwrap();
         }
     }
-    // Earlier inventories also carry earlier content, not today's compiled bytes.
     let skill = root.join(".agents/skills/task/SKILL.md");
     let mut retained_bytes = fs::read(&skill).unwrap();
     retained_bytes.extend_from_slice(b"\nRetained pre-helper canonical revision\n");
@@ -470,7 +460,6 @@ fn retired_skill_generations_remain_recognized_and_byte_preserved() {
     assert!(!current.join(".agents/skills/rh-gh-git-fleet").exists());
     assert_eq!(fs::read(&retired).unwrap(), before);
     assert_eq!(inventory(&cache).unwrap().len(), 2);
-    // Retired assets are never served by the current preview allow-list.
     assert!(preview_path(support.path(), &retired).is_none());
     validate(&current).unwrap();
 }
@@ -579,8 +568,6 @@ fn mixed_cache_boundaries_prune_oldest_before_publication_and_on_reuse() {
         let age = fs::metadata(&root).unwrap().modified().unwrap();
         assert_eq!(root, materialize(support.path()).unwrap());
         assert_eq!(age, fs::metadata(&root).unwrap().modified().unwrap());
-        // Reconcile an oversized cache on the existing-generation fast path,
-        // protecting selected even when it is older than all additional entries.
         for i in 20..32 {
             seed(&cache, i, i % 2 == 0, true);
         }
@@ -703,7 +690,6 @@ fn unsafe_unowned_and_replaced_targets_never_follow_outside_links() {
         fs::read(outside.path().join("sentinel")).unwrap(),
         b"outside"
     );
-    // An unrelated exact direct child is never swept by format/name alone.
     assert_eq!(
         fs::read(unrelated.join("sentinel")).unwrap(),
         b"unowned notes"

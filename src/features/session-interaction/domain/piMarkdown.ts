@@ -16,7 +16,6 @@ export function createPiMarkdownFileReferenceResolver(
 
 type TableAlignment = "left" | "center" | "right" | undefined;
 
-// Split only structural pipes. Escaped pipes and matched code spans stay in their cell.
 function splitTableRow(line: string): string[] | null {
   const cells: string[] = [];
   let cell = "";
@@ -91,8 +90,6 @@ export function parsePiMarkdownTable(lines: readonly string[], start: number) {
   return { headers, alignments, rows, nextLine };
 }
 
-// Called only for top-level, non-fenced assistant Markdown. The token is
-// message-bound presentation metadata, never a canonical lifecycle observation.
 export function parsePiTaskHandoff(lines: readonly string[], start: number) {
   const heading = /^## Task handoff(?: <!-- pivan-task-handoff: ([a-z-]+) -->)?$/.exec(
     lines[start],

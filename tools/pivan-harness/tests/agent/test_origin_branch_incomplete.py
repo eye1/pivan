@@ -1,4 +1,3 @@
-"""Candidate-local essential metadata, preserving positive claims and bindings."""
 from copy import deepcopy
 import json
 
@@ -79,7 +78,6 @@ def test_independent_provider_groups_keep_local_claims(branch_fixture, monkeypat
     git(alias, "remote", "set-url", "origin", str(other_remote))
     git(alias, "push", "origin", "refs/remotes/origin/main:refs/heads/main",
         "refs/remotes/origin/t0001-feature:refs/heads/t0001-feature")
-    # The second verified provider has its own valid owner and incomplete rows.
     metadata["repositories"].append({**metadata["repositories"][0], "name": "other"})
     (task / "kanban.json").write_text(json.dumps(metadata))
     other = null_records(branch_fixture, 1)[0]

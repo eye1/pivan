@@ -50,7 +50,6 @@ def main():
         (root / "attributed-completion").touch()
     workspace = root / "scenario/ws"
     (workspace / "AGENTS.md").write_text(MARKER)
-    # GUI prompts are compiled; disposable workspaces need no prompt seeds.
     task = finalize(workspace / "epics/E9999-test-epic/T0001-simple-flow")
     newer = finalize(workspace / "epics/E9999-test-epic/T0002-current-record")
     historical = [finalize(workspace / f"epics/E9999-test-epic/T000{version + 1}-completed-schema{version}") for version in (2, 3)]
@@ -64,11 +63,8 @@ def main():
     for fixture_task in (task, newer, *historical, conflicting, malformed, *lifecycle_tasks):
         checklist = fixture_task / "checklist.md"
         checklist.write_text(checklist.read_text().replace("**Task creation state:**", f"**Created at:** {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}\n**Task creation state:**") + "\n## Phases\n\n### Phase 1 — Isolated smoke\n\n- [ ] Verify the isolated fixture.\n\n")
-    # ready_fixture appends rows with blank separators; normalize this generated
-    # two-task table before the native index mirror sees it (not a product repair).
     index = task.parent / "INDEX.md"
     index.write_text(index.read_text().replace("\n\n| T", "\n| T"))
-    # Representative opaque current fields must survive even though this runtime cannot execute them.
     advanced = runpy.run_path(str(REPO / "scripts/tests/test_kanban_session_transition.py"))["canonical_kanban"]()
     advanced.update(schemaVersion=3, phaseDeclaredAt=None,
                     localValidation={"version": 2, "legacyFailure": None, "requirements": [], "observations": []},
@@ -114,8 +110,6 @@ def main():
     for command in (["git", "add", "."], ["git", "commit", "-m", "Prepare isolated rollback smoke"]):
         subprocess.run(command, cwd=workspace, capture_output=True, check=True)
     if args.mechanical_readiness:
-        # Publication above remains real. Drop only disposable editorial inputs;
-        # readiness must neither rewrite them nor turn gaps into launch authority.
         before_digest = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-task-ready.py"), str(task), "--verify-only", str(workspace)], capture_output=True, text=True, check=True, timeout=30).stdout.strip()
         for name in ("plan.md", "trace.md", "tech-spec.md"):
             (task / name).unlink(missing_ok=True)
@@ -142,8 +136,6 @@ def main():
     screenshots.mkdir(parents=True, exist_ok=True)
 
     def bridge(*command):
-        # Card tooltips are operator copy, not task identity. Keep these fixture
-        # selectors independent of wording via the explicit task attribute.
         command = tuple(arg.replace('.kanban-card-main[title*=', '.kanban-card-main[data-task-id=') for arg in command)
         result = subprocess.run([str(REPO / "scripts/dev_bridge.sh"), *command], env=env, capture_output=True, text=True, timeout=45)
         with (root / "bridge.jsonl").open("a") as log:
@@ -168,15 +160,12 @@ def main():
         return json.loads((task / "kanban.json").read_text())
 
     def pre_spawn_failed():
-        # Start creates optional metadata asynchronously. Await a complete observed
-        # failure record; missing/in-flight bytes are not a passing fact.
         try:
             return (state().get("scheduler") or {}).get("runState") == "failed"
         except (FileNotFoundError, json.JSONDecodeError):
             return False
 
     def lifecycle_smoke():
-        # All effects target marked disposable tasks, never live operator state.
         original_checklists = {path: (path / "checklist.md").read_bytes() for path in (task, *lifecycle_tasks)}
         passive = lifecycle_tasks[2]
         passive_metadata = runpy.run_path(str(REPO / "scripts/tests/test_kanban_session_transition.py"))["canonical_kanban"]()
@@ -194,10 +183,8 @@ def main():
             bridge("wait-for-selector", selector, "10000")
             bridge("click-selector", selector)
             bridge("wait-for-selector", '.kanban-start-dialog button[type="submit"]:not(:disabled)', "10000")
-            # Opening/cancelling Start is passive, not confirmed execution.
             assert (target / "checklist.md").read_bytes() == original_checklists[target]
             if scenario != "idle":
-                # Keep the error-owning dialog mounted for negative/bookkeeping controls.
                 bridge("click-selector", ".kanban-start-stay-choice input")
             bridge("click-selector", '.kanban-start-dialog button[type="submit"]')
 
@@ -207,7 +194,6 @@ def main():
         assert (task / "checklist.md").read_bytes() == original_checklists[task].replace("🟡 Not started".encode(), "🟡 In progress".encode())
         bridge("wait-for-text", "Active", "10000", ".task-cockpit-header")
         bridge("capture-self", str(screenshots / "01-confirmed-idle-active.png"))
-        # Rescan/reopen retains canonical lifecycle, not a transient UI override.
         bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
         bridge("click-selector", '.kanban-card-main[title*="T0001"]')
         bridge("wait-for-text", "In progress", "10000", ".kanban-detail-content")
@@ -249,8 +235,6 @@ def main():
             return
         bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
         bridge("wait-for-selector", '.kanban-card-main[title*="T0001"]', "10000")
-        # Historical fixtures intentionally have no completion date. Make the
-        # current terminal-age filter explicit instead of relying on UI defaults.
         bridge("click-selector", '[aria-label="Filters"]')
         bridge("set-input-value", 'select[aria-label="Task age"]', "all")
         bridge("click-selector", '[aria-label="Filters"]')
@@ -273,13 +257,11 @@ def main():
             bridge("wait-for-text", "Local test: failed", "10000", '[aria-label="Engineering observations"]')
             bridge("click-selector", ".kanban-detail-header button")
             bridge("assert-text", "Start task", '.kanban-card:has(.kanban-card-main[title*="T0001"]) .kanban-card-actions')
-            time.sleep(.5)  # Capture the asserted T0001 board, not the previous details panel.
+            time.sleep(.5)
             bridge("capture-self", str(screenshots / "00-failed-task-start-available.png"))
         bridge("click-selector", '.kanban-card:has(.kanban-card-main[title*="T0001"]) .kanban-card-actions button:last-child')
         bridge("wait-for-selector", '.kanban-start-dialog button[type="submit"]:not(:disabled)', "10000")
         if args.retention:
-            # Only this marked disposable HOME. Unknown legacy entries MUST be protected;
-            # no timestamps, old outcomes or fixture files manufacture native consent.
             store = run / "home/Library/Application Support/com.pivan.app/task-start-channels"
             assert store.resolve().is_relative_to(run) and not store.is_symlink()
             store.mkdir(parents=True, exist_ok=True)
@@ -300,11 +282,8 @@ def main():
             wait(lambda: claims.exists() and not list(claims.iterdir()), "native-owned exclusive claim release")
             assert not list(claims.iterdir()), "definite failure kept its exclusive claim"
             assert all((path / "legacy-fixture.json").read_text() == '{"disposable":true}\n' for path in legacy)
-            # DOM assertions above are the gate; allow WebKit's displayed frame to
-            # settle before capturing the newly painted error (not a state retry).
             time.sleep(.5)
             bridge("capture-self", str(screenshots / "00-protected-capacity-start-rejected.png"))
-            # Reviewed reversible archival of our own inert fixture records, not operator data.
             reviewed = root / "reviewed-legacy-archive"
             reviewed.mkdir()
             for path in legacy: path.rename(reviewed / path.name)
@@ -335,8 +314,6 @@ def main():
         resume_selector = '.kanban-detail-section:has(> p.kanban-detail-value) .kanban-detail-actions'
         bridge("wait-for-selector", resume_selector + ' button', "10000")
         bridge("assert-text", "Resume task run", resume_selector)
-        # Exercise the existing suppression neighbor using only disposable history.
-        # No provider executes and no saved live transcript is migrated.
         session_file = Path(first["scheduler"]["piSessionPath"])
         original_history = session_file.read_bytes()
         entries = [json.loads(line) for line in original_history.decode().splitlines() if line.strip()]
@@ -382,9 +359,6 @@ def main():
             bridge("capture-self", str(screenshots / "02-resumed-failure-details.png"), '.kanban-detail-section:has([aria-label="Engineering observations"])')
         assert (newer / "kanban.json").read_bytes() == original
         if args.mechanical_readiness:
-            # The fixture worker has reached Start/Resume without INDEX. Repair
-            # this disposable missing generated file before its unchanged close
-            # routine invokes the strict summary writer; no admission bypass.
             assert not index.exists()
             index.write_bytes(index_before)
         (root / "finish").touch()
@@ -423,7 +397,7 @@ def main():
             try:
                 bridge(*diagnostic)
             except Exception:
-                pass  # Preserve the original failure; supervisor cleanup still runs.
+                pass
         raise
     finally:
         if (run / "receipt.json").exists():

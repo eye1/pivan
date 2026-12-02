@@ -1,4 +1,3 @@
-"""Complete/disjoint scheduling and real pytest failure semantics, not result reuse."""
 import os
 from pathlib import Path
 import subprocess
@@ -28,7 +27,6 @@ def test_partition_is_complete_disjoint_cohesive_and_order_independent():
             name = node.split("::", 1)[0]
             assert owners.setdefault(name, batch) == batch
     assert owners["heavy.py"] != owners["medium.py"]
-    # New files are scheduled, not lost because no timing/result record exists.
     assert "new.py" in owners
     loads = [sum(costs.get(name, 20) for name, owner in owners.items() if owner == batch)
              for batch in (0, 1)]

@@ -6,7 +6,6 @@ import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import { startKanbanSchedulerDispatcher } from "../state/kanbanThunks";
 import type { RootState } from "../../../store/store";
 
-/** App lifetime, not predecessor/creator session lifetime. Native ledger owns replay. */
 export const reconcileTaskSuccessors = createAsyncThunk<boolean, { workspaceRoot: string }>(
   "kanban/reconcileSuccessors",
   async ({ workspaceRoot }, { dispatch, getState }) => {

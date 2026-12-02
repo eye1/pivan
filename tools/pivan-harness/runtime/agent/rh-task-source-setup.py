@@ -26,8 +26,7 @@ OUTPUT_FIELD_RE = re.compile(r"^\s*(Branch|Base|Worktree|HEAD|Created):\s+(.+?)\
 
 
 class SetupError(ValueError):
-    """Raised for expected setup failures."""
-
+    pass
 
 def fail(message: str) -> None:
     raise SetupError(message)
@@ -154,7 +153,6 @@ def run_task_worktree(
             detail += "\nResolved allocator facts (effects may be partial; inspect exact target before retry):\n" + stdout[-4000:]
         fail(f"task-worktree failed: {detail}")
 
-    # Preserve canonical preflight diagnostics even on successful delegation.
     if completed.stderr.strip():
         print(completed.stderr.rstrip(), file=sys.stderr)
     fields: dict[str, str] = {}
@@ -352,8 +350,6 @@ def setup(argv: Sequence[str] | None = None) -> int:
             if args.branch:
                 selected = [record for record in selected if record.get("featureBranch") == args.branch]
             elif len(selected) > 1:
-                # Default setup will resolve the corroborated alias; its saved
-                # base belongs to that allocation, not every row with this name.
                 alias = task_scratch_path(task_path) / "source-worktrees" / source_alias_segment(repo)
                 if not alias.is_symlink():
                     alias = task_scratch_path(task_path) / "source-worktree"
@@ -445,7 +441,7 @@ def setup(argv: Sequence[str] | None = None) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser().parse_args(argv)  # Help/argument errors retain their read-only behavior.
+    parser().parse_args(argv)
     from task_resource_fence import admission
     try:
         workspace = workspace_root()

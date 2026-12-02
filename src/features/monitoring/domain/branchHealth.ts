@@ -217,7 +217,6 @@ function validTask(task: unknown): boolean {
   );
 }
 
-/** Explicit version boundary; old task-request totals are never branch health. */
 export function branchHealth(
   snapshot: RemoteCiMonitorSnapshot | null,
 ): BranchHealthSnapshot | null {

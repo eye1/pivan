@@ -1,4 +1,3 @@
-//! Shared manual/automatic startup exclusion, including uncertain process-crash outcomes.
 use std::{
     fs,
     io::Write,

@@ -1,4 +1,3 @@
-"""The provider-free delegated fixture accepts current and retained guided inputs."""
 import json
 from pathlib import Path
 

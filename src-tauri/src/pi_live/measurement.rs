@@ -1,4 +1,3 @@
-//! Raw receipt adapter. Never forwards text, provider metadata or wall clocks in measurements.
 use crate::pi_protocol::text_mentions_provider_rate_limit_error;
 use pivan_domain::pi_live::call_statistics::{Key, Outcome, RECORD_LIMIT};
 use pivan_domain::pi_live::measurement::{
@@ -14,8 +13,6 @@ use std::{
 static TOKENIZER: LazyLock<Option<tiktoken_rs::CoreBPE>> =
     LazyLock::new(|| tiktoken_rs::cl100k_base().ok());
 
-/// Timestamp bytes at the actual read, not each line's later processing time.
-/// Standard BufReader framing/fragmentation is retained; no extra IO is performed.
 pub(super) struct ReceiptReader<R, C> {
     reader: BufReader<ReceiptSource<R, C>>,
 }
@@ -85,7 +82,6 @@ fn identity(message: &Value) -> Option<String> {
         })
 }
 
-/// Only the pinned upstream producer can supply this additive event fact.
 fn upstream_receipt(update: &Value) -> Option<u64> {
     let source = &update["streamTiming"];
     if source.as_object()?.len() != 2 || source["basis"] != "anthropicSse" {
@@ -157,7 +153,6 @@ impl ReceiptMeasurements {
                 self.claude_code =
                     self.identified_start && value["message"]["provider"] == "claude-code";
                 let basis = match value["message"]["provider"].as_str() {
-                    // Keep previous qualified sums while the next call is still waiting.
                     Some("claude-code") if self.identified_start => {
                         if self.measurements.output_rate_basis() == OutputRateBasis::UpstreamStream
                         {
@@ -181,7 +176,7 @@ impl ReceiptMeasurements {
             "message_update" => {
                 let id = identity(&value["message"]);
                 if id.as_ref().is_some_and(|id| self.finals.contains_key(id)) {
-                    return None; // known late output cannot belong to this attempt
+                    return None;
                 }
                 if self.identity.is_some() && id.is_some() && id != self.identity {
                     self.identified_start = false;
@@ -199,7 +194,6 @@ impl ReceiptMeasurements {
                         && self.identified_start
                         && self.identity.is_some());
                 if !correlated {
-                    // Preserve independent Live/First handling without admitting an uncorrelated decode block.
                     self.identified_start = false;
                     self.measurements.invalidate_model_output();
                 }
@@ -289,7 +283,6 @@ impl ReceiptMeasurements {
                         }
                     }
                     kind @ ("toolcall_start" | "toolcall_delta" | "toolcall_end") => {
-                        // First/Live eligibility remains independent of the new token estimate.
                         if kind == "toolcall_delta"
                             && update["delta"].as_str().is_some_and(|s| !s.is_empty())
                         {
@@ -356,7 +349,6 @@ impl ReceiptMeasurements {
             "message_end" | "turn_end" if value["message"]["role"] == "assistant" => {
                 let message = &value["message"];
                 let id = identity(message);
-                // No identity means no final correlation: don't assign stale envelopes to a new attempt.
                 if let Some(key) = id.as_ref().and_then(|id| self.finals.get(id)) {
                     return self
                         .measurements
@@ -406,7 +398,6 @@ impl ReceiptMeasurements {
             }
             "tool_execution_start" => {
                 if let Some(id) = value["toolCallId"].as_str() {
-                    // Above this bound remain excluded until settlement rather than guessing a start.
                     if self.tools.len() < 128 && id.len() <= 256 {
                         self.tools.insert(id.to_string());
                     } else {
@@ -420,7 +411,7 @@ impl ReceiptMeasurements {
                 if let Some(id) = value["toolCallId"].as_str() {
                     self.tools.remove(id);
                 }
-                return None; // a tool result alone is never a response boundary
+                return None;
             }
             "auto_retry_start" | "summarization_retry_scheduled" => {
                 let diagnostic = value["errorMessage"]
@@ -442,7 +433,6 @@ impl ReceiptMeasurements {
                         && self.retries_without_ordinal.insert(event.into())
                 };
                 if !distinct {
-                    // Repeated retry snapshots may update live diagnostics, never end a newer attempt.
                     if self.measurements.phase() != Phase::Retrying {
                         return None;
                     }
@@ -505,7 +495,6 @@ impl ReceiptMeasurements {
                         Some("new_session" | "switch_session" | "resume_session" | "fork")
                     ) =>
             {
-                // Keep sequence monotonic for this transport while discarding identity-specific results.
                 self.reset_identity();
             }
             _ => return None,

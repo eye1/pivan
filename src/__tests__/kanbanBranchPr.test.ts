@@ -312,7 +312,6 @@ describe("same-repository allocations (T1793)", () => {
     expect(snapshot.baseBranch).toBe(
       "pivan · task/allocation-a: main; pivan · task/allocation-b: release",
     );
-    // Unique repository names keep their familiar repository-only qualification.
     const single = buildKanbanBranchPrSnapshot(makeKanbanMetadata({ repositories: [a] }), []);
     expect(single.repositoryRecords[0].allocationLabel).toBe("pivan");
   });

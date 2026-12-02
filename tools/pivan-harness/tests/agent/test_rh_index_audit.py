@@ -1,5 +1,3 @@
-"""Tests for rh-index-audit.py."""
-
 import contextlib
 import importlib.util
 import io
@@ -58,7 +56,6 @@ class TestRhIndexAudit(unittest.TestCase):
                 " — ⛔ E0005/T1204, E0001/T0001",
             ),
             ("- Blocked by: E0005/T1204 — prose\n", ""),
-            # Retain current whole-file recognition, not a new Markdown parser.
             ("## Notes\n```text\nBlocked by: E0005/T1206 — example\n```\n", " — ⛔ E0005/T1206"),
         ]
         for status in ("🟡 Not started", "🟡 In progress", "✅ Done", "❌ Cancelled", "🔴 Blocked"):
@@ -90,12 +87,12 @@ class TestRhIndexAudit(unittest.TestCase):
     def test_dependency_drift_is_fatal_and_scoped_audit_remains_strict(self):
         correct = "🟡 Not started — ⛔ E0005/T1204, E0001/T0001"
         incorrect = [
-            "✅ Done — ⛔ E0005/T1204, E0001/T0001",  # base status
-            "🟡 Not started",  # missing suffix
-            "🟡 Not started — ⛔ E0005/T1204",  # missing reference
-            correct + ", E0005/T1206",  # extra reference
-            "🟡 Not started — ⛔ E0005/T1206, E0001/T0001",  # wrong reference
-            "🟡 Not started — ⛔ E0001/T0001, E0005/T1204",  # order drift
+            "✅ Done — ⛔ E0005/T1204, E0001/T0001",
+            "🟡 Not started",
+            "🟡 Not started — ⛔ E0005/T1204",
+            correct + ", E0005/T1206",
+            "🟡 Not started — ⛔ E0005/T1206, E0001/T0001",
+            "🟡 Not started — ⛔ E0001/T0001, E0005/T1204",
             correct + " — arbitrary suffix",
         ]
         with tempfile.TemporaryDirectory() as tmp:

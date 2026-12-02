@@ -6,7 +6,6 @@ import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import { startKanbanSchedulerDispatcher } from "../state/kanbanThunks";
 import type { RootState } from "../../../store/store";
 
-/** App-owned reconciliation; the caller stays active and navigation never changes. */
 export const reconcileTaskStarts = createAsyncThunk<boolean, { workspaceRoot: string }>(
   "kanban/reconcileTaskStarts",
   async ({ workspaceRoot }, { dispatch, getState }) => {
@@ -50,7 +49,6 @@ export const reconcileTaskStarts = createAsyncThunk<boolean, { workspaceRoot: st
           result = await taskStartOperation(claim, "finish", "uncertain").catch(() => ({
             status: "uncertain",
           }));
-          // The dispatcher rejects with display-ready text. Do not wrap it again.
           result = {
             ...result,
             message: typeof error === "string" ? error : formatError(error, "start requested task"),

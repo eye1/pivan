@@ -6,9 +6,6 @@
   min-height: 0;
 }
 
-/* The editor surface mounts only the active heavyweight tab body. Inactive file
-   and diff tabs remain as lightweight Redux metadata; their Monaco/diff DOM is
-   released and rebuilt from snapshots or canonical diff records on activation. */
 .tab-panel-inner {
   position: absolute;
   inset: 0;
@@ -110,7 +107,6 @@
   overflow: visible;
 }
 
-/* Mermaid is scoped to shared file previews; chat Markdown is unchanged. */
 .mermaid-preview {
   margin: 12px 0;
   min-width: 0;
@@ -152,7 +148,6 @@
   content: "▾ ";
 }
 
-/* Explicit hiding also preserves closed-details layout in DOM screenshot capture. */
 .mermaid-preview details:not([open]) > pre {
   display: none;
 }
@@ -168,8 +163,6 @@
   visibility: hidden;
   pointer-events: none;
 }
-
-/* ---- MD preview search bar ---- */
 
 .md-search-bar {
   display: flex;
@@ -241,7 +234,6 @@
   color: var(--text-main);
 }
 
-/* mark.js highlight styling */
 .markdown-preview mark {
   background: rgba(255, 213, 0, 0.35);
   color: inherit;
@@ -469,7 +461,6 @@
   color: var(--text-heading);
 }
 
-/* Opt-in only for Cockpit Trace/Friction; editor and other artifacts keep defaults. */
 .task-cockpit-entry-preview {
   font-size: 18px;
   overflow-wrap: anywhere;

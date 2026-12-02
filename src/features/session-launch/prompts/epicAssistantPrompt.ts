@@ -16,7 +16,7 @@ export async function buildWorkspaceEpicAssistantPrompt(
   return buildEpicAssistantPrompt(await readWorkspacePromptTemplate("epic-assistant"), input);
 }
 
-/** @public Synchronous renderer of a supplied template; production uses the async builder. */
+/** @public */
 export function buildEpicAssistantPrompt(
   template: WorkspacePromptTemplate,
   { epic, workspaceRoot }: EpicAssistantInput,

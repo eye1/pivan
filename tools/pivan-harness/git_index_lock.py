@@ -1,4 +1,3 @@
-"""Explicit exact-target recovery; passive managed Git observation never calls this."""
 from __future__ import annotations
 
 import argparse
@@ -69,7 +68,6 @@ def named(parent, name):
 
 @contextmanager
 def target(executable, checkout, env):
-    """Hold the physical index parent; retain routing and all effect identities."""
     root = Path(checkout)
     if not root.is_absolute() or root != root.resolve(strict=True):
         raise Refused("checkout-must-be-exact-physical-root")
@@ -78,7 +76,6 @@ def target(executable, checkout, env):
     if repository.get("reason") or repository.get("checkout") != str(root):
         raise Refused("checkout-routing-unresolved")
     index = Path(repository["index"]["path"])
-    # Refuse exotic external index routing rather than broadening recovery roots.
     gitdir, common = (Path(repository[key]["path"]) for key in ("gitDir", "commonDir"))
     if not any(index.is_relative_to(boundary) for boundary in (root, gitdir, common)):
         raise Refused("external-index-routing-unsupported")
@@ -99,8 +96,6 @@ def target(executable, checkout, env):
 
 
 def fingerprint(snapshot):
-    # Directory mtimes change when the managed admission file is first created.
-    # Bind their physical identities/modes/owners, not unrelated entry churn.
     result = dict(snapshot)
     for key in ("root", "parent"):
         result[key] = {k: snapshot[key][k] for k in ("device", "inode", "mode", "owner")}
@@ -116,7 +111,6 @@ def token(snapshot, issued):
 
 
 def bounded(argv):
-    """Bound both streams and time; refusal on warnings/partial acquisition."""
     child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, start_new_session=True,
                              env={"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL": "C"})
@@ -153,7 +147,6 @@ def bounded(argv):
 def current_evidence(snapshot):
     if sys.platform != "darwin":
         raise Refused("platform-holder-inspection-unsupported")
-    # lsof's successful empty selection is exit 1, no diagnostics or records.
     status, raw, error = bounded(["/usr/sbin/lsof", "-n", "-P", "-F", "p", "--", snapshot["lockPath"]])
     if error or status not in (0, 1) or (status == 0 and not raw) or (status == 1 and raw):
         raise Refused("holder-inspection-incomplete")
@@ -162,8 +155,6 @@ def current_evidence(snapshot):
         if re.fullmatch(rb"p[1-9][0-9]*", line):
             holders.append(int(line[1:]))
         elif not holders or not re.fullmatch(rb"f[0-9]+", line):
-            # lsof always emits file-set identifiers even when only p is
-            # requested. Other/unknown records are not a complete inspection.
             raise Refused("holder-inspection-incomplete")
     status, raw, error = bounded(["/bin/ps", "-axo", "pid=,comm="])
     if status or error or not raw:
@@ -176,7 +167,6 @@ def current_evidence(snapshot):
         name = os.path.basename(os.fsdecode(columns[1]))
         if name == "git" or name.startswith("git-"):
             git_pids.append(int(columns[0]))
-    # Conservatively refuse any current Git, not only recorded/attributed Git.
     pids = sorted(set(holders + git_pids))
     processes = [tools.process_identity(pid) for pid in pids]
     return {"observedAt": time.time(), "holderPids": holders, "gitPids": git_pids,
@@ -186,7 +176,6 @@ def current_evidence(snapshot):
 
 @contextmanager
 def mutation_admission(snapshot):
-    """Join the existing native/task-creation common-directory fence, no wait."""
     common = Path(snapshot["commonDir"]["path"])
     parent = tools._directory(common)
     fd = -1
@@ -219,7 +208,6 @@ def inspect(executable, checkout, env):
             evidence = (current_evidence(snapshot) if snapshot["lock"] is not None else
                         {"availability": "not-required", "reason": "no-lock-no-recovery", "holderPids": [], "gitPids": []})
             result["evidence"] = evidence
-            # Re-resolve after probes; inspection grants no mutation permission.
             with target(executable, checkout, env) as (after, _, _):
                 if fingerprint(snapshot) != fingerprint(after):
                     raise Refused("target-changed-during-inspection")
@@ -256,7 +244,6 @@ def recover(executable, checkout, expected, confirmed, env):
                     result["evidence"] = evidence
                     if evidence["holderPids"] or evidence["gitPids"]:
                         raise Refused("possible-active-owner")
-                    # Routing, index and lock are checked again after slow probes.
                     with target(executable, checkout, env) as (last, _, _):
                         if token(last, issued) != expected:
                             raise Refused("target-changed-before-unlink")
@@ -267,14 +254,11 @@ def recover(executable, checkout, expected, confirmed, env):
                     try:
                         os.unlink(name, dir_fd=parent)
                     except OSError:
-                        # An interrupted effect may have happened. Observe, never
-                        # replay it or invent rollback/success from the exception.
                         result.update(disposition="partial", mutation="unlink-outcome-unknown")
                         if named(parent, name) == snapshot["lock"]:
                             result.update(disposition="refused", mutation="none")
                         raise
                     result.update(disposition="removed", mutation="lock-unlinked")
-                    # Never retry unlink or delete an arriving replacement.
                     if named(parent, name) is not None:
                         result.update(disposition="partial", reason="lock-present-after-unlink")
                     with target(executable, checkout, env) as (after, _, _):

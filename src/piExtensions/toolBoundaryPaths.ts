@@ -12,7 +12,6 @@ const inside = (target: string, root: string) => {
 const lexicalInside = (target: string, root: string) =>
   target === root || target.startsWith(`${root.replace(/\/$/, "")}/`);
 
-/** Only exact selected roots; parent repo/worktree containers are never scan roots. */
 export function canonicalObserver(roots: AllowedRoots): PathObserver {
   const privacyParents = [
     "Application Support",
@@ -27,8 +26,6 @@ export function canonicalObserver(roots: AllowedRoots): PathObserver {
     "Group Containers",
     "Mobile Documents",
   ];
-  // Observe only the supplied home identity, never enumerate/read its contents.
-  // Both spellings matter on macOS, where /var commonly resolves through /private.
   const homes = new Set(roots.home ? [roots.home] : []);
   let homeUnavailable = false;
   if (roots.home) {
@@ -111,7 +108,7 @@ export function canonicalObserver(roots: AllowedRoots): PathObserver {
       const suffix: string[] = [];
       while (true) {
         try {
-          lstatSync(existing); // broken links are existing, never missing ancestors
+          lstatSync(existing);
           break;
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT" || role !== "write")
@@ -154,8 +151,6 @@ export function canonicalObserver(roots: AllowedRoots): PathObserver {
           }
         });
       if (!authorized) return "forbidden";
-      // Unresolved suffixes are plain components only and cannot introduce a link
-      // at observation time. Creation still has a documented check/use race.
       if (suffix.some((part) => part.includes("/") || part === ".." || part === "."))
         return "unknown";
       if (role === "cwd" && !lstatSync(canonical).isDirectory()) return "unknown";

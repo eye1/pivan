@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""Fixed isolated provider/Pi seam; real monitor, catalog, publication and native Start.
-
-Receipt-less protected scheduled failure beside passed push CI. No live fallback.
-"""
 import json
 import os
 from pathlib import Path

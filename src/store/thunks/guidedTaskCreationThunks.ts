@@ -186,7 +186,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
             await piRpcCloseSession(startedSessionId);
             startedSessionId = undefined;
           } catch {
-            // An uncertain native close is not permission to launch a duplicate.
+            void 0;
           }
         }
         if (startedSessionId) {

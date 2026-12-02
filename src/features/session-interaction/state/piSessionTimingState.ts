@@ -23,13 +23,10 @@ export const timingReducers = {
 };
 
 export interface PiTimingState {
-  /** Canonical observed phase totals; independent of activity retention/call statistics. */
   sessionTiming?: PiSessionTiming;
-  /** Per-connection/path restore fence, consumed by the timing persistence adapter. */
   timingRestoreApplied?: boolean;
 }
 
-/** Receipt boundary classification only; never changes liveness or native measurements. */
 export function observeTiming(
   session: PiRpcSessionState,
   modelPhase?: PiSessionTiming["modelPhase"],
@@ -55,7 +52,6 @@ export function observeTiming(
     session.sessionTiming = { ...next, modelPhase: model };
 }
 
-/** Matching same-native observations only; the old open clock is never restored. */
 function recoverTimingBaseline(state: PiRpcState, action: PayloadAction<PiTimingBaseline>) {
   const baseline = action.payload;
   const session = state.sessions[baseline.sessionId];
@@ -78,7 +74,6 @@ function recoverTimingBaseline(state: PiRpcState, action: PayloadAction<PiTiming
       ? !session.isRunning && !session.error
       : session.isRunning && session.activeQuestion?.id === pending.questionId);
   session.sessionTiming = {
-    // The token cut during the uncaptured reset gap cannot be matched to this checkpoint.
     outputGeneration: null,
     totals: { ...baseline.totals },
     observed: baseline.observed !== false,
@@ -92,7 +87,6 @@ function recoverTimingBaseline(state: PiRpcState, action: PayloadAction<PiTiming
   };
 }
 
-/** Once-only durable baseline plus fresh local contributions; never an offline clock. */
 function receiveDurableTiming(
   state: PiRpcState,
   action: PayloadAction<{
@@ -139,7 +133,6 @@ function receiveDurableTiming(
   };
 }
 
-/** Disconnect freezes known non-idle coverage and discards unfinished Idle. */
 export function freezeSessionTiming(session: PiRpcSessionState) {
   if (session.sessionTiming)
     session.sessionTiming = transitionSessionTiming(session.sessionTiming, null, Date.now(), {
@@ -147,7 +140,6 @@ export function freezeSessionTiming(session: PiRpcSessionState) {
     });
 }
 
-/** Only a new canonical run completes a between-run candidate. */
 export function observeRunStart(session: PiRpcSessionState, newRun: boolean) {
   observeTiming(
     session,
@@ -157,7 +149,6 @@ export function observeRunStart(session: PiRpcSessionState, newRun: boolean) {
   );
 }
 
-/** Settlement discards unanswered questions and may begin a fresh between-run wait. */
 export function observeRunSettlement(session: PiRpcSessionState, wasRunning: boolean) {
   observeTiming(
     session,
@@ -208,13 +199,10 @@ function receiveTimingMeasurement(
       incoming.sequence > (previous?.measurement.sequence ?? 0) &&
       !validResponseMeasurement(incoming)
     )
-      session.sessionTiming.outputGeneration = null; // A malformed newer cut cannot retain an unrelated numeric rate.
+      session.sessionTiming.outputGeneration = null;
     return;
   }
   const measurement = session.responseMeasurement?.measurement;
-  // Phase accounting follows reducer application order, like stream/tool facts.
-  // Buffered measurements retain an earlier receivedAt only for rate calibration;
-  // replaying that receipt here falsely looks like a backwards wall clock.
   if (measurement?.modelOutput) {
     if (!session.sessionTiming) observeTiming(session);
     const timing = session.sessionTiming;

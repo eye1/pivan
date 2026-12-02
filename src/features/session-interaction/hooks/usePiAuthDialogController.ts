@@ -43,8 +43,6 @@ function newOperationId(providerId: string): string {
   return `pi-auth-${providerId.replace(/[^a-zA-Z0-9_-]/g, "-")}-${random}`;
 }
 
-// Dialog-local transient state; credentials and prompt values never leave this
-// lifecycle except through the existing typed Pi auth service calls.
 export function usePiAuthDialogController({
   mode,
   providerRef,
@@ -59,8 +57,6 @@ export function usePiAuthDialogController({
   const [message, setMessage] = useState<string | null>(null);
   const [events, setEvents] = useState<string[]>([]);
   const [currentPrompt, setCurrentPrompt] = useState<PiAuthPromptRequest | null>(null);
-  // Event delivery can precede the response invoke acknowledgment (and React render).
-  // Track exact prompt identity synchronously; prompt IDs can repeat across operations.
   const activePrompt = useRef<PiAuthPromptRequest | null>(null);
   const publishPrompt = (prompt: PiAuthPromptRequest | null) => {
     activePrompt.current = prompt;

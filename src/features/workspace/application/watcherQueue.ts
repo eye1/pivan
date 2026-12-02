@@ -1,4 +1,3 @@
-/** Clock is supplied by the outer adapter; disposal cancels only queued frontend work. */
 export interface WatcherClock {
   now(): number;
   schedule(callback: () => void, delayMs: number): () => void;
@@ -13,7 +12,6 @@ export interface WatcherQueueObserver {
   dispatched(timing: WatcherTiming, durationMs: number, metadata: Record<string, unknown>): void;
 }
 
-/** Keyed quiet-window coalescing, optionally bounded from the first event in a burst. */
 export function createWatcherQueue(clock: WatcherClock, observer: WatcherQueueObserver) {
   const schedules = new Map<string, { cancel: () => void; firstScheduledAt: number }>();
   let disposed = false;

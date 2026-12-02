@@ -129,7 +129,7 @@ export function persistKanbanFilterPrefs(prefs: KanbanFilterPrefs) {
   try {
     setPivanStorageItem(KANBAN_FILTER_PREF_KEY, JSON.stringify(prefs));
   } catch {
-    // Ignore storage failures; filters still work for the current session.
+    void 0;
   }
 }
 

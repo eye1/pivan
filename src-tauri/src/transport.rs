@@ -1,4 +1,3 @@
-//! Tauri transport and static cross-capability wiring; no inner policy lives here.
 use crate::ci_monitor_ops::CiMonitorSchedulerState;
 use crate::local_ci_history::LocalCiHistoryState;
 use crate::pi_rpc_ops::RpcGlobalState;
@@ -269,9 +268,6 @@ pub(crate) fn reset_workspace_and_restart(app: AppHandle) -> Result<(), String> 
             .clear();
         workspace_ops::clear_workspace_selection()
     })?;
-    // LaunchServices drops the captured environment and the genuine-parent
-    // relationship required by production admission. Spawn the same binary
-    // directly, detached from stdio/group, then let the normal exit path settle.
     let environment = app.env();
     let binary = tauri::process::current_binary(&environment)
         .map_err(|error| format!("Cannot resolve current app for restart: {error}"))?;
@@ -674,7 +670,6 @@ pub(crate) async fn get_workspace_auto_sync(
         app.state::<file_watcher::FileWatcherState>()
             .with_lifecycle(|| {
                 let result = crate::workspace_auto_sync::get(workspace_root.clone());
-                // Reload reconciles fail-closed storage without a renderer timer.
                 if crate::workspace_ops::current_workspace_root()?.to_string_lossy()
                     == workspace_root
                 {
@@ -923,9 +918,6 @@ pub(crate) fn stop_ci_monitor_scheduler(
     ci_monitor_ops::stop_scheduler(&state)
 }
 
-/// Explicit UI action, distinct from observer facts or foreground session policy.
-/// Only this explicit UI gesture produces deterministic repair formation intent.
-/// No observer, guided receipt, ordinary Pi launch or restart replay enters here.
 #[tauri::command]
 pub(crate) async fn remote_ci_repair_task(
     task_path: Option<String>,
@@ -1136,8 +1128,6 @@ pub(crate) fn stop_task_retention_scheduler(
     task_retention_ops::stop(&state, workspace_root, run_id)
 }
 
-// ── Pi RPC commands ──
-
 #[tauri::command]
 pub(crate) async fn read_session_timing(
     session_id: String,
@@ -1220,7 +1210,6 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
-    // Register in SessionIdState to get a numeric cockpit session ID.
     let session_id_state: State<SessionIdState> = app.state();
     let numeric_id = session_id_state.register_rpc_session(&session_id);
 
@@ -1490,7 +1479,6 @@ pub(crate) async fn pi_rpc_list_sessions_snapshot(
     if let Some(picker) = picker {
         return pi_history::picker::snapshot(query.unwrap_or_default(), picker).await;
     }
-    // Catalog reads must not block the UI/native command thread while typing.
     tauri::async_runtime::spawn_blocking(move || {
         pi_history::sessions_snapshot(query.as_deref().unwrap_or(""))
     })
@@ -1518,7 +1506,6 @@ pub(crate) async fn pi_rpc_prepare_guided_images(
     images: Vec<pivan_domain::pi_history::attachments::PiRpcPromptImageInput>,
     state: State<'_, RpcGlobalState>,
 ) -> Result<Vec<pivan_domain::pi_history::attachments::PiRpcTempImageAttachment>, String> {
-    // IO runs off the UI thread, without holding the live registry lock.
     let owned = tauri::async_runtime::spawn_blocking(move || {
         pi_attachments::GuidedImages::prepare(&images)
     })
@@ -1602,8 +1589,6 @@ pub(crate) fn pi_rpc_send_abort(
         .get_mut(&session_id)
         .ok_or_else(|| format!("Session {session_id} not found"))?;
     handle.send_abort()?;
-    // Don't remove the session — abort only cancels the current turn.
-    // The session stays alive for the next turn.
     Ok(())
 }
 
@@ -1613,7 +1598,6 @@ pub(crate) fn pi_rpc_send_raw_inner<R: Runtime>(
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
-    // Parse the command type to handle file-based gap commands at the Tauri level
     if let Ok(val) = serde_json::from_str::<serde_json::Value>(&json) {
         let cmd = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
         match cmd {
@@ -1666,8 +1650,6 @@ pub(crate) fn pi_rpc_send_raw_inner<R: Runtime>(
                 return Ok(());
             }
             "get_commands" => {
-                // Emit Pivan command docs from .agents/commands/ before forwarding to pi.
-                // Pi's response (extensions) arrives separately via the event loop.
                 if let Ok(ws_root) = crate::workspace_ops::current_workspace_root() {
                     let ws_path = std::path::Path::new(&ws_root);
                     let agent_cmds = crate::pi_history::scan_agent_commands(ws_path);
@@ -1679,9 +1661,8 @@ pub(crate) fn pi_rpc_send_raw_inner<R: Runtime>(
                         }),
                     );
                 }
-                // Fall through to handle.send_raw so pi also returns extension commands
             }
-            _ => {} // fall through to handle.send_raw
+            _ => {}
         }
     }
 
@@ -1782,7 +1763,6 @@ pub(crate) fn pi_rpc_load_session_activity(
         PI_RPC_SESSION_ACTIVITY_LOAD_LIMIT,
         stop_message_id.as_deref(),
     )?;
-    // Optional exact-file display metadata cannot prevent otherwise valid Resume.
     if let Ok(workspace) = current_workspace_root() {
         match crate::pi_session_grouping::read(path, &workspace) {
             Ok(Some(grouping)) => history["savedEpicGrouping"] = grouping,
@@ -1818,7 +1798,6 @@ pub(crate) fn pi_rpc_close_session_inner<R: Runtime>(
         handle.terminate_child();
     }
 
-    // Unregister from SessionIdState so stale cockpit session IDs are rejected.
     if let Some(session_id_state) = app.try_state::<SessionIdState>() {
         session_id_state.remove_rpc_session(&session_id);
     }

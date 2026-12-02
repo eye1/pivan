@@ -1,4 +1,3 @@
-"""One canonical producer/validator wire matrix shared with Rust and TypeScript."""
 import copy
 import json
 from pathlib import Path

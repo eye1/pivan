@@ -1,4 +1,3 @@
-//! Native effects for the read-only scanner. No interpretation policy lives here.
 use pivan_application::workspace::{metadata::TaskRead, Directory, WorkspaceCatalog};
 use pivan_domain::workspace::WorkspaceCurrentUser;
 use std::{collections::BTreeMap, fs, path::Path};

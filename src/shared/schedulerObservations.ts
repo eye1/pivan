@@ -45,9 +45,7 @@ export interface StorageRefreshFacts {
   cacheError?: (typeof STORAGE_CACHE_ERRORS)[number];
 }
 interface StorageAttempt {
-  /** Missing on legacy strict-sweep attempts. */
   sampling?: "best-effort-v1";
-  /** Positive observation only, never a claim that all mutation was detected. */
   churnObserved?: boolean;
   stage: "collecting" | "verifying" | "complete" | "invalidated";
   cause:
@@ -84,7 +82,6 @@ interface JobAttempt {
   outcome: ExecutionOutcome | null;
   storageUsage?: StorageAttempt;
 }
-/** Presentation only; never mutates the raw outcome or claims complete coverage. */
 export function storageExecutionLabel(attempt: JobAttempt): string | null {
   const detail = attempt.storageUsage;
   const refresh = detail?.refresh;
@@ -141,27 +138,26 @@ export function guardJobObserver(observer?: JobObserver): JobObserver {
       try {
         observer?.finish(id, outcome);
       } catch {
-        /* Observation is never execution authority. */
+        void 0;
       }
     },
     active: (value) => {
       try {
         observer?.active(value);
       } catch {
-        /* Best effort. */
+        void 0;
       }
     },
     dispose: () => {
       try {
         observer?.dispose();
       } catch {
-        /* Best effort. */
+        void 0;
       }
     },
   };
 }
 
-/** Fact storage only: no timers, IO or execution capability; timestamp is supplied by the owner. */
 export function createObservationRegistry(retiredLimit = 32) {
   let sequence = 0;
   const cells = new Map<string, JobObservation>();
@@ -241,7 +237,6 @@ export function createObservationRegistry(retiredLimit = 32) {
   };
 }
 
-/** Static interest order, not execution priority: state/Git, CI, diagnostics, queue/session. */
 export const SCHEDULER_JOBS = [
   {
     id: "local-check",

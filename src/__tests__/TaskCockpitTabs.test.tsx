@@ -134,7 +134,6 @@ describe("TaskCockpitTabs responsive placement", () => {
     plan.focus();
     rerender(<TaskCockpitTabs {...props} hasAssignedTask={false} />);
     expect(plan.isConnected).toBe(false);
-    // Passive context updates must not move focus into Session or another control.
     expect(document.activeElement).toBe(document.body);
     diff.focus();
     expect(diff).toHaveFocus();
@@ -195,7 +194,6 @@ describe("TaskCockpitTabs responsive placement", () => {
     };
     const { rerender, unmount } = render(<TaskCockpitTabs {...props} />);
     const nav = screen.getByRole("navigation", { name: "Cockpit task tabs" });
-    // JSDOM does not load the app stylesheet: supply viewport padding/gap.
     nav.style.padding = "4px";
     const rail = nav.firstElementChild as HTMLElement;
     rail.style.rowGap = "4px";

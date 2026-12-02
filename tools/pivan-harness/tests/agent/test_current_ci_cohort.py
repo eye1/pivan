@@ -1,8 +1,3 @@
-"""Frozen legacy cohort representation/provenance, not active task alarms.
-
-Runtime current-health/restart/order cases live at branch-health owners. Keep
-original fixture bytes and the independent metadata/sentinel invariants readable.
-"""
 import subprocess
 import sys
 

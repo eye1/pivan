@@ -1,4 +1,3 @@
-"""CLI contract and failure-injected byte-preserving batch item edits."""
 from __future__ import annotations
 
 import fcntl
@@ -67,8 +66,6 @@ def checklist(tmp_path):
 
 
 def assert_not_rewritten(path, before):
-    # Reads may advance atime (Linux relatime). It is not a write or part of
-    # the byte/mode/no-rewrite contract. Keep inode and nanosecond write times.
     after = path.stat()
     for field in ("st_dev", "st_ino", "st_mode", "st_nlink", "st_uid", "st_gid",
                   "st_size", "st_mtime_ns", "st_ctime_ns"):
@@ -146,7 +143,7 @@ def test_mixed_batch_preserves_every_unselected_byte_and_mode(checklist, newline
     again = cli(checklist, "check", "A/1", "A/2", "V3.1/1")
     assert again.returncode == 0, again.stderr
     assert again.stdout.count("already-done") == 3
-    assert_not_rewritten(checklist, before)  # inode and nanosecond write times
+    assert_not_rewritten(checklist, before)
     assert cli(checklist, "verify").returncode == 0
     assert "## Status: 🟡 In progress" in checklist.read_text()
 

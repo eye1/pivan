@@ -133,7 +133,6 @@ def resolve_paths(path: Path) -> tuple[Path, Path]:
 
 
 def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | None = None) -> Result:
-    """Inspect only supported state; never fetch providers or read optional evidence."""
     findings = []
     try:
         if kanban_path.parent != checklist_path.parent or kanban_path.name != "kanban.json" or checklist_path.name != "checklist.md":
@@ -161,7 +160,6 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
 
 
 def kanban_requires_hosted_ci_gate(raw: dict[str, Any]) -> bool:
-    """Existing merge-action contract, not lifecycle authority; retained until S2."""
     tokens = {"hosted-ci", "hosted-ci-gate", "hosted ci", "hosted ci gate"}
     if any(str(value or "").strip().lower() in tokens for value in raw.get("stopConditions") or []):
         return True

@@ -1,5 +1,3 @@
-// Optional legacy-compatible facts from one actual Bash invocation; never a
-// current-selection/environment fallback or a filesystem permission.
 export type ToolLogOrigin = {
   workspaceRoot: string;
   cwd: string;

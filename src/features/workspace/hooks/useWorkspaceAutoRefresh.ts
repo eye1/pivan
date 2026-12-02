@@ -1,5 +1,3 @@
-// Initial workspace load + window-focus refresh (throttled).
-// Extracted from useAppLifecycle (effects #1 and #4).
 import { useEffect, useRef } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { refreshWorkspaceSummary } from "../state/workspaceThunks";
@@ -20,14 +18,11 @@ export function useWorkspaceAutoRefresh() {
   const browsedTaskPath = useAppSelector(selectBrowsedTaskPath);
   const expandedPaths = useAppSelector((s: RootState) => s.workspace.expandedPaths);
 
-  // Effect #1: Initial workspace load on mount
   useEffect(() => {
     void dispatch(loadWorkspaceFromCurrentDirectory());
-    // Intended to run once on mount — dispatch is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Effect #4: Window focus → workspace refresh with 1500ms throttle
   useEffect(() => {
     const maybeRefreshWorkspace = () => {
       const now = Date.now();

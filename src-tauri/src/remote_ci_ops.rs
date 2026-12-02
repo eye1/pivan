@@ -1,4 +1,3 @@
-//! Native fact-only remote observer transport and independent scheduler.
 mod delivery;
 pub(crate) use delivery::deliver_observation;
 mod scheduler;
@@ -101,7 +100,6 @@ pub(crate) fn query_remote_ci_monitor_observation_cancellable(
     cancelled: Option<&AtomicBool>,
     refresh_metadata: bool,
 ) -> RemoteCiMonitorObservation {
-    // The helper and workspace owner use canonical identity (not /var aliases).
     if let Ok(root) = Path::new(&request.workspace_root).canonicalize() {
         request.workspace_root = root.to_string_lossy().into_owned();
     }
@@ -126,7 +124,6 @@ pub(crate) fn query_remote_ci_monitor_snapshot(
     }
 }
 
-/// Read the complete current failed-run snapshot for explicit repair; never dispatch.
 pub(crate) fn inspect_repair(workspace: &Path, payload: &Value) -> Result<Value, String> {
     crate::app_operations::call(
         workspace,
@@ -134,7 +131,6 @@ pub(crate) fn inspect_repair(workspace: &Path, payload: &Value) -> Result<Value,
     )
 }
 
-/// Explicit native operator producer; observation never calls it.
 pub(crate) fn control_merge(workspace: &Path, payload: &Value) -> Result<Value, String> {
     crate::app_operations::call(
         workspace,

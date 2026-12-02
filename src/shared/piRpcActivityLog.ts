@@ -334,8 +334,6 @@ function hydrateRefQueueKey(entry: PiRpcActivityEntry): string | null {
       entry.toolName ?? "",
       entry.filePath ?? "",
       entry.resultMeta ?? "",
-      // Measurements are additive metadata, not durable identity. Older compact
-      // records predate exact byte/timing fields but still match the same original.
     ].join("\u0000");
   }
   return null;
@@ -446,8 +444,6 @@ export function restoreHydrateRefsFromDurableActivity(
     enqueueHydrateRef(queues, entry);
   }
 
-  // Operator originals never use the lossy summary queues. Repeated identical
-  // messages without an existing reference are ambiguous, even at equal timestamps.
   const operators = new Map<string, PiRpcActivityHydrateRef[]>();
   for (const entry of durableEntries) {
     const key = operatorKey(entry);

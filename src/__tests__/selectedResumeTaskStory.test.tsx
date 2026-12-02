@@ -57,8 +57,6 @@ vi.mock("../services/workspace", () => ({
   readWorkspaceFile: (path: string) => io.read(path),
 }));
 vi.mock("../services/devBridgeEvents", () => ({ onDevBridgeCommand: vi.fn(async () => () => {}) }));
-// Native event ingress/readiness is substituted, not launch, inference, activation,
-// artifact loading, reducers, selectors, the shell adapter or rendered Cockpit.
 vi.mock("../hooks/usePiRpcEvents", () => ({
   usePiRpcEvents: (...args: unknown[]) => (args[5] as (() => void) | undefined)?.(),
 }));
@@ -280,8 +278,6 @@ describe("task-associated selected Resume through the real shell", () => {
           : expect(io.read).toHaveBeenCalledWith(`${taskPath}/checklist.md`),
       );
       try {
-        // History IO has returned; only unrelated artifact IO is held. The
-        // real activation seam must not withhold the already-recorded rows.
         expect(resumedToolResults(store.getState())).toHaveLength(2);
         expect(screen.queryByRole("button", { name: /^Diff/ })).not.toBeInTheDocument();
         expect(io.raw.mock.calls.some(([, json]) => JSON.parse(json).type === "prompt")).toBe(

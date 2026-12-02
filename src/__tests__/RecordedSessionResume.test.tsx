@@ -156,7 +156,6 @@ describe.each(["kanban", "cockpit"] as const)("%s Details recorded-session Resum
     store.dispatch(sessionConnecting("rpc-open"));
     store.dispatch(sessionPathUpdated({ sessionId: "rpc-open", sessionPath: PATH }));
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 3, rpcSessionId: "rpc-open" }));
-    // Retained RPC facts for an unrelated file and a same-name pending tab reserve nothing here.
     store.dispatch(sessionConnecting("rpc-stale"));
     store.dispatch(sessionPathUpdated({ sessionId: "rpc-stale", sessionPath: OTHER_PATH }));
     const shell = shellValue({

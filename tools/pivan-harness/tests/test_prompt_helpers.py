@@ -1,4 +1,3 @@
-"""Cheap preset decisions plus real copied-package prompt command boundaries."""
 from __future__ import annotations
 
 import fcntl
@@ -316,5 +315,4 @@ def test_public_help(installed):
         help_result = command(installed, name, "--help")
         assert help_result.returncode == 0, help_result.stderr
     assert "--source-worktree" in command(installed, "smoke-evidence", "--help").stdout
-    # The former name remains a working alias for existing guidance.
     assert "--source-worktree" in command(installed, "pr-smoke-assets", "--help").stdout

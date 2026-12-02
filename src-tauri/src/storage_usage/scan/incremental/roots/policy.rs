@@ -1,4 +1,3 @@
-//! Bounded lifecycle hints affect priority, never admission or retention.
 use super::{open_small, pin, read_small, Descriptor, Node, MAX_ROOTS};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -40,10 +39,8 @@ impl Policy {
                 self.final_until = None;
                 self.final_episode = None;
             }
-            Life::Unknown => (), // missing hints are not evidence of a reopen
+            Life::Unknown => (),
         }
-        // Lifecycle hints can add work, never consume an independent content
-        // invalidation. Only a completed measurement clears that obligation.
         self.dirty |= matches!(life, Life::Active);
         self.life = life;
     }
@@ -97,8 +94,6 @@ fn parse_life(text: &str) -> Life {
         return Life::Unknown;
     };
     if pivan_domain::task::metadata::is_terminal_task_status(Some(&status)) {
-        // Only canonical closure evidence identifies an episode. Undated or
-        // malformed terminal tasks stay age-based, not repeatedly final-refreshed.
         let dates: Vec<_> = text
             .lines()
             .filter_map(|l| l.strip_prefix("**Closed at:** "))
@@ -119,9 +114,6 @@ fn parse_life(text: &str) -> Life {
     }
 }
 
-/// Read the compatible existing Git-admin receipt, never its writer or Git
-/// subprocesses. Every directory binding is physically checked; foreign/stale or
-/// nonstandard registration falls back to age-based unknown ownership.
 pub(super) fn worktree_task(desc: &Descriptor, workspace: &Path, repos: &Path) -> Option<PathBuf> {
     let pointer = read_small(&desc.path.join(".git"), 4096)?;
     let admin = PathBuf::from(pointer.trim().strip_prefix("gitdir: ")?);
@@ -147,7 +139,7 @@ pub(super) fn worktree_task(desc: &Descriptor, workspace: &Path, repos: &Path) -
             return false;
         };
         v.len() == 4
-            && v[0].as_u64().is_some() // Historical device numbers are renumbered by the OS.
+            && v[0].as_u64().is_some()
             && v[1].as_u64() == Some(node.inode)
             && v[2].as_u64() == Some(libc::S_IFDIR as u64)
             && match node.birth {

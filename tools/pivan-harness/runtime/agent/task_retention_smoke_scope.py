@@ -1,10 +1,3 @@
-"""Narrowing-only source-native Pivan retention smoke scope (not eligibility).
-
-The ordinary production scheduler supplies no scope. All competing-owner scans
-remain complete; this filter can only exclude effect candidates and all scratch
-and participant retirement. No caller supplies a deletion path outside canonical
-associations or substitutes provider/lifecycle/age evidence.
-"""
 import json
 from pathlib import Path
 import re

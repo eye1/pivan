@@ -1,4 +1,3 @@
-//! Strict retention for this resource package only. No session leases or generic cache service.
 use super::{asset_paths_for, real_directory, ASSETS};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -8,18 +7,10 @@ use std::time::SystemTime;
 
 const LIMIT: usize = 10;
 const RETIRED_PROMPT: &str = "prompts/rh-hygiene.md";
-// Retired from the bundle after 0.4.0; every earlier generation contains all of them,
-// in this order, directly after rh-gh-git/SKILL.md.
 const RETIRED_SKILL_ANCHOR: &str = ".agents/skills/rh-gh-git/SKILL.md";
-// Retired legacy Proposed helper (after 0.4.0). Optional in history: generations
-// that predate it lack it; when present it sits directly after rh-task/SKILL.md.
 const RETIRED_HELPER_ANCHOR: &str = ".agents/skills/rh-task/SKILL.md";
 const RETIRED_HELPER: &str = ".agents/skills/rh-task/e0001-proposals.md";
-// Bundled after the rename to canonical names: canonical generations published
-// before it lack it, and stay recognized through their original digest.
 const LATER_CANONICAL_SKILL: &str = ".agents/skills/documentation/SKILL.md";
-// The execution helper followed the documentation skill. Recognize both earlier
-// complete inventories without rewriting their bytes or relaxing current validation.
 const LATER_CANONICAL_HELPER: &str = ".agents/skills/task/task-execution.md";
 const RETIRED_SKILL_ASSETS: [&str; 5] = [
     ".agents/skills/rh-gh-git-fleet/SKILL.md",
@@ -29,9 +20,6 @@ const RETIRED_SKILL_ASSETS: [&str; 5] = [
     ".agents/skills/rh-gh-git-fleet/repo-mechanics.md",
 ];
 
-// Original digest order: manifest, retired prompt (if present), then skills/helpers
-// with the retired skill in its original position. Recognition only: retired bytes
-// are never embedded or materialized.
 fn historical_paths() -> Vec<&'static str> {
     vec![
         "package.json",
@@ -69,8 +57,6 @@ fn allowed_paths() -> Vec<&'static str> {
         .collect()
 }
 
-/// Preview only helpers that existed in the pre-rename current inventory.
-/// Retired fleet/Proposed helpers remain excluded as before the rename.
 pub(super) fn historical_preview_asset(asset: &str) -> bool {
     historical_paths().contains(&asset)
         && asset != RETIRED_HELPER
@@ -95,7 +81,6 @@ pub(super) fn lock(cache: &Path) -> Result<File, String> {
         .map_err(|e| format!("cannot open skill cache {}: {e}", cache.display()))?;
     let started = std::time::Instant::now();
     loop {
-        // A directory inode is the coordination object: no replaceable lock file.
         if unsafe { libc::flock(directory.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
             same_entry(cache, &directory.metadata().map_err(|e| e.to_string())?)?;
             return Ok(directory);
@@ -145,14 +130,10 @@ fn snapshot(path: &Path) -> Result<Tree, String> {
     Ok(Tree { metadata, children })
 }
 
-// Legacy proof uses the original digest recipe over retained bytes, not today's
-// compiled bytes. Unknown inventories/formats fail closed for reviewed recovery.
 fn owned(path: &Path, name: &str) -> Result<(), String> {
     let mut inventory = BTreeSet::new();
     let allowed = allowed_paths();
     asset_paths_for(path, path, &mut inventory, &allowed)?;
-    // Renamed inventories are complete current packages, never old/new mixtures.
-    // Retained bytes/context may differ, but their original digest must still match.
     let canonical = inventory.contains(".agents/skills/task/SKILL.md");
     let paths = if canonical {
         if inventory.contains(LATER_CANONICAL_HELPER) && !inventory.contains(LATER_CANONICAL_SKILL)
@@ -208,8 +189,6 @@ fn owned(path: &Path, name: &str) -> Result<(), String> {
         || manifest["pi"]["themes"] != serde_json::json!([])
         || !paths
             .iter()
-            // Historical inventories predate these additions (including retired fleet).
-            // Current-generation completeness remains enforced by validate().
             .filter(|p| {
                 p.ends_with("SKILL.md")
                     && !matches!(
@@ -291,7 +270,6 @@ fn inventory(cache: &Path) -> Result<Vec<Generation>, String> {
             continue;
         }
         let path = entry.path();
-        // Bound traversal to known resource paths before capturing identities.
         asset_paths_for(&path, &path, &mut BTreeSet::new(), &allowed_paths())?;
         let tree = snapshot(&path)?;
         owned(&path, &name)
@@ -390,7 +368,6 @@ fn same_entry(path: &Path, expected: &fs::Metadata) -> Result<(), String> {
 
 #[cfg(unix)]
 fn remove(directory: &File, path: &Path, tree: &Tree) -> Result<(), String> {
-    // The locked cache inode anchors deletion, even if its path is replaced.
     remove_at(
         directory,
         path.file_name().ok_or("missing generation name")?,
@@ -427,8 +404,6 @@ fn remove_at(parent: &File, name: &std::ffi::OsStr, tree: &Tree) -> Result<(), S
     for (child, subtree) in &tree.children {
         remove_at(&target, child, subtree)?;
     }
-    // Revalidate the direct name after child operations; unexpected added entries
-    // make rmdir fail instead of being swept. Cooperating writers hold the lock.
     let _revalidated = open()?;
     let result = unsafe {
         libc::unlinkat(

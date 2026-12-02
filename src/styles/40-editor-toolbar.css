@@ -1,5 +1,3 @@
-/* ── Editor breadcrumb (T083 — singleton view) ── */
-
 .editor-breadcrumb-grow {
   flex: 1;
 }
@@ -523,7 +521,6 @@ button.harness-divergence-indicator--repair:focus-visible {
   min-width: 0;
 }
 
-/* Fixed nested pickers must escape the report's two scroll containers. */
 .status-details-surface:has(.remote-ci-repair-picker .modal-backdrop),
 .status-details-text:has(.remote-ci-repair-picker .modal-backdrop) {
   overflow: visible;

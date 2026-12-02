@@ -1,4 +1,3 @@
-"""Scaffold ignores local authority without hiding or rewriting retained evidence."""
 from __future__ import annotations
 
 import subprocess
@@ -36,7 +35,6 @@ VISIBLE = (
 def test_scaffold_ignores_only_local_runtime_and_preserves_bytes(
     tmp_path, monkeypatch, tracked_associations,
 ):
-    # Do not inherit the operator's global ignore rules, templates or signing.
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 
@@ -61,7 +59,6 @@ def test_scaffold_ignores_only_local_runtime_and_preserves_bytes(
     assert all(path in status_before for path in RUNTIME)
 
     (tmp_path / ".gitignore").write_bytes((SCAFFOLD / ".gitignore").read_bytes())
-    # Also protect newly written arbitrary names below both already-existing trees.
     for tree in ("task-successors", "kanban-start-claims"):
         path = f".pivan/{tree}/future/arbitrary evidence.bin"
         destination = tmp_path / path

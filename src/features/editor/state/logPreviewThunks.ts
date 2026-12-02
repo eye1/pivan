@@ -46,8 +46,6 @@ export const userOpenLogPreview = createAsyncThunk<
       }
       return;
     }
-    // Reserve a user-navigation generation before IO. A later activation/open
-    // or owner change must not be stolen by this older request's completion.
     dispatch(userTabActivated(initial.tabs.activeTabId));
     const activation = (getState() as RootState).tabs.activationRequestId;
     const snapshot = await logSnapshot(workspace, path);
@@ -89,7 +87,6 @@ export const userOpenLogPreview = createAsyncThunk<
     dispatch(logPreviewOpened({ workspace, snapshot, lifetime: `${Date.now()}:${++lifetime}` }));
     const opened = getState() as RootState;
     const tab = opened.tabs.activeTabId ? opened.tabs.byId[opened.tabs.activeTabId] : null;
-    // Only a readable, admitted explicit visit writes MRU; refresh facts never do.
     if (
       tab?.kind === "log-preview" &&
       tab.workspace === workspace &&

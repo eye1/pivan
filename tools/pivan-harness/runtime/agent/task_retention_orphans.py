@@ -1,10 +1,3 @@
-"""Exact absent-worktree registration transactions; never remove target contents.
-
-Git's worktree remove can delete a recreated directory. Instead reserve the absent
-name atomically with a journaled, maintenance-owned regular inode, then operate
-only on pinned registration descriptors. Unknown/partial transactions preserve
-both their journal and reservation; origin cleanup must not pass that uncertainty.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -113,7 +106,7 @@ def topology(root, resource):
     if resource.get("physicalDiscovery"):
         from task_retention_discovery import target_topology
         target_topology(target)
-        expected = target  # Receipt/registration proof, never mutable branch spelling.
+        expected = target
     else:
         expected = worktree_path(resource["metadata"]["name"], resource["branch"])
     base = canonical_root()
@@ -139,7 +132,6 @@ def discover(root, task, repo, inventory=None):
     target = worktree_path(repo["name"], repo["featureBranch"])
     if os.path.lexists(target):
         return []
-    # Workspace source associations may own the workspace's own common Git dir.
     primaries = [repository_path(repo["name"])]
     if repo["name"] == root.name and root not in primaries:
         primaries.append(root)
@@ -218,11 +210,6 @@ def require_reservation(resource, guard):
 
 
 def corroborate_association(root, task, resource, head):
-    """Absent targets require a current independent exact path/HEAD association.
-
-    A receipt alone has no immutable pathname. Missing current corroboration is
-    retained for review; scheduled retention never reconstructs it from history.
-    """
     from repository_paths import repository_path
     from worktree_paths import normalize_segment
     target, primary = resource["path"], resource["primary"]
@@ -303,8 +290,6 @@ def inspect(root, task, resource, tasks):
         raise ValueError("orphan registration gitdir changed")
     head = regular(admin / "HEAD").decode().strip()
     if resource.get("residualPhysicalProof"):
-        # An actual started physical effect already pinned the original target
-        # pathname/receipt/admin. Revalidate that journal, not historical claims.
         worktrees.residual_proof(root, task, resource, resource["residualPhysicalProof"], tasks)
     elif resource.get("physicalDiscovery"):
         corroborate_association(root, task, resource, head)
@@ -327,8 +312,6 @@ def inspect(root, task, resource, tasks):
 
 
 def remove(root, task, resource, proof, tasks, fd, persist, before_remove):
-    # All journal updates precede dependent effects; no original physical inode
-    # is ever invented. The guard inode is our new reservation, not the worktree.
     resource = {**resource, "residualProof": proof}
     if inspect(root, task, resource, tasks) != proof:
         raise ValueError("orphan registration proof changed")
@@ -337,7 +320,7 @@ def remove(root, task, resource, proof, tasks, fd, persist, before_remove):
         if proof.get("guard") and os.path.lexists(proof["guard"]["source"]):
             guard_matches(resource, proof["guard"])
             os.unlink(Path(proof["guard"]["source"]).name, dir_fd=fd)
-        return  # reconcile authoritative absence, never count it newly deleted
+        return
     if not proof.get("guard"):
         name = "orphan-" + uuid.uuid4().hex + ".guard"
         token = uuid.uuid4().hex + "\n"
@@ -357,8 +340,6 @@ def remove(root, task, resource, proof, tasks, fd, persist, before_remove):
         if not identities.descriptor_matches(proof["parent"], parent_fd):
             raise ValueError("orphan parent replaced before reservation")
         if not guard_matches(resource, guard):
-            # linkat is exclusive and atomic: no empty-directory creation gap,
-            # and cross-device/occupied names fail without modifying that target.
             os.link(Path(guard["source"]).name, resource["path"].name,
                     src_dir_fd=fd, dst_dir_fd=parent_fd, follow_symlinks=False)
         require_reservation(resource, guard)
@@ -370,18 +351,14 @@ def remove(root, task, resource, proof, tasks, fd, persist, before_remove):
             try:
                 if not identities.descriptor_matches(proof["registration"], admin_fd):
                     raise ValueError("orphan registration replaced at descriptor boundary")
-                # Original file/inode inventory is bounded and exact. Never
-                # traverse a newly added entry or follow a symlink. Pins ensure
-                # a renamed admin cannot redirect deletion to a replacement.
                 for name in sorted(proof["entries"], key=lambda name: (-name.count("/"), name)):
                     require_reservation(resource, guard)
                     before_remove()
                     entry = admin / name
                     if not os.path.lexists(entry):
-                        continue  # journaled partial effect, not new permission
+                        continue
                     if not identities.entry_matches(proof["entries"][name], tree(admin).get(name)):
                         raise ValueError("orphan registration entry replaced during effect")
-                    # Descendant directories need their own no-follow descriptors.
                     parts = Path(name).parts
                     descriptors = [os.dup(admin_fd)]
                     try:

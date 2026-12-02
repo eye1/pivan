@@ -1,4 +1,3 @@
-"""Read-only exact-task diagnostic; injected allocation never consumes real bulk."""
 import json
 import os
 from pathlib import Path
@@ -46,8 +45,6 @@ def node(base):
 def inject_bulk(monkeypatch):
     original = hygiene.sizes
     def measured(info):
-        # All small payloads are injected as 64 MiB; manifest/marker metadata is
-        # intentionally included in allocation, but never generated-byte proof.
         return (64 * 1024 * 1024,) * 2 if info.st_size else original(info)
     monkeypatch.setattr(hygiene, "sizes", measured)
 
@@ -56,8 +53,6 @@ def snapshot(root):
     result = {}
     for path in sorted(root.rglob("*")):
         info = path.lstat()
-        # Reads inherently may update atime. No write/content/mtime/mode/inode
-        # effects are allowed. Do not traverse aliases in this fixture snapshot.
         result[str(path.relative_to(root))] = (info.st_ino, info.st_mode, info.st_size,
                                                info.st_mtime_ns, info.st_ctime_ns,
                                                path.read_bytes() if stat.S_ISREG(info.st_mode) else None)
@@ -341,7 +336,7 @@ def test_attention_size_is_warning_and_largest_omissions_are_explicit(allocation
     report = hygiene.inspect(task)
     assert report["complete"] and not report["refuseClose"]
     assert any(row["code"] == "task-attention" for row in report["findings"])
-    assert report["omittedLargest"] == 6  # 25 data files plus private allocation marker
+    assert report["omittedLargest"] == 6
     assert len(report["largest"]) == 20
 
 

@@ -1,6 +1,3 @@
-// Connected local fixture: native send/storage is real; Pi/model/tool execution is
-// replaced by this deterministic driver. The production registered tool_call guard
-// and source CLI task-scratch resolver are real. Never uses provider credentials.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
@@ -49,7 +46,6 @@ function verifyCopy(sourceBytes, path) {
   assert.equal(hash(bytes), hash(sourceBytes));
   return bytes;
 }
-// macOS /var aliases /private/var; the CLI canonicalizes workspace identity.
 const workspace = realpathSync(workspaceInput);
 const task = realpathSync(taskInput);
 process.env.PIVAN_WORKSPACE_ROOT = workspace;
@@ -131,7 +127,6 @@ assert.throws(() => writeFileSync(destination, Buffer.from("overwrite"), { flag:
   code: "EEXIST",
 });
 assert.deepEqual(readFileSync(destination), bytes);
-// Fixture-only adversarial recipe checks, never a production retention executor.
 const negative = join(scratch, "negative-fixtures");
 mkdirSync(negative);
 for (const [label, target] of [

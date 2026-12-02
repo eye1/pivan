@@ -11,11 +11,6 @@ import {
 } from "../application/thinkingPreference";
 export type { DefaultPiThinkingLevel } from "../application/thinkingPreference";
 
-/**
- * Normalize a Pi-provided thinking-level list into an ordered, deduplicated list.
- * Invalid, empty, or oversized data returns an empty list: callers must not
- * substitute the historical model-independent vocabulary for a known model.
- */
 function uniqueThinkingLevels(value: unknown): readonly string[] {
   return normalizePiThinkingLevels(value) ?? [];
 }
@@ -34,10 +29,6 @@ export function applyPiThinkingLevelForActiveModel(
   });
 }
 
-/**
- * Apply the GUI-local default thinking level to a fresh Pi RPC session after
- * the final model is active. Capability lookup failure is non-fatal.
- */
 export async function applyDefaultPiThinkingLevelPreference({
   sessionId,
   defaultLevel,

@@ -9,7 +9,6 @@ import {
 } from "./toolBoundaryProtected.ts";
 
 type Word = { value?: string; raw: string; glob: boolean };
-/** Deny-only expansion, deliberately independent of strict's permitted syntax table. */
 function word(raw: string, literals: Record<string, string>): Word {
   let quote = "",
     value = "",
@@ -301,7 +300,7 @@ export async function decideBaselineBash(
           operand(args[++i], local, true);
           mdfindRoot = true;
         }
-        continue; // Spotlight's query is data; its default scope is the filesystem.
+        continue;
       }
       if (family === "fd" && !pattern && !arg.startsWith("-")) {
         pattern = true;
@@ -404,7 +403,6 @@ export async function decideBaselineBash(
       for (const child of node.children)
         if (child.type === "herestring_redirect")
           save(scanProtectedLiterals(child.text, scoped(local)));
-    // Substitutions execute even when their enclosing word is display/pattern data.
     for (const child of node.children)
       if (child.type !== "variable_assignment") await nested(child, local);
   }
@@ -438,8 +436,6 @@ export async function decideBaselineBash(
       return;
     }
     if (node.type === "redirected_statement") {
-      // Tree-sitter can attach the redirect to a whole list/pipeline; its
-      // rightmost command consumes stdin, not every sibling interpreter.
       const consumer = (n: ShellNode): ShellNode | undefined => {
         if (n.type === "command") return n;
         for (const child of [...n.children].reverse()) {
@@ -507,7 +503,6 @@ export async function decideBaselineTool(
     .replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ")
     .replace(/^@/, "")
     .replace(/^~(?=\/|$)/, context.home || "~");
-  // Pi structured paths collapse dots lexically, unlike physical shell operands.
   const { resolve } = await import("node:path");
   return observeProtectedPath(
     resolve(context.cwd, normalized),

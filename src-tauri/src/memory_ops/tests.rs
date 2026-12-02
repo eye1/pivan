@@ -6,7 +6,6 @@ fn live_pi_tree_uses_native_footprint_without_provider_or_per_pid_commands() {
     struct OwnedTree(std::process::Child);
     impl Drop for OwnedTree {
         fn drop(&mut self) {
-            // The test created this fresh process group; never signal by name.
             unsafe {
                 libc::kill(-(self.0.id() as i32), libc::SIGTERM);
             }
@@ -109,7 +108,6 @@ fn pi_collection_measures_only_intersecting_edges_after_churn_and_stays_independ
     assert_eq!(wire["skippedCount"], 2);
     assert_eq!(wire["appIdentity"], "10:10");
     assert!(wire.get("reason").is_none());
-    // Additive observation does not affect native history, including failed secondary.
     let mut snapshot = build_memory_snapshot(
         &[],
         10,

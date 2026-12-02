@@ -731,7 +731,6 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     async (statusText) => {
       vi.useFakeTimers();
       vi.mocked(invoke).mockReset();
-      // Even an unavailable runtime must not provoke detail-specific reads/errors.
       vi.mocked(invoke).mockImplementation(async (command) => {
         if (command.startsWith("task_successor") || command.startsWith("task_chain"))
           throw new Error("Unsupported successor capability");

@@ -16,7 +16,6 @@ it("aggregates origin-bound live/compact saved reads without losing real read mu
     input,
     filePath: "/origin/docs/file with spaces.md",
   });
-  // Native output updates may repeat raw arguments; don't revoke the known origin.
   rememberToolInfo(info, { id: "live", name: "read", input });
   const tool = takeToolInfo(info, "live")!;
   store.dispatch(
@@ -32,7 +31,6 @@ it("aggregates origin-bound live/compact saved reads without losing real read mu
       isError: false,
     }),
   );
-  // Replay of the same native receipt is already rejected by the ingestion owner.
   store.dispatch(
     piRpcSlice.actions.toolUseEnded({
       sessionId: "rpc",

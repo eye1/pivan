@@ -82,7 +82,6 @@ async function fixture(expanded: boolean) {
     </Provider>,
   );
   fireEvent.click(screen.getByRole("tab", { name: "Sources" }));
-  // Initial discovery is now part of visiting Sources, not the later no-churn burst.
   await waitFor(() => expect(sourceService.readSourceCatalog).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(store.getState().sourceBrowser.requests).toEqual({}));
   vi.clearAllMocks();
@@ -102,7 +101,6 @@ async function fixture(expanded: boolean) {
   return { store, settle, burst, ...view };
 }
 
-// Real react-arborist proves DOM continuity; only platform IO/session presentation are doubled.
 describe("Sources in connected Sidebar with real react-arborist", () => {
   beforeEach(() => {
     vi.clearAllMocks();

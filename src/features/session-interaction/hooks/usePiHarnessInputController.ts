@@ -55,7 +55,6 @@ interface UsePiHarnessInputControllerArgs {
   inputRef: MutableRefObject<HTMLTextAreaElement | null>;
   compactionRequests?: CompactionRequestTracker;
   isRunning: boolean;
-  /** Redux facts for this session, used for the queued message. */
   session?: Parameters<typeof useQueuedInput>[0]["session"];
   canSend?: boolean;
   isCompacting: boolean;
@@ -394,7 +393,6 @@ export function usePiHarnessInputController({
       const hasAttachments = attachments.length > 0;
       if ((!text && !hasAttachments) || !canSend || isCompacting) return;
       if (isRunning) {
-        // Busy: only plain text may wait in Pi's queue; everything else stays refused.
         const route = routePiCommand(text);
         if (!text || hasAttachments || (route && route.type !== "send-prompt")) return;
         if (queueMessage(text, queueMode)) resetPromptHistoryNavigation();
@@ -482,7 +480,6 @@ export function usePiHarnessInputController({
       }
       if (event.key === "Escape") {
         event.preventDefault();
-        // First Esc takes a queued message back; the next one aborts the run.
         if (cancelQueued()) return;
         if (isRunning) {
           void piRpcSendAbort(sessionId);
@@ -522,7 +519,6 @@ export function usePiHarnessInputController({
     handlePaste,
     handleRemoveImageAttachment,
     pendingImageAttachments,
-    /** What the input bar renders beyond the draft: attachments and the queued message. */
     inputBarState: { pendingImageAttachments, queue },
   };
 }

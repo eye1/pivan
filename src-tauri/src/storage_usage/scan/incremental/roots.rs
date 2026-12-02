@@ -1,5 +1,3 @@
-//! Selected-scope root inventory, fair cursors and reusable committed samples.
-//! The existing descriptor-relative walker remains the traversal authority.
 use super::{
     io_reason, open_at, pin, Category, Cycle, Directory, Node, Session, Unit, MAX_BYTES,
     MAX_FRAMES, MAX_PATH,
@@ -348,9 +346,6 @@ impl RootSession {
             final_mono: None,
             content_revision: 0,
         });
-        // A surviving recursive root is not evidence that its contents are
-        // unchanged. Compare against the sample, not the last catalog
-        // descriptor: partial catalogs/reloads must not consume the dirty hint.
         if matches!(desc.category, 0..=3 | 5)
             && !desc.container
             && record
@@ -398,10 +393,6 @@ impl RootSession {
         }
         Ok(leases)
     }
-    /// Observe the allocator/cleanup task-inode transaction only at sample
-    /// boundaries. Never wait or hold a lease across a walk; cleanup keeps its
-    /// independent authority. The helper advances the root stamp under EX before
-    /// effects, so a partial/crashed mutation cannot race a fresh cache sample.
     fn scratch_sample_lease(&self, desc: &Descriptor) -> Result<Option<File>, &'static str> {
         if desc.category != 5 || desc.container {
             return Ok(None);
@@ -412,18 +403,18 @@ impl RootSession {
         if self.category_errors[2].is_some()
             || self.catalog.as_ref().is_some_and(|c| !c.tasks_complete)
         {
-            return Err("catalog-error"); // an incomplete owner inventory is not absence
+            return Err("catalog-error");
         }
         let Some((_, task)) = self
             .task_paths
             .iter()
             .find(|((epic, task), _)| desc.path == workspace.join("tmp").join(epic).join(task))
         else {
-            return Ok(None); // no canonical cleanup owner (e.g. an orphan root)
+            return Ok(None);
         };
         let file = pin(task).map_err(|error| {
             if error.kind() == std::io::ErrorKind::NotFound {
-                "catalog-error" // missing owner is not disappearance of the measured scratch root
+                "catalog-error"
             } else {
                 io_reason(error)
             }
@@ -464,8 +455,6 @@ impl RootSession {
             .shared
             .sort_by_key(|m| (m.node.identity(), m.category));
         sample.directories.sort_unstable();
-        // Validate the whole prospective generation before replacing either the
-        // root or its memberships. A rejected stage cannot corrupt old totals.
         aggregate(self.records.iter().filter_map(|(k, r)| {
             if k == key {
                 Some((k.as_str(), &sample))
@@ -528,9 +517,6 @@ impl RootSession {
         record.sampled_mono = Some(mono);
         record.age_at_bind = 0;
         record.policy.complete();
-        // Finish this finite interval even during churn, but never promote a
-        // pre-invalidation walk to current. The next ordinary opportunity
-        // replaces it; no equal-sweep/quiet-interval completion requirement.
         record.policy.dirty |= content_changed;
         self.checkpoint_dirty = true;
         Ok(())
@@ -643,8 +629,6 @@ impl RootSession {
             shared: SharedMap::bound(self.shared_recognition.clone()),
             ..Session::default()
         };
-        // Preserve all six canonical slots in the mature walker. Only one
-        // physically admitted data unit is live; discovery belongs to Catalog.
         walker.units = [0, 1, 2, 3, 5]
             .into_iter()
             .map(|category| Unit {
@@ -1005,8 +989,6 @@ impl RootSession {
             failure = true;
             cause = error;
         }
-        // Wall clock is only historical age. Policy selection is completion-
-        // delayed by the owner's monotonic clock, including after rollback.
         let rollback = self.last_wall.is_some_and(|previous| now < previous);
         let clock_shift = rollback
             || self
@@ -1118,8 +1100,6 @@ impl RootSession {
             .filter(|r| r.admitted && !r.desc.container)
             .count()
             .saturating_sub(hint_reads);
-        // Use the existing shallow work allowance, never recursive observation.
-        // One pass may span opportunities; an incomplete pass proves no equality.
         for _ in 0..CATALOG_STEPS.min(max.saturating_sub(steps) / 4) {
             if unsafe_scope || cancelled.load(Ordering::Acquire) || started.elapsed() >= duration {
                 break;
@@ -1130,8 +1110,6 @@ impl RootSession {
                 Ok(true) => self.checkpoint_dirty |= self.shallow.changed,
                 Err(_) => {
                     self.checkpoint_dirty |= self.shallow.changed;
-                    // Admission/normal root refresh owns the truthful error. An
-                    // interrupted metadata pass must not manufacture equality.
                     break;
                 }
             }
@@ -1280,8 +1258,6 @@ impl RootSession {
                 }
                 failed_keys.insert(key.clone());
             }
-            // Service all admitted due roots once, then rotate again. Continuous
-            // hints cannot reset a completed root's age or selection ordinal.
             if result.steps == 0 && result.outcome == "incomplete" {
                 break;
             }
@@ -1512,8 +1488,6 @@ impl RootSession {
             cause = "cancelled";
         }
         if uncertain > 0 {
-            // Only participants already known to the ledger are implicated; no
-            // external hard-link discovery. Co-refresh at later fair opportunities.
             let mut identities: HashMap<(u64, u64), Node> = HashMap::new();
             let mut changed = HashSet::new();
             for r in self.records.values() {
@@ -1557,8 +1531,6 @@ impl RootSession {
                 cache.changed();
                 self.checkpoint_dirty = false;
             }
-            // One coalesced checkpoint/persistence attempt per opportunity; no
-            // rescan or queue of generations merely to retry a failed write.
             if !was_cancelled {
                 let _ = cache.checkpoint(&self.records, cancelled, monotonic());
             }

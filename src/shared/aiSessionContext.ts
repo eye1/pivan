@@ -10,7 +10,6 @@ import {
 } from "./piToolEvidence";
 import type { InferredRead } from "./inferredReads";
 
-/** Exact native read results versus sizes estimated from a Bash command. */
 export type ReadBasis = "exact" | "inferred";
 import { toolKeyFromCompact } from "./piToolIdentity";
 
@@ -72,9 +71,7 @@ export interface AiSessionContext {
   latestAssistantMessage: AiSessionMessage | null;
   failedToolCalls: FailedToolCallSummary[];
   contextLoads: ContextLoadSummary[];
-  /** Exact native reads only. */
   contextLoadTotalSize: ContextLoadSizeSummary;
-  /** Estimated Bash reads only; never added to the exact total. */
   contextLoadInferredTotalSize: ContextLoadSizeSummary;
   markdownReads: MarkdownReadSummary[];
   markdownReadTotalSize: ContextLoadSizeSummary;
@@ -335,7 +332,6 @@ function addReadSize(
   size.label = formatSizeSummary(size, basis);
 }
 
-/** Estimated size of one Bash read; characters are not estimated. */
 function inferredReadSize(read: InferredRead): ReadResultSizeMetadata | null {
   if (read.bytes === null) return null;
   const lines = read.lines ?? 0;
@@ -346,9 +342,6 @@ function contextLoadSummaryKey(
   load: Pick<ContextLoadSummary, "kind" | "name" | "path">,
   basis: ReadBasis,
 ): string {
-  // Bundled and legacy/custom copies may share a name, but are distinct reads.
-  // Preserve their actual paths rather than attributing old bytes to the bundle.
-  // The same file read exactly and inferred from Bash remains two rows.
   const identity =
     load.kind === "command" ? `${load.kind}:${load.name}` : `${load.kind}:${load.path}`;
   return basis === "exact" ? identity : `${basis}:${identity}`;
@@ -480,8 +473,6 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
   const markdownReads = new Map<string, MarkdownReadSummary>();
   const countedMarkdownReads = new Set<string>();
 
-  // Each estimated read in one Bash call is its own contribution; a live and a
-  // compacted/hydrated representation of the same call count once.
   function recordInferredReads(entry: PiRpcActivityEntry, toolUse: ToolUseSnapshot | null) {
     const reads = inferredReadsOf(entry);
     if (!reads.length) return;

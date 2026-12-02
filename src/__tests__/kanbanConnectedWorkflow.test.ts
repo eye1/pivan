@@ -32,8 +32,6 @@ import type { KanbanMetadata } from "../shared/kanban";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import {} from "../features/cockpit/state/cockpitSelectors";
 
-// Real workflows, semantic session adapter, policy, codecs, preferences, activation and reducers.
-// Only native/RPC/filesystem/template transport is replaced. This is NOT disk evidence.
 const boundary = vi.hoisted(() => ({ files: new Map<string, string>(), order: [] as string[] }));
 const task = makeTaskSummary({
   id: "T0995",
@@ -198,7 +196,7 @@ describe("connected Kanban workflow baseline", () => {
     expect(boundary.order.indexOf("prompt")).toBeGreaterThan(
       boundary.order.indexOf("set_session_name"),
     );
-    expect(piRpcSendInput).not.toHaveBeenCalled(); // Start uses confirmed input; Resume retains ordinary input.
+    expect(piRpcSendInput).not.toHaveBeenCalled();
     expect(boundary.order).toContain("prompt");
     expect(boundary.files.get(`${task.path}/checklist.md`)).toContain("## Status: 🟡 In progress");
     expect(store.getState().sessions.byId[12]?.cockpitChecklistContent).toContain(
@@ -544,7 +542,6 @@ describe("connected Kanban workflow baseline", () => {
     );
     expect(piRpcSendInput).not.toHaveBeenCalled();
     expect(piRpcLoadSessionActivity).toHaveBeenCalledExactlyOnceWith("/fixture/session.jsonl");
-    // Read-only capture precedes attempted startup; no configuration or input follows refusal.
     expect(boundary.order).not.toContain("get_available_thinking_levels");
     expect([...boundary.files]).toEqual(before);
     expect(persisted().hitlGates).toEqual(saved.hitlGates);

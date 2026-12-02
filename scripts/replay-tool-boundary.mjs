@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Explicit local manifest only. Recorded strings never become executable input.
 import { readFileSync, writeFileSync, openSync, writeSync, closeSync, existsSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -55,7 +54,6 @@ try {
     `Replay complete: ${report.calls ?? report.matched} calls; ${report.openedSources ?? report.sources} sources; aggregate report written locally.`,
   );
 } catch {
-  // Do not echo parser/input errors: they can contain transcript bodies/secrets.
   console.error(
     "Replay refused or failed. Check manifest/limits, explicit source access, pinned checkout dependencies, and a fresh output path. No recorded command was executed.",
   );

@@ -44,7 +44,6 @@ function observation(overrides: Partial<GitComparison> = {}): GitComparison {
     ],
     branchError: null,
     branchEntries: [a, b],
-    // No local rows: the initial default (T1839) then lands on the first Committed row.
     localEntries: [],
     branchLimited: false,
     localLimited: false,
@@ -110,13 +109,10 @@ async function refresh() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
-  // Legacy scenarios model one atomic observation. Mirror that fixture into the
-  // two transport parts; independent local/provider timing has dedicated tests.
   vi.mocked(observeLocalGitComparison).mockImplementation(async () => {
     const value: GitComparison = await vi.mocked(observeGitComparison).mock.results.at(-1)!.value;
     return { ...value, target: null, branchEntries: [], branchError: "Branch validation pending" };
   });
-  // Modeled layout only: jsdom does not implement WebKit hidden geometry.
   vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (
     this: HTMLElement,
   ) {
@@ -217,7 +213,6 @@ it.each([
     let panel = render(element());
     const initial = await selectA();
     const list = panel.container.querySelector<HTMLElement>(".task-cockpit-git-repos")!;
-    // Model actual WebKit getters returning zero once an ancestor is hidden.
     for (const [node, key] of [
       [list, "scrollTop"],
       [initial, "scrollTop"],
@@ -239,7 +234,7 @@ it.each([
     fireEvent.scroll(initial);
     panel.rerender(element("/task", false));
     expect([list.scrollTop, initial.scrollTop, initial.scrollLeft]).toEqual([0, 0, 0]);
-    fireEvent.scroll(initial); // Hidden synthetic/native events must not erase the snapshot.
+    fireEvent.scroll(initial);
     if (detach === "task") panel.rerender(element("/other", false));
     else panel.unmount();
     const retained = Object.values(store.getState().git.comparisonContexts).find(
@@ -274,7 +269,6 @@ it.each([
       65, 210, 30,
     ]);
     expect(screen.getByText(/Read at HEAD aaaaaaaa/)).toBeTruthy();
-    // A deliberate visible zero replaces the earlier nonzero fallback.
     returnedList.scrollTop = returned.scrollTop = returned.scrollLeft = 0;
     fireEvent.scroll(returned);
     fireEvent.scroll(returnedList);
@@ -308,7 +302,6 @@ it("starts an unopened review at zero and resets only viewer offsets on semantic
 });
 
 it("retains the real unified highlighted viewer, navigation and scroll across pending/reordered/status-only replacements", async () => {
-  // This assertion needs a cold input, not bytes warmed by earlier review tests.
   vi.mocked(readGitComparisonFile).mockResolvedValue({
     original: "const coldReviewBefore = 1;\n",
     modified: "const coldReviewAfter = 2;\n",
@@ -522,7 +515,6 @@ it("allows slow selected local content to settle before queued metadata, prevent
     for (let i = 0; i < 30; i++) store.dispatch(comparisonInvalidated(null));
   });
   expect(observeGitComparison).toHaveBeenCalledTimes(2);
-  // A direct caller cannot start competing metadata either.
   const { readTaskComparisons } = await import("../features/git/state/gitThunks");
   const contextId = Object.keys(store.getState().git.comparisonContexts)[0];
   await act(async () => {

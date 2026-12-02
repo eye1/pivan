@@ -1,4 +1,3 @@
-"""Retired effects: real persistence/locks/readers with only provider I/O replaced."""
 import copy
 import json
 import io
@@ -53,7 +52,7 @@ def observe_inert_records(root):
         if endpoint == "repos/example/fixture":
             return {"id": 1, "full_name": "example/fixture"}
         if endpoint.startswith("repos/example/fixture/branches?"):
-            return []  # Explicitly no protected branches; not a passing CI result.
+            return []
         if endpoint.startswith("repos/example/fixture/actions/workflows?"):
             return {"total_count": 0, "workflows": []}
         raise AssertionError("unexpected provider query: " + endpoint)

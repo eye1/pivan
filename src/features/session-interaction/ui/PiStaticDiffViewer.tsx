@@ -83,12 +83,6 @@ export function PiCodePreview({
   );
 }
 
-/**
- * Lightweight static diff for Pi activity history and streaming previews.
- *
- * Avoids mounting Monaco for every activity entry. It intentionally renders only
- * changed hunks/snippets instead of full-file editor models.
- */
 export function PiStaticDiffViewer({
   input,
   filePath,

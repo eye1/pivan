@@ -8,7 +8,6 @@ interface AutocompleteItem {
   source: string;
 }
 
-/** Return explicit static CSS class for autocomplete source badge (no template literals). */
 function acSourceClass(source: string): string {
   switch (source) {
     case "extension":
@@ -74,7 +73,6 @@ export function PiHarnessInputBar({
   const queuedInput = queue?.entry;
   const queueNotice = queue?.notice;
   const hasPendingAttachments = pendingImageAttachments.length > 0;
-  // While a turn runs, plain text may wait in Pi's queue, one message at a time.
   const canQueue = isRunning && !queuedInput && !hasPendingAttachments;
   return (
     <div className="pi-input-bar">

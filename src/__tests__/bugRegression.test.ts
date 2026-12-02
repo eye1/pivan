@@ -1,9 +1,3 @@
-/**
- * Bug-cluster regression tests for pure utility functions.
- *
- * Covers: routePiCommand, buildEditDiffModels, mergeCommands
- * (Pi RPC-native cockpit activation is covered in harnessThunks.test.ts)
- */
 import { describe, it, expect } from "vitest";
 import {
   routePiCommand,
@@ -15,10 +9,6 @@ import {
 import { parseStreamingToolArgs } from "../lib/piStreamingToolArgs";
 
 const extractStreamingPreview = (argsJson: string) => parseStreamingToolArgs("", argsJson).preview;
-
-// ---------------------------------------------------------------------------
-// routePiCommand — all known commands + edge cases
-// ---------------------------------------------------------------------------
 
 describe("routePiCommand", () => {
   it("returns null for non-slash text", () => {
@@ -185,10 +175,6 @@ describe("routePiCommand", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// buildEditDiffModels — derive Monaco inputs from edit tool args
-// ---------------------------------------------------------------------------
-
 describe("buildEditDiffModels", () => {
   it("maps single edit old/new text into original/modified", () => {
     const result = buildEditDiffModels({
@@ -229,10 +215,6 @@ describe("buildEditDiffModels", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// truncateJson — string/JSON truncation
-// ---------------------------------------------------------------------------
-
 describe("truncateJson", () => {
   it("returns string as-is when under maxLen", () => {
     expect(truncateJson("short")).toBe("short");
@@ -240,7 +222,7 @@ describe("truncateJson", () => {
 
   it("truncates long strings with ellipsis", () => {
     const result = truncateJson("a".repeat(100), 80);
-    expect(result).toHaveLength(83); // 80 + "..."
+    expect(result).toHaveLength(83);
     expect(result.endsWith("...")).toBe(true);
   });
 
@@ -249,10 +231,6 @@ describe("truncateJson", () => {
     expect(truncateJson({ a: 1 })).toBe('{"a":1}');
   });
 });
-
-// ---------------------------------------------------------------------------
-// formatToolInput — human-readable tool call summary
-// ---------------------------------------------------------------------------
 
 describe("formatToolInput", () => {
   it("extracts command from bash tool", () => {
@@ -292,10 +270,6 @@ describe("formatToolInput", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// extractStreamingPreview — partial args preview
-// ---------------------------------------------------------------------------
-
 describe("extractStreamingPreview", () => {
   it("returns ... for empty input", () => {
     expect(extractStreamingPreview("")).toBe("...");
@@ -321,10 +295,6 @@ describe("extractStreamingPreview", () => {
     expect(preview).toBe("line1\nline2");
   });
 });
-
-// ---------------------------------------------------------------------------
-// mergeCommands — deterministic command merge from 3 sources
-// ---------------------------------------------------------------------------
 
 describe("mergeCommands", () => {
   const builtins = [
@@ -364,14 +334,10 @@ describe("mergeCommands", () => {
   });
 
   it("produces same result regardless of parameter order", () => {
-    // Simulates agent-commands arriving before vs after get_commands
     const rpc = [{ name: "browse", description: "Browse", source: "rpc" }];
     const agent = [{ name: "audit", description: "Audit", source: "agent-command" }];
-    // The function signature order is fixed; the "order" test verifies that
-    // swapping which source has a given name doesn't change the merge result.
     const result1 = mergeCommands(builtins, rpc, agent);
     const result2 = mergeCommands(builtins, agent, rpc);
-    // Same set of names regardless of rpc vs agent-command placement
     const names1 = result1.map((c) => c.name).sort();
     const names2 = result2.map((c) => c.name).sort();
     expect(names1).toEqual(names2);

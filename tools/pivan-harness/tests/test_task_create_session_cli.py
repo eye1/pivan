@@ -1,4 +1,3 @@
-"""Secret-safe CLI diagnostics and exact-request recovery on disposable channels."""
 import importlib.util
 import io
 import json
@@ -257,7 +256,6 @@ def test_utf8_bom_is_accepted_and_wire_envelope_limit_remains_enforced(channel, 
     code, result = main(b"\xef\xbb\xbf" + json.dumps(VALUE).encode())
     assert code == 0 and result["status"] == "unknown"
     original = (channel / f"create-request-{REQUEST_ID}.json").read_bytes()
-    # Valid UTF-8 input/idea size, but JSON's escaped wire envelope exceeds LIMIT.
     code, result = main(json.dumps({**VALUE, "idea": "é" * 6000}, ensure_ascii=False).encode())
     assert code == 1 and "Creation request exceeds 32768" in result["message"]
     assert (channel / f"create-request-{REQUEST_ID}.json").read_bytes() == original

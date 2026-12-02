@@ -1,4 +1,3 @@
-//! Schema-v1 local evidence and pure diagnostic classification.
 use serde::{Deserialize, Serialize};
 pub const LOCAL_CI_HISTORY_SCHEMA_VERSION: u8 = 1;
 pub const MAX_DIAGNOSTIC_CHARS: usize = 4_000;

@@ -28,11 +28,8 @@ function isolatedFixtureEnv(overrides: NodeJS.ProcessEnv = {}) {
   for (const key of Object.keys(env)) {
     if (key.startsWith("PIVAN_") && key !== "PIVAN_HARNESS_PYTHON") delete env[key];
   }
-  // Non-interactive bash would otherwise re-source a caller shell context.
   delete env.BASH_ENV;
   delete env.ENV;
-  // The retired repo wrapper injected this unbound-call prefix; fixtures that
-  // assert it now set it explicitly on the internal helper.
   return { ...env, PIVAN_TASK_WORKTREE_DEFAULT_PREFIX: "e0007-", ...overrides };
 }
 

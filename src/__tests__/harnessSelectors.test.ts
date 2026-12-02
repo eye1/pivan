@@ -94,7 +94,6 @@ describe("harnessSelectors — connection lifetime", () => {
     expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([12]);
     store.dispatch(agentIdle({ sessionId: 12 }));
     expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([12]);
-    // A retained tab and stale idle activity cannot outweigh actual disconnection.
     store.dispatch(sessionDisconnected("resumed"));
     expect(store.getState().harness.piRpcSessionIds).toEqual([12]);
     expect(store.getState().harness.sessionStatuses[12]).toBeDefined();
@@ -143,7 +142,6 @@ describe("harnessSelectors — active cockpit ID reference stability", () => {
       store.dispatch(textReceived({ sessionId, delta: "chunk" }));
       store.dispatch(thinkingReceived({ sessionId, delta: "thought" }));
       const after = store.getState();
-      // The stream really replaced the sessions map; only the projected output is unchanged.
       expect(after.piRpc.sessions).not.toBe(before.piRpc.sessions);
       expect(after).not.toBe(before);
       const next = selectActivePiRpcCockpitSessionIds(after);
@@ -165,10 +163,8 @@ describe("harnessSelectors — active cockpit ID reference stability", () => {
   it("retains the reference for lifecycle changes that leave the ordered output unchanged", () => {
     const store = connectedStore([1, "rpc-1"]);
     const first = selectActivePiRpcCockpitSessionIds(store.getState());
-    // A disconnected registration is excluded, so the output is unchanged.
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 2, rpcSessionId: "rpc-2" }));
     expect(selectActivePiRpcCockpitSessionIds(store.getState())).toBe(first);
-    // A connected-to-connected remap of another cockpit id keeps the same numeric output.
     store.dispatch(sessionConnecting("rpc-1b"));
     store.dispatch(sessionConnected("rpc-1b"));
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 1, rpcSessionId: "rpc-1b" }));
@@ -189,21 +185,21 @@ describe("harnessSelectors — active cockpit ID reference stability", () => {
     store.dispatch(sessionConnecting("rpc-2"));
     store.dispatch(sessionConnected("rpc-2"));
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 2, rpcSessionId: "rpc-2" }));
-    step([1, 2]); // register + connect
+    step([1, 2]);
     store.dispatch(sessionDisconnected("rpc-1"));
-    step([2]); // disconnect
+    step([2]);
     store.dispatch(sessionConnecting("rpc-1"));
     store.dispatch(sessionConnected("rpc-1"));
-    step([1, 2]); // reconnect keeps registered-ID order
+    step([1, 2]);
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 1, rpcSessionId: "replacement" }));
-    step([2]); // remap to an unconnected RPC id
+    step([2]);
     store.dispatch(sessionConnecting("replacement"));
     store.dispatch(sessionConnected("replacement"));
     step([1, 2]);
     store.dispatch(sessionRemoved("rpc-2"));
-    step([1]); // session removal
+    step([1]);
     store.dispatch(piRpcSessionUnregistered(1));
-    step([]); // unregister
+    step([]);
   });
 
   it("preserves the registered-ID order when it changes", () => {

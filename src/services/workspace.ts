@@ -94,7 +94,6 @@ export function runGithubAuthSetupGit(confirmed: boolean) {
   return invoke<PrerequisiteCheckResult>("run_github_auth_setup_git", { confirmed });
 }
 
-/** Exact selected-root absence observation; errors are not absence. */
 export function workspaceDirectoryMissing(workspaceRoot: string, path: string) {
   return invoke<boolean>("workspace_directory_missing", { workspaceRoot, path });
 }
@@ -126,7 +125,6 @@ export function openWorkspacePathInDefaultApp(path: string) {
   return invoke<void>("open_workspace_path_in_default_app", { path });
 }
 
-/** Explicit user-open fallback; native rechecks selected workspace and route roots. */
 export function openOutsidePreviewInDefaultApp(workspace: string, path: string, log: boolean) {
   return invoke<boolean>("open_outside_preview_in_default_app", { workspace, path, log });
 }

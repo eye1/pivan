@@ -7,7 +7,6 @@ import {
 
 const TIMING_REFRESH_MS = 10_000;
 
-/** Timing-only sampling. Parent renders neither publish raw facts nor postpone the deadline. */
 export function useTimingPresentation(input: TimingPresentationInput) {
   const element = useRef<HTMLElement>(null);
   const [sample, setSample] = useState(() => sampleTimingPresentation(input, Date.now()));
@@ -18,7 +17,6 @@ export function useTimingPresentation(input: TimingPresentationInput) {
   const suspended = useRef(false);
   const key = timingPresentationKey(input);
   const onInteractionChange = useCallback((active: boolean) => {
-    // Both opening and ending an interaction establish a fresh cooldown.
     nextAt.current = Date.now() + TIMING_REFRESH_MS;
     setInteracting(active);
   }, []);
@@ -46,7 +44,6 @@ export function useTimingPresentation(input: TimingPresentationInput) {
       nextAt.current = Date.now() + TIMING_REFRESH_MS;
       setSample(sampleTimingPresentation(input, Date.now()));
     };
-    // Important events update in place even while a tooltip is held open.
     if (key !== sample.key || suspended.current) {
       suspended.current = false;
       publish();

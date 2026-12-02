@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Exact packaged extension + Pi RPC proof with a provider-free Claude fixture.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -26,8 +25,6 @@ writeFileSync(
 const bundle = join(repo, "src-tauri/bundled-pi-cli");
 const cli = join(bundle, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
 const extension = join(bundle, "node_modules/@earendil-works/pi-claude-code/src/index.ts");
-// Exercise the shipped replay correction, including carriers from before the fix.
-// This pure request rewrite performs no authentication or network operation.
 const { createJiti } = await import(
   pathToFileURL(
     join(
@@ -75,8 +72,6 @@ assert.deepEqual(
   { effort: "high" },
 );
 
-// Source receipts are per upstream chunk, not per translated frame or finish.
-// This controlled clock proves grouping only, not real provider generation time.
 const { AnthropicCapture } = await jiti.import(
   join(bundle, "node_modules/@earendil-works/pi-claude-code/src/turn-relay.ts"),
 );
@@ -314,8 +309,6 @@ try {
 } finally {
   await disabled.stop();
 }
-// A populated general catalog must initialize availability, not merely read the
-// empty snapshot of create(refreshOnCreate:false). No real key or endpoint.
 writeFileSync(
   join(home, ".pi/agent/models.json"),
   JSON.stringify({
@@ -369,13 +362,9 @@ assert(
   JSON.stringify(offlineCatalog),
 );
 assert.equal(discoveryCount(), beforeOffline, "Explicit offline must suppress discovery");
-// Exercise the real helper/extension cancellation path, including its detached
-// discovery CLI. Native cancellation sends SIGTERM before its hard-kill bound.
 writeFileSync(join(root, "mode"), "hold-catalog");
 const cancellationHome = join(root, "catalog-cancellation-home");
 mkdirSync(join(cancellationHome, ".pi/agent"), { recursive: true });
-// The populated general-catalog scenario must not lend its warm metadata cache
-// to this specifically cold, held-discovery cancellation scenario.
 const cancellationEnv = {
   ...env,
   HOME: cancellationHome,
@@ -489,7 +478,6 @@ try {
       .some((record) => record.type === "tool_execution_end" && record.isError === true),
     "Pivan guard must still block a forbidden read",
   );
-  // Retry is disabled for the host-wide scenarios above; enable it for abort and signal exit.
   await active.request("set_auto_retry", { enabled: true });
   start = active.records.length;
   await active.request("prompt", { message: "abort-fixture" });
@@ -508,7 +496,6 @@ try {
     !active.records.slice(start).some((record) => record.type === "auto_retry_start"),
     "A user abort must never be auto-retried",
   );
-  // A CLI child killed by a signal mid-turn is retried by Pi without a second prompt.
   start = active.records.length;
   await active.request("prompt", { message: "signal-fixture" });
   await active.wait((record) => record.type === "auto_retry_start", start);
@@ -556,8 +543,6 @@ try {
       .every((row) => row.assistantMessageEvent.streamTiming === undefined),
     "CLI events must never masquerade as upstream SSE receipts",
   );
-  // Recreate an already-interrupted persisted session by retaining its actual
-  // assistant tool call but not the later result, then Resume in a fresh host.
   await active.stop();
   const lines = readFileSync(session, "utf8").trim().split("\n");
   const callIndex = lines.findIndex((line) => {

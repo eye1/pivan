@@ -1,4 +1,3 @@
-//! Shared live observations for attachment and bounded connection recovery, never a replay journal.
 use super::{PiRpcShellContextInput, RpcGlobalState};
 use pivan_domain::pi_live::measurement::Snapshot;
 use serde::Serialize;
@@ -196,8 +195,6 @@ impl LiveRecovery {
             }
             "switch_session" | "resume_session" | "new_session" | "clone" | "fork"
             | "session_branch" | "navigate_tree" => {
-                // Attempts invalidate an in-flight read; failed/cancelled switches do not
-                // erase current facts. No filesystem baseline or inferred identity.
                 self.invalidate_timing();
             }
             _ => {}
@@ -501,7 +498,6 @@ fn read_cut(
     Ok((recovery, cut))
 }
 
-/// Fresh, correlated inactive state for the exact retained owner and history.
 pub(super) fn connection_inactive(
     state: &RpcGlobalState,
     session_id: &str,
@@ -539,11 +535,7 @@ pub(crate) fn attach(
     current: impl Fn() -> Result<(), String>,
 ) -> Result<Attachment, String> {
     let (identity, state_cut) = read_cut(state, session_id, root, "get_state", true, &current)?;
-    // Optional component: a failed stats read must not discard history/live recovery.
     let stats_cut = read_cut(state, session_id, root, "get_session_stats", true, &current).ok();
-    // Pinned Pi get_entries snapshots original SessionManager entries in a synchronous
-    // command turn, including unflushed messages and fork/branch history. get_messages
-    // is model context and must never stand in for original history.
     let (recovery, mut cut) = read_cut(state, session_id, root, "get_entries", true, &current)?;
     if !Arc::ptr_eq(&identity, &recovery) || state_cut.identity_epoch != cut.identity_epoch {
         return Err("Live identity changed during attachment".into());
@@ -574,8 +566,6 @@ pub(crate) fn attach(
     };
     let mut history =
         crate::pi_history::load_recovery_activity(std::path::Path::new(path), entries)?;
-    // get_entries contains original entries but no session header. Its correlated
-    // get_state identity supplies provenance without reading a second history source.
     if history["activityRange"].is_object() {
         history["activityRange"]["sessionId"] = runtime["sessionId"].clone();
     }

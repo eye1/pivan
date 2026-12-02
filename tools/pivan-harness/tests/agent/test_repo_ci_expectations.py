@@ -1,4 +1,3 @@
-"""Saved setup trust, no recurring configuration discovery, actual CLI/effect smoke."""
 import copy
 import json
 import os
@@ -223,7 +222,6 @@ def test_actual_public_cli_saved_setup_smoke(cli, mode, outcome):
             else:
                 check['conclusion'] = 'failure' if mode == 'failed' else mode
             path.write_text(json.dumps(data))
-    # Inaccessible configuration does not matter: fixture files are absent.
     for name in ('branch', 'protection', 'rules'):
         (root / f'provider/{name}.json').unlink()
     result = subprocess.run([*command, '--max-seconds', '3', '--interval-seconds', '1'],
@@ -279,7 +277,6 @@ def test_wait_ready_is_not_merge_approval_and_final_setup_recheck(tmp_path, monk
                          provider_factory=lambda *_: type('P', (), {'error': None,
                              'query': lambda self, args: p.query(args) if args[0] == 'api' else p.pr})())
     assert result['outcome'] == 'ready'
-    # rebind_head creates independent immutable DTO copies; mutate the actual live list.
     p.checks[0].update(status='completed', conclusion='failure')
     from types import SimpleNamespace
     actual = POLICY.run

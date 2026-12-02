@@ -35,7 +35,6 @@ import remote_ci_attempts as attempts
 
 
 def provider_cached(function):
-    """One bounded ephemeral query cache per explicit legacy proof decision."""
     @wraps(function)
     def wrapped(*args, **kwargs):
         global _PROVIDER_CACHE
@@ -50,8 +49,6 @@ def provider_cached(function):
 
 
 def load_validator():
-    # Packaged implementations are immutable within a process. Keep one selected
-    # runtime only; record reads and every validate() call remain fresh.
     global _VALIDATOR_CACHE
     runtime_root = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1])).resolve()
     module_path = (runtime_root / "agent" / "rh-kanban-json-validate.py").resolve()
@@ -130,8 +127,6 @@ def deterministic_request_id(payload: dict[str, Any]) -> str:
         "requiredSha": payload["requiredSha"],
         "pullRequest": payload["pullRequest"],
     }
-    # Enriched base enrollment retains the original legacy digest inputs. This
-    # is identity compatibility, never an execution grant or coverage receipt.
     identity = payload.get("enrollmentIdentity")
     if identity is not None:
         stable.update({key: identity[key] for key in ("repository", "workflow", "requiredChecks")})
@@ -207,8 +202,6 @@ def build_request(
 def atomic_write_if_changed(path: Path, original_text: str, metadata: dict[str, Any], *, observation_only: bool = False,
                             expected_identity: tuple[int, int] | None = None) -> bool:
     import task_completion
-    # Pin identity before waiting; an old task's observation must not land in a
-    # replacement directory. Provider I/O is outside this short critical section.
     identity = path.parent.stat(follow_symlinks=False)
     identity = expected_identity or (identity.st_dev, identity.st_ino)
     with task_completion.kanban_writer(path.parent):
@@ -217,8 +210,6 @@ def atomic_write_if_changed(path: Path, original_text: str, metadata: dict[str, 
         current_text = current_bytes.decode("utf-8")
         if current_text != original_text:
             original, current = json.loads(original_text), json.loads(current_text)
-            # Only observation commits can carry their remoteCi delta over an
-            # exact close. No control/registration writer borrows this exception.
             if (not observation_only or not task_completion.close_delta_only(original, current)
                     or {k: v for k, v in metadata.items() if k != "remoteCi"}
                     != {k: v for k, v in original.items() if k != "remoteCi"}):
@@ -233,7 +224,6 @@ def atomic_write_if_changed(path: Path, original_text: str, metadata: dict[str, 
 
 
 def semantic_request_equal(left: dict[str, Any], right: dict[str, Any]) -> bool:
-    """Optional display/workflow detail is not a new obligation; IDs stay immutable."""
     return bool(all(left.get(key) == right.get(key) for key in
                     ("epicId", "taskId", "kind", "targetRef", "requiredSha"))
                 and set(left.get("requiredChecks") or []) == set(right.get("requiredChecks") or [])
@@ -245,11 +235,9 @@ def semantic_request_equal(left: dict[str, Any], right: dict[str, Any]) -> bool:
 
 
 def enrollment_workflow(left: dict[str, Any], right: dict[str, Any], repository: dict[str, Any]) -> dict[str, Any] | None:
-    """Bind optional workflow detail conservatively, outside the commit lock."""
     keys = ("name", "path", "id")
     if any(left.get(key) and right.get(key) and left[key] != right[key] for key in keys):
         return None
-    # Unknown extension conflicts cannot be resolved by provider identity.
     if any(left.get(key) != value for key, value in right.items() if key not in keys):
         return None
     merged = {**right, **left}
@@ -268,7 +256,7 @@ def enrollment_workflow(left: dict[str, Any], right: dict[str, Any], repository:
                 for item in workflows)
                 or len({item["id"] for item in workflows}) != len(workflows)
                 or len({item["path"] for item in workflows}) != len(workflows)):
-            return None  # A malformed row cannot be silently excluded from uniqueness proof.
+            return None
         def matches(workflow, supplied):
             return (isinstance(workflow, dict) and all(workflow.get(key) is not None for key in keys)
                     and all(not supplied.get(key) or str(workflow[key]) == supplied[key] for key in keys))
@@ -276,14 +264,13 @@ def enrollment_workflow(left: dict[str, Any], right: dict[str, Any], repository:
         b = [item for item in workflows if matches(item, right)]
         if len(a) != 1 or len(b) != 1 or a[0] != b[0]:
             return None
-        return merged  # Binding is proof, not a reason to backfill unsupplied display fields.
+        return merged
     except (RuntimeError, KeyError, TypeError, ValueError):
-        return None  # Unavailable/ambiguous binding retains independent contracts.
+        return None
 
 
 def enroll_base_request(active: list[dict[str, Any]], request: dict[str, Any], *,
                         canonical_identity: tuple[str, str, str, str] | None = None) -> dict[str, Any]:
-    """Shared producer upsert; legacy IDs/history/control bytes never migrate."""
     if request.get("kind") != "base":
         for existing in active:
             if semantic_request_equal(existing, request):
@@ -295,9 +282,6 @@ def enroll_base_request(active: list[dict[str, Any]], request: dict[str, Any], *
                    ("epicId", "taskId", "kind", "targetBranch", "targetRef", "requiredSha", "pullRequest")):
             continue
         if any(existing.get(key) != request.get(key) for key in ("epicPath", "taskPath")):
-            # A digest-valid same-scope legacy replay may retain old path
-            # provenance in this already-bound canonical file. Never follow or
-            # rewrite those paths, or transfer this to control execution.
             if (canonical_identity is None or canonical_identity != tuple(request.get(key) for key in
                     ("epicId", "epicPath", "taskId", "taskPath"))
                     or existing.get("requestId") != deterministic_request_id(existing)
@@ -306,8 +290,6 @@ def enroll_base_request(active: list[dict[str, Any]], request: dict[str, Any], *
                 continue
         if not repository_equal(existing.get("repository"), request.get("repository")):
             continue
-        # Incoming default state is not an observation. Conflicting explicit
-        # control or opaque provenance remains independent rather than combined.
         known = {"requestId", "epicId", "epicPath", "taskId", "taskPath", "repository", "kind", "workflow",
                  "requiredChecks", "targetBranch", "targetRef", "requiredSha", "pullRequest", "registeredAt",
                  "state", "lastObservation", "enrollmentIdentity"}
@@ -322,8 +304,6 @@ def enroll_base_request(active: list[dict[str, Any]], request: dict[str, Any], *
         checks = existing["requiredChecks"]
         if not set(request["requiredChecks"]) <= set(checks):
             checks = sorted(set(checks) | set(request["requiredChecks"]))
-        # Missing optional data never creates a write. Only actual enrichment
-        # records original hash inputs, once, before changing effective scope.
         if checks != existing["requiredChecks"] or workflow != existing["workflow"]:
             existing.setdefault("enrollmentIdentity", {"version": 1, **copy.deepcopy({
                 key: existing[key] for key in ("repository", "workflow", "requiredChecks")})})
@@ -335,7 +315,6 @@ def enroll_base_request(active: list[dict[str, Any]], request: dict[str, Any], *
 
 
 def enroll_request(metadata: dict[str, Any], request: dict[str, Any], *, kanban_path: Path | None = None) -> tuple[dict[str, Any], bool]:
-    """One enrollment owner for registration and provider-confirmed base reconciliation."""
     remote = metadata.setdefault("remoteCi", {"activeRequests": [], "runHistory": []})
     active = remote["activeRequests"]
     canonical_identity = task_identity(kanban_path) if kanban_path is not None else None
@@ -351,12 +330,6 @@ def enroll_request(metadata: dict[str, Any], request: dict[str, Any], *, kanban_
 
 def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
                        metadata: dict[str, Any]) -> str | None:
-    """Reconstruct the immutable digest; history alone cannot invent a contract.
-
-    The digest binds revision/check scope/PR/ref, which v1 receipts do not store.
-    Receipt repository/workflow retain the original optional identity details.
-    Missing/changed scopes therefore cannot borrow another retired ID.
-    """
     for index, entry in enumerate(history):
         if not isinstance(entry, dict) or entry.get("status") != "completed" or entry.get("conclusion") != "success":
             continue
@@ -371,9 +344,6 @@ def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
                 continue
             candidate = {**request, "repository": original["repository"], "workflow": original["workflow"]}
             if request.get("kind") == "base" and original.get("enrollmentIdentity") is not None:
-                # The legacy digest no longer encodes effective enrichment. A
-                # new requirement cannot borrow an older retired scope merely
-                # because original hash inputs reconstruct the same ID.
                 scope = entry.get("coverage") or {}
                 if (scope.get("requiredSha") != request.get("requiredSha")
                         or not set(request.get("requiredChecks") or []) <= set(scope.get("requiredChecks") or [])):
@@ -409,8 +379,6 @@ def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
                 request, entry, entry.get("checks") or [], [item for _, item in failures], successes=successes
             )[0]:
                 return rid
-            # Ordered attributed writer receipts already bind inclusion. Re-read
-            # provider coverage if there is no adverse receipt to anchor that proof.
             if not failures:
                 identity["requestId"] = rid
                 action, _, proof = observe_request(identity)
@@ -420,7 +388,7 @@ def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
             elif alarm_outcome_passed(request, entry, entry.get("checks") or [], [item for _, item in failures], successes=successes)[0]:
                 return rid
         except (RuntimeError, KeyError, TypeError, ValueError):
-            continue  # Unavailable retirement proof conservatively enrolls.
+            continue
     return None
 
 
@@ -452,7 +420,6 @@ def _upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any
         return {"changed": False, "requestId": request["requestId"], "kanban": str(kanban_path), "resolved": True}
     if request.get("kind") == "base":
         active[:], _ = remove_superseded_feature_requests(metadata, active, remote_ci["runHistory"])
-    # Keep active requests stable for deterministic diffs.
     active.sort(key=lambda item: item.get("requestId", "") if isinstance(item, dict) else "")
     validator = load_validator()
     validator.validate(metadata, profile="active")
@@ -580,7 +547,7 @@ def existing_request_contract(
             checks = request.get("requiredChecks")
             contracts.append((dict(workflow), list(checks) if isinstance(checks, list) else []))
             if pull_request is None:
-                return contracts[0]  # Compatibility: outcomes reader asks only whether enrollment exists.
+                return contracts[0]
     if not contracts:
         return None
     workflow, checks = contracts[0]
@@ -718,12 +685,6 @@ def history_success_covers_failure(failed: dict[str, Any], success: dict[str, An
                                   branches: set[str], checks: list[str], *,
                                   witnesses: list[dict[str, Any]] | None = None,
                                   successes: list[dict[str, Any]] = (), require_job_coverage: bool = False) -> bool:
-    """Consume ordered, provider-verified writer receipts; never infer provider order.
-
-    Callers establish an earlier attributed failure and a later success receipt.
-    The writer proves revision inclusion and provider creation/attempt order
-    before sharing the original requestId; same-run readers rebind exact attempts.
-    """
     decision = effective_checks_passed if require_job_coverage else alarm_outcome_passed
     return bool(success.get("status") == "completed" and success.get("conclusion") == "success"
                 and success.get("runId") is not None and failed.get("runId") is not None
@@ -743,7 +704,6 @@ def history_success_covers_failure(failed: dict[str, Any], success: dict[str, An
 
 
 def same_run_history_order(failed: dict[str, Any], success: dict[str, Any]) -> bool:
-    """Retained attempts are labels, not authority: rebind both to provider jobs."""
     if attempts.attempt(success) is None:
         return False
     try:
@@ -759,11 +719,6 @@ def same_run_history_order(failed: dict[str, Any], success: dict[str, Any]) -> b
 
 def scoped_retained_failures(request: dict[str, Any], success: dict[str, Any],
                              failures: list[tuple[int, dict[str, Any]]]) -> list[tuple[int, dict[str, Any]]]:
-    """Reuse pinned-delivery chronology when consuming writer coverage on restart.
-
-    A later independent main regression stays raw but cannot resurrect a proved
-    delivery. Exact provider identity/order is required; append time is not proof.
-    """
     coverage = success.get("coverage") or {}
     if request.get("kind") != "base" or coverage.get("requiredSha") != request.get("requiredSha"):
         return failures
@@ -786,12 +741,6 @@ def scoped_retained_failures(request: dict[str, Any], success: dict[str, Any],
 
 def retained_contract_passed(metadata: dict[str, Any], request: dict[str, Any], *,
                              require_job_coverage: bool = False) -> bool:
-    """Read-only consumer of ordered writer receipts; no enrollment or polling.
-
-    Identity, revision inclusion and provider order were verified by the writer.
-    Alarm readers use outcomes. The independent worktree coverage consumer opts
-    into its pre-existing per-job proof; alarm settlement cannot waive that gate.
-    """
     if request.get("requestId") != deterministic_request_id(request):
         return False
     history = (metadata.get("remoteCi") or {}).get("runHistory") or []
@@ -810,7 +759,6 @@ def retained_contract_passed(metadata: dict[str, Any], request: dict[str, Any], 
                 metadata, request, history, require_job_coverage=require_job_coverage
             ):
                 return True
-            # Included later revisions need the existing explicit writer witness.
             coverage = entry.get("coverage") or {}
             if (entry.get("branch") != request_target_branch(request)
                     or coverage.get("requiredSha") != request.get("requiredSha")):
@@ -829,12 +777,6 @@ def retained_contract_passed(metadata: dict[str, Any], request: dict[str, Any], 
 
 
 def worktree_ci_satisfied(kanban_path: Path, metadata: dict[str, Any], resource: dict[str, Any], head: str) -> bool:
-    """Bind positive retained coverage to every recorded PR and this physical HEAD.
-
-    Legacy history lacks full retired contracts. Reconstruct only candidates whose
-    immutable digest is actually attributed in retained history; missing evidence
-    is unknown, never an empty-enrollment pass. No provider run polling/mutation.
-    """
     remote = metadata.get("remoteCi") or {}
     history = remote.get("runHistory") or []
     if not history or any(not retained_contract_passed(metadata, request, require_job_coverage=True)
@@ -842,7 +784,7 @@ def worktree_ci_satisfied(kanban_path: Path, metadata: dict[str, Any], resource:
         return False
     prs = resource["metadata"].get("pullRequests") or []
     if not prs:
-        return False  # no established no-applicable-CI proof
+        return False
     for pr in prs:
         owner, name = repository_from_pr_url(pr.get("url"))
         matches = [entry for entry in history if repository_equal(entry.get("repository"), {"owner": owner, "name": name})]
@@ -878,8 +820,6 @@ def remove_superseded_feature_requests(
             if history is not None and success_history_supersedes_feature(metadata, request, history):
                 removed += 1
                 continue
-            # Keep the registered contract inspectable while its replacement is
-            # pending; base registration alone cannot prove stale feature CI.
             observation = request.get("lastObservation") or {}
             if request.get("state") == "pending" and str(observation.get("status") or "").lower() in PENDING_STATUSES:
                 filtered.append(request)
@@ -900,8 +840,6 @@ def register_pr_json(args: argparse.Namespace) -> int:
     outputs = []
     for item in pr_items(args.pr_json):
         owner, name = repository_from_pr_url(item.get("url"))
-        # New background enrollment owns repository/branch facts, not another
-        # indefinite task alarm. Explicit legacy hosted coverage stays separate.
         import branch_health
         from terminal_gate_facts import owner as gate_owner
         metadata = json.loads(kanban_path.read_text())
@@ -1036,7 +974,6 @@ def run_branch(run: dict[str, Any]) -> str | None:
 def run_sort_key(run: dict[str, Any]) -> tuple[str, str, int]:
     updated_at = first_nonempty(run.get("updatedAt"), run.get("updated_at")) or ""
     created_at = first_nonempty(run.get("createdAt"), run.get("created_at")) or ""
-    # A late cancellation update must not make an older run the replacement.
     return (str(created_at), str(updated_at), run_id(run) or -1)
 
 
@@ -1061,16 +998,11 @@ def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_ch
     rid = run_id(run)
     if rid is None:
         return []
-    # Reruns use exact metadata and complete attempt jobs, never a mutable latest
-    # summary paired with another attempt's jobs. No wire field is introduced.
     attempt_raw = None
     if (attempts.attempt(run) or 1) > 1 or run.get("event") == "pull_request":
-        # Same-repository PR identity is not present in the run-list projection.
-        # Bind its raw head_repository before treating that outcome as recovery.
         attempt_raw = attempts.provider_run(gh_json, repository, run)
         run.update(attempts.manifest(attempt_raw))
     args = ["run", "view", str(rid), "--repo", f"{repository['owner']}/{repository['name']}", "--json", "jobs"]
-    # Pin complete manifests to their exact attempt, independently of branch health.
     if detail_identity(repository, run, required_checks) is not None:
         args.extend(["--attempt", str(run["attempt"])])
     if attempt_raw is not None:
@@ -1087,8 +1019,6 @@ def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_ch
         if not isinstance(job, dict) or not first_nonempty(job.get("name")) or not first_nonempty(job.get("status")):
             raise RuntimeError("incremental CI proof unavailable: incomplete provider job data")
         name = first_nonempty(job.get("name")) or "Unnamed job"
-        # Preserve the whole raw job topology. Empty/pre-enumeration scopes and
-        # observed failed jobs must not disappear behind the enrolled name list.
         normalized.append({
             "name": name,
             "status": first_nonempty(job.get("status")),
@@ -1116,19 +1046,13 @@ def unchanged_check_inputs(repository: dict[str, Any], before: str, after: str, 
 
 def inherited_check_applies(request: dict[str, Any], witness: dict[str, Any], success: dict[str, Any],
                             failures: list[dict[str, Any]], name: str) -> bool:
-    """An actual intermediate job, positively bound to order, inputs and inclusion.
-
-    Aggregate failure does not erase other actual passing jobs. Conversely, an
-    earlier pass cannot replace a later failure of this check. Reuse schema-v1
-    raw receipts; provider creation/attempt facts are reread, never invented.
-    """
     import incremental_ci_coverage
 
     if (run_branch(witness) != run_branch(success)
         or (request.get("kind") == "base" and run_branch(witness) != request_target_branch(request))):
         return False
     if not unchanged_check_inputs(request["repository"], run_head_sha(witness), run_head_sha(success), name):
-        return False  # Cheap refusal before exact provider identity/job reads.
+        return False
 
     def provider(entry):
         normalized = {**entry, "runId": entry.get("runId") or run_id(entry),
@@ -1200,7 +1124,6 @@ def retained_success_witnesses(request: dict[str, Any], history: list[dict[str, 
 
 def unaffected_check_coverage(request: dict[str, Any], success: dict[str, Any], actual: dict[str, Any],
                               name: str, prior: list[dict[str, Any]]) -> tuple[bool, str | None]:
-    """Keep the existing cheap unaffected-input/conditional proof before composition."""
     if not prior and name not in {"Scaffold ownership", "Harness tests (Linux)", "Harness tooling (Linux)", "Release-note fragments"}:
         return False, f"incremental CI unresolved: missing prior success/input proof for {name}"
     witnesses = prior or [{"headSha": request.get("requiredSha")}]
@@ -1219,21 +1142,11 @@ def unaffected_check_coverage(request: dict[str, Any], success: dict[str, Any], 
 def alarm_outcome_passed(request: dict[str, Any], success: dict[str, Any], checks: list[dict[str, Any]],
                          failures: list[dict[str, Any]], *, successes: list[dict[str, Any]] = (),
                          used_witnesses: list[dict[str, Any]] | None = None) -> tuple[bool, str | None]:
-    """Historical alarm settlement, not per-job coverage or current-check admission.
-
-    Callers bind repository/workflow/revision and provider run/attempt chronology
-    before writing or consuming an attributed receipt. Old job inventories and
-    input trees are history, not obligations for a later successful workflow.
-    Keep raw skipped jobs and adverse receipts; never manufacture passing jobs.
-    """
     if success.get("status") != "completed" or success.get("conclusion") != "success":
         return False, "CI alarm unresolved: replacement workflow is not completed success"
     if not checks or any(not job.get("name") or job.get("status") != "completed"
                          or job.get("conclusion") not in {"success", "skipped", "neutral"} for job in checks):
         return False, "CI alarm proof unavailable: incomplete or contradictory successful workflow jobs"
-    # Empty adverse receipts cannot identify their original attempt from jobs.
-    # Preserve the existing exact startup/provider completeness proof, without
-    # requiring old job names or input equivalence in the successful workflow.
     empty_failures = [failure for failure in failures
                       if failure.get("conclusion") == "failure" and not failure.get("checks")]
     if empty_failures:
@@ -1255,7 +1168,6 @@ def alarm_outcome_passed(request: dict[str, Any], success: dict[str, Any], check
 def effective_checks_passed(request: dict[str, Any], success: dict[str, Any], checks: list[dict[str, Any]],
                             failures: list[dict[str, Any]], *, successes: list[dict[str, Any]] = (),
                             used_witnesses: list[dict[str, Any]] | None = None) -> tuple[bool, str | None]:
-    """Actual pass, inherited pass or proven conditional N/A; never synthetic jobs."""
     if success.get("status") != "completed" or success.get("conclusion") != "success" or required_check_failed(checks):
         return False, "incremental CI unresolved: actual failed or incomplete replacement run"
     if not checks or any(job.get("status") != "completed" for job in checks):
@@ -1264,8 +1176,6 @@ def effective_checks_passed(request: dict[str, Any], success: dict[str, Any], ch
                         if failure.get("conclusion") == "failure" and not failure.get("checks")]
     if startup_failures:
         try:
-            # No executable original topology exists to inherit: require actual
-            # complete successful replacement jobs and every enrolled obligation.
             raw = attempts.single_workflow_run(gh_json, request["repository"], success, request["workflow"])
             actual = attempts.jobs(gh_json, request["repository"], raw)
             if (not attempts.same_jobs(checks, actual)
@@ -1284,7 +1194,6 @@ def effective_checks_passed(request: dict[str, Any], success: dict[str, Any], ch
                     if job.get("conclusion") in FAILURE_CONCLUSIONS - {"cancelled"}}
     cancelled_names = {job.get("name") for failure in failures for job in failure.get("checks") or []
                        if job.get("conclusion") == "cancelled"}
-    # Identity-proven pre-enumeration cancellations still owe the whole contract.
     if any(failure.get("conclusion") == "cancelled" and not failure.get("checks") for failure in failures):
         cancelled_names |= required
     required |= failed_names | cancelled_names
@@ -1332,14 +1241,11 @@ def effective_checks_passed(request: dict[str, Any], success: dict[str, Any], ch
                                                               [witness for witness in prior if witness not in successes])
             if covered:
                 continue
-        # New composition uses exact provider proof even when the source run
-        # failed another job. Select one valid witness, not equality with every
-        # obsolete passing input. Missing proofs never become a green exemption.
         inherited = False
         proof_error = None
         for witness in prior:
             if name not in failed_names | cancelled_names and witness not in successes:
-                continue  # Preserve existing unaffected inheritance query bounds.
+                continue
             try:
                 if inherited_check_applies(request, witness, success, failures, name):
                     inherited = True
@@ -1414,12 +1320,10 @@ def history_from_observation(request: dict[str, Any], observation: dict[str, Any
         try:
             dated = datetime.fromisoformat(created.replace("Z", "+00:00"))
             if dated.tzinfo is not None:
-                # Existing schema-v1 witness preserves original check scope after
-                # retirement. Observation time is never provider creation order.
                 coverage = {"version": 1, "requiredSha": request["requiredSha"],
                             "requiredChecks": list(request.get("requiredChecks") or []), "createdAt": created}
         except ValueError:
-            pass  # Missing/malformed provider age remains unproven legacy history.
+            pass
     return {
         **({"coverage": coverage} if coverage is not None else {}),
         **({"enrollmentIdentity": copy.deepcopy(request["enrollmentIdentity"])} if request.get("enrollmentIdentity") else {}),
@@ -1441,10 +1345,6 @@ def history_from_observation(request: dict[str, Any], observation: dict[str, Any
         "checks": observation["checks"],
     }
 
-
-# Only these Kanban subobjects participate in lossless observation updates.
-# Absent optional known fields (especially coverage) must never be backfilled
-# from a previous receipt; that could invent a cleanup/merge witness.
 def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
     workflow = workflow_selector(request["workflow"])
     if not workflow:
@@ -1465,7 +1365,6 @@ def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
 @provider_cached
 def retained_provider_run(request: dict[str, Any], receipt: dict[str, Any], runs: list[dict[str, Any]],
                           *, explain: bool = False) -> dict[str, Any] | None:
-    """Bounded exact lookup, not archival search or trust in a retained ID alone."""
     matches = [run for run in runs if run_id(run) == receipt.get("runId")]
     if receipt.get("conclusion") == "failure" and not receipt.get("checks"):
         try:
@@ -1476,8 +1375,6 @@ def retained_provider_run(request: dict[str, Any], receipt: dict[str, Any], runs
                 return provider
         except (RuntimeError, KeyError, TypeError, ValueError):
             return None
-    # Explicit retained attempts (or a legacy receipt contradicted by a rerun)
-    # need bounded exact association, not the latest manifest's conclusion.
     partial = receipt.get("status") in PENDING_STATUSES and required_check_failed(receipt.get("checks") or [])
     if partial or attempts.attempt(receipt) is not None or (len(matches) == 1 and (attempts.attempt(matches[0]) or 1) > 1):
         try:
@@ -1497,9 +1394,7 @@ def retained_provider_run(request: dict[str, Any], receipt: dict[str, Any], runs
         try:
             raw = gh_json(["api", f"repos/{repository['owner']}/{repository['name']}/actions/runs/{rid}"])
         except RuntimeError:
-            return None  # A genuinely unavailable exact witness remains conservative.
-        # Schema1 cannot attest an earlier retry attempt. A contradictory current
-        # attempt or identity is never repaired by a green aggregate badge.
+            return None
         if (not isinstance(raw, dict) or raw.get("id") != rid or raw.get("run_attempt") != 1
             or (raw.get("repository") or {}).get("full_name") != f"{repository['owner']}/{repository['name']}"
             or not attempts.supported_event(repository, raw)
@@ -1522,7 +1417,6 @@ def retained_provider_run(request: dict[str, Any], receipt: dict[str, Any], runs
 
 
 def replacement_run_matches_request(request: dict[str, Any], run: dict[str, Any]) -> bool:
-    """The provider query is repo/workflow scoped; also reject contradictory payloads."""
     repository = request["repository"]
     expected_url = f"https://github.com/{repository['owner']}/{repository['name']}/actions/runs/"
     return bool(
@@ -1557,7 +1451,6 @@ def receipt_is_adverse(receipt: dict[str, Any]) -> bool:
 
 def uncorroborated_adverse(receipts: list[dict[str, Any]], witnesses: list[dict[str, Any]] = (),
                            context: dict[str, Any] | None = None, runs: list[dict[str, Any]] = ()) -> list[dict[str, Any]]:
-    """Use a consistent retained terminal receipt as the proof candidate, not a duplicate snapshot."""
     return [receipt for receipt in receipts if not (
         receipt.get("status") in PENDING_STATUSES
         and not any(run_id(run) == receipt.get("runId") and (attempts.attempt(run) or 1) > 1 for run in runs)
@@ -1580,12 +1473,6 @@ def pending_replaces_cancelled(
     request: dict[str, Any], cancelled: dict[str, Any], pending: dict[str, Any],
     pending_checks: list[dict[str, Any]], cancelled_checks: list[dict[str, Any]],
 ) -> bool:
-    """One cancellation-only effective-evidence rule, without synthetic success.
-
-    createdAt is provider creation order, not completion/update order. Same-run
-    attempts are deliberately refused: v1 observations cannot attest the older
-    attempt. Both callers supply covered runs from the bounded workflow query.
-    """
     from datetime import datetime
 
     if not (run_terminal_failure(cancelled) and str(cancelled.get("conclusion") or "").lower() == "cancelled"):
@@ -1611,10 +1498,6 @@ def proven_empty_cancellation(request: dict[str, Any], run: dict[str, Any], chec
 
 
 def proven_empty_adverse(request: dict[str, Any], run: dict[str, Any], checks: list[dict[str, Any]]) -> bool:
-    # Alarm identity/completeness, not historical job applicability. Both empty
-    # outcomes need exact provider/canonical workflow binding and complete attempt
-    # jobs; recognizing workflow/classifier bytes adds no evidence of zero jobs.
-    # Keep the independent incremental coverage owner and its input guards intact.
     if checks or run.get("conclusion") not in {"failure", "cancelled"} or not replacement_run_matches_request(request, run):
         return False
     try:
@@ -1625,13 +1508,11 @@ def proven_empty_adverse(request: dict[str, Any], run: dict[str, Any], checks: l
 
 
 def successful_replaces_failure(request: dict[str, Any], failed: dict[str, Any], success: dict[str, Any]) -> bool:
-    """Provider creation order, or exact strictly ordered attempts of one run."""
     return bool(all(replacement_run_matches_request(request, run) for run in (failed, success))
                 and provider_success_is_newer(failed, success))
 
 
 def provider_success_is_newer(failed: dict[str, Any], success: dict[str, Any]) -> bool:
-    """Identity/coverage are caller-owned; timestamps must be actual provider creation order."""
     return bool(run_terminal_failure(failed) and run_terminal_success(success)
                 and provider_creation_precedes(failed, success))
 
@@ -1653,7 +1534,6 @@ def provider_creation_precedes(older_run: dict[str, Any], newer_run: dict[str, A
 
 @provider_cached
 def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = ()) -> tuple[str, dict[str, Any] | None, dict[str, Any] | list[dict[str, Any]] | None]:
-    # Returns action: success-cleared | retained | unchanged, updated request, optional history.
     runs = candidate_runs(request)
     for receipt in [*(entry for entry in history if request["requestId"] in (entry.get("requestIds") or [])),
                     request.get("lastObservation") or {}]:
@@ -1692,8 +1572,6 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
             if run_terminal_failure(run):
                 failed_runs.append((run, []))
             continue
-        # Literal display labels (notably skipped matrix placeholders) are not
-        # the effective executable contract. The shared proof below owns it.
         if run_terminal_success(run) and not any(job.get("status") in PENDING_STATUSES for job in checks):
             successful_runs.append((run, checks))
         if run_terminal_failure(run) or (run_pending(run) and required_check_failed(checks)):
@@ -1712,7 +1590,7 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
         matching = [run for run in runs if run_id(run) == receipt.get("runId")]
         partial = receipt.get("status") in PENDING_STATUSES and required_check_failed(receipt.get("checks") or [])
         if not partial and (len(matching) != 1 or (attempts.attempt(matching[0]) or 1) <= 1):
-            continue  # Preserve the existing distinct-run/evicted proof path.
+            continue
         try:
             if len(matching) != 1:
                 raise RuntimeError("rerun CI proof unavailable: original provider run not uniquely bound")
@@ -1728,7 +1606,7 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
         if checks_unavailable or unbound_adverse:
             continue
         if previous_failed and not any(run_id(failed) == previous.get("runId") for failed, _ in failed_runs):
-            continue  # Evicted failure or same-ID attempt lacks older provider provenance.
+            continue
         scoped_failures = [(failed, jobs) for failed, jobs in failed_runs
                            if not (request.get("kind") == "base" and run_terminal_failure(failed) and run_head_sha(failed) != request["requiredSha"]
                                    and provider_creation_precedes(success, failed))]
@@ -1760,13 +1638,10 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
         str(previous.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS
         or required_check_failed(previous.get("checks") or [])
     ) and not any(run_id(failed) == previous.get("runId") for failed, _ in failed_runs):
-        # Keep the adverse receipt intact; report why bounded association failed.
         if coverage_errors:
             updated = {**request, "lastObservation": {**previous, "error": coverage_errors[-1]}}
             return ("unchanged" if updated == request else "retained"), updated, None
         return "unchanged", request, None
-    # Keep every applicable non-cancellation failure authoritative. A pending
-    # candidate must replace every applicable cancellation, not just the first.
     superseded_history = []
     for pending, checks in sorted(pending_runs, key=lambda pair: run_sort_key(pair[0]), reverse=True):
         if checks_unavailable or (failed_runs and not all(pending_replaces_cancelled(request, failed, pending, checks, jobs) for failed, jobs in failed_runs)):
@@ -1809,7 +1684,6 @@ def pr_view_for_request(request: dict[str, Any], *, fresh: bool = True, handoff:
     selector = str(number) if number is not None else first_nonempty(pull_request.get("url"))
     if not selector:
         raise RuntimeError("merge-pending request has no pull request identity")
-    # Admission and post-effect reconciliation must never reuse observation cache.
     query = _gh_json if fresh else gh_json
     return query([
         "pr",
@@ -1868,20 +1742,17 @@ def validate_delegation_authority(metadata: dict[str, Any], request: dict[str, A
 
 
 def validate_handoff_gates(metadata: dict[str, Any]) -> None:
-    """Structured controls only; engineering sufficiency/prose stays with the session."""
     scheduler = metadata.get("scheduler") or {}
     if scheduler.get("stopRequested") or scheduler.get("pauseRequested"):
         raise RuntimeError("delegated merge refused: Stop/Pause is active")
     if metadata.get("autonomyLevel") != "A3" or any((metadata.get("hitlGates") or {}).values()):
         raise RuntimeError("delegated merge refused: current autonomy or selected human gate requires foreground/operator disposition")
-    # Exact saved control tokens, not substring/prose policy adjudication.
     forbidden = {str(item).strip().lower() for item in metadata.get("forbiddenActions", [])}
     if forbidden & {"merge", "no-merge", "deploy", "no-deploy", "merge/deploy actions", "merge/deploy/release actions"}:
         raise RuntimeError("delegated merge refused: explicit merge/deploy action control")
 
 
 def merge_handoff(path: Path, payload: dict[str, str]) -> dict[str, Any]:
-    """Compatibility refusal: no new queued effect, including direct callers."""
     raise RuntimeError("Unattended merge handoff retired; use bounded task-ci-wait and checked foreground delivery")
 
 
@@ -1895,7 +1766,6 @@ def merge_request(metadata: dict[str, Any], request_id: str) -> dict[str, Any]:
 def merge_control(path: Path, request_id: str, action: str, expected_head: str,
                   base_branch: str, generation: int, origin: str | None = None,
                   message_id: str | None = None) -> dict[str, Any]:
-    """Native UI/chat adapter supplies attribution; inspection is never a grant."""
     if action == "grant":
         raise RuntimeError("Unattended merge grants retired; use checked foreground delivery")
     if action not in {"inspect", "revoke"}:
@@ -1907,8 +1777,6 @@ def merge_control(path: Path, request_id: str, action: str, expected_head: str,
         metadata = json.loads(original)
         load_validator().validate(metadata, profile="active")
         request = merge_request(metadata, request_id)
-        # Registration is observable, not authority. Historical controls retain
-        # exact identity validation for inspection/revocation only.
         identity = {**request, "state": "merge-pending"}
         validate_delegation_identity(path, identity)
         control = request.get("mergeDelegation")
@@ -1945,7 +1813,6 @@ def merge_control(path: Path, request_id: str, action: str, expected_head: str,
 
 
 class RemoteCiBusy(RuntimeError):
-    """Only an actual nonblocking remote-CI flock refusal, never a provider error."""
 
     def __init__(self, path: Path, name: str):
         super().__init__("remote CI operation already in progress; retry observation before mutation")
@@ -1959,8 +1826,6 @@ class RemoteCiBusy(RuntimeError):
 
 @contextmanager
 def operation_lock(path: Path, *, name: str = "remote-ci-operation.lock"):
-    # Shared by legacy CLI, observation and explicit app mutation. Never unlink
-    # a live lock inode; all peers use the canonical workspace/task scratch path.
     path = path.resolve()
     epic_id, _, task_id, _ = task_identity(path)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -2039,7 +1904,7 @@ def main(argv: list[str] | None = None) -> int:
         return args.func(args)
     except RemoteCiBusy as exc:
         if args.command not in {"register", "register-pr-json"}:
-            raise  # Other command/observer error contracts remain unchanged.
+            raise
         print(json.dumps(exc.diagnostic(), sort_keys=True))
         return 2
 

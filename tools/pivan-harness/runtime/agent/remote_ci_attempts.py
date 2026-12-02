@@ -1,8 +1,3 @@
-"""Bounded provider attempt identity and complete job evidence (not persisted proof).
-
-Legacy association uses actual job URLs and full raw conclusions, never a guessed
-attempt 1. All reads use the observer's budgeted, invocation-local query adapter.
-"""
 from __future__ import annotations
 
 from collections import Counter
@@ -33,9 +28,6 @@ def provider_run(query, repository, witness, selected=None):
         or raw.get("html_url") != f"https://github.com/{repository['owner']}/{repository['name']}/actions/runs/{rid}"
         or raw.get("head_sha") != witness.get("headSha")
         or raw.get("head_branch") != (witness.get("branch") or witness.get("headBranch"))
-        # Same-repository PR runs carry the enrolled head/branch, not necessarily
-        # a retained pull_requests array (GitHub may return it empty after merge).
-        # This binds raw evidence only; inclusion/applicability remain caller-owned.
         or not supported_event(repository, raw)
         or type(raw.get("workflow_id")) is not int or raw["workflow_id"] <= 0
         or not raw.get("path") or not raw.get("name")
@@ -57,12 +49,6 @@ def supported_event(repository, raw):
 
 
 def single_workflow_run(query, repository, witness, workflow):
-    """Bind pre-job evidence without guessing an earlier empty retry attempt.
-
-    GitHub may report the workflow path as the name when startup fails. Only
-    the canonical workflow endpoint can bind that fallback to the enrolled name.
-    Always read current metadata: an empty legacy receipt cannot identify a retry.
-    """
     if (not workflow.get("path") or not workflow.get("name")
         or (witness.get("workflowName") is not None and witness["workflowName"] not in (workflow["name"], workflow["path"]))
         or (witness.get("workflowDatabaseId") is not None
@@ -132,7 +118,6 @@ def same_jobs(left, right):
 
 
 def partial_jobs_match(receipt, actual):
-    """Bind an unfinished snapshot by unique job URL and immutable terminal facts."""
     if receipt.get("status") not in PENDING_STATUSES or receipt.get("conclusion") is not None:
         return False
     checks = receipt.get("checks") or []
@@ -158,7 +143,6 @@ def partial_jobs_match(receipt, actual):
 
 
 def associate(query, repository, receipt, current):
-    """Return a transient verified older attempt; never modify a legacy receipt."""
     selected, latest = attempt(receipt), attempt(current)
     if latest is None:
         raise RuntimeError("rerun CI proof unavailable: missing positive current attempt")

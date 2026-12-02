@@ -1,4 +1,3 @@
-//! Bounded process-memory execution facts. No IO, scheduling or authority on reads.
 use serde::Serialize;
 use std::sync::{Mutex, OnceLock};
 
@@ -12,7 +11,6 @@ pub(crate) struct StorageRootDiagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resource_limit: Option<&'static str>,
 }
-/// Versioned storage-only refresh facts; interpreted only for this attempt.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StorageRefreshFacts {
@@ -30,7 +28,6 @@ pub(crate) struct StorageRefreshFacts {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cache_error: Option<&'static str>,
 }
-/// Bounded facts captured from this storage cycle, never a later Files snapshot.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StorageAttempt {
@@ -111,7 +108,6 @@ impl Registry {
             .iter()
             .find(|cell| cell.job_id == job && cell.workspace_root.as_deref() == root)
             .and_then(|cell| cell.latest.clone());
-        // Native jobs have one authoritative lifetime, unlike grouped frontend sessions.
         for cell in &mut self.cells {
             if cell.job_id == job {
                 cell.active = false;

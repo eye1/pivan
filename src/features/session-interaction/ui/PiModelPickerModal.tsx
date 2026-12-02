@@ -10,9 +10,6 @@ import {
   piModelValue,
 } from "../../../shared/piModel";
 
-/**
- * Model picker — wraps SelectPickerModal for pi model selection.
- */
 export function ModelPickerModal({
   models,
   sessionId,

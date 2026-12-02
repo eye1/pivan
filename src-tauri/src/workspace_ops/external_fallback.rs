@@ -1,11 +1,8 @@
-//! Narrow eligibility for explicit system-app handoff; never grants file reads.
 use super::{current_workspace_root, ensure_workspace_or_worktree_preview_path, NativeWorkspace};
 use crate::app_paths::{pivan_app_support_dir, pivan_repositories_root, pivan_worktrees_root};
 use pivan_application::workspace::files::FileRead;
 use std::path::{Component, Path, PathBuf};
 
-/// A fresh selected-root check and classification precede every explicit handoff.
-/// A false result preserves the caller's original preview error.
 pub(crate) fn open_if_outside(workspace: &str, requested: &str, log: bool) -> Result<bool, String> {
     if log && !is_log_path(requested) {
         return Ok(false);
@@ -29,8 +26,6 @@ pub(crate) fn open_if_outside(workspace: &str, requested: &str, log: bool) -> Re
         return Ok(false);
     };
     let mut roots = if log {
-        // Log admission enumerates concrete checkouts. Refuse if the catalog
-        // cannot be inspected rather than treating an unknown root as external.
         if let Some(catalog) = &repository_root {
             if ensure_log_catalog_observable(catalog, worktree_root.as_deref()).is_err() {
                 return Ok(false);
@@ -47,7 +42,6 @@ pub(crate) fn open_if_outside(workspace: &str, requested: &str, log: bool) -> Re
         let mut roots = vec![canonical_root];
         roots.extend(repository_root);
         roots.extend(worktree_root);
-        // Never turn an escaped bundled-skill path into an external handoff.
         let Some(support) = pivan_app_support_dir() else {
             return Ok(false);
         };
@@ -58,7 +52,6 @@ pub(crate) fn open_if_outside(workspace: &str, requested: &str, log: bool) -> Re
     };
     roots.sort();
     roots.dedup();
-    // Includes the separate, narrowly admitted bundled-skill preview roots.
     if !log && ensure_workspace_or_worktree_preview_path(&root, requested).is_ok() {
         return Ok(false);
     }

@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { GitDiffViewer } from "../features/git/ui/GitDiffViewer";
 
-// Real views/renderers/pagination; no Redux, Kanban, session or native setup.
 describe("editor diff presentation contracts", () => {
   it("renders absent/loading/text/image/unavailable Git previews and preserves refresh identity", () => {
     const props = {

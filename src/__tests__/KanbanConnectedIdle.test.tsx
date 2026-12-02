@@ -86,7 +86,6 @@ describe("Kanban exact-file Resume identity in production composition", () => {
         );
       let view = renderBoard();
       await act(async () => {});
-      // Sidebar and Kanban consume the real reducers/projections, not a mocked live policy.
       expect(
         document.querySelector(
           `.pi-sessions-sidebar-surface .pi-session-tab-status-${status === "running" ? "busy" : "idle"}`,
@@ -179,7 +178,6 @@ describe("Kanban connected-idle read model", () => {
         );
       }
       let view = renderWithProviders(<ConnectedBoard />, { store });
-      // Cold/remounted boards and unresolved history lookup must use connection identity too.
       expect(screen.queryByRole("button", { name: "Start task" })).toBeNull();
       view.unmount();
       view = renderWithProviders(<ConnectedBoard />, { store });
@@ -199,10 +197,8 @@ describe("Kanban connected-idle read model", () => {
       await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
       expect(within(card).getByRole("button", { name: "Resume task" })).toBeEnabled();
       expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
-      // Unregistration must not strand a disconnected retained tab without continuation.
       await act(async () => store.dispatch(piRpcSessionUnregistered(7)));
       expect(within(card).getByRole("button", { name: "Resume task" })).toBeEnabled();
-      // A different connected RPC reusing the numeric slot must not hide the recorded worker.
       await act(async () => {
         store.dispatch(sessionConnecting("other-rpc"));
         store.dispatch(sessionConnected("other-rpc"));

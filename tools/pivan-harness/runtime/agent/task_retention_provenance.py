@@ -1,4 +1,3 @@
-"""Bounded Git lifecycle provenance; commit timestamps are never retention clocks."""
 from collections import OrderedDict
 import json
 import os
@@ -25,10 +24,9 @@ _HISTORY_BYTES = 0
 
 
 def history_walk(root, head, scope, limit, *, reusable):
-    """Immutable exact-revision walk only; never cache status or permission."""
     global _HISTORY_BYTES
     from task_retention_progress import probe_timeout
-    probe_timeout("lifecycle")  # Cache hits still consume the caller's deadline.
+    probe_timeout("lifecycle")
     key = (str(root), head, tuple(scope), limit)
     if reusable and key in _HISTORIES:
         _HISTORIES.move_to_end(key)
@@ -46,7 +44,6 @@ def history_walk(root, head, scope, limit, *, reusable):
 
 
 def snapshot(root, tasks, *, scratch=False):
-    """One history/status walk for planning, fresh task-scoped walks for apply."""
     keys = {str(task.relative_to(root)) for task in tasks}
     paths = {key + "/" + name: key for key in keys
              for name in (("checklist.md", "kanban.json") if scratch else ("checklist.md",))}
@@ -54,9 +51,6 @@ def snapshot(root, tasks, *, scratch=False):
         return {"histories": {}, "dirty": set(), "shallow": False}
     scope = sorted(paths)
     limit = "512" if len(keys) == 1 else "50000"
-    # Replacement refs/grafts can change a walk without changing HEAD. Observe
-    # replacement refs in the existing probe (including packed/custom refs), and
-    # never reuse a walk while either mutable history mechanism is present.
     replace = os.environ.get("GIT_REPLACE_REF_BASE", "refs/replace/").rstrip("/")
     observation = ("rev-parse", "HEAD", "--is-shallow-repository", "--git-path", "info/grafts", "--glob=" + replace + "/*")
     starting = git(root, *observation).splitlines()
@@ -88,8 +82,6 @@ def snapshot(root, tasks, *, scratch=False):
         parts = path.split("/", 3)
         if len(parts) >= 3:
             dirty.add("/".join(parts[:3]))
-    # Candidate-only immutable reads. Current bytes/status/HEAD are still read
-    # afresh at every proof boundary; this cache can never authorize an effect.
     requests = [(revision, key + "/" + name) for key in sorted(keys)
                 for revision in dict.fromkeys([head, *histories[key]])
                 for name in ("checklist.md", "kanban.json")]
@@ -125,8 +117,6 @@ def prefetch(root, requests):
     from task_retention_progress import probe_timeout
     missing = {(revision, path): f"{revision}:{path}" for revision, path in requests
                if (str(root), revision, path) not in _FILES}
-    # Preserve multi-task snapshot callers without unbounded argument/output
-    # batches. Each chunk uses the same cumulative caller planning deadline.
     items = list(missing.items())
     for start in range(0, len(items), 512):
         chunk = items[start:start + 512]
@@ -156,11 +146,6 @@ committed_file.cache_clear = clear_files
 
 
 def terminal_transition(root, task, checklist, metadata, provenance):
-    """Require the latest terminal boundary to introduce its transition record.
-
-    A reopen/reclose before first observation must not reuse a stale close date.
-    Missing, truncated or shallow history therefore receives first-seen grace.
-    """
     transitions = (metadata or {}).get("transitions") or []
     if not transitions or not transitions[-1].get("at") or provenance["shallow"]:
         return False

@@ -1,4 +1,3 @@
-//! Small phase-coverage snapshots. No clock, transcript replay or call-statistics mutation.
 use super::{measurement_storage::Identity, recovery};
 use pivan_domain::frontend_recovery::TimingTotals;
 use serde::{Deserialize, Serialize};
@@ -15,7 +14,6 @@ use std::{
 
 const MAX_BYTES: u64 = 16_384;
 const MAX_SAFE: u64 = 9_007_199_254_740_991;
-// CAS covers two live handles attached to the same saved identity, not just one caller.
 static DISK: Mutex<()> = Mutex::new(());
 static LEASE: AtomicU64 = AtomicU64::new(1);
 
@@ -125,7 +123,6 @@ pub(crate) fn read(
         .timing
         .clone();
     let mut store = store.lock().map_err(|_| "Timing store unavailable")?;
-    // A failed read cannot keep an older write capability alive.
     store.accepted = None;
     let _disk = DISK.lock().map_err(|_| "Timing storage busy")?;
     let identity = Identity::read(Path::new(path), Path::new(&workspace))?;
@@ -198,8 +195,6 @@ pub(crate) fn write(
     let revision = input.revision + 1;
     let (file, target) = prepare(root, identity.clone(), revision, input.totals)?;
     identity.revalidate()?;
-    // Encoding, bounded reads, preparation and fsync run without the receipt/recovery lock.
-    // Only final live-binding validation and atomic rename serialize with identity commands.
     let owner = shared.lock().map_err(|_| "Timing owner unavailable")?;
     if owner.timing_binding(path)? != (workspace, epoch) {
         return Err("Timing identity changed".into());

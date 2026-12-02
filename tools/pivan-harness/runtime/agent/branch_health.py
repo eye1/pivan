@@ -1,4 +1,3 @@
-"""Task-triggered protected-branch health. Facts only; no task/worker effects."""
 from __future__ import annotations
 
 import copy
@@ -124,7 +123,7 @@ def legacy_packets(workspace, identity, diagnostic, *, progress=None, deadline=N
                                     with legacy_directory(task, directory) as target:
                                         yield path, read_legacy("kanban.json", target)
                                 except FileNotFoundError:
-                                    pass  # Non-Kanban tasks supply no enrollment input.
+                                    pass
                                 except (OSError, ValueError) as error:
                                     diagnostic(path, error)
                     except OSError as error:
@@ -146,7 +145,6 @@ def read_legacy(path, directory=None):
 
 
 def seed(workspace, value, *, deadline=None):
-    """Read-only once-per-store compatibility import, never an alarm import."""
     if value.get("seeded"):
         return
     diagnostics = []
@@ -164,14 +162,10 @@ def seed(workspace, value, *, deadline=None):
                 require(isinstance(repo, dict) and isinstance(repo.get("owner"), str)
                         and isinstance(repo.get("name"), str), "legacy repository identity unavailable")
                 enroll(value, f"{repo['owner']}/{repo['name']}")
-                # Legacy feature failures and receipt-less states are NOT branch facts.
             for repo in metadata.get("repositories", []):
                 for pr in repo.get("pullRequests", []):
                     match = re.fullmatch(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)", pr.get("url") or "")
                     if match:
-                        # Archival inputs seed repository identity only. Creating
-                        # retroactive result work for every old PR would recreate
-                        # historical task debt and delay current attribution.
                         enroll(value, match[1])
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
             diagnostic(path, error)
@@ -188,8 +182,6 @@ def branch_result(repository, branch, previous, observed, provider, now):
         row["checkedAt"] = now
     needs_inclusion = not row.get("context", {}).get("pr")
     def includes(older, newer):
-        # PR event recovery reports only the later same-PR event, never delivery
-        # or branch ancestry (pull_request_target revisions have different meaning).
         return not needs_inclusion or provider.includes(repository, older, newer)
     failures = row["failures"]
     settled = row.setdefault("settled", {})
@@ -197,7 +189,7 @@ def branch_result(repository, branch, previous, observed, provider, now):
         current_outcome = observed.get("outcomes", {}).get(scope, {})
         if current_outcome.get("state") == "failed" and all(
                 current_outcome.get(key) == adverse.get(key) for key in ("revision", "runId", "attempt")):
-            continue  # One manifest/detail identity is not a superseded historical failure.
+            continue
         current = failures.get(scope)
         success = settled.get(scope)
         covered = bool(success and success.get("createdAt") and adverse.get("createdAt")
@@ -250,7 +242,6 @@ def branch_result(repository, branch, previous, observed, provider, now):
         row["state"] = "unavailable"
         row["error"] = "Current success does not establish ordered recovery of retained failure"
     row["recoveryPending"] = bool(failures and row["state"] == "pending")
-    # Unresolved failures live separately and never enter ordinary bounded eviction.
     row["history"] = row["history"][-40:]
     row["commitUrl"] = f"https://github.com/{repository}/commit/{row['revision']}"
     return row
@@ -284,7 +275,7 @@ def canonical_enrollment(value, name, identity):
     combined["eligibility"] = repo.get("eligibility", combined.get("eligibility"))
     for row in [*combined['branches'].values(), *combined.get('contexts', {}).values(),
                 *(entry['row'] for entry in combined.get('latestResults', {}).get('rows', {}).values())]:
-        row["repository"] = canonical  # Same positively bound numeric provider entity; original receipts stay intact.
+        row["repository"] = canonical
     value["repositories"][canonical] = combined
     del value["repositories"][name]
     for task in value["tasks"].values():
@@ -304,8 +295,6 @@ def discover_branches(repository, repo, provider, now):
             "error": "Branch observation deferred by finite sweep budget"})
     return names
 
-
-# Retained legacy explicit full-reader orchestration; not a normal poll owner.
 def observe_repository(repository, repo, provider, now, identity=None, configured=None, discovered=None):
     if identity is None:
         provider.begin_repository()
@@ -322,8 +311,8 @@ def observe_repository(repository, repo, provider, now, identity=None, configure
             if not configured:
                 raise
             names = []
-            discovery_error = str(error)[:500]  # Exact main N/A cannot certify undiscovered branch scopes.
-        names = set(names)  # Saved setup never grants protection or observation scope.
+            discovery_error = str(error)[:500]
+        names = set(names)
         repo["error"] = discovery_error
         for name in set(repo["branches"]) - set(names):
             row = repo["branches"][name]
@@ -385,13 +374,8 @@ def observe_repository(repository, repo, provider, now, identity=None, configure
         unavailable_repository(repo, error)
     return repo
 
-
-# Retired automatic producer, retained verbatim as legacy compatibility debt.
-# No production caller remains; do not introduce a replacement background owner.
 def attribute_tasks(value, provider, now):
-    # Never settle finite results from a monitoring cache or cached-scope verdict.
     provider = provider.fresh_reader()
-    # A terminal checked result is finite; later external regression cannot rewrite it.
     pending = [(key, task) for key, task in value["tasks"].items() if task.get("result") is None
                and value["repositories"][task["repository"]].get("eligibility", {}).get("state") == "active"]
     cursor = value.get("taskCursor", 0) % max(1, len(pending))
@@ -406,8 +390,6 @@ def attribute_tasks(value, provider, now):
         try:
             provider.begin_repository()
             if task.get("pr"):
-                # Even supplied post-merge metadata is attribution input, not
-                # provider proof. Bind its actual PR/base/merge once before settling.
                 pr = provider.get(f"repos/{repository}/pulls/{task['pr']}")
                 declared_urls = {f"https://github.com/{name}/pull/{task['pr']}" for name in [repository, *repo.get("aliases", [])]}
                 require(pr.get("number") == task["pr"]
@@ -439,7 +421,6 @@ def attribute_tasks(value, provider, now):
             require(branch["state"] in {"passed", "failed"} and not branch.get("error"),
                     "Independent fresh finite result pending/unavailable")
             if provider.includes(repository, task["revision"], branch["revision"]):
-                # A later failure does not prove the old delivered revision failed.
                 if branch["revision"] != task["revision"] and branch["state"] != "passed":
                     continue
                 task["result"] = {"state": branch["state"], "checkedAt": branch["checkedAt"],
@@ -459,7 +440,7 @@ def snapshot(value, now, error=None):
     for repo in repositories:
         repo.setdefault("contexts", {})
         repo.setdefault("eligibility", {"state": "unknown", "checkedAt": now, "references": []})
-        project_latest(repo)  # Never replay legacy audit/history into current facts.
+        project_latest(repo)
     eligible = [repo for repo in repositories if repo.get("eligibility", {}).get("state") == "active"]
     active = [repo for repo in eligible if monitored(repo)]
     branches = [row for repo in active for row in current_contexts(repo)]
@@ -492,7 +473,7 @@ def _observe(store, workspace, provider, now, *, refresh_metadata=False):
     value = store.load()
     if not value.get("seeded"):
         seeded = copy.deepcopy(value)
-        seed(workspace, seeded, deadline=min(time.monotonic() + 10, provider.deadline - 10))  # Outside persistence locks.
+        seed(workspace, seeded, deadline=min(time.monotonic() + 10, provider.deadline - 10))
         def commit_seed(state):
             if not state.get("seeded"):
                 for name, repo in seeded["repositories"].items():
@@ -508,13 +489,11 @@ def _observe(store, workspace, provider, now, *, refresh_metadata=False):
     names = sorted(name for name, repo in value["repositories"].items() if repo["eligibility"]["state"] == "active")
     if refresh_metadata:
         for name in names:
-            # Persist refresh intent for deferred eligible siblings without doing
-            # extra provider work or expanding the four-repository opportunity.
             value["repositories"][name].pop("monitorMetadata", None)
     cursor = value.get("cursor", 0) % max(1, len(names))
     names = names[cursor:] + names[:cursor]
     attempted = 0
-    provider.work_deadline = provider.deadline  # Normal polling no longer certifies finite results.
+    provider.work_deadline = provider.deadline
     observed_names, catalog_checks = set(), []
     catalog_view = MonitorCatalog(workspace, [value['repositories'][name] for name in names], provider.deadline - 10)
     for name in names[:4]:
@@ -543,7 +522,6 @@ def _observe(store, workspace, provider, now, *, refresh_metadata=False):
                 configured = no_ci(workspace, repo, deadline=min(provider.quantum, provider.deadline - 10),
                                    verified=catalog_checks, catalog_view=catalog_view)
                 repo["providerId"] = identity[0]
-                # Definition/ref bindings persist across helper processes, not current verdicts.
                 if metadata is None:
                     discovered = provider.protected_branches(canonical)
                     definitions = provider.definitions(canonical)
@@ -562,12 +540,10 @@ def _observe(store, workspace, provider, now, *, refresh_metadata=False):
     value["cursor"] = (cursor + attempted) % max(1, len(names))
     provider.work_deadline = provider.deadline
     provider.monitor = None
-    # Frozen/pending finite contexts are retained unchanged. Fresh merge/Repair
-    # and explicitly requested hosted proof remain independent safety owners.
     for catalog in catalog_checks:
         try:
             catalog.deadline = provider.deadline
-            catalog.recheck()  # Final change detection after provider work, before persistence.
+            catalog.recheck()
         except (OSError, ValueError, RuntimeError) as error:
             for repo in value["repositories"].values():
                 latest = repo.get('latestResults', {})
@@ -600,5 +576,4 @@ def _observe(store, workspace, provider, now, *, refresh_metadata=False):
         committed = store.update(commit)
         return snapshot(committed, now)
     except (OSError, ValueError) as error:
-        # No stale result can overwrite concurrent registration or workspace state.
         return snapshot(store.load(), now, str(error))

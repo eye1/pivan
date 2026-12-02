@@ -1,4 +1,3 @@
-"""Opt-in typed publication outcomes; real Git objects, no provider/network."""
 import json
 import os
 from pathlib import Path
@@ -74,7 +73,7 @@ def test_native_single_effect_preserves_preparation_and_reconciles_same_request(
     process = create(ws, env)
     assert process.returncode == 2, process.stderr
     result = json.loads(process.stdout)
-    assert result["publication"]["handoff"] == "unknown"  # not acknowledgment
+    assert result["publication"]["handoff"] == "unknown"
     path = Path(result["publication"]["requestPath"])
     original_request = path.read_bytes()
     task = ws / result["task_dir"]

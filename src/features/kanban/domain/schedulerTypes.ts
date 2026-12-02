@@ -34,9 +34,7 @@ type KanbanSchedulerUpdateRequest = {
   taskPath?: string | null;
   version?: string | null;
   piSession?: string | null;
-  /** Explicit launch fact, not a generic scheduler update or session resume. */
   implementationStartedAt?: string;
-  /** Supplied only by confirmed Start or explicit exact-session Resume. */
   firstImplementationPivanVersion?: string | null;
   piSessionName?: string | null;
   piSessionPath?: string | null;
@@ -62,7 +60,6 @@ export type BuildKanbanSchedulerFilesInput = {
   task: TaskSummary;
   existingKanbanContent: string | null;
   existingTraceContent: string;
-  /** Retained compatibility input; ignored for lifecycle/worker admission. */
   terminalReadinessContent?: string | null;
   request: KanbanSchedulerUpdateRequest;
   timestamp: string;

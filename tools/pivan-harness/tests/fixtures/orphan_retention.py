@@ -1,4 +1,3 @@
-"""Disposable combined native scope fixture; only provider transport is substituted."""
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -88,7 +87,7 @@ def prepare(root):
             "runState", "runId", "attempt", "controller", "taskPath", "version", "piSession",
             "piSessionName", "piSessionPath", "continuationOf", "executionModel", "sessionCostUsd",
             "started", "lastHeartbeat", "pauseRequested", "stopRequested", "stopReason", "lastOutcome")}
-        metadata["scheduler"]["runState"] = "failed"  # retained observation, not disposal authority/veto
+        metadata["scheduler"]["runState"] = "failed"
         closed_at = (now - timedelta(days=6)).isoformat() if label == 'young' else old
         (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + closed_at + "\n")
         (task / "kanban.json").write_text(json.dumps(metadata))
@@ -104,7 +103,7 @@ def prepare(root):
         if label == "legacy":
             (admin / NAME).unlink()
         if label != "physical":
-            shutil.rmtree(path)  # setup only: retain real Git registration
+            shutil.rmtree(path)
         else:
             (path / "source.txt").write_text("dirty disposable contents\n")
         scratch = workspace / f"tmp/E0005/T{number:04d}"
@@ -115,7 +114,6 @@ def prepare(root):
         if label != "unlisted":
             resources.append({"task": str(task.relative_to(workspace)), "taskIdentity": path_identity(task),
                               "target": str(path), "featureBranch": branch, "baseBranch": "main", "ref": "refs/heads/" + branch})
-    # A foreign repository with a genuine old closed worktree must not be touched.
     foreign = root / "repositories/foreign"
     git(root, "clone", str(remote), str(foreign))
     git(foreign, "switch", "main")

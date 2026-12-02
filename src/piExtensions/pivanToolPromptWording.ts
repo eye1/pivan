@@ -1,4 +1,3 @@
-// Exact Pi guidelines; the bundle guard requires review when they change.
 const overrides = [
   { tool: "read", original: "Use read to examine files instead of cat or sed." },
   {

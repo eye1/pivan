@@ -1,6 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 
-/** One inner scroller's follow intent; callers own streaming eligibility and identity. */
 export function useToolPreviewFollow(enabled: boolean, renderedContent: string) {
   const previewRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -13,8 +12,6 @@ export function useToolPreviewFollow(enabled: boolean, renderedContent: string) 
     if (!el) return;
     const previousTop = lastScrollTopRef.current;
     lastScrollTopRef.current = el.scrollTop;
-    // Layout can clamp the old offset downward while still leaving us at bottom.
-    // Classify that before upward motion; no frame-wide suppression of user input.
     if (el.scrollHeight - el.scrollTop - el.clientHeight <= 4) {
       followingRef.current = enabled;
     } else if (el.scrollTop < previousTop - 1) {
@@ -28,7 +25,6 @@ export function useToolPreviewFollow(enabled: boolean, renderedContent: string) 
       pendingFrameRef.current = null;
       const el = previewRef.current;
       if (!el) return;
-      // Respect a gesture even if its scroll event has not been delivered yet.
       handleScroll();
       if (!followingRef.current) return;
       el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight);

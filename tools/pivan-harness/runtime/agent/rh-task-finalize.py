@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Finalize the deterministic tail of a Pivan task close.
-
-This helper intentionally starts after the judgment-heavy close gates have been
-handled by the normal task workflow: final task-state/friction scan, completion
-evidence review, PR/merge/deploy decisions, and any human authorization. It
-persists that attributed lifecycle judgment, then runs independent summary and
-acknowledgment tails. Optional evidence never authorizes or vetoes completion;
-worker/provider observations are not rewritten. Tail failures report partial effects.
-"""
 
 from __future__ import annotations
 
@@ -182,8 +173,6 @@ def set_checklist_done(path: Path, *, actor: str | None = None, judgment: str | 
         attribution = f"Task completion accepted by {actor}."
         if judgment:
             attribution += " Judgment: " + " ".join(judgment.split())
-        # The verifier permits Notes to be absent, but phase bodies cannot
-        # contain free-form attribution. Preserve existing content verbatim.
         if not re.search(r"^##[ \t]+Notes?\b", new_text, re.MULTILINE | re.IGNORECASE):
             new_text += ("\n" if new_text.endswith("\n") else "\n\n") + "## Notes\n"
         new_text += ("\n" if new_text.endswith("\n") else "\n\n") + attribution + "\n"
@@ -217,8 +206,6 @@ def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None =
     if judgment:
         note = append_evidence_note(note, "Judgment: " + " ".join(judgment.split()))
     transition_reason = "finalize helper — task closed"
-    # Idempotency belongs to the current lifecycle, not every historical close.
-    # Merely appending old recovery evidence must not look like a new reopening.
     def event_instant(item):
         try:
             at = datetime.fromisoformat(item["at"].replace("Z", "+00:00"))
@@ -240,12 +227,8 @@ def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None =
             if latest_close is None or (at is None and index > close_index) or (at is not None and at > latest_close):
                 already_recorded = False
     if closed_at is not None:
-        # The checklist fact owns this instant, including partial-tail recovery
-        # and descriptive board departure. A genuine reclose has a new instant.
         already_recorded = any(isinstance(item, dict) and item.get("reason") == transition_reason and item.get("at") == closed_at
                                and item.get("toLane") == "Done" for item in transitions)
-    # Already-terminal undated legacy recovery may reconcile board shape, but
-    # must not manufacture a dated close that retention could mistake for proof.
     if record_close and not already_recorded:
         now = closed_at or (
             datetime.now(timezone.utc)
@@ -267,8 +250,6 @@ def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None =
         metadata["handoffEvidence"] = append_evidence_note(metadata.get("handoffEvidence"), note)
     metadata["currentLane"] = "Done"
     metadata["substate"] = "Complete"
-    # Lifecycle completion is neither worker settlement nor delivery success.
-    # Preserve the entire scheduler and next action, including open obligations.
     new_text = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
     return task_completion.replace(path, before, new_text)
 
@@ -435,7 +416,6 @@ def sync_task_progress(ctx: FinalizeContext, result: FinalizeResult, epic_slug: 
 
 
 def run_index_row_sync(ctx: FinalizeContext, result: FinalizeResult) -> bool:
-    """Sync the closing task's canonical INDEX.md row from checklist state before lock removal."""
     if not sync_task_progress(ctx, result, ctx.epic_slug, ctx.task_id):
         return False
     result.changed.append("synced INDEX.md row")
@@ -505,11 +485,7 @@ def finalize(
         return result
     try:
         with ExitStack() as stack:
-            # Snapshot and lifecycle commit share the observer's short write
-            # boundary. Release it before enrollment subprocesses/native tails.
             with task_completion.kanban_writer(ctx.task_dir):
-                # Retain a prior accepted lifecycle even when a later input or
-                # writer-ownership check refuses the recovery invocation.
                 prior, prior_actor, prior_judgment = prior_completion(task_completion.read_regular(ctx.checklist_path))
                 result.lifecycle_preexisting = result.lifecycle_persisted = prior
                 result.accepted_by = prior_actor
@@ -548,7 +524,6 @@ def finalize(
                     result.outcome = "finalized"
                     result.next_action = "Dry run only; no lifecycle, monitoring, summary or acknowledgment effects occurred."
                     return result
-                # External/old editors still require compare-before-replace.
                 if resolve_closure:
                     result.pending_tail = "closure resolution"
                     from task_closure import resolve_legacy
@@ -722,7 +697,6 @@ def main(argv: list[str] | None = None) -> int:
     reminder: list[str] = []
     try:
         ctx = resolve_context(args.path)
-        # Read before lifecycle is written, while the task is still In progress.
         reminder = checklist_reminder.collect(ctx.task_dir, checklist_reminder.CLOSE)
         pr_json = args.pr_json.resolve() if args.pr_json else None
         result = finalize(ctx, close_authorized=args.close_authorized, pr_json=pr_json, dry_run=args.dry_run, judgment=args.judgment,

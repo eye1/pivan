@@ -46,7 +46,6 @@ import {
   resetStaleDevProcessCleanupScheduler,
 } from "../../store/staleDevProcessCleanupScheduler";
 
-// Transport sequencing only; Redux consumers/tabs remain the interest authority.
 let scopeOwner: AbortController | null = null;
 let scopeUpdates: Promise<void> = Promise.resolve();
 
@@ -94,8 +93,6 @@ export function startFileWatcherScope(
     const key = JSON.stringify([root, generation, interests]);
     if (key === previous) return;
     previous = key;
-    // Remember visibility gaps even when a serialized native hide/collapse update
-    // is superseded before admission. Returning must still get a fresh read.
     const desiredDirectories = new Set(shallowDirectories);
     registeredDirectories = new Set(
       [...registeredDirectories].filter((path) => desiredDirectories.has(path)),
@@ -114,8 +111,6 @@ export function startFileWatcherScope(
         if (!isCurrent()) return;
         const outcome = await setFileWatcherInterests(root, interests);
         if (!isCurrent()) return;
-        // Register, then reread newly admitted visible directories: expansion's
-        // initial read may have finished before the inode subscription existed.
         const directories = interests.shallowWorkspaceDirectories ?? [];
         for (const path of directories) {
           if (
@@ -146,9 +141,6 @@ export function startFileWatcherScope(
         }
       })
       .catch((error: unknown) => {
-        // Remember the attempted scope even on failure, before dispatch can
-        // synchronously observe it. Only a real desired-scope/lifecycle change
-        // re-arms admission; an old A/B/A completion cannot publish for new A.
         if (isCurrent()) {
           tracePerformance("fileWatcherScopeFailed", {
             workspaceRoot: root,
@@ -178,8 +170,6 @@ export function startFileWatcherScope(
     if (root) {
       scopeUpdates = scopeUpdates
         .then(async () => {
-          // A replacement owns its own desired scope; obsolete cleanup cannot
-          // disable it, including cleanup queued behind an admitted native call.
           if (scopeOwner !== null || getState().workspace.summary?.root !== root) return;
           await setFileWatcherInterests(root, { gitLive: false, liveWorkspaceFiles: [] });
         })
@@ -241,14 +231,10 @@ function cockpitArtifactSessionIdsForPath(path: string, state: RootState): numbe
   return [...sessionIds];
 }
 
-/** Wider debounce for git status (runs across all repos — expensive). */
 const GIT_DEBOUNCE_MS = 200;
-/** Debounce git metadata bursts from commits/rebases/checkouts across root + repos/*. */
 const GIT_METADATA_DEBOUNCE_MS = 1000;
-/** Quiet window for non-atomic agent task-file writes before asking the backend scheduler to check. */
 const LOCAL_HARNESS_CHECK_DEBOUNCE_MS = 1500;
 
-/** Legacy composition entrypoint now owns only independent process startup. */
 export function syncNativeGitStartupForWorkspaceRoot(
   dispatch: AppDispatch,
   _getState: () => RootState,
@@ -266,8 +252,6 @@ export function startFileWatcherListener(
   dispatch: AppDispatch,
   getState: () => RootState,
 ): Promise<() => void> {
-  // Chain each start immediately: concurrent callers cannot share an older wait
-  // and overwrite each other's subscriptions. Returned disposal is instance-owned.
   startPromise = (startPromise ?? Promise.resolve()).then(async () => {
     if (activeDisposer) activeDisposer();
     else resetWatcherSchedulers();
@@ -331,9 +315,6 @@ export function startFileWatcherListener(
         });
         return;
       }
-      // Preserve the actual metadata identity instead of waking every task
-      // comparison for unrelated workspace/native-sync activity. The comparison
-      // owner coalesces only relevant hints, independently of Sidebar status.
       dispatch(comparisonMetadataChanged(payload.path));
       coalescedDispatch(
         "refreshGitFromMetadata",
@@ -374,10 +355,6 @@ export function startFileWatcherListener(
         }
       }
 
-      // Skip git refresh + directory reload + tab refresh for files we just
-      // saved. The content on disk matches what the editor holds — nothing
-      // changed externally that needs re-loading. Pending native sync tracking
-      // intentionally happens above so GUI-saved files can still be committed.
       const skipDownstream = wasRecentlySaved(payload.path);
       if (skipDownstream) return;
 
@@ -423,9 +400,6 @@ export function startFileWatcherListener(
             cockpitRefreshPathsBySession.delete(sessionId);
             dispatch(refreshCockpitContentForTouchedFiles({ sessionId, filePaths: paths }));
           });
-          // A second latest-state read after the final quiet window converges
-          // bursty and atomic/non-atomic writes even when the bounded refresh
-          // above ran while the producer was still writing.
           coalescedDispatch(
             `settleCockpitContent:${sessionId}`,
             () => {
@@ -469,8 +443,6 @@ export function startFileWatcherListener(
         );
       }
       if (routes.refreshGitData) {
-        // Same path/status can still contain new bytes. Do not infer freshness
-        // from an unchanged multi-repo status publication or unrelated artifacts.
         dispatch(comparisonInvalidated(payload.path));
         coalescedDispatch(
           "loadAllGitStatus",
@@ -574,7 +546,6 @@ export function startFileWatcherListener(
       throw error;
     });
 
-    // Independent process maintenance; Git startup is native-owned.
     const startupWorkspaceRoot = getState().workspace.summary?.root ?? null;
     if (startupWorkspaceRoot) {
       syncNativeGitStartupForWorkspaceRoot(dispatch, getState, startupWorkspaceRoot);

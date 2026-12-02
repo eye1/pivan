@@ -66,7 +66,7 @@
       "reason": "T1678 removes normal event/history discovery and recovery fanout. This unchanged legacy implementation has no production caller and is not a deferred audit owner; retained separately from current context predicates and independent fresh proof."
     },
     {
-      "fingerprint": "ea37e7d2c5970e5c87584d9f7ae5b4be554324bdab9f135c116afc829969fa91",
+      "fingerprint": "d36e9f0c11745379179c4694d3f0df41d8a7c1d1a923dcb35002d84abb16fa44",
       "kind": "class",
       "path": "tools/pivan-harness/runtime/agent/branch_health_monitor.py",
       "symbol": "MonitoringMetadata",
@@ -74,7 +74,7 @@
       "reason": "T1678 uses DefinitionMetadata/schema2 and treats old schema1 as a miss. This unchanged prior detail-cache class is retained legacy debt, not evidence of current use, a finite-result cache or a hidden normal observer."
     },
     {
-      "fingerprint": "405a246d7f8b6732f6996e9e7754afdf9ec35fa111cdddd769fe113c1145788f",
+      "fingerprint": "0e8dc61afb01c48db39b119b7ceba33643e7aa39febee45f9b8274cfa900a245",
       "kind": "function",
       "path": "tools/pivan-harness/runtime/agent/incremental_ci_coverage.py",
       "symbol": "cancelled_before_jobs",
@@ -98,7 +98,7 @@
       "reason": "allowed_roots local is computed but never read; actual staged-path guard uses direct comparisons."
     },
     {
-      "fingerprint": "7f1ed17112661a68c3d5841bed137a14d29c6cec9663aaf5570979018502c801",
+      "fingerprint": "75bdb01c680e961d86926d965a49b063ca377ba21a478f99a75c2e18b6d0d1ad",
       "kind": "function",
       "path": "tools/pivan-harness/runtime/agent/rh-kanban-remote-ci.py",
       "symbol": "worktree_ci_satisfied",
@@ -122,7 +122,7 @@
       "reason": "Legacy delegated-authority validator has no production caller; retained existing debt, not an active grant path."
     },
     {
-      "fingerprint": "bb295b009301c125df561560034932ab57fdd42e62dd70108907558b6b58366f",
+      "fingerprint": "f09e9f91803f5db05957c77a62c30083ed2d97a5ecf06c9141c24f411509c9a6",
       "kind": "function",
       "path": "tools/pivan-harness/runtime/agent/rh-kanban-remote-ci.py",
       "symbol": "merge_handoff",
@@ -306,7 +306,7 @@
       "reason": "Legacy retention parameter/live-use helper has no production use under current scheduler disposal; retained existing debt, not a disposal veto."
     },
     {
-      "fingerprint": "1c78b9bbc08dec0ce635e41f64aa9df630da126a945260ae57b4f7b09a4dd526",
+      "fingerprint": "8d35ba14bec7827ee8f2d98fd1455677dd583e0d48ea42d827cdb7039c107692",
       "kind": "function",
       "path": "tools/pivan-harness/runtime/agent/task_retention.py",
       "symbol": "worktree_live_use",
@@ -362,7 +362,7 @@
       "reason": "Legacy retention constant/plan_clock has no production consumer under owner-written closure-age scheduling; retained existing debt, not current policy."
     },
     {
-      "fingerprint": "d0361df30bddce8f6b473caa2203c895d6c310179d35909c4c8d478b07874d8a",
+      "fingerprint": "6f208de318c2da7c6ea571b22cc00edfd37688debe340e14491cc6bc1549ff6d",
       "kind": "function",
       "path": "tools/pivan-harness/runtime/agent/task_retention_policy.py",
       "symbol": "plan_clock",
@@ -370,7 +370,7 @@
       "reason": "Legacy retention constant/plan_clock has no production consumer under owner-written closure-age scheduling; retained existing debt, not current policy."
     },
     {
-      "fingerprint": "baa34bbc47d05f6635dbb99e3993aa5fec21af3b901c7c44909877fbdd1cdec2",
+      "fingerprint": "bc85d884d8369dbb9ec8e9f798a5897c32cef4be8abc724767abd909dd86558c",
       "kind": "function",
       "path": "tools/pivan-harness/runtime/agent/task_retention_processes.py",
       "symbol": "retire_quiescent",
@@ -394,7 +394,7 @@
       "reason": "committed_file.cache_clear compatibility attribute has no production consumer; retained existing test-visible debt, not a dynamic entrypoint."
     },
     {
-      "fingerprint": "ec71dc8d408d9dd506ce8a983bab556c04ea979e2794a30e6de9316f9318529a",
+      "fingerprint": "683a6885973c686209d714a0fd685f7f7f19ea4c3c7a3edd89e4e2c2e0f8016c",
       "kind": "variable",
       "path": "tools/pivan-harness/runtime/agent/task_scratch_categories.py",
       "symbol": "verify.allow_preserved",

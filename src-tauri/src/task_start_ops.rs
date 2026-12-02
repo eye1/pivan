@@ -1,4 +1,3 @@
-//! Thin application transport for the session start and declaration authorities.
 use crate::pi_rpc_ops::{model_catalog, RpcGlobalState};
 use crate::task_start::Channel;
 use serde_json::{json, Value};
@@ -11,8 +10,6 @@ use std::{
 };
 use tauri::{AppHandle, Manager, State};
 
-// Catalog reads can take tens of seconds. Keep them out of the creator poll
-// and serialize them across origins without holding a registry or channel lock.
 struct CatalogRead;
 static CATALOG_BUSY: AtomicBool = AtomicBool::new(false);
 
@@ -65,7 +62,6 @@ pub(crate) async fn task_create_session_pending(
         let mut pending = Vec::new();
         for (session, channel) in channels {
             serve_models(&channel, &workspace, resource.as_deref());
-            // One unreadable origin must not hide every other caller's pending work.
             let result = channel
                 .lock()
                 .map_err(|e| e.to_string())

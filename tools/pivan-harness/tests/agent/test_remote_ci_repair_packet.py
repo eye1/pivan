@@ -1,8 +1,3 @@
-"""Exercise the active emitted execution packet, not the retired diagnostic asset.
-
-These contracts describe available instructions, not future model compliance.
-Publication, Start and resource ownership integration stays in the adjacent suites.
-"""
 import json
 import re
 import subprocess

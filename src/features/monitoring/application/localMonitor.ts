@@ -15,7 +15,6 @@ export type LocalMonitorCapabilities = {
   sweepFailed: (result: { checkedAt: string; error: string }) => void;
 };
 
-/** One selected-workspace lifetime. Native owns cadence/execution; this owns subscription ordering and facts. */
 export function observeLocalMonitor(
   request: StartCiMonitorSchedulerRequest,
   ports: LocalMonitorCapabilities,

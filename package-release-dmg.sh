@@ -1,9 +1,4 @@
 #!/bin/bash
-# Build a verified Pivan DMG from the installed/signed .app bundle.
-#
-# This intentionally does not create tags, GitHub releases, notarization tickets,
-# or uploads. It is for local beta artifacts and operator-approved release
-# handoff artifacts only.
 set -euo pipefail
 
 cd "$(dirname "$0")"

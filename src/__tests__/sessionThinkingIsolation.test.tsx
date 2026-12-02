@@ -113,7 +113,6 @@ describe("capability generations", () => {
   it("rejects superseded same-model and disconnected replies", () => {
     const store = createTestStore();
     store.dispatch(sessionConnecting("A"));
-    // Exercise the real connected state, not a capability-as-current-value shortcut.
     store.dispatch(sessionConnected("A"));
     store.dispatch(
       sessionStatusSnapshotUpdated({

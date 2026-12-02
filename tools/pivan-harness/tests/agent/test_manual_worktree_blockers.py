@@ -1,4 +1,3 @@
-"""Four incident-shaped manual proofs; real Git introductions and resource effects."""
 import copy
 import hashlib
 import json
@@ -38,8 +37,6 @@ def t0994(resources):
     commit(root)
     return task, data
 
-
-# The paired historical incident labels exercise identical branches.
 @pytest.mark.parametrize("incident", ["T0175", "T1047"])
 def test_four_incident_shapes_remove_only_checkout(resources, incident):
     root, _, scratch, primary, path, _ = resources
@@ -55,7 +52,6 @@ def test_four_incident_shapes_remove_only_checkout(resources, incident):
     assert not path.exists() and str(path) not in git(primary, "worktree", "list", "--porcelain")
     assert preserved(resources, task) == before
     assert scratch.exists() and (scratch / "source-worktree").is_symlink()
-    # Manual exceptions never become automatic lifecycle/retention authority.
     with pytest.raises(ValueError):
         retention.read_task(root, task)
 
@@ -63,7 +59,6 @@ def test_four_incident_shapes_remove_only_checkout(resources, incident):
 @pytest.mark.parametrize("case", ["reason", "predecessor", "shallow", "reopen", "owner", "lock", "stop",
     "pause", "task-generation", "corrupt-workspace", "corrupt-task", "future-generation"])
 def test_t0994_settlement_refusal_is_read_only(workspace, monkeypatch, case):
-    # These decisions consume task documents/provenance, not a source checkout.
     root, _, scratch = workspace
     task, data = recovered_documents(workspace, historical_0994=True)
     if case == "reason": data["transitions"][-1]["reason"] = "unreviewed backfill"

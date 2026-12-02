@@ -1,12 +1,8 @@
-//! Admit explicit vnode capacity inside this process's existing hard/kernel bounds.
-// Darwin sys/syslimits.h OPEN_MAX bounds posix_spawn stdio file actions, not
-// RLIMIT_NOFILE. Keep long-lived watcher descriptors above its low stdio range.
 pub(super) const SPAWN_DESCRIPTOR_BOUNDARY: libc::c_int = 10_240;
 const DESCRIPTOR_HEADROOM: libc::rlim_t = 256;
 
 fn limits() -> Result<libc::rlimit, String> {
     let mut limit = unsafe { std::mem::zeroed() };
-    // SAFETY: valid initialized output pointer; read-only process query.
     if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
         return Err(format!(
             "Failed to read native descriptor capacity: {}",
@@ -19,8 +15,6 @@ fn limits() -> Result<libc::rlimit, String> {
 fn kernel_ceiling() -> Result<libc::rlim_t, String> {
     let mut maximum: libc::c_int = 0;
     let mut length = std::mem::size_of_val(&maximum);
-    // SAFETY: constant NUL-terminated name, valid output/size pointers; null new
-    // value makes this a read-only query, never a system-wide limit mutation.
     let result = unsafe {
         libc::sysctlbyname(
             c"kern.maxfilesperproc".as_ptr(),
@@ -87,8 +81,6 @@ pub(super) fn ensure_capacity(paths: usize, floor: libc::c_int) -> Result<(), St
         rlim_cur: target,
         rlim_max: current.rlim_max,
     };
-    // SAFETY: valid input; increase only this process's insufficient soft limit
-    // within its unchanged hard limit and the read-only kernel ceiling.
     if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &next) } != 0 {
         return Err(format!(
             "Failed to admit native descriptor capacity {target}: {}",

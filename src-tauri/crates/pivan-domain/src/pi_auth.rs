@@ -1,4 +1,3 @@
-//! Shared authentication results; no credential storage or provider policy.
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 
@@ -45,7 +44,6 @@ pub struct PiAuthStartResult {
     pub operation_id: String,
 }
 
-/// Requested correlation is lexical only; generation stays with the native clock/counter.
 pub fn requested_operation_id(requested: Option<String>) -> Option<String> {
     let sanitized = requested
         .unwrap_or_default()

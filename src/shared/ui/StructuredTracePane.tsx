@@ -4,8 +4,6 @@ import type { ParsedTraceDocument, ParsedTraceEntry } from "../taskArtifacts";
 import { buildNewestFirstTraceEntries, parseTraceEntryHeading } from "../documents/trace-parser";
 import { MarkdownContent } from "../../sharedComponents";
 
-// TraceEntryCard
-
 function TraceEntryCard({
   tab,
   entry,
@@ -46,8 +44,6 @@ function TraceEntryCard({
     </article>
   );
 }
-
-// TracePreviewPane
 
 export function TracePreviewPane({
   tab,

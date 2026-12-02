@@ -1,6 +1,4 @@
 #!/bin/bash
-# Refuse to replace launchers that are not owned by Pivan.
-# Bash 3.2 compatible.
 set -eu
 
 LAUNCHER="${1:-/usr/local/bin/pivan-harness}"

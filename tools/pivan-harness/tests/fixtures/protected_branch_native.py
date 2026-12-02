@@ -1,9 +1,3 @@
-"""Stdlib source-helper oracle for native/disposable monitoring, never live data.
-
-Incident metadata is sanitized persisted input; all provider envelopes below are
-reconstructed synthetic contracts. The source app adapter, store, provider and
-reducer execute unchanged. No provider effects or Pi workers exist in this oracle.
-"""
 import copy
 import hashlib
 import json
@@ -81,7 +75,6 @@ def setup(root, task_scoped=False, correction=False, current_report=False, incre
 
 
 def setup_task_scoped(root, task):
-    """Fresh synthetic packets only; never rewrite originals during observation."""
     for number, repository, status, closed in [
         (281, "example/archival", "✅ Done", "2026-11-01T00:00:00Z"),
         (282, "example/unavailable", "🟡 In progress", None),
@@ -105,20 +98,17 @@ def setup_task_scoped(root, task):
         "origin": "operator-declared"}
     (task.parent / "repos.json").write_text(json.dumps({"schemaVersion": 1, "repositories": [],
         "ciExpectations": {"schemaVersion": 2, "repositories": [record]}}) + "\n")
-    # Trusted N/A intentionally exercises committed primary/main catalog admission.
     for args in (("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "."),
                  ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Synthetic monitoring fixture")):
         subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
 
 def setup_correction(root, task, *, semantic_monitor=False):
-    """Combined T1644 incident, only during explicit fresh fixture setup."""
     from branch_health_store import Store
     (root / "correction-fixture").write_text("synthetic protected-only correction\n")
     for number in (282, 284):
         path = task.parent / f"T{number:04d}-monitoring/checklist.md"
         path.write_text(path.read_text().replace("## Status: 🟡 In progress", "## Status: ✅ Done"))
-    # Semantic native cases need both historical/ambiguous inputs, not bulk rotation.
     for number in range(1000, 1002 if semantic_monitor else 1270):
         target = task.parent / f"T{number:04d}-undated"
         target.mkdir()
@@ -147,7 +137,6 @@ def setup_correction(root, task, *, semantic_monitor=False):
 
 
 def setup_current_report(root, task):
-    """T1652 actual rotating producer incident plus complete multi-repository report."""
     from branch_health_store import Store
     (root / "current-report-fixture").write_text("synthetic current report\n")
     mixed = task.parent / "T1000-undated/checklist.md"
@@ -173,7 +162,6 @@ def setup_current_report(root, task):
 
 
 def setup_incremental_monitor(root, task, *, semantic_monitor=False):
-    """Independent semantic roots or the unchanged full2340-task rotation oracle."""
     from branch_health_store import Store
     (root / 'incremental-monitor-fixture').write_text('synthetic incremental monitoring\n')
     existing = len(list(task.parent.glob('T*')))
@@ -251,7 +239,6 @@ class Github:
                     path=f".github/workflows/report-{workflow}.yml", name=f"Report {workflow}")
                 rows.append(item)
         if self.current_report and self.main_state in {"historical", "historical-rerun"}:
-            # Earlier-revision recovered CI plus a distinct unresolved producer.
             for number, workflow in ((80, 2), (81, 6)):
                 item = self.run("main")
                 item.update(id=number, workflow_id=workflow, head_sha="f" * 40,
@@ -262,8 +249,6 @@ class Github:
                     path=".github/workflows/ci.yml" if workflow == 2 else ".github/workflows/report-6.yml")
                 rows.append(item)
         if self.current_report and self.main_state == "mixed-verdicts":
-            # T1662: independently failed nightly beside passed push CI at the same tip.
-            # Other modes retain the original multi-link/parent-job/recovery scenarios.
             rows = [item for item in rows if item["head_branch"] != "main" or item["event"] == "push"]
             nightly = self.run("main")
             nightly.update(id=213, workflow_id=3, event="schedule", conclusion="failure", run_attempt=1,
@@ -322,7 +307,6 @@ class Github:
         return self.query(endpoint)
 
     def batch(self, endpoints):
-        """Exercise production grouping/partial mapping, never live transport."""
         root = Path(os.environ["PIVAN_WORKSPACE_ROOT"])
         assert (root / "AGENTS.md").read_text() == "# Disposable protected-branch fixture\n"
         with (root / "provider-batches.jsonl").open("a") as stream:
@@ -510,7 +494,6 @@ def main():
     branch_health.now_iso = lambda: (root / "provider-time").read_text().strip() if (root / "provider-time").exists() else NOW
     with (root / "native-calls.jsonl").open("a") as stream:
         stream.write(json.dumps(request["operation"]) + "\n")
-    # Observe actual helper-process boundaries and existing owners, not a hand-built snapshot.
     phases = {}
     for name in ('reconcile', 'no_ci', 'observe_latest_repository'):
         original = getattr(branch_health, name)

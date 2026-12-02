@@ -10,7 +10,6 @@ import {
 import { createTestStore } from "./factories/store";
 
 beforeEach(() => {
-  // jsdom has no layout: actual line geometry is covered separately by macOS smoke.
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(28);
   vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(100);
 });

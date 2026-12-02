@@ -113,7 +113,7 @@ it("discovers primary-only clones through transport, lazily opens them and retai
   fireEvent.click(screen.getByRole("button", { name: /mixed$/ }));
   expect(await screen.findByRole("button", { name: /Worktree · task/ })).toBeVisible();
   const clones = screen.getAllByRole("button", { name: /Primary clone/ });
-  fireEvent.click(clones[0]); // Sorted repository groups put mixed first.
+  fireEvent.click(clones[0]);
   await waitFor(() => expect(store.getState().sourceBrowser.entries[mixed]).toBeDefined());
   fireEvent.click(screen.getByRole("button", { name: /Worktree · task/ }));
   await waitFor(() => expect(store.getState().sourceBrowser.entries[worktree]).toBeDefined());

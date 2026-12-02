@@ -56,7 +56,6 @@ export function useCockpitWidgetAnalysisAction({
       : !registered
         ? "Select an available source session."
         : null;
-  // Only origin identity lives across the dialog; never retain an activity snapshot.
   const [pending, setPending] = useState<{
     widget: CockpitAnalysisWidget;
     generation: number;
@@ -153,7 +152,6 @@ export function useCockpitWidgetAnalysisAction({
       });
       if (token !== generation.current) return;
       const current = currentSource();
-      // Same-source appends are included coherently at confirmation, after template IO.
       const model = buildCockpitWidgetAnalysisPrompt(template, {
         ...pending,
         activityLog: selectPiRpcActivityLogForSession(current, pending.sourceSessionId),

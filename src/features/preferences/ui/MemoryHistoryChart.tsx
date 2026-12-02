@@ -32,7 +32,6 @@ function cssColor(style: CSSStyleDeclaration, name: string, fallback: string): s
   return style.getPropertyValue(name).trim() || fallback;
 }
 
-/** The dialog's theme variables, resolved once because ECharts cannot take `var()` everywhere. */
 function resolveTheme(container: HTMLElement): MemoryChartTheme {
   const style = getComputedStyle(container);
   const fallback = DEFAULT_MEMORY_CHART_THEME;
@@ -47,10 +46,6 @@ function resolveTheme(container: HTMLElement): MemoryChartTheme {
   };
 }
 
-/**
- * ECharts view of the six-hour footprint history. The one-second clock re-renders the
- * parent, but the chart is only redrawn when a sample, a reload or the minute changes.
- */
 export function MemoryHistoryChart({
   samples,
   reloads,
@@ -102,7 +97,6 @@ export function MemoryHistoryChart({
   });
 
   useEffect(() => {
-    // `signature` is the redraw key; the model is read from the latest render.
     chartRef.current?.setOption(
       buildMemoryHistoryChartOption(modelRef.current, themeRef.current),
       true,

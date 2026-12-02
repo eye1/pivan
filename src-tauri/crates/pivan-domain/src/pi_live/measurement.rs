@@ -1,4 +1,3 @@
-//! Transient response delivery observations. Times and tokenization are supplied by adapters.
 use super::call_statistics::{Answer, Key, Outcome, Record, Statistics, Summary, TextOutput};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -64,7 +63,6 @@ pub enum OutputSubtype {
     Thinking,
 }
 
-/// Meaning selected by the authoritative native provider boundary, not receipt spacing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum OutputRateBasis {
@@ -75,7 +73,6 @@ pub enum OutputRateBasis {
     GenerationUnavailable,
 }
 
-/// Runtime-only population. Never serialized into SavedStatistics or reinterpreted from text v3.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelOutput {
@@ -88,8 +85,6 @@ pub struct ModelOutput {
     pub decode: Option<Decode>,
 }
 
-/// Matching post-initial-receipt tokens and first-to-last source milliseconds.
-/// The basis distinguishes upstream chunk observations from native delivery.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Decode {
@@ -121,7 +116,6 @@ impl Default for ModelOutput {
     }
 }
 
-/// One bounded block per independently defined estimate; no transcript retention/rescan.
 fn append_tokens(
     block: &mut String,
     sealed: &mut usize,
@@ -213,8 +207,6 @@ impl Measurements {
         self.model_output.rate_basis
     }
 
-    /// A changed meaning starts a fresh decode epoch; never mix provider populations.
-    /// Delivery estimates remain available internally even when generation is unavailable.
     pub fn set_output_rate_basis(&mut self, basis: OutputRateBasis) {
         if self.model_output.rate_basis != basis {
             if self.decode_ms > 0 || self.decode_span.is_some() {
@@ -261,7 +253,6 @@ impl Measurements {
         self.model_delta_at(now, now, kind, index, delta, tokenize);
     }
 
-    /// The adapter supplies a separately validated source clock; liveness stays native.
     pub fn model_delta_at(
         &mut self,
         now: u64,
@@ -298,8 +289,6 @@ impl Measurements {
                 || (tokens < span.tokens
                     && self.model_output.rate_basis != OutputRateBasis::UpstreamStream)
             {
-                // Source-clock rollback is invalid. A proven stream may refine its
-                // cumulative BPE estimate; it is not a negative generated population.
                 self.invalidate_model_output();
                 return;
             }
@@ -323,7 +312,7 @@ impl Measurements {
         if let Some(span) = self.decode_span.take() {
             if span.last_ms > span.first_ms {
                 let Some(contribution) = span.tokens.checked_sub(span.baseline) else {
-                    return; // Unmeasurable net estimate: exclude its tokens AND interval.
+                    return;
                 };
                 match (
                     self.decode_tokens.checked_add(contribution),
@@ -477,7 +466,6 @@ impl Measurements {
         self.rate_limited = rate_limited;
     }
 
-    /// First output includes tool arguments, independently of text throughput eligibility.
     pub fn first_output(&mut self, now: u64) {
         if let Some(start) = self.start {
             if now >= self.latest_time {
@@ -589,14 +577,13 @@ impl Measurements {
         self.active_text = None;
         self.closed_text = Some(index);
         self.latest_time = now;
-        // Seal this block's count: tokens never join across distinct text blocks.
         self.sealed_tokens = self.samples.back().map_or(0, |s| s.tokens);
         self.block.clear();
     }
 
     pub fn exclude_text(&mut self, now: u64) {
         if now < self.latest_time || self.active_text.is_some() {
-            self.invalidate_text(); // a missing text_end cannot manufacture a matched interval
+            self.invalidate_text();
         }
         self.latest_time = self.latest_time.max(now);
     }
@@ -629,7 +616,6 @@ impl Measurements {
         if duration.is_none() || outcome == Outcome::Unavailable {
             self.invalidate_model_output();
         }
-        // Terminal evidence closes a reliably observed partial block, including failed/aborted output.
         self.seal_decode();
         self.model_output.finalized_tokens += self.model_output.active_tokens;
         self.model_output.active_tokens = 0;
@@ -710,7 +696,6 @@ impl Measurements {
         self.current_snapshot(now)
     }
 
-    /// Read-only attachment projection: does not recount attempts or advance sequence.
     pub fn current_snapshot(&self, now: u64) -> Snapshot {
         Snapshot {
             throughput_basis: "textStream".into(),

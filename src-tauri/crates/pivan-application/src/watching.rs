@@ -1,5 +1,3 @@
-//! Route one native path observation. Admission precedes stat; delivery stays
-//! outer and errors are reported there. No subscription or workspace lifetime.
 use pivan_domain::watching::{classify, EventRoute, PathState, WatchScope};
 use std::path::Path;
 

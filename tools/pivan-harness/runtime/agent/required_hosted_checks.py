@@ -1,8 +1,3 @@
-"""Fresh provider-required results for foreground merge and bounded observation.
-
-Repository CI owns applicability. This observer never reads workflow contents,
-classifies paths or imports independent historical coverage/alarm policy.
-"""
 from __future__ import annotations
 
 import re
@@ -29,7 +24,6 @@ def positive(value):
 
 
 def pages(query, endpoint, key=None, *, identities=True):
-    """Complete bounded discovery; counts and duplicate identities cannot drift."""
     result, total, seen = [], None, set()
     for page in range(1, 11):
         raw = query(["api", endpoint + ("&" if "?" in endpoint else "?") + f"per_page=100&page={page}"])
@@ -91,7 +85,6 @@ def provider_requirements(query, prefix, base):
                     "malformed/duplicate legacy required contexts")
             named = {name for name, _ in required}
             add([{"context": name} for name in contexts if name not in named], "app_id")
-    # Includes active inherited rules. 401/403/404 never imply an empty contract.
     for rule in pages(query, f"{prefix}/rules/branches/{quote(base, safe='')}", identities=False):
         require(isinstance(rule.get("type"), str), "malformed branch rules")
         if rule["type"] == "required_status_checks":
@@ -160,8 +153,6 @@ def compare_result(first, second, name, drift, failed, location):
     left, right = result_pair(first), result_pair(second)
     if left == right:
         return
-    # Only an unsettled result and completed success may straddle a benign
-    # transition. Any observed required failure remains primary.
     for item in (first, second):
         temporary_pending = []
         check_result([item], name, temporary_pending, failed)
@@ -235,8 +226,6 @@ def observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pen
     if run["event"] == "pull_request":
         links = run.get("pull_requests")
         require(isinstance(links, list), "workflow PR relationship unavailable")
-        # Private repositories can omit links; REST PR plus exact same-repo
-        # source head/branch above is still bound, without a pinned trigger decoder.
         if links:
             require(len(links) == 1 and isinstance(links[0], dict), "ambiguous workflow PR relationship")
             link = links[0]
@@ -265,8 +254,6 @@ def observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pen
             head, base = link.get("head") or {}, link.get("base") or {}
             linked.append((link.get("number"), head.get("sha"), head.get("ref"), base.get("ref"),
                            (head.get("repo") or {}).get("id"), (base.get("repo") or {}).get("id")))
-        # Source identity matters; mutable base-tip SHA and unrelated repo DTO
-        # fields do not create an endless revalidation/main-tip requirement.
         return tuple(value.get(key) for key in fields), tuple(repos), tuple(linked)
 
     bound_run = run_identity(run)
@@ -299,7 +286,6 @@ def observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pen
                 "required check/job/source result mismatch")
         compare_result(check, job, check["name"], drift, failed, "job")
         check_result([check], check["name"], pending, failed)
-    # Preserve already-bound failure diagnostics if a subsequent detail read fails.
     settled = query(["api", endpoint])
     require(run_identity(settled) == bound_run, "current workflow attempt changed during discovery")
     latest()
@@ -307,7 +293,6 @@ def observe_actions(query, prefix, repository, repo_id, pr, check, evidence, pen
 
 
 def evaluate(query, repository, pr, setup=None):
-    """Observe fresh results against explicit saved setup, never discover settings."""
     pending, failed, evidence, drift, binding = [], [], {}, [], []
     try:
         require(isinstance(repository, str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository),
@@ -333,7 +318,6 @@ def evaluate(query, repository, pr, setup=None):
         repo_id = pull_identity(query, prefix, repository, pr)
         checks, statuses = results(query, prefix, pr["headRefOid"])
         if not setup["hostedCi"]:
-            # Even explicit no-CI cannot hide known failing or contradictory live evidence.
             for item in checks:
                 check_result([item], item["name"], pending, failed)
             for item in statuses:
@@ -402,8 +386,6 @@ def evaluate(query, repository, pr, setup=None):
             return {**evidence, "state": "unknown", "reason": "verified required check result transition is inconsistent",
                     "reobserveEligible": True, "identityBinding": binding, "resultTransitions": drift[:16],
                     "resultTransitionsTruncated": len(drift) > 16}
-        # Expose the same immutable binding on consistent observations, so the
-        # wait cannot silently adopt a different run or attempt after drift.
         if len(binding) == len(requirements):
             evidence["identityBinding"] = binding
         if pending:

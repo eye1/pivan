@@ -1,4 +1,3 @@
-"""Protected-branch replacement: actual store/provider/reducer with synthetic GitHub."""
 import copy
 import json
 from pathlib import Path
@@ -131,7 +130,7 @@ def test_empty_is_not_passed_and_seed_only_once(workspace):
     task.mkdir(parents=True)
     (task / "kanban.json").write_text("not json")
     (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    assert any("Expecting value" in item["reason"] for item in observe(workspace, Github())["diagnostics"])  # New local activity is reconciled.
+    assert any("Expecting value" in item["reason"] for item in observe(workspace, Github())["diagnostics"])
 
 
 def test_receiptless_incident_seed_does_not_import_feature_alarm(workspace):
@@ -236,7 +235,7 @@ def test_store_concurrent_enrollment_cas_unknown_version_and_no_follow(workspace
     path.unlink()
     with pytest.raises(ValueError, match="state is missing"):
         Store(workspace).load()
-    assert not path.exists()  # An existing store is never silently reinitialized.
+    assert not path.exists()
     outside = workspace / "outside.json"
     outside.write_text("original")
     path.symlink_to(outside)

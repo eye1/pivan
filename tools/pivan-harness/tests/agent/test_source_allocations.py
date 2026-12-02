@@ -1,4 +1,3 @@
-"""Source-qualified managed allocation smoke against disposable real Git/scheduler fixtures."""
 from datetime import timedelta
 import json
 import os
@@ -37,7 +36,6 @@ def reopen(resources):
 @pytest.mark.parametrize("remote_only", [False, True])
 def test_scheduler_disposed_alias_recovery_exact_head_and_repeat(resources, remote_only):
     root, task, scratch, primary, target, metadata = resources
-    # A real feature-only commit ensures main substitution cannot satisfy this smoke.
     (target / "feature-only").write_text("surviving feature history\n")
     git(target, "add", ".")
     git(target, "commit", "-m", "feature-only")
@@ -85,8 +83,6 @@ def test_explicit_two_allocations_preserve_default_prs_and_retention_claims(reso
     assert records[1]["pullRequests"] == []
     default = setup(resources)
     assert default.returncode == 0 and "Branch:     t0001-feature" in default.stdout, default.stderr
-    # Normal physical-first scheduler discovery: both are protected while open,
-    # and independently eligible after canonical closure (no live cleanup).
     inspected = retention.sweep(root, now=NOW)
     assert target.exists() and second.exists(), inspected
     closed = json.loads((task / "kanban.json").read_text())
@@ -128,7 +124,6 @@ def test_recovery_alias_shapes_and_other_repository_default_preserved(resources,
         git(other_primary, "worktree", "add", "-b", "other-feature", str(other))
         (scratch / "source-worktree").unlink()
         (scratch / "source-worktree").symlink_to(other)
-        # A root alias from another actual common Git dir must be left alone.
     reopen(resources)
     restored = setup(resources)
     assert restored.returncode == 0, restored.stderr
@@ -174,7 +169,7 @@ def test_absent_registration_residue_refuses_without_prune(resources):
     reopen(resources)
     admin = ownership.registration(target)
     receipt = (admin / ownership.NAME).read_bytes()
-    shutil.rmtree(target)  # disposable crash fixture, never live cleanup
+    shutil.rmtree(target)
     before = (task / "kanban.json").read_bytes(), git(primary, "show-ref")
     result = setup(resources)
     assert result.returncode != 0 and "absent worktree registration remains" in result.stderr
@@ -188,7 +183,6 @@ def test_interrupted_after_git_allocation_retries_same_owner_without_history_los
     from task_scratch_categories import scratch_lease
     root, task, scratch, primary, target, metadata = resources
     reopen(resources)
-    # Exercise the actual orchestration with an injected post-alias trace failure.
     agent = Path(ownership.__file__).parent
     module = runpy.run_path(str(agent / "rh-task-source-setup.py"))
     original = module["setup"].__globals__["append_trace"]
@@ -257,7 +251,7 @@ def test_missing_default_with_multiple_allocations_never_promotes_selection(reso
     reopen(resources)
     assert setup(resources, "--branch", "second-allocation").returncode == 0
     for alias in (scratch / "source-worktree", scratch / "source-worktrees/demo"):
-        alias.unlink()  # fixture models independent alias/scratch expiry
+        alias.unlink()
     before = (task / "kanban.json").read_bytes()
     result = setup(resources)
     assert result.returncode != 0 and "ambiguous source default" in result.stderr

@@ -7,7 +7,6 @@ import {
 } from "../features/workspace/state/workspaceSlice";
 import { makeEpicSummary, makeWorkspaceSummary } from "./factories/index";
 
-// WCAG relative luminance from the actual opaque HSL presentation tokens.
 function luminance(hsl: string): number {
   const [hue, saturation, lightness] = hsl.match(/[\d.]+/g)!.map(Number);
   const s = saturation / 100;

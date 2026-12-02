@@ -1,5 +1,3 @@
-"""Canonical task identity boundary; legacy IDs belong only to migration code."""
-
 from __future__ import annotations
 
 import json
@@ -26,7 +24,6 @@ def require_task_id(value: str) -> str:
 
 
 def normalize_selector(value: str) -> str:
-    """Bare ASCII numbers remain shorthand; explicit T-prefixed IDs are strict."""
     if re.fullmatch(r"[0-9]{1,4}", value) and 1 <= int(value) <= 9999:
         return f"T{int(value):04d}"
     return require_task_id(value)
@@ -40,18 +37,12 @@ def require_task_directory(path: Path) -> str:
 
 
 def validate_task_path_argument(value: str, workspace: Path) -> None:
-    """Validate task components of explicit filesystem arguments before writes.
-
-    Do not interpret prose, branch names, URLs or artifact filenames as selectors.
-    """
     epic_relative = bool(re.match(r"E[0-9]{4}-", value))
     if not (epic_relative or value.startswith(("/", "epics/", "./", "../"))):
         return
     path = Path(value)
     if not path.is_absolute():
         path = workspace / "epics" / path if epic_relative else workspace / path
-    # A selected workspace can itself live inside task scratch. Its ancestors
-    # are not task selectors for this operation and must remain untouched.
     try:
         relative = path.relative_to(workspace)
         anchor = workspace
@@ -68,11 +59,6 @@ def validate_task_path_argument(value: str, workspace: Path) -> None:
 
 
 def validate_epic_ids(epic: Path) -> None:
-    """Reject malformed/legacy IDs before a caller can silently omit them.
-
-    Folder-only reservations and index-only historical allocations both reserve
-    their number. Duplicate rows/folders remain errors owned by the caller.
-    """
     for child in epic.iterdir():
         if is_task_directory_candidate(child.name) and (child.is_dir() or child.is_symlink()):
             require_task_directory(child)
@@ -83,7 +69,6 @@ def validate_epic_ids(epic: Path) -> None:
 
 
 def read_historical_paths(workspace: Path) -> dict[str, str]:
-    """Read explicit migration evidence aliases, never a legacy selector fallback."""
     file = workspace / ".pivan/task-id-associations.json"
     if not file.exists():
         return {}
@@ -108,7 +93,6 @@ def read_historical_paths(workspace: Path) -> dict[str, str]:
 
 
 def canonical_evidence_ids(workspace: Path, tokens: set[str]) -> set[str]:
-    """Resolve branch/process evidence through explicit retained associations."""
     result = {token for token in tokens if TASK_ID_RE.fullmatch(token)}
     for old, new in read_historical_paths(workspace).items():
         if Path(old).name.split("-", 1)[0] in tokens:

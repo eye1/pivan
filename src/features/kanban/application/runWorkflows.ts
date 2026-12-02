@@ -6,7 +6,6 @@ import { PiRpcPreSpawnRejection } from "../../../shared/piRpcStartup";
 import type { KanbanTask as TaskSummary, TaskStartClaim } from "../domain/runContract";
 import type { KanbanStartRequest, KanbanRunCapabilities } from "./runCapabilities";
 
-/** Start/Resume sequencing; uncertain native attempts never release or auto-retry. */
 export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   const { files, admission, sessions, preferences, codecs, facts, clock, formatError } = ports;
   const {
@@ -70,8 +69,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     try {
       return await readWorkspaceFile(taskFilePath(task, "trace.md"));
     } catch (readError) {
-      // Missing trace is repairable bookkeeping, not packet admission. Exclusive
-      // native creation refuses unreadable/nonregular/concurrently added files.
       try {
         await createWorkspaceFile(task.path, "trace.md", "");
       } catch {
@@ -86,7 +83,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const version = (await ports.runtimeVersion())?.trim();
       return version && version.toLowerCase() !== "unknown" ? version : null;
     } catch {
-      // Optional provenance cannot invent a version or change launch authority.
       return null;
     }
   }
@@ -217,9 +213,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         "Confirmed Start lifecycle not persisted: checklist has a terminal or unsupported status; preserve current content and reconcile the session.",
       );
     }
-    // Confirmation already happened: a later Stop/Pause cannot make it un-happen.
-    // Still reject a replaced run/session, and let canonical expected-content IO
-    // refuse concurrent checklist changes. Never retry or overwrite a newer terminal.
     await currentRun(task, runId, piSession, sessionPath, false);
     if (headings[0][1] !== "🟡 In progress") {
       await writeWorkspaceFile(
@@ -231,8 +224,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         content,
       );
     }
-    // Both fact paths run even if one fails. Neither has navigation authority;
-    // artifact publication rejects remapped/unregistered originating sessions.
     await Promise.all([facts.refreshWorkspace(), facts.refreshArtifacts(cockpitSessionId, [path])]);
   }
 
@@ -316,8 +307,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     let selectionFailure: string | undefined;
     try {
       claimToken = await kanbanStartClaim(task.path);
-      // Transactional eligibility cannot use the coalesced UI refresh result: a
-      // competing file-watch refresh deliberately returns null for superseded scans.
       const workspace = await scanCurrentWorkspace();
       const fresh = workspace?.epics
         .flatMap((epic) => epic.tasks)
@@ -340,7 +329,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         );
         if (ready.status !== "claimed")
           throw new Error(ready.message ?? "Readiness changed before launch.");
-        // Only the live native origin supplies guided preferences, rechecked under exclusion.
         sessionOverrides = ready.implementationOverrides;
       }
       const automaticOrigin = taskStartClaim ?? successorRequestId;
@@ -422,9 +410,9 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         });
       } catch (error) {
         if (!(error instanceof PiRpcPreSpawnRejection) || error.sessionId !== rpcSessionId) {
-          throw error; // Unknown/post-commit errors keep the exclusive claim and exact Resume.
+          throw error;
         }
-        launchAttempted = false; // Native proof for this invocation only; never infer from prose.
+        launchAttempted = false;
         await recordPreSpawnRejection({
           task,
           rpcSessionId,
@@ -437,8 +425,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         });
         throw error;
       }
-      // Preserve the numeric session link before any prompt can be accepted. If a later
-      // RPC result is uncertain, normal Resume must still recognize a live worker.
       const currentStartup = await currentRun(task, runId, rpcSessionId, deterministicSessionPath);
       const linkedStartup = currentStartup.metadata;
       if (!linkedStartup.scheduler) throw new Error("Startup scheduler record is missing.");
@@ -533,7 +519,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         `${rpcSessionId} cockpit:${cockpitSessionId}`,
         deterministicSessionPath,
       );
-      // Render current controls, not the preflight snapshot, after awaited startup.
       prompt = await renderWorkspaceSingleCardDispatcherPrompt({
         task,
         metadata: beforeInput.metadata,
@@ -662,8 +647,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       facts.error(message);
       throw message;
     } finally {
-      // Only a matching native pre-spawn rejection can undo launchAttempted.
-      // Unknown/post-commit errors remain uncertain: never auto-release/retry.
       if (claimToken && !launchAttempted) await kanbanStartClaim(task.path, claimToken);
     }
   }
@@ -674,7 +657,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
       await readOrCreateTrace(task);
       const timestamp = clock.timestamp();
-      // A stale UI snapshot must not launch against an unsupported newer on-disk record.
       const saved = parseKanbanJsonContent(existingKanbanContent);
       if (!saved) {
         throw new Error(
@@ -712,7 +694,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const resumeInput = "Continue from where you left off.";
 
       await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
-      // Capture saved authority before Pi startup can append fallback settings.
       const history = await piRpcLoadSessionActivity(sessionPath);
       await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       facts.connecting(rpcSessionId);
@@ -766,7 +747,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           piSessionPath: sessionPath,
           continuationOf: previousPiSession,
           firstImplementationPivanVersion,
-          // No gate override: the latest saved controls remain authoritative.
           executionModel: scheduler.executionModel,
           stopReason: reconciliationRequest?.lastOutcome ?? scheduler.stopReason,
           lastOutcome: autoPromptDecision.shouldSend

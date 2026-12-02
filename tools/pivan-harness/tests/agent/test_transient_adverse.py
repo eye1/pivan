@@ -1,4 +1,3 @@
-"""Partial adverse receipts at independent exact-attempt/retained readers."""
 import copy
 import json
 from unittest.mock import patch
@@ -20,7 +19,6 @@ def partial_dataset(label):
 
 
 def reader_fixture(before):
-    """Read-only test fixture from actual proof output, not a task alarm writer."""
     after = copy.deepcopy(before)
     for request in before['remoteCi']['activeRequests']:
         action, _, proof = remote.mod.observe_request(request, history=before['remoteCi']['runHistory'])

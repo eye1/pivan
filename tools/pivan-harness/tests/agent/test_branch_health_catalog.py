@@ -1,4 +1,3 @@
-"""Monitor-local identity batching must retain independent fresh trust boundaries."""
 import subprocess
 
 import pytest
@@ -64,13 +63,12 @@ def test_complete_observation_uses_two_identity_processes_not_six(workspace, mon
     result = observe(workspace, github)
     assert result['summary']['notConfigured'] == 1
     assert result['summary']['unavailable'] == 0
-    assert len(calls) == 9  # Store identity + initial/final four-process catalog proof.
+    assert len(calls) == 9
     identity = ['rev-parse', '--show-toplevel', 'HEAD', '--symbolic-full-name', 'HEAD']
     assert calls.count(identity) == 2
     assert sum(call[:2] == ['status', '--porcelain'] for call in calls) == 2
     assert sum(call[:2] == ['cat-file', '--batch-check'] for call in calls) == 2
     assert sum(call[:2] == ['cat-file', '--batch'] for call in calls) == 2
-    # A new helper/observation never inherits this proof.
     calls.clear()
     assert observe(workspace, github)['summary']['notConfigured'] == 1
     assert len(calls) == 9
@@ -100,7 +98,7 @@ def test_malformed_or_unsafe_combined_identity_cannot_omit_ci(workspace, monkeyp
     result = observe(workspace, github)
     assert calls
     assert result['summary']['notConfigured'] == 0
-    assert result['summary']['branches'] == 0  # Empty runs are not inferred CI=no/green.
+    assert result['summary']['branches'] == 0
 
 
 @pytest.mark.parametrize('mutation', ['dirty', 'deleted', 'untracked', 'symlink', 'head', 'branch'])

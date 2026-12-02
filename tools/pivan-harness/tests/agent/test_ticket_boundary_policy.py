@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Structural checks for T0149's repository-change-first ticket boundary.
-
-AGENTS.md owns the workspace rule and task carries the operational version.
-These check that both sections exist and keep their key boundaries, not exact
-wording (T1736 removed wording pins). T1767 makes the boundary operational-first:
-workspace operations proceed, development and risky delivery need a task.
-"""
 
 from pathlib import Path
 import unittest
@@ -57,7 +50,6 @@ class TicketBoundaryPolicyTests(unittest.TestCase):
                 for operation in ("administration", "as supplied", "rebuild", "restart", "debugging"):
                     self.assertIn(operation, lowered)
                 self.assertIn("developing or changing maintained implementation", lowered)
-                # Trackedness alone is no longer the trigger, and publication stays explicit.
                 self.assertNotIn("any tracked", lowered)
                 self.assertIn("workspace-publish", lowered + self.rh_task_publication)
 

@@ -1,9 +1,3 @@
-"""Bounded physical-first scheduled inventory. Observations never authorize effects.
-
-Only configured roots and verified primary registrations are inspected. Receipts
-resolve canonical task identity; names are diagnostic hints, never ownership.
-Manual discovery and proof remain independent.
-"""
 from __future__ import annotations
 
 import json
@@ -29,7 +23,6 @@ ERRORS = (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.Sub
 
 
 def children(path, limit, check):
-    """Bound allocation before sorting; never follow a directory entry symlink."""
     check()
     no_symlink_components(path, path.parent)
     if not path.exists():
@@ -70,7 +63,7 @@ class Inventory:
             self.hints.setdefault(task.name[:5].lower(), []).append(task)
         self.build(ledger)
         if self.incomplete:
-            self.resources.clear()  # An unseen duplicate/competitor is not ruled out.
+            self.resources.clear()
         if self.omitted_failures:
             self.failures.append({"resource": "worktree", "state": "skipped", "reason":
                 f"{self.omitted_failures} additional physical inventory diagnostics omitted; review configured resources"})
@@ -134,7 +127,6 @@ class Inventory:
         return common
 
     def context(self, task, primary, target):
-        """Mutable metadata supplies labels only, not a target or primary."""
         import task_retention_worktrees as worktrees
         from task_retention_progress import RUN
         progress = RUN.get()
@@ -150,7 +142,7 @@ class Inventory:
             if len(exact) == 1:
                 return exact[0]
             if not matches and len(records) == 1 and isinstance(records[0], dict):
-                matches = records  # A label only; verified registration owns primary selection.
+                matches = records
             if len(matches) == 1:
                 return matches[0]
         except ERRORS:
@@ -170,7 +162,6 @@ class Inventory:
         bucket = self.resources.setdefault(task, {})
         key = str(target)
         if key in bucket and (bucket[key] is None or bucket[key].get("admin") != resource.get("admin")):
-            # A second registration is never resolved by enumeration order.
             bucket[key] = None
             raise ValueError("ambiguous registrations claim physical target; preserve and review")
         bucket[key] = resource
@@ -178,7 +169,6 @@ class Inventory:
     def build(self, ledger):
         physical, observed = set(), set()
         base = canonical_root()
-        # Validate raw configured root before canonical_root can hide a redirect.
         try:
             from worktree_paths import DEFAULT_RELATIVE_ROOT as worktree_default
             from repository_paths import DEFAULT_RELATIVE_ROOT as repository_default
@@ -225,7 +215,6 @@ class Inventory:
                             if not link.is_absolute() or link.name != ".git":
                                 raise ValueError("unsafe registration gitdir; preserve and review")
                             target = link.parent
-                            # Registrations outside the configured root are not scan roots.
                             if not target.is_relative_to(base):
                                 continue
                             target_topology(target)
@@ -239,9 +228,6 @@ class Inventory:
                             self.failure(target, reason)
                 except ERRORS as exc:
                     self.failure(primary, exc)
-            # Started effects survive missing .git links, receipts and registrations.
-            # Journals are observations only; downstream residual proof is unchanged
-            # apart from independent physical topology replacing branch spelling.
             journals = ledger.get("worktreeTerminals", {})
             journal_targets = Counter(previous["target"] for previous in journals.values() if previous.get("removalProof"))
             for journal_key, previous in journals.items():
@@ -265,11 +251,6 @@ class Inventory:
                     current = self.resources.get(self.tasks.get(previous.get("task")), {}).get(str(target))
                     if (proof.get("mode") is None and not os.path.lexists(target)
                             and current and current.get("registrationOnly")):
-                        # Git finished the physical part of a started removal.
-                        # Revalidate that original journal, then let an independent
-                        # fresh orphan proof/reservation reconcile the surviving
-                        # registration. Never mislabel a physical proof as orphan
-                        # or run forced Git removal against an absent target name.
                         import task_retention_worktrees as worktrees
                         worktrees.residual_proof(self.root, self.tasks[previous["task"]], current, proof, self.claims)
                         current["residualPhysicalProof"] = proof
@@ -278,9 +259,6 @@ class Inventory:
                     candidate = self.resources[self.tasks[previous["task"]]][str(target)]
                     candidate["journalKey"] = journal_key
                     observed.add(target)
-                    # Missing links/receipt are expected after a started effect.
-                    # The fresh residual inspector below still checks every exact
-                    # proof, including replacement receipts and registrations.
                     self.failures = [row for row in self.failures if row.get("target") != str(target)]
                 except ERRORS as exc:
                     task = self.tasks.get(previous.get("task"))

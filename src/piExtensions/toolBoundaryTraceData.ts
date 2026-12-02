@@ -1,6 +1,3 @@
-// Legacy data-role recognition for direct `pivan-harness trace append` commands
-// (T0214 numeric durations, T0219 literal stdin heredoc body). Classification only:
-// nothing is expanded, evaluated or executed, and uncertainty yields no span.
 import {
   escapeRegExp,
   findSimpleShellSegments,
@@ -9,8 +6,6 @@ import {
   type WholeShellWord,
 } from "./toolBoundaryLegacy.ts";
 
-// No shell assignment/source/eval/wrapper may rebind the native task literal.
-// This is finite direct-command recognition, not general shell dataflow.
 function hasStableTaskBinding(
   command: string,
   segments: Array<{ start: number; end: number }>,
@@ -22,9 +17,6 @@ function hasStableTaskBinding(
   );
 }
 
-// Proves `pivan-harness trace append <canonical task trace>` from whole words; the
-// caller owns the remaining words. The native-bound task variable spelling counts
-// only when the caller proved a stable binding.
 function isProvenTaskTraceAppend(
   words: WholeShellWord[] | undefined,
   roots: AllowedRoots,
@@ -66,13 +58,10 @@ export function findTraceDurationSpans(command: string, roots: AllowedRoots) {
       const bullet = words[index + 1];
       if (!["--bullet", "--note"].includes(words[index].raw) || !/^["']/.test(bullet.raw))
         return [];
-      // Numeric duration, not home syntax, a username, or a path prefix. A final
-      // period is punctuation only at end/whitespace, never before a path suffix.
       const duration =
         /(?:^|[\s([{,:;!?])(~\d+(?:\.\d+)?(?:ms|s|m|h))(?=$|[\s)\]},:;!?]|\.(?=$|\s))/g;
       for (const match of bullet.text.matchAll(duration)) {
         const start = segment.start + bullet.start + 1 + (match.index ?? 0) + match[0].indexOf("~");
-        // Scrub only the tilde; every other byte remains available to extraction.
         spans.push({ start, end: start + 1 });
       }
     }
@@ -80,12 +69,6 @@ export function findTraceDurationSpans(command: string, roots: AllowedRoots) {
   });
 }
 
-// T0219: the literal body of exactly one single-quoted heredoc feeding a proven
-// `pivan-harness trace append <task trace> --stdin` line is inert data. Only the
-// body lines are returned; the header, the terminator and every other line stay
-// visible to the ordinary checks. Any uncertainty (a second heredoc, `<<` on any
-// other line, no exact terminator, header not a standalone simple segment, CR)
-// yields no span. Nothing is expanded, evaluated or executed.
 export function findTraceStdinBodySpans(command: string, roots: AllowedRoots) {
   if (!command.includes("<<") || command.includes("\r")) return [];
   let offset = 0;
@@ -113,8 +96,6 @@ export function findTraceStdinBodySpans(command: string, roots: AllowedRoots) {
     index = end;
   }
   if (!heredoc || !body) return [];
-  // Blank the heredoc operator, body and terminator (keeping newlines) so the
-  // ordinary simple-segment recognizer can prove the surrounding batch.
   const reduced =
     command.slice(0, heredoc.token) +
     command.slice(heredoc.token, heredoc.terminator).replace(/[^\n]/g, " ") +
@@ -130,7 +111,6 @@ export function findTraceStdinBodySpans(command: string, roots: AllowedRoots) {
     !header ||
     header.piped ||
     header.redirected ||
-    // Only commands up to the header can rebind the task literal it uses.
     !isProvenTaskTraceAppend(
       words,
       roots,

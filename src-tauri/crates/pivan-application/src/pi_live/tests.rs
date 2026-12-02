@@ -220,7 +220,6 @@ fn registration_failure_stops_owned_process_without_workers() {
         }),
         Err("missing pipe".into())
     );
-    // Preserve legacy early-return behavior rather than silently changing cleanup.
     assert_eq!(*log.borrow(), ["capture"]);
 }
 

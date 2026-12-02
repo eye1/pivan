@@ -20,7 +20,6 @@ export interface PreferenceCapabilities {
   formatError(error: unknown, context: string): string;
 }
 
-/** Shared precedence only. Callers retain their own preference sampling and labels. */
 export async function applyLaunchPreferences(
   request: {
     sessionId: string;

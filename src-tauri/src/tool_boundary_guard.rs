@@ -1,4 +1,3 @@
-//! Live-session-owned atomic configuration. Never persistence or restart authority.
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -9,7 +8,6 @@ pub(crate) struct SessionToolBoundaryGuard {
 }
 
 impl SessionToolBoundaryGuard {
-    /// Publish protection before a child can inherit the path or execute tools.
     pub(crate) fn new(cache_root: &Path) -> Result<Self, String> {
         std::fs::create_dir_all(cache_root).map_err(|e| e.to_string())?;
         let directory = tempfile::Builder::new()

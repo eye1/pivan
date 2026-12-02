@@ -1,5 +1,3 @@
-//! Selected-workspace read-only measurement owner. One native thread serializes
-//! all generations, independently of Files visibility and mutating schedulers.
 mod scan;
 use crate::scheduler_observations::StorageRefreshFacts as RefreshFacts;
 use serde::Serialize;
@@ -62,14 +60,11 @@ impl Category {
     }
 }
 
-/// Scratch is one traversal with two outputs. The neediest row selects its slot.
 fn work_order(previous: &[Category; 6]) -> [usize; 5] {
     let key = |i: usize| {
         let row = &previous[i];
         (
             row.allocated_bytes.is_some(),
-            // Failed/partial refreshes rotate by attempt recency without falsifying
-            // the retained value's observation time or repeatedly blocking older peers.
             if row.retained {
                 row.observed_at.max(row.attempted_at)
             } else {
@@ -105,13 +100,9 @@ fn merge_category(previous: &Category, mut next: Category, at: i64, attempt: u64
         previous.attempt_order
     };
     if next.provenance.is_some() {
-        // The root owner has already reconciled retained and mixed-age samples.
-        // Passive publication must not stamp them with this attempt's time.
         return next;
     }
     next.observed_at = next.allocated_bytes.map(|_| at);
-    // Retain complete readings during incomplete attempts, with their original
-    // time. Partial interval samples are not lower bounds: prefer recency, not max.
     if next.status != "complete"
         && previous.allocated_bytes.is_some()
         && (previous.status == "complete" || next.allocated_bytes.is_none())
@@ -132,7 +123,6 @@ pub(crate) struct Snapshot {
     refreshing: bool,
     stale: bool,
     duration_ms: u64,
-    // Transient sample semantics, not retention registration or a durable schema.
     scratch_definition: &'static str,
     categories: [Category; 6],
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -213,7 +203,6 @@ impl StorageUsageState {
             self.0.wake.notify_one();
         }
     }
-    /// In-memory read only. It cannot wake/start a worker or enumerate files.
     pub(crate) fn snapshot(&self) -> Result<Option<Snapshot>, String> {
         self.0
             .state
@@ -272,8 +261,6 @@ fn run(owner: Arc<Owner>) {
     );
 }
 
-// Clock and slow/error measurement injection exercise the real serialized owner,
-// not a parallel test-only scheduler. Neither collaborator can be supplied by UI.
 fn run_with<R: Into<scan::Cycle>>(
     owner: Arc<Owner>,
     now: impl Fn() -> Instant,

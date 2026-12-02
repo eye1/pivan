@@ -1,5 +1,3 @@
-# Shared source-helper selection. POSIX shell / macOS Bash 3.2 compatible.
-# Select only an explicitly configured managed runtime, or supported contributor Python.
 pivan_select_python() {
   PYTHON=python3
   PYTHON_REQUIREMENT="python3 in PATH must be Python 3.9 or newer; select a supported contributor environment"
@@ -15,8 +13,6 @@ pivan_select_python() {
       return 1
     fi
   fi
-  # A readiness probe must not import caller PYTHONPATH/user startup hooks.
-  # Isolate only this probe; the actual child keeps its requested environment.
   if ! PYTHON_VERSION=$("$PYTHON" -I -B -c 'import sys; print(".".join(map(str, sys.version_info[:3]))); sys.exit(sys.version_info < (3, 9))' 2>/dev/null); then
     printf 'ERROR: %s (reported version: %s)\n' "$PYTHON_REQUIREMENT" "${PYTHON_VERSION:-unavailable}" >&2
     return 1
@@ -29,7 +25,6 @@ pivan_select_python() {
   fi
 }
 
-# Subshell keeps selector variables private and preserves the child exit status.
 pivan_python() (
   pivan_select_python || exit $?
   exec "$PYTHON" "$@"

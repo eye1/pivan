@@ -118,7 +118,7 @@ describe("finite correlated current-context snapshots", () => {
     s.begin();
     s.controller.refresh();
     s.controller.refresh();
-    s.reply(s.reads[1], s.messages); // releases obsolete batch and schedules one successor
+    s.reply(s.reads[1], s.messages);
     s.reply(s.reads[2], s.usage);
     vi.advanceTimersByTime(2000);
     expect(s.reads).toHaveLength(4);

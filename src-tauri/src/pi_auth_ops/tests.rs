@@ -45,7 +45,6 @@ fn real_helper_timeout_and_cancel_leave_synthetic_store_unchanged() {
     std::fs::write(core.join("credentials.json"), r#"{"unrelated":"keep"}"#).unwrap();
     std::fs::write(core.join("models.json"), r#"{"ambient":false}"#).unwrap();
     for cancel in [false, true] {
-        // Only the test clock is shortened; production constant stays 90 seconds.
         let script = NODE_AUTH_HELPER.replace(
             "AUTH_HELPER_TIMEOUT_MS_PLACEHOLDER",
             if cancel { "5000" } else { "100" },

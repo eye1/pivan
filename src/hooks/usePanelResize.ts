@@ -2,11 +2,6 @@ import { type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { clamp } from "../lib/format";
 import { withGlobalDrag } from "../shared/ui/globalDrag";
 
-// usePanelResize — drag-resize panel logic extracted from App.tsx
-//
-// Accepts sidebar-width state/setter from upstream so the persisted value survives
-// restarts. Returns the drag-start handler wired to the workspace layout ref.
-
 export function usePanelResize(
   workspaceLayoutRef: RefObject<HTMLElement | null>,
   sidebarWidth: number,

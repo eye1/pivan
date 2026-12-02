@@ -1,4 +1,3 @@
-"""Provider boundary contracts: exact bounded inert capture, never publication."""
 import importlib.util
 import io
 import json
@@ -77,7 +76,6 @@ class PromptCaptureTests(unittest.TestCase):
             self.assertEqual(path.stat().st_mode & 0o077, 0)
 
     def test_live_startup_settlement_waits_for_post_prompt_listener_snapshot(self):
-        # Earlier model/preference snapshots do not prove the event workflow attached.
         result, events = self.invoke([
             {"type": "get_state", "id": "preferences"},
             {"type": "prompt", "id": "initial", "message": "one investment"},

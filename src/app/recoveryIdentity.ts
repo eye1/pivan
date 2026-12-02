@@ -1,6 +1,5 @@
 import type { RecoveryEffectsFence } from "../services/frontendRecovery";
 
-/** Current-document attachment provenance; contains IDs only, never histories or callbacks. */
 const fences = new Map<string, RecoveryEffectsFence>();
 export const recoveredEffectsFence = (id: string) => fences.get(id);
 export const retainRecoveryEffectsFence = (id: string, fence: RecoveryEffectsFence) => {

@@ -12,11 +12,6 @@ export interface AutocompleteState {
   ) => boolean;
 }
 
-/**
- * Manages slash-command autocomplete state and keyboard navigation.
- * Filters allCommands against the current /prefix in inputText.
- * Respects the enableSkillCommands setting.
- */
 export function usePiAutocomplete(
   inputText: string,
   allCommands: Array<{ name: string; description: string; source: string }>,
@@ -29,14 +24,12 @@ export function usePiAutocomplete(
   const [autocompleteIdx, setAutocompleteIdx] = useState(-1);
   const acRef = useRef<HTMLDivElement>(null);
 
-  // Scroll selection into view
   useEffect(() => {
     if (autocompleteIdx < 0 || !acRef.current) return;
     const el = acRef.current.children[autocompleteIdx] as HTMLElement | undefined;
     el?.scrollIntoView({ block: "nearest" });
   }, [autocompleteIdx]);
 
-  // Filter commands based on input prefix
   useEffect(() => {
     if (inputText.startsWith("/") && !inputText.includes(" ")) {
       const q = inputText.slice(1).toLowerCase();
@@ -57,10 +50,6 @@ export function usePiAutocomplete(
     }
   }, [inputText, allCommands, enableSkillCommands]);
 
-  /**
-   * Handle keyboard events for autocomplete navigation.
-   * Returns true if the event was consumed (caller should stop propagation).
-   */
   const handleAutocompleteKeyDown = (
     e: React.KeyboardEvent,
     onSelect: (text: string) => void,

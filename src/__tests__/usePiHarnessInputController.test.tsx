@@ -507,7 +507,6 @@ describe("usePiHarnessInputController", () => {
           getData: () => clipboardText,
         },
       });
-      // JSDOM does not perform default paste. Emulate insertion only if not cancelled.
       if (accepted) fireEvent.change(input, { target: { value: clipboardText } });
       expect(accepted).toBe(false);
       expect(input.value).toBe("existing draft");

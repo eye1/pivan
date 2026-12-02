@@ -18,7 +18,6 @@ async function findings(code: string, filePath: string, ruleId: string) {
   return result.messages.filter((message) => message.ruleId === ruleId);
 }
 
-// Independent acceptance inventory: removing a tooling name must fail a real-config probe.
 const intentNames = [
   "tabActivated",
   "tabClosed",

@@ -12,8 +12,6 @@ fn directory_access_neither_publishes_nor_triggers_discovery() {
         events,
         directories: Default::default(),
     };
-    // A real existing directory makes the former path.is_dir branch
-    // observable without relying on platform-specific kernel timing.
     let directory = std::env::current_dir().unwrap();
     for access in [
         AccessKind::Open(AccessMode::Any),

@@ -1,5 +1,3 @@
-"""Shared pytest isolation for portable Pivan harness tests."""
-
 from __future__ import annotations
 
 from collections import defaultdict
@@ -23,15 +21,11 @@ PIVAN_ROOT_ENV_KEYS = (
 
 
 def pytest_configure(config):
-    # Keep actual hosted cost visible without changing commands/enrollment or
-    # overriding an explicit diagnostic choice (including --durations=0).
     if config.option.durations is None:
         config.option.durations = 30
 
 
 def pytest_terminal_summary(terminalreporter):
-    # Per-test top-N hides broad families of small expensive integrations. Sum
-    # real phase reports once; subtest durations are already in the parent call.
     families = defaultdict(lambda: [0.0, 0])
     for reports in terminalreporter.stats.values():
         for report in reports:
@@ -48,19 +42,12 @@ def pytest_terminal_summary(terminalreporter):
 
 @pytest.fixture(scope="session", autouse=True)
 def select_fixture_git(tmp_path_factory):
-    """Keep real Git; amortize adapter selection and empty fixture Git setup."""
     with fixture_git_path(os.environ), repository_seed_cache(tmp_path_factory.mktemp("empty-git-seeds")):
         yield
 
 
 @pytest.fixture(autouse=True)
 def isolate_ambient_pivan_roots(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep GUI-exported Pivan roots out of temporary workspace fixtures.
-
-    Tests that deliberately exercise root overrides still set their own fixture
-    values after this autouse boundary, either through monkeypatch or by passing
-    an explicit subprocess environment.
-    """
 
     for key in PIVAN_ROOT_ENV_KEYS:
         monkeypatch.delenv(key, raising=False)
@@ -68,16 +55,9 @@ def isolate_ambient_pivan_roots(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def isolate_app_workspace_selection(monkeypatch: pytest.MonkeyPatch, tmp_path_factory) -> None:
-    """The CLI falls back to the app's saved workspace selection under HOME.
-
-    Tests must never reach the operator's real selection; child processes
-    inherit this empty HOME unless a test supplies its own.
-    """
     home = Path(tmp_path_factory.mktemp("home-without-app-selection"))
     real = os.environ.get("HOME")
     if real and (Path(real) / ".gitconfig").is_file():
-        # Keep the developer's global Git config (identity) visible as before;
-        # tests that hide it set their own HOME, which this copy does not affect.
         (home / ".gitconfig").write_bytes((Path(real) / ".gitconfig").read_bytes())
     monkeypatch.setenv("HOME", str(home))
 

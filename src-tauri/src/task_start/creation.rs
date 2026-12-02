@@ -1,5 +1,3 @@
-//! Background creator requests share only the live channel lifetime, not task Start consent.
-//! Immutable input + durable claim precede launch. Reconciliation never replays a claim.
 #[cfg(test)]
 mod tests;
 use super::{read, write, Channel};
@@ -10,8 +8,6 @@ use std::{collections::BTreeMap, fs, path::Path};
 const REVOKED: &str = "create-revoked.json";
 const REVOKED_MESSAGE: &str = "Creator origin revoked by a conversation identity change (fork/new/switch) before any claim; no creator was launched for this request. Request retained; do not resubmit this ID from another conversation.";
 
-/// Child-visible revocation marker. The optional successor is a fresh native
-/// delegation-only channel for the resulting conversation, never a revived origin.
 pub(super) fn revoke(directory: &Path, successor: Option<&Path>) -> Result<(), String> {
     let mut marker = json!({"taskCreateSession":1,"revoked":true});
     if let Some(successor) = successor {
@@ -54,8 +50,6 @@ fn observe_epic(workspace: &Path, epic: &str) -> Result<(), String> {
     }
     Ok(())
 }
-/// Retention recognizes only this version's complete terminal records. Unknown or
-/// in-flight bytes stay protected; this never grants replay or launch authority.
 pub(super) fn retained_record(file: &Path, workspace: &Path) -> Option<Result<(), String>> {
     let name = file.file_name()?.to_str()?;
     if name == REVOKED {
@@ -143,8 +137,6 @@ impl Requests {
     }
 }
 impl Channel {
-    /// Read/settlement scope: retained attempts stay observable after revocation
-    /// without granting the revoked origin any new launch admission.
     fn creator_observable(&self, workspace: &Path) -> Result<(), String> {
         if !self.creation.enabled || self.context.workspace_root != workspace {
             return Err("Creator caller/workspace is no longer live; inspect retained session, never relaunch automatically".into());
@@ -180,7 +172,6 @@ impl Channel {
     fn creator_save(&mut self, request: Request, status: &str) -> Result<Value, String> {
         let message = match status {
             "started" => "Creator prompt dispatched; no ticket publication is implied. Open the background session to attend.",
-            // Only reachable on a revoked origin through native-proven pre-launch paths.
             "rejected" if self.invalidated => REVOKED_MESSAGE,
             "rejected" => "Creation rejected before launch; check input, current epic/preset and caller/workspace.",
             _ => "Inspect this exact creator session/request; never blindly launch another creator.",
@@ -191,7 +182,6 @@ impl Channel {
             "creatorSessionId": format!("guided-create-task-request-{}", request.id),
             "message": message,
         });
-        // Retain memory even if persistence fails: uncertainty cannot become a new launch.
         self.creation
             .attempts
             .insert(request.id.clone(), (request.clone(), result.clone()));
@@ -260,10 +250,6 @@ impl Channel {
         }
         Ok(json!(pending))
     }
-    /// Invalidation is permanent and `claim`/`launch_creator` require liveness under
-    /// this same channel mutex. Unclaimed requests and claimed-but-never-launching
-    /// attempts are therefore proven not launched. Launching/uncertain/terminal
-    /// evidence is preserved unchanged.
     fn settle_revoked(&mut self, workspace: &Path) -> Result<(), String> {
         let claimed: Vec<_> = self
             .creation
@@ -370,7 +356,6 @@ impl Channel {
         }
         self.creator_save(request, "claimed")
     }
-    /// Holds the same live-channel mutex across final revalidation, durable commitment and spawn.
     pub(crate) fn launch_creator<T>(
         &mut self,
         workspace: &Path,
@@ -379,7 +364,6 @@ impl Channel {
         spawn: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
         if let Err(error) = self.creator_live(workspace) {
-            // A revoked origin proves this claim never reached launching.
             if self.invalidated
                 && self.creator_observable(workspace).is_ok()
                 && self

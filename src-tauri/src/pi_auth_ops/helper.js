@@ -44,7 +44,6 @@ function readProtocolLine(signal) {
 
 const input = await readInitialInput();
 const cliPath = input.cliPath;
-// The pinned bundled CLI is dist/bundle/cli.js; the auth runtime is its core sibling.
 const { ModelRuntime } = await import(new URL('../core/model-runtime.js', pathToFileURL(cliPath)).href);
 
 function sanitizeText(value) {
@@ -173,8 +172,6 @@ function safeNotifyEvent(event) {
   const isActionableAuthUrl = (safe.type === 'auth_url' || safe.type === 'auth') && typeof safe.url === 'string';
   if (safe.message) safe.message = sanitizeText(safe.message);
   if (safe.instructions) safe.instructions = sanitizeText(safe.instructions);
-  // The auth URL is the credential handoff itself. Keep it transient and raw for the UI link;
-  // summaries/logs stay URL-free, and non-auth URLs remain conservatively sanitized.
   if (safe.url && !isActionableAuthUrl) safe.url = sanitizeUrl(safe.url);
   if (safe.verificationUri) safe.verificationUri = sanitizeUrl(safe.verificationUri);
   if (safe.userCode) safe.userCode = sanitizeText(safe.userCode);

@@ -6,10 +6,6 @@ type WorkspaceState = ReturnType<typeof workspaceSlice.reducer>;
 
 const { reducer, actions } = workspaceSlice;
 
-// ---------------------------------------------------------------------------
-// Initial state
-// ---------------------------------------------------------------------------
-
 describe("workspaceSlice — initial state", () => {
   it("has null summary, empty entries, empty expandedPaths", () => {
     const state = reducer(undefined, { type: "@@INIT" });
@@ -20,10 +16,6 @@ describe("workspaceSlice — initial state", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// workspaceLoaded
-// ---------------------------------------------------------------------------
-
 describe("workspaceSlice — workspaceLoaded", () => {
   it("sets the workspace summary", () => {
     const summary = makeWorkspaceSummary({ root: "/ws" });
@@ -31,10 +23,6 @@ describe("workspaceSlice — workspaceLoaded", () => {
     expect(state.summary).toEqual(summary);
   });
 });
-
-// ---------------------------------------------------------------------------
-// summaryRefreshed
-// ---------------------------------------------------------------------------
 
 describe("workspaceSlice — summaryRefreshed", () => {
   it("replaces the summary", () => {
@@ -45,10 +33,6 @@ describe("workspaceSlice — summaryRefreshed", () => {
     expect(state.summary).toEqual(updated);
   });
 });
-
-// ---------------------------------------------------------------------------
-// directoryLoaded
-// ---------------------------------------------------------------------------
 
 describe("workspaceSlice — directoryLoaded", () => {
   it("stores directory entries and removes from loading list", () => {
@@ -82,13 +66,11 @@ describe("workspaceSlice — directoryLoaded", () => {
       loadingDirectories: [],
       projectSelectedPath: null,
     };
-    // Same structure, different array reference (as a backend re-scan would return)
     const sameListing = [
       { name: "index.ts", path: "/src/index.ts", isDirectory: false, isFile: true },
       { name: "lib", path: "/src/lib", isDirectory: true, isFile: false },
     ];
     const state = reducer(prev, actions.directoryLoaded({ path: "/src", entries: sameListing }));
-    // Reference must be preserved — no re-render of the file tree.
     expect(state.directoryEntries["/src"]).toBe(entries);
   });
 
@@ -130,10 +112,6 @@ describe("workspaceSlice — directoryLoaded", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// directoryLoadStarted
-// ---------------------------------------------------------------------------
-
 describe("workspaceSlice — directoryLoadStarted", () => {
   it("adds path to loadingDirectories", () => {
     const state = reducer(undefined, actions.directoryLoadStarted("/src/lib"));
@@ -153,10 +131,6 @@ describe("workspaceSlice — directoryLoadStarted", () => {
     expect(state.loadingDirectories).toEqual(["/src"]);
   });
 });
-
-// ---------------------------------------------------------------------------
-// expandedPathsSet
-// ---------------------------------------------------------------------------
 
 describe("workspaceSlice — expandedPathsSet", () => {
   it("replaces expandedPaths entirely", () => {

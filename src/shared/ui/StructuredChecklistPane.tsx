@@ -21,8 +21,6 @@ import {
 } from "../documents/checklist-parser";
 import { MarkdownContent, TaskProgressBar, TaskStatusBadge } from "../../sharedComponents";
 
-// TaskStatusCockpitMeta
-
 export function TaskStatusCockpitMeta({
   task,
   kanbanLaneTitle,
@@ -48,8 +46,6 @@ export function TaskStatusCockpitMeta({
   );
 }
 
-// ChecklistSummaryBadge
-
 function ChecklistSummaryBadge({ items }: { items: ParsedChecklistItem[] }) {
   const summary = summarizeChecklistItems(items);
   if (summary.total === 0) return <span className="checklist-summary-badge">Narrative</span>;
@@ -59,8 +55,6 @@ function ChecklistSummaryBadge({ items }: { items: ParsedChecklistItem[] }) {
     </span>
   );
 }
-
-// ChecklistItemTree
 
 function ChecklistItemTree({
   items,
@@ -120,8 +114,6 @@ function ChecklistItemTree({
   );
 }
 
-// ChecklistPhaseCard
-
 function ChecklistPhaseCard({ item, index }: { item: ParsedChecklistItem; index: number }) {
   const isDone = isChecklistItemComplete(item);
   const phaseDisplay = parsePhaseDisplay(item.text);
@@ -145,8 +137,6 @@ function ChecklistPhaseCard({ item, index }: { item: ParsedChecklistItem; index:
     </div>
   );
 }
-
-// ChecklistStructuredPane
 
 export function ChecklistStructuredPane({
   tab,
@@ -217,7 +207,6 @@ export function ChecklistStructuredPane({
       );
     }
 
-    // Individual ## Phase N headings (e.g. T006 table-based format)
     if (isPhaseHeading(section.heading)) {
       const isDone = isSectionBodyComplete(section.body);
       const phaseDisplay = parsePhaseDisplay(section.heading);
@@ -266,14 +255,12 @@ export function ChecklistStructuredPane({
           return sortPhaseHeadingSections(
             document.sections.slice(firstStructuredIdx).filter((s) => {
               if (!isStructuredSection(s) && !isPhaseHeading(s.heading)) return false;
-              // Cockpit shows execution progress, not Outputs/Deliverables.
               const h = normalizeChecklistHeading(s.heading);
               return h !== "outputs";
             }),
           );
         })()
       : document.sections.filter((s) => {
-          // In natural mode, skip empty Goal/Notes/Dependencies sections
           const h = normalizeChecklistHeading(s.heading);
           if (h === "goal" || h === "notes" || h === "dependencies") {
             return s.body.trim().length > 0;

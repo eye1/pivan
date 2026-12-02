@@ -9,8 +9,6 @@ function validateSource(source: string) {
   if (source.length > MAX_SOURCE_LENGTH || source.split("\n").length > 400) {
     throw new Error("This diagram exceeds the preview size limit.");
   }
-  // App-owned configuration only. Restrict resource/style/interaction syntax before
-  // Mermaid creates its temporary measurement DOM, not merely after serialization.
   const withoutBreaks = source.replace(/<br\s*\/?\s*>/gi, "");
   if (
     /%%\s*\{|^\s*---|\b(?:click|classDef|linkStyle|style|links?)\b|@|url\s*\(|(?:https?|file|data|javascript):|\]\s*\(/im.test(
@@ -51,8 +49,6 @@ async function renderDiagram(source: string): Promise<string> {
       FORBID_TAGS: ["a", "foreignObject", "image", "use", "script", "animate", "set"],
       FORBID_ATTR: ["href", "xlink:href"],
     });
-    // The final SVG is an image, never executable app DOM. SVG image contexts
-    // disable scripts, navigation and external subresources; no bindFunctions call.
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(clean)}`;
   } finally {
     host.remove();
@@ -65,8 +61,6 @@ export function renderMermaid(source: string): Promise<string> {
   } catch (error) {
     return Promise.reject(error);
   }
-  // Mermaid has shared configuration and a mutable parser/render registry.
-  // Serialize the whole initialize/render/cleanup transaction, including failures.
   const result = renderQueue.then(() => renderDiagram(source));
   renderQueue = result.catch(() => undefined);
   return result;

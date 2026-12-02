@@ -1,7 +1,5 @@
-/** Actions whose payload is too large or sensitive — logged as metadata only. */
 const payloadSerializers = new Map<string, (payload: unknown) => Record<string, unknown>>();
 
-/** Register a payload serializer for action type prefixes. */
 function registerPayloadSerializer(
   typePrefix: string,
   serializer: (payload: unknown) => Record<string, unknown>,
@@ -9,14 +7,10 @@ function registerPayloadSerializer(
   payloadSerializers.set(typePrefix, serializer);
 }
 
-// Built-in serializers — redact high-volume workspace directory payloads
-
 registerPayloadSerializer("workspace/directoryLoaded", (payload: unknown) => {
   const p = payload as { path?: string; entries?: unknown[] } | undefined;
   return { path: p?.path ?? "?", entryCount: Array.isArray(p?.entries) ? p!.entries!.length : 0 };
 });
-
-// ── Tab content stripper helper ──
 
 function stripTabContent(tab: Record<string, unknown>): Record<string, unknown> {
   const { content, savedContent, ...rest } = tab;
@@ -27,8 +21,6 @@ function stripTabContent(tab: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
-// ── git/gitDiffLoaded — full original + modified file content ──
-
 registerPayloadSerializer("git/gitDiffLoaded", (payload: unknown) => {
   const p = payload as { path?: string; original?: string | null; modified?: string | null };
   return {
@@ -38,20 +30,14 @@ registerPayloadSerializer("git/gitDiffLoaded", (payload: unknown) => {
   };
 });
 
-// ── tabs/tabOpened — full OpenTab with content ──
-
 registerPayloadSerializer("tabs/tabOpened", (payload: unknown) =>
   stripTabContent(payload as Record<string, unknown>),
 );
-
-// ── tabs/tabContentSaved — full file content on save ──
 
 registerPayloadSerializer("tabs/tabContentSaved", (payload: unknown) => {
   const p = payload as { tabId?: string; content?: string };
   return { tabId: p.tabId ?? "?", contentLen: p.content?.length ?? 0 };
 });
-
-// ── tabs/tabEditorSnapshotCaptured — full inactive-buffer content ──
 
 registerPayloadSerializer("tabs/tabEditorSnapshotCaptured", (payload: unknown) => {
   const p = payload as { tabId?: string; content?: string; viewState?: unknown };
@@ -62,8 +48,6 @@ registerPayloadSerializer("tabs/tabEditorSnapshotCaptured", (payload: unknown) =
   };
 });
 
-// ── tabs/tabsRefreshedFromDisk — array of full OpenTab objects ──
-
 registerPayloadSerializer("tabs/tabsRefreshedFromDisk", (payload: unknown) => {
   const tabs = payload as Record<string, unknown>[];
   return {
@@ -72,10 +56,7 @@ registerPayloadSerializer("tabs/tabsRefreshedFromDisk", (payload: unknown) => {
   };
 });
 
-// ── Workspace summaries — full cockpit summary tree ──
-
 function summarizeWorkspace(payload: unknown): Record<string, unknown> {
-  // Superseded/no-op refresh thunks legitimately fulfill without a summary.
   const p = (payload ?? {}) as { root?: string; epics?: unknown[]; repos?: unknown[] };
   return {
     root: p.root ?? "?",
@@ -86,17 +67,12 @@ function summarizeWorkspace(payload: unknown): Record<string, unknown> {
 
 registerPayloadSerializer("workspace/workspaceLoaded", summarizeWorkspace);
 registerPayloadSerializer("workspace/summaryRefreshed", summarizeWorkspace);
-// The thunk also returns the summary after dispatching summaryRefreshed.
 registerPayloadSerializer("workspace/refreshSummary/fulfilled", summarizeWorkspace);
-
-// ── tabs/tabContentLoaded — full file content on open/refresh ──
 
 registerPayloadSerializer("tabs/tabContentLoaded", (payload: unknown) => {
   const p = payload as { tabId?: string; content?: string };
   return { tabId: p.tabId ?? "?", contentLen: p.content?.length ?? 0 };
 });
-
-// ── sessions/cockpitContentLoaded — full checklist + trace markdown ──
 
 registerPayloadSerializer("sessions/cockpitContentLoaded", (payload: unknown) => {
   const p = payload as {
@@ -114,8 +90,6 @@ registerPayloadSerializer("sessions/cockpitContentLoaded", (payload: unknown) =>
     traceLen: p.traceContent?.length ?? 0,
   };
 });
-
-// ── piRpc/* — streaming/tool payloads can be cumulative or full-file content ──
 
 registerPayloadSerializer("piRpc/textReceived", (payload: unknown) => {
   const p = payload as { sessionId?: string; delta?: string };
@@ -233,7 +207,6 @@ function summarizeUnknownPayload(payload: unknown): Record<string, unknown> {
   };
 }
 
-/** First matching built-in prefix wins; failures propagate to the caller's log boundary. */
 export function serializeActionLogPayload(type: string, payload: unknown): Record<string, unknown> {
   for (const [prefix, serializer] of payloadSerializers) {
     if (type.startsWith(prefix)) {

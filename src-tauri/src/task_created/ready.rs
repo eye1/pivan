@@ -1,4 +1,3 @@
-//! Per-ticket readiness ledger, independent of the latest-publication projection.
 use super::Channel;
 use pivan_application::task_authority::ready::{self, PlannerEvidence};
 use pivan_domain::task_authority::{ready_outcome, ReadyRequest as Request};
@@ -100,8 +99,6 @@ fn create_with_fresh_directory_settlement<T>(
             if error.kind() == std::io::ErrorKind::PermissionDenied
                 && directory_age.is_some_and(|age| age < settlement) =>
         {
-            // macOS System Policy can briefly deny creates in the first new app-data origin.
-            // Only a failed empty-file create is retried, once; OS policy remains authoritative.
             wait(settlement);
             create()
         }
@@ -167,7 +164,6 @@ impl Channel {
         Ok(())
     }
 
-    /// Capture a validated live-only snapshot once; retained files never supply preferences/consent.
     pub(crate) fn configure_ready(
         &mut self,
         workspace: &Path,
@@ -186,7 +182,6 @@ impl Channel {
                     .into(),
             );
         }
-        // Preserve once-only semantics even if diagnostic persistence fails.
         self.ready_consent = Some(enabled == Some(true));
         self.implementation_overrides = if enabled == Some(true) {
             selection
@@ -202,7 +197,6 @@ impl Channel {
         Ok(json!({"status":"configured"}))
     }
 
-    /// Only app intent may configure consent. Retained disk context is never authorization.
     pub(crate) fn ready_operation(
         &mut self,
         workspace: &Path,
@@ -270,9 +264,7 @@ impl Channel {
                 json!({"status":"rejected", "taskPath":receipt.task_path,"message":message})
             }
         };
-        // Channel mutex serializes claim; fsync precedes any dispatcher/session side effect.
         write_json(&outcome_path, &result)?;
-        // Preferences are response-only live facts, never rehydrated from the outcome ledger.
         let mut result = result;
         if result["status"] == "claimed" {
             if let Some(selection) = &self.implementation_overrides {

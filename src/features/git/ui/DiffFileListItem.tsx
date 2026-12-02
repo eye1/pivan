@@ -2,10 +2,6 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import type { GitChangedFile } from "../../../shared/git";
 import { splitFilePath } from "../../../parsers/path-helpers";
 
-// DiffFileListItem — rendered inside the sidebar's diff view.
-// Shows filename prominently with directory path in smaller/subtler font.
-// T092: onOpenFile replaced with onRevealFile — reveals file in the project file tree (like task/epic reveal).
-
 export function DiffFileListItem({
   file,
   selectedDiffPath,

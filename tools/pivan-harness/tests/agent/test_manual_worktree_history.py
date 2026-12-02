@@ -1,4 +1,3 @@
-"""Manual-only retained history compatibility, with real Git and preserved resources."""
 import copy
 import hashlib
 import json
@@ -61,7 +60,6 @@ def settled_v1(resources):
 
 
 def recovered_documents(workspace, *, historical_0994=False):
-    """Real committed provenance, without unrelated origin/checkout construction."""
     root, task, _ = workspace
     text = f"# Task\n\n## Status: ✅ Done\n**Created at:** {START}\n"
     (task / "checklist.md").write_text(text)
@@ -151,8 +149,6 @@ def test_recovery_uncertainty_refuses_settlement_without_writing(workspace, monk
 
 @pytest.mark.parametrize("version", [2, 3])
 def test_unsupported_archive_is_not_current_deletion_authority(resources, version):
-    # Unsupported versions refuse before nested values matter. Current-schema
-    # owner/Stop/Pause/alias and late-write negatives stay in the replay suites.
     task, _ = archived(resources, version)
     before = preserved(resources, task)
     result = check(resources)
@@ -183,7 +179,6 @@ def test_compatible_history_is_rechecked_after_slow_proof(resources, monkeypatch
                 scratch = task_scratch_path(task, resources[0])
                 scratch.mkdir(parents=True, exist_ok=True)
                 (scratch / "another").write_text("not authority")
-                # A competing alias lives in another task's scratch.
                 other, _ = other_task(resources, [])
                 other_scratch = task_scratch_path(other, resources[0])
                 other_scratch.mkdir(parents=True, exist_ok=True)
@@ -228,7 +223,6 @@ def test_supported_v1_null_claims_require_exclusive_receipt(resources):
 def test_backdated_recovery_without_committed_terminal_predecessor_refuses(resources):
     root = resources[0]
     task, data = recovered(resources)
-    # Rewrite only disposable fixture history to model a fabricated initial envelope.
     git(root, "checkout", "--orphan", "fabricated")
     git(root, "add", ".")
     git(root, "commit", "-m", "unproven recovery")

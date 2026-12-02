@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Pivan full-release helper.
-
-Automates the repetitive parts of the documented release flow while keeping
-publication actions behind an explicit --execute flag.
-"""
 
 from __future__ import annotations
 
@@ -243,8 +238,6 @@ def release_notes_index(root: pathlib.Path, current_app_version: str) -> str:
 def promote_release_notes(root: pathlib.Path, version: str, task: str, release_date: str) -> int:
     fragments = read_fragments(root)
     required = [fragment for fragment in fragments if fragment.required]
-    # The cut task is provenance, not a product change. Genuine tooling fragments
-    # remain untouched; optional no-note markers remain unconsumed.
     section = collected_markdown(required) or "_No release-note changes in this version._"
 
     release_path = release_file_path(root, version)

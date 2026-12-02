@@ -1,4 +1,3 @@
-"""Actual foreground helper -> public finalizer/base enrollment; provider boundary faked."""
 import json
 from types import SimpleNamespace
 
@@ -57,11 +56,11 @@ def test_confirmed_foreground_delivery_closes_with_base_ci_still_pending(complet
     closed = json.loads(path.read_text())
     assert closed["currentLane"] == "Done" and closed["scheduler"] == scheduler
     assert "## Status: ✅ Done" in (task / "checklist.md").read_text()
-    assert closed["remoteCi"] == metadata["remoteCi"]  # Legacy packet remains historical, byte-values unchanged.
+    assert closed["remoteCi"] == metadata["remoteCi"]
     from branch_health_store import Store
     enrolled = Store(workspace).load()
     assert "example/fixture" in enrolled["repositories"]
     associations = list(enrolled["tasks"].values())
     assert len(associations) == 1
     assert associations[0]["revision"] == git.head and associations[0]["base"] == "main"
-    assert associations[0]["result"] is None  # Enrollment/Done is not a fabricated CI pass.
+    assert associations[0]["result"] is None

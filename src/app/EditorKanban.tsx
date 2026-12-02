@@ -22,7 +22,6 @@ import type {
 } from "../features/kanban/domain/startIntent";
 import type { TaskSummary } from "../types";
 
-// Cross-feature user-intent composition stays outside the Kanban feature.
 export function EditorKanbanBoard({
   hideBoard,
   onFilterToolbarStateChange,

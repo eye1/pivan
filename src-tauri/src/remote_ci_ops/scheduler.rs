@@ -57,7 +57,6 @@ pub(crate) fn scheduler_interval(request: &RemoteCiMonitorStartRequest) -> Durat
     )
 }
 
-// Local clock/wait seam exercises the actual loop without real180s sleeps.
 trait SchedulerClock {
     fn now(&self) -> Instant;
     fn receive(
@@ -147,8 +146,6 @@ fn run_with_clock<F: FnMut(bool)>(
         }
         last_started = Some(clock.now());
         run_once(std::mem::take(&mut refresh_metadata));
-        // Completion is not a second scheduling anchor. An overrun admits one
-        // post-control opportunity, never overlapping or stacked catch-up work.
     }
 }
 

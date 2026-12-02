@@ -3,7 +3,6 @@ import type { PiSessionUsage } from "../../../shared/piSessionStatus";
 import type { AvailableModel, TreeEntry } from "../../../types/piRpc";
 import type { CommandEntry, SessionPresentation } from "../application/index";
 export interface PiRpcEventSetters {
-  /** Data-only setters (no UI visibility mutations — A14 compliant) */
   setCurrentModel: (model: string | null, contextWindow: number | null) => void;
   setCurrentThinkingLevel: (level: string | null) => void;
   setContextPct: (pct: number) => void;

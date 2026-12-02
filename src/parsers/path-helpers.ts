@@ -1,5 +1,3 @@
-// Path & file helpers
-
 export function isChecklistPath(path: string) {
   return path.toLowerCase().endsWith("/checklist.md") || path.toLowerCase() === "checklist.md";
 }
@@ -226,7 +224,6 @@ export function buildTabId(path: string, kind: string) {
   return `${kind}:${path}`;
 }
 
-/** Split a relative file path into directory and filename components. */
 export function splitFilePath(path: string): { dir: string; filename: string } {
   const lastSlash = path.lastIndexOf("/");
   if (lastSlash < 0) return { dir: "", filename: path };

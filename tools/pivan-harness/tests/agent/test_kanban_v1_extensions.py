@@ -1,4 +1,3 @@
-"""Shared v1 compatibility matrix and actual lossless/refusal writer controls."""
 from copy import deepcopy
 import json
 import sys
@@ -78,8 +77,6 @@ def test_actual_bookkeeping_and_reordered_repository_update(completion_task, mon
                 "pushback", "historicalExecutionEvidence", "future", "__proto__"):
         assert after[key] == value[key]
     assert after["transitions"][0] == value["transitions"][0]
-    # Explicit list replacement changes membership/order only; kept PR identities
-    # preserve distinct extensions, and the unrelated repository stays intact.
     repository = deepcopy(value["repositories"][0])
     repository.pop("future")
     repository["pullRequests"].reverse()
@@ -111,8 +108,6 @@ def test_actual_remote_registration_retains_extensions_and_existing_adverse_fact
     result = remote.upsert_request(path, request)
     assert result["changed"]
     after = json.loads(path.read_text())
-    # Remote commits now preserve the complete independent scheduler, including
-    # inert legacy input, rather than normalizing it during an observation write.
     expected = deepcopy(value)
     expected["remoteCi"]["activeRequests"].append(request)
     assert after == expected
@@ -137,7 +132,6 @@ def test_attributed_finalization_preserves_extensions_without_certifying_failure
     after = json.loads((task / "kanban.json").read_text())
     for key in ("scheduler", "repositories", "remoteCi", "hitlGates", "guardrails",
                 "pushback", "historicalExecutionEvidence", "future", "__proto__"):
-        # Finalization preserves known legacy deadline input along with observations.
         assert after[key] == value[key]
     assert after["transitions"][0] == value["transitions"][0]
     assert after["currentLane"] == "Done"

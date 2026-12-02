@@ -6,7 +6,6 @@ export type GitStatusInventory = {
   error: string | null;
 };
 
-/** Preserve Sidebar/Diff's changes-only contract, including harness divergence. */
 export function projectGitChanges(statuses: MultiRepoGitStatus): MultiRepoGitStatus {
   return statuses.filter(
     (status) =>

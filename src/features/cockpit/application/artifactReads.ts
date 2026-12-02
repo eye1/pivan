@@ -26,8 +26,6 @@ export interface ArtifactReadCapabilities {
 const artifactNames = ["checklist", "trace", "friction", "plan", "techSpec"] as const;
 type ArtifactName = (typeof artifactNames)[number];
 
-/** Load and refresh share per-artifact publication ordering, not IO cancellation.
- * Disjoint reads may finish independently; neither restores a captured snapshot. */
 export function createCockpitArtifactReads() {
   const pending = new Map<number, Partial<Record<ArtifactName, symbol>>>();
 
@@ -86,8 +84,6 @@ export function createCockpitArtifactReads() {
       if (tokens[name] !== token) continue;
       accepted = true;
       next[`${name}Path`] = paths[`${name}Path`];
-      // Refresh errors keep the latest cache, not a pre-read snapshot. Tech Spec
-      // clears on failure; initial load keeps the existing empty/null defaults.
       if (content !== null || loading || name === "techSpec") {
         Object.assign(next, { [`${name}Content`]: content ?? (name === "checklist" ? "" : null) });
       }

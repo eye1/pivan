@@ -67,9 +67,6 @@ export const readTaskComparisons = createAsyncThunk<
       const c = getState().git.comparisonContexts[contextId];
       return c?.requestId === requestId || c?.targetRequestId === requestId;
     };
-    // Two bounded independent chains, not fanout per file/root. Fresh local data
-    // and selected reads need not wait for provider IO; branch facts retain their
-    // own completion and admission identity.
     const targets = (async () => {
       const observations: GitComparison[] = [];
       const errors: Record<string, string> = {};
@@ -188,8 +185,6 @@ export const readTaskComparisonContent = createAsyncThunk<void, string, { state:
   },
 );
 
-// App-session lifetime is intentional: thunk calls share one scan and independent
-// failure episodes. Redux remains the only owner of visible facts/admission state.
 const statusRuntime = createGitStatusRuntime({
   clock: gitClock,
   trace: tracePerformance,
@@ -199,7 +194,7 @@ const syncRuntime = createGitSyncRuntime({
   enabled: () => isNativePiGitSyncEnabled(),
   clock: gitClock,
   trace: tracePerformance,
-  markAttempt: () => {}, // Native transport owns shared attempt observation.
+  markAttempt: () => {},
   turnDone: (paths, request) => syncWorkspaceOnPiTurnDone(paths, request),
   cleanup: (request) => syncWorkspaceHarnessChanges(request),
   pull: (request) => syncWorkspaceOnPiStart(request),
@@ -230,10 +225,6 @@ export const loadAllGitStatus = createAsyncThunk<void, StatusRequest>(
     }),
 );
 
-/** An explicit Details read has its own completion, never a coalesced live-runtime
- * acknowledgment. Native reads are read-only; closing invalidates publication,
- * not admitted IO. Successful current reads also warm Resources/Diff facts.
- */
 export const readDetailsGitInventory = createAsyncThunk<
   void,
   { contextId: string; associationKey: string },
@@ -255,7 +246,6 @@ export const readDetailsGitInventory = createAsyncThunk<
       const statuses = await listAllGitChanges(true);
       if (!current()) return;
       dispatch(gitDetailsReadFinished({ contextId, requestId, statuses }));
-      // Never overwrite a live scan that started/published while this read ran.
       if (getState().git.inventory === liveInventoryAtStart)
         dispatch(allReposGitStatusRefreshed(statuses));
     } catch (error) {

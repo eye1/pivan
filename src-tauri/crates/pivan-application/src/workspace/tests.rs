@@ -183,7 +183,6 @@ fn scan_supplies_full_brief_candidates_alongside_unchanged_excerpts() {
 
 #[test]
 fn scan_completion_fixture_stays_read_only_and_stable_after_maintenance() {
-    // Inner tests stay content-only; the native adapter owns shared file fixtures.
     for (trace, expected) in [
         ("### 2026-10-09 07:52\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.\n", Some("2026-10-09T07:52:00")),
         ("### 2026-10-09 07:52 — delivery\n- Next: finalize.\n", None),
@@ -224,7 +223,6 @@ fn scan_completion_fixture_stays_read_only_and_stable_after_maintenance() {
             assert_eq!(summary["completedAt"], serde_json::json!(expected));
             assert_eq!(summary["kanban"]["implementationStartedAt"], "2026-10-08T07:00:00Z");
             assert_eq!(catalog.files, before);
-            // Age remains the old activity-based board projection, not deletion authority.
             if !maintenance.is_empty() {
                 assert_eq!(summary["terminalAt"], "2026-10-28T19:00:00");
             }
@@ -284,7 +282,6 @@ fn scan_ordinary_v1_timing_without_recovery_or_writes() {
             "/ws/epics/E0001-example/T0001-example/kanban.json",
             &serde_json::to_string(&record).unwrap(),
         );
-        // A later bookkeeping trace must not override a valid stored Done instant.
         catalog.file(
             "/ws/epics/E0001-example/T0001-example/trace.md",
             "### 2026-10-05 12:00 — actual close\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.",

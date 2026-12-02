@@ -1,16 +1,7 @@
-// Demo mock and overlay format (T1896). Pure and dependency-free so the
-// frontend demo transport and the Node demo launcher validate the same way.
-//
-// A mock maps native command names to canned responses, declares the event
-// channels the app may subscribe to, and names event scripts. Overlays are
-// applied in order: an entry replaces the same-named entry, `null` removes it,
-// and `"base": null` starts from an empty mock instead of what came before.
-
 const DEMO_MOCK_SCHEMA = "pivan.demo-mock.v1";
 const DEMO_OVERLAY_SCHEMA = "pivan.demo-overlay.v1";
-/** Script run once when the demo transport installs. */
 export const DEMO_LOAD_SCRIPT = "load";
-/** @public Used by scripts/demo_mock_compose.mjs (Node) before launch. */
+/** @public */
 export const DEMO_OVERLAY_MAX_BYTES = 2 * 1024 * 1024;
 
 export type DemoResponse =
@@ -18,12 +9,11 @@ export type DemoResponse =
   | { sequence: unknown[]; delayMs?: number }
   | { error: string; delayMs?: number };
 
-/** First case whose `match` fields all equal the call's arguments wins. */
 export type DemoCommandMock =
   | DemoResponse
   | { cases: Array<{ match: Record<string, unknown> } & DemoResponse>; default?: DemoResponse };
 
-/** @public Event-script step type used by committed mocks. */
+/** @public */
 export interface DemoEventStep {
   channel: string;
   payload: unknown;
@@ -46,12 +36,11 @@ interface DemoOverlay {
 }
 
 export interface DemoSource {
-  /** Display name used in errors and status, e.g. a file name. */
   name: string;
   sha256?: string;
 }
 
-/** @public Used by scripts/demo_mock_compose.mjs (Node) before launch. */
+/** @public */
 export class DemoMockError extends Error {
   readonly source: string;
   readonly path: string;
@@ -89,7 +78,6 @@ class Checker {
       if (!allowed.includes(key)) this.fail(keyPath(path, key), "unknown field");
     return value;
   }
-  /** An object whose keys are names, not a fixed field list. */
   map(value: unknown, path: string): Json {
     if (!isObject(value)) this.fail(path, "must be an object");
     return value;
@@ -150,7 +138,6 @@ class Checker {
   }
 }
 
-/** Validate a complete mock; throws DemoMockError naming the source and JSON path. */
 export function validateDemoMock(value: unknown, source: string): DemoMock {
   const check = new Checker(source);
   const mock = check.object(value, "$", ["schema", "commands", "channels", "scripts"]);
@@ -169,8 +156,7 @@ export function validateDemoMock(value: unknown, source: string): DemoMock {
   return value as DemoMock;
 }
 
-/** Validate one overlay's own shape; cross-references are checked after merging. */
-/** @public Overlay shape check; also exercised directly by its unit tests. */
+/** @public */
 export function validateDemoOverlay(value: unknown, source: string): DemoOverlay {
   const check = new Checker(source);
   const overlay = check.object(value, "$", ["schema", "base", "commands", "channels", "scripts"]);
@@ -200,7 +186,7 @@ export function validateDemoOverlay(value: unknown, source: string): DemoOverlay
   return value as DemoOverlay;
 }
 
-/** @public Used by scripts/demo_mock_compose.mjs (Node) before launch. */
+/** @public */
 export function emptyDemoMock(): DemoMock {
   return { schema: DEMO_MOCK_SCHEMA, commands: {}, channels: [], scripts: {} };
 }
@@ -222,12 +208,7 @@ function applyOverlay(mock: DemoMock, overlay: DemoOverlay): DemoMock {
   return next;
 }
 
-/**
- * Validate and compose a base mock with ordered overlays. The result is
- * validated again so a script never targets a channel an overlay removed;
- * that error names the overlay that produced the inconsistency.
- */
-/** @public Used by scripts/demo_mock_compose.mjs (Node) before launch. */
+/** @public */
 export function composeDemoMock(
   base: { source: DemoSource; value: unknown },
   overlays: Array<{ source: DemoSource; value: unknown }>,
@@ -247,7 +228,6 @@ function matches(expected: Record<string, unknown>, args: unknown): boolean {
   );
 }
 
-/** Select the response for one call; null means the call has no mock. */
 export function selectDemoResponse(
   entry: DemoCommandMock | undefined,
   args: unknown,

@@ -3,10 +3,6 @@ import { aiToolGroupForCall } from "../../features/cockpit/domain/aiToolGroup";
 import { selectPiRpcActivityLogForSession } from "../../features/session-interaction/state/piRpcSelectors";
 import { cockpitAiToolInspected } from "../slices/uiPrefsSlice";
 
-/**
- * A direct user gesture: pin the exact tool call and enable its tool-type filter, so an
- * excluded group never hides an explicitly inspected record. Unrelated groups stay as chosen.
- */
 export const inspectCockpitAiTool =
   (target: { sessionId: string; sessionPath: string | null; toolId: string }) =>
   (dispatch: AppDispatch, getState: () => RootState) => {

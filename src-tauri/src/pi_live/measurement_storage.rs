@@ -1,4 +1,3 @@
-//! Session-bound numeric metadata IO. One worker orders restore and atomic coalesced writes.
 use super::measurement::ReceiptMeasurements;
 use pivan_domain::pi_live::{
     call_statistics::SavedStatistics,
@@ -197,7 +196,6 @@ fn save(
     if !statistics.valid() {
         return Err("Invalid numeric facts".into());
     }
-    // Revalidate explicit identity; deletion/replacement never creates new session metadata.
     if Identity::read(
         Path::new(&identity.transcript),
         Path::new(&identity.workspace),
@@ -240,7 +238,6 @@ impl State {
     fn preserve_departing(&mut self) {
         if self.dirty {
             if let Some(identity) = &self.identity {
-                // Restore cannot admit a new identity until this slot drains, so it stays bounded.
                 self.departing = Some((
                     identity.clone(),
                     self.receipt.measurements.statistics.revision,
@@ -290,7 +287,6 @@ impl StoredMeasurements {
             publish,
         }
     }
-    /// Sample the live owner without IO, restore, publication or accumulator mutation.
     pub(super) fn with_current_snapshot<T>(&self, read: impl FnOnce(Option<Snapshot>) -> T) -> T {
         let state = self.shared.state.lock().ok();
         let snapshot = state
@@ -302,8 +298,6 @@ impl StoredMeasurements {
                     .current_snapshot(self.clock.elapsed().as_millis() as u64)
             })
             .filter(|snapshot| snapshot.sequence > 0);
-        // Keep numeric publication serialized through the recovery cut. Lock order is
-        // measurement -> recovery, the same as ordinary measurement publication.
         read(snapshot)
     }
 
@@ -346,7 +340,6 @@ impl StoredMeasurements {
             {
                 let path = PathBuf::from(path);
                 if state.association.as_ref() != Some(&path) {
-                    // An unsolicited different identity cannot inherit the old accumulator.
                     if state.association.is_some() {
                         state.preserve_departing();
                         state.receipt.reset_identity();
@@ -366,9 +359,6 @@ impl StoredMeasurements {
                     );
                     self.shared.wake.notify_one();
                 } else {
-                    // Initial restore can precede frontend progress-listener admission.
-                    // The existing post-listener state refresh republishes current numeric
-                    // facts without recounting, restoring again, or adding another poll.
                     (self.publish)(state.receipt.measurements.snapshot(received_ms));
                 }
             }

@@ -1,4 +1,3 @@
-//! Process limits are changed only inside an exact-test child, never the suite.
 use super::*;
 use std::os::fd::AsRawFd;
 use std::process::Command;
@@ -8,7 +7,6 @@ const CHILD_MODE: &str = "PIVAN_WATCH_CAPACITY_TEST_CHILD";
 
 fn limits() -> libc::rlimit {
     let mut limit = unsafe { std::mem::zeroed() };
-    // SAFETY: initialized output pointer; read-only process query.
     assert_eq!(
         unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) },
         0
@@ -60,12 +58,10 @@ fn capacity_child_fixture() {
         rlim_max: original.rlim_max,
     };
     if mode == "hard-bound" {
-        // Only this disposable child lowers its hard ceiling to test refusal.
         limit.rlim_max = 256;
     } else if mode == "adequate" {
         limit.rlim_cur = 32_768;
     }
-    // SAFETY: valid value; isolated child process, unchanged host/global limits.
     assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) }, 0);
     let temp = tempfile::tempdir().unwrap();
     let workspace = temp.path().canonicalize().unwrap();
@@ -86,7 +82,6 @@ fn capacity_child_fixture() {
         assert!(state.watcher.get_mut().unwrap().is_none());
         assert_eq!(limits().rlim_cur, 256);
         assert_eq!(limits().rlim_max, 256);
-        // Refusal leaves ordinary file operations usable and no partial watcher.
         fs::write(workspace.join("still-usable.md"), "retained").unwrap();
         assert!(rx.try_recv().is_err());
         return;
@@ -99,14 +94,12 @@ fn capacity_child_fixture() {
     } else {
         assert!(raised.rlim_cur > 256);
     }
-    // Fresh exact-test child owns this high vnode range exclusively.
     let vnode_flags = unsafe { libc::fcntl(10_240, libc::F_GETFD) };
     assert!(vnode_flags >= 0, "high vnode descriptor must be open");
     assert_eq!(vnode_flags & libc::FD_CLOEXEC, libc::FD_CLOEXEC);
     let artifact = workspace.join("fixture-0.md");
     super::integration_tests::write_until_received(&rx, &artifact, "file-changed", "after");
 
-    // Growth must admit capacity before additions, not only at startup.
     let growth = workspace.join("growth");
     fs::create_dir(&growth).unwrap();
     fs::write(growth.join("later.md"), "new").unwrap();
@@ -132,7 +125,6 @@ fn capacity_child_fixture() {
         );
     }
 
-    // High close-on-exec vnode descriptors must not consume spawn's low stdio.
     let child = Command::new("/usr/bin/printf")
         .arg("child-stdio-ok")
         .stdout(std::process::Stdio::piped())
@@ -152,7 +144,6 @@ fn capacity_child_fixture() {
         std::io::Error::last_os_error().raw_os_error(),
         Some(libc::EBADF)
     );
-    // Do not lower a process limit that other live capabilities may now use.
     assert_eq!(limits().rlim_cur, soft_before_stop);
     assert_eq!(limits().rlim_max, original.rlim_max);
 }

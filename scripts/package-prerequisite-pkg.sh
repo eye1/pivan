@@ -1,10 +1,4 @@
 #!/bin/bash
-# Build the Pivan prerequisite setup PKG.
-#
-# The PKG installs an auditable setup helper and runs it from postinstall. The
-# helper detects/installs or defers Git, gh, Node/npm, and Python 3 without
-# writing secrets or auth state. Pi is detected read-only; GUI RPC uses Pivan's
-# bundled Pi by default and system Pi is never installed by this setup.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

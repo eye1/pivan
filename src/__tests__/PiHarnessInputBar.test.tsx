@@ -53,7 +53,6 @@ describe("PiHarnessInputBar", () => {
     const { rerender } = renderInputBar({ inputText: "  hello pi  " });
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
 
-    // While running, plain text may be queued; Send stays usable.
     rerender(<PiHarnessInputBar {...baseProps} inputText="hello" isRunning />);
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
 

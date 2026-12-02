@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Risk-selected, uninstrumented macOS evidence for the nightly workflow.
-
-The Linux CI owns the complete portable suites. This selection reruns only
-behavior whose result depends on real macOS filesystem, process, descriptor
-or native-watcher semantics, and fails if required native cases did not run.
-"""
 from __future__ import annotations
 
 import os
@@ -17,8 +11,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS_TESTS = "tools/pivan-harness/tests"
 
-# Harness files with real permission/ACL/flag, process-holder, lock-race or
-# descriptor behavior (marked Darwin cases and unmarked portable neighbors).
 PYTHON_FILES = (
     f"{HARNESS_TESTS}/agent/test_scratch_readonly.py",
     f"{HARNESS_TESTS}/agent/test_scratch_readonly_safety.py",
@@ -27,14 +19,12 @@ PYTHON_FILES = (
     f"{HARNESS_TESTS}/test_git_lock_observations.py",
     f"{HARNESS_TESTS}/test_git_operation_records.py",
 )
-# Darwin-gated cases that must execute (not skip) on macOS.
 PYTHON_REQUIRED_EXECUTED = (
     "test_git_index_lock_recovery.py::test_public_dispatch_recovery_and_live_unrecorded_holder",
     "test_git_index_lock_recovery.py::test_unpatched_public_dispatch_refuses_real_unrelated_git_without_mutation",
     "test_scratch_readonly.py::test_real_partial_failure_preserves_report_and_sibling_hourly_progress",
 )
 
-# Rust modules (cargo test name filters) with native or filesystem-sensitive behavior.
 RUST_FILTERS = (
     "single_instance::",
     "file_watcher::",
@@ -55,7 +45,6 @@ RUST_REQUIRED_EXECUTED = (
     "source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_activity",
     "allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only",
 )
-# Files with macOS cfg that are covered by a filter above or deliberately owned by Linux/portable CI.
 RUST_CFG_OWNERS = {
     "src-tauri/src/lib.rs": "application wiring; native launch is outside this evidence",
     "src-tauri/src/memory_footprint.rs": "memory_ops::",
@@ -100,7 +89,6 @@ def _junit_executed(path: Path) -> set[str]:
 
 
 def unselected_cfg_owners() -> list[str]:
-    """macOS-cfg files whose declared owner filter is not part of the selection."""
     return [path for path, owner in RUST_CFG_OWNERS.items()
             if owner not in RUST_FILTERS and not owner.endswith("outside this evidence")]
 

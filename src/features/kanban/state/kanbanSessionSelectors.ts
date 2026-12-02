@@ -5,7 +5,6 @@ import type { RootState } from "../../../store/store";
 import { selectActivePiRpcCockpitSessionIds } from "../../../store/selectors/harnessSelectors";
 import { selectPiStatuses } from "../../session-interaction/state/piRpcSelectors";
 
-/** Preserve path-map identity across activity-only updates. */
 export const selectKanbanSessionPaths = createSelector(
   [(state: RootState) => state.piRpc.sessions],
   (sessions): Record<string, string | null> =>
@@ -21,7 +20,6 @@ export const selectKanbanSessionPaths = createSelector(
   },
 );
 
-/** Recorded or exact-file identity plus current connection, never selection or assignment. */
 export function selectKanbanDispatcherSession(
   state: RootState,
   piSession: string | null | undefined,

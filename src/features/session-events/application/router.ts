@@ -64,7 +64,6 @@ function finalMessageTextParts(message: unknown): {
   };
 }
 
-// Classify before serialization: literal JSON and meaningful extra fields are not empty.
 function isEmptyToolPartial(value: unknown): boolean {
   if (value == null || value === "") return true;
   if (typeof value !== "object" || Array.isArray(value)) return false;
@@ -140,7 +139,7 @@ export function createPiRpcEventRouter(
   };
 
   const acceptCompactionSequence = (sequence: number | undefined) => {
-    if (sequence === undefined) return true; // Legacy transport: pair start/end only.
+    if (sequence === undefined) return true;
     if (!Number.isSafeInteger(sequence) || sequence < 0 || sequence <= state.lastCompactionSequence)
       return false;
     state.lastCompactionSequence = sequence;
@@ -302,11 +301,11 @@ export function createPiRpcEventRouter(
           sessionId: payload.sessionId,
           status: sanitizePiDiagnostic(payload.message ?? "Connection recovery"),
         });
-        return; // Native recovery notices never invent activity, errors or settlement.
+        return;
       }
       if (payload.eventType === "thinking_level_changed") {
         effects.refreshSnapshot(payload.sessionId);
-        return; // Configuration changes never establish liveness or UI intent.
+        return;
       }
       if (payload.eventType === "response_measurement") {
         if (payload.measurement)
@@ -315,7 +314,7 @@ export function createPiRpcEventRouter(
             measurement: payload.measurement,
             receivedAt,
           });
-        return; // Measurement is not a phase, liveness or settlement instruction.
+        return;
       }
       const diagnosticOnly =
         payload.eventType === "extension_error" ||
@@ -368,7 +367,6 @@ export function createPiRpcEventRouter(
 
     handleQueueUpdate(payload: PiRpcProgressPayload) {
       if (!shouldHandle(payload.sessionId)) return;
-      // An emptied queue (for example after clear_queue) is not evidence of a running turn.
       if ((payload.steeringCount ?? 0) + (payload.followUpCount ?? 0) > 0) ensureTurnRunning();
       facts.queueUpdated({
         sessionId: payload.sessionId,
@@ -471,8 +469,6 @@ export function createPiRpcEventRouter(
     },
 
     handleCompactionEnd(payload: PiRpcCompactionEndPayload) {
-      // Pi can report exhausted overflow recovery without starting another
-      // compaction. Its native sequence still gives this diagnostic identity.
       const standaloneFailure =
         !state.compactionActive &&
         payload.reason !== "manual" &&
@@ -501,12 +497,10 @@ export function createPiRpcEventRouter(
         ...(outcomeUnknown ? { outcomeUnknown: true } : {}),
       });
       if (!payload.aborted && !payload.errorMessage && !outcomeUnknown) {
-        // Persisted snapshots replace totals; duplicate end receipts never increment.
         state.contextUsageReads.after = effects.refreshSnapshot(payload.sessionId);
         state.contextUsageReads.latest = state.contextUsageReads.after;
         state.contextUsageReads.latestState = state.contextUsageReads.after;
       }
-      // An operation ending (even cancellation) is not whole-run terminality.
       return true;
     },
 

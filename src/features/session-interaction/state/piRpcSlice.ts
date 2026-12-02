@@ -68,8 +68,6 @@ import {
   trimAndCompactActivity,
 } from "../../../shared/piRpcActivityLog";
 
-// ── Types ──
-
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 export type { PiRpcActivityEntry } from "../../../shared/piActivity";
 
@@ -82,14 +80,10 @@ export type PiRpcSessionState = ContextFacts &
     connectionGeneration?: number;
     toolBoundaryGuard?: PiToolBoundaryGuardState;
     isConnected: boolean;
-    /** Transient Resume configuration barrier; never persisted or cleared by RPC snapshots. */
     isRestoringSession?: boolean;
     isRunning: boolean;
-    /** Exact unacknowledged composer input; confirmed runtime activity supersedes optimism. */
     pendingInputId?: string;
-    /** The one message queued in Pi while a turn runs (Enter = follow-up, Option+Enter = steer). */
     queuedInput?: QueuedInput;
-    /** Text handed back to the composer after a cancel or refusal; consumed once. */
     queuedInputReturn?: QueuedInputReturn;
     queuedInputReturnSeq?: number;
     status: PiSessionStatusSnapshot["status"];
@@ -104,20 +98,16 @@ export type PiRpcSessionState = ContextFacts &
     sessionCompactionCount?: number | null;
     sessionUserMessageCount?: number | null;
     activityLog: PiRpcActivityEntry[];
-    /** Monotonic across history reloads/clears so stale inspection pins never alias. */
     nextTraceId?: number;
-    /** Invalidates asynchronous original reads even when a reload reuses compact IDs. */
     activityGeneration?: number;
     activeQuestion: { id: string; method: string; params: unknown } | null;
     error: string | null;
     lastAssistantOutcomeKey?: string;
     activeSessionPath?: string | null;
     responseMeasurement?: PiResponseObservation;
-    /** Live-only phase facts; history and transcript clearing never reconstruct these. */
     liveResponse?: {
       phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
       tools: Record<string, "executing" | "completed">;
-      /** Confirmed execution receipts only; preparation/output timestamps stay in the transcript. */
       executions?: Record<string, import("../../../shared/piActivity").PiToolExecution>;
       compacting: boolean;
     };
@@ -129,16 +119,12 @@ export interface PiRpcState {
   connectionSequence?: number;
 }
 
-// ── Initial state ──
-
 const initialState: PiRpcState = {
   sessions: {},
 };
 
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-
-// ── Helpers ──
 
 const STREAMING_TOOL_ARGS_PREVIEW_CHARS = 8_000;
 const STREAMING_TOOL_OUTPUT_PREVIEW_CHARS = 8_000;
@@ -157,14 +143,10 @@ function identifyMessage(
 }
 
 function addActivity(session: PiRpcSessionState, entry: PiRpcActivityEntry): void {
-  // Connection/liveness/diagnostic status text is not new activity. In
-  // particular a metadata refresh saying "still active" cannot extend elapsed.
   if (entry.type !== "status") observeActivityBoundary(session, entry.ts);
   session.activityLog.push(identifyMessage(session, entry));
   session.activityLog = trimAndCompactActivity(session.activityLog);
 }
-
-// ── Slice ──
 
 export const piRpcSlice = createSlice({
   name: "piRpc",
@@ -280,7 +262,6 @@ export const piRpcSlice = createSlice({
       action: PayloadAction<{
         sessionId: string;
         phase: "started" | "output" | "ended" | "paused";
-        /** Explicit retry/backoff only; unknown progress must not invent waiting time. */
         timingWait?: boolean;
       }>,
     ) {
@@ -288,7 +269,6 @@ export const piRpcSlice = createSlice({
       const live = session?.liveResponse;
       if (!session?.isRunning || !live) return;
       if (action.payload.phase === "started") {
-        // Duplicate starts must not turn inter-chunk silence into a new wait.
         if (!live.compacting && live.phase !== "streaming") live.phase = "waiting";
       } else if (action.payload.phase !== "ended" || live.phase !== "paused") {
         live.phase =
@@ -301,7 +281,6 @@ export const piRpcSlice = createSlice({
       if (action.payload.phase === "started") {
         if (session.sessionTiming?.modelPhase !== "stream") observeTiming(session, "wait");
       } else if (action.payload.phase === "ended") {
-        // Duplicate low-level ends cannot displace an explicit retry/unknown pause.
         if (live.phase !== "paused") observeTiming(session, "wait");
       } else if (action.payload.phase === "paused") {
         observeTiming(session, action.payload.timingWait ? "wait" : null);
@@ -311,7 +290,6 @@ export const piRpcSlice = createSlice({
         !session.responseMeasurement?.measurement.modelOutput
       )
         observeTiming(session, undefined, Date.now(), undefined, null);
-      // Runtime typed deltas own attribution; empty starts cannot create unsplit output.
     },
 
     turnIdle(state, action: PayloadAction<string>) {
@@ -351,7 +329,6 @@ export const piRpcSlice = createSlice({
       if (session.isRunning && session.liveResponse) session.liveResponse.phase = "streaming";
       if (session.isRunning && delta.length)
         observeTiming(session, "stream", Date.now(), undefined, "text");
-      // Accumulate into last text entry instead of creating per-delta entries
       const log = session.activityLog;
       const lastEntry = log.length > 0 ? log[log.length - 1] : null;
       if (
@@ -379,7 +356,6 @@ export const piRpcSlice = createSlice({
       if (session.isRunning && session.liveResponse) session.liveResponse.phase = "streaming";
       if (session.isRunning && delta.length)
         observeTiming(session, "stream", Date.now(), undefined, "thinking");
-      // Accumulate into last incomplete thinking entry instead of creating per-delta entries
       const log = session.activityLog;
       const lastEntry = log.length > 0 ? log[log.length - 1] : null;
       if (
@@ -464,7 +440,6 @@ export const piRpcSlice = createSlice({
     ) {
       const { sessionId: sid, id, name, input } = action.payload;
       if (!state.sessions[sid]) return;
-      // Ignore tool events arriving after abort
       if (!state.sessions[sid].isRunning) return;
       if (state.sessions[sid].liveResponse) state.sessions[sid].liveResponse.phase = "streaming";
       if (input.length && state.sessions[sid].liveResponse?.tools[id] !== "completed")
@@ -472,7 +447,6 @@ export const piRpcSlice = createSlice({
       else if (!input.length && !state.sessions[sid].responseMeasurement?.measurement.modelOutput)
         observeTiming(state.sessions[sid], undefined, Date.now(), undefined, null);
       const log = state.sessions[sid].activityLog;
-      // Find existing streaming entry for this tool call and update it
       let existing: (PiRpcActivityEntry & { type: "tool-call-streaming" }) | null = null;
       for (let i = log.length - 1; i >= 0; i--) {
         const entry = log[i];
@@ -611,12 +585,9 @@ export const piRpcSlice = createSlice({
     ) {
       const { sessionId: sid, id, name, input } = action.payload;
       if (!state.sessions[sid]) return;
-      // Ignore tool events arriving after abort
       if (!state.sessions[sid].isRunning) return;
       recordToolExecution(state.sessions[sid], id, name);
       observeTiming(state.sessions[sid]);
-      // Remove all streaming entries — full tool-use replaces them. Preserve the
-      // matching call's first pending timestamp across that representation change.
       const slog = state.sessions[sid].activityLog;
       let startedAt: number | undefined;
       for (let i = slog.length - 1; i >= 0; i--) {
@@ -743,7 +714,6 @@ export const piRpcSlice = createSlice({
       const label = reason === "manual" ? "Compaction" : "Auto-compaction";
       if (errorMessage) {
         session.error = sanitizePiDiagnostic(errorMessage);
-        // Compaction failure is diagnostic until Pi's authoritative settlement.
         session.status = session.isRunning ? "running" : "error";
         addActivity(session, {
           type: "status",

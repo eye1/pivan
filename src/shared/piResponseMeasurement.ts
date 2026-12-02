@@ -1,4 +1,3 @@
-/** Native monotonic receipt offsets, never provider compute time or transcript timestamps. */
 interface PiAnswerSummary {
   firstMsSum: number;
   firstMeasuredCount: number;
@@ -48,14 +47,12 @@ export interface PiCallStatistics {
 }
 
 interface PiModelOutput {
-  /** Explicit native meaning; absent legacy identity never implies generation evidence. */
   rateBasis?: "nativeDelivery" | "upstreamStream" | "generationUnavailable" | "unknown";
   finalizedTokens: number;
   activeTokens: number;
   finalizedAttempts: number;
   complete: boolean;
   subtype: "text" | "arguments" | "thinking" | null;
-  /** Absent on older native clients; partial identifies a fresh measured epoch. */
   decode?: {
     basis: "nativeChunks" | "upstreamChunks";
     tokens: number;
@@ -65,7 +62,6 @@ interface PiModelOutput {
 }
 
 export interface PiResponseMeasurement {
-  /** Runtime-only, never restored from text-only saved statistics. */
   modelOutput?: PiModelOutput;
   throughputBasis?: "textStream";
   generation?: number;
@@ -73,7 +69,6 @@ export interface PiResponseMeasurement {
   attempt: number;
   phase: "idle" | "waiting" | "streaming" | "tools" | "retrying" | "compacting" | "unavailable";
   elapsedMs: number;
-  /** Text-block elapsed time only when throughputBasis is textStream. */
   outputElapsedMs?: number;
   outputActive?: boolean;
   firstMs: number | null;
@@ -229,7 +224,6 @@ function validModelOutput(m: PiResponseMeasurement): boolean {
   );
 }
 
-/** Additive native facts fail closed when old/partial/malformed payloads arrive. */
 export function validResponseMeasurement(value: PiResponseMeasurement): boolean {
   return Boolean(
     value &&
@@ -293,8 +287,6 @@ export function validResponseMeasurement(value: PiResponseMeasurement): boolean 
 
 export function responseMeasurementLabels(observation: PiResponseObservation, now: number) {
   const m = observation.measurement;
-  // Receipt calibration never mixes epoch values with native monotonic offsets. A large
-  // suspension or backwards wall-clock jump makes extrapolation unavailable until new facts.
   const age = now - observation.receivedAt;
   const clockValid = age >= 0 && age <= 60_000;
   const elapsed = m.elapsedMs + (clockValid ? age : 0);

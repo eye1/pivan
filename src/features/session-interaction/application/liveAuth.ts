@@ -3,7 +3,6 @@ import type { PiAuthEventEnvelope, PiAuthLiveEvent } from "../domain/authTypes";
 type LoginRequest = { operationId: string; providerId: string; method: "oauth" | "api_key" };
 type StartOutcome = { status: "started" | "cancelled" } | { status: "failed"; error: unknown };
 
-/** Owns only the live frontend operation lifetime, never credentials or native admission. */
 export function createLiveAuthWorkflow(ports: {
   listen: (receive: (event: PiAuthEventEnvelope) => void) => Promise<() => void>;
   start: (request: LoginRequest) => Promise<unknown>;

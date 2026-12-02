@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# ---------------------------------------------------------------------------
-# coverage.sh — Run Vitest with coverage and generate a per-file gap report
-# for the 15 targeted modules from T048 v3.
-# ---------------------------------------------------------------------------
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -39,7 +35,6 @@ TARGETS=(
   "src/harness/activity.ts"
 )
 
-# Generate gap report
 {
   echo "# Coverage Gap Report — T048 v3"
   echo ""
@@ -56,7 +51,6 @@ for target in "${TARGETS[@]}"; do
     lines="?"
   fi
 
-  # Extract coverage from JSON using python3 for robustness
   stmts=$(python3 -c "
 import json, sys
 with open('$COVERAGE_JSON') as f:
@@ -74,7 +68,6 @@ print(f\"{s.get('pct', '?')}|{b.get('pct', '?')}|{f.get('pct', '?')}\")
   printf "%-55s %4s lines  stmts: %5s%%  branches: %5s%%  funcs: %5s%%\n" \
     "$target" "$lines" "$stmt_pct" "$branch_pct" "$func_pct"
 
-  # Append to markdown report
   echo "| \`$target\` | $lines | $stmt_pct% | $branch_pct% | $func_pct% |" >> coverage/gap-report.md
 
 done

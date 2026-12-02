@@ -1,4 +1,3 @@
-"""Real Bash/mktemp lifecycle probes; no Node/Rust builds or caller temp repair."""
 import json
 import os
 from pathlib import Path
@@ -10,9 +9,6 @@ import tempfile
 import time
 import unittest
 
-
-# Only Python classification/stages are fixtures. The shell, allocator, cleanup,
-# decision readers and profile dispatch are the production entry point.
 DRIVER = r'''
 import json, os, pathlib, subprocess, sys, time
 root = pathlib.Path(os.environ["PROBE_ROOT"])
@@ -219,14 +215,10 @@ class TestLocalCiScratch(unittest.TestCase):
         survivor_path = self.assert_decision("survivor", "fast")
         for tier in ("fast", "final"):
             for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
-                # xdist transports subtest metadata through execnet, which
-                # accepts the signal number but not Python's Signals enum.
                 with self.subTest(tier=tier, signal=int(sig)):
                     identity = tier + str(sig)
                     run = self.start(identity, tier, HOLD="1")
                     self.wait_ready(identity, run)
-                    # Signal the runner alone; Bash processes its trap when the
-                    # foreground child returns. No timing-dependent group race.
                     run[0].send_signal(sig)
                     (self.root / (identity + ".release")).touch()
                     output = self.finish(run, 128 + sig)

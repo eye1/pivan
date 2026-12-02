@@ -32,9 +32,6 @@ class ResultObservationTests(unittest.TestCase):
                 self.directory, "owned-token", self.invocation, time.monotonic() + 1)
 
     def test_result_published_during_supervisor_exit_observation_is_consumed(self):
-        # macOS ps can outlive the supervisor after the first absent-result read.
-        # The supervisor publishes only after reaping its child; its exit is not
-        # evidence that the invocation-owned completion record is still absent.
         self.assertEqual(self.observe_exit(self.result), self.result)
 
     def test_exit_without_result_still_refuses(self):
@@ -126,13 +123,11 @@ raise SystemExit(0 if (root / "release-dependency").exists() else 22)
 ''')
         self.start(child)
         self.wait_for(dependency_started)
-        # This is the Rust-action analogue. Both live operations must overlap
-        # before either is released; the Cargo sentinel stays unreachable until join.
         action_started = time.monotonic()
         toolchain_started.write_text(str(action_started))
         self.wait_for(both_started)
         self.assertFalse(cargo.exists())
-        time.sleep(0.12)  # controlled fake Rust toolchain/cache setup interval
+        time.sleep(0.12)
         action_finished = time.monotonic()
         release.write_text("yes")
         joined = self.command("join")

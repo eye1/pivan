@@ -1,4 +1,3 @@
-"""Scheduled physical policy is independent of scratch clocks and manual intent."""
 from datetime import timedelta
 import json
 
@@ -120,7 +119,7 @@ def test_retired_subset_contract_uses_existing_provider_coverage_witness(resourc
     metadata["remoteCi"]["runHistory"] = [legacy]
     resource = worktrees.associated(root, task, metadata, scratch)[0]
     remote.worktree_ci_satisfied(task / "kanban.json", metadata, resource, request["requiredSha"])
-    assert "coverage" not in legacy  # Read-only proof never retrofits a historical receipt.
+    assert "coverage" not in legacy
     metadata["remoteCi"]["runHistory"] = [entry]
     assert remote.worktree_ci_satisfied(task / "kanban.json", metadata, resource, request["requiredSha"])
     remote.load_validator().validate(metadata, profile="active")
@@ -137,7 +136,7 @@ def test_created_receipt_is_not_reset_on_reuse(resources):
 
 def test_scheduled_disposal_loses_contents_but_preserves_refs_scratch_ci(resources):
     root, task, scratch, primary, path, metadata = resources
-    metadata["scheduler"] = {"runState": "failed"}  # retained outcome is not live-use proof
+    metadata["scheduler"] = {"runState": "failed"}
     (task / "kanban.json").write_text(json.dumps(metadata))
     git(root, "add", ".")
     git(root, "commit", "-m", "retained failed outcome")
@@ -173,7 +172,7 @@ def test_terminal_age_preserves_recent_scratch_and_red_history(resources):
     original = (task / "kanban.json").read_bytes()
     refs = git(primary, "show-ref")
     first = retention.sweep(root, apply=True, now=NOW)
-    assert path.exists() and first["counts"]["deleted"] == 0  # old creation cannot expire a new close
+    assert path.exists() and first["counts"]["deleted"] == 0
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert any(row.get("resource") == "worktree" and row["state"] == "deleted"
                and row["reason"] == "current canonical Closed at" for row in result["items"]), result

@@ -1,9 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
-/**
- * Generic filterable picker modal.
- * Used for model selection, session resuming, extension commands, and question-select dialogs.
- */
 export function SelectPickerModal({
   title,
   items,

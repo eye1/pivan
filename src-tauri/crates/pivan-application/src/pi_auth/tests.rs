@@ -137,7 +137,6 @@ struct Fixture {
 struct Operation<'a>(&'a Fixture);
 impl RunningOperation for Operation<'_> {
     fn respond(&self, id: &str, value: &str) -> Result<(), String> {
-        // Correlation is transported unchanged, not validated against a cached prompt.
         assert_eq!(id, "stale");
         assert_eq!(value, "synthetic-secret");
         self.0.effects.borrow_mut().push("respond".into());

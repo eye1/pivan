@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Atomically reserve the next Pivan task ID for one epic.
-
-Usage:
-    pivan-harness reserve-task-id <epic-path> <slug> [--json]
-
-The script validates existing task IDs, takes an epic-scoped file lock, selects the
-next TNNNN from filesystem folders and INDEX.md rows, and creates the task folder
-before returning. Later plan/checklist/trace writes at the task root remain the
-responsibility of the caller.
-"""
 
 from __future__ import annotations
 
@@ -31,8 +21,7 @@ SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
 
 
 class ReservationError(ValueError):
-    """Raised when an ID cannot be safely reserved."""
-
+    pass
 
 def _task_number(task_id: str) -> int:
     return int(task_id[1:])
@@ -151,8 +140,6 @@ def reserve(epic_path: Path, slug: str, *, before_create=None) -> dict[str, str]
             task_dir = epic_dir / f"{task_id}-{slug}"
             reservation = {"task_id": task_id, "task_dir": str(task_dir),
                            "version": None, "version_dir": str(task_dir)}
-            # Origin provenance must be durable before exposing this allocation.
-            # A failed callback never creates a directory or consumes another ID.
             if before_create is not None:
                 before_create(reservation)
             try:

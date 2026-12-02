@@ -1,5 +1,3 @@
-"""Deterministic Git transport seam for isolated task publisher tests (no network)."""
-
 import os
 from pathlib import Path
 import shutil
@@ -26,7 +24,6 @@ def main():
                     "unlanded", "reset-failed", "same-path", "retry-staged"):
             other = root / "other"
             git("clone", "--branch", "main", git("remote", "get-url", "origin"), str(other))
-            # This publisher is disposable too; housekeeping cannot outlive cleanup.
             git("config", "gc.autoDetach", "false", cwd=other)
             git("config", "maintenance.autoDetach", "false", cwd=other)
             git("config", "user.name", "Other User", cwd=other)

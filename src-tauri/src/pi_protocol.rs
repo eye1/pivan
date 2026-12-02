@@ -1,4 +1,3 @@
-//! Shared native Pi wire interpretation; no event emission or process ownership.
 use crate::workspace_ops::current_workspace_root;
 use serde_json::Value as JsonValue;
 use std::path::PathBuf;
@@ -58,7 +57,6 @@ fn diagnostic_marker_at(chars: &[char], index: usize, marker: &str) -> bool {
     })
 }
 
-// Quoted values support backslash escapes; an unclosed quote is uncertain to LF/end.
 fn mask_diagnostic_value(chars: &[char], start: usize, header: bool) -> (usize, String) {
     if chars
         .get(start..start + 10)
@@ -73,7 +71,6 @@ fn mask_diagnostic_value(chars: &[char], start: usize, header: bool) -> (usize, 
     {
         return (start + 10, "[redacted]".into());
     }
-    // Non-string structured values are uncertain; never expose their inner fragments.
     if chars
         .get(start)
         .is_some_and(|ch| matches!(ch, '[' | '(' | '{'))
@@ -234,7 +231,6 @@ fn redact_diagnostic_values(text: &str) -> String {
     result
 }
 
-/// Only diagnostic text crosses this boundary, never arbitrary provider metadata.
 pub(crate) fn sanitize_diagnostic(message: &str) -> String {
     let mut clean = String::new();
     let mut escape = false;
@@ -414,8 +410,6 @@ pub(crate) fn input_path(input: &serde_json::Value) -> Option<PathBuf> {
     }
 }
 
-/// A historical or live read uses its originating cwd, never today's selection.
-/// Without provenance, retain the relative spelling rather than guess a root.
 pub(crate) fn input_path_at(
     input: &serde_json::Value,
     cwd: Option<&std::path::Path>,

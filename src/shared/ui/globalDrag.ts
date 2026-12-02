@@ -1,5 +1,3 @@
-// ── dragResize — shared drag-resize utility ──
-
 export function withGlobalDrag(
   cursor: string,
   onMove: (event: MouseEvent) => void,

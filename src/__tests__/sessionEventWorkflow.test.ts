@@ -27,9 +27,6 @@ import {
 
 type SessionEventRouter = { [K in keyof SessionEventSource]: Parameters<SessionEventSource[K]>[0] };
 
-// No React, native services, browser timers or mocked internal modules.
-// Output-recording unit stories and real-facts/Redux timing stories share these
-// doubles of only the published transport/clock/foreign-effect capabilities.
 class Clock implements SessionClock {
   time = 100;
   nextId = 0;
@@ -301,7 +298,7 @@ describe("compaction-only context usage validity", () => {
       expect(pct()).toBe(72);
       if (reason === "manual") f.compactionRequests.requested("manual-compact");
       f.handlers.handleCompactionStart!({ sessionId: "s1", reason, recoverySequence: 1 });
-      expect(pct()).toBe(72); // Starting is not replacement evidence.
+      expect(pct()).toBe(72);
       const compactResponse = () =>
         f.handlers.handleResponse!({
           sessionId: "s1",
@@ -320,12 +317,12 @@ describe("compaction-only context usage validity", () => {
         result: { summary: "compacted" },
       });
       expect(pct()).toBeNull();
-      respond(null, "context-usage-3"); // A later unavailable read is not newer valid usage.
-      respond(72); // Uncorrelated pre-boundary reply cannot restore stale usage.
+      respond(null, "context-usage-3");
+      respond(72);
       expect(pct()).toBeNull();
       respond(17, "context-usage-2");
       expect(pct()).toBe(17);
-      if (reason === "manual") compactResponse(); // Duplicate response cannot invalidate newer usage.
+      if (reason === "manual") compactResponse();
       f.handlers.handleCompactionEnd!({
         sessionId: "s1",
         reason,
@@ -335,7 +332,7 @@ describe("compaction-only context usage validity", () => {
         result: { summary: "duplicate" },
       });
       respond(99, "context-usage-1");
-      respond(99, "context-usage-2"); // Duplicate request receipt is not a new sample.
+      respond(99, "context-usage-2");
       expect(pct()).toBe(17);
       respond(0, "context-usage-4");
       expect(pct()).toBe(0);
@@ -397,7 +394,6 @@ describe("compaction-only context usage validity", () => {
       13,
     );
     expect(pct()).toBeNull();
-    // A genuinely new panel memory must seed its IO fence from the Redux unknown.
     workflow.dispose();
     f.effects.contextUsageInvalidated = () => pct() === null;
     workflow = createSessionEventWorkflow(
@@ -534,7 +530,7 @@ describe("session event application workflow", () => {
       f.handlers.handleResponse!(response);
       expect(store.getState().piRpc.sessions.s1.isRunning).toBe(extension === "before");
       if (extension === "after") f.handlers.handleAgentStart!({ sessionId: "s1" });
-      f.handlers.handleResponse!(response); // Duplicate cannot end independently started work.
+      f.handlers.handleResponse!(response);
       expect(store.getState().piRpc.sessions.s1.isRunning).toBe(extension !== "none");
       expect(
         store
@@ -546,7 +542,7 @@ describe("session event application workflow", () => {
       expect(f.effects.flushGitSync).not.toHaveBeenCalled();
       if (extension === "none") {
         store.dispatch(promptSubmitted({ sessionId: "s1", requestId: "input-2" }));
-        f.handlers.handleResponse!(response); // Older same-command acknowledgment.
+        f.handlers.handleResponse!(response);
         expect(store.getState().piRpc.sessions.s1.pendingInputId).toBe("input-2");
       }
       workflow.dispose();
@@ -612,7 +608,6 @@ describe("session event application workflow", () => {
       expect(samples()).toEqual([{ kind: "contextPct", value: 42 }]);
       respond(command, {});
       expect(samples().at(-1)).toEqual({ kind: "contextPct", value: 0 });
-      // A late pre-switch sample cannot seed the replacement before identity refresh.
       respond("get_session_stats", {
         sessionId: "A",
         sessionFile: "/same",
@@ -753,33 +748,33 @@ describe("session event application workflow", () => {
     async (kind, frame) => {
       const f = await timingFixture(frame);
       await f.clock.advance(984);
-      f.measurement(1); // Measurement before chunk; both publish at 1000.
+      f.measurement(1);
       streamChunk(f, kind);
       await f.clock.advance(16);
       expect(f.session().responseMeasurement).toEqual({
         measurement: measurementFixture(),
         receivedAt: 984,
-      }); // Prove full production validation accepted the original receipt.
+      });
       expect(responseMeasurementLabels(f.session().responseMeasurement!, 1000)).toEqual(
         responseMeasurementLabels({ measurement: measurementFixture(), receivedAt: 984 }, 1000),
       );
       await f.clock.advance(984);
-      streamChunk(f, kind); // Reverse arrival order; retain only the latest measurement.
+      streamChunk(f, kind);
       f.measurement(2);
       f.measurement(3);
       await f.clock.advance(16);
       expect(f.session().responseMeasurement?.measurement.sequence).toBe(3);
       expect(f.session().responseMeasurement?.receivedAt).toBe(1984);
       await f.clock.advance(984);
-      streamChunk(f, kind); // An unmeasured batch must not merely restart lost coverage.
+      streamChunk(f, kind);
       await f.clock.advance(16);
-      await f.clock.advance(1000); // Silence is still known stream coverage.
+      await f.clock.advance(1000);
       f.handlers.handleMessageEnd!({ sessionId: "s1", data: { role: "assistant", content: [] } });
       expect(f.session().sessionTiming).toMatchObject({
         phase: "wait",
         boundaryAt: 4000,
         totals: { idle: 0, wait: 984, stream: 3016, tool: 0 },
-      }); // First typed receipt publishes immediately; same-kind repeats retain batching.
+      });
 
       f.handlers.handleAgentStart!({ sessionId: "s1", eventType: "turn_start" });
       await f.clock.advance(984);
@@ -888,7 +883,6 @@ describe("session event application workflow", () => {
     f.measurement(1);
     await f.clock.advance(16);
     expect(f.session().sessionTiming?.phase).toBe("stream");
-    // A measurement-only batch sees the actual clock go behind the known boundary.
     f.clock.time = 500;
     f.measurement(2);
     await f.clock.advance(16);
@@ -896,13 +890,12 @@ describe("session event application workflow", () => {
     expect(f.session().sessionTiming).toMatchObject({ phase: null, boundaryAt: 516 });
     expect(f.totals()).toEqual({ idle: 0, wait: 984, stream: 0, tool: 0 });
     const timing = f.session().sessionTiming;
-    // Finite receipt can still be accepted while the application clock is invalid.
     let sequence = 2;
     for (const invalid of [NaN, Infinity, -1, Number.MAX_SAFE_INTEGER + 1]) {
       f.clock.time = 600;
       f.measurement(++sequence);
       f.clock.time = invalid;
-      f.handlers.handleThinkingEnd!({ sessionId: "s1" }); // Immediate buffered drain.
+      f.handlers.handleThinkingEnd!({ sessionId: "s1" });
       expect(f.session().sessionTiming).toEqual(timing);
       expect(f.session().responseMeasurement?.measurement.sequence).toBe(sequence);
     }
@@ -944,7 +937,7 @@ describe("session event application workflow", () => {
     f.measurement(1);
     await f.clock.advance(16);
     expect(f.session().responseMeasurement?.measurement.sequence).toBe(1);
-    expect(f.session().isRunning).toBe(false); // Measurement cannot start a run.
+    expect(f.session().isRunning).toBe(false);
     expect(f.session().sessionTiming?.phase).toBe("idle");
     f.workflow.dispose();
   });
@@ -962,7 +955,7 @@ describe("session event application workflow", () => {
       return entries[entries.length - 1];
     };
     response("get_session_stats", { sessionId: "old", tokens: usage });
-    expect(values()).toHaveLength(0); // No current identity yet.
+    expect(values()).toHaveLength(0);
     response("get_state", { sessionId: "saved", sessionFile: "/saved" });
     response("get_session_stats", { sessionId: "saved", sessionFile: "/saved", tokens: usage });
     expect(lastUsage()).toEqual({ kind: "sessionUsage", sessionPath: "/saved", value: usage });
@@ -1011,7 +1004,6 @@ describe("session event application workflow", () => {
       });
       expect(lastUsage()?.value).toEqual(usage);
     }
-    // Ephemeral sessions still have Pi IDs; path absence is not an identity wildcard.
     response("get_state", { sessionId: "ephemeral" });
     response("get_session_stats", { sessionId: "ephemeral", tokens: usage });
     expect(lastUsage()?.value).toEqual(usage);
@@ -1178,8 +1170,8 @@ describe("session event application workflow", () => {
     await workflow.ready;
     f.handlers.handleAgentStart!({ sessionId: "s1" });
     await f.clock.advance(60_000);
-    reply(f, "probe-1"); // expired first attempt
-    reply(f, undefined); // ordinary refresh
+    reply(f, "probe-1");
+    reply(f, undefined);
     reply(f, "unrelated");
     expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
     reply(f, "probe-2");
@@ -1188,7 +1180,7 @@ describe("session event application workflow", () => {
     expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
     expect(f.effects.flushGitSync).toHaveBeenCalledTimes(1);
     await f.clock.advance(150);
-    expect(f.effects.flushGitSync).toHaveBeenCalledTimes(2); // existing bounded Git retry
+    expect(f.effects.flushGitSync).toHaveBeenCalledTimes(2);
     await f.clock.advance(120_000);
     expect(f.effects.probeState).toHaveBeenCalledTimes(2);
     workflow.dispose();
@@ -1585,7 +1577,7 @@ describe("session event application workflow", () => {
     f.handlers.handleCompactionEnd!({ ...end, recoverySequence: 4 });
     expect(f.published.filter((e) => e.kind === "compactionEnded")).toHaveLength(2);
     f.handlers.handleText!({ sessionId: "s1", delta: "new work" });
-    reply(f, "probe-2"); // Activity invalidated this manual probe.
+    reply(f, "probe-2");
     expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
     f.handlers.handleDone!({ sessionId: "s1" });
     expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(2);

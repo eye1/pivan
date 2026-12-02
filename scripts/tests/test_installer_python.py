@@ -1,4 +1,3 @@
-"""Offline executable coverage of installer-owned Python generation transactions."""
 import os
 from pathlib import Path
 import shlex
@@ -26,7 +25,6 @@ class TestInstallerPython(unittest.TestCase):
         self.manifest = self.root / "pivan-python-requirements.txt"
         shutil.copy2(ROOT / "scripts/pivan-python-requirements.txt", self.manifest)
         source = (ROOT / "scripts/pivan_prereq_setup.sh").read_text()
-        # Keep production functions/argument handling; isolate unrelated host tools.
         self.script = self.root / "setup.sh"
         self.script.write_text(source.split('log "Pivan prerequisite setup starting')[0] + '''
 find_harness_python_source() { printf '%s\n' "$FIXTURE_SOURCE"; }
@@ -152,7 +150,6 @@ esac
         old.write_text('#!/bin/sh\ntouch ' + shlex.quote(str(self.root / "legacy-executed")) + '\nexit 0\n')
         old.chmod(0o755)
         before = (legacy.stat(), sentinel.read_bytes(), old.read_bytes())
-        # Reproduce rejection when the destination still uses the shared parent.
         output = self.run_setup(failure=True, PIVAN_MANAGED_HARNESS_PYTHON=str(old))
         self.assertIn(str(legacy), output)
         self.run_setup()
@@ -210,7 +207,6 @@ esac
         self.assertEqual(list(outside.iterdir()), [])
 
     def test_privileged_owner_and_sticky_rejection_with_simulated_metadata(self):
-        # Only metadata/EUID are simulated; no root execution or host mutation.
         guard = (self.root / "pivan_managed_layout.sh").read_text().replace('$EUID', '${FIXTURE_UID}')
         script = self.root / "root-guard.sh"
         script.write_text(guard + '\npivan_path_metadata() { printf "%s\\n" "$FIXTURE_METADATA"; }\npivan_check_node "$1"\n')

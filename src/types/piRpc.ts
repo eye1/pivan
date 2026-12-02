@@ -1,8 +1,3 @@
-/**
- * Pi RPC event payload types.
- * Shared between the Rust Pi RPC integration, Tauri event listeners, and the PiHarnessPanel surface.
- */
-
 export interface PiRpcStatusPayload {
   sessionId: string;
   status?: string;
@@ -28,7 +23,6 @@ export interface PiRpcToolUsePayload {
   id: string;
   name: string;
   input: unknown;
-  /** Read path bound to the native worker's originating cwd, not UI selection. */
   filePath?: string;
 }
 
@@ -41,7 +35,6 @@ export interface PiRpcToolResultPayload {
   durationMs?: number;
   diffPayload?: PiRpcDiffPayload;
   origin?: ToolLogOrigin;
-  /** Native-validated estimated Bash file reads; parsed again before use. */
   inferredReads?: unknown;
 }
 
@@ -131,7 +124,6 @@ export interface PiRpcWorkspaceCommandsPayload {
 export interface AvailableModel {
   provider: string;
   id: string;
-  /** Presentation observation only, never authentication/readiness authority. */
   authMethod?: "subscription" | "oauth" | "api-key" | "unknown";
   reasoning?: boolean;
   thinkingLevelMap?: Record<string, string | null>;
@@ -144,7 +136,6 @@ export interface AvailableThinkingLevelsResponse {
   levels: string[];
 }
 
-/** Display-only picker scope, never a launch epic or persisted preference. */
 export type PiResumeEpicFilter = { kind: "all" } | { kind: "epic"; epicId: string };
 
 export interface PiResumeSessionSummary {

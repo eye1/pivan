@@ -1,4 +1,3 @@
-"""Legacy empty-adverse binding and independent per-job coverage boundaries."""
 import json
 from unittest.mock import patch
 

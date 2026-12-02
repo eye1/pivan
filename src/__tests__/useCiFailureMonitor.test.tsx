@@ -148,7 +148,6 @@ describe("useCiFailureMonitor", () => {
     renderHookWithProviders(() => useCiFailureMonitor(), { store });
     await flush();
 
-    // Sweep started immediately.
     expect(store.getState().ciMonitor.inFlight).toBe(true);
     expect(store.getState().ciMonitor.lastError).toBeNull();
 
@@ -165,7 +164,6 @@ describe("useCiFailureMonitor", () => {
       intervalMs: CI_MONITOR_INTERVAL_MS,
     });
 
-    // A snapshot replaces in-flight state and clears lastError.
     act(() => {
       snapshotCallback!(snapshot());
     });
@@ -263,11 +261,8 @@ describe("useCiFailureMonitor", () => {
     );
 
     const { unmount } = renderHookWithProviders(() => useCiFailureMonitor(), { store });
-    // Unmount before the listen promise resolves.
     unmount();
 
-    // Now resolve the listen promise: the cancelled branch must call the
-    // returned unlisten immediately instead of storing it.
     resolveListen();
     await flush();
 

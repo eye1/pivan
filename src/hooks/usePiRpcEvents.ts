@@ -12,15 +12,6 @@ import {
 } from "../features/session-events/index";
 export type { PiRpcEventSetters } from "../features/session-events/index";
 
-/**
- * Subscribe to all Tauri pi-rpc events for a given session.
- *
- * A14-compliant: writes only per-session data (Redux actions + local data setters).
- * Never sets UI visibility state — the surface derives visibility from data presence.
- *
- * Tauri transport is delegated to `services/piRpcEvents.ts`; detailed event behavior
- * lives in the session-events application boundary; React owns mount/cleanup only.
- */
 export function usePiRpcEvents(
   sessionId: string,
   cockpitSessionId: number | null,
@@ -31,7 +22,6 @@ export function usePiRpcEvents(
   compactionRequests?: CompactionRequestTracker,
 ) {
   const memory = useRef(createSessionEventMemory());
-  /** Command sources as explicit state so merge is deterministic regardless of event order. */
   const [workspaceCommands, setWorkspaceCommands] = useState<
     Array<{ name: string; description: string; source: string }>
   >([]);
@@ -43,7 +33,6 @@ export function usePiRpcEvents(
     onResponseListenerReadyRef.current = onResponseListenerReady;
   }, [onResponseListenerReady]);
 
-  // Built-in commands always available (sidecar includes them; RPC only returns extensions)
   const builtins = useMemo(
     () => [
       { name: "compact", description: "Compact session context", source: "builtin" },
@@ -64,13 +53,11 @@ export function usePiRpcEvents(
     [],
   );
 
-  // Derive merged commands deterministically from all three sources
   const allCommands = useMemo(
     () => mergeCommands(builtins, rpcCommands, workspaceCommands),
     [builtins, rpcCommands, workspaceCommands],
   );
 
-  // Sync merged commands to parent whenever they change
   useEffect(() => {
     if (allCommands.length > 0) {
       setters.setAllCommands(allCommands);

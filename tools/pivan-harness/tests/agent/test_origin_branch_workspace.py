@@ -1,4 +1,3 @@
-"""Selected-workspace identity and bounded essential gh repository transport."""
 import importlib
 import json
 import os

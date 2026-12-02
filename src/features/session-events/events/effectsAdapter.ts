@@ -108,7 +108,6 @@ export function createSessionEffects(
     gitSucceeded: (message) => {
       if (!startedAdmission || admission() !== startedAdmission || message === AUTO_SYNC_SKIPPED)
         return;
-      // An older request must not replace a diagnostic published while it ran.
       if (currentDiagnostic() === diagnosticAtStart) {
         if (message.startsWith("⚠️")) routeGitSyncIssue(message);
         else dispatch(gitSyncDiagnosticCleared());

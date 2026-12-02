@@ -1,4 +1,3 @@
-"""Capture path contract at the shell/bridge edge; real image/native proof is separate."""
 import json
 import os
 from pathlib import Path

@@ -42,7 +42,6 @@ vi.mock("../services/piRpc", () => ({
 vi.mock("../services/devBridgeEvents", () => ({
   onDevBridgeCommand: vi.fn(async () => () => undefined),
 }));
-// Keep the real shell, portal, stack and active-session projection; isolate transport UI.
 vi.mock("../features/session-interaction/ui/PiHarnessPanel", () => ({
   PiHarnessPanel: ({ sessionId }: { sessionId: string }) => <div>{sessionId} transcript</div>,
 }));
@@ -135,7 +134,6 @@ describe("card dispatcher session navigation", () => {
         store.dispatch(cockpitRailPanelSet("plan"));
       });
       expect(document.querySelector(".pi-session.active")).toHaveTextContent("manual transcript");
-      // Native keyboard activation emits click with detail=0; no custom key handler needed.
       fireEvent.click(dot, { detail: 0 });
       expectRecorded(store);
       expect(details).not.toHaveBeenCalled();

@@ -1,4 +1,3 @@
-"""Recovery fact decisions with immutable Git inputs; real Git stays in history/replay tests."""
 from copy import deepcopy
 import hashlib
 import json
@@ -14,7 +13,6 @@ from test_rh_kanban_json_validate import canonical
 @pytest.mark.parametrize("mutation", [None, "digest", "source", "foreign-workspace", "identity",
                                       "time", "extra", "phase", "destination", "created-time"])
 def test_recovery_fact_decisions(tmp_path, monkeypatch, historical_0994, mutation):
-    # No checkout, origin, worktree or process is involved in this decision.
     task = tmp_path / "epics/E0005-demo/T0001-fixture"
     checklist = f"# Task\n\n## Status: ✅ Done\n**Created at:** {START}\n"
     before = canonical(currentLane="Done", substate="Complete", transitions=[deepcopy(CLOSE)])

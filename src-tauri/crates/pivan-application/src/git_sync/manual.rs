@@ -1,6 +1,3 @@
-//! Explicit operator commits are separate from operational sync: no retries,
-//! eligibility widening or main-only push. Native callers admit the workspace
-//! and validate roots/selected paths while holding the original resource lease.
 use std::path::Path;
 
 #[cfg(test)]
@@ -43,8 +40,6 @@ pub fn commit_all(
     ))
 }
 
-/// Message/root/path validation precedes this use case in native composition.
-/// The original requested count (not rename-expanded count) is reported.
 pub fn commit_selected(
     git: &impl ManualCommit,
     root: &Path,

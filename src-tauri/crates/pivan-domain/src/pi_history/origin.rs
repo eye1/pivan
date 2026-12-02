@@ -1,4 +1,3 @@
-//! Additive non-provider invocation facts; legacy records remain unchanged.
 use serde_json::Value;
 use std::collections::HashMap;
 

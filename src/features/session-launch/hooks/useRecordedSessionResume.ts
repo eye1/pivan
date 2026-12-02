@@ -20,12 +20,6 @@ type FileLookup =
 const OPEN_REASON = "Already open";
 const MISSING_REASON = "Session file unavailable";
 
-/**
- * Resume one recorded history file with the same ordinary selected-history launch as
- * New AI Session → Resume. Identity is the exact file path; availability is the
- * existing-file lookup plus current open-tab membership, rechecked at the click and
- * after the async lookup. It never starts or reopens a task.
- */
 export function useRecordedSessionResume(
   sessionPath: string | null | undefined,
   shell: Shell,
@@ -39,7 +33,6 @@ export function useRecordedSessionResume(
   const [lookup, setLookup] = useState<FileLookup | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // One identity generation per exact file; stale async work is dropped, never applied.
   const generation = useRef(0);
   const pendingRef = useRef(false);
   const tabsRef = useRef(shell.tabs);
@@ -108,7 +101,6 @@ export function useRecordedSessionResume(
       } catch (failure) {
         if (isCurrent()) setError(failure instanceof Error ? failure.message : String(failure));
       } finally {
-        // Success leaves the new tab as the open-membership reason; an invalidated launch is reset above.
         if (current === generation.current) {
           pendingRef.current = false;
           setPending(false);

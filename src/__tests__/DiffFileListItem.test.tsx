@@ -3,10 +3,6 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { DiffFileListItem } from "../features/git/ui/DiffFileListItem";
 import type { GitChangedFile } from "../shared/git";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 function makeFile(overrides: Partial<GitChangedFile> = {}): GitChangedFile {
   return {
     path: "/ws/repohub-gui/src/App.tsx",
@@ -15,10 +11,6 @@ function makeFile(overrides: Partial<GitChangedFile> = {}): GitChangedFile {
     ...overrides,
   };
 }
-
-// ---------------------------------------------------------------------------
-// DiffFileListItem
-// ---------------------------------------------------------------------------
 
 describe("DiffFileListItem", () => {
   it("renders filename, directory path, and status", () => {
@@ -33,7 +25,6 @@ describe("DiffFileListItem", () => {
     const file = makeFile({ repoRelativePath: "README.md" });
     render(<DiffFileListItem file={file} selectedDiffPath={null} onOpenDiff={vi.fn()} />);
     expect(screen.getByText("README.md")).toBeDefined();
-    // No directory element rendered
     expect(screen.queryByText("src/components")).toBeNull();
   });
 

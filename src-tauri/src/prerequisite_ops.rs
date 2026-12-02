@@ -205,10 +205,6 @@ fn check_github_ssh() -> PrerequisiteCheckResult {
     evaluate_github_ssh(&run)
 }
 
-/// Read-only classification of the macOS Git credential helper so setup can
-/// explain the `git-credential-osxkeychain` prompt before it surprises the
-/// operator. Inspects local git config only — it never reads keychain secrets
-/// and never performs a network credential lookup.
 fn check_github_keychain() -> PrerequisiteCheckResult {
     let general = run_command(
         "git",
@@ -413,7 +409,6 @@ fn check_python3() -> PrerequisiteCheckResult {
 }
 
 fn check_managed_python(program: &str, timeout: Duration) -> PrerequisiteCheckResult {
-    // Bypass executable discovery: PATH Python cannot repair or mask the package-owned runtime.
     let run = run_resolved_command(
         program,
         &["--version".to_string()],
@@ -621,11 +616,6 @@ fn run_pi_command(
 }
 
 fn run_command(program: &str, args: &[&str], cwd: Option<&Path>, timeout: Duration) -> CommandRun {
-    // Display the command as the operator would type it, but spawn the resolved
-    // absolute path so a macOS app launched from Finder with a limited PATH can
-    // still find Homebrew/npm/nvm tools (`gh`, `pi`, …). Inject the prompt-safe
-    // startup PATH so automatic readiness checks never evaluate login-shell
-    // profile code merely to connect a workspace.
     let command_text = display_command(program, args);
     if matches!(program, "git" | "gh") {
         match crate::managed_git_tools::select(program) {
@@ -696,10 +686,6 @@ fn run_resolved_command(
     command
         .args(args)
         .env("PATH", child_path)
-        // Keep every setup check strictly non-interactive so it can never block
-        // on (or raise) a credential prompt. The keychain ACL dialog itself is
-        // an OS-level event, but these guards stop Git/GCM from initiating an
-        // interactive credential flow during read-only checks.
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
         .stdin(Stdio::null())
@@ -971,8 +957,6 @@ fn read_selected_model(settings_path: &Path) -> Option<String> {
     }
 }
 
-/// Locate the `pi` binary using the shared resolver so setup checks and the
-/// runtime Pi RPC launch agree on where Pi lives.
 fn locate_pi_binary() -> crate::exec_env::ExecResolution {
     crate::exec_env::resolve_executable("pi")
 }

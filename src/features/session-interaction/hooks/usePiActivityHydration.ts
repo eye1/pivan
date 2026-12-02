@@ -13,7 +13,6 @@ import {
   compactHydrationReleased,
 } from "../state/piRpcSlice";
 
-/** Session disclosures share the Redux original owner with Debug; no local body cache. */
 export function usePiActivityHydration(
   sessionId: string | null,
   activityLog: PiRpcActivityEntry[],

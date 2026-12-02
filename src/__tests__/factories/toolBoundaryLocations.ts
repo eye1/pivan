@@ -1,4 +1,3 @@
-// Independent acceptance inventory from the protected-location contract.
 export const protectedHomeSuffixes = [
   "Library/Mail",
   "Library/Messages",

@@ -7,20 +7,11 @@ import {
 import { createTestStore } from "./factories/store";
 import type { RootState } from "../store/store";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 function createStore() {
   const store = createTestStore();
-  // Set up live session context: session 1 is the live session
   store.dispatch(userLiveSessionChanged(1));
   return store;
 }
-
-// ---------------------------------------------------------------------------
-// selectCockpitTaskPath
-// ---------------------------------------------------------------------------
 
 describe("selectCockpitTaskPath", () => {
   it("prefers the current session assignment over stale Kanban launch context", () => {

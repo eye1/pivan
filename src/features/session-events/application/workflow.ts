@@ -26,7 +26,6 @@ const QUIET_RUN_RECONCILE_INTERVAL_MS = 15_000;
 const QUIET_STATE_RESPONSE_TIMEOUT_MS = 15_000;
 const QUIET_STATE_MAX_ATTEMPTS = 3;
 
-/** One subscription lifetime. Disposal flushes accepted streams, then rejects late work. */
 export function createSessionEventWorkflow(
   context: SessionEventContext,
   source: SessionEventSource,
@@ -100,7 +99,7 @@ export function createSessionEventWorkflow(
     if (cancelled || receiptFence?.unavailable || cockpitSid === null) return;
     if (!available) effects.receiptUnavailable(cockpitSid);
     receiptDirty = true;
-    if (receiptInFlight) return; // One latched follow-up, not an event queue.
+    if (receiptInFlight) return;
     receiptAttempts = 0;
     if (receiptRetry !== null) clock.clearTimeout(receiptRetry);
     receiptRetry = null;
@@ -372,8 +371,6 @@ export function createSessionEventWorkflow(
       if (state.usageDisconnected || typeof payload.success !== "boolean") return;
       const receipt = context.compactionRequests?.takeResponse(payload.responseId);
       if (receipt === "pending") {
-        // Response-only compatibility: a matching request may finish its own
-        // operation, never independently observed newer/automatic work.
         if (!state.turnActive) router.handleCompactionStart({ sessionId: sid, reason: "manual" });
         if (state.compactionReason === "manual")
           handleCompactionEnd({
@@ -387,7 +384,6 @@ export function createSessionEventWorkflow(
       return;
     }
     const probe = pendingProbe;
-    // Ordinary/stale metadata still projects normally, but never owns quiet time or settlement.
     router.handleResponse(payload);
     if (!state.turnActive) {
       resetRunSafety();
@@ -424,8 +420,6 @@ export function createSessionEventWorkflow(
     resetRunSafety();
   };
 
-  // Transport registration is an outbound capability. The workflow owns order,
-  // progress and stream boundaries; no subscription can publish after disposal.
   const register = async <T extends { sessionId: string }>(
     subscribe: (handler: (payload: T) => void, sessionId: string) => Promise<() => void>,
     handle: (payload: T) => void,
@@ -502,8 +496,6 @@ export function createSessionEventWorkflow(
           payload.eventType === "response_measurement" &&
           payload.measurement?.phase === "streaming"
         ) {
-          // Latest-only within the existing stream frame; retain receipt calibration,
-          // including the last burst packet before silence. Boundaries flush immediately.
           pendingMeasurement = { payload, receivedAt: clock.now() };
           scheduleBufferedStreamFlush();
         } else {
@@ -528,7 +520,6 @@ export function createSessionEventWorkflow(
     await register(source.handleWorkspaceCommands, router.handleWorkspaceCommands, {
       activity: false,
     });
-    // Availability is a separate hint, never Pi activity, settlement or reset replay.
     await register(
       source.handlePublicationAvailable,
       (payload) => publicationHint(payload.available),
@@ -546,17 +537,16 @@ export function createSessionEventWorkflow(
       receiptFence = recovered.receiptFence;
       state.turnActive = recovered.running;
       state.compactionActive = recovered.compacting;
-      state.compactionReason = null; // Recovery snapshot does not identify manual versus automatic.
+      state.compactionReason = null;
       questionPending = recovered.questionPending;
       recovered.executingTools.forEach((id) => executingTools.add(id));
       recovered.release();
       attached = true;
     }
     attached = true;
-    publicationHint(true); // Native installs its watcher before this authoritative read.
+    publicationHint(true);
     const usageBoundary = effects.refreshSnapshot(sid);
     if (state.contextUsageReads.after === null && effects.contextUsageInvalidated(sid)) {
-      // A panel remount must not let pre-compaction in-flight reads revive unknown usage.
       state.contextUsageReads.after = usageBoundary;
       state.contextUsageReads.latest = usageBoundary;
       state.contextUsageReads.latestState = usageBoundary;

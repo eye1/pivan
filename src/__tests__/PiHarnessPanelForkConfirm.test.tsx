@@ -1,7 +1,3 @@
-/**
- * Fork confirmation for task-related Pi sessions: warns before any fork-side mutation,
- * stays silent for ordinary sessions, and cancellation is a no-op.
- */
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { PiHarnessPanel } from "../features/session-interaction/ui/PiHarnessPanel";

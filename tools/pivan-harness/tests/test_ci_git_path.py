@@ -1,4 +1,3 @@
-"""CI Git publication must not reorder the runner's Python or Node runtimes."""
 import os
 from pathlib import Path
 import re
@@ -37,8 +36,6 @@ def fixture(tmp_path, later):
 
 
 def publish(prefix, path_file, binary, env, owned=False):
-    # Execute the actual publication functions. Selection/version parsing is
-    # independently covered; the real policy probe still validates this binary.
     script = SCRIPT.read_text()
     functions = [re.search(r"^" + name + r"\(\) \{\n.*?^\}", script, re.M | re.S).group(0)
                  for name in ("require_fresh_prefix", "record_path")]

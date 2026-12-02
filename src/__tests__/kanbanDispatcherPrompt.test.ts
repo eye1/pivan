@@ -8,9 +8,6 @@ import {
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
 
-// Structural and routing contracts for the dispatcher prompt (T1736): sections,
-// rendered run facts, gate summaries, routes to owning skills and fail-closed
-// rendering. Policy wording lives in the skills and is not pinned here.
 vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
 const template = bundledPrompt("kanban-dispatcher");
 const skills = "src-tauri/harness-skills/.agents/skills";
@@ -53,7 +50,7 @@ describe("dispatcher prompt structure and routing", () => {
     expect(renderSingleCardDispatcherPrompt(template, input)).toBe(prompt);
     expect(readWorkspacePromptTemplate).toHaveBeenCalledExactlyOnceWith("kanban-dispatcher");
     expect(prompt.match(/^## [1-6]\. .+$/gm)).toEqual(sections);
-    expect(prompt).toContain("literal {{taskId}}"); // substituted data is never rendered again
+    expect(prompt).toContain("literal {{taskId}}");
     expect(prompt).toContain(task.path);
     expect(prompt).toContain("Run ID: actual-asset-run");
     expect(prompt).toContain(`pivan-harness task-source-setup ${task.path}`);

@@ -37,7 +37,6 @@ function sessionHistoryReadIsCurrent(
   );
 }
 
-/** Publish already-read history for either resume route; task assignment stays with the caller. */
 export function publishResumedSessionHistory({
   dispatch,
   rpcSessionId,
@@ -49,8 +48,6 @@ export function publishResumedSessionHistory({
   history: PiSessionHistory;
   requestId?: string;
 }): boolean {
-  // Recovery/initial Kanban publication is already fenced by its native/start
-  // owner. Async display reads supply their token from before the read.
   const token =
     requestId ??
     beginSessionHistoryRead(
@@ -76,7 +73,6 @@ export function publishResumedSessionHistory({
   );
 }
 
-/** User-requested fork: publish only history from the confirmed resulting identity. */
 export async function forkAndPublishSessionHistory({
   dispatch,
   rpcSessionId,

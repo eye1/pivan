@@ -23,7 +23,6 @@ import {
 } from "../state/gitSlice";
 import type { GitComparisonSelection } from "../../../shared/git";
 
-/** Git owns async facts and selection; the hook only owns mounted read lifetime. */
 export function useTaskComparisons(
   taskPath: string,
   roots: { root: string; base: string; feature?: string }[],
@@ -62,8 +61,6 @@ export function useTaskComparisons(
     previousContentVisibility.current = { contextId, contentActive };
   }, [dispatch, contextId, taskPath, contentActive]);
   useEffect(() => {
-    // Let accepted metadata's selected read settle before the next metadata
-    // pass, otherwise sustained hints can starve content admission indefinitely.
     if (
       !active ||
       !context ||
@@ -75,7 +72,6 @@ export function useTaskComparisons(
     const epoch = context.invalidationRevision;
     const previous = requestedEpoch.current;
     if (previous?.contextId === contextId && previous.epoch === epoch) return;
-    // Coalesce bursts, preserving the newest invalidation while IO is in flight.
     if (queuedAt.current?.contextId !== contextId) queuedAt.current = { contextId, at: Date.now() };
     const delay = Math.max(0, Math.min(50, 250 - (Date.now() - queuedAt.current.at)));
     const timer = window.setTimeout(() => {
@@ -126,7 +122,6 @@ export function useTaskComparisons(
     ),
     select: (selected: GitComparisonSelection) =>
       dispatch(comparisonFileSelected({ contextId, selected })),
-    /** Initial default only: the reducer ignores it once any selection exists. */
     selectDefault: useCallback(
       (selected: GitComparisonSelection) =>
         dispatch(comparisonDefaultSelected({ contextId, selected })),
@@ -138,7 +133,6 @@ import type { GitStatusInventory } from "../domain/gitInventory";
 
 const unknownInventory: GitStatusInventory = { statuses: null, phase: "unknown", error: null };
 
-/** A mounted Details observation is independent of live inventory publications. */
 export function useTaskGitInventory(taskPath: string, associationKey: string) {
   const dispatch = useAppDispatch();
   const instanceId = useId();
@@ -147,8 +141,6 @@ export function useTaskGitInventory(taskPath: string, associationKey: string) {
   const contextId = JSON.stringify([instanceId, generation, workspaceRoot, taskPath]);
   const observation = useAppSelector((state) => state.git.detailsObservations[contextId]);
   const resourceInventory = useAppSelector((state) => state.git.inventory);
-  // Latest input for opening only; association updates invalidate projection but
-  // never trigger acquisition. This ref is not a copy of async domain facts.
   const openingAssociation = useRef(associationKey);
   useEffect(() => {
     openingAssociation.current = associationKey;
@@ -157,8 +149,6 @@ export function useTaskGitInventory(taskPath: string, associationKey: string) {
   useEffect(() => {
     if (!workspaceRoot) return;
     dispatch(gitDetailsOpened(contextId));
-    // React development effect replay may close this opening immediately. Admit
-    // the initial IO only after that synchronous lifecycle settles, without a timer.
     let active = true;
     queueMicrotask(() => {
       if (active)

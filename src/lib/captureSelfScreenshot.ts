@@ -39,7 +39,6 @@ export async function captureScreenshot(
 function normalizeCloneColors(clone: Document, target: HTMLElement) {
   const view = clone.defaultView;
   if (!view) throw new Error("capture-self clone has no window");
-  // html2canvas also parses document/body backgrounds for subtree captures.
   const elements = new Set([
     clone.documentElement,
     clone.body,
@@ -48,7 +47,6 @@ function normalizeCloneColors(clone: Document, target: HTMLElement) {
   ]);
   for (const element of elements) {
     const computed = view.getComputedStyle(element);
-    // Snapshot before setting color, which can affect other currentColor values.
     const replacements = Array.from(computed, (property) => {
       const value = computed.getPropertyValue(property);
       return { property, value, replacement: captureCompatibleColor(value) };
@@ -59,10 +57,6 @@ function normalizeCloneColors(clone: Document, target: HTMLElement) {
   }
 }
 
-/**
- * `scale` (demo captures only, T1897) sets output pixels per CSS pixel. Omitted, html2canvas
- * follows `devicePixelRatio`, exactly as ordinary smoke capture always has.
- */
 async function captureSelfScreenshot(
   outputPath: string,
   selector?: string,
@@ -88,8 +82,6 @@ async function captureSelfScreenshot(
     });
     return await writeSelfScreenshot(outputPath, canvas.toDataURL("image/png"));
   } finally {
-    // html2canvas removes its iframe on success, but not on a rendering rejection.
-    // Only remove this capture's frame; never touch another concurrent capture.
     captureFrame.element?.remove();
   }
 }

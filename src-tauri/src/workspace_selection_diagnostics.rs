@@ -1,5 +1,3 @@
-//! Bounded, process-local evidence from actual selected-state reads. No probing,
-//! persistence, recovery, or workspace-selection policy lives here.
 use serde::Serialize;
 use std::fs;
 use std::path::Path;
@@ -49,8 +47,6 @@ impl SelectionReadAttempt {
     }
 }
 
-/// Reads the same file used for selection. Missing metadata is distinct from a
-/// failed read after metadata succeeded, preserving the legacy-recovery gate.
 pub(crate) fn read_selection(path: &Path) -> SelectionReadAttempt {
     let mut attempt = SelectionReadAttempt {
         state_path: Some(path.display().to_string()),
@@ -125,7 +121,6 @@ pub(crate) fn record(attempt: SelectionReadAttempt) {
         .record(attempt);
 }
 
-/// Reading the snapshot never retries filesystem access or changes selection.
 pub(crate) fn snapshot() -> WorkspaceSelectionDiagnostics {
     diagnostics()
         .lock()

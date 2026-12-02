@@ -75,7 +75,6 @@ fn scope_intersects_full_catalog_search_before_paging_and_binds_continuations() 
     .unwrap();
     assert_eq!(second["sessions"].as_array().unwrap().len(), 20);
     assert_eq!(second["offset"], 100);
-    // Search finds a scoped exact file beyond the first global 100 candidates.
     let search = super::page(
         &sessions,
         "header-000",
@@ -130,7 +129,6 @@ fn scope_intersects_full_catalog_search_before_paging_and_binds_continuations() 
             .is_empty()
     );
     assert!(super::page(&sessions, "", Some(cursor), &foreign_view, &|| false).is_err());
-    // Association-only mutation invalidates an otherwise unchanged continuation.
     let mut saved: serde_json::Value =
         serde_json::from_slice(&fs::read(&sidecars[0]).unwrap()).unwrap();
     saved["epicId"] = serde_json::json!("E0002");
@@ -158,7 +156,7 @@ fn scope_intersects_full_catalog_search_before_paging_and_binds_continuations() 
         &mut accounting,
     )
     .unwrap();
-    assert_eq!((accounting.opens, accounting.bytes), (0, 0)); // only bounded grouping headers, no catalog/body re-import
+    assert_eq!((accounting.opens, accounting.bytes), (0, 0));
     assert!(super::page(
         &sessions,
         "",

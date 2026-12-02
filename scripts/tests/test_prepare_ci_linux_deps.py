@@ -1,4 +1,3 @@
-"""Portable subprocess smoke: never call real sudo, APT or dpkg."""
 import fcntl
 import io
 import json
@@ -150,7 +149,6 @@ class SourceCopyTests(unittest.TestCase):
         self.assertNotIn('azure.archive', result)
 
     def test_runner_image_mirror_file_primary_and_security_fallback(self):
-        # Exact layout from actions/runner-images ubuntu24/20260927.320.
         self.assertEqual(self.copy(MIRROR_SOURCE, fallback=False, mirrors=MIRRORS), SOURCE)
         self.assertEqual(self.copy(MIRROR_SOURCE, mirrors=MIRRORS), self.copy())
         classic = 'deb [signed-by=/key] mirror+file:/etc/apt/apt-mirrors.txt noble-security main\n'
@@ -201,7 +199,6 @@ class SourceCopyTests(unittest.TestCase):
                 self.copy(SOURCE.replace('azure.archive.ubuntu.com', host), fallback=False)
             self.assertEqual(error.exception.category, 'unsupported-source')
             self.assertLessEqual(len(error.exception.detail), len('ubuntu-host-') + 253)
-        # Namespace shape, not existence: no DNS/region registry lookup in parsing.
         for region in ('zz-future-123', 'aa-' + 'b' * 58 + '-1', 'US-EAST-2'):
             self.assertTrue(deps.ubuntu_uri(f'https://{region}.ec2.archive.ubuntu.com/ubuntu'))
 
@@ -271,12 +268,6 @@ class SourceCopyTests(unittest.TestCase):
 
 
 class FixtureClock:
-    """Exclude only fake-interpreter startup; active operations/cleanup still tick.
-
-    Production keeps its real monotonic clock. Tests use this module-local seam
-    so a loaded xdist host cannot consume a simulated network deadline before the
-    fake package manager (or its owned child) has even started.
-    """
     def __init__(self):
         self.excluded = 0
         self.paused_at = None
@@ -315,8 +306,6 @@ class DependencySetupTests(unittest.TestCase):
         fake.write_text(FAKE)
         for name in ('apt-get', 'dpkg', 'dpkg-query'):
             executable = self.root / name
-            # Use the selected interpreter directly, not a PATH adapter/probe on
-            # every short-lived fake process; preserve paths containing spaces.
             executable.write_text('#!/bin/sh\nexec ' + shlex.join([sys.executable, '-I', '-S', '-B', str(fake), name]) + ' "$@"\n')
             executable.chmod(0o755)
             commands.append(str(executable))
@@ -403,8 +392,6 @@ class DependencySetupTests(unittest.TestCase):
     def test_owned_public_metadata_scratch_is_sandbox_traversable_not_writable(self):
         acquire = self.installer.acquire
         def check_sandbox_access(root, attempt):
-            # APT's _apt process must traverse this parent even when APT creates
-            # its own sandbox-owned partial directories below it.
             mode = root.parent.stat().st_mode & 0o777
             self.assertEqual(mode, 0o755)
             self.assertEqual(root.parent.stat().st_uid, os.geteuid())
@@ -493,7 +480,6 @@ class DependencySetupTests(unittest.TestCase):
     def test_transport_fallback_on_update_and_download(self):
         for scenario in ('fallback', 'download-fallback'):
             with self.subTest(scenario=scenario):
-                # Reset fixture calls/deadline between the two independent experiments.
                 (self.root / 'calls').unlink(missing_ok=True)
                 self.installer.deadline = self.clock.monotonic() + 10
                 self.execute(scenario)
@@ -530,7 +516,6 @@ class DependencySetupTests(unittest.TestCase):
                 self.assertNotIn('secret', log.getvalue())
                 self.assertNotIn('://', log.getvalue())
                 self.assertNotIn('/private', log.getvalue())
-                # Diagnostic-only: even an embedded numeric match still refuses.
                 self.assertFalse(any('--no-download' in row['args'] for row in self.calls()))
 
     def test_trust_failure_followed_by_stall_never_falls_back(self):
@@ -548,9 +533,6 @@ class DependencySetupTests(unittest.TestCase):
         self.assertEqual(len(self.calls()), 2)
 
     def test_aggregate_deadline_does_not_reset_between_operations(self):
-        # Model two 0.4s operations against one 0.7s budget deterministically.
-        # Real subprocesses still run, but host scheduling cannot exhaust the
-        # aggregate budget before the second operation has started.
         now = 0.0
 
         def start_operation(argv, **kwargs):
@@ -580,8 +562,6 @@ class DependencySetupTests(unittest.TestCase):
         def expire_transaction(argv, until=None):
             if '--no-download' not in argv:
                 return original(argv, until)
-            # Spawn the real fake process first: its startup is not the short
-            # transaction deadline being tested, and can be delayed by xdist.
             process = subprocess.Popen(argv, stdout=subprocess.DEVNULL,
                                        stderr=subprocess.STDOUT, start_new_session=True)
             try:
@@ -629,8 +609,6 @@ class DependencySetupTests(unittest.TestCase):
         self.execute('unpacked', 'package-verification')
 
     def assert_child_released(self):
-        # SIGKILL delivery is asynchronous on Linux: prove actual lock release
-        # within a finite cleanup bound, not merely that a signal was sent.
         with (self.root / 'child-lock').open() as lock:
             self.assertEqual(lock.read(), 'ready')
             until = time.monotonic() + 2
@@ -644,8 +622,6 @@ class DependencySetupTests(unittest.TestCase):
                     time.sleep(0.01)
 
     def test_timeout_kills_term_ignoring_owned_child(self):
-        # Keep the exercised two-second deadline, but leave finite headroom for
-        # safe fallback/audit/seven package queries under eight-worker contention.
         self.installer.total = deps.CLEANUP_SECONDS + 20
         self.installer.deadline = self.installer.started + self.installer.total
         self.installer.attempts = (2, 2)

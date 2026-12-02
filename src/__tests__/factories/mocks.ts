@@ -1,18 +1,5 @@
-/**
- * Shared mock factories for test setup.
- *
- * Use these instead of local vi.mock() calls to reduce duplication and
- * keep mock signatures consistent across test files.
- */
 import { vi } from "vitest";
 
-/**
- * Mock shared components that most surface tests need.
- * - EmptyState
- * - TaskProgressBar
- * - MarkdownRenderer
- * - ErrorBanner
- */
 export function mockSharedComponents() {
   vi.mock("../../sharedComponents", () => ({
     EmptyState: vi.fn(({ title }: { title: string }) => title),
@@ -22,9 +9,6 @@ export function mockSharedComponents() {
   }));
 }
 
-/**
- * Mock parser modules that cockpit/surface tests commonly need.
- */
 export function mockParsers() {
   vi.mock("../../shared/documents/checklist-parser", () => ({
     parseChecklistDocument: vi.fn(() => ({
@@ -53,10 +37,6 @@ export function mockParsers() {
   }));
 }
 
-/**
- * Mock Tauri service modules — workspace and git.
- * Use before component tests that import service-backed hooks.
- */
 export function mockTauriServices() {
   vi.mock("../../services/workspace", () => ({
     readWorkspaceAssetDataUrl: vi.fn(() => Promise.resolve("data:image/png;base64,abc")),

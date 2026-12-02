@@ -1,5 +1,3 @@
-//! Lazy readiness use cases. Probes cannot install/repair tools or refresh credentials.
-
 #[cfg(test)]
 mod tests;
 use pivan_domain::readiness::{
@@ -10,7 +8,6 @@ use pivan_domain::readiness::{
     PrerequisiteCheckReport, PrerequisiteCheckResult, RpcModelsRun,
 };
 
-/// Concrete native command identity stays opaque; only report facts enter policy.
 pub trait PiReadinessProbes {
     type Runtime;
     fn diagnostics(&self) -> PiRuntimeDiagnostics;
@@ -21,7 +18,6 @@ pub trait PiReadinessProbes {
     fn auth(&self, runtime: &Self::Runtime, target: PiAuthTarget) -> PrerequisiteCheckResult;
 }
 
-/// Each method is one bounded native check, not arbitrary subprocess authority.
 pub trait PrerequisiteProbes {
     fn github_ssh(&self) -> PrerequisiteCheckResult;
     fn gh_auth(&self) -> PrerequisiteCheckResult;

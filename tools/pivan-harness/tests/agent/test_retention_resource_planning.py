@@ -1,4 +1,3 @@
-"""Resource-first scaling/progress contracts on disposable real-Git catalogs."""
 from datetime import timedelta
 import json
 import time
@@ -48,7 +47,7 @@ def test_resource_free_tasks_receive_no_lifecycle_probes(workspace, monkeypatch,
     print("MEASUREMENT " + json.dumps(measurement, sort_keys=True))
     assert result["counts"]["deleted"] == 1
     assert set(identities) == {task.name}, measurement
-    assert len(calls) == 0, measurement  # No scheduled lifecycle-history Git.
+    assert len(calls) == 0, measurement
 
 
 def test_scratch_effect_precedes_unrelated_worktree_planning(workspace, monkeypatch):
@@ -114,7 +113,7 @@ def test_physical_discovery_avoids_resource_free_lifecycle_and_repeated_inventor
         "primaryGitCalls": len(ownership), "registrationInventories": ownership.count(["worktree", "list", "--porcelain", "-z"]),
         "seconds": round(time.monotonic() - started, 3)}))
     assert identities == [task]
-    assert len(ownership) < 45  # Physical resources, not catalog size, govern Git amplification.
+    assert len(ownership) < 45
     assert {row.get("target") for row in rows if row["state"] == "eligible"} == {str(target), str(second)}, rows
 
 
@@ -148,7 +147,7 @@ def test_final_physical_claim_fence_rediscovers_new_task_after_slow_boundary(res
         (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
         (other / "kanban.json").write_text(json.dumps(metadata))
     worktrees.remove(root, task, resource, proof, claims, scheduled=True, before_remove=late_claim)
-    assert not target.exists()  # Accepted current-observation race, not a rescan.
+    assert not target.exists()
 
 
 @pytest.mark.parametrize("size", [20, 1971])

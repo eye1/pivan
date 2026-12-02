@@ -1,4 +1,3 @@
-"""Disposable filesystem and embedded-shell contracts; never touches operator scratch."""
 import importlib.util
 import json
 import os
@@ -30,8 +29,7 @@ def task(ws, identity="E0005-epic/T0001-task", status="✅ Done"):
 
 @pytest.fixture
 def probes():
-    """Legacy migration probes were retired with the cleanup flow (T1743)."""
-
+    pass
 
 def test_resolution_is_id_only_and_isolated(tmp_path):
     one = task(tmp_path, "E0005-first/T0001-task with spaces")
@@ -52,7 +50,6 @@ def test_new_leaf_and_public_cli_are_private_without_changing_umask(tmp_path, ma
     (ws / "AGENTS.md").write_text("# Fixture rules\n")
     (ws / "README.md").write_text("# Fixture workspace\n")
     scratch = ws / "tmp/E0005/T0001"
-    # Change umask only in a disposable child, never in the pytest process.
     script = """
 import os, stat, sys
 from pathlib import Path
@@ -69,7 +66,7 @@ print(scratch)
                             text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == str(scratch)
-    scratch.rmdir()  # recreate through the real source CLI, not just the resolver
+    scratch.rmdir()
     cli = ROOT / "tools/pivan-harness/cli.py"
     result = subprocess.run(
         [sys.executable, "-c", "import os,sys; os.umask(int(sys.argv[1])); os.execv(sys.executable, [sys.executable, *sys.argv[2:]])",
@@ -190,7 +187,7 @@ def test_race_winning_directory_is_not_chmodded(tmp_path, monkeypatch):
     def concurrent_create(self, *args, **kwargs):
         if self == scratch and not self.exists():
             original(self)
-            self.chmod(0o755)  # another caller owns this creation
+            self.chmod(0o755)
         return original(self, *args, **kwargs)
     monkeypatch.setattr(Path, "mkdir", concurrent_create)
     assert policy.task_scratch_path(path, create=True) == scratch
@@ -253,7 +250,7 @@ def test_embedded_shell_root_precedence_legacy_fallback_and_multi_repo_reset(tmp
     (path / "kanban.json").write_text(json.dumps({"schemaVersion": 1, "repositories": repos}))
     (scratch / "source-worktrees/pivan").mkdir(parents=True)
     out = embedded_context(path, tmp_path)
-    assert "export PIVAN_SOURCE_WORKTREE=" not in out  # partial multi-repo must not invent default
+    assert "export PIVAN_SOURCE_WORKTREE=" not in out
     (scratch / "source-worktrees/workspace").mkdir()
     out = embedded_context(path, tmp_path)
     assert "export PIVAN_SOURCE_REPO_COUNT='2'" in out

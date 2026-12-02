@@ -144,10 +144,6 @@ fi
 SMOKE_HOME=$(smoke_home_for_run)
 SELECTION_STATE=$(seed_workspace_selection "$SMOKE_HOME" "$PIVAN_WORKSPACE_ROOT")
 
-# Launch the app binary directly so the smoke-bridge environment is inherited.
-# Release builds ignore PIVAN_WORKSPACE_ROOT for workspace selection; production
-# smoke seeds the same persisted selection file that startup setup writes, under
-# an isolated HOME so the operator's normal app state is not changed.
 HOME="$SMOKE_HOME" \
 PIVAN_REPOSITORIES_ROOT="$DEFAULT_REPOSITORIES_ROOT" \
 PIVAN_SMOKE_BRIDGE=1 \

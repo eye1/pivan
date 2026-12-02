@@ -1,8 +1,3 @@
-"""T1678 keeps original audit history/frozen facts inert, never as latest debt.
-
-Normal historical job-proof reuse and ancestry fanout were explicitly retired.
-Independent full readers still require fresh jobs and their original inclusion proof.
-"""
 import copy
 
 import pytest

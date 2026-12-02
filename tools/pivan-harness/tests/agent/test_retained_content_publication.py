@@ -1,4 +1,3 @@
-"""Disposable publication ancestry and retained-content reconciliation integrity."""
 from unittest import mock
 
 import pytest
@@ -128,7 +127,7 @@ def test_concurrent_authored_commit_cannot_ride_stub_push(tmp_path, when):
     assert git(ws, "rev-parse", "HEAD").stdout.strip() == outsider[0]
     assert (ws / "concurrent.md").read_text() == "unrelated writer\n"
     assert git(remote, "cat-file", "-e", outsider[0], check=False).returncode != 0
-    assert list((ws / "epics/E9999-test-epic").glob("T*-new-task"))  # partial effects retained
+    assert list((ws / "epics/E9999-test-epic").glob("T*-new-task"))
 
 
 def test_unreadable_history_stops_before_reservation(tmp_path):
@@ -153,7 +152,6 @@ def test_unreadable_history_stops_before_reservation(tmp_path):
 def test_reviewed_content_history_merge_preserves_primary_index_and_bytes(tmp_path, remote_advance):
     ws, remote = init_repo_with_remote(tmp_path)
     retained = commit(ws, "epics/E9999-test-epic/T0999-retained/content/input.md", "retained\n")
-    # Unrelated staging and working bytes must survive publication and alignment.
     dirty = ws / "epics/E9999-test-epic/T0999-retained/trace.md"
     dirty.write_text("staged task state\n")
     git(ws, "add", "--", str(dirty))
@@ -174,8 +172,6 @@ def test_reviewed_content_history_merge_preserves_primary_index_and_bytes(tmp_pa
     git(feature, "merge", "--no-ff", retained, "-m", "Review retained content ancestry")
     git(feature, "push", "origin", "HEAD:refs/heads/retained-review")
     assert snapshot(ws) == before
-    # Disposable bare remote models an authorized ancestry-preserving checked PR
-    # merge, not a production direct-main delivery recipe.
     git(remote, "update-ref", "refs/heads/main", git(feature, "rev-parse", "HEAD").stdout.strip())
     git(ws, "fetch", "origin", "main")
     lock = ws / ".git/index.lock"
@@ -183,7 +179,7 @@ def test_reviewed_content_history_merge_preserves_primary_index_and_bytes(tmp_pa
     refused = git(ws, "merge", "--ff-only", "origin/main", check=False)
     assert refused.returncode != 0 and lock.read_text() == "live writer\n"
     assert snapshot(ws) == before
-    lock.unlink()  # fixture owns this simulated writer; never operator lock recovery
+    lock.unlink()
     git(ws, "merge", "--ff-only", "origin/main")
     after = snapshot(ws)
     assert after[1:] == before[1:]
@@ -205,7 +201,7 @@ def test_squash_equivalent_publication_is_not_primary_ancestry_alignment(tmp_pat
     before = snapshot(ws)
     assert git(ws, "merge-base", "--is-ancestor", retained, "origin/main", check=False).returncode == 1
     assert git(ws, "merge", "--ff-only", "origin/main", check=False).returncode != 0
-    assert snapshot(ws) == before  # report published but unaligned; no reset/replay
+    assert snapshot(ws) == before
 
 
 def test_remote_collision_never_resets_preexisting_operational_ancestry(tmp_path):

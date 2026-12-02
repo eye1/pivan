@@ -1,6 +1,3 @@
-/** Shared pure creation/legacy-proposal contract; absent creation state remains finalized.
- * Proposed recognition/review is retained only for historical inputs, never new intake.
- */
 export function isTaskCreationFinalized(task: { taskCreationState?: string | null }) {
   return task.taskCreationState !== "creating";
 }

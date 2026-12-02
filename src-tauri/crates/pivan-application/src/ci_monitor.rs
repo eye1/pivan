@@ -1,4 +1,3 @@
-//! Local Check may repair generated summaries; PR reads do not acquire that authority.
 use pivan_domain::ci_monitor::{
     local_check_error_stage, local_check_status, local_history_observation,
     unavailable_local_harness_status, CiMonitorPrRecord, CiMonitorSnapshot, CiMonitorStartRequest,
@@ -23,8 +22,6 @@ pub trait SnapshotDelivery {
     fn record_error(&mut self, request: pivan_domain::local_ci_history::LocalCiHistoryErrorRequest);
 }
 
-/// The existing single cancellation check precedes both retained history and publication.
-/// Delivery errors remain diagnostic-only; this is not an atomic publish/stop guarantee.
 pub fn publish_snapshot(
     workspace: &str,
     snapshot: CiMonitorSnapshot,

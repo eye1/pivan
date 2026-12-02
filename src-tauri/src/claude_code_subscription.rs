@@ -1,4 +1,3 @@
-//! One shipped, opt-in provider. Presence is not authentication or entitlement.
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -104,7 +103,7 @@ impl PresenceCache {
             })
             .map_err(|_| "Claude Code presence unavailable")?;
         if timeout.timed_out() && current.presence == Presence::Checking {
-            current.generation += 1; // A late observation cannot replace a subsequent explicit check.
+            current.generation += 1;
             current.presence = Presence::Unknown;
             current.reason =
                 Some("Claude Code presence check timed out. Recheck to try again.".into());
@@ -120,7 +119,6 @@ fn cache() -> &'static Arc<PresenceCache> {
         cache
     })
 }
-/// Called once by native setup. No CLI execution, shell profiles, auth or model traffic.
 pub(crate) fn initialize() {
     let _ = cache();
 }
@@ -148,7 +146,6 @@ fn presence_in(command: &str, path: &str) -> (Presence, Option<String>) {
         match fs::metadata(&candidate) {
             Ok(metadata) if metadata.is_file() => {
                 if let Ok(path) = CString::new(candidate.as_os_str().as_bytes()) {
-                    // Match upstream access(X_OK), rather than existence-only executable lookup.
                     if unsafe { libc::access(path.as_ptr(), libc::X_OK) } == 0 {
                         return (Presence::Present, None);
                     }
@@ -258,7 +255,6 @@ pub(crate) fn recheck() -> Result<Snapshot, String> {
     cache().check(true, observe_presence)?;
     get()
 }
-/// Launch reads only the saved choice, never the presence observer or authentication.
 pub(crate) fn enabled() -> Result<bool, String> {
     let _guard = STORAGE_LOCK
         .lock()

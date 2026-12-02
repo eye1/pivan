@@ -3,8 +3,6 @@ import type { PiRpcResponsePayload } from "../types/piRpc";
 import { kanbanSessionOperations as sessions } from "../features/kanban/adapters/sessionOperations";
 import { piRpcSendRawAndWaitForResponse } from "../services/piRpc";
 
-// Kanban now resumes at exact-file native startup. Preserve generic RPC alias coverage
-// for existing ordinary-session consumers without a redundant Kanban switch capability.
 const resumeExistingRpc = (id: string, sessionPath: string) =>
   piRpcSendRawAndWaitForResponse(id, JSON.stringify({ type: "resume_session", sessionPath }), [
     "resume_session",
@@ -15,7 +13,6 @@ const { invoke, listen } = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn() 
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen }));
 
-// Production semantic adapter AND RPC service; only native invoke/listen and clock replaced.
 let deliver: (event: { payload: PiRpcResponsePayload }) => void;
 const unlisten = vi.fn();
 async function respond(command: string, data: unknown, success?: boolean) {
@@ -180,7 +177,7 @@ describe("Kanban session wire compatibility", () => {
     const command = JSON.parse(invoke.mock.calls[0][1].json);
     expect(command).toEqual({ id: expect.any(String), type: "prompt", message: "idle model" });
     expect(command.id).not.toBe("");
-    expect(settled).not.toHaveBeenCalled(); // Native stdin send already resolved.
+    expect(settled).not.toHaveBeenCalled();
     for (const payload of [
       { sessionId: "foreign", command: "prompt", responseId: command.id, success: true },
       { sessionId: "sid", command: "get_state", responseId: command.id, success: true },
@@ -201,7 +198,7 @@ describe("Kanban session wire compatibility", () => {
     });
     await pending;
     expect(unlisten).toHaveBeenCalledOnce();
-    expect(invoke).toHaveBeenCalledOnce(); // No follow-up prompt or model wait.
+    expect(invoke).toHaveBeenCalledOnce();
   });
   it.each([false, undefined])("refuses nonpositive prompt response %s", async (success) => {
     const pending = sessions.startInput("sid", "fixture");
@@ -228,7 +225,7 @@ describe("Kanban session wire compatibility", () => {
     ["malformed", null],
   ])("projects current model from %j without leaking the envelope", async (data, expected) => {
     const result = sessions.readCurrentModel("sid");
-    await respond("get_state", data, false); // Existing model query ignores success, unlike naming.
+    await respond("get_state", data, false);
     await expect(result).resolves.toEqual(expected);
     sent({ type: "get_state" });
   });

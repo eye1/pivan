@@ -173,7 +173,6 @@ it("canonical symlink denial wins in all modes, including bundled paths", async 
   const helper = join(bundled, "task/task-state.md");
   symlinkSync(join(privacy, "owned-fixture.md"), helper);
   vi.stubEnv("PIVAN_BUILTIN_SKILLS_ROOT", bundled);
-  // A real existing synthetic target is needed to resolve a non-broken symlink.
   writeFileSync(join(privacy, "owned-fixture.md"), "never opened by a tool");
   for (const mode of ["baseline", "shadow", "strict"]) {
     f.publish(mode);

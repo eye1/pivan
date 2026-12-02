@@ -1,4 +1,3 @@
-"""Explicit manual loss acceptance; independent of task history/retention policy."""
 from __future__ import annotations
 
 from contextlib import contextmanager, ExitStack
@@ -11,7 +10,6 @@ import stat
 import subprocess
 import sys
 
-# App dispatch imports an agent module directly; do not rely on test/CLI path setup.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import task_retention as retention
@@ -22,10 +20,6 @@ from task_worktree_owner import git, git_path, registration
 from worktree_paths import canonical_root, normalize_segment
 
 CONFIRMATION = "discard-worktree"
-# Exact common-directory advisory files, in stable acquisition order. All protect
-# shared repository mutation regardless of the linked checkout's task/branch:
-# primary sync, historical ID migration, release packaging (T1536 append/flock),
-# and canonical creation/native managed mutation. Never exempt admin copies.
 COORDINATION_LOCKS = {
     'pivan-primary-sync.lock': 'Primary sync',
     'pivan-task-id-migration.lock': 'Task ID migration',
@@ -45,10 +39,6 @@ def verify_coordination_lock(common, name, fd):
 
 @contextmanager
 def coordination_lock(common, name):
-    # Producers persist these exact advisory files after flock closes.
-    # Coordinate with all, including initially absent files, through inspection
-    # and Git completion; ExitStack releases in reverse acquisition order. This does
-    # not serialize external Git clients that ignore the advisory protocol.
     fd = None
     try:
         fd = os.open(common / name,
@@ -69,7 +59,6 @@ def coordination_lock(common, name):
 
 
 def topology(root, requested):
-    """Prove the exact linked checkout and owning primary, never task association."""
     path, configured = Path(requested), canonical_root()
     if (not path.is_absolute() or str(path) != requested or '..' in path.parts
             or len(path.relative_to(configured).parts) != 2):
@@ -81,7 +70,6 @@ def topology(root, requested):
     common = Path(git_path(path, 'rev-parse', '--path-format=absolute', '--git-common-dir'))
     repositories = repositories_root()
     primary = repositories / path.parent.name
-    # The selected control workspace can itself own task worktrees.
     if common == root / '.git' and normalize_segment(root.name) == path.parent.name:
         primary = root
     else:
@@ -119,7 +107,6 @@ def fingerprint(proof):
 
 
 def execute(root, requested, *, expected=None, confirmation=None, app_pid=None, parent_stream=None):
-    """Only an exact fresh identity plus explicit intent can reach single-force Git."""
     root = Path(root)
     result = dict(state='refused', workspace=str(root), checkout=requested,
                   repository='', branch='', reason='', token='')
@@ -145,8 +132,6 @@ def execute(root, requested, *, expected=None, confirmation=None, app_pid=None, 
             if expected != token:
                 raise ValueError('Worktree identity changed; Recheck and confirm again')
             with maintenance(root) as directory, admission(proof['admin'], exclusive=True) as admin_fd:
-                # Task leases/history, receipt ownership, dirty files and running processes
-                # are deliberately not authorization inputs. Automatic cleanup is unchanged.
                 fresh, branch = topology(root, requested)
                 if fresh != proof:
                     raise ValueError('Worktree identity changed before removal; Recheck')

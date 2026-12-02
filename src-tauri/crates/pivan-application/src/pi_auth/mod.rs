@@ -1,5 +1,3 @@
-//! Provider authentication coordination. Pi retains credential/provider semantics.
-//! Secrets are borrowed only for transport; requests deliberately have no Debug/Serialize.
 use pivan_domain::pi_auth::{
     self, PiAuthListResult, PiAuthOperationResult, PiAuthProviderOption, PiAuthStartResult,
 };
@@ -17,8 +15,6 @@ pub enum Request<'a> {
     Logout(&'a str),
 }
 
-/// Observed helper result, decoded by the Pi adapter. Provider decode errors are
-/// strict for list, but default empty for login/logout (existing compatibility).
 pub struct Reply {
     pub ok: bool,
     pub provider_id: Option<String>,
@@ -34,7 +30,6 @@ pub trait Transport {
 }
 
 pub fn list(transport: &impl Transport) -> Result<PiAuthListResult, String> {
-    // Historically the list command reads providers even when helper ok is false.
     Ok(PiAuthListResult {
         providers: transport.execute(Request::List)?.providers?,
     })
@@ -100,9 +95,7 @@ pub fn start_login(
 }
 
 pub trait RunningOperation {
-    /// Writes only; Pi owns prompt matching, including ignoring stale IDs.
     fn respond(&self, prompt_id: &str, value: &str) -> Result<(), String>;
-    /// Best-effort cancel message then child kill. Worker still owns final wait.
     fn cancel(&self);
 }
 
@@ -113,7 +106,6 @@ pub trait Registry {
 }
 
 pub trait Events {
-    /// Transient delivery only, including actionable URLs. Failures are best effort.
     fn emit(&self, operation_id: &str, event: Value);
 }
 
@@ -144,14 +136,12 @@ pub fn cancel(
     Ok(())
 }
 
-/// Wire decoding and completion payload shape stay with the Pi adapter.
 pub enum Record {
     Event(Value),
     Result(Value),
 }
 
 pub trait Stream {
-    /// Skips malformed/unknown records. EOF and read error retain the same end path.
     fn next(&mut self) -> Option<Record>;
     fn wait(&mut self);
     fn remove(&mut self, operation_id: &str);

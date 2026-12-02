@@ -1,5 +1,3 @@
-//! Transactional root samples. Totals are always derived from memberships, never
-//! updated by subtracting a possibly different historical allocation sample.
 use super::{Node, MAX_BYTES};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -232,8 +230,6 @@ impl SharedRecognition {
         }
     }
     pub(super) fn prepare(&mut self, new: &[Membership]) -> Result<(), &'static str> {
-        // Prospective committed identity/membership caps are proved by aggregate
-        // before either index changes. Reserve before the transactional apply.
         let additional = new
             .iter()
             .filter(|m| !self.refs.contains_key(&m.node.identity()))
@@ -423,9 +419,6 @@ fn add(total: &mut u64, bytes: u64) -> Result<(), &'static str> {
         .ok_or("numeric-overflow")?;
     Ok(())
 }
-/// BTree order gives stable same-category root ties. A category transfer uses the
-/// selected membership's own bytes. Contradictory types are withheld; ordinary
-/// allocation/link/stamp disagreements retain one historical sample, explicitly.
 pub(super) fn aggregate<'a>(
     samples: impl Iterator<Item = (&'a str, &'a Sample)>,
 ) -> Result<Totals, &'static str> {
@@ -470,8 +463,6 @@ pub(super) fn aggregate<'a>(
                 || entry.node.regular != node.regular
                 || entry.node.birth != node.birth;
             entry.owner = entry.owner.min((membership.category, key));
-            // Earliest surviving committed observation wins independently of
-            // owner rank, refresh order and wall-clock rollback.
             if (sample.sequence, key) < entry.selected {
                 entry.selected = (sample.sequence, key);
                 entry.node = node;

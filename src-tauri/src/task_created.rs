@@ -1,4 +1,3 @@
-//! Private publication receipts. Native registration, not shell text, owns provenance.
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -19,8 +18,6 @@ use pivan_domain::task_authority::Receipt;
 use pivan_domain::task_authority::RETENTION_SECONDS;
 const MAX_RECEIPTS: usize = 64;
 
-/// The installer ships this descriptor with the producer. Missing/older tooling
-/// explicitly uses legacy compatibility; failed current receipts never do.
 pub(crate) fn producer_supports_receipts(runtime_root: &Path) -> bool {
     fs::read(runtime_root.join("task-created-protocol.json"))
         .ok()
@@ -73,8 +70,6 @@ fn now() -> u64 {
         .as_secs()
 }
 
-// Optional observation binding, not publication/start authority. Old channels
-// without this marker remain usable but cannot supply planner-model evidence.
 fn bind_planner_history(directory: &Path, context: &Context) {
     let result = (|| -> Result<(), String> {
         let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
@@ -99,7 +94,6 @@ fn claim(directory: &Path) -> Result<fs::File, String> {
     #[cfg(unix)]
     {
         use std::os::fd::AsRawFd;
-        // Kernel releases ownership on crash; two apps cannot resume the same origin concurrently.
         if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             return Err("task-created origin already active in another session".into());
         }
@@ -120,7 +114,6 @@ impl Channel {
         }
         fs::create_dir_all(root).map_err(|e| e.to_string())?;
         let workspace = workspace.canonicalize().map_err(|e| e.to_string())?;
-        // Bounded retention scan; never silently drop a known origin past the scan limit.
         let entries = fs::read_dir(root)
             .map_err(|e| e.to_string())?
             .take(257)
@@ -344,9 +337,8 @@ impl Channel {
             .persist(self.directory.join("acknowledged"))
             .map_err(|e| e.to_string())?;
         self.acknowledged_sequence = sequence;
-        // Retain the latest assignment for explicit resume, not all consumed intermediates.
         if self.ready_consent == Some(true) {
-            return Ok(()); // Per-ticket handoff still needs every publication, not just latest assignment.
+            return Ok(());
         }
         let older: Vec<_> = self
             .accepted

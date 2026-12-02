@@ -1,4 +1,3 @@
-//! Connected native owner/read/admission/write regression; the subprocess is a protocol double.
 use super::super::*;
 use crate::pi_rpc_ops::{ownership::Ownership, register_session_handle};
 use std::io::{BufRead, BufReader};

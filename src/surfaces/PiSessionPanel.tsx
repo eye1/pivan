@@ -54,7 +54,6 @@ import {
   type QuestionnaireDraftsByInstance,
 } from "../features/session-interaction/domain/questionnaire";
 
-// Runtime text/status updates must not churn the provider's identity projection.
 const selectSessionPaths = createSelector(
   [(state: RootState) => state.piRpc.sessions],
   (sessions) =>
@@ -64,8 +63,6 @@ const selectSessionPaths = createSelector(
   { memoizeOptions: { resultEqualityCheck: shallowEqual } },
 );
 
-// Keep catalog consumers out of the provider's shared presentation-callback
-// scope. Even callbacks that never read a catalog can retain that environment.
 function useTaskProgressByPath(workspaceSummary: RootState["workspace"]["summary"]) {
   return useMemo(
     () =>
@@ -380,7 +377,6 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     ) {
       return;
     }
-    // A repeated Resume of the same task reuses the RPC id with a new Cockpit id.
     const registrationKey = `${liveRegisteredPiTab.cockpitSessionId}:${liveRegisteredPiTab.sessionId}`;
     if (autoFocusedRegisteredSessionRef.current === registrationKey) return;
 
@@ -423,13 +419,6 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       if (tab?.cockpitSessionId != null) {
         dispatch(userLiveSessionChanged(tab.cockpitSessionId));
       }
-      // T397 — selecting an individual Sidebar Pi session row always reveals
-      // the singleton Cockpit and activates the live cockpit tab, but only
-      // lands on the Session rail when Cockpit was not already visible. When
-      // Cockpit is already open, the operator's active rail panel (Trace,
-      // Plan, Diff, etc.) is preserved across session switches. Explicit
-      // launch flows (openPiSession/dev-bridge) force Session via
-      // openPiSession; card-dot navigation opts in with showSession.
       if (options?.showSession || !cockpitVisible) {
         dispatch(cockpitRailPanelSet("session"));
       }

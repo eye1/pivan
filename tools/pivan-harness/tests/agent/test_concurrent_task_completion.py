@@ -1,4 +1,3 @@
-"""T1444: deterministic shared-writer contention, recovery and refusal controls."""
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -92,7 +91,7 @@ def test_two_writer_commit_is_serialized_without_lost_observation(completion_tas
         replace = mod.task_completion.os.replace
         def race(source, destination, **kwargs):
             if Path(destination) == path:
-                contend()  # after both comparisons, before actual replacement
+                contend()
             return replace(source, destination, **kwargs)
         monkeypatch.setattr(mod.task_completion.os, "replace", race)
     result = finish(task)

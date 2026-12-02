@@ -216,8 +216,6 @@ def prepare_workspace(tmp_path: Path) -> Path:
     (False, True, "legacy"), (True, False, "nonterminal"),
 ])
 def test_aggregate_supported_validation_and_legacy_refusal_are_read_only(tmp_path, monkeypatch, noise, scoped, case):
-    # Snapshot the entire fixture without incidental interpreter cache writes,
-    # matching local CI even when this module runs directly on a hosted runner.
     monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
     ws = prepare_workspace(tmp_path)
     other = ws / "epics/E9998-other-epic"
@@ -290,7 +288,6 @@ def test_help_precedes_workspace_access_and_operational_subprocesses(tmp_path, a
     calls = ws / "unexpected-calls"
     bin_dir = tmp_path / "poison bin"
     bin_dir.mkdir()
-    # Any Python validator/scope discovery, Git or tempfile call is a failure.
     for name in ("python3", "git", "mktemp"):
         spy = bin_dir / name
         spy.write_text('#!/bin/sh\nprintf "%s\\n" "$0 $*" >> "$CALLS"\nexit 91\n')
@@ -338,9 +335,6 @@ def test_scoped_validation_is_quiet_for_out_of_scope_retained_lock(tmp_path):
     assert result.stderr == ""
     assert "failures: 0" in result.stdout
 
-
-# Enum and lifecycle matrices belong to the in-process validator tests, not
-# a fresh Git repository and shell validator for every option cross-product.
 @pytest.mark.parametrize("noise_policy,scoped,status,run_state,substate", [
     (False, False, "🟡 In progress", "running", "Running"),
     (True, True, "🔴 Blocked", "needs-operator", "PR open"),
@@ -436,7 +430,6 @@ def test_validation_preserves_rejected_lock_guards(tmp_path, status, case, diagn
     elif case == "missing-run-state":
         del value["scheduler"]["runState"]
     elif case == "blocked-schema":
-        # Extra data is compatible, but cannot satisfy the missing known name.
         value["repositories"] = [{"baseBranch": "main", "featureBranch": "task", "deployTarget": None, "pullRequests": [], "worktreePath": "/worktree"}]
     elif case == "done-lane":
         value["currentLane"] = "Done"
@@ -477,7 +470,7 @@ def test_scoped_completion_warning_summary_and_expansion(tmp_path, monkeypatch, 
     task = other / "T0001-other"
     write_checklist(other, task.name, other.name, "✅ Done", bar(100))
     write_index(other, [f"| T0001 | [other](T0001-other/checklist.md) | {bar(100)} | ✅ Done |"])
-    write_kanban(task)  # Accepted lifecycle with an incomplete completion tail.
+    write_kanban(task)
     before = {p: p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()}
     args = ["/bin/bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"]
     if expand:
@@ -535,7 +528,6 @@ def test_scope_forms_resolve_identically_and_unknown_input_refuses(tmp_path):
     write_kanban(stale, run_state="failed")
     stale.joinpath(".lock").write_text('{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
     task = ws / "epics" / "E9999-test-epic" / "T0001-one"
-    # Every accepted form must also scope the Kanban audit (out-of-scope lock stays quiet).
     for scope in ("E9999", "E9999-test-epic", "epics/E9999-test-epic", str(task)):
         result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", scope], cwd=ws)
         assert result.returncode == 0, (scope, result.stdout + result.stderr)

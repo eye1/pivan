@@ -1,4 +1,3 @@
-//! Workspace lifecycle values and pure planning rules. No effect authority.
 use super::WorkspaceSummary;
 use std::path::Path;
 

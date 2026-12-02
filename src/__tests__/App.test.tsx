@@ -3,11 +3,6 @@ import { resolve } from "node:path";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
-// App.tsx imports ~12 custom hooks and Tauri services at module level.
-// A full render test requires mocking the entire dependency tree.
-// This smoke suite validates that the module can be imported and
-// that its default export is a React component.
-
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(() => Promise.resolve(() => {})),
 }));
@@ -305,7 +300,6 @@ describe("App", () => {
   );
 
   it("can be imported without throwing", async () => {
-    // Dynamic import to ensure all mocks are in place
     const mod = await import("../App");
     expect(mod.default).toBeDefined();
     expect(typeof mod.default).toBe("function");

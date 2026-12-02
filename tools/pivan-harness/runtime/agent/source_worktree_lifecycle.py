@@ -1,4 +1,3 @@
-"""Explicit, confirmed worktree-only removal. Retention clocks/scratch are untouched."""
 from __future__ import annotations
 
 import hashlib
@@ -31,7 +30,6 @@ def target(root, requested):
     except FileNotFoundError:
         task, _, receipt = worktrees.legacy_candidate(root, path, retention.canonical_tasks(root))
     else:
-        # An existing invalid/nonexclusive receipt is never legacy absence.
         receipt = owner(path)
         if receipt.get('workspace') != str(root) or not isinstance(receipt.get('task'), str):
             raise ValueError('Worktree is not owned by the selected workspace')
@@ -59,17 +57,11 @@ def target_use(task, paths):
 
 
 def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None):
-    """Inspect is read-only; confirm pins the task and serializes maintenance.
-
-    The digest detects stale confirmations; it is never authorization. No force,
-    branch deletion, receipt adoption or scratch purge is exposed.
-    """
     root = Path(root)
     result = {'state': 'refused', 'workspace': str(root), 'checkout': requested,
               'repository': '', 'branch': '', 'reason': '', 'token': ''}
     started = False
     try:
-        # Manual intent permits unrelated sessions; automatic sweeps stay exclusive.
         with admission(root) as root_fd:
             task, resource, state, receipt = target(root, requested)
             result.update(repository=resource['metadata']['name'], branch=resource['branch'])
@@ -91,8 +83,6 @@ def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None)
                 return result
             if not expected or expected != fingerprint:
                 raise ValueError('Worktree or task changed since confirmation; inspect again')
-        # Pin the selected inode without restoring the removed writer framework.
-        # Fresh provenance, locks and live-use checks remain authoritative.
         with maintenance(root) as directory, admission(root) as root_fd, admission(task, exclusive=True) as task_fd:
             fresh = target(root, requested)
             if fresh != (task, resource, state, receipt):

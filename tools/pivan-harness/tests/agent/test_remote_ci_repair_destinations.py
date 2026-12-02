@@ -1,4 +1,3 @@
-"""Repository/exact-base ownership is independent of the epic's completed lifecycle."""
 import json
 import shutil
 
@@ -11,7 +10,7 @@ def commit_catalog(ws, epic, body):
     (epic / "repos.json").write_text(body)
     git(ws, "add", ".")
     git(ws, "commit", "-m", "review fixture routing")
-    git(ws, "push", "origin", "main")  # Disposable bare origin: published fixture setup, not app delivery.
+    git(ws, "push", "origin", "main")
 
 
 def test_done_owner_excludes_active_unrelated_without_mutation(repair, incident):

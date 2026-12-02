@@ -64,8 +64,6 @@ function compactActivityEntryById(activityLog: PiRpcActivityEntry[], compactId: 
   );
 }
 
-// Left/Right are ignored while focus sits in a control that owns arrow keys (text entry,
-// selects, sliders, lists, menus, scrollable focusables). Checkboxes and buttons keep them.
 const ARROW_OWNING_TARGET_SELECTOR = [
   'input:not([type="checkbox"]):not([type="button"]):not([type="submit"]):not([type="reset"])',
   "select",
@@ -76,7 +74,6 @@ const ARROW_OWNING_TARGET_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(", ");
 
-/** Arrow browsing applies when focus is unset or inside the cockpit, and never beside an open dialog. */
 function isAiTraceArrowScope(target: EventTarget | null, pane: HTMLElement): boolean {
   if (document.querySelector('[aria-modal="true"]')) return false;
   const element = target instanceof Element ? target : null;
@@ -250,8 +247,6 @@ export function CockpitAiTracePane({
           .
         </p>
       );
-    // The selected original opens automatically (useCockpitActivityHydration); only a
-    // failed attempt needs an explicit action.
     if (entry.hydrateStatus === "error")
       return (
         <>

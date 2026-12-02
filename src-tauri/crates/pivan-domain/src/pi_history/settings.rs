@@ -1,16 +1,13 @@
 use serde_json::Value as JsonValue;
-/// Map frontend setting key names to settings.json key names.
 pub fn frontend_to_settings_key(key: &str) -> &str {
     match key {
         "thinkingLevel" => "defaultThinkingLevel",
         "hideThinking" => "hideThinkingBlock",
         "autoResizeImages" => "imageAutoResize",
-        _ => key, // compactionEnabled, retryEnabled, enableSkillCommands, blockImages — same name
+        _ => key,
     }
 }
 
-/// Only controls exposed in App Settings. Legacy flat compaction/retry/image
-/// keys are preserved, but are not effective settings in pinned Pi 0.87.1.
 pub fn control_path(key: &str) -> Result<(&str, Option<&str>, bool), String> {
     match key {
         "compactionEnabled" => Ok(("compaction", Some("enabled"), true)),
@@ -62,7 +59,6 @@ pub fn update_control_settings(raw: &str, key: &str, value: &JsonValue) -> Resul
     if !value.is_boolean() {
         return Err(format!("Pi setting {key} must be boolean"));
     }
-    // Validate before any mutation; uncertain content is never replaced by {}.
     parse_control_settings(raw)?;
     let mut settings: JsonValue = serde_json::from_str(raw).map_err(|e| e.to_string())?;
     if let Some(child) = child {

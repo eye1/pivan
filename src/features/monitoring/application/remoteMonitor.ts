@@ -18,7 +18,6 @@ export type RemoteMonitorCapabilities = {
   sweepFailed: (result: { checkedAt: string; error: string }) => void;
 };
 
-/** Selected workspace owns this lifetime, independently of task requests and local Check. */
 export function observeRemoteMonitor(
   workspaceRoot: string,
   workspaceKey: string,

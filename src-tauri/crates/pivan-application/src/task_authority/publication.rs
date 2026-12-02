@@ -4,7 +4,6 @@ use pivan_domain::{
 };
 use std::path::{Path, PathBuf};
 
-/// Native registration supplies this binding; receipt fields cannot establish it.
 pub struct Origin<'a> {
     pub origin: &'a str,
     pub workspace: &'a Path,

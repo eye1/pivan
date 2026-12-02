@@ -10,7 +10,6 @@ import {
 
 type History = { sessionPath: string; entries: PiRpcActivityEntry[] };
 
-/** Recover the durable reference before expansion; Redux still owns stale/release settlement. */
 export async function hydrateCompactActivity(
   input: { compactId: string; activityLog: PiRpcActivityEntry[]; sessionPath: string | null },
   ports: {
@@ -97,7 +96,7 @@ export async function hydrateCompactActivity(
   )
     throw new Error("Saved original did not match this activity entry.");
   if (compact.originalType === "initial-prompt" && entry.type === "user-input") {
-    if (!compact.initialPrompt) return entry; // Legacy compact cards have no recoverable launch provenance.
+    if (!compact.initialPrompt) return entry;
     return { ...entry, ...compact.initialPrompt, type: "initial-prompt" };
   }
   return entry;

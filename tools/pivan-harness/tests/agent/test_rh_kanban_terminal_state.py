@@ -1,8 +1,3 @@
-"""S1 structural inspection replaces the retired evidence-certificate matrix.
-
-Provider coverage/replacement and checked-action refusals remain tested at the
-remote-CI owner; this consumer must neither recertify them nor turn them green.
-"""
 import json
 import subprocess
 import sys

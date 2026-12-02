@@ -1,10 +1,3 @@
-/**
- * Typed Tauri event subscriptions for pi-rpc events.
- * Wraps raw listen() calls behind the services layer so hooks never own Tauri transport.
- *
- * Each pi-rpc event type has one shared Tauri listener. React hooks register lightweight
- * session-scoped handlers that are routed by payload.sessionId inside this module.
- */
 import { listen, type UnlistenFn } from "./nativeTransport";
 import type {
   PiRpcStatusPayload,
@@ -51,7 +44,6 @@ const recoveryBuffers = new Map<
   }
 >();
 
-/** Subscribe before inventory registration mounts session panels; discard only facts at the cut. */
 export async function bufferPiRecovery(sessionId: string) {
   if (recoveryBuffers.has(sessionId)) throw new Error("Session recovery already pending");
   const buffer = {
@@ -130,7 +122,6 @@ export async function bufferPiRecovery(sessionId: string) {
   };
 }
 
-/** JS-owned registry counts only; no handler, session or SDK/native metadata escapes. */
 export function getPiRpcListenerCounts() {
   let handlerRegistrations = 0;
   for (const listener of sharedListeners.values()) {
@@ -159,8 +150,6 @@ function startSharedListener<T extends PiRpcSessionPayload>(listener: SharedPiRp
   if (listener.unlistenPromise) return listener.unlistenPromise;
   listener.unlistenPromise = listen<T>(listener.eventName, (event) => {
     const payload = event.payload;
-    // Publication hints have no Pi history sequence. The attachment baseline and
-    // post-barrier authoritative drain own their separate effect fence.
     const buffer =
       listener.eventName === "pi-rpc:publication-available"
         ? undefined
@@ -194,7 +183,6 @@ function startSharedListener<T extends PiRpcSessionPayload>(listener: SharedPiRp
       return unlisten;
     })
     .catch((error: unknown) => {
-      // Setup never returned cleanup: release session closures, not uncertain native effects.
       listener.registrations.clear();
       listener.unlistenPromise = null;
       if (sharedListeners.get(listener.eventName) === listener) {

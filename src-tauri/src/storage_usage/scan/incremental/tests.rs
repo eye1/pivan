@@ -83,7 +83,7 @@ fn wide_checkout_catalog_and_shared_links_converge_above_cycle_budget_and_refres
     let mut session = Session::default();
     let first = f.cycle(&mut session, 11);
     assert_eq!(first.outcome, "incomplete");
-    assert!(first.rows[2].attempted && first.rows[5].attempted); // wide sources do not starve workspace
+    assert!(first.rows[2].attempted && first.rows[5].attempted);
     let mut progress = first.covered_steps;
     for _ in 0..3 {
         let cycle = f.cycle(&mut session, 11);
@@ -139,7 +139,6 @@ fn additions_and_completed_leaf_allocation_changes_preserve_the_walk() {
     assert_ne!(progress.stage, "invalidated");
     assert!(progress.covered_steps > 8);
     f.finish(&mut session, 9);
-    // Start a new interval then change a leaf without changing parent mtime.
     f.cycle(&mut session, 9);
     let before = fs::metadata(f.workspace.join("epics"))
         .unwrap()
@@ -173,7 +172,6 @@ fn ordinary_descendant_churn_finishes_without_a_quiet_cycle() {
     let mut previous_steps = 0;
     let mut completed = false;
     for i in 0..200 {
-        // Mutate between every bounded yield, including allocation-only writes.
         fs::write(root.join("changing"), vec![2; 4096 * (1 + i % 4)]).unwrap();
         let transient = root.join(format!("arrival-{i}"));
         fs::write(&transient, b"new").unwrap();
@@ -227,7 +225,6 @@ fn rebind_generation_cancel_and_replaced_ancestors_release_streams() {
     );
     assert_eq!(cancelled.outcome, "cancelled");
     assert_eq!(session.frame_count(), 0);
-    // Same path under a new generation cannot inherit old coverage.
     let rebound = session.cycle_with_budget(
         &f.workspace,
         2,
@@ -380,8 +377,6 @@ fn physical_partition_ignores_receipts_holds_and_lookalikes_without_writes() {
         fs::create_dir_all(tmp.join(path)).unwrap();
         fs::write(tmp.join(path).join("other"), b"not disposable").unwrap();
     }
-    // Aliases at every boundary (including a dangling root source alias) never
-    // turn the target's blocks into either partition's data.
     let outside = f._temp.path().join("outside");
     fs::create_dir(&outside).unwrap();
     fs::write(outside.join("sentinel"), vec![5; 32768]).unwrap();
@@ -391,7 +386,6 @@ fn physical_partition_ignores_receipts_holds_and_lookalikes_without_writes() {
     symlink(&outside, tmp.join("E0005/T0004/disposable")).unwrap();
     symlink("missing-worktree", tmp.join("source-worktree")).unwrap();
     fs::hard_link(&data, tmp.join("other-link")).unwrap();
-    // Non-scratch ownership wins over both scratch occurrences.
     let earlier = f.repos.join("main/shared");
     fs::write(&earlier, vec![2; 8192]).unwrap();
     fs::hard_link(&earlier, canonical.join("earlier-link")).unwrap();
@@ -399,7 +393,6 @@ fn physical_partition_ignores_receipts_holds_and_lookalikes_without_writes() {
     let blocks = |p: &Path| fs::symlink_metadata(p).unwrap().blocks() * 512;
     let expected_disposable =
         blocks(&canonical) + blocks(&canonical.join("nested")) + blocks(&data) + blocks(&marker);
-    // Independent physical reference for this synthetic admitted tree only.
     fn unique_blocks(path: &Path, seen: &mut HashSet<(u64, u64)>) -> u64 {
         let m = fs::symlink_metadata(path).unwrap();
         let mut total = if seen.insert((m.dev(), m.ino())) {
@@ -432,8 +425,6 @@ fn physical_partition_ignores_receipts_holds_and_lookalikes_without_writes() {
         );
         assert_eq!(fs::read(outside.join("sentinel")).unwrap(), vec![5; 32768]);
     }
-    // Same physical location stays Disposable after removing the synthetic hold
-    // and receipt: only their own physical blocks can change, never the payload.
     fs::remove_file(&marker).unwrap();
     fs::remove_file(&receipt).unwrap();
     let (normal, _) = f.finish(&mut Session::default(), 7);
@@ -529,7 +520,6 @@ fn frame_bound_releases_streams_and_io_errors_stay_failures() {
     for fd in fds {
         assert_eq!(unsafe { libc::fcntl(fd, libc::F_GETFD) }, -1);
     }
-    // Unsafe optional roots are execution errors, not healthy budget progress.
     let fresh = Fixture::new();
     fs::write(fresh.workspace.join("artifacts"), b"not a directory").unwrap();
     let cycle = fresh.cycle(&mut session, 1000);
@@ -603,7 +593,7 @@ fn vanished_enumerated_entry_keeps_parent_cursor_and_remaining_entries() {
     fs::write(root.join("survivor"), vec![2; 4096]).unwrap();
     let mut session = Session::default();
     f.cycle(&mut session, 0);
-    session.step(2).unwrap(); // Pin the epics stream.
+    session.step(2).unwrap();
     let frame = session.units[2].frames.pop().unwrap();
     fs::remove_file(root.join("vanished")).unwrap();
     session.visit(2, frame, "vanished".into()).unwrap();
@@ -635,7 +625,6 @@ fn replaced_live_directory_is_failed_without_discarding_unrelated_progress() {
         .iter()
         .filter(|u| u.category == 2)
         .all(|u| u.frames.is_empty()));
-    // A subsequent fresh interval can safely measure the new root.
     for _ in 0..100 {
         if session.restart {
             break;
@@ -743,8 +732,6 @@ fn supported_scale_resource_sample() {
         assert_eq!(cycle.outcome, "incomplete");
     }
     let elapsed = start.elapsed().as_millis();
-    // The baseline has no lifecycle/cache distinction: even unchanged closed
-    // content is enumerated again at every maintenance opportunity.
     let mut repeated = Vec::new();
     for _ in 0..3 {
         let mut steps = 0;

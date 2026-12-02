@@ -2,11 +2,6 @@ use super::*;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
-// Native notification transport is best-effort (not a write acknowledgment).
-// Drive the exact fixture path until its real callback is observed, within the
-// original deadline. This tests routing/subscription ownership, not delivery of
-// one particular write during FSEvents root startup/coalescing. Never synthesize
-// an event or retry the negative old-root/stop assertions.
 pub(super) fn write_until_received(
     rx: &Receiver<(String, FileWatchEvent)>,
     path: &Path,
@@ -79,7 +74,6 @@ fn native_subscriptions_deliver_workspace_and_git_but_never_source_churn() {
         "git-metadata-changed",
         "ref: refs/heads/task\n",
     ));
-    // Finite observation window asserts absence after actual native delivery.
     let deadline = Instant::now() + Duration::from_millis(500);
     while let Ok(event) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
         events.push(event);
@@ -234,7 +228,6 @@ fn native_shallow_scratch_topology_is_live_without_descendant_content() {
     wait(&browsed);
     fs::rename(browsed.join("target"), browsed.join("renamed")).unwrap();
     wait(&browsed);
-    // Drain the finite topology burst before asserting deep content silence.
     while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
     fs::write(browsed.join("renamed/deep/noise"), "ignored content").unwrap();
     assert!(rx.recv_timeout(Duration::from_millis(350)).is_err());
@@ -387,9 +380,6 @@ fn native_git_interest_and_new_removed_worktree_topology_stay_live() {
     watcher._scoped.update(WatchInterests::default()).unwrap();
     while rx.try_recv().is_ok() {}
     fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
-    // Releasing Git consumers revokes metadata, not the independently retained
-    // directory-only catalog topology. inotify can queue a repo directory hint
-    // from the HEAD write even after the channel was drained.
     let deadline = Instant::now() + Duration::from_millis(300);
     loop {
         match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {

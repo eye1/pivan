@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Repository enrollment and retained explicit legacy proof/control contracts.
-
-Routine task-alarm observation/retrospective tests moved to branch-health owners.
-Shared legacy fixtures remain for independently consumed coverage and repair.
-"""
 import importlib.util
 import io
 import json

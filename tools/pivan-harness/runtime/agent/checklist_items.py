@@ -1,8 +1,3 @@
-"""Snapshot-relative phase item addresses and narrowly scoped, byte-safe edits.
-
-Locks coordinate overlapping checklist-check callers on the opened inode. Final
-snapshot checks detect external edits; they are not a universal editor lock/CAS.
-"""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -26,7 +21,6 @@ class Item:
 
 
 def normalize_phase_id(raw: str) -> str:
-    # Retain the reviewed pre-T1157 token normalization, not its retired rules.
     return raw.strip().rstrip(":：.;,")
 
 
@@ -148,8 +142,6 @@ class Snapshot:
 
 @contextmanager
 def read_snapshot(path: Path, *, writable: bool):
-    # Pin the actual parent; refuse a redirected immediate parent or target.
-    # Recheck the caller-visible parent before commit to detect ancestor moves.
     parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     fd = None
     try:

@@ -1,4 +1,3 @@
-"""Real directory leases and shell inheritance; no compiler/toolchain mocks."""
 import fcntl
 import os
 from pathlib import Path

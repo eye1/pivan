@@ -12,7 +12,6 @@ function frictionContentState(path: string | null, entryCount: number): CockpitC
   return entryCount > 0 ? "has-content" : "empty";
 }
 
-/** Read-only presentation projection; neither filesystem access nor root-state knowledge. */
 export function projectTaskArtifacts(input: {
   checklist: ArtifactText;
   trace: ArtifactText;
@@ -29,8 +28,6 @@ export function projectTaskArtifacts(input: {
         ? null
         : summarizeChecklistItems(parseChecklistDocument(checklist.content).phases),
     frictionEntryCount,
-    // The artifact read publishes a path together with its outcome (content or null for a
-    // missing/unreadable file), so a null path means the read has not completed yet.
     frictionContentState: frictionContentState(friction.path, frictionEntryCount),
     hasReadableTechSpec,
     checklistTab: makeTaskArtifactTab(

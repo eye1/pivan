@@ -1,5 +1,3 @@
-//! Finite admission for wake/network-triggered continuation, never quiet-run replay.
-
 pub const GRACE_MS: u64 = 120_000;
 pub const MAX_READS: u8 = 3;
 
@@ -17,7 +15,6 @@ pub struct Recovery {
 }
 
 impl Recovery {
-    /// Explicit new input owns a fresh budget; automatic continuation never calls this.
     pub fn input(&mut self) {
         let generation = self.generation.wrapping_add(1);
         *self = Self {
@@ -61,7 +58,6 @@ impl Recovery {
         self.invalidate();
     }
 
-    /// A hint is not evidence of failure. Duplicate hints never extend this run's window.
     pub fn hint(&mut self, now: u64) -> bool {
         if self.authorized
             && (self.active || self.failed)
@@ -93,9 +89,7 @@ impl Recovery {
         Some(self.generation)
     }
 
-    /// Called under the live owner's effect lock after a fresh complete inactive read.
     pub fn consume(&mut self, generation: u64, now: u64) -> bool {
-        // The final reserved read remains admissible, but no fourth read is possible.
         if self.generation != generation
             || !self.authorized
             || !self.failed
@@ -107,7 +101,7 @@ impl Recovery {
         {
             return false;
         }
-        self.consumed = true; // Before pipe IO: even uncertain acceptance cannot be resent.
+        self.consumed = true;
         self.failed = false;
         self.settled = false;
         true
@@ -127,7 +121,6 @@ impl Recovery {
     }
 }
 
-/// Only use on an authoritative assistant error, never stderr/tool/command diagnostics.
 pub fn transient_connection_error(error: &str) -> bool {
     let error = error
         .chars()

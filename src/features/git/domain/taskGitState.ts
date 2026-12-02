@@ -13,20 +13,14 @@ export type TaskGitStateView =
   | { status: "clean"; changedFileCount: 0; repos: GitRepoStatus[]; repoLabels: string[] }
   | { status: "dirty"; changedFileCount: number; repos: GitRepoStatus[]; repoLabels: string[] };
 
-/** The category heading and badge count the same paths, not rows or rename endpoints. */
 export function comparisonCategoryPaths(entries: GitComparisonEntry[]) {
   return [...new Set(entries.map((entry) => entry.path))];
 }
 
-/**
- * Whether the task records at least one repository feature branch. This is Cockpit Git's
- * eligibility: recorded presence only, not proof that a checkout or comparison is ready.
- */
 export function taskHasRecordedFeatureBranch(metadata: KanbanMetadata | null | undefined) {
   return (metadata?.repositories ?? []).some((repo) => Boolean(repo.featureBranch?.trim()));
 }
 
-/** A compact badge derived only from associated comparison metadata. */
 export function taskComparisonBadge(
   metadata: KanbanMetadata | null | undefined,
   roots: { root: string; base: string; feature?: string }[],
@@ -38,8 +32,6 @@ export function taskComparisonBadge(
   if (inventoryLoading) return "Checking";
   if (!roots.length) return "Unavailable";
   if (!context) return "Checking";
-  // Identical recorded associations are not extra roots. Conflicting or missing
-  // associations remain incomplete rather than becoming an exact zero.
   const expected = new Set(
     repositories.map((repo) =>
       JSON.stringify([normalize(repo.name), repo.baseBranch ?? "", repo.featureBranch ?? ""]),
@@ -170,8 +162,6 @@ export function buildTaskGitStateView(
     return { status: "no-task-repos", changedFileCount: 0, repos: [] };
   }
 
-  // One label per distinct allocation: identical rows are not extra expected roots,
-  // while same-name allocations with different feature branches each count.
   const repoLabels = [
     ...new Map(
       repositories.map((repo) => [JSON.stringify([repo.name, repo.featureBranch]), repo.name]),

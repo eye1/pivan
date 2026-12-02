@@ -131,9 +131,7 @@ describe("gitSlice — multi-repo status actions", () => {
     ];
     const before = reducer(undefined, actions.allReposGitStatusLoaded(statuses));
     const after = reducer(before, actions.allReposGitStatusLoaded(statuses));
-    // Reference must be preserved — no re-render.
     expect(after.allReposGitStatus).toBe(before.allReposGitStatus);
-    // Loading flag must still clear.
     expect(after.isLoadingAllReposGitStatus).toBe(false);
   });
 
@@ -384,7 +382,7 @@ describe("gitSlice — pending native git sync", () => {
       makeState({
         pendingGitSyncPaths: ["/ws/README.md", "/ws/repohub-gui/src/App.tsx"],
         isGitSyncRunning: true,
-        lastGitSyncAttemptAt: 124, // This successful attempt follows the diagnostic.
+        lastGitSyncAttemptAt: 124,
         currentGitSyncDiagnostic: {
           source: "pi-turn-done",
           severity: "error",

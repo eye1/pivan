@@ -1,4 +1,3 @@
-"""Live refs and current exact or repository-scoped task-name associations."""
 from collections import Counter
 from copy import deepcopy
 from datetime import timedelta
@@ -14,7 +13,6 @@ from test_task_retention import workspace, git, NOW, retention  # noqa: F401
 
 
 class Probes:
-    """Count launched processes separately from semantic proof observations."""
 
     def __init__(self, fixture, monkeypatch):
         branches = fixture[0]
@@ -125,7 +123,7 @@ def test_stale_associations_spend_no_live_candidate_slots(branch_fixture, monkey
                for row in result), result
     assert not any("already absent" in row.get("reason", "") for row in result), result
     assert probes.counts["git:inventory"] == 1
-    assert probes.counts["fullSchemaValidation"] < 10  # Global claims are lightweight, not full schemas.
+    assert probes.counts["fullSchemaValidation"] < 10
 
 
 def test_replaced_feature_keeps_committed_positive_ownership(branch_fixture, monkeypatch):

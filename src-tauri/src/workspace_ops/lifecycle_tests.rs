@@ -257,7 +257,6 @@ fn scaffold_scratch_marker_never_follows_tmp_or_marker_symlinks() {
             } else {
                 assert_eq!(fs::read(&outside).unwrap(), b"outside retained");
             }
-            // A rejected tmp redirection cannot materialize the scratch seed there.
             for file in WORKSPACE_SCAFFOLD_FILES {
                 if tmp_link && file.path == "tmp/.gitkeep" {
                     continue;
@@ -364,7 +363,6 @@ fn clone_executes_real_git_against_only_local_fixture_and_retains_failure_state(
     let _runtime = RuntimeWorkspaceRootGuard::clear();
     let source = home.path().join("source");
     fixture(&source);
-    // Git does not track empty marker directories.
     fs::write(source.join("epics/.keep"), "").unwrap();
     fs::write(source.join(".agents/skills/.keep"), "").unwrap();
     initialize_local_git(&source).unwrap();

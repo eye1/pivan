@@ -1,5 +1,3 @@
-//! Retained successor wire records. Deserialization supplies evidence only;
-//! native ledger locking and current declaration/identity checks remain required.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]

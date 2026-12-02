@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Resolve a task's scratch folder and report its hygiene; also hosts the scheduler's safe-removal helpers."""
 from __future__ import annotations
 
 import argparse
@@ -17,7 +16,6 @@ DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
 def directory_has_acl(fd):
-    """Inspect the pinned directory, never a pathname or alias; unknown refuses."""
     if sys.platform == "darwin":
         libc = ctypes.CDLL(None, use_errno=True)
         libc.acl_get_fd.argtypes = [ctypes.c_int]
@@ -26,10 +24,9 @@ def directory_has_acl(fd):
         acl = libc.acl_get_fd(fd)
         if not acl:
             error = ctypes.get_errno()
-            if error == errno.ENOENT:  # Darwin: no extended ACL attached.
+            if error == errno.ENOENT:
                 return False
             raise OSError(error, "cannot inspect scheduled directory ACL")
-        # Any attached ACL, including an empty one, is conservatively protected.
         libc.acl_free(acl)
         return True
     if sys.platform.startswith("linux"):
@@ -39,11 +36,6 @@ def directory_has_acl(fd):
 
 
 def prepare_scheduled_directory(fd, info):
-    """Add only owner-write for a proven same-user disposable directory.
-
-    Not an error fallback: ACLs, flags, foreign owners and special mode bits are
-    independent protections. File write bits do not govern unlink and stay intact.
-    """
     if info.st_mode & stat.S_IWUSR:
         return
     if (info.st_uid != os.geteuid() or getattr(info, "st_flags", 0)
@@ -56,13 +48,6 @@ def prepare_scheduled_directory(fd, info):
 def remove_tree_at(parent_fd, name, expected_device, *, allow_repository_markers=False,
                    allow_special_entries=False, expected_identity=None,
                    prepare_readonly_directories=False):
-    """No-follow traversal with explicit scheduled disposable-content modes.
-
-    Automatic canonical scratch permits repository markers and non-directories;
-    scheduled worktree residuals permit markers only. Only scheduled scratch opts
-    into same-owner read-only directory preparation. Legacy/manual defaults stay
-    protective. These options grant no target/age authority; callers prove it.
-    """
     if name == ".git" and not allow_repository_markers:
         raise ValueError("new physical repository marker encountered; partial cleanup stopped")
     info = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)

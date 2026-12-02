@@ -28,7 +28,6 @@ def workspace(tmp_path, monkeypatch, workspace_seed):
     home = tmp_path / "cleanup-home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    # Physical-first discovery must never inherit an operator's real resource roots.
     monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(tmp_path / "worktrees"))
     monkeypatch.setenv("PIVAN_REPOSITORIES_ROOT", str(tmp_path / "repositories"))
     shutil.copytree(workspace_seed, root)
@@ -111,7 +110,6 @@ def test_historical_receipt_sweep_preserves_resources_and_outcomes(workspace, mo
     state = "cancelled" if outcome == "cancelled" else "nonterminal"
     assert result["counts"][state] == 1, result
     assert result["counts"]["failed"] == result["counts"]["deleted"] == 0
-    # Receipt retirement is independent, never an expiry prerequisite/effect.
     assert path.read_bytes() == before
     assert (scratch / "evidence.log").read_text() == "intentional temporary evidence"
     assert (task / "checklist.md").read_text() == "## Status: 🟡 In progress\n"
@@ -307,8 +305,6 @@ def test_legacy_operation_and_apply_coordinate_before_scratch_lock_allocation(wo
     root, task, scratch = workspace
     proven_close(root, task, NOW - timedelta(days=8))
     with admission(root, exclusive=True):
-        # Explicit legacy operations retain the resource admission boundary;
-        # routine branch monitoring no longer allocates task scratch locks.
         assert not hasattr(remote, "observe_kanban")
         with pytest.raises(RuntimeError, match="admission busy"):
             with remote.operation_lock(task / "kanban.json"):

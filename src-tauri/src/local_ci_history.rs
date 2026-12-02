@@ -1,4 +1,3 @@
-//! Native session identity, recovery locking and JSONL storage.
 mod storage;
 use chrono::Utc;
 use pivan_application::local_ci_history::{self as application, HistoryAppend};

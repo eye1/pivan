@@ -66,7 +66,6 @@ beforeEach(() => {
     const value = await vi.mocked(observeGitComparison).getMockImplementation()!(root, base, false);
     return { ...value, target: null, branchEntries: [], branchError: "Branch validation pending" };
   });
-  // Modeled geometry only; actual hidden offsets are separately proven in WebKit.
   vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (
     this: HTMLElement,
   ) {

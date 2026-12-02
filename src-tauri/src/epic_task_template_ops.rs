@@ -1,4 +1,3 @@
-//! Bounded, read-only discovery beneath the native selected workspace.
 use pivan_domain::workspace::task_templates::EpicTaskTemplateCatalog;
 use pivan_domain::workspace::task_templates::{
     parse_template, valid_template_stem, EpicTaskTemplate, TemplateDiagnostic, MAX_TEMPLATE_BYTES,
@@ -113,7 +112,6 @@ fn discover(
         Err(e) => return Err(format!("Cannot inspect task-templates: {e}")),
         Ok(_) => directory(&folder)?,
     }
-    // Every component below the canonical root is required to be non-symlink.
     if folder.canonicalize().map_err(|e| e.to_string())? != folder {
         return Err("Template folder must remain inside the canonical selected epic".into());
     }
@@ -165,7 +163,6 @@ pub(crate) fn list_epic_task_templates(
     epic_id: String,
 ) -> Result<EpicTaskTemplateCatalog, String> {
     let selected = crate::workspace_ops::current_workspace_root()?;
-    // Expected root is a stale-request token, never filesystem read authority.
     if selected.to_string_lossy() != expected_workspace_root {
         return Err("Selected workspace changed; reopen Create task".into());
     }

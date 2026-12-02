@@ -1,4 +1,3 @@
-"""Raw source fixture contract; native code, not the fixture, owns saved counts."""
 import json
 import os
 from pathlib import Path

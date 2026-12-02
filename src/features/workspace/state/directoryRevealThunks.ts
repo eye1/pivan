@@ -16,7 +16,6 @@ import { directoryLoaded, expandedPathsSet, projectSelectedPathSet } from "./wor
 import { sourceBrowserSlice } from "./sourceBrowserSlice";
 import { SOURCES_ROOT } from "../domain/sourceCapabilities";
 
-/** Explicit gesture only. Validate before publishing visible selection; no editor/task/session effects. */
 export const revealDirectoryInFileBrowser = createAsyncThunk<
   void,
   { workspaceRoot: string; path: string; source?: SourceCheckout; branch?: string | null },
@@ -77,7 +76,6 @@ export const revealDirectoryInFileBrowser = createAsyncThunk<
       const entries = await readSourceDirectory(path, path);
       requireCurrent();
       const actions = sourceBrowserSlice.actions;
-      // Use the existing fact owner and its request guards, not a parallel catalog/listing cache.
       dispatch(actions.requestStarted({ path: SOURCES_ROOT, id: requestId }));
       dispatch(
         actions.requestSettled({
@@ -113,7 +111,6 @@ export const revealDirectoryInFileBrowser = createAsyncThunk<
         requireCurrent();
         listings.push({ path: ancestor, entries });
       }
-      // A directory read alone cannot make a symlink alias a visible Workspace tree target.
       for (let index = 1; index < listings.length; index++) {
         if (
           !listings[index - 1].entries.some(

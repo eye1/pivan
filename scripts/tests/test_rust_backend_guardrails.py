@@ -1,4 +1,3 @@
-"""Negative fixtures never run unsafe code; metadata resolves local dummy crates."""
 import importlib.util
 import json
 import copy
@@ -133,17 +132,12 @@ class WorkspaceCoverageTests(unittest.TestCase):
 
 
 class RealInventorySeamTests(unittest.TestCase):
-    """Protected seams stay denied by the real inventory's capability pairs.
-
-    Hypothetical references are added to the real production graph; no Rust
-    source is written, compiled or executed.
-    """
 
     @classmethod
     def setUpClass(cls):
         cls.inventory = guard.load_inventory(guard.OWNERSHIP.read_text())
         cls.graph = guard.CapabilityGraph(guard.ROOT / 'src-tauri', cls.inventory)
-        cls.files = {}  # one representative production file per owner id
+        cls.files = {}
         for rel in sorted(set(cls.graph.modules.values())):
             cls.files.setdefault(cls.graph.owner(rel), rel)
 
@@ -218,7 +212,6 @@ class RealInventorySeamTests(unittest.TestCase):
 
 
 class CapabilityReferenceTests(unittest.TestCase):
-    """Source fixtures are parsed only, never compiled or executed."""
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -234,7 +227,6 @@ class CapabilityReferenceTests(unittest.TestCase):
         self.file('facade.rs', '', 'pi-live')
 
     def file(self, name, text, owner=None):
-        """Write a fixture source; an owner declares it as its own top-level unit."""
         path = self.src / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
@@ -319,7 +311,6 @@ class CapabilityReferenceTests(unittest.TestCase):
         self.assertTrue(any('src/live.rs (outer:pi-live): undeclared capability edge '
                             'src/commands.rs (outer:task-start-commands)' in v
                             for v in self.violations('use crate::authority::Claim; use crate::commands::launch;')))
-        # Renaming the command module does not grant a suffix-based exemption.
         (self.src / 'lib.rs').write_text('mod live; mod authority; mod facade; #[path="commands.rs"] mod renamed;')
         self.assertTrue(any('src/commands.rs' in v for v in self.violations(
             'use crate::authority::Claim; use crate::renamed::launch;')))
@@ -472,7 +463,6 @@ use crate::facade;
                             and 'domain:second' in v for v in errors), errors)
         self.assertTrue(any('crates/pivan-application/src/other.rs (application:other): undeclared' in v
                             for v in errors), errors)
-        # outer -> core and application:X -> domain:X are implicit.
         self.assertFalse(any('src/live.rs' in v or 'application/src/second.rs' in v for v in errors), errors)
         self.declare('domain:first', 'domain:second')
         self.declare('application:other', 'domain:second')
@@ -919,7 +909,6 @@ fn run() -> bool {
             shutil.copytree(tauri / name, self.root / 'src-tauri' / name)
         for name in ('Cargo.toml', 'Cargo.lock', 'build.rs', 'backend-ownership.json'):
             self.source('src-tauri/' + name, (tauri / name).read_text())
-        # A new file under an existing owner, not a special inventory entry.
         owner = self.root / 'src-tauri/src/app_paths.rs'
         with owner.open('a') as stream:
             stream.write('\nmod placement_probe;\n')

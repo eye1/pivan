@@ -9,7 +9,6 @@ const NEUTRAL_OKLAB = new RegExp(
   "i",
 );
 
-/** Adapt in-gamut sRGB and WebKit's neutral disabled-control Oklab; reject other spaces. */
 export function captureCompatibleColor(value: string): string {
   const neutral = NEUTRAL_OKLAB.exec(value.trim());
   if (neutral) {
@@ -17,7 +16,6 @@ export function captureCompatibleColor(value: string): string {
     const alphaText = neutral[4] ?? "1";
     const alpha = Number.parseFloat(alphaText) / (alphaText.endsWith("%") ? 100 : 1);
     if (lightness >= 0 && lightness <= 1 && alpha >= 0 && alpha <= 1) {
-      // With a=b=0, each linear-sRGB channel is L cubed. Apply the sRGB transfer curve.
       const linear = lightness ** 3;
       const channel =
         255 * (linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055);

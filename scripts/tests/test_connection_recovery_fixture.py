@@ -1,4 +1,3 @@
-"""Raw fixture contract, not proof of product admission or real-service recovery."""
 import importlib.util
 import json
 import os

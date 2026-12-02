@@ -45,8 +45,6 @@ export const remoteCiMonitorSlice = createSlice({
         (retainKnownFacts
           ? "Protected-branch health observation unavailable or incompatible"
           : null);
-      // Keep the original last-known receipt and its checked time, not a forged
-      // fresh result. The current sweep error projects every row as unavailable.
       if (!retainKnownFacts) state.snapshot = action.payload;
     },
     remoteCiMonitorIdleDetected(state, action: PayloadAction<RemoteCiMonitorSnapshot>) {

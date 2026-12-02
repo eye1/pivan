@@ -1,4 +1,3 @@
-"""Selected-target replay: real disposable Git, controlled host process probes."""
 import json
 import os
 import subprocess
@@ -21,7 +20,6 @@ def isolate(monkeypatch):
     monkeypatch.setattr(lifecycle, 'retention', retention)
     monkeypatch.setattr(lifecycle, 'target_use', lambda *_: None)
     monkeypatch.setattr(manual_settlement, 'current_use', lambda *_: None)
-    # Historical proof uses the same real provenance reader as the fixture.
     monkeypatch.setitem(__import__('sys').modules, 'task_retention', retention)
 
 
@@ -89,7 +87,6 @@ def test_legacy_requires_positive_git_association_and_absence(resources, conditi
     result = check(resources)
     if condition == 'unique':
         assert result['state'] == 'eligible', result
-        # No receipt adoption and no automatic retention authorization.
         resource = worktrees.associated(root, task, metadata, scratch)[0]
         with pytest.raises((ValueError, FileNotFoundError)):
             worktrees.inspect(root, task, resource)
@@ -163,7 +160,6 @@ def test_historical_null_needs_committed_settled_nonownership(resources, conditi
     if condition in {'settled', 'legacy'}:
         assert result['state'] == 'eligible', result
         if condition == 'legacy':
-            # Approved manual-only association; no receipt is adopted.
             assert not (ownership.registration(path) / ownership.NAME).exists()
         assert check(resources, result['token'])['state'] == 'removed'
         assert preserved == before

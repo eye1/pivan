@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-/** A navigation gesture inside a summary is never a disclosure gesture. */
 export function AiTraceControl({
   onInspect,
   label,

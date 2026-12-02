@@ -69,7 +69,6 @@ fn saved_users_share_bounded_read_only_scan_and_refresh_exact_file() {
     assert_eq!(cache.read(p, "saved").unwrap().user_messages, Some(1));
     fs::write(&path, header).unwrap();
     assert_eq!(cache.read(p, "saved").unwrap().user_messages, Some(0));
-    // A malformed message does not change the established compaction contract.
     fs::write(
         &path,
         format!("{header}{{\"type\":\"message\",\"id\":\"bad\"}}\n"),

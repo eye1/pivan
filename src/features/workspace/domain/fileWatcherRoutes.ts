@@ -10,7 +10,6 @@ export type FileWatchEventKind = "file-changed" | "directory-changed";
 export interface FileWatchEvent {
   kind: FileWatchEventKind;
   path: string;
-  /** Sub-kind from the Rust watcher: "modified" | "deleted". Only meaningful for file-changed. */
   subKind: string;
 }
 
@@ -61,8 +60,6 @@ function isTaskArtifact(relative: string, filenames: Set<string>): boolean {
   );
 }
 
-// Successor display readiness also depends on canonical artifacts and lock ownership.
-// Use the existing coalesced summary refresh lane, never launch/consent actions.
 const SUMMARY_RELEVANT_TASK_FILES = new Set([
   "checklist.md",
   "kanban.json",
@@ -146,7 +143,6 @@ function hasOpenGitDiffTab(state: FileWatchRouterState): boolean {
   return Object.values(state.tabs.byId).some((tab) => tab.kind === "git-diff");
 }
 
-/** Details is a manual observation, not an automatic Git consumer. */
 export function isGitSurfaceLive(state: FileWatchRouterState): boolean {
   return (
     state.uiPrefs?.sidebarView === "diff" ||
@@ -155,7 +151,6 @@ export function isGitSurfaceLive(state: FileWatchRouterState): boolean {
   );
 }
 
-/** Pure routing: maps a filesystem event to the set of thunks to dispatch. */
 export function computeFileWatchRoutes(
   event: FileWatchEvent,
   state: FileWatchRouterState,
@@ -205,7 +200,7 @@ export function computeFileWatchRoutes(
       )
         routes.reloadDirectory = parent;
     }
-    return routes; // Scratch browsing never wakes summary, Git or harness work.
+    return routes;
   }
 
   if (kind === "file-changed") {
@@ -228,9 +223,6 @@ export function computeFileWatchRoutes(
       routes.refreshWorkspaceSummary = true;
     }
 
-    // Skip git refresh for paths that cannot affect tracked working-tree state.
-    // node_modules, Rust build artifacts, frontend dist, coverage reports, and git
-    // internals all produce watcher noise but are never shown in `git status`.
     const NOISY_SEGMENTS = [
       "/node_modules/",
       "/.git/",
@@ -247,9 +239,6 @@ export function computeFileWatchRoutes(
     if (parent && state.workspace.expandedPaths.includes(parent)) {
       const knownEntries = state.workspace.directoryEntries?.[parent];
       const isKnownEntry = knownEntries?.some((entry) => entry.path === path) ?? false;
-      // Existing-file content writes cannot alter the directory listing. Reload
-      // only for deletes or paths absent from the current controlled tree so
-      // create/delete discovery remains correct without content-write churn.
       if (event.subKind === "deleted" || !isKnownEntry) {
         routes.reloadDirectory = parent;
       }
@@ -260,7 +249,6 @@ export function computeFileWatchRoutes(
   }
 
   if (kind === "directory-changed") {
-    // Includes non-recursive repository/worktree listing changes (removal or creation).
     routes.refreshGitData = isGitSurfaceLive(state);
     const parent = path.substring(0, path.lastIndexOf("/"));
 

@@ -1,4 +1,3 @@
-//! Future-process presentation discovery. Never a launch/readiness cache.
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
@@ -34,8 +33,6 @@ fn early_cancellations() -> &'static Mutex<VecDeque<(String, Instant)>> {
     CANCELLED.get_or_init(Mutex::default)
 }
 
-// Register before entering spawn_blocking, so cancellation can reach queued work.
-// Bounded short-lived tombstones also handle reordered async command admission.
 pub(crate) fn register(request: &Request) -> Result<Arc<AtomicBool>, String> {
     if request.id.is_empty() || request.id.len() > 100 {
         return Err("Invalid model-choice request identity".into());
@@ -153,7 +150,6 @@ fn source_snapshot(
     )
 }
 
-/// Project the native snapshot onto the public, credential-free CLI contract.
 pub(crate) fn discovery_output(snapshot: &Value) -> Result<Value, String> {
     let models = snapshot["models"]
         .as_array()
@@ -189,8 +185,6 @@ pub(crate) fn discovery_output(snapshot: &Value) -> Result<Value, String> {
     Ok(json!({"status":"ok", "models":projected, "warnings":warnings}))
 }
 
-// Authoritative callers always perform fresh reads, with independent provider
-// failure isolation. UI preparation alone uses the scoped/cancellable path above.
 pub(crate) fn snapshot(resource: Option<&Path>) -> Result<Value, String> {
     std::thread::scope(|scope| {
         let claude =

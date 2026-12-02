@@ -1,4 +1,3 @@
-"""Raw fixture conformance; the app/native mapper is exercised separately by smoke."""
 import json
 import os
 from pathlib import Path

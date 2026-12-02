@@ -1,5 +1,3 @@
-// ── piCommandRouter — maps /slash commands to RPC actions ──
-
 export type PiCommandAction =
   | { type: "rpc"; json: string; startCompacting?: boolean; lockInput?: boolean }
   | { type: "rpc+dispatch"; json: string; dispatchText: string }
@@ -20,7 +18,6 @@ export interface PiCompactionOutcome {
   outcomeUnknown?: boolean;
 }
 
-/** Bounded, panel-lifetime IO correlation, never rendered session state. */
 export function createCompactionRequestTracker() {
   let pending: { requestId: string; completed: boolean } | null = null;
   return {
@@ -116,8 +113,6 @@ export function routePiCommand(text: string): PiCommandAction | null {
   }
 }
 
-// ── piEditDiffParser — derive static diff content directly from edit tool input ──
-
 export function buildEditDiffModels(input: unknown): { original: string; modified: string } {
   const args = input as { edits?: Array<{ oldText?: string; newText?: string }> } | undefined;
   const edits = Array.isArray(args?.edits) ? args.edits : [];
@@ -153,28 +148,18 @@ export function buildEditDiffModels(input: unknown): { original: string; modifie
   };
 }
 
-// ── Read-equivalent tool classification ──
-
 const READ_EQUIVALENT_TOOLS = new Set(["read"]);
 
-/**
- * Returns true when the tool is the canonical read-equivalent tool whose results
- * should populate Cockpit read widgets, be excluded from Largest tool results,
- * and render as read-file references in the Session tab feed.
- */
 export function isReadEquivalentTool(toolName: string | undefined | null): boolean {
   const normalized = (toolName ?? "").toLowerCase();
   return READ_EQUIVALENT_TOOLS.has(normalized);
 }
-
-// ── piHarnessPanelUtils — pure utilities for the Pi Harness Panel ──
 
 export function truncateJson(val: unknown, maxLen = 80): string {
   const str = typeof val === "string" ? val : JSON.stringify(val);
   return str.length <= maxLen ? str : str.slice(0, maxLen) + "...";
 }
 
-/** Extract a human-readable summary from tool call args. */
 export function formatToolInput(name: string, input: unknown): string {
   const args = input as Record<string, unknown> | undefined;
   if (!args) return "";
@@ -233,19 +218,12 @@ export function formatToolResultMeta(content: string): string {
   return `${lines} ${lines === 1 ? "line" : "lines"} · ${chars} ${chars === 1 ? "char" : "chars"}`;
 }
 
-// ── Command merge — deterministic merge from three sources ──
-
 export interface CommandEntry {
   name: string;
   description: string;
   source: string;
 }
 
-/**
- * Merge builtin, RPC, and workspace command docs deterministically.
- * Precedence is workspace > rpc > builtin for every command name.
- * Result is de-duplicated by command name and sorted alphabetically.
- */
 export function mergeCommands(
   builtins: CommandEntry[],
   rpcCommands: CommandEntry[],
@@ -257,8 +235,6 @@ export function mergeCommands(
   for (const command of workspaceCommands) byName.set(command.name, command);
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
-
-// ── buildTree — flatten linear chains into single-depth display items ──
 
 import type { TreeEntry } from "../types/piRpc";
 

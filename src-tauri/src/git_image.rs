@@ -1,4 +1,3 @@
-//! Read-only raster transport for Git comparisons. Never serves arbitrary file URLs.
 use std::fs::{self, File};
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
@@ -52,7 +51,6 @@ impl GitPaths for NativeImage<'_> {
 
 impl GitImageRead for NativeImage<'_> {
     fn working_image(&self, file: &Path) -> Result<Option<ImageBytes>, String> {
-        // A dangling symlink is present, not a deleted file. Do not substitute HEAD.
         let result = match fs::symlink_metadata(file) {
             Ok(metadata) => {
                 if !metadata.is_file() {
@@ -90,7 +88,6 @@ impl GitImageRead for NativeImage<'_> {
     fn head_image(&self, file: &Path, repo: &Path) -> Result<ImageBytes, String> {
         let relative = file.strip_prefix(repo).map_err(|error| error.to_string())?;
         let spec = format!("HEAD:{}", relative.to_string_lossy());
-        // Resolve immutable blob identity and size before reading stdout. Never accumulate an unbounded git show.
         let object = crate::managed_git_tools::command("git")
             .arg("-C")
             .arg(repo)

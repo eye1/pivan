@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Create, commit, and publish a canonical Pivan epic to origin/main.
-
-Usage:
-    pivan-harness create-epic ai-training --title "AI Training" --kind initiative \
-      --goal-file /tmp/goal.md --why-file /tmp/why.md --scope-file /tmp/scope.md --json
-
-The helper owns only the new epic directory and the README row that makes the
-new epic visible on origin/main. Rich Markdown is supplied through UTF-8 files
-so callers never have to interpolate long Markdown bodies into a shell command.
-"""
 
 from __future__ import annotations
 
@@ -41,8 +31,7 @@ ONGOING_STATUS = "🔵 Active — ongoing"
 
 
 class EpicError(RuntimeError):
-    """Raised when an epic cannot be safely published."""
-
+    pass
 
 @dataclass
 class CommandResult:
@@ -156,8 +145,6 @@ def ensure_worktree_safe_for_epic(epic_dir: Path) -> None:
         elif any(path_is_target(path, epic_rel) for path in paths):
             blocking.append(line)
         elif status != "??" and (status[0] != " " or status[1] != " "):
-            # Unrelated tracked/index dirt is tolerated only if it is not staged;
-            # pre-staged content could be swept into our commit, so block it.
             if status[0] != " ":
                 blocking.append(line)
     if blocking:

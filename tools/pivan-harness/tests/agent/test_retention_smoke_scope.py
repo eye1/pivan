@@ -1,4 +1,3 @@
-"""Scope only narrows effects; it cannot mint eligibility or hide competitors."""
 import json
 from pathlib import Path
 
@@ -13,9 +12,6 @@ from worktree_paths import worktree_path
 
 @pytest.fixture
 def scoped(workspace, tmp_path, monkeypatch):
-    # Scope tests do not exercise alias migration. Seed the intended repository
-    # identity from the first committed ownership record, rather than creating
-    # an unprovable historical label transfer as incidental fixture setup.
     branches, root, task, primary, _, metadata, provider = make_branch_fixture(
         workspace, tmp_path, monkeypatch, name="pivan")
     monkeypatch.setattr(branches, "provider_repository", lambda _url: "codexa-bh/pivan")

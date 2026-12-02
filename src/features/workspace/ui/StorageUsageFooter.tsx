@@ -49,13 +49,10 @@ export function StorageUsageFooter() {
   const snapshot = facts?.snapshot?.workspaceRoot === root ? facts.snapshot : null;
   const stale = Boolean(facts?.error || snapshot?.stale);
   const rows = ROWS.map((label, index) => {
-    // Legacy proof-based samples have incompatible partition semantics. Keep
-    // non-scratch facts, but wait for physical samples instead of relabeling them.
     const row =
       index < 4 || snapshot?.scratchDefinition === "physical-v1"
         ? snapshot?.categories[index]
         : undefined;
-    // Legacy incomplete initialized zeros remain unknown.
     const observed =
       row?.observedAt === undefined
         ? row?.status === "complete" || (validBytes(row?.allocatedBytes) && row.allocatedBytes > 0)
@@ -77,7 +74,6 @@ export function StorageUsageFooter() {
       reasons.push("Cache write failed; current measurements are memory-only");
     return { label, index, bytes, partial, retained, old, quality, reasons, value };
   }).sort((a, b) => {
-    // Order only display rows: native tuple positions remain category identities.
     if (a.bytes === null) return b.bytes === null ? a.index - b.index : 1;
     if (b.bytes === null) return -1;
     return b.bytes - a.bytes || a.index - b.index;

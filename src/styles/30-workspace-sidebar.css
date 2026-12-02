@@ -591,7 +591,6 @@
   white-space: nowrap;
 }
 
-/* Diff file path display: filename prominent, directory path subtle */
 .diff-file-label {
   gap: 4px;
 }

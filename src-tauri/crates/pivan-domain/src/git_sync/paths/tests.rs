@@ -45,7 +45,6 @@ fn operational_and_local_ahead_allowlists_remain_distinct() {
         (".pivan/kanban-start-claims/E0001--T0001", false, Unsafe),
         (".pivan/other.json", false, Unsafe),
         ("epics/other/INDEX.md", false, Unsafe),
-        // Preserve prefix grammar, not a new task-id validator.
         ("epics/E/T/plan.md", true, Operational),
     ] {
         assert_eq!(is_operational_state_path(path), pending, "{path}");

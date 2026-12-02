@@ -32,10 +32,6 @@ impl Drop for CwdGuard {
     }
 }
 
-// -----------------------------------------------------------------------
-// Pure function tests
-// -----------------------------------------------------------------------
-
 #[test]
 fn test_split_prefixed_name() {
     assert_eq!(
@@ -87,7 +83,6 @@ fn test_infer_asset_mime_type() {
         infer_asset_mime_type(Path::new("noextension")),
         "application/octet-stream"
     );
-    // Case-insensitive
     assert_eq!(infer_asset_mime_type(Path::new("IMAGE.PNG")), "image/png");
 }
 
@@ -376,7 +371,6 @@ fn repository_preview_rechecks_roots_and_rejects_canonical_escapes() {
         )
         .is_err());
     }
-    // A previously observed root/target is not a reusable preview permit.
     env::set_var("PIVAN_REPOSITORIES_ROOT", external.path().join("other"));
     assert!(
         ensure_workspace_or_worktree_preview_path(workspace.path(), file.to_str().unwrap())
@@ -571,10 +565,6 @@ fn test_ensure_workspace_path_allow_missing_rejects_parent_dir_escape() {
     assert!(result.is_err());
 }
 
-// -----------------------------------------------------------------------
-// Workspace root detection
-// -----------------------------------------------------------------------
-
 fn create_current_harness_root(path: &Path) {
     fs::create_dir_all(path.join("epics")).unwrap();
     fs::create_dir_all(path.join(".agents/skills")).unwrap();
@@ -686,10 +676,6 @@ fn test_workspace_root_does_not_discover_current_directory_or_default_home() {
     assert!(result.unwrap_err().contains("startup setup"));
 }
 
-// -----------------------------------------------------------------------
-// Entry name validation
-// -----------------------------------------------------------------------
-
 #[test]
 fn test_validate_new_entry_name_valid() {
     assert_eq!(validate_new_entry_name("file.txt").unwrap(), "file.txt");
@@ -718,10 +704,6 @@ fn test_validate_new_entry_name_separators() {
     assert!(validate_new_entry_name("a\\b").is_err());
 }
 
-// -----------------------------------------------------------------------
-// read_epic_status
-// -----------------------------------------------------------------------
-
 #[test]
 fn test_read_epic_status_present() {
     let dir = tempfile::tempdir().unwrap();
@@ -745,10 +727,6 @@ fn test_read_epic_status_no_status_line() {
     fs::write(&epic_md, "# Epic\n\nJust some text.\n").unwrap();
     assert_eq!(read_epic_status(&epic_md), None);
 }
-
-// -----------------------------------------------------------------------
-// read_task_lock
-// -----------------------------------------------------------------------
 
 #[test]
 fn test_read_task_lock_valid() {
@@ -775,10 +753,6 @@ fn test_read_task_lock_invalid_json() {
     fs::write(&lock_path, "not json").unwrap();
     assert!(read_task_lock(&lock_path).is_none());
 }
-
-// -----------------------------------------------------------------------
-// Scan workspace with temp dir
-// -----------------------------------------------------------------------
 
 #[test]
 fn test_shared_completion_evidence_native_scan_preserves_bytes_and_maintenance_stability() {
@@ -959,7 +933,6 @@ fn test_historical_scan_and_refused_mutations_preserve_all_files() {
                 assert_eq!(fs::read(task.join(name)).unwrap(), text.as_bytes());
             }
         }
-        // Reread the disk discriminator even when the caller retained an old v1 snapshot.
         let changed = metadata.replace("succeeded", "running");
         fs::write(task.join("kanban.json"), &changed).unwrap();
         let summary = scan_current_workspace().unwrap();
@@ -989,7 +962,6 @@ fn test_historical_scan_and_refused_mutations_preserve_all_files() {
             fs::read_to_string(task.join("kanban.json")).unwrap(),
             changed
         );
-        // An unreadable/malformed physical lock never makes unsupported metadata valid.
         fs::write(task.join(".lock"), "malformed").unwrap();
         let summary = scan_current_workspace().unwrap();
         let item = summary
@@ -1112,7 +1084,6 @@ fn test_scan_story_preserves_inputs_and_rescans_only_explicit_edit() {
     for (path, text) in &files {
         assert_eq!(fs::read_to_string(path).unwrap(), *text);
     }
-    // Supported native editor path, including admission and stale-write check.
     write_workspace_file(
             task.join("checklist.md").display().to_string(),
             "## Status: 🟡 In progress\n**Task creation state:** finalized\n## Phases\n- [X] Done\n- [-] Removed\n".into(),
@@ -1167,12 +1138,10 @@ fn test_scan_workspace_with_epic_and_tasks() {
     fs::write(dir.path().join("AGENTS.md"), "").unwrap();
     fs::write(dir.path().join("README.md"), "").unwrap();
 
-    // Create an epic
     let epic_dir = dir.path().join("epics/E0007-repohub-gui");
     fs::create_dir_all(&epic_dir).unwrap();
     fs::write(epic_dir.join("epic.md"), "**Status:** 🟡 In progress\n").unwrap();
 
-    // Create a task with checklist
     let task_dir = epic_dir.join("T0001-mvp-spec");
     fs::create_dir_all(&task_dir).unwrap();
     fs::write(
@@ -1327,10 +1296,6 @@ fn test_read_workspace_current_user_reports_unavailable() {
     assert!(current_user.error.is_some());
 }
 
-// -----------------------------------------------------------------------
-// scan_workspace with repos
-// -----------------------------------------------------------------------
-
 #[test]
 fn test_scan_workspace_uses_external_canonical_repositories_without_nested_fallback() {
     let dir = tempfile::tempdir().unwrap();
@@ -1366,7 +1331,6 @@ fn test_scan_workspace_task_no_checklist() {
     let epic_dir = dir.path().join("epics/E0007-repohub-gui");
     let task_dir = epic_dir.join("T0001-mvp-spec");
     fs::create_dir_all(&task_dir).unwrap();
-    // No checklist.md
 
     let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
     let task = &summary.epics[0].tasks[0];
@@ -1380,8 +1344,6 @@ fn test_read_workspace_directory_not_a_directory() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("file.txt"), "content").unwrap();
     let _result = read_workspace_directory(dir.path().join("file.txt").display().to_string());
-    // Will fail because current_workspace_root() resolves real workspace
-    // Let's test the pure path instead via read_directory on the temp root
 }
 
 fn create_valid_setup_workspace(path: &Path) {
@@ -1464,7 +1426,6 @@ fn test_scaffold_plan_requires_empty_or_missing_target() {
 #[test]
 fn test_create_workspace_scaffold_validates_and_uses_local_git_only() {
     let _guard = crate::test_support::env_guard();
-    // Scaffolding persists selection as well as creating the target tree.
     let home = tempfile::tempdir().unwrap();
     let _home = crate::test_support::HomeGuard::set(home.path());
     let previous_env = env::var_os("PIVAN_WORKSPACE_ROOT");
@@ -1576,8 +1537,6 @@ fn test_scaffold_test_preserves_callers_workspace_selection() {
             fs::write(&state, contents).unwrap();
         }
 
-        // Run the actual fixture in a new process, not a reimplementation
-        // of it. Even a regression in its HOME isolation is confined here.
         let output = Command::new(env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -1771,7 +1730,6 @@ fn about_template_check_preserves_owned_and_mutable_files_and_wire_contract() {
     let root = fs::canonicalize(dir.path()).unwrap();
     write_required_template_files(&root);
     fs::write(root.join("README.md"), "mutable index").unwrap();
-    // Extras are never traversed, even a symlink loop outside the owned manifest.
     fs::create_dir_all(root.join(".agents")).unwrap();
     #[cfg(unix)]
     std::os::unix::fs::symlink(root.join(".agents"), root.join(".agents/loop")).unwrap();
@@ -1866,7 +1824,6 @@ fn about_template_check_rejects_owned_symlinks_and_ignores_unowned_parents() {
         .contains("symlinked"));
     fs::remove_file(dir.path().join("AGENTS.md")).unwrap();
     fs::write(dir.path().join("AGENTS.md"), b"different").unwrap();
-    // No owned asset remains under .agents: its legacy/custom parent is not traversed.
     std::os::unix::fs::symlink(outside.path(), dir.path().join(".agents")).unwrap();
     let report = check_owned_workspace_template(dir.path()).unwrap();
     assert_eq!(report.changed_required_files, ["AGENTS.md"]);
@@ -2013,10 +1970,6 @@ fn test_build_clone_plan_rejects_existing_valid_workspace() {
         .any(|err| err.contains("select it instead of cloning")));
 }
 
-// -----------------------------------------------------------------------
-// Workspace selection persistence (T0304)
-// -----------------------------------------------------------------------
-
 #[test]
 fn test_pivan_repositories_root_uses_app_support_root() {
     let _guard = crate::test_support::env_guard();
@@ -2102,7 +2055,6 @@ fn test_auto_sync_upgrade_detection_precedes_fresh_onboarding_and_preserves_lega
             .unwrap();
         }
         assert_eq!(legacy_auto_sync_workspace().is_some(), legacy);
-        // Selection writer is an additional migration barrier even without app setup.
         persist_workspace_selection(&workspace).unwrap();
         crate::workspace_auto_sync::initialize().unwrap();
         let path = pivan_app_support_dir()
@@ -2361,7 +2313,6 @@ fn test_clear_workspace_selection_removes_file_and_is_idempotent() {
 
     clear_workspace_selection().unwrap();
     assert!(!state_file.exists());
-    // Clearing again with no file present must not error.
     clear_workspace_selection().unwrap();
 }
 
@@ -2392,7 +2343,6 @@ fn test_current_workspace_root_hydrates_persisted_selection() {
     let home = tempfile::tempdir().unwrap();
     let _home = crate::test_support::HomeGuard::set(home.path());
 
-    // Ensure no env override and no leftover runtime selection from other tests.
     let previous_env = env::var_os("PIVAN_WORKSPACE_ROOT");
     env::remove_var("PIVAN_WORKSPACE_ROOT");
     clear_runtime_workspace_root();
@@ -2403,7 +2353,6 @@ fn test_current_workspace_root_hydrates_persisted_selection() {
 
     let resolved = current_workspace_root();
 
-    // Restore global state before asserting.
     clear_runtime_workspace_root();
     match previous_env {
         Some(value) => env::set_var("PIVAN_WORKSPACE_ROOT", value),
@@ -2450,7 +2399,6 @@ fn test_current_workspace_root_ignores_stale_persisted_path() {
     env::remove_var("PIVAN_WORKSPACE_ROOT");
     clear_runtime_workspace_root();
 
-    // Persist a path that is not a valid workspace; hydration must skip it.
     persist_workspace_selection(&home.path().join("deleted-workspace")).unwrap();
     let stale = load_persisted_workspace_root().unwrap();
     let hydrated = is_workspace_root(&stale);

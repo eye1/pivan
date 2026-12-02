@@ -1,5 +1,3 @@
-// Committed demo mocks (T1896): every mock validates, and none contains real
-// people, accounts, home paths, repositories or workspace names.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -18,7 +16,6 @@ async function load(name: string): Promise<unknown> {
     : module.default;
 }
 
-/** Real identities and paths that must never appear in committed demo data. */
 const DENYLIST: Array<[string, RegExp]> = [
   ["home path", /\/Users\/|\/home\/[a-z]/i],
   ["application support path", /Library\/Application Support/i],
@@ -61,7 +58,6 @@ describe("committed demo mocks", () => {
     expect(entries.length).toBeGreaterThan(0);
     const mock = composeDemoMock({ source: { name: "base.ts" }, value: base }, []);
     for (const entry of entries) {
-      // The app passes the whole comparison and the exact entry it listed.
       const response = selectDemoResponse(mock.commands.read_git_comparison_file, {
         comparison: {},
         entry,

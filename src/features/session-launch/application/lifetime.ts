@@ -1,5 +1,3 @@
-/** One provider-owned launch lifetime. Cancellation suppresses frontend follow-ups,
- * not native work already admitted. Readiness remains the event listener's signal. */
 export function createLaunchLifetime() {
   let cancelled = false;
   let settled = false;

@@ -62,8 +62,6 @@ const duplicate = {
 };
 
 describe("Remote CI conservative presentation", () => {
-  // Historical repair admission was retired in T1663. Direct refusal lives in
-  // helper/native tests; Task Details tests prove no historical producer remains.
   it("groups proven equivalent obligations and retains original IDs, scopes and adverse receipts", () => {
     const remote = {
       activeRequests: [request, duplicate],

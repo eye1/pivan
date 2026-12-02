@@ -15,10 +15,6 @@ import {
 import { makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 
-// ---------------------------------------------------------------------------
-// Mocks
-// ---------------------------------------------------------------------------
-
 const { mockReadFile, mockWriteFile, mockOpenDefault } = vi.hoisted(() => ({
   mockReadFile: vi.fn(),
   mockWriteFile: vi.fn(),
@@ -31,10 +27,6 @@ vi.mock("../services/workspace", () => ({
   openWorkspacePathInDefaultApp: (path: string) => mockOpenDefault(path),
   readWorkspaceAssetDataUrl: () => Promise.resolve("data:image/png;base64,abc"),
 }));
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 const WS = makeWorkspaceSummary({ root: "/ws" });
 
@@ -56,7 +48,6 @@ function createCockpitStore(
   activeTabId: string,
   previousActiveTabId: string | null = null,
 ) {
-  // Preserve the intentionally partial state used by these navigation boundary cases.
   return createStore({
     uiPrefs: { cockpitVisible } as RootState["uiPrefs"],
     tabs: {
@@ -82,10 +73,6 @@ function createCockpitStore(
     } as unknown as RootState["tabs"],
   });
 }
-
-// ---------------------------------------------------------------------------
-// openFile
-// ---------------------------------------------------------------------------
 
 describe("tabsThunks — openFile", () => {
   beforeEach(() => {
@@ -201,26 +188,21 @@ describe("tabsThunks — openFile", () => {
     const store = createStore();
     store.dispatch(workspaceLoaded(WS));
 
-    // Open once
     await store.dispatch(openFile({ path: "/ws/readme.md", source: "project" }));
-    // Open again — should activate existing
     await store.dispatch(openFile({ path: "/ws/readme.md", source: "project" }));
 
     const state = store.getState() as RootState;
     const tabs = Object.values(state.tabs.byId);
-    expect(tabs).toHaveLength(1); // No duplicate
-    expect(mockReadFile).toHaveBeenCalledTimes(1); // Only read once
+    expect(tabs).toHaveLength(1);
+    expect(mockReadFile).toHaveBeenCalledTimes(1);
   });
 
   it("opens non-text files in default app instead of a tab", async () => {
     const store = createStore();
     store.dispatch(workspaceLoaded(WS));
 
-    // Use a binary file type that isn't text-previewable
-    // .png is considered text-previewable (image tab), use .dmg instead
     await store.dispatch(openFile({ path: "/ws/app.dmg", source: "project" }));
 
-    // No tab created — opened in default app
     const state = store.getState() as RootState;
     const tabs = Object.values(state.tabs.byId);
     expect(tabs).toHaveLength(0);
@@ -262,10 +244,6 @@ describe("tabsThunks — openFile", () => {
     expect(state.uiPrefs.workspaceError).toBeTruthy();
   });
 });
-
-// ---------------------------------------------------------------------------
-// userOpenCockpit / userToggleCockpit
-// ---------------------------------------------------------------------------
 
 describe("tabsThunks — userOpenCockpit", () => {
   it("opens and activates cockpit from a file tab", async () => {
@@ -329,10 +307,6 @@ describe("tabsThunks — userToggleCockpit", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// saveTabContent
-// ---------------------------------------------------------------------------
-
 describe("tabsThunks — saveTabContent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -341,7 +315,6 @@ describe("tabsThunks — saveTabContent", () => {
   it("writes file content and dispatches saved", async () => {
     mockWriteFile.mockResolvedValue(undefined);
     const store = createStore();
-    // Pre-open the tab so tabContentSaved has an existing entry to update
     store.dispatch({
       type: "tabs/tabOpened",
       payload: {
@@ -368,7 +341,6 @@ describe("tabsThunks — saveTabContent", () => {
 
     const state = store.getState() as RootState;
     const tab = state.tabs.byId["t1"];
-    // tabContentSaved updates savedContent
     expect(tab?.savedContent).toBe("new content");
     expect(state.uiPrefs.workspaceError).toBeNull();
   });

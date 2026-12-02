@@ -1,4 +1,3 @@
-"""Device renumbering is not ownership; real replacements still are (T1475)."""
 from datetime import timedelta
 import json
 import shutil
@@ -18,9 +17,9 @@ def test_complete_legacy_receipt_after_device_change(resources, replacement):
     admin = ownership.registration(target)
     receipt_path = admin / ownership.NAME
     receipt = json.loads(receipt_path.read_text())
-    receipt.pop("scheduledBinding", None)  # exercise actual pre-T1475 storage
+    receipt.pop("scheduledBinding", None)
     for field in ("workspaceIdentity", "taskIdentity", "identity", "registration"):
-        receipt[field][0] += 1  # only the obsolete observation changes
+        receipt[field][0] += 1
     receipt_path.write_text(json.dumps(receipt))
     before = receipt_path.read_bytes()
     refs = git(primary, "show-ref")
@@ -112,8 +111,6 @@ def test_old_key_and_nested_proof_reconcile_only_original(resources, monkeypatch
     ledger_path = root / "tmp/.pivan-maintenance/retention-v1.json"
     ledger = json.loads(ledger_path.read_text())
     record = next(row for row in ledger["worktreeTerminals"].values() if row.get("removalProof"))
-    # Convert ONLY typed journal identities to the actual old tuple format and
-    # old hash algorithm. Owner bytes/content digests remain exactly unchanged.
     proof = record["removalProof"]
     def legacy(value):
         if isinstance(value, list):
@@ -252,16 +249,14 @@ def test_manual_owner_readers_ignore_historical_device_but_refuse_replacement(re
     path = ownership.registration(target) / ownership.NAME
     receipt = _json.loads(path.read_text())
     for field in ("workspaceIdentity", "taskIdentity", "identity", "registration"):
-        receipt[field][0] += 11  # OS renumbered devices; same inodes/types/births
+        receipt[field][0] += 11
     path.write_text(_json.dumps(receipt))
     assert ownership.owner(target)["exclusive"] is True
-    # Legacy receipts without birth evidence remain readable by inode/type.
     for field in ("identity", "registration"):
         receipt[field][3] = None
     path.write_text(_json.dumps(receipt))
     assert ownership.owner(target)["exclusive"] is True
     assert task_scratch.same_object([1, 5, 16384, None], [2, 5, 16384, 1.5])
-    # Replacement (inode/type) or conflicting birth never matches.
     assert not task_scratch.same_object([1, 5, 16384, 1.0], [1, 6, 16384, 1.0])
     assert not task_scratch.same_object([1, 5, 16384, 1.0], [1, 5, 32768, 1.0])
     assert not task_scratch.same_object([1, 5, 16384, 1.0], [1, 5, 16384, 2.0])

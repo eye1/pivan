@@ -1,4 +1,3 @@
-"""Unsupported legacy records are refused; independent v1 coverage stays supported."""
 import copy
 import json
 import subprocess
@@ -51,7 +50,7 @@ def tree_hashes(root):
 def test_historical_integrity_never_adopts_executes_or_writes(tmp_path, version, noise):
     run_state = "running"
     value = historical(version, run_state)
-    value["hitlGates"]["reviewPr"] = True  # Retained selection is not current approval.
+    value["hitlGates"]["reviewPr"] = True
     task = historical_task(tmp_path, value)
     before = tree_hashes(tmp_path)
     with pytest.raises(mod.ValidationError):
@@ -64,9 +63,6 @@ def test_historical_integrity_never_adopts_executes_or_writes(tmp_path, version,
 
 @pytest.mark.parametrize("version", [2, 3])
 def test_scope_cannot_adopt_unsupported_history(tmp_path, version):
-    # Unsupported schema rejection happens before nested state, journal or
-    # optional override parsing. Their old cross-product did not test those
-    # guards. Supported-schema negatives live in test_rh_kanban_json_validate.
     task = historical_task(tmp_path, historical(version))
     before = tree_hashes(tmp_path)
     with pytest.raises(mod.ValidationError, match="schemaVersion must be 1"):

@@ -1,4 +1,3 @@
-/** Native/helper contract: complete whole-hour periods, in seconds, max ten years. */
 export interface CleanupPolicy {
   worktreeSeconds: number;
   disposableScratchSeconds: number;

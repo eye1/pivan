@@ -1,4 +1,3 @@
-"""The single proved English Safari AX route. Effects never enable inspection."""
 from __future__ import annotations
 
 import hashlib
@@ -70,7 +69,7 @@ class Safari:
     def compile(self):
         if platform.system() != "Darwin":
             raise CaptureError("macos-required", "unsupported")
-        self.guard()  # Resource/cancellation admission precedes a cold compiler invocation.
+        self.guard()
         root = private_directory(self.state_root)
         source = Path(__file__).with_name("safari_ax.m")
         digest = hashlib.sha256(source.read_bytes()).hexdigest()[:20]
@@ -122,7 +121,6 @@ class Safari:
 
     def diagnostic(self):
         body = json.dumps({"type": "memory-diagnostic-export", "responseTimeoutMs": 20000, "limit": 15}).encode()
-        # A fixed loopback connection has no proxy, cookie jar or redirect handler.
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=22)
         try:
             connection.request("POST", "/command", body, {"Content-Type": "application/json"})
@@ -139,7 +137,6 @@ class Safari:
             connection.close()
 
     def inspection(self, revoke=False):
-        """Native truth, independent of About/DOM. Never enables or toggles."""
         self.guard()
         command = "web-inspector-revoke" if revoke else "web-inspector-status"
         body = json.dumps({"type": command, "expectedAppIdentity": self.baseline["appIdentity"]}).encode()
@@ -211,9 +208,6 @@ class Safari:
                     or str(self.port) != str(diagnostic["identity"].get("bridgePort"))):
                 raise CaptureError("development-instance-mismatch", "identity")
         else:
-            # NSBundle version describes files on disk, which an updater can replace
-            # while the admitted older process keeps running. PID/start plus native
-            # status bind the live target; keep both versions as separate provenance.
             if origin.scheme != "pivan":
                 raise CaptureError("app-origin-mismatch", "identity")
         if not self.app["bundle"] and development and self.app["executable"].endswith("/src-tauri/target/debug/Pivan"):
@@ -257,8 +251,6 @@ class Safari:
         while time.monotonic() < end:
             self.guard()
             value = predicate()
-            # Native observation may block: a late acknowledgment must not evade
-            # cancellation, the overall capture budget or this phase's deadline.
             self.guard()
             if time.monotonic() >= end:
                 break
@@ -393,7 +385,7 @@ class Safari:
 
     def snapshot(self):
         self.recording(True)
-        self.button("Take snapshot")  # Exactly once. Exported graph, not AXPress, is the acknowledgment.
+        self.button("Take snapshot")
 
     def _completed_snapshot_row(self):
         return any(node.get("AXRole") in ("AXStaticText", "AXCell") and
@@ -406,27 +398,19 @@ class Safari:
         self.recording(False)
         if self._completed_snapshot_row():
             raise CaptureError("preexisting-snapshot-row", "identity")
-        self.button("Take snapshot")  # One public camera, no Start/Stop/tracking.
-        # Heap completion is asynchronous work, not an ordinary UI acknowledgment.
-        # Observe longer without another camera request; the capture guard still
-        # enforces its unchanged overall duration/resource/cancellation budgets.
+        self.button("Take snapshot")
         self.wait(self._completed_snapshot_row, seconds=60,
                   timeout_code="inactive-snapshot-completion-timeout")
-        # This Inspector refreshes timeline Export on attachment/capturing-state
-        # changes, not inactive heap-record addition. Reattach through public tabs;
-        # never start a recording just to make Export available.
         self.action(control(self.tree(), "Elements", "AXRadioButton"))
         self.action(control(self.tree(), "Timelines", "AXRadioButton"))
         self.wait(lambda: control(self.tree(), "Export").get("AXEnabled"),
                   timeout_code="inactive-snapshot-export-readiness-timeout")
-        self.recording(False)  # Export readiness is not evidence of inactivity.
+        self.recording(False)
 
     def stop(self):
         if not self.stop_requested:
             node = self.wait(lambda: self._recording_control())
             if _matches_control(node, "Stop recording"):
-                # The same UI button toggles Start/Stop. An uncertain Stop must
-                # never be re-pressed during cleanup and accidentally restart it.
                 self.stop_requested = True
                 self.action(node)
         self.wait(lambda: self._recording_control(False))
@@ -466,7 +450,7 @@ class Safari:
     def cleanup(self, revoke):
         previous_guard = self.guard
         self.cleanup_deadline = time.monotonic() + 30
-        self.guard = lambda: None  # Cancellation cannot suppress stop/detach attempts.
+        self.guard = lambda: None
         result = {"recordingStopped": not self.attach_attempted, "detached": not self.attach_attempted,
                   "revocationRequested": revoke and self.attach_attempted, "revoked": False,
                   "configurationRestored": self.previous_instruments is None, "errors": []}
@@ -513,8 +497,6 @@ class Safari:
                     result["errors"].append(error.code)
             if self.owned_inspector:
                 try:
-                    # Native revocation already initiates closure. Do not race it by
-                    # querying/pressing a Close control on the disappearing window.
                     if not result["revoked"] and self.inspector in self.windows():
                         try:
                             self.action(select(self.tree(), AXRole="AXButton", AXSubrole="AXCloseButton"))

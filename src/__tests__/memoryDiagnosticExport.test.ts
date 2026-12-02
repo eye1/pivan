@@ -250,8 +250,6 @@ describe("memoryDiagnosticExport", () => {
       cockpitSessionRecords: { 1: { taskPath: "/ws/epics/E/T" } },
     });
 
-    // Lifecycle projection is shared with the bridge; DOM sampling is covered by
-    // the connected bridge suite, not the deleted About-only sampler.
     const dom = { lifecycle };
     const report = buildMemoryDiagnosticExport({
       about: ABOUT,

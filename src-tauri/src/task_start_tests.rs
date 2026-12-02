@@ -17,7 +17,6 @@ mod contract {
             assert!(read_limited(&path, limit)
                 .unwrap_err()
                 .contains(&limit.to_string()));
-            // Simulate growth after stat: the read itself consumes cap+1 and refuses.
             payload.extend_from_slice(b"more unread bytes");
             let mut reader = std::io::Cursor::new(payload);
             assert!(bounded_bytes(&mut reader, limit)
@@ -29,7 +28,7 @@ mod contract {
         payload.resize(TASK_METADATA_LIMIT as usize, b' ');
         fs::write(&path, &payload).unwrap();
         assert!(read_metadata(&path).is_ok());
-        assert!(read(&path).is_err()); // Metadata allowance never widens requests.
+        assert!(read(&path).is_err());
         let alias = root.path().join("alias.json");
         std::os::unix::fs::symlink(&path, &alias).unwrap();
         assert!(read_metadata(&alias).is_err());
@@ -507,7 +506,6 @@ mod contract {
         let mut f = Fixture::new();
         f.declare(&f.a, &f.b);
         f.declare(&f.b, &f.c);
-        // Blocked downstream declarations can be approved, never bypass readiness at launch.
         fs::write(
             f.b.join("checklist.md"),
             "## Status: 🟡 Not started\nBlocked by: E0005/T0001 — predecessor\n",

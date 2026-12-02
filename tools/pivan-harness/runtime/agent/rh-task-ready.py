@@ -25,9 +25,6 @@ def load(name):
     spec.loader.exec_module(module)
     return module
 
-
-# Only these fixed diagnostics cross the public helper boundary. Private records and
-# incidental exception text must never become messages, paths, or correlation IDs.
 REFUSALS = {
     "origin-channel-missing": ("origin", "inspect-kanban", "Missing guided-creator handoff channel; do not use this operation to reauthorize an already-started worker. This refusal alone does not determine worker authority. Inspect the exact existing session and current controls; use manual Kanban Start only if no worker exists."),
     "origin-channel-unavailable": ("origin", "inspect-kanban", "Originating app channel is unavailable or malformed; inspect recorded session evidence before normal Kanban recovery."),
@@ -68,7 +65,6 @@ def read_record(path, reason):
 
 
 def consumed_text(path):
-    """Read only a bounded regular file, without following aliases or blocking on FIFOs."""
     if not stat.S_ISREG(path.lstat().st_mode):
         raise ValueError(f"unsafe consumed file: {path.name}")
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -95,8 +91,6 @@ def verify(task, workspace):
         raise ValueError("task target must be a directory")
     identity = task.stat()
     checklist = consumed_text(task / "checklist.md")
-    # Protect an active creator and explicit lifecycle disposition, not packet quality.
-    # Missing markers, navigation, spec/exemption, plan/trace and INDEX are advisory.
     if re.search(r"^\*\*Task creation state:\*\* creating\s*$", checklist, re.M):
         raise ValueError("task creation transaction is still in progress")
     if re.search(r"^## Status: (?:🔵 Proposed|❌ Cancelled|✅ Done)\s*$", checklist, re.M):
@@ -109,12 +103,9 @@ def verify(task, workspace):
         if (not isinstance(metadata, dict) or type(metadata.get("schemaVersion")) is not int
                 or metadata["schemaVersion"] != 1):
             raise ValueError("unsupported Kanban mutation representation; raw inspection remains available")
-        # Actual eligibility/Stop/Pause/claims are reread by their native owners.
     current = task.stat()
     if task.resolve(strict=True) != task or (current.st_dev, current.st_ino) != (identity.st_dev, identity.st_ino):
         raise ValueError("task directory replaced during verification")
-    # Bind the concrete target, not editorial bytes or an engineering certificate.
-    # Existing publication/chain/message identities and worker claims stay independent.
     binding = f"task-target-v1\0{task}\0{identity.st_dev}:{identity.st_ino}"
     return hashlib.sha256(binding.encode()).hexdigest()
 
@@ -167,13 +158,11 @@ def handoff(task):
     request = channel / f"ready-{event}.json"
     result = channel / f"outcome-{event}.json"
     if not request.exists():
-        verified_target(task, workspace)  # No lock file or creator writes for unsafe targets.
+        verified_target(task, workspace)
     with (channel / "ready-producer.lock").open("a") as producer_lock:
         fcntl.flock(producer_lock, fcntl.LOCK_EX)
         if not request.exists():
-            # Serialize creator completion: concurrent/replayed requests must never sync
-            # task files after an earlier request could have launched implementation.
-            initial_digest, initial_chain = verified_target(task, workspace)  # Recheck under producer exclusion.
+            initial_digest, initial_chain = verified_target(task, workspace)
             try:
                 subprocess.run([sys.executable, str(AGENT / "rh-sync-progress.py"), task.parent.name, task.name.split("-", 1)[0], "--handoff-digest", initial_digest], cwd=workspace, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, env={**os.environ, "PIVAN_WORKSPACE_ROOT": str(workspace)})
             except (OSError, subprocess.SubprocessError) as error:
@@ -189,7 +178,7 @@ def handoff(task):
                 stream.flush()
                 os.fsync(stream.fileno())
             try:
-                os.link(temporary, request)  # Immutable, atomic, no overwrite on concurrent requests.
+                os.link(temporary, request)
             except FileExistsError:
                 pass
             finally:

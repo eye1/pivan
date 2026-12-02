@@ -1,4 +1,3 @@
-// Checked corrections for the one pinned Claude Code resource, never installed files.
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
@@ -10,7 +9,6 @@ function replace(source, before, after, count = 1) {
   return source.replaceAll(before, after);
 }
 
-/** Pure, exact-pin transform; exported for input/result and behavior regressions. */
 export function patchClaudeCodeSource(relative, source) {
   if (relative === "src/transcript.ts") {
     source = replace(
@@ -139,7 +137,6 @@ function clone<T>(value: T): T {`,
       "      input.onEvent?.(event);",
       "      input.onEvent?.(event, receivedMs);",
     );
-    // Pi auto-retries only error text its classifier recognizes ("terminated").
     return replace(
       source,
       'reject(new Error(`Claude Code exited from signal ${signal ?? "unknown"}`));',
@@ -217,7 +214,6 @@ function applyBundle(bundle) {
       throw new Error(`Claude Code patch result mismatch: ${relative}`);
     changes.push([path, patched]);
   }
-  // Validate every target before writing any bytes; warm runs are no-ops.
   for (const [path, patched] of changes) writeFileSync(path, patched);
 }
 

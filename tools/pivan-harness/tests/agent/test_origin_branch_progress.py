@@ -1,4 +1,3 @@
-"""Integrated progress under deterministic elapsed time, never wall-clock sleeps."""
 from copy import deepcopy
 from datetime import timedelta
 import json
@@ -41,12 +40,11 @@ def test_integrated_effect_gets_time_after_sibling_or_planning_pressure(branch_f
         original = scheduled.inspect
 
         def inspect(*args, **kwargs):
-            clock.advance(300)  # Physical planning is not branch work.
+            clock.advance(300)
             return original(*args, **kwargs)
 
         monkeypatch.setattr(scheduled, "inspect", inspect)
     else:
-        # Repeated real present proofs fill the old plan-all-before-effect path.
         candidates = [(task, metadata["repositories"][0])] * 16
         original = branches.catalog
         first = True
@@ -88,7 +86,6 @@ def mixed_catalog(fixture, count=160):
         (other / "kanban.json").write_text(json.dumps(saved))
     git(root, "add", ".")
     git(root, "commit", "-m", "mixed historical associations across candidate windows")
-    # Provider transport only is synthetic, matching every real present ref.
     original = branches.api
 
     def api(budget, primary, endpoint):
@@ -105,9 +102,6 @@ def mixed_catalog(fixture, count=160):
 def test_mixed_catalog_makes_bounded_repeated_opportunity_progress(branch_fixture, monkeypatch):
     branches, root, _, primary, *_ = branch_fixture
     present, api = mixed_catalog(branch_fixture)
-    # This scenario measures origin orchestration, not repetitions of the
-    # unrelated per-task scratch/physical provenance scans. Those stay real in
-    # the integrated sibling-pressure case and adjacent retention suites.
     import task_retention_scheduled as scheduled
     monkeypatch.setattr(retention, "inspect", lambda *_args, **_kwargs: ([], {}))
     monkeypatch.setattr(scheduled, "inspect", lambda *_args, **_kwargs: ([], {}))
@@ -118,8 +112,6 @@ def test_mixed_catalog_makes_bounded_repeated_opportunity_progress(branch_fixtur
 
     def run(budget, primary, *args, **kwargs):
         budget.timeout()
-        # Fast absent refs still cost real transport time; provider proofs cost
-        # additional time without changing any eligibility result.
         clock.advance(1 if "ls-remote" in args else 0.05)
         return original(budget, primary, *args, **kwargs)
 
@@ -127,9 +119,6 @@ def test_mixed_catalog_makes_bounded_repeated_opportunity_progress(branch_fixtur
     local = git(primary, "show-ref")
     history = {p: p.read_bytes() for p in root.glob("epics/*/T*/*") if p.is_file()}
     deleted = set()
-    # 128 nonempty candidates cross the real 64-candidate window. Three
-    # opportunities at stride 63 cover wraparound and interleaved effects;
-    # 1500 on-disk tasks/20 replays added volume, not a distinct decision.
     for hour in range(3):
         before = clock.now
         result = rows(branch_fixture, apply=True, now=NOW + timedelta(hours=hour))
@@ -150,9 +139,6 @@ def test_exhausted_prefix_cannot_strand_rotating_residues(branch_fixture, monkey
     monkeypatch.setattr(scheduled, "inspect", lambda *_args, **_kwargs: ([], {}))
     candidates = [(task, {**metadata["repositories"][0], "featureBranch": f"slow-{i:03d}"}) for i in range(127)]
     candidates.append((task, metadata["repositories"][0]))
-    # Live inventory order is canonical, independent of catalog array order.
-    # Align first start to 0: coprime stride 63 visits 0,63,126, reaching the
-    # real live candidate at sorted position 127 despite four slow prefixes.
     start_time = NOW + timedelta(hours=(-int(NOW.timestamp()) // 3600) % 128)
     monkeypatch.setattr(branches, "catalog", lambda *_: candidates)
     observed = git(primary, "rev-parse", "t0001-feature")
@@ -179,7 +165,6 @@ def test_exhausted_prefix_cannot_strand_rotating_residues(branch_fixture, monkey
 
 def test_stop_after_first_effect_prevents_next_effect(branch_fixture, monkeypatch):
     branches, _, task, primary, _, metadata, _ = branch_fixture
-    # Two actual live resources, not duplicate observations of one association.
     git(primary, "branch", "t0001-second")
     git(primary, "push", "origin", "t0001-second")
     metadata["repositories"].append({**metadata["repositories"][0], "featureBranch": "t0001-second"})
@@ -244,5 +229,5 @@ def test_single_candidate_exhaustion_never_restarts_allowance(branch_fixture, mo
     monkeypatch.setattr(branches, "final_fence", fence)
     result = rows(branch_fixture, apply=True)
     assert result[0]["state"] == "skipped" and "budget" in result[0]["reason"], result
-    assert clock.now == 80  # Concrete effect checks share the original window.
+    assert clock.now == 80
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")

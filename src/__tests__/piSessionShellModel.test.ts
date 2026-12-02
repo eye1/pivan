@@ -265,7 +265,6 @@ describe("piSessionShellModel", () => {
       "ten",
       "other",
     ]);
-    // Cosmetic role-looking rename cannot change a captured launch identity.
     expect(
       reconcilePiSessionPlacement(
         sorted,

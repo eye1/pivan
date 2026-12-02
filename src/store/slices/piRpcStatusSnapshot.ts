@@ -6,7 +6,6 @@ import {
 } from "../../shared/piSessionStatus";
 import type { PiRpcSessionState } from "../../features/session-interaction/state/piRpcSlice";
 
-/** Metadata refresh must not overwrite the run's lifecycle or failure outcome. */
 export function applyPiRpcStatusSnapshot(
   session: PiRpcSessionState,
   snapshot: Partial<Omit<PiSessionStatusSnapshot, "status">>,

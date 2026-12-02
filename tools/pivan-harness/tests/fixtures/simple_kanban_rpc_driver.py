@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Provider-free transport for the disposable T1131 old-flow smoke only."""
 import json
 import os
 from pathlib import Path
@@ -24,8 +23,6 @@ def run():
     assert (workspace / "AGENTS.md").read_text() == MARKER
     root = workspace.parent.parent
     task = workspace / "epics/E9999-test-epic/T0001-simple-flow"
-    # Older Pi exports task tool context through its extension, not process env.
-    # Model-list probes have no task prompt and are not counted as task workers.
     session = Path(sys.argv[sys.argv.index("--session") + 1]) if "--session" in sys.argv else root / "model-probe.jsonl"
     now = datetime.now(timezone.utc).isoformat()
     if not session.exists():
@@ -71,7 +68,6 @@ def run():
             if not (root / "first-start").exists():
                 declare("qa", "Inspect the explicit QA lane.")
                 (root / "first-start").touch()
-                # Stay alive until the controller explicitly closes this owned worker.
                 return
             declare("qa", "Reaffirm QA after exact-file Resume.")
             (root / "resumed").touch()
@@ -92,12 +88,8 @@ def run():
             metadata["scheduler"]["lastOutcome"] = metadata["handoffEvidence"]
             metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
             if (root / "attributed-completion").exists():
-                # Deliberately adverse disposable inputs, never live task/provider facts.
                 checklist.write_text(checklist.read_text().replace("- [x] Verify the isolated fixture.", "- [ ] Verify the isolated fixture."))
                 metadata["scheduler"]["runState"] = "failed"
-                # This provider-free driver reports zero usage in get_session_stats.
-                # Bind that actual fixture fact before snapshotting, so the independent
-                # async telemetry write (None -> 0) is not mistaken for finalizer damage.
                 metadata["scheduler"]["sessionCostUsd"] = 0
                 metadata["scheduler"]["lastOutcome"] = "Disposable worker failed; no passing result claimed."
                 metadata["handoffEvidence"] = "Local validation failed; review remains pending."
@@ -122,8 +114,6 @@ def run():
         request = json.loads(line)
         kind = request.get("type")
         if kind == "prompt":
-            # Capture actual app dispatch at the substituted provider boundary;
-            # do not reconstruct a renderer string or execute prompt instructions.
             append(root / "dispatched-prompts.jsonl", {"session": str(session), "requestId": request.get("id"), "message": request.get("message", "")})
         data = {}
         if kind == "set_session_name":
@@ -137,8 +127,6 @@ def run():
         elif kind == "get_commands": data = {"commands": []}
         elif kind == "get_session_stats": data = {"cost": 0, "tokens": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}
         if kind == "prompt" and (root / "start-lifecycle").exists():
-            # Idle-model Start smoke: never edit a checklist or run task helpers.
-            # Match Pi's preflight response semantics while real native/workflow IO runs.
             candidates = [candidate for candidate in (workspace / "epics/E9999-test-epic").glob("T*-*") if str(candidate) in request.get("message", "")]
             assert len(candidates) == 1, "Expected exact disposable task prompt"
             task = candidates[0]
@@ -149,7 +137,7 @@ def run():
             if mode == "bookkeeping-failure":
                 trace = task / "trace.md"
                 trace.rename(task / "retained-trace.md")
-                trace.mkdir()  # Real read failure after acceptance/promotion, not mocked app state.
+                trace.mkdir()
             append(root / "workers.jsonl", {"pid": os.getpid(), "session": str(session), "task": str(task), "mode": mode, "checklistWrites": 0})
             running.set()
             emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})

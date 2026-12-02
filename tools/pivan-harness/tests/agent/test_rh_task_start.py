@@ -126,7 +126,7 @@ def test_automatic_completion_only_after_entire_finalizer_tail(fixture, monkeypa
     if stage == "success":
         assert result.outcome == "finalized"
         assert json.loads((channel / "start-completion.json").read_text()) == binding
-    assert not list(channel.glob("request-*"))  # no per-task registration ceremony
+    assert not list(channel.glob("request-*"))
 
 
 @pytest.mark.parametrize("minimum_bytes", [20611, 22888, 270000])
@@ -263,7 +263,6 @@ def test_missing_creator_origin_does_not_adjudicate_recorded_worker(tmp_path, en
     task = finalize(tmp_path / "epics/E0005-test/T0951-ready")
     (tmp_path / "AGENTS.md").write_text("# Disposable workspace\n")
     (tmp_path / "README.md").write_text("# Disposable tasks\n")
-    # Coding-like facts are retained evidence, never inferred native consent.
     (task / ".lock").write_text('{"owner": "fixture-worker"}')
     (task / "kanban.json").write_text(json.dumps({
         "schemaVersion": 1, "currentLane": "Coding", "substate": "Running",

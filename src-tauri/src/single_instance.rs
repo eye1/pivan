@@ -1,4 +1,3 @@
-//! Production admission only. The kernel owns lifetime; retained files are not owners.
 use std::fs::File;
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
@@ -9,7 +8,6 @@ pub struct Guard {
     _file: File,
 }
 
-/// No environment/bridge bypass: only development builds omit production admission.
 pub fn acquire_if_enabled() -> Result<Option<Guard>, String> {
     if cfg!(debug_assertions) {
         return Ok(None);
@@ -87,7 +85,6 @@ fn acquire(directory: &Path) -> Result<Guard, String> {
         ) {
             return Err(error.to_string());
         }
-        // The kernel, not saved PID bytes, identifies a genuine restart parent.
         if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut lock) } < 0 {
             return Err(std::io::Error::last_os_error().to_string());
         }
@@ -129,8 +126,6 @@ fn acquire(directory: &Path) -> Result<Guard, String> {
     Ok(Guard { _file: file })
 }
 
-/// Keep restart a genuine child for bounded admission, without sharing stdio
-/// (a closed launcher pipe must not kill the replacement) or its process group.
 pub(crate) fn replacement_command(
     binary: &Path,
     args: impl IntoIterator<Item = std::ffi::OsString>,

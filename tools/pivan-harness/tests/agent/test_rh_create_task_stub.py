@@ -1,9 +1,3 @@
-"""Publication tests and standard-library-only fixtures shared with Rust/app smoke.
-
-Keep this module importable without site-packages. Pytest-specific publication
-boundary cases live in sibling modules instead.
-"""
-
 import importlib.util
 import json
 import os
@@ -53,8 +47,6 @@ def git(cwd: Path, *args: str, check: bool = True):
 
 
 def write_workspace_skeleton(ws: Path, epic_slug="E9999-test-epic") -> None:
-    # Match the shipped workspace diagnostic namespace. Changing diagnostic
-    # snapshots must not become publication/recovery inputs in this fixture.
     (ws / ".gitignore").write_text(".pivan-state-log/\n")
     scripts = ws / "scripts" / "agent"
     scripts.mkdir(parents=True)
@@ -86,12 +78,10 @@ def init_repo_with_remote(tmp: Path, epic_slug="E9999-test-epic", *, _seeded=Tru
             tmp, key=("publication", epic_slug),
             build=lambda seed: init_repo_with_remote(seed, epic_slug, _seeded=False)):
         ws = tmp / "ws"
-        # The copied history is immutable input, not a shared remote or result.
         git(ws, "remote", "set-url", "origin", str(remote))
         return ws, remote
     if not (fixture and fixture.copy_repository_seed(remote, bare=True, synchronous=True)):
         git(tmp, "init", "--bare", str(remote))
-        # Never detach housekeeping beyond the disposable fixture's lifetime.
         git(remote, "config", "receive.autogc", "false")
     ws = tmp / "ws"
     ws.mkdir()
@@ -99,7 +89,6 @@ def init_repo_with_remote(tmp: Path, epic_slug="E9999-test-epic", *, _seeded=Tru
     if not (fixture and fixture.copy_repository_seed(
             ws, name="Test User", email="test@example.com", synchronous=True)):
         git(ws, "init", "-b", "main")
-        # Commit/fetch housekeeping must finish before fixtures are removed.
         git(ws, "config", "gc.autoDetach", "false")
         git(ws, "config", "maintenance.autoDetach", "false")
         git(ws, "config", "user.email", "test@example.com")
@@ -276,7 +265,7 @@ class TestIndexLockRecovery(unittest.TestCase):
             nonlocal calls
             calls += 1
             if calls == 2:
-                self.clock.now += 20  # no new global Git timeout
+                self.clock.now += 20
             return self.lock
         with mock.patch.object(self.stub, "run", side_effect=slow_retry):
             with self.assertRaisesRegex(self.stub.StubError, "exhausted"):
@@ -368,7 +357,6 @@ class TestIndexLockRecovery(unittest.TestCase):
 
 
 def contention_environment(root: Path, ws: Path, mode: str) -> dict[str, str]:
-    """Hold an actual fixture-owned Git lock on the first staging attempt."""
     wrapper_dir = root / "bin"
     wrapper_dir.mkdir()
     wrapper = wrapper_dir / "git"
@@ -398,18 +386,13 @@ def contention_environment(root: Path, ws: Path, mode: str) -> dict[str, str]:
             "REAL_GIT": shutil.which("git"), "LOCK_TEST_ROOT": str(root), "LOCK_TEST_MODE": mode,
             "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
 
-
-# These are the only commands that can inject races in task_publication_race.py.
-# Everything else remains real Git, without an unrelated Python startup.
 PUBLICATION_RACE_COMMANDS = ("push", "fetch", "merge-base", "reset", "merge")
 
 
 def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, source_cli: bool = False) -> dict[str, str]:
-    """Publish the real attempted object, then deterministically lose the push result."""
     wrapper_dir = root / "bin"
     wrapper_dir.mkdir()
     wrapper = wrapper_dir / "git"
-    # Reservation locks are normal workspace scratch, not deliverables.
     with (ws / ".git/info/exclude").open("a") as exclude:
         exclude.write("\n/tmp/\n")
     fixture = HARNESS_ROOT / "tests/fixtures/task_publication_race.py"
@@ -426,15 +409,11 @@ def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, sou
     (channel / "context.json").write_text(json.dumps({
         "schemaVersion": 1, "origin": "publication-race", "workspaceRoot": str(ws.resolve()),
     }))
-    # Own this policy for every child (including the other publisher), rather than
-    # inheriting local CI's suppression and accidentally staging caches on Linux.
     env = {**os.environ, "PATH": str(wrapper_dir) + os.pathsep + os.environ["PATH"],
            "PYTHONDONTWRITEBYTECODE": "1",
            "REAL_GIT": shutil.which("git"), "RACE_ROOT": str(root), "RACE_MODE": mode,
            "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
     if source_cli:
-        # The supported CLI owns managed Git PATH selection. Intercept only fixture
-        # workspace Git subprocesses, as in the existing commit-recovery CLI smoke.
         injection = root / "injection"
         injection.mkdir()
         (injection / "sitecustomize.py").write_text(
@@ -560,7 +539,6 @@ class TestCreateTaskStub(unittest.TestCase):
 
     def test_ordinary_e0001_recovery_preserves_identity(self):
         epic = "E0001-harness-improvements"
-        # E0001 uses the same ordinary recovery/receipt identity contract.
         for mode in ("tip",):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as name:
                 root = Path(name)
@@ -636,7 +614,6 @@ class TestCreateTaskStub(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="race 'prefilter ") as name:
             root = Path(name)
             ws, _ = init_repo_with_remote(root)
-            # Ordinary commands must not depend on the race interpreter at all.
             with mock.patch.object(sys, "executable", str(root / "missing interpreter")):
                 env = publication_race_environment(root, ws)
             home = root / "isolated home"
@@ -677,7 +654,6 @@ class TestCreateTaskStub(unittest.TestCase):
             env["REAL_GIT"] = str(child)
             result = run([str(root / "bin/git"), "status"], cwd=ws, env=env)
             self.assertEqual(result.returncode, -signal.SIGKILL)
-            # exec forwarding leaves no wrapper process to orphan on cancellation.
             child.write_text('#!/bin/sh\nprintf "%s" "$$" > "$READY"\nexec sleep 20\n')
             env["READY"] = str(root / "ready")
             neighbor = subprocess.Popen(["sleep", "20"], start_new_session=True)
@@ -773,7 +749,6 @@ class TestCreateTaskStub(unittest.TestCase):
                     self.assertTrue((ws / "scripts/agent/task_ids.py").read_text().endswith("# local work\n"))
                 else:
                     self.assertEqual(git(ws, "status", "--porcelain").stdout, "")
-                # Producer redelivery of the recovered result must retain one receipt/sequence.
                 stub = load_stub_module()
                 with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.dict(os.environ, {"PIVAN_TASK_CREATED_CHANNEL": str(root / "channel")}):
                     stub.notify_task_created(payload)
@@ -857,7 +832,6 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertEqual(git(ws, "rev-parse", "HEAD").stdout, git(ws, "rev-parse", "origin/main").stdout)
 
     def test_source_cli_publication_smoke(self):
-        # Direct helper tests own recovery branches; CLI adds dispatch and status.
         for mode in ("ordinary", "fetch-failed"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory(prefix="source cli publication ") as name:
                 root = Path(name)
@@ -993,8 +967,6 @@ class TestCreateTaskStub(unittest.TestCase):
                 status = git(ws, "status", "--porcelain").stdout
                 remote_head = git(remote, "rev-parse", "main").stdout
                 tasks = sorted(path.name for path in (ws / "epics/E9999-test-epic").iterdir())
-                # The independent origin-publication owner still serializes
-                # receipts/body effects; the removed workspace lock is not a gate.
                 import fcntl
                 with (channel / "publication.lock").open("a") as observer:
                     with self.assertRaises(BlockingIOError):
@@ -1007,7 +979,6 @@ class TestCreateTaskStub(unittest.TestCase):
                 self.assertEqual(sorted(path.name for path in (ws / "epics/E9999-test-epic").iterdir()), tasks)
                 self.assertEqual(list(channel.glob("receipt-*.json")), [])
             finally:
-                # Always settle the real publisher before removing its workspace.
                 release.touch()
                 first_output = first.communicate(timeout=45)
                 if "contender" in locals():
@@ -1311,8 +1282,6 @@ class TestCreateTaskStub(unittest.TestCase):
                 cwd=ws,
             )
             self.assertEqual(first.returncode, 0, first.stderr)
-            # Creation now tracks kanban.json; use optional friction.md to keep
-            # exercising an actually untracked unrelated task-state file.
             friction = ws / "epics" / "E9999-test-epic" / "T0001-existing-task" / "friction.md"
             friction.write_text("# Friction — local untracked task-state noise\n")
 
@@ -1331,8 +1300,6 @@ class TestCreateTaskStub(unittest.TestCase):
     def test_allows_unrelated_untracked_task_state_under_existing_task_other_epic(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             ws, _remote = init_repo_with_remote(Path(tmp_name))
-            # Reproduces the observed T0112-creation blocker: an untracked
-            # kanban.json under an existing task folder in a DIFFERENT epic.
             other_task = ws / "epics" / "E8888-other-epic" / "T0331-rust-hotspot"
             other_task.mkdir(parents=True)
             (other_task / "kanban.json").write_text("# Kanban — other epic untracked state\n")
@@ -1351,8 +1318,6 @@ class TestCreateTaskStub(unittest.TestCase):
     def test_blocks_untracked_target_task_subpath(self):
         with tempfile.TemporaryDirectory() as tmp_name:
             ws, _remote = init_repo_with_remote(Path(tmp_name))
-            # Untracked file nested under the would-be target task path must stay
-            # a hard blocker (commit hygiene + retry-cleanup rmtree safety).
             subpath = ws / "epics" / "E9999-test-epic" / "T0001-new-task"
             subpath.mkdir(parents=True)
             (subpath / "plan.md").write_text("local conflicting target task content\n")
@@ -1503,7 +1468,7 @@ class TestInitialSyncRecovery(unittest.TestCase):
         def release(delay):
             self.clock.sleep(delay)
             self.assertEqual(self.index.read_bytes(), index)
-            self.lock.unlink()  # Fixture holder releases only its own lock.
+            self.lock.unlink()
         self.recovery.sleep = release
         self.assertEqual(self.stub.fetch_and_fast_forward_main(self.recovery), target)
         self.assertEqual(self.clock.delays, [0.1])
@@ -1563,7 +1528,6 @@ class TestInitialSyncRecovery(unittest.TestCase):
     def test_changed_inputs_during_wait_refuse_before_merge(self):
         for mode in ("HEAD", "branch", "index", "tracked", "untracked", "target"):
             with self.subTest(mode=mode):
-                # Each mutation is isolated in a fresh fixture.
                 root = self.root / mode
                 root.mkdir()
                 ws, _ = init_repo_with_remote(root)

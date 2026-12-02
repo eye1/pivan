@@ -1,4 +1,3 @@
-"""Fresh REST groups: sequential full readers, bounded latest-only fanout; no authority."""
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
@@ -26,7 +25,6 @@ def validate_endpoints(endpoints):
 
 
 class RestBatch:
-    """One observation's configured credential, never persisted or put in argv."""
     def __init__(self):
         self.credential = None
         self.credential_error = None
@@ -45,17 +43,11 @@ class RestBatch:
                         "configured GitHub credential unavailable for fresh REST batch")
                 self.credential = token
             except (OSError, ValueError, subprocess.TimeoutExpired):
-                # Never include credential-provider stderr or command input in diagnostics.
                 self.credential_error = "configured GitHub credential unavailable for fresh REST batch"
                 raise ValueError(self.credential_error) from None
         return self.credential
 
     def read_latest(self, endpoints, timeout):
-        """At most three independent latest manifests, within one existing budget.
-
-        Each response keeps its own byte framing/process; the sequential full
-        readers are unchanged. The credential is acquired before worker admission.
-        """
         validate_endpoints(endpoints)
         deadline = time.monotonic() + min(30, timeout)
         self.token(deadline)
@@ -90,20 +82,15 @@ class RestBatch:
                 'write-out = "\\nPIVAN-REST-END %{http_code} %{url_effective}\\n"',
             ]))
         try:
-            # -q first disables ambient curl config. No redirects, retries, parallelism,
-            # shell interpolation or credential-bearing argv/files. The parent bounds
-            # the entire group, not merely each socket/transfer's inactivity time.
             result = subprocess.run(["curl", "-q", "--config", "-"], input="\nnext\n".join(configs).encode("utf-8"),
                 capture_output=True, timeout=remaining, check=False)
             raw = result.stdout
         except subprocess.TimeoutExpired as error:
             raw = error.stdout or b""
         except OSError:
-            raw = b""  # Per-scope unavailable, never a scalar replay or stale fallback.
+            raw = b""
         if isinstance(raw, str):
-            raw = raw.encode("utf-8")  # Additive injected subprocess seam.
-        # Frame bytes before decoding: one malformed UTF-8 response must neither
-        # discard a complete valid sibling nor become valid through replacement.
+            raw = raw.encode("utf-8")
         parts = END.split(raw)
         results = {}
         for index, endpoint in enumerate(endpoints):

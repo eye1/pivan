@@ -1,4 +1,3 @@
-"""Cheap enrollment proof: prose is editable, embedded paths/ownership are not arbitrary."""
 import json
 from pathlib import Path
 import subprocess
@@ -32,7 +31,6 @@ class TestScaffoldOwnership(unittest.TestCase):
         legacy = workspace / ".agents/prompts/guided-create-task.md"
         legacy.parent.mkdir(parents=True)
         legacy.write_bytes(b"legacy customization\xff")
-        # The live tree is separate from scaffold enrollment, as in production.
         scaffold = self.root / "scaffold"
         scaffold.mkdir()
         (scaffold / "AGENTS.md").write_bytes((self.root / "AGENTS.md").read_bytes())

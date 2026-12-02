@@ -15,9 +15,9 @@ fn wake_requires_authorized_failure_settlement_and_one_write() {
     assert_eq!(recovery.reserve_read(0), None);
     recovery.input();
     recovery.hint(0);
-    assert_eq!(recovery.reserve_read(0), None); // Healthy running.
+    assert_eq!(recovery.reserve_read(0), None);
     recovery.failure(true);
-    assert_eq!(recovery.reserve_read(0), None); // Pi retry/end is not settlement.
+    assert_eq!(recovery.reserve_read(0), None);
     recovery.settle(false);
     let generation = recovery.reserve_read(1).unwrap();
     assert!(recovery.consume(generation, 2));
@@ -31,7 +31,6 @@ fn offline_restoration_and_late_failure_share_the_original_window() {
     let mut recovery = Recovery::default();
     recovery.input();
     recovery.hint(0);
-    // No read while offline; late failure still belongs to the active run at wake.
     recovery.failure(true);
     recovery.settle(false);
     recovery.hint(60_000);
@@ -74,10 +73,10 @@ fn pi_retry_precedes_recovery_and_success_or_abort_stays_idle() {
     let mut recovery = failed();
     recovery.hint(0);
     let stale = recovery.reserve_read(0).unwrap();
-    recovery.progress(); // Pi owns its retry.
+    recovery.progress();
     assert!(!recovery.consume(stale, 1));
     assert_eq!(recovery.reserve_read(1), None);
-    recovery.settle(false); // Successful completion.
+    recovery.settle(false);
     recovery.hint(2);
     assert_eq!(recovery.reserve_read(2), None);
     let mut aborted = failed();
@@ -106,7 +105,7 @@ fn a_failed_automatic_attempt_becomes_dormant_with_manual_fallback() {
     recovery.hint(0);
     let generation = recovery.reserve_read(0).unwrap();
     assert!(recovery.consume(generation, 1));
-    assert!(!recovery.exhausted(2)); // Acceptance is not a failed or completed run.
+    assert!(!recovery.exhausted(2));
     recovery.progress();
     recovery.failure(true);
     recovery.settle(false);

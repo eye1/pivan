@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""Deterministic Pi 0.85.1 transport for isolated live/history error smoke.
-
-No provider calls, credentials, task writes or normalized GUI events. Prepare a
-new scratch root, launch with its bin/pi and HOME, then send quota/auth/retry.
-Create ROOT/release-retry to permit recovery. lifecycle additionally streams text
-and tool facts; hold waits for abort. diagnostics emits synthetic failed tools and
-waits for ROOT/release-diagnostics before successful settlement. Active prompts
-are rejected with correlation, unless they carry streamingBehavior: then they are
-queued like Pi does. queue-run is a long turn (streamed text, one running tool) that
-waits for ROOT/release-queue-run or an abort, then delivers steering before its next
-model call and follow-ups once it would stop; clear_queue returns and empties the queue.
-Remove the release-queue-run gate between scenarios.
-"""
 import json
 import os
 from pathlib import Path
@@ -40,9 +27,6 @@ def prepare(root):
     state_dir.mkdir(parents=True)
     (state_dir / "workspace.json").write_text(json.dumps({"workspaceRoot": str(workspace)}))
     subprocess.run(["git", "init", "-b", "main", str(workspace)], check=True, capture_output=True)
-    # Native Pi children intentionally receive an app-managed python3 PATH shim.
-    # This external Pi substitute must use the interpreter that prepared it,
-    # even on source/CI hosts without an installed Pivan Python runtime.
     launcher = root / "bin/pi"
     launcher.write_text(
         f"#!/bin/sh\nexec {shlex.quote(sys.executable)} "
@@ -53,7 +37,6 @@ def prepare(root):
 
 
 def restore_fixture_model(model, entries):
-    """Honor the latest explicit selection, with legacy assistant fallback in order."""
     for entry in entries:
         if entry.get("type") == "model_change" and entry.get("provider") and entry.get("modelId"):
             model.update(provider=entry["provider"], id=entry["modelId"])
@@ -113,7 +96,6 @@ def rpc():
             print(json.dumps(event), flush=True)
 
     def emit_batch(events):
-        # One bounded write models JSONL already available before native parsing.
         with lock:
             sys.stdout.write("".join(json.dumps(event) + "\n" for event in events))
             sys.stdout.flush()
@@ -130,7 +112,6 @@ def rpc():
         return message
 
     def compact(request):
-        """Manual raw-protocol episode, deliberately without agent_settled."""
         state["compacting"] = True
         emit({"type": "compaction_start", "reason": "manual"})
         mode_path = root / "compaction-mode"
@@ -160,7 +141,6 @@ def rpc():
         emit({"type": "queue_update", "steering": list(queue["steering"]), "followUp": list(queue["followUp"])})
 
     def deliver(key):
-        """Pi drops a queued message from its queue, announces that, then starts the user message."""
         while queue[key]:
             text = queue[key].pop(0)
             emit_queue()
@@ -182,10 +162,10 @@ def rpc():
         while not (root / "release-queue-run").exists() and not cancelled.is_set() and time.monotonic() < deadline:
             time.sleep(0.05)
         emit({"type": "tool_execution_end", "toolCallId": "queue-tool", "toolName": "bash", "result": {"content": [{"type": "text", "text": "done"}]}, "isError": False})
-        deliver("steering")  # before the next model call
+        deliver("steering")
         attempt = assistant()
         emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
-        deliver("followUp")  # once the run would stop; an abort leaves queued messages to continue
+        deliver("followUp")
         state["active"] = False
         emit({"type": "agent_settled"})
 
@@ -208,9 +188,7 @@ def rpc():
             emit({"type": "agent_settled"})
             return
         if message in {"connection-recovery", "connection-offline", "connection-stopped", "connection-question", "connection-healthy"}:
-            # These raw hints are admitted only by the debug exact-marker adapter.
-            # Wake posts the real in-process workspace notification; never host sleep.
-            time.sleep(0.02)  # Strictly newer assistant identity than native input admission.
+            time.sleep(0.02)
             if message == "connection-healthy":
                 emit({"type": "pivan_connection_recovery_fixture_hint", "code": 0})
                 attempt = assistant()
@@ -220,7 +198,7 @@ def rpc():
                 emit({"type": "extension_ui_request", "id": "connection-question", "method": "confirm", "title": "Fixture approval required"})
                 for _ in range(3):
                     emit({"type": "pivan_connection_recovery_fixture_hint", "code": 0})
-                return  # Outstanding question is active, not a fabricated settlement.
+                return
             emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
             state["active"] = False
             emit({"type": "agent_settled", "aborted": message == "connection-stopped"})
@@ -240,13 +218,10 @@ def rpc():
             emit({"type": "agent_settled"})
             return
         if message in {"measurement", "measurement-missing", "measurement-text", "measurement-short", "measurement-interrupt", "measurement-output", "measurement-recovery", "measurement-claude-incremental", "measurement-claude-burst", "measurement-claude-unknown", "measurement-claude-source-replay", "measurement-claude-source-batch", "measurement-zero"}:
-            # Imported fixture helpers must not create __pycache__ under Tauri's watch root.
             sys.dont_write_bytecode = True
             from pi_measurement_rpc_fixture import run_measurement
             run_measurement(message, root, emit, persist, cancelled, emit_batch)
             if message in {"measurement-claude-source-replay", "measurement-claude-source-batch"}:
-                # Replayed observations are not a selection of a real provider in this fake worker.
-                # Persist its actual selected fixture model for normal Resume/auth validation.
                 persist({"type": "model_change", "provider": model["provider"], "modelId": model["id"]})
             state["active"] = False
             emit({"type": "agent_settled", "aborted": cancelled.is_set()})
@@ -279,7 +254,6 @@ def rpc():
             emit({"type": "tool_execution_update", "toolCallId": "fixture-tool", "toolName": "bash", "args": {}, "partialResult": {"content": [{"type": "text", "text": "streamed fixture output"}]}})
             emit({"type": "tool_execution_end", "toolCallId": "fixture-tool", "toolName": "bash", "isError": False, "result": {"content": [{"type": "text", "text": "fixture complete"}]}})
         if message == "diagnostics":
-            # Exact guard wording, without triggering any filesystem access.
             denial = "Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root (/fixture). Retry using an exact selected workspace, repository, or task-worktree path from task state, repos.json, or pivan-harness task-worktree output."
             credential = "Failure api_key=fake-secret; retry in 30 seconds.\nAuthorization: Bearer fake-bearer\nRetry using the selected repository."
             for index, text in enumerate((denial, credential)):
@@ -363,10 +337,9 @@ def rpc():
             state["name"] = request["name"]
             persist({"type": "session_info", "name": state["name"]})
         elif kind in ("new_session", "switch_session"):
-            # Session-identity smoke uses the normal RPC commands, never normalized GUI facts.
             candidate = (folder / (str(uuid.uuid4()) + ".jsonl") if kind == "new_session"
                          else Path(request["sessionPath"]).resolve())
-            candidate.relative_to(folder.resolve())  # disposable fixture containment only
+            candidate.relative_to(folder.resolve())
             if kind == "switch_session" and not candidate.is_file():
                 emit({"type": "response", "command": kind, "id": request.get("id"), "success": False,
                       "error": "Fixture session unavailable"})

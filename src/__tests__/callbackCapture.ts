@@ -1,8 +1,6 @@
 import { Session } from "node:inspector/promises";
 import { expect } from "vitest";
 
-// Inspect only the test worker's lexical environments, not the full object graph.
-// No app attachment, heap dump, forced GC or collection-timing assumption.
 export async function capturedBindings(callback: object): Promise<string[]> {
   const inspector = new Session();
   const global = globalThis as typeof globalThis & { __pivanUiCaptureTest?: object };
@@ -21,7 +19,6 @@ export async function capturedBindings(callback: object): Promise<string[]> {
       ?.objectId;
     expect(scopesId).toBeDefined();
     const scopes = await inspector.post("Runtime.getProperties", { objectId: scopesId! });
-    // Include Vite block scopes and destructured parameter environments.
     const closures = scopes.result.filter(
       (p) => /^\d+$/.test(p.name) && p.value?.description !== "Global",
     );

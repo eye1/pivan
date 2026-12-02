@@ -1,4 +1,3 @@
-"""Manual removal uses real Git; only host live-use probes are fixture-controlled."""
 import json
 import subprocess
 

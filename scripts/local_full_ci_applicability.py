@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-# Standalone inspection must not generate cache files before Git discovery.
 sys.dont_write_bytecode = True
 
 from scripts.ci_path_classifier import (
@@ -31,6 +30,7 @@ FINAL_STAGES = {
     "none": (),
     "exempt": ("Release-note fragments",),
     "frontend": (
+        "No code comments",
         "Tool availability",
         "npm dependencies",
         "Version consistency",
@@ -42,6 +42,7 @@ FINAL_STAGES = {
         "Release-note fragments",
     ),
     "rust": (
+        "No code comments",
         "Rust final prerequisites",
         "Tool availability",
         "Rust format",
@@ -53,6 +54,7 @@ FINAL_STAGES = {
         "Release-note fragments",
     ),
     "harness": (
+        "No code comments",
         "Portable harness prerequisites",
         "Tool availability",
         "Portable harness tests",
@@ -62,6 +64,7 @@ FINAL_STAGES = {
         "Release-note fragments",
     ),
     "full": (
+        "No code comments",
         "Portable harness prerequisites",
         "Rust final prerequisites",
         "Tool availability",
@@ -91,6 +94,7 @@ FAST_STAGES = {
     "none": (),
     "exempt": ("Release-note fragments",),
     "frontend": (
+        "No code comments",
         "Tool availability",
         "npm dependencies",
         "Version consistency",
@@ -100,18 +104,21 @@ FAST_STAGES = {
         "Release-note fragments",
     ),
     "rust": (
+        "No code comments",
         "Tool availability",
         "Rust format",
         "Rust backend guardrails",
         "Release-note fragments",
     ),
     "harness": (
+        "No code comments",
         "Tool availability",
         "Bash 3.2 compatibility",
         "Source CLI diagnostics",
         "Release-note fragments",
     ),
     "full": (
+        "No code comments",
         "Tool availability",
         "npm dependencies",
         "Version consistency",
@@ -144,7 +151,6 @@ class LocalCiDecision:
     def stages_for(self, tier: str) -> tuple[str, ...]:
         stages = FAST_STAGES[self.profile] if tier == "fast" else FINAL_STAGES[self.profile]
         if tier == "final" and self.app_build_required and self.profile != "full":
-            # Native-only profiles normally need no frontend dependency install.
             if "npm dependencies" not in stages:
                 index = stages.index("Tool availability") + 1
                 stages = stages[:index] + ("npm dependencies",) + stages[index:]
@@ -171,13 +177,6 @@ class LocalCiDecision:
 
 
 def is_app_assembly_input(path: str) -> bool:
-    """Production inputs not adequately proved by a portable/domain build alone.
-
-    Keep ordinary frontend code and pure Rust crates cheap. Embedded resources
-    precede prose neutrality: missing or renamed include_bytes/resource inputs
-    must not disappear just because they end in .md. Scaffold prose instead has
-    its complete enrollment/integrity check in both tiers.
-    """
     if path.startswith(("src-tauri/harness-skills/", "src-tauri/bundled-pi-cli/",
                         "src-tauri/icons/", "public/")):
         return True
@@ -284,8 +283,6 @@ def fail_closed(reason: str) -> LocalCiDecision:
 
 def changed_paths_from_git(base: str, head: str) -> tuple[list[str], str | None]:
     commands = [
-        # Treat renames as delete/add so moving a resource into a neutral path
-        # cannot hide the removed production input (or vice versa).
         ["git", "diff", "--no-renames", "--name-only", f"{base}...{head}"],
         ["git", "diff", "--no-renames", "--name-only", "--cached"],
         ["git", "diff", "--no-renames", "--name-only"],

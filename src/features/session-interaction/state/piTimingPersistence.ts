@@ -33,10 +33,8 @@ type Entry = {
   writing?: Promise<void>;
 };
 let departure: (id: string) => Promise<void> = async () => {};
-/** Best-effort observed departure; storage failure must not block legitimate session operations. */
 export const flushSessionTiming = (id: string) => departure(id);
 
-/** One adapter for the existing accumulator. No token/view-tick IO and no second clock owner. */
 export function startSessionTimingPersistence(
   store: Store,
   recovering: (id: string) => boolean = () => false,
@@ -48,7 +46,6 @@ export function startSessionTimingPersistence(
   const fail = (entry: Entry) => {
     entry.failed = true;
     clearTimeout(entry.timer);
-    // No paths, transcript data or provider diagnostics.
     console.warn("Session timing checkpoint unavailable; uncovered history remains Unknown.");
   };
   const pump = (entry: Entry): Promise<void> => {
@@ -101,7 +98,6 @@ export function startSessionTimingPersistence(
         session.activeSessionPath !== entry.path ||
         session.connectionGeneration !== entry.generation
       ) {
-        // Disconnect already froze its boundary. Never extrapolate an old entry after removal/switch.
         if (session?.activeSessionPath === entry.path && !session.isConnected) {
           entry.timing = session.sessionTiming;
           void capture(entry);
@@ -188,13 +184,10 @@ export function startSessionTimingPersistence(
     clearTimeout(entry.timer);
     entry.timer = undefined;
     await capture(entry);
-    // A newer queued observation, if any, drains through the same serialized writer.
     if (entry.pending) await pump(entry);
   };
   departure = flush;
   const unsubscribe = store.subscribe(scan);
-  // Long active phases otherwise have no semantic boundary; 6 checkpoints/minute at most.
-  // Idle and absent/unavailable coverage perform no periodic writes.
   const checkpoint = setInterval(() => {
     scan();
     for (const entry of entries.values())

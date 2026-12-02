@@ -165,6 +165,7 @@ git diff --check
 npm run -s format       # Prettier + rustfmt, quiet npm wrapper
 npm run -s format:js    # Cacheless Prettier check for JS/TS/CSS/MD as configured
 npm run -s lint
+python3 scripts/check_no_comments.py   # No code comments; decisions go to docs/adr/README.md
 npm run -s build
 npm test                # Vitest; do not use Jest-only flags
 npx knip --production

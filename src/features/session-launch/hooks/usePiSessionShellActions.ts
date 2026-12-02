@@ -58,9 +58,6 @@ export function generateDefaultSessionName() {
   return `Pi ${piTabCounter}`;
 }
 
-// Each memoized action needs its own lexical scope. Defining these callbacks in
-// the provider lets alternating dependency updates chain old render environments
-// (and their workspace summaries), even when a callback never reads that data.
 export function useRenamePiSession(
   dispatch: AppDispatch,
   registeredPiTabs: RegisteredPiSessionTab[],
@@ -158,7 +155,6 @@ export function useOpenPiSession({
           sessionId: sid,
           cockpitSessionId: null,
           label,
-          // Capture the selected saved identity once, not a temporary or later cosmetic name.
           launchIdentity: resumeSession ? options?.launchIdentity : launchIdentity,
           ...(resumeSession ? { resumeSessionPath: resumeSession.path } : {}),
         },
@@ -190,8 +186,6 @@ export function useOpenPiSession({
                 (grouping.epicId === null ||
                   (/^E\d{4}$/.test(grouping.epicId) &&
                     workspaceSummary?.epics.some((epic) => epic.id === grouping.epicId)));
-              // Durable type wins over legacy name recognition, not over explicit
-              // fresh caller intent. Cosmetic names cannot rewrite known metadata.
               const knownSavedType = validGrouping && isPiSessionDisplayType(grouping.displayType);
               if (knownSavedType && !options?.launchIdentity) {
                 delete selectedResumeSessionStartOptions.displayType;
@@ -274,8 +268,6 @@ export function useOpenPiSession({
       ).finally(() => {
         if (resumeSession && responseReadiness.isCurrent()) {
           dispatch(sessionRestorationCompleted(sid));
-          // Startup/preference snapshots may arrive while restoration rejects scalars.
-          // Read again only after the exact selected history is ready to accept them.
           refreshPiRpcSessionSnapshot(sid);
         }
         if (responseReadinessBySessionIdRef.current.get(sid) === responseReadiness) {

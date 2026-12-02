@@ -1,12 +1,3 @@
-"""Stable workspace admission fence, outside every retention deletion candidate.
-
-All participating native writers, Pi sessions and packaged CLI invocations hold a
-shared lease on the workspace directory inode itself. Maintenance single-flight
-uses its separate directory inode; scratch effects additionally exclude only the
-exact task transaction. Explicit global exclusive admission remains available;
-no read-only operation needs to allocate a lock file.
-This is coordination, not proof that arbitrary external/older writers are safe.
-"""
 from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
@@ -26,12 +17,10 @@ STATE_DIRECTORY = ".pivan-maintenance"
 
 
 class AdmissionBusy(RuntimeError):
-    """Another compatible participant currently owns the required lease."""
-
+    pass
 
 @contextmanager
 def state_directory(workspace, *, create=False):
-    """Pin no-follow ancestors; never resolve a redirected tmp/state directory."""
     descriptors = []
     try:
         fd = os.open(Path(workspace), DIRECTORY_FLAGS)
@@ -77,7 +66,6 @@ def admission(workspace, *, exclusive=False):
 
 @contextmanager
 def maintenance(workspace):
-    """Single-flight sweep lease, without excluding writers during planning."""
     with ExitStack() as stack:
         with admission(workspace):
             fd = stack.enter_context(state_directory(workspace, create=True))
@@ -105,7 +93,6 @@ def revision_name(workspace, task=None):
 
 
 def invalidate(workspace, task=None):
-    """Remember admission even if a task is reopened/reclosed between sweeps."""
     with admission(workspace), state_directory(workspace, create=True) as directory:
         name = revision_name(workspace, task)
         temporary = f".generation-{uuid.uuid4().hex}.tmp"
@@ -124,7 +111,6 @@ def invalidate(workspace, task=None):
 
 
 def revisions(workspace, task, *, scoped=False):
-    """Default automatic clock values; manual observations additionally bind scope/bytes/inode."""
     values = []
     try:
         with state_directory(workspace) as directory:

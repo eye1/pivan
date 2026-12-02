@@ -1,4 +1,3 @@
-"""New disposable fixture allocations only; no live maintenance effects."""
 from datetime import timedelta
 import json
 import os
@@ -297,7 +296,6 @@ def test_submitted_images_use_real_resolver_and_configured_evidence_expiry(works
     cli = ROOT / "tools/pivan-harness/cli.py"
     for task in tasks:
         (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-        # Intentionally wrong inherited context must not redirect explicit resolution.
         env = {**os.environ, "PIVAN_TASK_PATH": str(first), "PIVAN_TASK_SCRATCH": str(scratch)}
         result = subprocess.run([sys.executable, str(cli), "--workspace", str(root),
             "task-scratch", "path", str(task), "--category", "evidence", "--create"],
@@ -330,10 +328,10 @@ def test_submitted_images_use_real_resolver_and_configured_evidence_expiry(works
         (disposable / "runtime").write_bytes(b"rebuildable")
         destinations.append(destination)
     assert destinations[0] != destinations[1]
-    staging.unlink()  # Native staging ownership itself is covered by guided_tests.rs.
+    staging.unlink()
     policy = Policy(evidenceScratchSeconds=evidence_seconds)
     retention.sweep(root, apply=True, now=NOW + timedelta(days=20), policy=policy)
-    assert all(path.read_bytes() == png for path in destinations)  # Active tasks.
+    assert all(path.read_bytes() == png for path in destinations)
     for task in tasks:
         close(root, task, canonical(), NOW)
     retention.sweep(root, apply=True, now=NOW + timedelta(hours=6), policy=policy)
@@ -342,7 +340,7 @@ def test_submitted_images_use_real_resolver_and_configured_evidence_expiry(works
     (second / "checklist.md").write_text("## Status: 🟡 In progress\n")
     retention.sweep(root, apply=True, now=NOW + timedelta(seconds=evidence_seconds), policy=policy)
     assert not destinations[0].exists()
-    assert destinations[1].read_bytes() == png  # Reopening cancels expiry.
+    assert destinations[1].read_bytes() == png
     assert artifact.read_bytes() == b"historical artifact sentinel"
 
 
@@ -362,7 +360,6 @@ def test_real_source_category_cli_and_retired_preserve_refusal(workspace):
     assert result.stdout.strip() == str(scratch / "disposable")
     before = snapshot(root)
     result = subprocess.run(command + ["preserve", str(task), "--category", "disposable"], capture_output=True, text=True)
-    # `preserve` was removed in T1743: now an invalid subcommand, still without effects.
     assert result.returncode != 0 and "invalid choice" in result.stderr
     assert not result.stdout
     assert snapshot(root) == before

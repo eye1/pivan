@@ -114,7 +114,7 @@ it("replaces totals idempotently, retains through display changes and enforces s
   expect(snapshot().sessionCompactionCount).toBeNull();
   store.dispatch(sessionPathUpdated({ sessionId: "A", sessionPath: "/reopened" }));
   store.dispatch(sessionRestorationCompleted("A"));
-  receive(2); // Late old-path totals, zero and invalid replacement must all be rejected.
+  receive(2);
   receive(0);
   receive(null);
   expect(snapshot().sessionCompactionCount).toBeNull();

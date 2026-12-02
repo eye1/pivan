@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Lint one Pivan task version for plan/checklist action-step duplication.
-
-This check is intentionally single-task scoped. It is for new or explicitly
-reviewed task artifacts, not a historical repository-wide guardrail.
-"""
 
 from __future__ import annotations
 
@@ -19,7 +14,6 @@ PHASE_PREFIX_RE = re.compile(r"^phase\s+\S+\s+(?:[-–—:]\s*)?", re.IGNORECASE
 
 
 def normalize_item(text: str) -> str:
-    """Normalize a list item enough to detect duplicated action steps."""
     text = re.sub(r"`([^`]+)`", r"\1", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"<[^>]+>", " ", text)
@@ -30,7 +24,6 @@ def normalize_item(text: str) -> str:
 
 
 def actionable_plan_items(plan_text: str) -> list[tuple[int, str, str]]:
-    """Return normalized plan list items that look like execution actions."""
     items: list[tuple[int, str, str]] = []
     in_code = False
     for lineno, line in enumerate(plan_text.splitlines(), start=1):
@@ -44,7 +37,6 @@ def actionable_plan_items(plan_text: str) -> list[tuple[int, str, str]]:
             continue
         raw = match.group(1).strip()
         normalized = normalize_item(raw)
-        # Avoid flagging tiny bullets, pure labels, and navigational fragments.
         if len(normalized.split()) < 4:
             continue
         items.append((lineno, raw, normalized))
@@ -72,7 +64,6 @@ def checklist_items(checklist_text: str) -> dict[str, list[str]]:
 
 
 def resolve_paths(target: Path) -> tuple[Path, Path]:
-    """Resolve target path to (plan.md, checklist.md)."""
     target = target.resolve()
     if target.is_dir():
         plan = target / "plan.md"

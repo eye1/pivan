@@ -1,17 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 type DetailBoxGroupProps = {
-  /** Accessible name announced only while the group is horizontally scrollable. */
   label: string;
   className: string;
   children: ReactNode;
 };
 
-/**
- * Description list of Task Details boxes whose rows size independently (CSS flex-wrap).
- * Below the group's feasible two-row width only this wrapper scrolls horizontally; it
- * becomes a keyboard-focusable named region only while it actually overflows.
- */
 export function DetailBoxGroup({ label, className, children }: DetailBoxGroupProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
@@ -32,8 +26,6 @@ export function DetailBoxGroup({ label, className, children }: DetailBoxGroupPro
         context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
         return context.measureText(element.textContent ?? "").width;
       };
-      // Keep wrapping based on title minima, but direct surplus toward longer values.
-      // Cap the preference so an unbroken identifier cannot monopolize a row.
       const preference = Math.max(1, Math.min(320, measure(value)) - Math.max(96, measure(title)));
       field.style.setProperty("--detail-value-grow", String(preference));
     }

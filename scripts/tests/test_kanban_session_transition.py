@@ -391,7 +391,6 @@ class TestKanbanSessionTransition(unittest.TestCase):
                 self.assertNotIn("deadline", output["scheduler"])
                 for key in ("hitlGates", "repositories", "historicalExecutionEvidence", "forbiddenActions"):
                     self.assertEqual(output[key], fixture[key])
-                # New-format writes remain valid on the next normal update.
                 result = self.run_transition(task, "needs-operator")
                 self.assertEqual(result.returncode, 0, result.stderr)
 

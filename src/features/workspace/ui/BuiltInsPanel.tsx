@@ -23,7 +23,6 @@ function branches(assets: BuiltInAsset[]): Branch[] {
   return roots;
 }
 
-/** Single-surface disclosure state; buttons retain native Enter/Space and Tab behavior. */
 function Disclosure({
   name,
   children,

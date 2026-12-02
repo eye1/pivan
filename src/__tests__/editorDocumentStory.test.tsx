@@ -18,9 +18,6 @@ import { DeleteEntryModal } from "../features/workspace/ui/DeleteEntryModal";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { makeWorkspaceSummary } from "./factories/index";
 
-// Real document commands, native service wrappers, Redux and React editor wiring.
-// Only native transport, Monaco's imperative view and time are replaced.
-// This in-memory fixture is NOT durable filesystem or real Monaco evidence.
 const transport = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: transport.invoke }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
@@ -147,7 +144,6 @@ it("does not hand off after a newer document navigation", async () => {
     throw new Error(`Unexpected native command: ${command}`);
   });
   const pending = store.dispatch(openFile({ path: "/outside/a.md", source: "task-cockpit" }));
-  // Explicit Editor navigation advances the same activation generation.
   store.dispatch(userTabActivated(null));
   rejectRead(new Error("outside"));
   await pending;
@@ -268,7 +264,6 @@ it.each([false, true])(
     renderWithProviders(<ConnectedEditor />, { store });
     expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
     expect(screen.getByRole("textbox")).toHaveValue("repository content");
-    // Even a synthetic view change cannot turn inspection into a write/autosave.
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "forbidden" } });
     await act(() => vi.advanceTimersByTimeAsync(1500));
     const id = store.getState().tabs.activeTabId!;

@@ -59,10 +59,6 @@ function models(log: PiRpcActivityEntry[]) {
   };
 }
 
-// These complete public-output snapshots were recorded before extraction. They
-// protect correlation without exposing the private walker or retaining an oracle.
-// T1440 adds observed/native provenance and one duration contribution per tool ID;
-// size/read presentation and correlation snapshots remain unchanged.
 describe("General correlation compatibility", () => {
   const cases: { name: string; log: PiRpcActivityEntry[] }[] = [
     {

@@ -3,7 +3,6 @@ import type { GitPreview } from "../../../types/gitPreview";
 import "./GitImagePreview.css";
 
 export function GitImagePreview({ preview, path }: { preview: GitPreview; path: string }) {
-  // Decode failure belongs to this mounted surface, not shared/persisted Git state.
   const [failedData, setFailedData] = useState<string | null>(null);
   if (preview.kind === "fallback") {
     return (

@@ -32,11 +32,6 @@ export type ConnectedWorkspace<Workspace> = {
   setupState: WorkspaceSetupState;
 };
 
-/** One mounted setup lifetime. React owns form/review values; this owns only validity
- * generations and effect sequencing. null means disposed/superseded/refused: do not
- * publish UI facts or success callbacks. Native mutations already admitted continue.
- * Current native errors propagate unchanged; stale/disposed results and errors do not.
- */
 export function createSetupWorkflow<Workspace extends { root: string }>(
   native: SetupCapabilities<Workspace>,
 ) {

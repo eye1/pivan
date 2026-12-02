@@ -1,6 +1,3 @@
-//! Lexical rules only: selected-root authorization, orphan locks, and Git diff
-//! observations belong to the outer adapter. Preserve the legacy parser grammar.
-
 pub fn is_operational_state_path(rel: &str) -> bool {
     rel == "README.md"
         || is_epic_state_path(rel)
@@ -72,8 +69,6 @@ pub enum LocalAheadPath {
     Unsafe,
 }
 
-/// This allowlist is intentionally narrower than pending operational state.
-/// Never infer that authored epic content is status-only from its filename.
 pub fn local_ahead_path(rel: &str) -> LocalAheadPath {
     if rel == "README.md" || epic_index_conflict_slug(rel).is_some() {
         LocalAheadPath::Operational

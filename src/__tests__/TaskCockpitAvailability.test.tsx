@@ -71,7 +71,6 @@ describe("Connected Cockpit assignment availability", () => {
     "projects hidden %s to Session without overwriting intent across assignment changes",
     (panel) => {
       const defaults = createTestStore().getState();
-      // Git is offered only for a task that records a repository feature branch.
       const task = makeTaskSummary({
         id: "T1631",
         slug: "test",
@@ -124,11 +123,9 @@ describe("Connected Cockpit assignment availability", () => {
         act(() => store.dispatch(userLiveSessionChanged(1)));
       }
       act(() => store.dispatch(userLiveSessionChanged(2)));
-      // Assignment may arrive before its catalog summary. It reveals controls, not navigation.
       act(() =>
         store.dispatch(taskRemembered({ sessionId: 2, taskPath: `${task.path}-uncatalogued` })),
       );
-      // Friction, Smoke and Git stay hidden until their content or branch is known to exist.
       expect(cockpitTabLabels()).not.toContain("Git");
       expect(cockpitTabLabels()).not.toContain("Smoke");
       expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");

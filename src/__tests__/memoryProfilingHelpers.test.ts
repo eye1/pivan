@@ -20,7 +20,6 @@ const PRIVATE = "PRIVATE_CAPTURE_PAYLOAD";
 let directory: string;
 let requests: Record<string, unknown>[];
 let hasSpec: boolean;
-// The mocked bridge reports every optional tab text as present or absent together.
 const allTabs = (present: boolean) => ({
   techSpec: present,
   friction: present,

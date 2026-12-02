@@ -1,9 +1,3 @@
-"""Bounded candidate-only committed closure proof, independent of board routing.
-
-The checklist owns new facts. Legacy board evidence is corroboration only: it
-must be introduced in the current canonical lifecycle, not carried over a reopen.
-No commit timestamp is used, and this module performs no writes.
-"""
 import json
 
 from task_closure import status, fact
@@ -35,14 +29,6 @@ def event_key(item):
 
 
 def legacy(rows, boundary, wanted, current):
-    """Accept exact owner close events in this cycle, or old co-committed proof.
-
-    A preclose Done lane alone is not an actual close. Non-owner legacy events
-    retain the old strong status-boundary introduction proof, but not its stale
-    requirement that today's last board transition still equal that event.
-    """
-    # Find the preceding open epoch's oldest available record. A closure event
-    # already present there is stale, including equal final bytes after reclose.
     start = boundary + 1
     if start >= len(rows):
         raise ValueError(HISTORY)
@@ -71,17 +57,13 @@ def legacy(rows, boundary, wanted, current):
             if previous is not None and date < previous:
                 raise ValueError("rejected ordering: dated lifecycle events run backwards; reconcile actual owner chronology, not file commit order")
             previous = date
-    # Include historical events, not just today's array: deleting/editing an old
-    # owner event cannot replace it with an earlier timestamp and expire early.
     for index, row in enumerate(rows[:end + 1]):
         for item in events(row[3]):
             key = event_key(item)
             if (item.get("toLane") in ("Done", TERMINAL[wanted])
                     and item.get("reason") == "finalize helper — task closed"
                     and key not in existing):
-                dated[key] = (item, index)  # Last assignment is oldest introduction.
-    # Current source's pre-T1446 co-committed fixtures/legacy callers did not all
-    # use the finalizer reason. Require introduction at the true status boundary.
+                dated[key] = (item, index)
     closed = events(rows[boundary][3])
     before = {event_key(item) for item in events(rows[start][3])}
     if (closed and closed[-1].get("toLane") in ("Done", TERMINAL[wanted])
@@ -92,15 +74,13 @@ def legacy(rows, boundary, wanted, current):
             raise ValueError(CONFLICT)
         raise ValueError(MISSING)
     origins = {key: index for key, (_, index) in dated.items()}
-    first = max(origins.values())  # Introduction order, never Git commit time.
+    first = max(origins.values())
     earliest = [key for key, index in origins.items() if index == first]
     if len(earliest) != 1 or any(index > boundary for index in origins.values() if index != first):
         raise ValueError("lifecycle conflict: ambiguous actual close events before canonical closure; reconcile through its owner")
     item = dated[earliest[0]][0]
     if event_key(item) not in {event_key(entry) for entry in committed}:
         raise ValueError("lifecycle conflict: committed actual close evidence was changed/removed; restore original current-lifecycle owner evidence")
-    # Later owner closes while the canonical checklist stays terminal are
-    # reaffirmations, not new closures. They neither reset age nor grant a clock.
     if event_key(item) not in {event_key(entry) for entry in current_events}:
         raise ValueError("uncommitted lifecycle state: actual closure evidence changed; commit or reconcile the owner write before expiry")
     if item.get("at") is None:
@@ -130,7 +110,6 @@ def resolve(root, task, checklist, metadata, snapshot, *, legacy_only=False):
         raise ValueError("uncommitted lifecycle state: checklist status/closure differs from HEAD; commit or reconcile its owner write")
     rows = []
     boundary = None
-    # Include one full preceding open epoch for legacy split-write evidence.
     for commit in snapshot["histories"].get(relative, []):
         text, board = read(commit)
         state = status(text)
@@ -154,8 +133,6 @@ def resolve(root, task, checklist, metadata, snapshot, *, legacy_only=False):
             if any(fact(row[1]) == current_fact for row in rows[boundary + 1:]):
                 raise ValueError(CONFLICT)
         else:
-            # An explicit later legacy resolution is valid only with the same
-            # provable historical instant, never the resolution/observation time.
             _, legacy_proof = resolve(root, task, checklist, metadata, snapshot, legacy_only=True)
             if legacy_proof[1] != at:
                 raise ValueError("lifecycle conflict: resolved closure date disagrees with committed owner evidence")
@@ -163,8 +140,6 @@ def resolve(root, task, checklist, metadata, snapshot, *, legacy_only=False):
     else:
         at, identity = legacy(rows, boundary, wanted, metadata)
         closure = (at, identity)
-    # Board position and descriptive transitions are deliberately absent from
-    # effect equality/generation. Canonical reopen/date/id/boundary remain fenced.
     projected = {"schemaVersion": 1, "currentLane": TERMINAL[wanted],
                  "transitions": [{"toLane": TERMINAL[wanted], "at": closure[0]}]}
     return projected, [rows[boundary][0], closure[0], closure[1]]

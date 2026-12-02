@@ -13,7 +13,6 @@ function currentTarget(): NativeEditMenuTarget | null {
   const editor = focusedNativeEditMenuTarget();
   if (editor) return editor;
   const active = document.activeElement;
-  // An unregistered/unmounted Monaco input must never masquerade as a field.
   if (active?.closest(".monaco-editor")) return null;
   if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
     if (active.disabled || active.selectionStart === null) return null;
@@ -45,7 +44,6 @@ function currentTarget(): NativeEditMenuTarget | null {
   };
 }
 
-/** Installed once by the existing app lifetime; native clicks resolve live focus. */
 export function installNativeEditMenu(): () => void {
   let disposed = false;
   let unlisten: (() => void) | undefined;
@@ -69,7 +67,6 @@ export function installNativeEditMenu(): () => void {
     }
   };
   const refresh = () => {
-    // Defer until the current input/Monaco handler has settled focus/selection.
     queueMicrotask(() => {
       latest = disposed ? UNAVAILABLE : (currentTarget()?.availability() ?? UNAVAILABLE);
       void publish();

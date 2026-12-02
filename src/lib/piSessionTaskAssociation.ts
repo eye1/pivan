@@ -12,11 +12,6 @@ function hasGuidedCreateTaskSessionId(value: string | null | undefined): boolean
   return Boolean(value && GUIDED_CREATE_TASK_SESSION_ID_PATTERN.test(value));
 }
 
-/**
- * Guided Create task sessions gather a future task contract and may mention many
- * existing tasks during duplicate/context scans. They are not task-running
- * sessions unless a separate explicit task context says so.
- */
 export function isGuidedCreateTaskSessionReference(
   reference: PiSessionTaskAssociationReference,
 ): boolean {

@@ -1,4 +1,3 @@
-//! Connected characterization of registry observations and the native launch boundary.
 use super::*;
 use crate::test_support::{env_guard, IsolatedWorkspaceRootGuard};
 use pivan_application::pi_live::Startup;
@@ -208,7 +207,6 @@ fn native_start_commands_release_registry_before_channel_work_and_pin_wire_shape
         json!([{"id":"a".repeat(64),"workspaceRoot":f.workspace,"rpcSessionId":"caller"}])
     );
     f.claim();
-    // The exact native channel lock spans fresh validation, persistence and spawn.
     held = channel.lock().unwrap();
     let outcome = held
         .directory
@@ -322,7 +320,6 @@ fn native_start_claim_precedes_successor_and_rechecks_fresh_consent_before_spawn
             session_id: "caller".into(),
             request_id: "a".repeat(64),
         };
-        // An invalid successor must never replace the supplied claim, on success or refusal.
         let result = f.launch(
             Some(&claim),
             Some("invalid-successor"),
@@ -360,7 +357,6 @@ fn native_start_failed_process_record_kills_and_reaps_only_owned_child() {
     let (mut reader, writer) = std::os::unix::net::UnixStream::pair().unwrap();
     let mut command = Fixture::cat();
     let fd = writer.as_raw_fd();
-    // Async-signal-safe observation before exec makes the failed launch's PID deterministic.
     unsafe {
         command.pre_exec(move || {
             let pid = libc::getpid().to_ne_bytes();

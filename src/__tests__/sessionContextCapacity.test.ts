@@ -26,7 +26,6 @@ describe("originating-session context capacity", () => {
       store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "A", contextPct }));
       expect(snapshot().contextPct).toBe(42);
     }
-    // Defensive boundary checks model malformed external data without weakening action types.
     for (const contextPct of [null, "42"]) {
       store.dispatch({
         type: sessionStatusSnapshotUpdated.type,
@@ -36,12 +35,12 @@ describe("originating-session context capacity", () => {
     }
     for (const percent of [17, 0, 150]) {
       known(percent);
-      expect(snapshot().contextPct).toBe(percent); // Rendering alone clamps values above 100.
+      expect(snapshot().contextPct).toBe(percent);
     }
     store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "B", contextPct: 73 }));
     known();
     store.dispatch(sessionPathUpdated({ sessionId: "A", sessionPath: "/A.jsonl" }));
-    expect(snapshot().contextPct).toBe(42); // First saved path is the same logical session.
+    expect(snapshot().contextPct).toBe(42);
     store.dispatch(sessionPathUpdated({ sessionId: "A", sessionPath: "/B.jsonl" }));
     expect(snapshot().contextPct).toBe(0);
     known();

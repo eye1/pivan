@@ -1,4 +1,3 @@
-"""Cooperative common-directory exclusion shared by native and helper writers."""
 from contextlib import contextmanager
 import fcntl
 import os
@@ -8,12 +7,10 @@ import time
 
 
 class MutationError(ValueError):
-    """Admission failed; distinct from exceptions raised by the admitted caller."""
-
+    pass
 
 @contextmanager
 def mutation(workspace, common, *, wait=True):
-    """Never unlink the shared lock; recheck the admitted root and lock inode."""
     before = workspace.stat()
     path = Path(common) / "pivan-creation-mutation.lock"
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)

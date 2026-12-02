@@ -9,13 +9,11 @@ import { capturedBindings } from "./callbackCapture";
 import { PiSessionShellContext } from "../features/session-launch/hooks/usePiSessionShell";
 import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
 
-// Observe the real hook input without replacing its policy, callbacks or Redux reads.
 vi.mock("../features/cockpit/hooks/useCockpitAiMessageBrowser", async (original) => {
   const actual =
     await original<typeof import("../features/cockpit/hooks/useCockpitAiMessageBrowser")>();
   return { ...actual, useCockpitAiMessageBrowser: vi.fn(actual.useCockpitAiMessageBrowser) };
 });
-// Native session portal is outside this catalog/category lifetime boundary.
 vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionHarnessDock: () => null }));
 
 function workspace(version: number) {

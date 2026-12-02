@@ -1,4 +1,3 @@
-"""Unit tests for scripts/agent/rh-pi-session-friction-scan.py."""
 import importlib.util
 import json
 import subprocess
@@ -61,7 +60,6 @@ class TestEncodeAndDiscovery(unittest.TestCase):
             a = d / "a.jsonl"; a.write_text("{}")
             b = d / "b.jsonl"; b.write_text("{}")
             c = d / "c.jsonl"; c.write_text("{}")
-            # set mtimes: a oldest, c newest
             for i, p in enumerate([a, b, c]):
                 os.utime(p, (i, i))
             files = mod.iter_session_files(d, 2)
@@ -151,7 +149,6 @@ class TestFailureCategorization(unittest.TestCase):
         self.assertEqual(mod.categorize_failure("bash", True, "Command exited with code 2"), "bash_failure")
 
     def test_bash_nonzero_exit_without_failure_words(self):
-        # grep no-match: isError but no strong failure signal
         self.assertEqual(mod.categorize_failure("bash", True, "no output here at all"), "bash_nonzero_exit")
 
     def test_bash_regex_hit_without_error_flag(self):
@@ -164,8 +161,6 @@ class TestFailureCategorization(unittest.TestCase):
         self.assertEqual(mod.categorize_failure("read", True, "ENOENT: no such file"), "read_failure")
 
     def test_read_clean_file_contents_not_overcounted(self):
-        # A read result that contains the word "failed" in file body must not
-        # be flagged as a failure when isError is False.
         self.assertIsNone(mod.categorize_failure("read", False, "the tests failed earlier\n" * 50))
 
     def test_edit_failure(self):
@@ -223,7 +218,7 @@ class TestRedaction(unittest.TestCase):
 
     def test_bounds_length(self):
         out = mod.redact("x" * 1000, 50)
-        self.assertLessEqual(len(out), 60)  # 50 + slack for whitespace collapse
+        self.assertLessEqual(len(out), 60)
 
     def test_collapses_whitespace(self):
         out = mod.redact("line1\n\n   line2\tline3", 200)
@@ -309,18 +304,14 @@ class TestSummarizeAndRouting(unittest.TestCase):
             self.assertEqual(agg.scanned, 2)
             self.assertEqual(agg.total_tools, 12)
             self.assertEqual(agg.calls_by_tool["read"], 12)
-            # read hotspot normalized relative to workspace
             self.assertIn(("INDEX.md", 3), agg.top_reads)
-            # routing hints include both epics
             epics = [h for h in agg.routing_hints if h["kind"] == "epic"]
             self.assertEqual({h["epic"] for h in epics}, {"E0006", "E0007"})
-            # s1 is a harness candidate (failure_count >= 3)
             cand = [h for h in agg.routing_hints if h["kind"] == "harness_candidates"][0]
             self.assertEqual(cand["count"], 1)
             self.assertEqual(cand["items"][0]["task_id"], "T0112")
 
     def test_min_tools_skip(self):
-        # The CLI applies min_tools by setting skipped=True; verify summarize respects it.
         s = mod.SessionSummary(file="a.jsonl", name="", cwd="", task_id="", slug="", epic="",
                                first_user="", tool_count=1, calls_by_tool={}, read_count=0,
                                unique_reads=0, top_reads=[], bash_count=0, failure_count=0,
@@ -539,7 +530,6 @@ class TestFrictionFormatAndRecentEntries(unittest.TestCase):
             data = json.loads(mod.render_json(agg))
             for key in ("friction_types", "friction_layers", "recent_friction_entries"):
                 self.assertNotIn(key, data)
-            # Nested legacy data keeps its pre-change keys too: no empty new-format keys leak in.
             friction_file = data["friction_files"][0]
             self.assertNotIn("types", friction_file)
             self.assertNotIn("layers", friction_file)

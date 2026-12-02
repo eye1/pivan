@@ -32,7 +32,6 @@ def safe(text):
 
 
 class Observer:
-    """Bounded incremental parser; timestamps belong to reads, not log lines."""
 
     def __init__(self):
         self.buffer = ''
@@ -194,8 +193,6 @@ def run(command, report_path=None):
                     pass
             with selectors.DefaultSelector() as selector:
                 selector.register(child.stdout, selectors.EVENT_READ)
-                # A child can close output before exiting; keep the cancellation
-                # deadline active instead of blocking in wait() without a bound.
                 while selector.get_map() or child.poll() is None:
                     if deadline is not None and time.monotonic() >= deadline:
                         try:
@@ -235,7 +232,6 @@ def run(command, report_path=None):
                 sys.stderr.write('Rust timing report write failure: ' + type(exc).__name__ + '\n')
                 sys.stderr.flush()
             except OSError:
-                # Avoid a second flush failure overriding the child's status at exit.
                 sys.stderr = open(os.devnull, 'w')
         return status or (2 if diagnostic_failed else 0)
     finally:

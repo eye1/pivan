@@ -31,7 +31,6 @@ function SourcesTreePanelComponent() {
       s.uiPrefs.filesSubtab === "sources" &&
       !s.uiPrefs.sidebarHidden,
   );
-  // Both panes stay mounted while hidden: mount alone is not a browsing gesture.
   useEffect(() => {
     if (needsInitialVisit && source.workspaceRoot) void dispatch(initializeSourcesVisit());
   }, [dispatch, needsInitialVisit, source.workspaceRoot]);
@@ -149,7 +148,5 @@ function SourcesTreePanelComponent() {
   );
 }
 
-// Unrelated Sidebar/session renders must not recreate tree props and remount rows.
-// The sourceBrowser subscription still delivers browsing, refresh and request changes.
 export const SourcesTreePanel = memo(SourcesTreePanelComponent);
 SourcesTreePanel.displayName = "SourcesTreePanel";

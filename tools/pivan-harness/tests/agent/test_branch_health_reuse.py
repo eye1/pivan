@@ -1,8 +1,3 @@
-"""T1678 fresh latest manifests replace normal job-proof reuse, not fresh safety.
-
-The old normal-monitor job-detail/cache assertions were prospectively retired by
-T1678's explicit plan. Preserve the full-reader story separately below.
-"""
 import copy
 
 import pytest

@@ -190,7 +190,6 @@ def test_catalog_unsafe_names_refuse(catalog_parser, tmp_path, name):
 @pytest.mark.parametrize("explicit", [False, True])
 @pytest.mark.parametrize("shell_clone", [False, True])
 def test_compact_catalog_public_cli_success_and_override(tmp_path, explicit, shell_clone):
-    # JSON path guidance is inert, even when it contains shell syntax.
     sentinel = tmp_path / "must-not-be-created"
     document = router("pivan", *(["decoy"] if explicit else []))
     if shell_clone:
@@ -257,9 +256,6 @@ def test_catalog_refusal_does_not_mutate_state_or_aliases(tmp_path, catalog, dia
 
 def preserved_entry_metadata(path: Path):
     status = path.lstat()
-    # Resolving/reading an entry may update atime (notably Linux symlinks).
-    # Still detect replacement, chmod/chown and content changes; targets are
-    # asserted separately so this snapshot does not itself read the symlink.
     fields = (
         "st_dev", "st_ino", "st_mode", "st_nlink", "st_uid", "st_gid",
         "st_size", "st_mtime_ns", "st_ctime_ns",
@@ -282,8 +278,6 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
     sentinel.write_bytes(b"retained")
     alias = scratch / "source-worktree"
     alias.symlink_to(worktree, target_is_directory=True)
-    # Make a legitimate read eligible to advance atime on relatime filesystems,
-    # without depending on setup crossing a wall-clock second.
     os.utime(alias, ns=(1_000_000_000, alias.lstat().st_mtime_ns), follow_symlinks=False)
     before = scratch.stat(), preserved_entry_metadata(sentinel), preserved_entry_metadata(alias)
     write_kanban(task, repositories=[{
@@ -312,7 +306,6 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
     assert preserved_entry_metadata(sentinel) == before[1] and sentinel.read_bytes() == b"retained"
     assert preserved_entry_metadata(alias) == before[2]
     assert alias.readlink() == worktree
-    # Repeated setup must also preserve the now-existing named alias.
     named = scratch / "source-worktrees/pivan"
     os.utime(named, ns=(1_000_000_000, named.lstat().st_mtime_ns), follow_symlinks=False)
     named_before = preserved_entry_metadata(named)
@@ -596,11 +589,10 @@ def test_real_source_setup_preserves_untracked_and_forwards_preflight_diagnostic
     assert git("branch", "--show-current").stdout.strip() == "main"
     assert json.loads((task / "kanban.json").read_text())["repositories"][0]["featureBranch"] == "e0005-" + task.name.lower()
 
-    # A subsequent tracked ambiguity is actionable and cannot be hidden by setup.
     (repo / "source.txt").write_text("unclassified tracked edit\n")
     result = run_setup(ws, task, env)
     assert result.returncode != 0
     assert "task-worktree failed:" in result.stderr
     assert "tracked-unclassified=1" in result.stderr
     assert "source.txt" in result.stderr
-    assert alias.is_symlink()  # preserve earlier partial/successful effects
+    assert alias.is_symlink()

@@ -1,9 +1,3 @@
-"""Attributed completion and mechanical tail contracts (S1).
-
-Retires legacy wording/green-evidence admission assertions. Their replacement is
-public-CLI adverse-fact preservation in test_attributed_task_completion; these
-fixtures also remain shared by interpreter, channel and provider owner tests.
-"""
 from __future__ import annotations
 import json
 from pathlib import Path

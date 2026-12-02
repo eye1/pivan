@@ -1,4 +1,3 @@
-"""Corroborated native-copy proof; bulk numbers are injected, never real allocation."""
 import json
 import os
 from pathlib import Path
@@ -321,8 +320,6 @@ def test_shared_candidate_limit_and_member_limit(allocation, monkeypatch):
 def test_native_relative_path_output_bound_is_unknown(allocation, monkeypatch):
     _, task, scratch = allocation
     native(scratch)
-    # macOS PATH_MAX can be lower than the diagnostic's relative output cap.
-    # Construct through descriptors, exactly as the scanner traverses it.
     fd = os.open(scratch, os.O_RDONLY | os.O_DIRECTORY)
     try:
         for _ in range(5):

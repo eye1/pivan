@@ -70,7 +70,7 @@ fn independent_replacement_removal_transfer_and_overflow_are_transactional() {
     assert_eq!(both.bytes, [4096, 0, 0, 0, 0, 0]);
     assert!(both.churn && both.uncertain > 0);
     let removed = aggregate([("b", &b)].into_iter()).unwrap();
-    assert_eq!(removed.bytes[5], 8192); // surviving sample, not old owner's bytes
+    assert_eq!(removed.bytes[5], 8192);
     b.shared[0].node.regular = false;
     let uncertain = aggregate([("a", &a), ("b", &b)].into_iter()).unwrap();
     assert_eq!(uncertain.bytes, [0; 6]);

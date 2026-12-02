@@ -15,13 +15,11 @@ import sys
 import tempfile
 import time
 
-# The public wrapper runs Python -I; load only this physical checkout's helper.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cargo_worktree import FD, acquire, lease
 
 REPO = Path(__file__).resolve().parent.parent
 SCHEMA = "pivan.disposable-dev.v1"
-# T1896 demo mode: the marked fictional workspace and the committed base mock.
 DEMO_MARKER = "# Disposable Pivan demo workspace\n"
 DEMO_BASE_MOCK = REPO / "demo/mocks/base.ts"
 
@@ -66,7 +64,6 @@ def validate_paths(workspace: str, scratch: str, instance: str) -> tuple[Path, P
             raise ValueError(f"incompatible fixture: missing {name}")
     if (fixture / ".git").is_file():
         raise ValueError("fixture must not redirect Git state to an external worktree")
-    # A fixture is not a live workspace alias; never follow its symlinked state.
     for directory, dirs, files in os.walk(fixture, followlinks=False):
         for name in dirs + files:
             path = Path(directory) / name
@@ -84,7 +81,6 @@ def check_ports(ports: list[int]) -> None:
     if len(set(ports)) != 3 or any(port < 1024 or port > 65535 for port in ports):
         raise ValueError("three distinct unprivileged ports (1024-65535) are required")
     for port in ports:
-        # Check IPv4 and IPv6 localhost; Vite must not silently select another port.
         for family, address in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
             with socket.socket(family, socket.SOCK_STREAM) as sock:
                 if family == socket.AF_INET6:
@@ -96,8 +92,6 @@ def check_ports(ports: list[int]) -> None:
 
 
 def child_environment(fixture: Path, run: Path, instance: str, ports: list[int]) -> dict[str, str]:
-    # Do not forward provider credentials, shell hooks, TAURI_CONFIG, GUI channels,
-    # PIVAN_SOURCE_*, task routing, npm config or user Python startup configuration.
     env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "DEVELOPER_DIR", "SDKROOT", "VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "VITE_PIVAN_MANUAL_DIAGNOSTIC", "VITE_PIVAN_DISABLE_STALE_DEV_PROCESS_CLEANUP") if key in os.environ}
     home = Path.home()
     for key, default in (("CARGO_HOME", home / ".cargo"), ("RUSTUP_HOME", home / ".rustup")):
@@ -109,8 +103,6 @@ def child_environment(fixture: Path, run: Path, instance: str, ports: list[int])
     for tool in ("node", "npm", "npx", "cargo", "rustc"):
         if not shutil.which(tool, path=env["PATH"]):
             raise ValueError(f"missing build prerequisite: {tool}; prepare the checkout/toolchain before smoke")
-    # Preserve the selected interpreter via a python3-only adapter. Do not pass
-    # PIVAN_HARNESS_PYTHON for an ordinary contributor Python of another minor.
     env.update({
         "HOME": str(run / "home"),
         "TMPDIR": str(run / "tmp"),
@@ -133,7 +125,6 @@ def child_environment(fixture: Path, run: Path, instance: str, ports: list[int])
 
 
 def source_harness_probe(env: dict[str, str]) -> dict:
-    """Check this checkout, not a same-version helper found through PATH."""
     checkout = REPO.resolve(strict=True)
     package = checkout / "tools/pivan-harness"
     for name in ("cli.py", "managed_tools.py", "runtime_context.py", "app_interface.py", "git_index_lock.py", "runtime"):
@@ -145,7 +136,6 @@ def source_harness_probe(env: dict[str, str]) -> dict:
     python = Path(sys.executable).resolve(strict=True)
 
     def probe(args: list[str], request: str = "") -> str:
-        # Bound accepted output in memory; child output never enters diagnostics.
         with tempfile.TemporaryFile() as output:
             try:
                 result = subprocess.run([str(python), "-E", "-s", "-B", str(cli), *args],
@@ -188,8 +178,6 @@ def install_source_harness(run: Path, selection: dict, env: dict[str, str], *, r
             raise ValueError("source provider fixture missing or redirected; no live fallback")
         entry = str(provider)
         selection["providerFixture"] = entry
-    # Fixed-size last-dispatch evidence, not an argv/payload audit. exec preserves
-    # stdin, output, signals and exit status, including the native parent stream.
     dispatch.write_text(
         "import json, os, pathlib, sys\n"
         f"python = {selection['python']!r}\ncli = {selection['cli']!r}\nentry = {entry!r}\nmarker = pathlib.Path({str(marker)!r})\n"
@@ -202,8 +190,6 @@ def install_source_harness(run: Path, selection: dict, env: dict[str, str], *, r
     adapter.write_text(f"#!/bin/sh\nexec {shlex.quote(selection['python'])} -I -B {shlex.quote(str(dispatch))} \"$@\"\n", encoding="utf-8")
     adapter.chmod(0o700)
     env["PIVAN_APP_OPERATIONS_CLI"] = str(adapter)
-    # Native capability readers and Pi child helpers must use the same selected
-    # source package as app operations, never the operator's installed runtime.
     env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(Path(selection["checkout"]) / "tools/pivan-harness/runtime")
 
 
@@ -219,8 +205,6 @@ def group_members() -> list[int]:
 
 
 def cleanup(child: subprocess.Popen | None, receipt: dict) -> None:
-    # The live supervisor is the session/group leader, so this group cannot be
-    # recycled. Stored receipt PIDs are never accepted as kill authority.
     if os.getpgrp() != os.getpid():
         raise RuntimeError("cleanup refused: supervisor does not own its process group")
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -230,8 +214,6 @@ def cleanup(child: subprocess.Popen | None, receipt: dict) -> None:
     while time.monotonic() < deadline:
         if child:
             child.poll()
-        # ps itself joins our group; exclude it by having it exec and exit before
-        # inspecting liveness below.
         remaining = []
         for pid in group_members():
             try:
@@ -280,7 +262,6 @@ def checked_about(payload: dict, receipt: dict) -> dict:
 
 
 def supervise(run: Path, timeout: float, build_fd: int) -> int:
-    # This is a fresh isolated process: only stdio and this passed lease survive.
     if build_fd != FD:
         os.dup2(build_fd, FD)
         os.close(build_fd)
@@ -336,8 +317,6 @@ def supervise(run: Path, timeout: float, build_fd: int) -> int:
     finally:
         try:
             cleanup(child, receipt)
-            # Stop callers may launch again as soon as the terminal receipt is
-            # visible. Settle the lease first, not later at interpreter exit.
             os.close(FD)
         except Exception as error:
             receipt.update(status="failed", cleanup=str(error))
@@ -346,7 +325,6 @@ def supervise(run: Path, timeout: float, build_fd: int) -> int:
 
 
 def managed_paths(args):
-    """Explicit task mode; standalone --scratch never infers a task from ambient env."""
     task = getattr(args, "task_path", None)
     if not task:
         return None
@@ -370,7 +348,7 @@ def build_binding(target: Path) -> dict:
 
 def verify_build_binding(receipt: dict) -> None:
     if not receipt.get("buildBinding"):
-        return  # Standalone and saved v1 receipts retain their original contract.
+        return
     target = managed_target(receipt["taskPath"])
     if str(target) != receipt["buildDir"]:
         raise ValueError("managed Cargo target changed")
@@ -378,20 +356,17 @@ def verify_build_binding(receipt: dict) -> None:
     if (expected["source"] != current["source"] or expected["native"] != current["native"]
             or expected["target"] is not None and expected["target"] != current["target"]):
         raise ValueError("managed Cargo source/target identity replaced during launch")
-    # An absent target may be created only by this admitted build. Bind the actual
-    # result before certifying readiness; future checks must see that same inode.
     receipt["buildBinding"] = current
 
 
 def managed_target(task: str) -> Path:
-    """Read existing task/Git ownership; never adopt a checkout by its basename."""
     sys.path.insert(0, str(REPO / "tools/pivan-harness/runtime/agent"))
     from task_scratch import no_symlink_components, path_identity, task_scratch_path, task_workspace
     from task_worktree_owner import git, owner
     task_path = Path(os.path.abspath(task))
     workspace = task_workspace(task_path)
     source = REPO.resolve(strict=True)
-    receipt = owner(source)  # physical linked registration; primary is refused
+    receipt = owner(source)
     expected = dict(workspace=str(workspace), task=str(task_path.relative_to(workspace)),
                     workspaceIdentity=path_identity(workspace), taskIdentity=path_identity(task_path), exclusive=True)
     if any(receipt.get(key) != value for key, value in expected.items()):
@@ -417,15 +392,12 @@ def managed_target(task: str) -> Path:
 
 
 def start(args) -> int:
-    # Admit before allocating scratch; transfer the same descriptor to the live
-    # supervisor and Tauri shell so readiness and runtime share one writer lease.
     target = managed_target(args.task_path) if getattr(args, "task_path", None) else None
     with lease(REPO.resolve(strict=True)) as build_fd:
         return start_admitted(args, target, build_fd)
 
 
 def install_comparison_provider(run: Path, fixture: Path, env: dict[str, str]) -> None:
-    """Only explicit marked disposable smoke may replace provider effects."""
     provider = fixture / ".comparison-provider.json"
     if provider.is_symlink() or not provider.is_file():
         raise ValueError("Git comparison provider fixture missing or redirected")
@@ -449,14 +421,10 @@ def install_comparison_provider(run: Path, fixture: Path, env: dict[str, str]) -
         "print(json.dumps({'data':{'repository':{'ref':ref}}}))\n"
     )
     adapter.chmod(0o700)
-    # Debug native selection already supports an explicit tool root. Never alter
-    # installed tools or inherit this from the caller; the empty root makes this
-    # marked fixture's PATH provider the selected fallback, not real GitHub.
     env["PIVAN_MANAGED_GIT_TOOLS_ROOT"] = str(run / "fixture-git-tools")
 
 
 def compose_demo_mock(scratch: Path, overlays: list[str], env: dict[str, str]) -> dict:
-    """Validate base + overlays with the frontend's own format module before any run exists."""
     handle, pending = tempfile.mkstemp(prefix=".demo-mock-", suffix=".json", dir=scratch)
     os.close(handle)
     pending_path = Path(pending)
@@ -486,7 +454,6 @@ def free_ports(count: int) -> list[int]:
 
 
 def demo_open(args) -> int:
-    """Create the marked fictional demo workspace, then start an isolated demo run."""
     scratch = Path(args.scratch).resolve(strict=True)
     parent = scratch
     if args.task_path:
@@ -502,7 +469,6 @@ def demo_open(args) -> int:
         (fixture / name).mkdir(parents=True)
     (fixture / "README.md").write_text("# Demo workspace\n\nAll content shown in demo mode is fictional.\n")
     (fixture / "AGENTS.md").write_text(DEMO_MARKER)
-    # Its own repository, so native Git never discovers an enclosing live one.
     subprocess.run(["git", "init", "-q", str(fixture)], check=True)
     ports = [args.port, args.hmr_port, args.bridge_port]
     if not all(ports):
@@ -575,9 +541,7 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
     harness = source_harness_probe(env) if args.source_harness else None
     evidence = evidence_root / args.instance if evidence_root else run
     if evidence_root:
-        evidence.mkdir(mode=0o700)  # Fresh exclusive evidence namespace; never adopt.
-        # Cargo/Tauri always validate current inputs. This is compiler-state
-        # reuse, never an existence-only runnable-artifact fast path.
+        evidence.mkdir(mode=0o700)
         if managed_target(args.task_path) != target:
             raise ValueError("managed source ownership changed before launch")
         env["CARGO_TARGET_DIR"] = str(target)

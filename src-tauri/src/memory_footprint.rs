@@ -1,5 +1,3 @@
-//! Physical-footprint collection and verified per-host XPC attribution.
-//! No private APIs, coalition/name/age ownership heuristics, or resident-size fallback.
 use std::collections::{BTreeMap, HashSet};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -88,8 +86,6 @@ pub(super) fn parse_domain(raw: &str, app_pid: u32) -> Result<Vec<Process>, Stri
 #[cfg(unix)]
 fn drain(stream: &mut impl Read, output: &mut Vec<u8>) -> Result<bool, String> {
     let mut buffer = [0; 8192];
-    // Yield after a bounded chunk so a constantly writing stream cannot starve
-    // the other stream or prevent the deadline from being checked.
     match stream.read(&mut buffer) {
         Ok(0) => Ok(true),
         Ok(n) => {
@@ -124,7 +120,6 @@ pub(super) fn run_bounded(command: &mut Command, timeout: Duration) -> Result<St
         let mut stdout = child.stdout.take().ok_or("missing discovery stdout")?;
         let mut stderr = child.stderr.take().ok_or("missing discovery stderr")?;
         for fd in [stdout.as_raw_fd(), stderr.as_raw_fd()] {
-            // SAFETY: both descriptors are owned by this live child invocation.
             let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
             if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0
             {
@@ -162,8 +157,6 @@ pub(super) fn run_bounded(command: &mut Command, timeout: Duration) -> Result<St
             }
         }
     })();
-    // Reap on every path, including drain/encoding/try_wait errors. Nonblocking
-    // reads avoid reader threads hanging on inherited descendant pipe handles.
     if result.is_err() {
         let _ = child.kill();
     }
@@ -189,8 +182,6 @@ pub(super) fn discover(app_pid: u32) -> Result<Vec<Process>, String> {
 
 #[cfg(target_os = "macos")]
 pub(super) fn usage(pid: u32) -> Result<Usage, String> {
-    // Public ABI from sys/resource.h: rusage_info_v0, available since macOS 10.9.
-    // Resident/wired fields are ABI padding here, never read or serialized.
     #[repr(C)]
     #[derive(Default)]
     struct RusageInfoV0 {
@@ -209,7 +200,6 @@ pub(super) fn usage(pid: u32) -> Result<Usage, String> {
     }
     let mut info = RusageInfoV0::default();
     let pid = i32::try_from(pid).map_err(|_| "invalid process PID")?;
-    // SAFETY: flavor 0 writes exactly the repr(C) public v0 structure above.
     let result = unsafe { proc_pid_rusage(pid, 0, (&mut info as *mut RusageInfoV0).cast()) };
     if result != 0 || info.start == 0 || info.exit != 0 {
         return Err(format!(

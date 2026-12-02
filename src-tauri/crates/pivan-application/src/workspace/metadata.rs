@@ -1,4 +1,3 @@
-//! Read orchestration, separate from pure interpretation and concrete I/O.
 use pivan_domain::task::metadata::{
     apply_checklist_pr_fallback, extract_full_markdown_section, extract_markdown_section,
     is_successful_done_status, is_terminal_task_status, latest_kanban_done_transition_at,
@@ -11,7 +10,6 @@ use pivan_domain::workspace::TaskBriefSources;
 use std::path::Path;
 
 pub trait TaskRead {
-    /// UTF-8 content; unavailable (including read/decode failure) is None.
     fn read_text(&self, path: &Path) -> Option<String>;
 }
 
@@ -92,8 +90,6 @@ pub fn derive_task_completed_at(
     })
 }
 
-/// Completion and board age have different fallback contracts, but share one
-/// optional trace read. Explicit transitions and nonterminal tasks remain lazy.
 pub fn derive_task_dates(
     reader: &impl TaskRead,
     task_path: &Path,

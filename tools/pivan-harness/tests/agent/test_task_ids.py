@@ -1,5 +1,3 @@
-"""Permanent task-identity contract, independent of one-time conversion tools."""
-
 import json
 import subprocess
 import sys

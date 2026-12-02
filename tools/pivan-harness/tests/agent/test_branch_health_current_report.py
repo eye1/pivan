@@ -1,4 +1,3 @@
-"""T1652: actual rotating selection must isolate invalid unrelated history."""
 import copy
 
 import pytest
@@ -25,7 +24,6 @@ def test_mixed_history_and_first_invalid_read_converge_across_restart(workspace)
     first = observe(workspace, Github())
     assert first["selectionIncomplete"]
     for _ in range(3):
-        # Every observe reloads the persisted store; no in-memory test cache.
         result = observe(workspace, Github())
     repos = {repo["repository"]: repo for repo in result["repositories"]}
     assert repos[REPO]["eligibility"]["state"] == "active"
@@ -36,9 +34,8 @@ def test_mixed_history_and_first_invalid_read_converge_across_restart(workspace)
     assert saved["taskReferences"][str(legacy.relative_to(workspace))]["status"] == "❌ Cancelled"
     assert str(invalid.relative_to(workspace)) not in saved["taskReferences"]
     assert str(invalid.relative_to(workspace)) in saved["taskReferenceErrors"]
-    assert result["selectionIncomplete"]  # Unknown coverage is not green.
+    assert result["selectionIncomplete"]
     assert before == {path: path.read_bytes() for path in workspace.glob("epics/*/*/*")}
-    # A real repair is fairly revisited and removes only the derived error.
     (invalid / "checklist.md").write_text("## Status: ❌ Cancelled\n")
     for _ in range(2):
         result = observe(workspace, Github())
@@ -69,7 +66,7 @@ def test_actual_app_fixture_large_history_and_protected_failure_contrast(tmp_pat
     assert result["summary"]["activeRepositories"] == 5
     source = next(repo for repo in result["repositories"] if repo["repository"] == fixture.REPOSITORY)
     assert sum(row['context']['ref'] == 'main' for row in source['contexts'].values()) == 4
-    assert result["selectionIncomplete"]  # One genuinely ambiguous task, not false enrollment.
+    assert result["selectionIncomplete"]
     archived = next(repo for repo in result["repositories"] if repo["repository"] == "example/archival")
     assert archived["eligibility"]["state"] == "inactive"
     for scenario in ("failure", "coverage"):

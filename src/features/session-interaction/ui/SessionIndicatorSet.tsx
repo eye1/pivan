@@ -4,21 +4,6 @@ import {
   type PiSessionElapsed,
 } from "../../../shared/piSessionStatus";
 
-/**
- * The shared session indicator set (model, thinking level, context %, turns,
- * cost, elapsed) retained by the Pi session view bottom status bar. Indicators
- * now has a separate statistics projection; its removed wrapper no longer
- * mounts this component. Shared General-style classes and the read-only variant
- * remain compatible; surface chrome and click wiring stay surface-local.
- *
- * `variant` selects the surface-specific class/tooltip styling:
- * - "status-bar" — General-like pills inside the compact `PiHarnessStatusBar` shell.
- * - "general-row" — legacy read-only `cockpit-general-session-status-*` pills.
- *
- * Click behaviors are opt-in via `onOpenModelPicker` / `onOpenThinkingPicker` and
- * are only wired by surfaces that need them (the status bar). The General tab
- * row keeps plain, non-interactive indicators.
- */
 export type SessionIndicatorSetVariant = "status-bar" | "general-row";
 
 interface SessionIndicatorVariantStyle {
@@ -26,7 +11,6 @@ interface SessionIndicatorVariantStyle {
   modelTitle: string;
   thinking: string;
   thinkingTitle: string;
-  /** Wrapper around the context bar; null renders it inline. */
   contextWrapper: string | null;
   turns: string;
   cost: string;

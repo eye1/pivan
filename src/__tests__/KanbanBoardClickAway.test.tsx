@@ -74,7 +74,6 @@ it("opens and replaces Details through nested card content and Details controls"
 it("dismisses Details while an outside board filter still acts on the same click", () => {
   renderBoard();
   fireEvent.click(screen.getByText("projection-board"));
-  // The editor toolbar is outside the board, so opening filters retains Details.
   fireEvent.click(screen.getByRole("button", { name: "Filters" }));
   expect(screen.getByLabelText("Kanban task detail")).toBeDefined();
   const filter = screen.getByLabelText("Lane: Intake");

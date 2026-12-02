@@ -1,4 +1,3 @@
-"""Connected publication/handoff tests; pytest stays outside shared stdlib fixtures."""
 import json
 from pathlib import Path
 import subprocess
@@ -24,15 +23,12 @@ def handoff_requests(channel):
     ("tip", "disabled"), ("tip", "unavailable"),
 ])
 def test_supported_cli_recovered_publication_handoff(tmp_path, mode, refusal):
-    """Real Git recovery + real public helper; fixture outcome is NOT native startup proof."""
     ws, remote = init_repo_with_remote(tmp_path)
     (ws / "AGENTS.md").write_text("# Isolated CLI fixture\n")
     git(ws, "add", "AGENTS.md")
     git(ws, "commit", "-m", "fixture workspace marker")
     git(ws, "push", "origin", "main")
     env = publication_race_environment(tmp_path, ws, mode, source_cli=True)
-    # Handoff/receipt identity is the subject; compatible Git stays real but
-    # its orthogonal managed-tool policy need not restart for every command.
     cli = [sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"),
            str(HARNESS_ROOT), "--workspace", str(ws)]
     published = run([*cli, "create-task-stub", "epics/E9999-test-epic", "new-task",
@@ -55,7 +51,7 @@ def test_supported_cli_recovered_publication_handoff(tmp_path, mode, refusal):
     capability = channel / "ready-capability.json"
     capability.write_text(json.dumps({"taskReady": 1, "enabled": refusal != "disabled"}))
     if refusal == "no-receipt":
-        receipts[0].unlink()  # Model an externally retained ticket, not authority adoption.
+        receipts[0].unlink()
     elif refusal == "unavailable":
         capability.unlink()
     outcome = {"status": "started", "message": "fixture transport acknowledgment only"}
@@ -81,7 +77,6 @@ def test_supported_cli_recovered_publication_handoff(tmp_path, mode, refusal):
         request = requests[0]
         assert json.loads(request.read_text())["publicationId"] == original
         request_identity = (request.stat().st_ino, request.read_bytes())
-        # Once handed off, a lock/editorial changes must not trigger creator writes.
         (task / ".lock").touch()
         checklist.write_text("already handed off\n")
         replay_before = {str(p.relative_to(ws)): p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()}
@@ -103,8 +98,6 @@ def test_supported_cli_recovered_publication_handoff(tmp_path, mode, refusal):
 
 @pytest.mark.parametrize("consumer", ["rust-prepare", "app-smoke-prepare"])
 def test_publication_fixture_consumers_work_without_site_packages(tmp_path, consumer):
-    # Rust CI and the app smoke driver deliberately need only the standard library.
-    # -I ignores ambient Python routing; -S excludes pytest even on developer hosts.
     if consumer == "rust-prepare":
         command = [sys.executable, "-I", "-S", "-c",
                    "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "

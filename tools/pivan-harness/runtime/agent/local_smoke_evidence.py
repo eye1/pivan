@@ -1,8 +1,3 @@
-"""Local, expiring visual evidence text shared by the helper and terminal verifier.
-
-No evidence database or post-retention filesystem requirement: the inspected-at,
-content hash and successful inspection declaration are durable task/PR evidence.
-"""
 from datetime import datetime
 import json
 import re

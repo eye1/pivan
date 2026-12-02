@@ -56,10 +56,6 @@ function comparisonReadStatus(context: GitComparisonContext | undefined, view: T
   return { loading, message, statusMessage, reviewStatus };
 }
 
-/**
- * Rows of one group as rendered: filename A–Z, then the current Show more window over
- * those sorted unique paths. Uncommitted is one list across staged, unstaged and new.
- */
 function groupRows(observation: GitComparison, group: "local" | "branch", visibleCount: number) {
   const entries = sortChangedEntries(
     group === "branch" ? observation.branchEntries : observation.localEntries,
@@ -73,7 +69,6 @@ function groupRows(observation: GitComparison, group: "local" | "branch", visibl
   };
 }
 
-/** The first row the list displays: expanded roots, Uncommitted then Committed. */
 function firstDisplayedSelection(
   observations: GitComparison[],
   collapsedRoots: string[],
@@ -89,11 +84,6 @@ function firstDisplayedSelection(
   return null;
 }
 
-/**
- * Initial default: only a visible, never-selected review adopts its first row.
- * An existing selection, even a collapsed or unavailable one, always wins; the
- * reducer repeats that guard, so effect replay is idempotent.
- */
 function useInitialFileDefault(
   active: boolean,
   context: GitComparisonContext | undefined,
@@ -110,7 +100,6 @@ function useInitialFileDefault(
   const firstKey = first ? comparisonSelectionKey(first) : null;
   useEffect(() => {
     if (first) selectDefault(first);
-    // The identity key is the trigger; the row object is re-derived each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstKey, selectDefault]);
 }
@@ -119,7 +108,6 @@ function missingRootsLabel(view: TaskGitStateView, rootCount: number) {
   if (!("repoLabels" in view)) return null;
   const missing = Math.max(0, view.repoLabels.length - rootCount);
   if (!missing) return null;
-  // Several allocations of one repository are allocations, not extra repositories.
   const [one, many] =
     new Set(view.repoLabels).size < view.repoLabels.length
       ? ["allocation", "allocations"]
@@ -164,7 +152,6 @@ type GitTabProps = {
 
 type Comparison = ReturnType<typeof useTaskComparisons>;
 
-/** Cockpit supplies its metadata owner; standalone consumers own their lifecycle. */
 export function TaskCockpitGitStateTab(props: GitTabProps & { comparison?: Comparison }) {
   return props.comparison ? (
     <TaskCockpitGitStatePanel {...props} comparison={props.comparison} />
@@ -192,8 +179,6 @@ function TaskCockpitGitStatePanel({
   const restored = useRef<{ list?: string; viewer?: string }>({});
   const localOpeningFocus = useRef<GitOpeningFocus>({ active: false, pending: false });
   const openingFocus = openingFocusRef ?? localOpeningFocus;
-  // Imperative fallback only: hidden WebKit DOM reports zero, not its last
-  // visible position. No scroll callback publishes to the retained review.
   const lastVisible = useRef<{
     contextId: string;
     selectedKey: string | undefined;
@@ -235,8 +220,6 @@ function TaskCockpitGitStatePanel({
     const viewport = readViewport(listRef.current, previewRef.current);
     if (viewport) lastVisible.current = { contextId, selectedKey, viewport };
   }, [active, contextId, selectedKey]);
-  // Transfer only at detach, preferring current measurable DOM over the fallback.
-  // Effect cleanup on hide is too late: the ancestor's display:none is committed.
   useLayoutEffect(() => {
     const list = listRef.current;
     const preview = previewRef.current;
@@ -273,14 +256,10 @@ function TaskCockpitGitStatePanel({
         restored.current.viewer = viewerKey;
       }
     };
-    // Layout effects run after the populated DOM is committed. Restore before
-    // paint, never in a delayed frame that could overwrite a user's next scroll.
     restore();
     captureViewport();
   }, [active, contextId, selectedKey, context, captureViewport]);
 
-  // One opportunity per visible activation, not per selection or observation.
-  // Keep the epoch across StrictMode effect replay; cleanup only removes listeners.
   useLayoutEffect(() => {
     const opening = openingFocus.current;
     if (!active) {

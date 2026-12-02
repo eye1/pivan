@@ -49,7 +49,6 @@ function parseKanbanPiSessionLink(value: string | null | undefined): KanbanPiSes
   };
 }
 
-/** Current registration or exact current transcript, never names, assignment or selected tab. */
 export function resolveKanbanLiveSession(
   piSession: string | null | undefined,
   piSessionPath: string | null | undefined,
@@ -63,8 +62,6 @@ export function resolveKanbanLiveSession(
   const matches = [...new Set(liveCockpitSessionIds)].flatMap((id) => {
     const rpc = rpcSessionIdByCockpitId?.[id];
     const currentPath = rpc ? sessionPathsByRpcId[rpc] : null;
-    // Both paths come from existing native identity observations. Do not guess
-    // aliases, basenames or fork equivalence, or let a known switch keep an old link live.
     const exactFile = Boolean(piSessionPath?.startsWith("/") && currentPath === piSessionPath);
     const recordedIdentity =
       (link.cockpitSessionId === null || link.cockpitSessionId === id) &&
@@ -74,7 +71,6 @@ export function resolveKanbanLiveSession(
       ? [{ rpcSessionId: rpc ?? link.rpcSessionId!, cockpitSessionId: id }]
       : [];
   });
-  // An ambiguous registration is not affirmative live-worker/navigation evidence.
   return matches.length === 1 ? matches[0] : null;
 }
 

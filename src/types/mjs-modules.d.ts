@@ -5,7 +5,6 @@ declare module "*session_lifecycle_memory_profile.mjs" {
     [key: string]: unknown;
   };
   export const formatSampleTable: (...args: unknown[]) => string;
-  // Legacy/native diagnostic shapes are projected and checked at runtime.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   export const summarizeSample: (...args: unknown[]) => any;
   export function parseArgs(argv: string[]): Record<string, unknown>;

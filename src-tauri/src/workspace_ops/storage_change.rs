@@ -1,5 +1,3 @@
-//! Metadata notification belongs to admitted deletion owners, not the read-only
-//! storage scanner. Retain the returned EX descriptor through the original effect.
 use std::ffi::CString;
 use std::fs::{File, OpenOptions};
 use std::os::fd::{AsRawFd, FromRawFd};
@@ -96,7 +94,6 @@ fn begin_expected(root: &Path, target: &Path, expected: Option<&File>) -> Result
                 "Deletion observation requires writable same-owner root",
             ));
         }
-        // Short SH sampling never spans traversal; no wait or permission changes.
         if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             return Err(std::io::Error::last_os_error());
         }
@@ -127,9 +124,6 @@ fn begin_expected(root: &Path, target: &Path, expected: Option<&File>) -> Result
 }
 
 pub(crate) fn begin_workspace_delete(workspace: &Path, target: &Path) -> Result<Vec<File>, String> {
-    // File admission already resolves selected-workspace aliases before target
-    // containment. Use that same fresh canonical spelling, then pin the measured
-    // root without following any descendant aliases.
     let workspace = workspace.canonicalize().map_err(|e| e.to_string())?;
     let relative = target
         .strip_prefix(&workspace)
@@ -138,7 +132,7 @@ pub(crate) fn begin_workspace_delete(workspace: &Path, target: &Path) -> Result<
     let depth = match parts.first() {
         Some(Component::Normal(name)) if *name == "epics" => 3,
         Some(Component::Normal(name)) if *name == "artifacts" => 2,
-        _ => return Ok(vec![]), // scratch retains its independent owner transaction
+        _ => return Ok(vec![]),
     };
     let boundary = parts.len().min(depth);
     let root = parts[..boundary]
@@ -148,10 +142,8 @@ pub(crate) fn begin_workspace_delete(workspace: &Path, target: &Path) -> Result<
         .map_err(|e| e.to_string())?
         .is_dir()
     {
-        return Ok(vec![]); // catalog remainder, not recursive sample
+        return Ok(vec![]);
     }
-    // Every compatible descendant mutation and sample takes these SH ancestors.
-    // A container effect needs only one EX, not an unbounded set of root leases.
     let mut leases = Vec::with_capacity(3);
     for end in 1..boundary {
         let ancestor = parts[..end]

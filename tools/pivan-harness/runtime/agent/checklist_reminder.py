@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Advisory checklist-progress reminder for commands a task run already uses.
-
-Output only: it never refuses, writes files, changes exit codes or alters
-machine-readable output. It speaks only for `🟡 In progress` tasks, and its
-warnings rely on fixed conditions, not on stored state or time thresholds.
-"""
 from __future__ import annotations
 
 import re
@@ -15,9 +9,8 @@ from pathlib import Path
 from checklist_items import index_items
 from checklist_progress import summarize_phase_leaves, task_status
 
-# Events chosen by the calling command; None means progress line only.
-DELIVERY = "delivery"  # stage moved to Validation/Delivery, or task-pr reported a PR
-CLOSE = "close"  # kanban-transition --phase done or task-finalize
+DELIVERY = "delivery"
+CLOSE = "close"
 EVENTS = (None, DELIVERY, CLOSE)
 ITEM_TEXT_LIMIT = 72
 
@@ -40,7 +33,6 @@ def _item_text(line: str) -> str:
 
 def reminder_lines(content: str, *, event: str | None, checklist: str,
                    seconds_since_change: float) -> list[str]:
-    """Return at most one progress line and one warning; empty means silent."""
     if event not in EVENTS:
         raise ValueError(f"unknown checklist reminder event: {event!r}")
     status = re.split(r"\s+[—–-]\s+", task_status(content) or "", maxsplit=1)[0]
@@ -51,7 +43,7 @@ def reminder_lines(content: str, *, event: str | None, checklist: str,
         return []
     try:
         pending = next((item for item in index_items(content).values() if item.state == " "), None)
-    except ValueError:  # Unaddressable phases: leave diagnosis to checklist verify.
+    except ValueError:
         return []
     if checked == total:
         position = "all items ticked"
@@ -73,7 +65,6 @@ def reminder_lines(content: str, *, event: str | None, checklist: str,
 
 
 def collect(task_dir: Path, event: str | None = None, *, now: float | None = None) -> list[str]:
-    """Read the task's checklist; any problem means silence or one stderr note."""
     try:
         task_dir = Path(task_dir)
         checklist = task_dir / "checklist.md"
@@ -85,7 +76,7 @@ def collect(task_dir: Path, event: str | None = None, *, now: float | None = Non
             return []
         age = (time.time() if now is None else now) - checklist.stat().st_mtime
         return reminder_lines(content, event=event, checklist=str(checklist), seconds_since_change=age)
-    except Exception as error:  # Advisory output must never fail its host command.
+    except Exception as error:
         print(f"  note: checklist reminder unavailable: {error}", file=sys.stderr)
         return []
 
@@ -96,7 +87,6 @@ def emit(task_dir: Path, event: str | None = None) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Shell entry point (task-pr): `checklist_reminder.py <task-dir> [--event delivery|close]`."""
     args = list(sys.argv[1:] if argv is None else argv)
     event = None
     if len(args) == 3 and args[1] == "--event" and args[2] in (DELIVERY, CLOSE):

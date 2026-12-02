@@ -110,7 +110,6 @@ describe.each(["widget", "friction"] as const)("%s connected prelaunch selection
     fireEvent.click(screen.getByText("Analyze"));
     expect(readWorkspacePromptTemplate).not.toHaveBeenCalled();
     expect(openPiSession).not.toHaveBeenCalled();
-    // The surface is scroll-clipped: confirmation must live outside it.
     expect(screen.getByRole("dialog").parentElement?.parentElement).toBe(document.body);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Choose model override" })).toBeEnabled(),

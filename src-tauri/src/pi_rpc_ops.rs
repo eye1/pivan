@@ -72,8 +72,6 @@ const BOUNDARY_ASSETS: &[(&str, &str)] = &[
     ),
 ];
 
-// ── Public types ──
-
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PiRpcShellContextInput {
@@ -86,8 +84,6 @@ pub(crate) struct PiRpcShellContextInput {
 
 type SharedStartChannel = Arc<Mutex<crate::task_start::Channel>>;
 
-/// A handle to a running pi RPC session. Stores stdin for command writing.
-/// The stdout reader runs in a background event loop thread.
 pub(crate) struct PiRpcSessionHandle {
     pub(crate) recovery: recovery::Shared,
     pub(crate) tool_boundary_guard:
@@ -160,8 +156,6 @@ impl PiRpcSessionHandle {
                     })
             });
             if guided_refs_match {
-                // The guided initial prompt already carries these exact sources and
-                // its stronger per-created-ticket retention contract. Do not stage twice.
                 payload["images"] =
                     serde_json::Value::Array(prompt_images_from_temp_files(images)?);
             } else {
@@ -171,17 +165,13 @@ impl PiRpcSessionHandle {
         if let Some(id) = request_id {
             payload["id"] = serde_json::Value::String(id.to_string());
         }
-        // Only a run in progress needs this; an idle prompt keeps its exact wire shape.
         if let Some(behavior) = streaming_behavior {
             payload["streamingBehavior"] = serde_json::Value::String(behavior.to_string());
         }
         self.send_raw(&serde_json::to_string(&payload).map_err(|e| e.to_string())?)
     }
 
-    /// Send an arbitrary JSON string to pi's stdin.
-    /// Translates known sidecar commands to RPC equivalents.
     pub(crate) fn send_raw(&mut self, json: &str) -> Result<(), String> {
-        // Parse to determine command type
         let val: JsonValue =
             serde_json::from_str(json).map_err(|e| format!("Invalid JSON: {e}"))?;
         let cmd_type = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
@@ -242,7 +232,6 @@ impl PiRpcSessionHandle {
 
     pub(crate) fn send_abort(&mut self) -> Result<(), String> {
         if let Some(channel) = &self.successor_channel {
-            // Missing/corrupt handoff evidence is fail-closed for launch, not for cancellation.
             let _ = crate::task_successor::settle(channel, None, true);
         }
         let payload = serde_json::json!({"type": "abort"});
@@ -297,16 +286,12 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
     }
     fn write(&mut self) -> Result<(), String> {
         let encoded = commands::encode(self.json, &self.value)?;
-        // Invalidate stale recovery and register correlation before a fast child can reply.
-        // Never hold recovery across pipe IO: large writes may wait for stdout to drain.
         if let Ok(mut recovery) = self.handle.recovery.lock() {
             recovery.command(&self.value);
         }
         self.handle.write_stdin(&encoded)
     }
 }
-
-// ── Global state ──
 
 pub(crate) struct RpcGlobalState(pub(crate) Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>);
 
@@ -355,13 +340,10 @@ impl RpcGlobalState {
         RpcGlobalState(Arc::new(Mutex::new(HashMap::new())))
     }
 
-    /// Clone a live observation, releasing the registry before any channel lock/work.
-    /// The channel still revalidates authority at the actual launch boundary.
     pub(crate) fn start_channel(&self, session: &str) -> Result<SharedStartChannel, String> {
         self.0.lock().map_err(|e| e.to_string())?.get(session).and_then(|handle| handle.start_channel.clone()).ok_or_else(|| "Task-start channel unavailable; upgrade app/runtime together or inspect preserved session".into())
     }
 
-    /// Every creator origin of every live session: revoked generations stay observable.
     pub(crate) fn creator_channels(&self) -> Result<Vec<(String, SharedStartChannel)>, String> {
         Ok(self
             .0
@@ -425,8 +407,6 @@ use wire::{
     terminal_error_message_from_stderr_line,
 };
 
-// ── Spawn + event loop ──
-
 pub(crate) struct PiRpcStartup<'a> {
     pub(crate) display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
     pub(crate) session_file_path: Option<&'a str>,
@@ -437,7 +417,6 @@ pub(crate) struct PiRpcStartup<'a> {
     pub(crate) creator_claim: Option<&'a crate::task_start::StartClaim>,
 }
 
-/// Spawn a pi session via native pi --mode rpc --no-extensions with Pivan's explicit tool-boundary guard.
 pub(crate) fn spawn_rpc_session<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
@@ -499,8 +478,6 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
             .filter(|handle| handle.task_path.as_deref() == Some(task))
             .map(|handle| handle.task_created_channel.clone())
             .collect();
-        // Publication assignment/cost ownership is not an implementation worker.
-        // Inspect native creator authority without holding the global session lock.
         if owners.iter().any(|channel| {
             !channel.as_ref().is_some_and(|channel| {
                 channel
@@ -647,7 +624,6 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         let retained_session_path = task_created_channel
             .as_ref()
             .map(|c| c.session_path.to_string_lossy().into_owned());
-        // Know the transcript before spawn, including older/fixture runtimes.
         let fallback_path = if retained_session_path.is_none() && session_file_path.is_none() {
             let directory = default_session_dir_for_cwd(&workspace_root)?;
             fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
@@ -709,7 +685,6 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             .env("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG", &guard_config)
             .env("PIVAN_BUILTIN_SKILLS_ROOT", skill_package.join(".agents/skills"))
             .env("PIVAN_WORKSPACE_ROOT", &workspace_root)
-            // Retired report compatibility is unrelated to Pi preparation.
             .env_remove("PIVAN_TERMINAL_READINESS_CAPABILITY")
             .env("PIVAN_REPOSITORIES_ROOT", &repositories_root)
             .env("PIVAN_WORKTREE_ROOT", &worktree_root)
@@ -748,9 +723,6 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         } else {
             command.env_remove("PIVAN_TASK_START_CHANNEL");
         }
-
-        // RPC-mode sessions emit all cockpit facts through internal Tauri events;
-        // no embedded-terminal HTTP event-ingestion environment is injected.
 
         {
             use std::os::unix::process::CommandExt;
@@ -938,8 +910,6 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
     }
 }
 
-/// Emitted only from admission/preparation, before native launch/commitment.
-/// Unknown transport or post-launch failures must never acquire this proof.
 fn pre_spawn_rejection(session_id: &str, message: String) -> String {
     format!(
         "PIVAN_PRESPAWN_REJECTED:{}",
@@ -979,8 +949,6 @@ fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
             .with_file_name(PIVAN_TOOL_PROMPT_WORDING_FILE)
             .to_string_lossy()
             .to_string(),
-        // Native CLI package resources precede discovered skills and prompts.
-        // Plain --skill additions do not; this package has no executable extension.
         "--extension".to_string(),
         skill_package.to_string_lossy().to_string(),
         "--append-system-prompt".to_string(),
@@ -1217,8 +1185,6 @@ fn write_pi_rpc_shell_context_file(
             path.display()
         )
     })?;
-    // Only generator-owned literal exports are authorization inputs. Source alias
-    // values still reload per call, but are intentionally not attested here.
     let mut literals = std::collections::BTreeMap::new();
     for line in render_pi_rpc_shell_context(
         workspace_root,
@@ -1310,8 +1276,6 @@ fn render_pi_rpc_shell_context_with_harness_python(
     lines.join("\n")
 }
 
-// Invoked after Pi's configured command prefix and before the unchanged user
-// command. The observation cannot change exit status or contaminate stdout.
 const LOG_ORIGIN_CAPTURE: &str = r#"
 {
 if [ -n "${PIVAN_LOG_ORIGIN_RECEIPT:-}" ]; then
@@ -1580,8 +1544,6 @@ fn shell_single_quote(value: &str) -> String {
     value.replace('\'', "'\\''")
 }
 
-// ── Gap-closure helpers (file-based operations) ──
-
 fn default_session_dir_for_cwd(cwd: &Path) -> Result<PathBuf, String> {
     let resolved_cwd = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
     let cwd_string = resolved_cwd.to_string_lossy();
@@ -1667,15 +1629,11 @@ pub(crate) fn build_kanban_session_path(
         )
     })?;
 
-    // Include `epic.md` in the deterministic filename anchor so task-card
-    // dispatcher sessions are tied to the same epic identity agents read on
-    // resume, while still storing real Pi JSONL under Pi's session directory.
     let stem = sanitize_session_file_segment(&format!(
         "kanban__{}__attempt-{}__{}__epic.md__{}",
         run_id, attempt, epic_slug, task_slug
     ));
     let directory = default_session_dir_for_cwd(&workspace_root)?;
-    // Prepare only the generated parent; ownership admission never edits transcript bytes.
     fs::create_dir_all(&directory)
         .map_err(|error| format!("Cannot prepare Kanban session directory: {error}"))?;
     let session_path = directory.join(format!("{stem}.jsonl"));
@@ -1775,7 +1733,6 @@ impl<R: Runtime> pi_live::ProcessInstallation for NativeInstallation<R> {
             read_cwd,
             ..
         } = self;
-        // capture/register have succeeded before ownership can reach workers.
         let Some((_, stdout, stderr)) = pipes else {
             return;
         };
@@ -1791,7 +1748,6 @@ impl<R: Runtime> pi_live::ProcessInstallation for NativeInstallation<R> {
         });
 
         std::thread::spawn(move || {
-            // Registry/UI removal does not release admission before actual kill/wait.
             let _ownership = ownership;
             run_stdout_event_loop(&mut child, stdout, emitter, state_clone);
         });
@@ -1991,8 +1947,6 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
                         }
                     }
                     if let Some((generation, channel)) = renewal {
-                        // Unavailable renewal leaves delegation actionable-unavailable;
-                        // it is never a session failure or an automatic retry.
                         if let Err(error) = current_workspace_root().and_then(|workspace| {
                             delegation::renew(
                                 &self.state,
@@ -2056,7 +2010,6 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
     }
 
     fn settle_successor(&mut self, cancelled: bool) -> Result<(), String> {
-        // project() publishes idle before settlement callbacks. Keep suppression until both callbacks have run.
         if let Some(handle) = self
             .state
             .lock()
@@ -2141,8 +2094,6 @@ fn spawn_initial_prompt_sender<R: Runtime>(
         }
     });
 }
-
-// ── Tests ──
 
 #[cfg(test)]
 #[path = "pi_live/tests.rs"]

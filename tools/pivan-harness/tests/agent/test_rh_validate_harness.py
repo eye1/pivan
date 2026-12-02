@@ -1,4 +1,3 @@
-"""Unit tests for scripts/agent/rh-validate-harness.py core resource checks."""
 from __future__ import annotations
 
 from contextlib import redirect_stdout

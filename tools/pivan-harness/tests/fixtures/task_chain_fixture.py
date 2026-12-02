@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Extended chain smoke model fixture. All authority/helpers/dispatcher remain real."""
 import json
 import os
 from pathlib import Path
@@ -107,8 +106,6 @@ def create_chain(workspace, root, message):
         task = workspace / receipt["taskPath"]
         creator = [line for line in (task / "checklist.md").read_text().splitlines() if line.startswith(("**Created by:", "**Created at:"))]
         task_packet(task, creator)
-        # Establish the full packet before another publication. An initial zero-cost
-        # observation must not race creation of an untracked Kanban file during push.
         template = json.loads((Path(json.loads((root / "tasks.json").read_text())[14]) / "kanban.json").read_text())
         template["planningSessionCostUsd"] = 0
         (task / "kanban.json").write_text(json.dumps(template))

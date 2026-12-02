@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Local app smoke transport: real publication, no tool/command evidence or LLM.
-
-Prepare a NEW disposable root with --prepare ROOT; point dev Pi at bin/pi.
-This fixture never creates receipts itself. Only the actual helper can do that.
-"""
 import json
 import os
 from pathlib import Path
@@ -26,8 +21,6 @@ def prepare(root):
     workspace, _remote = init_repo_with_remote(root / "scenario")
     (workspace / "AGENTS.md").write_text("# Disposable task-created smoke workspace\n")
     (workspace / ".agents/skills").mkdir(parents=True, exist_ok=True)
-    # GUI prompt authority is compiled; compatible fixtures need no retired
-    # scaffold prompt seed and must not restore a workspace override.
     for directory in ("home", "repositories", "worktrees", "bin", "screenshots"):
         (root / directory).mkdir()
     (root / "bin/pi").symlink_to(Path(__file__).resolve())
@@ -58,8 +51,6 @@ def verify(root):
         metadata = json.loads((task / "kanban.json").read_text())
         assert metadata["scheduler"] is None and metadata["ownerSession"] is None
         assert metadata["planningSessionCostUsd"] == 0
-        # Publication/cost/artifact edits/Resume must not recreate certification.
-        # The immutable receipt still refers to its original publication object.
         for name in ("terminal-evidence.json", "terminal-readiness.json"):
             assert not (task / name).exists()
             published = subprocess.run(["git", "ls-tree", "--name-only", receipt["commit"], "--",
@@ -96,7 +87,7 @@ def verify_pending(root, stage):
         acknowledged = channel / "acknowledged"
         deadline = time.monotonic() + 10
         while not acknowledged.exists() and time.monotonic() < deadline:
-            time.sleep(0.1)  # Native acknowledgment arrives on the next bounded snapshot.
+            time.sleep(0.1)
         assert acknowledged.exists(), "native acknowledgment did not arrive within 10 seconds"
         assert int(acknowledged.read_text()) == receipt["sequence"] == 1
         assert "Safe preparation before publication" in (task / "plan.md").read_text()
@@ -157,7 +148,7 @@ def rpc():
             else:
                 hook = workspace / ".git/hooks/pre-push"
                 assert hook.read_text() == "#!/bin/sh\\necho 'pending smoke refusal' >&2\\nexit 1\\n".replace("\\n", "\n")
-                hook.unlink()  # Exact disposable fixture hook only.
+                hook.unlink()
                 subprocess.run(["git", "push", "origin", retained["commit"] + ":main"], cwd=workspace,
                                check=True, capture_output=True)
                 result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-create-task-stub.py"),
@@ -194,16 +185,12 @@ def rpc():
                     path = task / artifact
                     original = path.read_text() if path.exists() else ""
                     path.write_text(original + "\nFinalized " + receipt["taskId"] + " via receipt smoke.\n")
-                # Dev native sync is intentionally off. Persist fixture task
-                # artifacts so the next publisher sees normal operational state.
                 subprocess.run(["git", "add", "--", receipt["taskPath"]], cwd=workspace, check=True, capture_output=True)
                 subprocess.run(["git", "commit", "-m", "Finalize disposable smoke artifacts"], cwd=workspace, check=True, capture_output=True)
                 subprocess.run(["git", "push", "origin", "HEAD:main"], cwd=workspace, check=True, capture_output=True)
             else:
-                os.utime(existing[-1], None)  # Redelivery trigger, not a forged/new receipt.
+                os.utime(existing[-1], None)
         else:
-            # Persist the substituted provider's actual assistant identity before
-            # invoking the real helper, exactly as Pi does before running tools.
             entries = [json.loads(line) for line in session.read_text().splitlines()]
             assistant_id = str(uuid.uuid4())
             with session.open("a") as history:
@@ -222,8 +209,6 @@ def rpc():
                                     (["--allow-pending", "--json"] if pending else []),
                                     cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
             (channel / "producer.log").write_text(result.stdout + result.stderr)
-            # Delivery is asynchronous; a later current model must not replace
-            # the original publication-attempt observation in the task object.
             with session.open("a") as history:
                 history.write(json.dumps({"type": "model_change", "id": str(uuid.uuid4()),
                                           "parentId": assistant_id, "provider": "fixture", "modelId": "later"}) + "\n")
@@ -236,7 +221,6 @@ def rpc():
                 assert not list(channel.glob("ready-*.json"))
             elif result.returncode:
                 raise RuntimeError("Actual helper failed; see origin producer.log")
-        # Deliberately no Bash/tool events, task path, or helper output on RPC.
         emit({"type": "agent_end", "messages": []})
         emit({"type": "agent_settled"})
 

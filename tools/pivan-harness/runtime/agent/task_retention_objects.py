@@ -1,8 +1,3 @@
-"""Bounded short-lived Git batches for immutable retention evidence, not authority.
-
-Check sizes/types first, then request exact blob IDs. No persistent child, mutable
-snapshot, changed history cap, or optimistic missing-object/failed-process result.
-"""
 import os
 import re
 import subprocess
@@ -45,8 +40,6 @@ def read(root, specs, timeout, *, max_bytes=MAX_BYTES, max_object_bytes=MAX_BYTE
             revision, colon, path = spec.partition(":")
             if not colon:
                 raise ValueError("missing immutable retention blob")
-            # 'missing' conflates absent files with unavailable revision/object
-            # evidence. Only a successful empty tree independently proves absence.
             tree = subprocess.run(["git", "-C", str(root), "ls-tree", "--name-only", revision, "--", path],
                                   capture_output=True, timeout=timeout(), check=False,
                                   env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
@@ -62,7 +55,6 @@ def read(root, specs, timeout, *, max_bytes=MAX_BYTES, max_object_bytes=MAX_BYTE
         if size > max_object_bytes or total > max_bytes:
             raise ValueError("immutable retention object bytes exceed safety bound")
         objects[spec] = (oid, size)
-    # Unique blob bodies only; revisions often differ solely in the other file.
     wanted = dict(objects.values())
     if not wanted:
         return values
@@ -77,8 +69,6 @@ def read(root, specs, timeout, *, max_bytes=MAX_BYTES, max_object_bytes=MAX_BYTE
         offset += len(header)
         if raw[offset + size:offset + size + 1] != b"\n":
             raise ValueError("truncated immutable retention object body")
-        # Match subprocess text=True's universal-newline behavior. Body newlines
-        # and NULs are bytes, never protocol framing.
         bodies[oid] = raw[offset:offset + size].decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
         offset += size + 1
     if offset != len(raw):

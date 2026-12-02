@@ -340,7 +340,6 @@ describe("Pi auth dialog controller lifecycle", () => {
         await waitFor(() => expect(auth.piAuthStartLogin).toHaveBeenCalledTimes(2));
         const replacementId = vi.mocked(auth.piAuthStartLogin).mock.calls[1][0].operationId;
         expect(replacementId).not.toBe(operationId);
-        // Same prompt ID/object is not permission to settle an earlier operation.
         emit(replacementId, { type: "prompt", prompt });
         act(() => result.current.actions.changePromptValue("replacement-input"));
       }

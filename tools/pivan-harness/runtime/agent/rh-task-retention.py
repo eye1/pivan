@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Read-only report of which closed tasks' resources are eligible for scheduled cleanup."""
 import argparse
 import json
 import os

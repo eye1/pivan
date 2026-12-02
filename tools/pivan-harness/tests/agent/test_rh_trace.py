@@ -302,8 +302,8 @@ def test_legacy_modes_never_read_stdin(tmp_path: Path, monkeypatch, mode):
 
 @pytest.mark.parametrize("status,kanban,expected", [
     ("🟡 In progress", True, 'CHECKLIST: 0/1 ticked; next 1/1 "Build it"'),
-    ("🟡 Not started", True, None),  # guided Create appends stay silent
-    ("🟡 In progress", False, None),  # non-Kanban tasks stay silent
+    ("🟡 Not started", True, None),
+    ("🟡 In progress", False, None),
 ])
 def test_append_prints_checklist_progress_only_for_in_progress_kanban_tasks(tmp_path: Path, status, kanban, expected):
     ws = workspace(tmp_path / "workspace")

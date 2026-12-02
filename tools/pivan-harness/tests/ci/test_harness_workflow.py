@@ -71,13 +71,10 @@ def test_python_dead_code_gate_enrolls_once_at_authoritative_failure_boundary():
         assert "steps.classify.outputs.full_ci == 'true'" in block
         assert "continue-on-error" not in block
         if step == "Install pinned Python analysis tool":
-            # The trailing colon in --only-binary=:all: is invalid in a plain
-            # YAML scalar before whitespace. Keep the pip command literal.
             assert "run: |\n          python3 -m pip " in block
     assert classify.index("id: classify") < classify.index("Python production dead code")
     assert "python-version: \"3.12\"" in classify
     assert "scripts/python-dead-code-requirements.txt" in classify
-    # Existing verdict already refuses failed classification; no new job/context.
     required = (ROOT / "scripts/required_ci.py").read_text()
     assert '"classify-changes"' in required
     from scripts.ci_path_classifier import classify_paths
@@ -118,7 +115,7 @@ def test_pivan_ci_owns_portable_harness_tests():
     gate = text.split("  harness-tooling:", 1)[1].split("  rust-checks:", 1)[0]
     assert "needs: [classify-changes, harness-batch-1, harness-batch-2]" in gate
     assert "always() && needs.classify-changes.outputs.harness_ci == 'true'" in gate
-    assert "python3" not in gate  # Status-only coordinator, not a third test VM.
+    assert "python3" not in gate
     assert "find tools/pivan-harness/runtime" in text
     assert "scripts/ci/run-script-tests.sh" not in text
 
@@ -138,11 +135,9 @@ def test_harness_logical_gate_requires_both_actual_successes(batch1, batch2):
 
 def branch_push_patterns():
     text = WORKFLOW.read_text()
-    # Inspect the entire event block without YAML 1.1's boolean interpretation of on.
     events = re.search(r"^on:\n((?:[ \t].*\n|\n)*)", text, re.MULTILINE)
     assert events, "missing workflow events"
     assert re.fullmatch(r'  push:\n    branches:\n      - "\*\*"\n\n*', events.group(1))
-    # With only branches defined, GitHub excludes tags; ** includes nested branches.
     return ["**"]
 
 
@@ -348,7 +343,6 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
     assert "sudo apt-get" not in text
     assert "continue-on-error" not in text
     assert text.count("-n 4 --dist=worksteal --harness-batch=") == 2
-    # The shim below enrolls fixtures once, not again as a duplicate hosted step.
     assert "python3 -m unittest scripts.tests.test_prepare_ci_linux_deps" not in text
     enrollment = ROOT / "tools/pivan-harness/tests/ci/test_ci_linux_dependencies.py"
     assert "from scripts.tests.test_prepare_ci_linux_deps import DependencySetupTests, SourceCopyTests" in enrollment.read_text()
@@ -462,7 +456,6 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     nightly = (ROOT / ".github/workflows/nightly-macos-validation.yaml").read_text()
     assert "python3 -m pytest tools/pivan-harness/tests" not in nightly
     assert "scripts/nightly_macos_selection.py python" in nightly
-    # Prove real pytest discovery includes every portable worktree-helper safety case.
     collected = subprocess.run(
         [sys.executable, "-m", "pytest", "tools/pivan-harness/tests/test_task_worktree_wrapper.py", "--collect-only", "-q"],
         cwd=ROOT, capture_output=True, text=True,
@@ -576,7 +569,6 @@ def test_local_ci_enrollment_matches_every_standalone_unittest_case():
     )
     assert collected.returncode == 0, collected.stdout + collected.stderr
     actual = [line for line in collected.stdout.splitlines() if line.startswith(LOCAL_CI_ENROLLMENT + "::")]
-    # Exact multiset equality also catches duplicate aliases and accidental helpers.
     assert sorted(actual) == sorted(expected), collected.stdout + collected.stderr
 
 

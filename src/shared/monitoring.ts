@@ -1,4 +1,3 @@
-// Native monitoring wire contracts shared by transport, state and pure projections.
 type CiMonitorState = "passed" | "pending" | "failed" | "unknown" | "unavailable";
 
 type CiMonitorCheck = {
@@ -124,7 +123,6 @@ export type BranchHealthSnapshot = {
   repositories: Array<{
     repository: string;
     providerId?: number | null;
-    /** Existing provider-proven names; original run receipt URLs stay unchanged. */
     aliases?: string[];
     error: string | null;
     discoveredAt?: string;

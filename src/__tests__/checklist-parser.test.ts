@@ -9,11 +9,6 @@ import {
   sortPhaseHeadingSections,
 } from "../shared/documents/checklist-parser";
 
-// ═══════════════════════════════════════════════════════════════════
-// parseChecklistDocument — exercises parseChecklistItems,
-// parseChecklistSectionItems, isChecklistItemComplete internally
-// ═══════════════════════════════════════════════════════════════════
-
 describe("parseChecklistDocument", () => {
   const doc = `## Status: 🟡 In progress
 
@@ -167,17 +162,13 @@ describe("parseChecklistDocument", () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════
-// summarizeChecklistItems — exercises isChecklistItemComplete internally
-// ═══════════════════════════════════════════════════════════════════
-
 describe("summarizeChecklistItems", () => {
   it("counts leaf checkbox items from parsed document", () => {
     const parsed = parseChecklistDocument(
       "## Phases\n\n- [ ] Parent\n  - [x] Child 1\n  - [ ] Child 2",
     );
     const { total, checked } = summarizeChecklistItems(parsed.phases);
-    expect(total).toBe(2); // child nodes are leaf checkboxes
+    expect(total).toBe(2);
     expect(checked).toBe(1);
   });
 
@@ -194,13 +185,9 @@ describe("summarizeChecklistItems", () => {
     );
     const { total, checked } = summarizeChecklistItems(parsed.phases);
     expect(total).toBe(2);
-    expect(checked).toBe(1); // only Child 1 counts as checked
+    expect(checked).toBe(1);
   });
 });
-
-// ═══════════════════════════════════════════════════════════════════
-// prioritizeIncompleteItems — exercises isChecklistItemComplete internally
-// ═══════════════════════════════════════════════════════════════════
 
 describe("prioritizeIncompleteThenReverseCompleted", () => {
   it("keeps unfinished phases in order and reverses completed phases", () => {
@@ -289,14 +276,12 @@ describe("prioritizeIncompleteItems", () => {
   it("group with all children checked → complete", () => {
     const parsed = parseChecklistDocument("## Phases\n\n### Phase 1\n- [x] Step A\n- [x] Step B\n");
     const sorted = prioritizeIncompleteItems(parsed.phases);
-    // Complete group sorts to bottom
     expect(sorted.length >= 1).toBe(true);
   });
 
   it("group with any child unchecked → incomplete", () => {
     const parsed = parseChecklistDocument("## Phases\n\n### Phase 1\n- [x] Step A\n- [ ] Step B\n");
     const sorted = prioritizeIncompleteItems(parsed.phases);
-    // Incomplete group sorts to top
     expect(sorted[0]!.text).toBe("Phase 1");
   });
 
@@ -316,10 +301,6 @@ describe("prioritizeIncompleteItems", () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════
-// isPhaseHeading
-// ═══════════════════════════════════════════════════════════════════
-
 describe("isPhaseHeading", () => {
   it("matches 'Phase 0: Title'", () =>
     expect(isPhaseHeading("Phase 0: Source preparation")).toBe(true));
@@ -332,10 +313,6 @@ describe("isPhaseHeading", () => {
   it("does not match '## 👉 What's left'", () =>
     expect(isPhaseHeading("👉 What's left")).toBe(false));
 });
-
-// ═══════════════════════════════════════════════════════════════════
-// isSectionBodyComplete — exercises isChecklistItemComplete internally
-// ═══════════════════════════════════════════════════════════════════
 
 describe("isSectionBodyComplete", () => {
   const tableComplete = "| Step | Status |\n|---|---|\n| Write doc | ✅ |\n| Add sources | ✅ |";
@@ -352,10 +329,6 @@ describe("isSectionBodyComplete", () => {
     expect(isSectionBodyComplete(checkboxIncomplete)).toBe(false));
   it("empty body → incomplete", () => expect(isSectionBodyComplete("")).toBe(false));
 });
-
-// ═══════════════════════════════════════════════════════════════════
-// sortPhaseHeadingSections
-// ═══════════════════════════════════════════════════════════════════
 
 describe("sortPhaseHeadingSections", () => {
   const makeSection = (heading: string, body: string) => ({ heading, body });

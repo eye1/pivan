@@ -14,9 +14,7 @@ function createStore() {
 }
 
 describe("selectionThunks — openTaskByPath", () => {
-  beforeEach(() => {
-    // no mocks needed; keep hook for consistency with other thunk suites
-  });
+  beforeEach(() => {});
 
   it("returns early when workspace summary is missing", async () => {
     const store = createStore();

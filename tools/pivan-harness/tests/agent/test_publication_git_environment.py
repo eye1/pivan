@@ -1,4 +1,3 @@
-"""Publication target safety survives removal of overlap-only admission."""
 import importlib.util
 from pathlib import Path
 import sys

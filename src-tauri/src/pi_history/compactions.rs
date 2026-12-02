@@ -1,4 +1,3 @@
-//! Bounded exact-file observation; no discovery, transcript writes or live authority.
 use super::resolve_session_path;
 use pivan_domain::pi_history::compactions::{CompactionProjection, UserMessageProjection};
 use std::fs::{self, Metadata};
@@ -44,7 +43,6 @@ pub(crate) struct SessionCounts {
     pub(crate) user_messages: Option<usize>,
 }
 
-/// One bounded whole-file scan/cache per RPC worker; clones share it, disposal releases it.
 #[derive(Default)]
 pub(crate) struct SavedSessionCounts {
     cached: Option<(String, String, Stamp, SessionCounts)>,
@@ -89,7 +87,6 @@ fn read_complete_count(path: &Path, session_id: &str, stamp: &Stamp) -> Option<S
             break;
         }
         bytes += read as u64;
-        // A concurrently appended/truncated or partial record is not complete evidence.
         if read as u64 > MAX_LINE_BYTES || bytes > stamp.len || line.last() != Some(&b'\n') {
             return None;
         }

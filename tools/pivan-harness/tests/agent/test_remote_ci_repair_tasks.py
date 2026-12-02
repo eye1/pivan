@@ -1,4 +1,3 @@
-"""Protected run formation owns a new normal task; no original receipt grants effects."""
 import importlib.util
 import json
 import sys
@@ -173,7 +172,6 @@ def test_new_record_key_ignores_device_and_legacy_device_keyed_owner_is_found(re
     path, record = retained_record(repair, ws)
     facts = record["facts"]
     assert record["key"] == repair.durable_key(facts)
-    # Re-key the retained owner exactly as an older runtime wrote it, under a past device number.
     facts["workspaceIdentity"] = [facts["workspaceIdentity"][0] + 5, facts["workspaceIdentity"][1]]
     legacy_key = repair.logical_key(facts)
     assert legacy_key != record["key"]
@@ -196,7 +194,7 @@ def test_replaced_workspace_inode_or_conflicting_legacy_records_refuse(repair, i
     create(repair, ws, task, json.dumps(selected))
     path, record = retained_record(repair, ws)
     path.unlink()
-    for shift in (3, 4):  # two older runtimes' device-keyed records for one identity
+    for shift in (3, 4):
         record["facts"]["workspaceIdentity"][0] = shift
         record["key"] = repair.logical_key(record["facts"])
         (path.parent / (record["key"] + ".json")).write_text(json.dumps(record))

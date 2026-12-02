@@ -65,7 +65,6 @@ fn valid_high_identity_count_persists_and_keeps_the_previous_slot() {
         serde_json::to_value(&loaded).unwrap(),
         serde_json::to_value(&s.records).unwrap()
     );
-    // Genuinely outside the admitted global directory pool; fail before disk mutation.
     s.records
         .values_mut()
         .next()
@@ -125,7 +124,6 @@ fn repeated_committed_directory_pressure_retains_errors_but_allows_peer_refresh_
         .filter_map(|r| r.sample.as_ref())
         .map(|v| v.directories.len())
         .sum::<usize>();
-    // Saturate the real committed-index admission seam, not a process/RSS guess.
     let pressure: Vec<_> = (0..MAX_DIRECTORY_IDS - committed)
         .map(|i| (u64::MAX, i as u64))
         .collect();
@@ -161,7 +159,6 @@ fn repeated_committed_directory_pressure_retains_errors_but_allows_peer_refresh_
     let recovered = f.finish(&mut s, 1_000_000 + 4 * 86_400_001, 4096);
     assert!(recovered.refresh.unwrap().diagnostics.is_empty());
     assert!(s.records[&key].sample.as_ref().unwrap().end > old);
-    // Cancel releases staged streams; neither failure nor cancellation removes committed samples.
     let cancelled = s.cycle_at(
         &f.workspace,
         1,
@@ -191,7 +188,7 @@ fn walker_reports_the_bound_without_changing_the_failure_cause() {
         .clone();
     for _ in 0..3 {
         let mut walk = s.start(&key, 1_000_001).unwrap();
-        walk.walker.directory_limit = Some(1); // root consumes the one admitted slot
+        walk.walker.directory_limit = Some(1);
         let result = walk.walker.cycle_with_budget(
             &f.workspace,
             1,
@@ -204,7 +201,7 @@ fn walker_reports_the_bound_without_changing_the_failure_cause() {
         assert_eq!(result.outcome, "failure");
         assert_eq!(result.cause, "resource-bound");
         assert_eq!(walk.walker.resource_limit, Some("directories"));
-        drop(walk); // next start must not inherit staged recognition
+        drop(walk);
     }
     let mut walk = s.start(&key, 1_000_002).unwrap();
     let result = walk.walker.cycle_with_budget(

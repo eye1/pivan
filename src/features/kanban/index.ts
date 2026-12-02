@@ -5,7 +5,6 @@ import {
   type KanbanSchedulerEligibility,
 } from "./domain/index";
 
-/** Outer DTO adapter. Do not move mixed TaskSummary/wire types into domain. */
 export function deriveSingleCardDispatcherEligibility(
   task: TaskSummary,
 ): KanbanSchedulerEligibility {

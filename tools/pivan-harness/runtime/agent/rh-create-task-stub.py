@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Create, commit, and publish a minimal Pivan task stub to origin/main.
-
-Usage:
-    pivan-harness create-task-stub epics/E0007-repohub-gui my-task-slug --title "My task" --json
-
-The helper intentionally commits only the new stub files plus generated summary
-files (epic INDEX.md, README.md, epic.md), then pushes immediately to
-origin/main so the reserved task ID is visible to other operators before the LLM
-expands the task details.
-"""
 
 from __future__ import annotations
 
@@ -45,16 +35,13 @@ INDEX_LOCK_CONTEXT = (
 
 
 class StubError(RuntimeError):
-    """Raised when the task stub cannot be safely published."""
-
+    pass
 
 class CreationMutationBusy(StubError):
-    """No effect admitted: native publication may observe a later normal opportunity."""
-
+    pass
 
 class CommitSafetyError(StubError):
-    """Commit outcome/inputs are uncertain; never roll back concurrent work."""
-
+    pass
 
 @dataclass
 class CommandResult:
@@ -84,11 +71,6 @@ def run(args: list[str], *, check: bool = True, env: dict[str, str] | None = Non
 
 @contextmanager
 def managed_creation_mutation(*, wait: bool = True):
-    """Share native managed exclusion, never unlink it or nest it in its parent.
-
-    All mutable observations follow acquisition. Native pending reconciliation
-    delegates this exclusion to its child, avoiding recursive-owner deadlock.
-    """
     from workspace_mutation import MutationError, mutation
     common = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.strip())
     try:
@@ -101,7 +83,6 @@ def managed_creation_mutation(*, wait: bool = True):
 
 
 def is_index_lock_contention(result: CommandResult) -> bool:
-    """Recognize Git's C-locale index acquisition failure, not arbitrary lock text."""
     return result.returncode == 128 and re.match(
         r"\Afatal: Unable to create '([^\r\n]+/index\.lock)': File exists\.?(?:\r?\n|\Z)",
         result.stderr,
@@ -109,7 +90,6 @@ def is_index_lock_contention(result: CommandResult) -> bool:
 
 
 class IndexLockRecovery:
-    """One invocation's local contention budget, separate from publication attempts."""
 
     def __init__(self, *, clock=time.monotonic, sleep=time.sleep):
         self.clock = clock
@@ -117,7 +97,6 @@ class IndexLockRecovery:
         self.remaining = 10.0
 
     def wait_before_initial_sync(self, lock: Path, verify) -> None:
-        """Wait before effects, never replay a merge that Git has attempted."""
         started = self.clock()
         delay = 0.1
         waits = 0
@@ -150,8 +129,6 @@ class IndexLockRecovery:
         self.recover(args, lambda: run(args, check=False, env=env), "staging")
 
     def recover(self, args, invoke, operation, before_retry=lambda: None) -> None:
-        # Callers must establish their own replay boundary. Generic run(), push,
-        # merge and cleanup remain single-shot.
         result = invoke()
         started = None
         retries = 0
@@ -172,8 +149,6 @@ class IndexLockRecovery:
                     print(f"git index-lock contention: retrying {operation} in {wait:.2f}s "
                           f"({remaining:.2f}s recovery budget left)", file=sys.stderr)
                     self.sleep(wait)
-                # Sleep can overshoot (or be interrupted); never start a retry
-                # at/after exhaustion. Ordinary Git commands have no new timeout.
                 if self.clock() - started >= self.remaining:
                     raise StubError(
                         f"git index-lock recovery exhausted (10s invocation budget, {retries} {operation} retries): "
@@ -182,8 +157,6 @@ class IndexLockRecovery:
                         "before another invocation; no Git lock was removed."
                     )
                 before_retry()
-                # State validation itself can take time; it cannot authorize a
-                # late replay after the shared deadline.
                 if self.clock() - started >= self.remaining:
                     continue
                 retries += 1
@@ -197,13 +170,6 @@ class IndexLockRecovery:
 
 
 def safe_commit_acquisition_trace(text: str, result: CommandResult) -> bool:
-    """Positive evidence of Git dying in read-only commit preparation.
-
-    A complete, private Trace2 stream must contain exactly one commit and only
-    known read-only events before its native lock error. In particular, absence
-    of a hook counter/unchanged HEAD or matching stderr alone proves nothing.
-    Unknown Git instrumentation fails closed rather than widening replay.
-    """
     if not is_index_lock_contention(result):
         return False
     try:
@@ -214,7 +180,6 @@ def safe_commit_acquisition_trace(text: str, result: CommandResult) -> bool:
         commits = []
         for events in sessions.values():
             names = [e.get("name") for e in events if e.get("event") == "cmd_name"]
-            # Managed Git may perform an independent version probe first.
             if names == ["version"]:
                 if any(e.get("event") not in {
                     "version", "start", "cmd_ancestry", "cmd_name", "exit", "atexit"
@@ -259,7 +224,6 @@ def safe_commit_acquisition_trace(text: str, result: CommandResult) -> bool:
 
 
 class CommitInputs:
-    """Conservative snapshots; refusal preserves all evidence, never reconciles by reset."""
 
     def __init__(self, paths: list[str]):
         self.paths = paths
@@ -302,8 +266,6 @@ def commit_with_recovery(args: list[str], paths: list[str], recovery: IndexLockR
     inputs = CommitInputs(paths)
 
     def attempt():
-        # A fresh private destination prevents previous commands' evidence from
-        # authorizing this attempt. Hooks/configuration are not disabled or wrapped.
         with tempfile.TemporaryDirectory(prefix="pivan-commit-trace-") as directory:
             trace = Path(directory) / "events.jsonl"
             env = {**os.environ, "LC_ALL": "C", "GIT_TRACE2_EVENT": str(trace),
@@ -311,8 +273,6 @@ def commit_with_recovery(args: list[str], paths: list[str], recovery: IndexLockR
             try:
                 result = run(args, check=False, env=env)
             except Exception as exc:
-                # Even output decoding/process-observation errors can follow a
-                # successful commit. Do not let generic cleanup erase evidence.
                 raise CommitSafetyError(f"task-stub commit outcome could not be observed: {exc}") from exc
             if result.returncode:
                 try:
@@ -333,8 +293,6 @@ def commit_with_recovery(args: list[str], paths: list[str], recovery: IndexLockR
     except CommitSafetyError:
         raise
     except StubError:
-        # Exhaustion can follow a final wait in which concurrent work changed.
-        # Only unchanged, proven pre-hook failure may enter ordinary cleanup.
         inputs.verify()
         raise
     try:
@@ -384,14 +342,6 @@ def is_reservation_lock_path(path: str) -> bool:
 
 
 def is_target_task_path(path: str, epic_rel: str, slug: str) -> bool:
-    """Return whether an untracked path is the new target task path or under it.
-
-    The target task folder is ``epics/<epic>/TNNNN-<slug>``; ``NNN`` is reserved by
-    ``rh-reserve-task-id.py``. Untracked files there would be staged by the stub
-    commit (``git add rel(task_dir)``) and removed by retry cleanup
-    (``cleanup_helper_changes`` rmtree's ``task_dir``), so they must stay hard
-    blockers even though unrelated untracked task-state paths are tolerated.
-    """
     prefix = f"{epic_rel}/"
     if not path.startswith(prefix):
         return False
@@ -400,7 +350,6 @@ def is_target_task_path(path: str, epic_rel: str, slug: str) -> bool:
 
 
 def status_paths(line: str) -> list[str]:
-    """Return path(s) referenced by a porcelain v1 status line."""
 
     raw = line[3:] if len(line) > 3 else line
     if " -> " in raw:
@@ -417,14 +366,6 @@ def helper_generated_paths(epic_dir: Path) -> set[str]:
 
 
 def generated_summary_diff_is_reconcilable(path: str) -> bool:
-    """Return whether dirty generated-summary content is safe to resync/stage.
-
-    ``rh-sync-progress.py`` owns table rows in README/INDEX files and the
-    top-level ``**Status:**`` line in epic.md. A dirty helper-managed summary is
-    tolerated only when its existing diff is already limited to those generated
-    shapes; arbitrary prose edits in these files remain hard blockers because
-    the task-stub commit intentionally stages generated summaries.
-    """
     allowed_prefixes = ("|",) if path == rel(README) or path.endswith("/INDEX.md") else ("**Status:**",)
     allow_blank = path.endswith("/epic.md")
     for diff_args in (["git", "diff", "--", path], ["git", "diff", "--cached", "--", path]):
@@ -472,10 +413,6 @@ def ensure_worktree_safe_for_stub(epic_dir: Path, slug: str) -> None:
             else:
                 blocking.append(line)
         elif status == "??":
-            # Tolerate (warn-only) unrelated untracked files, including task-state
-            # under existing task folders elsewhere under epics/. Only the new
-            # target task path stays a hard blocker; generated summaries are
-            # handled above, and the helper never stages tolerated untracked paths.
             if is_target_task_path(paths[-1], epic_rel, slug):
                 blocking.append(line)
             else:
@@ -508,14 +445,12 @@ def ensure_worktree_safe_for_stub(epic_dir: Path, slug: str) -> None:
 
 
 class InitialSyncInputs:
-    """Conservative read-only snapshot only when an existing lock requires waiting."""
 
     def __init__(self, index: Path):
         self.index = index
         self.original = self.snapshot()
 
     def snapshot(self):
-        # Do not refresh/write the index while observing another Git writer.
         env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
         files = {}
         paths = run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], env=env).stdout
@@ -530,7 +465,7 @@ class InitialSyncInputs:
                 elif stat.S_ISREG(mode):
                     content = hashlib.sha256(path.read_bytes()).digest()
                 elif stat.S_ISDIR(mode):
-                    content = None  # Gitlinks: do not traverse another repository.
+                    content = None
                 else:
                     raise StubError(f"unsupported initial-sync input: {relative}")
                 files[relative] = (mode, content)
@@ -557,7 +492,6 @@ PUBLICATION_RECOVERY = "docs/git-workflows.md#retained-content-publication-and-p
 
 
 def operational_ahead_path(path: str, base: str, head: str) -> bool:
-    """Mirror native local-ahead eligibility, never the broader pending-path policy."""
     parts = path.split("/")
     if path == "README.md":
         return True
@@ -578,7 +512,6 @@ def operational_ahead_path(path: str, base: str, head: str) -> bool:
 
 
 def require_publication_ancestry(base: str, head: str) -> None:
-    """Inspect every unpublished parent edge; cancelled-out authored edits stay unsafe."""
     commits = run(["git", "rev-list", "--reverse", f"{base}..{head}"]).stdout.splitlines()
     blockers = []
     for commit in commits:
@@ -630,7 +563,6 @@ def fetch_and_fast_forward_main(recovery: IndexLockRecovery) -> str:
                 raise StubError("initial sync recovery unsafe: fetched target or branch changed before waiting")
             recovery.wait_before_initial_sync(lock, inputs.verify)
         stage = "fast-forward (single attempt; outcome may include partial effects)"
-        # Pin the fetched target: another writer cannot silently retarget our merge.
         run(["git", "merge", "--ff-only", target])
         return target
     except KeyboardInterrupt:
@@ -671,7 +603,6 @@ def creator_name_from_git_config() -> str:
 
 
 def created_at_timestamp() -> str:
-    """Return the canonical task-stub creation timestamp."""
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
@@ -761,7 +692,6 @@ Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task
     (task_state_dir / "plan.md").write_text(plan)
     (task_state_dir / "checklist.md").write_text(checklist)
     (task_state_dir / "trace.md").write_text(trace)
-    # Canonical creation owns this snapshot; later GUI cost enrichment must retain it.
     metadata = {
         "schemaVersion": 1, "modeType": "Dispatcher-managed", "autonomyLevel": "A3",
         "ownerSession": None, "lastUpdated": created_at,
@@ -838,8 +768,6 @@ def cleanup_helper_changes(epic_dir: Path, reservation: dict[str, str] | None,
             return
     if reservation:
         task_dir = Path(reservation["task_dir"])
-        # Recheck after Git mutations: a failed checkout/reset never reaches deletion,
-        # and a writer changing task files during cleanup keeps its work.
         before = {p: value for p, value in inputs.original[3].items()
                   if p == str(task_dir) or p.startswith(str(task_dir) + os.sep)}
         try:
@@ -863,7 +791,6 @@ def verify_recovery_inputs(exc: PushFailed, epic_dir: Path, expected_head: str |
     if run(["git", "rev-parse", "HEAD"]).stdout.strip() != (expected_head or exc.commit_sha):
         raise StubError("local HEAD changed after publication attempt")
     ensure_on_main()
-    # Include ignored additions too: cleanup never owns a concurrent writer's file.
     dirty = run(["git", "status", "--porcelain=v1", "--untracked-files=all", "--ignored",
                  "--", *publication_paths(epic_dir, exc.reservation)]).stdout
     if dirty:
@@ -871,7 +798,6 @@ def verify_recovery_inputs(exc: PushFailed, epic_dir: Path, expected_head: str |
 
 
 def fresh_remote_publication(exc: PushFailed) -> tuple[str, bool]:
-    # Explicit refspec plus successful fetch prevents stale tracking refs authorizing recovery.
     run(["git", "fetch", "origin", "refs/heads/main:refs/remotes/origin/main"])
     remote = run(["git", "rev-parse", "--verify", "refs/remotes/origin/main^{commit}"]).stdout.strip()
     ancestry = run(["git", "merge-base", "--is-ancestor", exc.commit_sha, remote], check=False)
@@ -913,14 +839,11 @@ def recover_published(exc: PushFailed, remote: str, epic_dir: Path, *, observati
     verify_retained_identity(exc, remote, epic_dir)
     if observation_only:
         verify_local_preparation(exc)
-        # Remote proof is independent of local alignment. Never overwrite concurrent
-        # preparation or advance a separately changed HEAD to report that proof.
         return {**exc.reservation, "commit": exc.commit_sha, "push_status": "pushed", "base_sha": exc.base_sha,
                 "publication": {"state": "published", "requestId": exc.commit_sha, "owner": "none",
                                 "remoteCommit": remote, "localAlignment": "preserved",
                                 "failure": (exc.push.stderr or exc.push.stdout).strip()}}
     verify_recovery_inputs(exc, epic_dir)
-    # Git's ordinary fast-forward protects local edits/index; never resync over newer task state.
     run(["git", "merge", "--ff-only", remote])
     run([harness_python(), str(CHECKLIST_SCRIPT), "verify",
          rel(Path(exc.reservation["task_dir"]) / "checklist.md")])
@@ -941,8 +864,6 @@ def reset_unpublished(exc: PushFailed, remote: str, epic_dir: Path) -> None:
         raise StubError("remote contains a different publication at the attempted task path")
     if run(["git", "diff", "--cached", "--name-only"]).stdout:
         raise StubError("concurrent staging prevents safe publication retry")
-    # Unlike mixed reset plus rmtree, --keep refuses overlapping edits/untracked files
-    # and materializes the verified remote tree, including genuine same-ID collisions.
     run(["git", "reset", "--keep", remote])
 
 
@@ -989,8 +910,6 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
         commit_sha = commit_stub(epic_dir, reservation, slug, recovery)
         verify_publication_snapshot(base_sha, admitted_head, commit_sha)
         try:
-            # Pin the verified object: a writer advancing HEAD after revalidation
-            # cannot publish its commit through this push.
             push = run(["git", "push", "origin", f"{commit_sha}:main"], check=False)
         except Exception as exc:
             if allow_pending:
@@ -1049,7 +968,6 @@ def _create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
                         *, status: str, allow_pending: bool, repair_packet=None) -> dict[str, Any]:
     if status != "not-started":
         raise StubError("--status must be not-started; new Proposed publication is retired")
-    # Serialize this origin's publications, not merely notification arrival order.
     lock = None
     channel = os.environ.get("PIVAN_TASK_CREATED_CHANNEL")
     if channel:
@@ -1059,7 +977,7 @@ def _create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
         except OSError:
             if lock:
                 lock.close()
-            lock = None  # Publication remains usable; notify reports the channel failure.
+            lock = None
     try:
         return publish_with_retries(epic_dir, slug, title, max_retries, status=status, allow_pending=allow_pending, repair_packet=repair_packet)
     finally:
@@ -1068,18 +986,11 @@ def _create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
 
 
 def publication_planner_model() -> str | None:
-    """Snapshot only this native origin's current branch, never settings or a later receipt.
-
-    The cut is the original publication attempt. The committed task object carries
-    this observation through Git retries and pending recovery without resampling.
-    """
     channel = os.environ.get("PIVAN_TASK_CREATED_CHANNEL")
     if not channel:
-        return None  # Standalone CLI has no guided provenance.
+        return None
     try:
         directory = Path(channel)
-        # Missing optional capability is normal for older/invalidated channels,
-        # not a publication warning (or a reason to alter recovery diagnostics).
         if not (directory / "planner-history.json").exists():
             return None
         if not directory.is_absolute() or directory.resolve() != directory:
@@ -1087,8 +998,6 @@ def publication_planner_model() -> str | None:
         context = read_publication_json(directory / "context.json")
         if read_publication_json(directory / "planner-history.json") != context:
             raise ValueError("unbound history")
-        # The native app holds this origin's exclusive kernel lock for its live
-        # lifetime. A retained context or forged session label is not a live binding.
         descriptor = os.open(directory / "owner.lock", os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
         with os.fdopen(descriptor, "rb") as owner:
             if not stat.S_ISREG(os.fstat(owner.fileno()).st_mode):
@@ -1108,8 +1017,6 @@ def publication_planner_model() -> str | None:
         if (not session.is_absolute() or session.resolve() != session
                 or session.name != f"guided-create-{origin}.jsonl"):
             raise ValueError("foreign session")
-        # O_NOFOLLOW plus fstat rejects replacement by links/FIFOs; a fixed byte
-        # cut excludes later appends. No ancestor/history discovery is performed.
         descriptor = os.open(session, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
         with os.fdopen(descriptor, "rb") as history:
             info = os.fstat(history.fileno())
@@ -1143,7 +1050,7 @@ def publication_planner_model() -> str | None:
             parent = entry.get("parentId")
             if parent is None:
                 break
-            entry = index[parent]  # A truncated/missing parent is not evidence.
+            entry = index[parent]
         model = None
         has_assistant = False
         for entry in reversed(branch):
@@ -1171,8 +1078,6 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
     ensure_on_main()
     creator = creator_name_from_git_config()
     created_at = created_at_timestamp()
-    # CLI execution_environment supplies its packaged/source distribution version,
-    # never the selected workspace or arbitrary task checkout's package.json.
     version = os.environ.get("PIVAN_HARNESS_VERSION", "").strip()
     created_with_pivan_version = version if version and version.lower() != "unknown" else None
     planner_model = publication_planner_model()
@@ -1255,10 +1160,9 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
 
 
 def notify_task_created(result: dict[str, Any]) -> None:
-    """Post-push fact delivery is independent of CLI presentation and publication retry."""
     channel = os.environ.get("PIVAN_TASK_CREATED_CHANNEL")
     if not channel:
-        return  # Ordinary CLI use has no app dependency.
+        return
     try:
         outbox = Path(channel)
         context = json.loads((outbox / "context.json").read_text())
@@ -1276,9 +1180,9 @@ def notify_task_created(result: dict[str, Any]) -> None:
                 try:
                     existing = json.loads(path.read_text())
                 except FileNotFoundError:
-                    continue  # Native acknowledgment may prune consumed receipts concurrently.
+                    continue
                 if existing.get("eventId") == result["commit"]:
-                    return  # Stable publication identity makes producer redelivery idempotent.
+                    return
             if len(retained) >= 64:
                 raise ValueError("receipt retention limit reached")
             receipt = {
@@ -1301,7 +1205,6 @@ def notify_task_created(result: dict[str, Any]) -> None:
             temporary.replace(outbox / f"receipt-{sequence:020d}.json")
         print(f"task-created: retained {result['task_id']} {result['commit']}", file=sys.stderr)
     except Exception as exc:
-        # Never let a notification exception enter publication cleanup/retry.
         print(f"task-created: notification failed after successful push ({type(exc).__name__}); "
               f"task={result['task_id']} commit={result['commit']}", file=sys.stderr)
 
@@ -1317,7 +1220,6 @@ def read_publication_json(path: Path) -> dict[str, Any]:
 
 
 def retain_publication_json(path: Path, value: dict[str, Any]) -> None:
-    # Immutable requests/claims: unknown persistence never permits a second effect.
     raw = json.dumps(value, sort_keys=True).encode()
     if len(raw) > 16384:
         raise StubError("publication record capacity exceeded")
@@ -1330,7 +1232,7 @@ def retain_publication_json(path: Path, value: dict[str, Any]) -> None:
         os.link(name, path)
         descriptor = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
         try:
-            os.fsync(descriptor)  # The claim name must be durable before the pinned effect.
+            os.fsync(descriptor)
         finally:
             os.close(descriptor)
     finally:
@@ -1382,13 +1284,11 @@ def uncertain_creation_attempt(path, reservation, error) -> dict[str, Any]:
 
 
 def reconcile_creation_attempt(path: Path) -> dict[str, Any]:
-    """Original-attempt observation, not permission to commit/push unknown history."""
     with managed_creation_mutation():
         return _reconcile_creation_attempt(path)
 
 
 def _reconcile_creation_attempt(path: Path) -> dict[str, Any]:
-            # Caller owns the canonical creation mutation exclusion, as with _reconcile_pending.
             request = read_publication_json(path)
             directory, origin = creation_attempt_directory()
             fields = {"schemaVersion", "type", "attemptId", "workspaceRoot", "origin", "reservation",
@@ -1417,7 +1317,7 @@ def _reconcile_creation_attempt(path: Path) -> dict[str, Any]:
             bound_path = path.with_name(path.stem + "-bound.json")
             prepared_path = path.with_name(path.stem + "-prepared.json")
             if not bound_path.exists() or not prepared_path.exists():
-                return uncertain  # Crash before durable directory/content proof; never adopt by resemblance.
+                return uncertain
             bound = read_publication_json(bound_path)
             info = task.stat()
             if set(bound) != {"taskIdentity"} or not same_task_identity(bound["taskIdentity"], [info.st_dev, info.st_ino]):
@@ -1434,8 +1334,6 @@ def _reconcile_creation_attempt(path: Path) -> dict[str, Any]:
                     raise StubError("creation attempt ancestry malformed")
             run(["git", "fetch", "origin", "refs/heads/main:refs/remotes/origin/main"])
             remote = run(["git", "rev-parse", "refs/remotes/origin/main^{commit}"]).stdout.strip()
-            # Only an original add can identify the publication object; later matching
-            # edits or delete/recreate histories cannot manufacture original provenance.
             candidates = run(["git", "log", "--format=%H", "--diff-filter=A", "--no-renames",
                               f"{request['base']}..HEAD", f"{request['base']}..{remote}", "--",
                               relative.as_posix() + "/checklist.md"]).stdout.splitlines()
@@ -1463,9 +1361,6 @@ def _reconcile_creation_attempt(path: Path) -> dict[str, Any]:
                 result["publication"]["attemptId"] = request["attemptId"]
                 notify_task_created(result)
                 return result
-            # A generic native sync commit is not authority to push other work.
-            # Already-remote proof above is observation; a new pinned effect must
-            # contain only this attempt's admitted helper paths and original parent.
             parent = run(["git", "rev-parse", f"{commit}^"]).stdout.strip()
             changed = run(["git", "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", commit]).stdout.split("\0")
             owned = publication_paths(task.parent, reservation)
@@ -1474,13 +1369,11 @@ def _reconcile_creation_attempt(path: Path) -> dict[str, Any]:
                 raise StubError("external commit includes unrelated work; observation only until independently published")
             pending_path = directory / f"pending-{commit}.json"
             if pending_path.exists():
-                # Reuse the immutable known-commit request, never replace or duplicate it.
                 return _reconcile_pending(pending_path)
             return pending_result(exc, remote, task.parent, [])
 
 
 def same_task_identity(saved, current) -> bool:
-    """Saved [device, inode] task bindings compare by inode; the device number is only history."""
     return (all(isinstance(value, (list, tuple)) and len(value) == 2
                 and all(type(item) is int and item >= 0 for item in value) for value in (saved, current))
             and saved[1] == current[1])
@@ -1533,7 +1426,7 @@ def pending_result(exc: PushFailed, remote: str, epic_dir: Path, attempts: list[
             capable = read_publication_json(capability)
             if capable != {"schemaVersion": 1, "pendingPublication": 1}:
                 raise StubError("unsupported pending publication capability")
-            disposition = "unknown"  # Submission is not native acknowledgment.
+            disposition = "unknown"
         except FileNotFoundError:
             disposition = "unsupported"
     else:
@@ -1561,15 +1454,13 @@ def pending_result(exc: PushFailed, remote: str, epic_dir: Path, attempts: list[
 
 
 def reconcile_pending(path: Path, *, publish: bool = False, native_origin: str | None = None) -> dict[str, Any]:
-    # Native admission was checked by the parent. Never wait on an exclusion
-    # across which its root/preference/generation could become stale.
     try:
         with managed_creation_mutation(wait=native_origin is None):
             return _reconcile_pending(path, publish=publish, native_origin=native_origin)
     except CreationMutationBusy:
         if native_origin is None:
             raise
-        request = read_publication_json(path)  # Immutable identity only; no Git effect or claim.
+        request = read_publication_json(path)
         commit = request.get("requestId")
         if (request.get("schemaVersion") != 1 or request.get("type") != "task-publication-pending"
                 or request.get("origin") != native_origin or request.get("workspaceRoot") != str(WORKSPACE)
@@ -1608,7 +1499,6 @@ def _reconcile_pending(path: Path, *, publish: bool = False, native_origin: str 
     exc = PushFailed(base_sha=result["base_sha"], reservation={key: result[key] for key in
                     ("task_id", "task_dir", "version", "version_dir")}, commit_sha=commit,
                     push=CommandResult(["git", "push", "origin", f"{commit}:main"], 1, "", request["failure"]))
-    # One shared producer lock, not a second publisher or a generic queue.
     with (path.parent / "publication.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         identity = verify_local_preparation(exc)
@@ -1664,7 +1554,6 @@ def _reconcile_pending(path: Path, *, publish: bool = False, native_origin: str 
         if request["origin"] and native_origin is None:
             raise StubError("native origin owns submission; use observation-only reconciliation")
         retain_publication_json(claim, {"requestId": commit, "origin": request["origin"], "state": "acknowledged"})
-        # Never push mutable HEAD, rebase, stage, reset or replace prepared files.
         push = run(["git", "push", "origin", f"{commit}:main"], check=False)
         remote, published = fresh_remote_publication(exc)
         if not published:

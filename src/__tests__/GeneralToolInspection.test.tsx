@@ -106,7 +106,6 @@ describe("General exact tool inspection", () => {
       expect(button).toHaveAttribute("type", "button");
       button.focus();
       expect(button).toHaveFocus();
-      // Native keyboard activation produces click; synthetic key events must not double-dispatch.
       for (const key of ["Enter", " "]) {
         fireEvent.keyDown(button, { key });
         fireEvent.keyUp(button, { key });
@@ -372,7 +371,6 @@ describe("General compact inspection", () => {
       "tool:old-bash",
     );
     expect(inspector?.textContent).toContain(command);
-    // AI Trace retains its existing compact metadata-first presentation.
     expect(inspector?.textContent).toContain("compacted");
   });
 });

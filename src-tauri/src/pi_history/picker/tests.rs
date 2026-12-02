@@ -98,7 +98,6 @@ fn fresh_picker_beyond_old_cache_limit_and_large_appends_never_read_transcripts(
         )
         .unwrap();
     }
-    // Fixture production is separate from runtime discovery: all records are complete.
     let records = dir.path().join("pivan-session-catalog-v1/records");
     fs::create_dir_all(&records).unwrap();
     use sha2::{Digest, Sha256};
@@ -114,7 +113,6 @@ fn fresh_picker_beyond_old_cache_limit_and_large_appends_never_read_transcripts(
         .open(sessions.join("run-0000.jsonl"))
         .unwrap();
     writeln!(file, "{}", serde_json::json!({"type":"message","message":{"role":"assistant","content":"x".repeat(4 * 1024 * 1024)}})).unwrap();
-    // No retained reader/cache object. Every call reconstructs its entire catalog.
     for query in ["", "Name Ω 0", "header-4100", "run-4099"] {
         let mut reads = catalog::ReadAccounting::default();
         let result = page_with_accounting(&sessions, query, None, &|| false, &mut reads).unwrap();

@@ -1,5 +1,3 @@
-"""Black-box allocation contract, including contention and refusal purity."""
-
 import json
 import os
 import subprocess

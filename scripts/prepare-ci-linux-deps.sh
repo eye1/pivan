@@ -1,5 +1,4 @@
 #!/bin/bash
-# CI-only: never provision a contributor's machine.
 set -euo pipefail
 if [ "${CI:-}" != true ] || [ "${GITHUB_ACTIONS:-}" != true ] || [ "$(uname -s)" != Linux ] || [ "$#" -ne 0 ]; then
   echo 'Dependency setup requires a Linux GitHub Actions job and no arguments.' >&2

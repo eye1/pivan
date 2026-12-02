@@ -25,7 +25,6 @@ export type CompletedToolResult = {
   inferredReads?: InferredRead[];
 };
 
-/** One completed-result projection in the existing session owner, including compact duplicates. */
 export function receiveToolResult(
   session: PiRpcSessionState,
   result: CompletedToolResult,

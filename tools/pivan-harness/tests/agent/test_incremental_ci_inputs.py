@@ -1,4 +1,3 @@
-"""Supported input binding and complete conservative domain proofs (T1238)."""
 import hashlib
 import importlib.util
 from pathlib import Path
@@ -181,7 +180,6 @@ def test_pre_python_gate_three_shard_history_is_not_reinterpreted():
     new = tree({'src/App.tsx': 'same'})
     def query(args):
         return old if '/before?' in args[1] else new
-    # Adding the classification gate never inherits an earlier run's green.
     for name in (*coverage.FRONTEND, *coverage.HARNESS_CHECKS, 'Required CI'):
         assert not coverage.unchanged_inputs(query, REPO, 'before', 'after', name)
 
@@ -276,7 +274,6 @@ def test_batch_and_logical_skips_require_supported_tree_and_actual_provider_outp
             return {"jobs": checks}
         pytest.fail(f"unexpected provider query: {args}")
     assert coverage.classified_skip_applies(query, REPO, witness, checks, name) is (name in coverage.SPLIT_HARNESS_CHECKS)
-    # The same retained labels are insufficient if the provider no longer agrees.
     retained = [dict(job) for job in checks]
     next(job for job in checks if job["name"] == name)["conclusion"] = "cancelled"
     assert not coverage.classified_skip_applies(query, REPO, witness, retained, name)
@@ -295,6 +292,5 @@ def test_unknown_names_and_missing_revision_refuse_without_queries():
     def unexpected(args):
         pytest.fail("unknown mapping must not query")
     assert not coverage.unchanged_inputs(unexpected, REPO, "before", "after", "Renamed frontend")
-    # The new repository verdict has no inherited per-domain historical pass.
     assert not coverage.unchanged_inputs(unexpected, REPO, "before", "after", "Required CI")
     assert not coverage.unchanged_inputs(unexpected, REPO, None, "after", "Rust Build")

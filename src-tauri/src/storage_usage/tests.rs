@@ -28,8 +28,8 @@ fn unknown_oldest_and_failed_ties_rotate_by_actual_attempt() {
         300,
         3,
     );
-    assert_eq!(rows[4].observed_at, Some(50)); // display stays truthful
-    assert_eq!(work_order(&rows)[0], 2); // failed oldest does not monopolize
+    assert_eq!(rows[4].observed_at, Some(50));
+    assert_eq!(work_order(&rows)[0], 2);
 }
 
 #[test]
@@ -68,7 +68,6 @@ fn merge_distinguishes_skipped_empty_partial_failure_and_retained_observation() 
     assert_eq!(lower.allocated_bytes, Some(512));
     assert_eq!(lower.observed_at, Some(200));
     assert_eq!(lower.status, "partial");
-    // A smaller newer partial interval is not replaced by an older maximum.
     let smaller = merge_category(
         &lower,
         Category {
@@ -121,7 +120,6 @@ fn monotonic_completion_cooldown_never_catches_up() {
     assert!(due(next, now + INTERVAL));
     let wake = now + Duration::from_secs(7200);
     assert!(due(next, wake));
-    // Completion, not the missed deadline, determines the next opportunity.
     assert!(!due(Some(wake + INTERVAL), wake));
 }
 #[test]
@@ -141,7 +139,6 @@ fn same_root_old_generation_and_closed_results_are_rejected() {
 fn real_owner_serializes_replacements_slow_scans_close_and_fake_clock_wake() {
     use std::sync::{atomic::AtomicU64, mpsc};
     let owner = StorageUsageState::default();
-    // The test drives the exact worker with injected clock/measurement.
     owner.0.state.lock().unwrap().worker_started = true;
     let clock = Arc::new(AtomicU64::new(0));
     let (starts, observed) = mpsc::channel();
@@ -175,14 +172,14 @@ fn real_owner_serializes_replacements_slow_scans_close_and_fake_clock_wake() {
     for root in ["/fixture/B", "/fixture/A", "/fixture/A"] {
         owner.select(PathBuf::from(root)).unwrap();
     }
-    assert!(observed.try_recv().is_err()); // no overlapping replacement traversal
+    assert!(observed.try_recv().is_err());
     assert!(owner.snapshot().unwrap().unwrap().observed_at.is_none());
     release.send(()).unwrap();
     assert_eq!(
         observed.recv_timeout(Duration::from_secs(3)).unwrap().0,
         PathBuf::from("/fixture/A")
     );
-    assert!(owner.snapshot().unwrap().unwrap().observed_at.is_none()); // old same-root result rejected
+    assert!(owner.snapshot().unwrap().unwrap().observed_at.is_none());
     release.send(()).unwrap();
     let state = owner.0.state.lock().unwrap();
     let (state, _) = owner
@@ -194,7 +191,6 @@ fn real_owner_serializes_replacements_slow_scans_close_and_fake_clock_wake() {
         .unwrap();
     assert_eq!(state.next_at, Some(base + INTERVAL));
     drop(state);
-    // A long sleep admits one scan, not one per missed opportunity.
     clock.store(7200, Ordering::Release);
     owner.0.wake.notify_all();
     observed.recv_timeout(Duration::from_secs(3)).unwrap();
@@ -217,7 +213,7 @@ fn real_owner_serializes_replacements_slow_scans_close_and_fake_clock_wake() {
     owner.shutdown();
     release.send(()).unwrap();
     worker.join().unwrap();
-    assert!(disposals.load(Ordering::Acquire) >= 3); // initial bind, replacement, close/shutdown
+    assert!(disposals.load(Ordering::Acquire) >= 3);
     assert!(owner.snapshot().unwrap().is_none());
 }
 #[test]

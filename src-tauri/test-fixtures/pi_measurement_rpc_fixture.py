@@ -1,9 +1,3 @@
-"""Controlled raw-JSONL measurement smoke. No provider calls or normalized GUI facts.
-
-Used by pi_error_rpc_driver.py: prompt measurement, release the task-scratch
-release-measurement-{wait,stream,tools,retry} files in order. Each wait is bounded.
-Prompt measurement-missing for final missing-usage evidence.
-"""
 import json
 import time
 
@@ -40,7 +34,6 @@ def run_measurement(prompt, root, emit, persist, cancelled, emit_batch=None):
         persist({"type": "message", "message": message})
 
     if prompt in {"measurement-claude-source-replay", "measurement-claude-source-batch"}:
-        # Explicit synthetic/service-recorded input, never credentials or a live worker.
         rows = [json.loads(line) for line in (root / "upstream-observations.jsonl").read_text().splitlines()]
         assert rows and len(rows) <= 20000
         base, began = rows[0]["nativeReceivedMs"], time.monotonic()
@@ -52,7 +45,7 @@ def run_measurement(prompt, root, emit, persist, cancelled, emit_batch=None):
             if event["type"] not in allowed:
                 continue
             if event["type"] == "turn_start" and first_turn:
-                first_turn = False  # The ordinary driver already emitted this boundary.
+                first_turn = False
                 continue
             if cancelled.is_set():
                 return
@@ -71,8 +64,6 @@ def run_measurement(prompt, root, emit, persist, cancelled, emit_batch=None):
         return
 
     if prompt.startswith("measurement-claude-"):
-        # Exact-pin host observations: message_start identifies the assistant;
-        # subsequent serialized updates omit message/partial and delivery metadata.
         message = {"role": "assistant", "timestamp": time.time_ns() // 1000000,
                    "content": [], "stopReason": "stop", "provider": "claude-code",
                    "api": "claude-code-stream-json", "model": "claude-sonnet-5"}
@@ -112,19 +103,19 @@ def run_measurement(prompt, root, emit, persist, cancelled, emit_batch=None):
     message = start()
     if prompt == "measurement-zero":
         delta(message, "", "text_start")
-        delta(message, "a")  # cl100k: one token
+        delta(message, "a")
         if not gate("zero-second"):
             return
-        delta(message, "b")  # ab: still one token; matching positive interval, known zero
+        delta(message, "b")
         delta(message, "", "text_end")
         finish(message)
         return
     if prompt == "measurement-recovery":
         delta(message, "", "text_start")
-        delta(message, "establis")  # cl100k: 3 tokens
+        delta(message, "establis")
         if not gate("recovery-decrease"):
             return
-        delta(message, "h")  # establish: 1 token; discard this entire span
+        delta(message, "h")
         if not gate("recovery-next"):
             return
         delta(message, "", "text_end")
@@ -170,12 +161,10 @@ def run_measurement(prompt, root, emit, persist, cancelled, emit_batch=None):
         if not gate("output-arguments-end"):
             return
         delta(message, "", "toolcall_end", 2, toolCall={"id": "output-one", "name": "bash", "arguments": {"command": "fixture-only additional arguments"}})
-        # An unmeasurable span contributes neither numerator nor denominator.
         delta(message, "", "text_start", 3)
         delta(message, "One burst only.", index=3)
         delta(message, "", "text_end", 3)
         finish(message, 99999)
-        # Repeat/late envelopes are not new output.
         emit({"type": "turn_end", "message": message})
         emit({"type": "turn_start"})
         second = start()
@@ -198,7 +187,7 @@ def run_measurement(prompt, root, emit, persist, cancelled, emit_batch=None):
             if gate("interrupt-second"):
                 delta(message, " Reliably observed partial output.")
             gate("interrupt")
-            return  # no text_end/final: cancellation cannot create a completed rate
+            return
         if prompt == "measurement-text" and not gate("text-end"):
             return
         delta(message, "", "text_end")

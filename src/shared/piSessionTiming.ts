@@ -1,26 +1,20 @@
-/** Frontend-observed exclusive coverage; native storage holds numeric snapshots only. */
 export type PiTimingPhase = "idle" | "wait" | "stream" | "tool";
 export type PiStreamSubtype = "thinking" | "text" | "arguments";
 export type PiTimingTotals = Record<PiTimingPhase, number> & {
-  /** Disjoint supported portions of raw stream; absence means legacy coverage. */
   split?: Record<PiStreamSubtype, number>;
 };
 export type PiIdleBoundary =
   { type: "start" | "complete"; questionId: string | null } | { type: "discard" };
 export interface PiSessionTiming {
-  /** Runtime population fence, absent before first receipt; null means unmatched coverage. Never persisted. */
   outputGeneration?: number | null;
   totals: PiTimingTotals;
   streamSubtype?: PiStreamSubtype | null;
-  /** False until credible work or a validated saved baseline exists. */
   observed?: boolean;
   durableRestored?: boolean;
-  /** Same-native captured coverage already including the durable baseline. */
   durableCovered?: PiTimingTotals;
   phase: PiTimingPhase | null;
   boundaryAt: number;
   modelPhase: "wait" | "stream" | null;
-  /** null questionId is a between-run wait; only exclusive observed portions accumulate. */
   pendingIdle: { questionId: string | null; ms: number } | null;
 }
 
@@ -75,7 +69,6 @@ export function validTimingBaseline(value: PiTimingBaseline): boolean {
   );
 }
 
-/** Freeze only observed coverage. Never carry an open wall-clock boundary over a reset. */
 export function captureSessionTiming(
   timing: PiSessionTiming,
   sessionId: string,
@@ -131,7 +124,6 @@ export function transitionSessionTiming(
         idleBoundary?.type === "start" ? { questionId: idleBoundary.questionId, ms: 0 } : null,
     };
   }
-  // A backwards wall clock discards uncertain coverage, including a pending operator wait.
   if (at < previous.boundaryAt)
     return {
       ...previous,
@@ -177,7 +169,6 @@ export function transitionSessionTiming(
   };
 }
 
-/** Open Idle is never projected; other known phases retain the visibility-independent delta. */
 export function projectSessionTiming(timing: PiSessionTiming | null | undefined, now: number) {
   if (!timing) return null;
   const totals = {

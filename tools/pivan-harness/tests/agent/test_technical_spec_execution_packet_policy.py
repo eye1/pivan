@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Structural checks for the T0636 technical-spec execution-packet policy.
-
-These verify that the owning sections and routes exist, not their exact wording
-(T1736: wording pins were removed in favour of structure and link integrity).
-"""
 
 from pathlib import Path
 import unittest
@@ -42,7 +37,6 @@ class TechnicalSpecExecutionPacketPolicyTests(unittest.TestCase):
                 self.assertIn(route, create)
 
     def test_packet_owner_sizes_the_packet_and_keeps_the_spec_shape(self) -> None:
-        # A small change gets no spec; a spec uses these sections, the contract coders consume.
         self.assertIn("A small change gets a plan and a checklist only", self.packet)
         self.assertIn("Technical specification: not applicable — <reason>", self.packet)
         for name in (
@@ -87,7 +81,6 @@ class TechnicalSpecExecutionPacketPolicyTests(unittest.TestCase):
         )
 
     def test_skill_entry_routes_documented_rule_changes(self) -> None:
-        # The entry routes authoring to its owner instead of duplicating the rule.
         owner = section(self.rh_task, "## Changing a documented rule")
         self.assertIn("../documentation/SKILL.md", owner)
         self.assertIn("before changing docs", owner)
