@@ -1,15 +1,14 @@
 from __future__ import annotations
 
 import ctypes
-import math
 import os
 from pathlib import Path
 import stat
 import sys
 
+from task_retention_compat import TAG, normalized, reconcile_receipt_identity
 from task_scratch import path_identity
 
-TAG = "scheduled-inode-birth-v1"
 FIELDS = ("workspaceIdentity", "taskIdentity", "identity", "registration")
 
 
@@ -31,16 +30,6 @@ def birth_time(path, *, fd=-100):
     if not mask & 0x800:
         raise ValueError("filesystem has no birth identity; retain and reconcile exact target")
     return seconds + nanos / 1_000_000_000
-
-
-def normalized(value):
-    if (not isinstance(value, list) or len(value) != 4
-            or not (value[0] == TAG or type(value[0]) is int)
-            or type(value[1]) is not int or value[1] <= 0
-            or type(value[2]) is not int or value[2] not in (stat.S_IFDIR, stat.S_IFREG)
-            or type(value[3]) not in (int, float) or not math.isfinite(value[3]) or value[3] <= 0):
-        raise ValueError("incomplete/unsupported scheduled identity; preserve evidence and reconcile exact target")
-    return [TAG, *value[1:]]
 
 
 def current(path):
@@ -90,12 +79,7 @@ def owner_value(receipt, field, root):
             or extra["worktreeRoot"] != str(canonical_root())
             or not isinstance(extra["identities"], dict) or set(extra["identities"]) != set(FIELDS)):
         raise ValueError("unsupported/foreign scheduled binding; preserve and reconcile exact owner")
-    value = normalized(extra["identities"][field])
-    old = receipt.get(field)
-    if (not isinstance(old, list) or len(old) != 4 or type(old[0]) is not int
-            or old[1:3] != value[1:3] or (old[3] is not None and old[3] != value[3])):
-        raise ValueError("conflicting scheduled and legacy receipt identity; preserve")
-    return value
+    return reconcile_receipt_identity(receipt.get(field), extra["identities"][field])
 
 
 def owner_matches(receipt, field, path, root):

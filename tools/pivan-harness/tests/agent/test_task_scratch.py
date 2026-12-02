@@ -235,6 +235,36 @@ def embedded_context(path, ws):
     return result.stdout
 
 
+def test_recorded_legacy_alias_is_read_only_until_replaced_or_unprotected(tmp_path):
+    path = task(tmp_path, status="🟡 In progress")
+    legacy = path / "tmp"
+    alias = legacy / "source-worktree"
+    alias.mkdir()
+    (path / "kanban.json").write_text(json.dumps({"schemaVersion": 1, "repositories": [
+        {"name": "pivan", "baseBranch": "main", "featureBranch": "task/one"},
+    ]}))
+    registry = tmp_path / "tmp/task-scratch-legacy.json"
+    registry.parent.mkdir()
+    identity = policy.path_identity(legacy)
+    identity[0] += 1
+    registry.write_text(json.dumps({"schemaVersion": 1, "workspace": str(tmp_path), "entries": {
+        str(path.relative_to(tmp_path)): {"identity": identity},
+    }}))
+    original = registry.read_bytes()
+    assert policy.legacy_scratch_diagnostics(path) == []
+    assert f"export PIVAN_SOURCE_WORKTREE='{alias}'" in embedded_context(path, tmp_path)
+    (path / "checklist.md").write_text("## Status: ✅ Done\n")
+    assert policy.legacy_scratch_diagnostics(path)
+    assert "export PIVAN_SOURCE_WORKTREE=" not in embedded_context(path, tmp_path)
+    (path / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    legacy.rename(path / "original-tmp")
+    alias.mkdir(parents=True)
+    assert policy.legacy_scratch_diagnostics(path)
+    assert "export PIVAN_SOURCE_WORKTREE=" not in embedded_context(path, tmp_path)
+    assert registry.read_bytes() == original
+    assert not policy.task_scratch_path(path).exists()
+
+
 def test_embedded_shell_root_precedence_legacy_fallback_and_multi_repo_reset(tmp_path, probes):
     path = task(tmp_path, status="🟡 In progress")
     (path / "tmp/source-worktree").mkdir()

@@ -1,6 +1,7 @@
 import importlib
 import json
 import os
+import shlex
 import sys
 
 import pytest
@@ -18,7 +19,8 @@ def gh_transport(tmp_path, monkeypatch):
     binary = tmp_path / "bin"
     binary.mkdir()
     executable = binary / "gh"
-    executable.write_text(f"#!{sys.executable}\n" +
+    script = binary / "gh_fixture.py"
+    script.write_text(
         "import json, os, sys\n"
         "entry = json.load(open(os.environ['TEST_GH_RESPONSE']))\n"
         "assert sys.argv[-1] == 'repos/example/demo', 'obsolete permission endpoint'\n"
@@ -27,6 +29,7 @@ def gh_transport(tmp_path, monkeypatch):
         "print(entry.get('raw', json.dumps(entry.get('body'))))\n"
         "print('credential-secret hostile stderr', file=sys.stderr)\n"
         "sys.exit(entry.get('exit', 0))\n")
+    executable.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(script))} "$@"\n')
     executable.chmod(0o700)
     monkeypatch.setenv("PATH", str(binary) + os.pathsep + os.environ["PATH"])
     monkeypatch.setenv("TEST_GH_RESPONSE", str(response))

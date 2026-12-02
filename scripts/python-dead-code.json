@@ -274,38 +274,6 @@
       "reason": "ctypes foreign function declaration consumed internally by ctypes on invocation; sets ABI argument/return types for safe native calls."
     },
     {
-      "fingerprint": "09bbc7b0133ef98c83cbdef34a3ec08958e9032649d55584a5bcba3cc0c5f53c",
-      "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/task_retention_policy.py",
-      "symbol": "SCRATCH_RETENTION",
-      "disposition": "debt",
-      "reason": "Legacy retention constant/plan_clock has no production consumer under owner-written closure-age scheduling; retained existing debt, not current policy."
-    },
-    {
-      "fingerprint": "5287778f6ca710227258e56d6e46761c6d9398225e962c67c94c4e043fa295ce",
-      "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/task_retention_policy.py",
-      "symbol": "DISPOSABLE_SCRATCH_RETENTION",
-      "disposition": "debt",
-      "reason": "Legacy retention constant/plan_clock has no production consumer under owner-written closure-age scheduling; retained existing debt, not current policy."
-    },
-    {
-      "fingerprint": "5c2c04d8da894ef2ef2549c7b70b0495215e45676e7ae51b8e25aea3bc40bfef",
-      "kind": "variable",
-      "path": "tools/pivan-harness/runtime/agent/task_retention_policy.py",
-      "symbol": "WORKTREE_RETENTION",
-      "disposition": "debt",
-      "reason": "Legacy retention constant/plan_clock has no production consumer under owner-written closure-age scheduling; retained existing debt, not current policy."
-    },
-    {
-      "fingerprint": "6f208de318c2da7c6ea571b22cc00edfd37688debe340e14491cc6bc1549ff6d",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/task_retention_policy.py",
-      "symbol": "plan_clock",
-      "disposition": "debt",
-      "reason": "Legacy retention constant/plan_clock has no production consumer under owner-written closure-age scheduling; retained existing debt, not current policy."
-    },
-    {
       "fingerprint": "bc85d884d8369dbb9ec8e9f798a5897c32cef4be8abc724767abd909dd86558c",
       "kind": "function",
       "path": "tools/pivan-harness/runtime/agent/task_retention_processes.py",

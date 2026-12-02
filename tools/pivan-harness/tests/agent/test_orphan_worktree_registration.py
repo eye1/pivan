@@ -7,7 +7,8 @@ import pytest
 
 from origin_branch_fixture import rows
 from retention_workspace import git, NOW, retention
-import task_retention_scheduled as scheduled
+from task_retention_discovery import Inventory
+from task_retention_progress import planning
 import task_worktree_owner as ownership
 import task_retention_orphans as orphans
 import task_retention_worktrees as worktrees
@@ -31,13 +32,19 @@ def orphan(fixture, *, retain_original_inode=False):
     return root, task, primary, path, admin, metadata
 
 
+def discover_worktrees(root, task):
+    with planning():
+        inventory = Inventory(root, retention.canonical_tasks(root), {})
+    return inventory.associated(task), inventory.failures
+
+
 def test_orphan_discovered_and_reconciled_before_independent_origin_deletion(branch_fixture):
     root, task, primary, path, admin, metadata = orphan(branch_fixture)
     refs = git(primary, "show-ref")
     task_bytes = (task / "kanban.json").read_bytes()
     blocked = rows(branch_fixture)
     assert blocked[0]["state"] == "retained"
-    resources, failures = scheduled.associated(root, task, metadata, {})
+    resources, failures = discover_worktrees(root, task)
     assert not failures
     assert [str(item["path"]) for item in resources] == [str(path)]
     first = retention.sweep(root, apply=True, now=NOW)
@@ -182,12 +189,12 @@ def test_partial_effect_is_journaled_and_later_reconciled_without_ref_changes(br
 
 
 def test_live_checkout_not_an_orphan(branch_fixture):
-    root, task, primary, path, admin, metadata = orphan(branch_fixture, retain_original_inode=True)
+    root, task, primary, path, admin, _ = orphan(branch_fixture, retain_original_inode=True)
     path.mkdir()
     (path / ".git").write_text(f"gitdir: {admin}\n")
     (path / "source.txt").write_text("delivered\n")
     assert path_identity(path) != json.loads((admin / ownership.NAME).read_text())["identity"]
-    resources, failures = scheduled.associated(root, task, metadata, {})
+    resources, _ = discover_worktrees(root, task)
     assert resources and not resources[0].get("registrationOnly")
     with pytest.raises(ValueError, match="identity changed"):
         worktrees.inspect(root, task, resources[0], scheduled=True)

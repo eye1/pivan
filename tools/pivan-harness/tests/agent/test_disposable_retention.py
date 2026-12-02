@@ -69,11 +69,10 @@ def test_scratch_specific_duration_preserves_adjacent_policies(status, age):
     disposable = policy.plan_scratch(text, None, "unused", now, category="disposable")
     assert disposable["state"] == "eligible"
     assert disposable["eligibleAt"] == policy.iso(NOW + timedelta(hours=6))
-    assert policy.plan_worktree(text, None, "unused", None, now)[0]["state"] == "eligible"
-    assert policy.WORKTREE_RETENTION.total_seconds() == 21600
+    worktree, _ = policy.plan_worktree(text, now)
+    assert worktree["state"] == "eligible"
+    assert worktree["eligibleAt"] == policy.iso(NOW + timedelta(hours=6))
     assert branches.AGE_SECONDS == 604800
-    assert policy.RETENTION.total_seconds() == 604800
-    assert policy.plan_clock.__kwdefaults__["retention"] == timedelta(days=7)
     assert policy.current_closure(text, now, branches.AGE_SECONDS)["state"] == ("eligible" if age >= 604800 else "retained")
 
 

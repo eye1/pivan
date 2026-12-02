@@ -6,6 +6,7 @@ import pytest
 
 from retention_workspace import retention, NOW, git
 from test_terminal_worktree_retention import close
+from test_orphan_worktree_registration import discover_worktrees
 import task_worktree_owner as ownership
 
 
@@ -60,7 +61,7 @@ def test_new_record_roundtrip_and_key_stability(resources, monkeypatch, orphan):
     close(root, task, metadata, NOW - timedelta(hours=7))
     if orphan:
         shutil.rmtree(target)
-    resources, failures = scheduled.associated(root, task, metadata, {})
+    resources, failures = discover_worktrees(root, task)
     assert not failures
     proof = worktrees.inspect(root, task, resources[0], scheduled=True)
     key = scheduled.physical_identity(resources[0], proof)
