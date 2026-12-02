@@ -9,6 +9,7 @@ mod creation;
 mod evidence;
 mod merge_control;
 mod merge_handoff;
+mod models;
 mod retention;
 use evidence::NativeStart;
 pub(crate) use retention::Lease as ChannelLease;
@@ -52,12 +53,16 @@ pub(crate) struct Channel {
     worker_started: bool,
     lease: retention::Lease,
     creation: creation::Requests,
+    models_enabled: bool,
     /// Fresh post-identity-change capability: guided-creator delegation only.
     /// It carries no Start, operator-message, completion or merge authority.
     delegation_only: bool,
 }
 impl Drop for Channel {
     fn drop(&mut self) {
+        if self.models_enabled {
+            models::mark_closed(&self.directory);
+        }
         // A failed marker write preserves the channel as unknown. The lease is still
         // held here and may also be inherited by a not-yet-reaped worker.
         if (!self.worker_started || !self.completion_enabled)
@@ -101,7 +106,7 @@ fn read_limited(path: &Path, limit: u64) -> Result<Value, String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW);
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
     let file = options
         .open(path)
@@ -227,6 +232,7 @@ impl Channel {
         let lease = retention::Lease::create(&directory)?;
         write(&directory.join("start-context.json"), &context)?;
         let creation = creation::Requests::provision(&directory, &context.workspace_root, runtime)?;
+        let models_enabled = models::provision(&directory, runtime)?;
         let directory = temporary.keep();
         Ok(Self {
             directory,
@@ -238,6 +244,7 @@ impl Channel {
             worker_started: false,
             lease,
             creation,
+            models_enabled,
             delegation_only: false,
         })
     }
@@ -367,6 +374,11 @@ impl Channel {
             let mut requests = Vec::new();
             let entries = fs::read_dir(&self.directory)
                 .map_err(|_| "Task-start channel unavailable")?
+                .filter(|entry| {
+                    !entry.as_ref().is_ok_and(|entry| {
+                        models::record_limit(&entry.file_name().to_string_lossy()).is_some()
+                    })
+                })
                 .take(260)
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|_| "Task-start channel unreadable")?;
@@ -507,7 +519,7 @@ impl Channel {
         self.worker_started = true;
     }
     pub(crate) fn invalidate(&mut self) {
-        if !self.invalidated && self.creation.enabled() {
+        if !self.invalidated && (self.creation.enabled() || self.models_enabled) {
             // Best effort: a missing marker only degrades the helper to the old
             // timeout. Native admission below still refuses this origin.
             let _ = creation::revoke(&self.directory, None);

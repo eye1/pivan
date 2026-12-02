@@ -32,6 +32,76 @@ fn fixture() -> (tempfile::TempDir, Channel, std::path::PathBuf) {
     .unwrap();
     (root, channel, workspace)
 }
+#[test]
+fn models_refuse_foreign_and_revoked_origins_without_admitting_creation() {
+    let (root, old, workspace) = fixture();
+    let id = "a".repeat(32);
+    let runtime = root.path().join("runtime");
+    let store = old.directory.parent().unwrap().to_path_buf();
+    assert!(!old.models_enabled);
+    assert_eq!(old.models_pending(&workspace), None);
+    write(&runtime.join("models-protocol.json"), &json!({"models":1})).unwrap();
+    let mut origin = Channel::provision(&store, &workspace, "models", None, None, &runtime)
+        .unwrap()
+        .unwrap();
+    let request = origin.directory.join("models-request.json");
+    let outcome = origin.directory.join("models-outcome.json");
+    write(&request, &json!({"version":1,"id":id})).unwrap();
+    assert_eq!(origin.models_pending(&workspace), Some(id.clone()));
+    assert_eq!(origin.creator_pending(&workspace).unwrap(), json!([]));
+    assert_eq!(origin.models_pending(&workspace.join("foreign")), None);
+    assert_eq!(read(&outcome).unwrap()["result"]["status"], "rejected");
+    fs::remove_file(&outcome).unwrap();
+    origin.invalidate();
+    origin
+        .models_finish(&workspace, &id, json!({"status":"ok"}))
+        .unwrap();
+    assert_eq!(read(&outcome).unwrap()["result"]["status"], "rejected");
+    assert_eq!(origin.models_pending(&workspace), None);
+    let fresh = origin.renew_delegation(&workspace, &runtime).unwrap();
+    assert!(fresh.models_enabled);
+    assert_eq!(fresh.models_pending(&workspace), None);
+}
+
+#[test]
+fn models_slots_are_correlated_reusable_and_retirable() {
+    let (root, old, workspace) = fixture();
+    let runtime = root.path().join("runtime");
+    write(&runtime.join("models-protocol.json"), &json!({"models":1})).unwrap();
+    let origin = Channel::provision(
+        old.directory.parent().unwrap(),
+        &workspace,
+        "models",
+        None,
+        None,
+        &runtime,
+    )
+    .unwrap()
+    .unwrap();
+    let request = origin.directory.join("models-request.json");
+    let outcome = origin.directory.join("models-outcome.json");
+    for index in 0..65 {
+        let id = format!("{index:032x}");
+        write(&request, &json!({"version":1,"id":id})).unwrap();
+        assert_eq!(
+            origin.models_pending(&workspace).as_deref(),
+            Some(id.as_str())
+        );
+        let result = json!({"status":"ok","models":[],"warnings":[]});
+        origin
+            .models_finish(&workspace, &id, result.clone())
+            .unwrap();
+        assert_eq!(
+            read(&outcome).unwrap(),
+            json!({"requestId":id,"result":result})
+        );
+        assert_eq!(origin.models_pending(&workspace), None);
+    }
+    let directory = origin.directory.clone();
+    drop(origin);
+    assert!(directory.join("retired.json").exists());
+}
+
 fn submit(channel: &Channel, id: &str) {
     write(
         &channel.directory.join(format!("create-request-{id}.json")),
