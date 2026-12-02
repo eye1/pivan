@@ -17,6 +17,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 mod codec;
+mod namespace_compat;
 use codec::MAX_PAYLOAD;
 const MAX_FILES: usize = 4;
 const HEADER: usize = 48;
@@ -482,29 +483,7 @@ impl Cache {
         let fresh = open_at(self.directory.as_raw_fd(), &c".".to_owned())
             .map_err(|_| "cache-write-error")?;
         let stream = Directory::new(&fresh).map_err(|_| "cache-write-error")?;
-        let mut legacy = None;
-        for version in (1..self.scope.version).rev() {
-            let mut scope = self.scope.clone();
-            scope.version = version;
-            let base = Sha256::digest(serde_json::to_vec(&scope).map_err(|_| "cache-write-error")?)
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect::<String>();
-            let mut present = false;
-            for slot in 0..2 {
-                let name = CString::new(format!("{base}.{slot}.cache"))
-                    .map_err(|_| "cache-write-error")?;
-                match file_at(&self.directory, &name, libc::O_RDONLY) {
-                    Ok(_) => present = true,
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
-                    Err(_) => return Err("cache-write-error"),
-                }
-            }
-            if present {
-                legacy = Some(base);
-                break;
-            }
-        }
+        let prior = namespace_compat::newest_present(&self.scope, &self.directory)?;
         let mut protected = 0;
         let mut groups: BTreeMap<String, (i64, Vec<CString>)> = BTreeMap::new();
         let mut entries = 0;
@@ -554,7 +533,7 @@ impl Cache {
             if text[..64] == self.base {
                 continue;
             }
-            if legacy.as_deref() == Some(&text[..64]) {
+            if prior.as_deref() == Some(&text[..64]) {
                 protected += 1;
                 continue;
             }

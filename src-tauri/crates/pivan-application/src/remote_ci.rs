@@ -4,6 +4,8 @@ use pivan_domain::remote_ci::{
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+
+mod observer_compat;
 pub const REMOTE_CI_OBSERVER_MAX_ATTEMPTS: usize = 3;
 
 pub trait ObservationDelivery {
@@ -53,13 +55,10 @@ fn observer_error_message(output: &RemoteCiCommandResult) -> String {
 }
 
 pub fn observe_only(effects: &mut impl RemoteEffects) -> Result<RemoteCiCommandResult, String> {
-    let mut observed = effects.observe()?;
-    if let Some(object) = observed.as_object_mut() {
-        object.remove("delegations");
-    }
+    let observed = effects.observe()?;
     Ok(RemoteCiCommandResult {
         success: true,
-        stdout: serde_json::to_vec(&observed).map_err(|err| err.to_string())?,
+        stdout: observer_compat::encode_observation(observed)?,
         stderr: Vec::new(),
     })
 }

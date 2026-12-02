@@ -1,13 +1,14 @@
-use super::{apply_session_meta_entry, SessionMeta};
+mod transcript_compat;
+use super::SessionMeta;
 use pivan_application::pi_history::SessionCatalogMeta;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
+use transcript_compat::apply_import_entry;
 
 const MAX_RECORD_BYTES: u64 = 64 * 1024;
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -197,40 +198,6 @@ fn import_record(
         cwd,
     })
 }
-fn apply_import_entry(
-    bytes: &[u8],
-    meta: &mut SessionMeta,
-    cwd: &mut Option<String>,
-    name: &mut Option<String>,
-    fallback: &mut String,
-) -> Result<(), String> {
-    let Ok(entry) = serde_json::from_slice::<Value>(bytes) else {
-        return Ok(());
-    };
-    if entry["type"] == "session" {
-        if entry["version"].as_u64().is_some_and(|version| version > 3) {
-            return Err("Unsupported session version; cannot repair Resume catalog".into());
-        }
-        if cwd.is_none() {
-            *cwd = entry["cwd"].as_str().map(str::to_owned);
-        }
-    }
-    if entry["type"] == "message" && *fallback == meta.default_label {
-        let mut unnamed = SessionMeta::new(Path::new(&meta.default_label));
-        unnamed.default_label = meta.default_label.clone();
-        unnamed.label = meta.default_label.clone();
-        apply_session_meta_entry(&mut unnamed, &entry);
-        *fallback = unnamed.label;
-    }
-    if entry["type"] == "session_info" {
-        if let Some(value) = entry["name"].as_str() {
-            *name = (!value.trim().is_empty()).then(|| value.to_owned());
-        }
-    }
-    apply_session_meta_entry(meta, &entry);
-    Ok(())
-}
-
 fn resolve_record(
     root: &Path,
     path: &Path,

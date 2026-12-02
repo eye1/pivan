@@ -1,5 +1,5 @@
+use super::layout_compat;
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
 
 const MAX_SAFE_MS: u64 = 9_007_199_254_740_991;
 
@@ -31,51 +31,8 @@ pub fn derive(records: &[Value], stop: Option<&str>, reached_cut: bool) -> Value
         .find(|entry| entry["type"] == "session")
         .and_then(|entry| entry["id"].as_str())
         .filter(|id| !id.trim().is_empty());
-    let mut complete = reached_cut;
-    let mut selected = Vec::new();
-    let history: Vec<_> = records
-        .iter()
-        .filter(|entry| entry["type"] != "session")
-        .collect();
-    if history.iter().any(|entry| entry.get("parentId").is_some()) {
-        let mut index = HashMap::new();
-        for (i, entry) in history.iter().enumerate() {
-            if let Some(id) = entry["id"].as_str() {
-                if index.insert(id, i).is_some() {
-                    complete = false;
-                }
-            } else {
-                complete = false;
-            }
-        }
-        let mut current = history.len().checked_sub(1);
-        let mut visited = HashSet::new();
-        while let Some(i) = current {
-            if !visited.insert(i) {
-                complete = false;
-                break;
-            }
-            let entry = history[i];
-            selected.push(entry);
-            current = match entry.get("parentId") {
-                Some(Value::Null) => None,
-                Some(Value::String(parent)) => match index.get(parent.as_str()) {
-                    Some(parent) if *parent < i => Some(*parent),
-                    _ => {
-                        complete = false;
-                        None
-                    }
-                },
-                _ => {
-                    complete = false;
-                    None
-                }
-            };
-        }
-        selected.reverse();
-    } else {
-        selected = history;
-    }
+    let (selected, ancestry_complete) = layout_compat::activity_branch(records);
+    let mut complete = reached_cut && ancestry_complete;
     let mut start = None;
     let mut end = None;
     let mut count = 0_u64;

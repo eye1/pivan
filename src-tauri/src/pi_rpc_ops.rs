@@ -581,8 +581,9 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         materialize_pivan_tool_prompt_wording(&guard_path.with_file_name(PIVAN_TOOL_PROMPT_WORDING_FILE))?;
         let skill_package = crate::bundled_skills::materialize(&pivan_app_support_dir().ok_or("Cannot resolve home directory for Pivan app support")?)?;
         let task_created_channel = if !self.startup.notification_only
-            && (session_file_path.is_some()
-                || crate::task_created::producer_supports_receipts(&harness_runtime_root))
+            && crate::task_created::should_attempt_receipt_channel(
+                &harness_runtime_root, session_file_path.is_some(),
+            )
         {
             crate::task_created::Channel::provision(
                 &pivan_app_support_dir().ok_or("Cannot resolve home directory for Pivan app support")?.join("task-created-receipts"),

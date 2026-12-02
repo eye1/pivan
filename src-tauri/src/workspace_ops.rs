@@ -8,6 +8,7 @@ pub(crate) use storage_change::{begin_storage_change, remove_storage_entry};
 pub(crate) mod external_fallback;
 pub(crate) mod log_tail;
 mod screenshots;
+mod selection_compat;
 use adapters::NativeWorkspace;
 use pivan_application::workspace::{files, lifecycle};
 #[cfg(test)]
@@ -25,6 +26,7 @@ use pivan_domain::workspace::lifecycle::{
     WorkspaceScaffoldPreviewEntry, WorkspaceValidationResult, DEFAULT_WORKSPACE_RELATIVE_PATH,
     DEFAULT_WORKSPACE_REMOTE, HTTPS_WORKSPACE_REMOTE,
 };
+pub(crate) use selection_compat::legacy_auto_sync_workspace;
 use serde::Serialize;
 use std::env;
 use std::fs::{self, OpenOptions};
@@ -35,7 +37,6 @@ use std::sync::{Mutex, OnceLock};
 use pivan_domain::workspace::files::{FileSearchResult, FileTreeEntry};
 use pivan_domain::workspace::{WorkspaceCurrentUser, WorkspaceSummary};
 
-const LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR: &str = "Library/Application Support/com.repohub.gui";
 const WORKSPACE_STATE_FILE_NAME: &str = "workspace.json";
 const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize Pivan workspace scaffold";
 
@@ -552,10 +553,6 @@ fn persisted_workspace_state_path() -> Option<PathBuf> {
     persisted_workspace_state_path_for(PIVAN_APP_SUPPORT_RELATIVE_DIR)
 }
 
-fn legacy_repohub_workspace_state_path() -> Option<PathBuf> {
-    persisted_workspace_state_path_for(LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR)
-}
-
 fn persisted_workspace_state_path_for(relative_dir: &str) -> Option<PathBuf> {
     pivan_app_support_home_dir().map(|home| home.join(relative_dir).join(WORKSPACE_STATE_FILE_NAME))
 }
@@ -595,22 +592,7 @@ fn load_persisted_workspace_root() -> Option<PathBuf> {
     };
     let mut attempt = diagnostics::read_selection(&state_path);
     let selected = if attempt.outcome == SelectionReadOutcome::Missing {
-        match read_legacy_repohub_workspace_root() {
-            Some(root) => match persist_workspace_selection(&root) {
-                Ok(()) => {
-                    attempt.legacy_recovery = Some("Restored validated legacy selection.".into());
-                    Some(root)
-                }
-                Err(error) => {
-                    attempt.legacy_recovery = Some(error);
-                    None
-                }
-            },
-            None => {
-                attempt.legacy_recovery = Some("No valid legacy selection available.".into());
-                None
-            }
-        }
+        selection_compat::restore_missing_selection(&mut attempt)
     } else {
         attempt.workspace_root.as_deref().map(expand_home_path)
     };
@@ -620,38 +602,6 @@ fn load_persisted_workspace_root() -> Option<PathBuf> {
     }
     diagnostics::record(attempt);
     selected
-}
-
-pub(crate) fn legacy_auto_sync_workspace() -> Option<PathBuf> {
-    let current = persisted_workspace_state_path()?;
-    let root = match fs::metadata(&current) {
-        Ok(_) => read_workspace_root_from_state_file(&current),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            read_legacy_repohub_workspace_root()
-        }
-        Err(_) => None,
-    }?;
-    is_workspace_root(&root).then_some(root)
-}
-
-fn read_legacy_repohub_workspace_root() -> Option<PathBuf> {
-    let legacy_path = legacy_repohub_workspace_state_path()?;
-    let legacy_root = read_workspace_root_from_state_file(&legacy_path)?;
-    if is_workspace_root(&legacy_root) {
-        Some(legacy_root)
-    } else {
-        None
-    }
-}
-
-fn read_workspace_root_from_state_file(state_path: &Path) -> Option<PathBuf> {
-    let contents = fs::read_to_string(state_path).ok()?;
-    let value: serde_json::Value = serde_json::from_str(&contents).ok()?;
-    let root = value.get("workspaceRoot")?.as_str()?.trim();
-    if root.is_empty() {
-        return None;
-    }
-    Some(expand_home_path(root))
 }
 
 pub(crate) fn clear_workspace_selection() -> Result<(), String> {

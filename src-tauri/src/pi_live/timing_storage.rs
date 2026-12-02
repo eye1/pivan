@@ -1,16 +1,18 @@
+#[path = "timing_storage/timing_compat.rs"]
+mod timing_compat;
 use super::{measurement_storage::Identity, recovery};
 use pivan_domain::frontend_recovery::TimingTotals;
 use serde::{Deserialize, Serialize};
 use std::{
-    fs::{self, OpenOptions},
-    io::{Read, Write},
-    os::unix::fs::OpenOptionsExt,
+    fs,
+    io::Write,
     path::Path,
     sync::{
         atomic::{AtomicU64, Ordering},
         Mutex,
     },
 };
+use timing_compat::load;
 
 const MAX_BYTES: u64 = 16_384;
 const MAX_SAFE: u64 = 9_007_199_254_740_991;
@@ -45,38 +47,6 @@ struct Envelope {
 }
 fn valid(totals: &TimingTotals) -> bool {
     totals.valid()
-}
-fn load(root: &Path, identity: &Identity) -> Result<Option<Envelope>, String> {
-    let file = match OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(root.join(identity.filename()))
-    {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err("Timing snapshot unavailable".into()),
-    };
-    if !file.metadata().is_ok_and(|m| m.is_file()) {
-        return Err("Timing snapshot is not a file".into());
-    }
-    let mut bytes = Vec::new();
-    file.take(MAX_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "Timing snapshot read failed")?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err("Timing snapshot exceeds bound".into());
-    }
-    let saved: Envelope = serde_json::from_slice(&bytes).map_err(|_| "Invalid timing snapshot")?;
-    if !matches!(saved.schema_version, 1 | 2)
-        || (saved.schema_version == 1 && saved.totals.split.is_some())
-        || saved.identity != *identity
-        || saved.revision == 0
-        || saved.revision > MAX_SAFE
-        || !valid(&saved.totals)
-    {
-        return Err("Unsupported or inconsistent timing snapshot".into());
-    }
-    Ok(Some(saved))
 }
 fn prepare(
     root: &Path,
