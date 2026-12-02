@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from test_task_retention import workspace, NOW, git, retention  # noqa: F401
+from retention_workspace import NOW, git, retention
 from test_rh_kanban_remote_ci import canonical
 
 HISTORICAL = {
