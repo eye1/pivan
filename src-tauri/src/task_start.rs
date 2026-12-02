@@ -57,30 +57,6 @@ impl Drop for Channel {
         if self.models_enabled {
             models::mark_closed(&self.directory);
         }
-        if (!self.worker_started || !self.completion_enabled)
-            && self.creation.safe_to_close()
-            && self.attempts.values().all(|attempt| {
-                attempt.status == "started" && attempt.launch_identity.is_some()
-                    || matches!(attempt.status.as_str(), "rejected" | "skipped" | "applied")
-                        && attempt.launch_identity.is_none()
-            })
-        {
-            let confirmed = self
-                .attempts
-                .iter()
-                .filter_map(|(id, attempt)| {
-                    if attempt.status == "started" {
-                        attempt
-                            .launch_identity
-                            .clone()
-                            .map(|identity| (id.clone(), identity))
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            let _ = retention::mark_closed(&self.directory, &self.context, &confirmed);
-        }
     }
 }
 const RECORD_LIMIT: u64 = 262144;
@@ -201,12 +177,17 @@ impl Channel {
             },
             session_path: session.map(str::to_owned),
         };
-        let mut channel = Self::open(root, context, runtime)?;
+        let mut channel = Self::open(root, context, runtime, None)?;
         channel.completion_enabled = fresh;
         Ok(Some(channel))
     }
 
-    fn open(root: &Path, context: Context, runtime: &Path) -> Result<Self, String> {
+    fn open(
+        root: &Path,
+        context: Context,
+        runtime: &Path,
+        origin: Option<&Self>,
+    ) -> Result<Self, String> {
         let temporary = tempfile::Builder::new()
             .prefix("session-")
             .tempdir_in(root)
@@ -218,7 +199,10 @@ impl Channel {
             fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))
                 .map_err(|e| e.to_string())?;
         }
-        let lease = retention::Lease::create(&directory)?;
+        let lease = match origin {
+            Some(origin) => origin.lease.link(&origin.directory, &directory)?,
+            None => retention::Lease::create(&directory)?,
+        };
         write(&directory.join("start-context.json"), &context)?;
         let creation = creation::Requests::provision(&directory, &context.workspace_root, runtime)?;
         let models_enabled = models::provision(&directory, runtime)?;
@@ -261,7 +245,7 @@ impl Channel {
             run_id: None,
             session_path: None,
         };
-        let mut fresh = Self::open(root, context, runtime)?;
+        let mut fresh = Self::open(root, context, runtime, Some(self))?;
         if !fresh.creation.enabled() {
             return Err("Runtime no longer supports delegated creation".into());
         }
@@ -339,12 +323,6 @@ impl Channel {
             } else {
                 Err("Task-start origin/workspace changed; no automatic replay".into())
             };
-        }
-        if operation == "inventory" {
-            return serde_json::to_value(retention::inventory(
-                self.directory.parent().ok_or("Missing channel store")?,
-            )?)
-            .map_err(|e| e.to_string());
         }
         if operation == "pending" {
             self.reconcile_merge_controls(workspace)?;

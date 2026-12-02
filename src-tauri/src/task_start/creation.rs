@@ -50,64 +50,6 @@ fn observe_epic(workspace: &Path, epic: &str) -> Result<(), String> {
     }
     Ok(())
 }
-pub(super) fn retained_record(file: &Path, workspace: &Path) -> Option<Result<(), String>> {
-    let name = file.file_name()?.to_str()?;
-    if name == REVOKED {
-        let marker = read(file).ok();
-        let valid = marker.as_ref().is_some_and(|marker| {
-            marker["taskCreateSession"] == 1
-                && marker["revoked"] == true
-                && marker.as_object().is_some_and(|object| match object.len() {
-                    2 => true,
-                    3 => marker["successor"].is_string(),
-                    _ => false,
-                })
-        });
-        return Some(if valid {
-            Ok(())
-        } else {
-            Err("Unknown creator revocation".into())
-        });
-    }
-    if name == "create-context.json" {
-        return Some(
-            if read(file).ok() == Some(json!({"taskCreateSession":1,"workspaceRoot":workspace})) {
-                Ok(())
-            } else {
-                Err("Unknown creator context".into())
-            },
-        );
-    }
-    let id = ["create-request-", "create-outcome-"]
-        .iter()
-        .find_map(|prefix| name.strip_prefix(prefix))?
-        .strip_suffix(".json");
-    Some((|| {
-        let id = id
-            .filter(|id| valid_id(id))
-            .ok_or("Unknown creator record ID")?;
-        let directory = file.parent().ok_or("Missing creator directory")?;
-        let request: Request = serde_json::from_value(super::read_limited(
-            &directory.join(format!("create-request-{id}.json")),
-            LIMIT,
-        )?)
-        .map_err(|_| "Unknown creator request")?;
-        request.validate()?;
-        let outcome =
-            super::read_limited(&directory.join(format!("create-outcome-{id}.json")), LIMIT)?;
-        if request.id != id
-            || outcome["requestId"] != id
-            || !matches!(outcome["status"].as_str(), Some("started" | "rejected"))
-            || outcome["creatorSessionId"] != format!("guided-create-task-request-{id}")
-            || !outcome["message"].is_string()
-            || outcome.as_object().is_none_or(|value| value.len() != 4)
-        {
-            return Err("Unknown or unresolved creator outcome".into());
-        }
-        Ok(())
-    })())
-}
-
 impl Requests {
     pub(super) fn provision(
         directory: &Path,
@@ -129,11 +71,6 @@ impl Requests {
     }
     pub(super) fn enabled(&self) -> bool {
         self.enabled
-    }
-    pub(super) fn safe_to_close(&self) -> bool {
-        self.attempts
-            .values()
-            .all(|(_, v)| matches!(v["status"].as_str(), Some("started" | "rejected")))
     }
 }
 impl Channel {
