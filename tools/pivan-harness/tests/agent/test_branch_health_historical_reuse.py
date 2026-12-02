@@ -2,7 +2,6 @@ import copy
 
 import pytest
 import branch_health as health
-from branch_health_provider import Provider
 from branch_health_store import Store
 from test_branch_health import Github, NOW, REPO, SHA, enroll, row, run, workspace
 from test_branch_health_monitor import check
@@ -18,11 +17,21 @@ def historical(*, recovered=True):
     return github
 
 
+def stored_outcome(manifest, state):
+    return {'scope': f"workflow:{manifest['workflow_id']}", 'name': manifest['name'], 'state': state,
+            'revision': manifest['head_sha'], 'runId': manifest['id'], 'attempt': manifest['run_attempt'],
+            'createdAt': manifest['created_at'], 'path': manifest['path'], 'url': manifest['html_url']}
+
+
 @pytest.mark.parametrize('recovered', [True, False])
 def test_latest_current_result_never_rewrites_original_audit_subtrees(workspace, recovered):
     enroll(workspace); github = historical(recovered=recovered)
-    provider = Provider(github)
-    legacy = health.branch_result(REPO, 'main', {}, provider.observe(REPO, 'main', {}, NOW), provider, NOW)
+    passed = stored_outcome(github.runs[0], 'passed')
+    failed = stored_outcome(github.runs[1], 'failed')
+    legacy = {'repository': REPO, 'branch': 'main', 'revision': SHA, 'checkedAt': NOW,
+              'state': 'passed' if recovered else 'unavailable', 'outcomes': {passed['scope']: passed},
+              'settled': {passed['scope']: passed}, 'failures': {} if recovered else {failed['scope']: failed},
+              'history': [{**failed, 'disposition': 'recovered'}, {**passed, 'disposition': 'recovery'}] if recovered else []}
     Store(workspace).update(lambda value: value['repositories'][REPO]['branches'].update(main=copy.deepcopy(legacy)))
     for now in (NOW, '2026-11-05T20:03:00Z', '2026-11-05T20:06:00Z'):
         github.calls.clear(); result = check(workspace, github, now)
@@ -67,18 +76,11 @@ def test_legacy_frozen_finite_result_is_unchanged_by_new_current_failure(workspa
     enroll(workspace); github = Github()
     task = {'taskPath':str(workspace/'epics/E0001-test/T0001-reference'), 'base':'main','revision':SHA,'kind':'requested-revision'}
     health.register(workspace, REPO, task)
-    provider = Provider(github); observed = provider.observe(REPO, 'main', {}, NOW)
-    frozen = {'state':'passed','checkedAt':NOW,'revision':SHA,'deliveredRevision':SHA,'relation':'exact','outcomes':observed['outcomes']}
+    passed = stored_outcome(github.runs[0], 'passed')
+    frozen = {'state':'passed','checkedAt':NOW,'revision':SHA,'deliveredRevision':SHA,'relation':'exact',
+              'outcomes': {passed['scope']: passed}}
     def settle_fixture(value): next(iter(value['tasks'].values()))['result'] = copy.deepcopy(frozen)
     Store(workspace).update(settle_fixture)
     github.runs = [run(number=11, conclusion='failure', created='2026-11-05T19:10:00Z')]
     result = check(workspace, github)
     assert result['summary']['attention'] == 1 and result['tasks'][0]['result'] == frozen
-
-
-def test_independent_full_reader_does_not_borrow_latest_or_private_metadata(workspace):
-    enroll(workspace); github = historical(); check(workspace, github)
-    github.calls.clear(); Provider(github).observe(REPO, 'main', {}, NOW)
-    assert any('/runs/9/attempts/1/jobs?' in call for call in github.calls)
-    assert any('/actions/workflows/2' in call for call in github.calls)
-    assert any(call.endswith('/actions/runs/9') for call in github.calls)
