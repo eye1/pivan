@@ -560,9 +560,16 @@ primary is dirty/unavailable; it does not waive remote checks. Already-merged PR
 skip the remote mutation and can reconcile safe sync for the same head/base.
 
 Output is one JSON object with `repository`, `pr`, `url`, independent `merge`
-(`status`, provider `state`, `commit`, optional `reason`/`requestError`) and `sync`
+(`status`, provider `state`, `commit`, optional `reason`/`requestError`, and gate evidence) and `sync`
 (`status`, `reason`, `primary`, `base`, `before`, `after`, `fetched`, optional
 `recovery`). Unknown fields/revisions are null or omitted, never fabricated.
+
+A refusal at a merge gate includes `merge.mergeGate` with `mergeStateStatus`
+(the observed GitHub state, or null if missing or unrecognized), the refusing
+`check` (`initial`, `recheck`, or `final`), the bound `pr`, `base`, and `head`,
+and `observedAt` (when the provider read completed, in UTC RFC 3339).
+This is the observation at the refused check, not a diagnosis of why GitHub
+reported the state. `merge.reason` still carries the refusal message.
 
 - Exit **0**: confirmed `merged`/`already-merged` plus `updated`, `already-current`
   or intentional `skipped-by-option` sync.
