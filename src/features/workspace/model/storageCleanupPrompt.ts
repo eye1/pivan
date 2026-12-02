@@ -1,12 +1,12 @@
-import { renderWorkspacePromptTemplate } from "../../../lib/workspacePromptRenderer";
-import type { WorkspacePromptTemplate } from "../../../services/promptTemplates";
+import { renderBundledPromptTemplate } from "../../../lib/bundledPromptRenderer";
+import type { BundledPromptTemplate } from "../../../services/promptTemplates";
 import type { StorageUsageSnapshot } from "../../../services/storageUsage";
 import { readStorageCategory, STORAGE_CATEGORY_LABELS } from "../domain/storageUsageCompatibility";
 
 const KEYS = ["workspaceRoot", "repositoriesRoot", "storageSnapshotJson"] as const;
 
 export function buildStorageCleanupPrompt(
-  template: WorkspacePromptTemplate,
+  template: BundledPromptTemplate,
   {
     workspaceRoot,
     repositoriesRoot,
@@ -35,7 +35,7 @@ export function buildStorageCleanupPrompt(
             : (row?.status ?? "unavailable");
     return [{ label, bytes, status }];
   });
-  return renderWorkspacePromptTemplate(template, KEYS, KEYS, {
+  return renderBundledPromptTemplate(template, KEYS, KEYS, {
     workspaceRoot: JSON.stringify(workspaceRoot),
     repositoriesRoot: JSON.stringify(repositoriesRoot || "unknown"),
     storageSnapshotJson: JSON.stringify(categories),

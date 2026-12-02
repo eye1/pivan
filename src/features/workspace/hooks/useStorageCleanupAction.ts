@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { PiSessionShellContext } from "../../session-launch/hooks/usePiSessionShell";
 import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
-import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
+import { readBundledPromptTemplate } from "../../../services/promptTemplates";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/hooks";
 import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
 import { buildStorageCleanupPrompt } from "../model/storageCleanupPrompt";
@@ -63,7 +63,7 @@ export function useStorageCleanupAction() {
     };
     try {
       currentWorkspace();
-      const template = await readWorkspacePromptTemplate("storage-cleanup").catch(() => {
+      const template = await readBundledPromptTemplate("storage-cleanup").catch(() => {
         throw new Error("Unable to load the storage cleanup prompt.");
       });
       if (pending.id !== generation.current) return;

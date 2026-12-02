@@ -5,16 +5,13 @@ import { PiSessionShellContext } from "../features/session-launch/hooks/usePiSes
 import { buildStorageCleanupPrompt } from "../features/workspace/model/storageCleanupPrompt";
 import { storageUsageReceived, workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { StorageUsageFooter } from "../features/workspace/ui/StorageUsageFooter";
-import {
-  readWorkspacePromptTemplate,
-  type WorkspacePromptTemplate,
-} from "../services/promptTemplates";
+import { readBundledPromptTemplate, type BundledPromptTemplate } from "../services/promptTemplates";
 import type { StorageUsageSnapshot } from "../services/storageUsage";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
 import { renderWithProviders } from "./test-utils";
 
-vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
+vi.mock("../services/promptTemplates", () => ({ readBundledPromptTemplate: vi.fn() }));
 vi.mock("../features/session-interaction/hooks/useModelChoices", () => ({
   useModelChoices: () => ({
     models: [{ provider: "fixture", id: "model", thinkingLevels: ["off", "high"] }],
@@ -24,7 +21,7 @@ vi.mock("../features/session-interaction/hooks/useModelChoices", () => ({
 
 const workspaceRoot = "/fixture/a";
 const repositoriesRoot = "/fixture/repos";
-const template: WorkspacePromptTemplate = {
+const template: BundledPromptTemplate = {
   id: "storage-cleanup",
   relativePath: "harness-prompts/storage-cleanup.md",
   path: "pivan-bundled://harness-prompts/storage-cleanup.md",
@@ -32,7 +29,7 @@ const template: WorkspacePromptTemplate = {
 };
 const role =
   "You are a dedicated Pivan storage cleanup session launched from the Storage widget wrench.";
-const read = vi.mocked(readWorkspacePromptTemplate);
+const read = vi.mocked(readBundledPromptTemplate);
 const observed = { allocatedBytes: 0, status: "complete", issues: 0 } as const;
 const partial = { allocatedBytes: 2048, status: "partial", issues: 1 } as const;
 const snapshot: StorageUsageSnapshot = {
@@ -76,8 +73,8 @@ function setup(canOpenPiSession = true) {
 }
 
 function deferTemplate() {
-  let resolve!: (value: WorkspacePromptTemplate) => void;
-  read.mockReturnValueOnce(new Promise<WorkspacePromptTemplate>((done) => (resolve = done)));
+  let resolve!: (value: BundledPromptTemplate) => void;
+  read.mockReturnValueOnce(new Promise<BundledPromptTemplate>((done) => (resolve = done)));
   return () => act(async () => resolve(template));
 }
 
