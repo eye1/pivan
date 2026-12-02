@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   parseChecklistDocument,
-  normalizeChecklistHeading,
+  checklistPresentationHeadingKey,
   prioritizeIncompleteItems,
   prioritizeIncompleteThenReverseCompleted,
   summarizeChecklistItems,
@@ -10,11 +10,11 @@ import {
   sortPhaseHeadingSections,
 } from "../shared/documents/checklist-parser";
 
-describe("normalizeChecklistHeading", () => {
+describe("checklistPresentationHeadingKey", () => {
   it.each(["👉", "✅", "🟡", "🔴", "🔵", "☑", "☑️"])(
     "strips the checklist marker %s without altering other emoji",
     (marker) => {
-      expect(normalizeChecklistHeading(`  ${marker}  Review 😀 ✈️  `)).toBe("review 😀 ✈️");
+      expect(checklistPresentationHeadingKey(`  ${marker}  Review 😀 ✈️  `)).toBe("review 😀 ✈️");
     },
   );
 });
