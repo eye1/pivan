@@ -124,6 +124,93 @@ assert.equal(result.details.pivanOrigin.values.PIVAN_SOURCE_WORKTREE, realpathSy
 assert.equal(entries.length, 1);
 assert.equal(entries[0].type, "pivan-tool-origin");
 assert.ok(updates.some((update) => update.details?.pivanOrigin?.toolCallId === "call-1"));
+assert.equal(result.details.pivanInferredReads, undefined, "printf reads no file");
+// Inferred Bash reads: production delegate attaches estimated display metadata only.
+process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT = join(repo, "node_modules");
+const readDir = join(cwd, "read dir");
+mkdirSync(join(readDir, ".agents/skills/demo"), { recursive: true });
+writeFileSync(join(readDir, ".agents/skills/demo/SKILL.md"), "# Demo\nline 2\n");
+writeFileSync(join(readDir, "a.ts"), "one\ntwo\nthree\nfour\n");
+writeFileSync(join(readDir, "b.ts"), "bee\n");
+const readCommand =
+  "D='read dir'; cd \"$D\"; cat .agents/skills/demo/SKILL.md; sed -n 2,3p a.ts && cat b.ts missing.ts";
+const readExpected = await baseline.execute(
+  "read-baseline",
+  { command: readCommand },
+  new AbortController().signal,
+  undefined,
+  ctx,
+);
+const readResult = await tool.execute(
+  "read-call",
+  { command: readCommand },
+  new AbortController().signal,
+  undefined,
+  ctx,
+);
+assert.deepEqual(readResult.content, readExpected.content, "Model-visible output is unchanged");
+const physicalRead = realpathSync(readDir);
+assert.equal(readResult.isError, true, "`cat missing.ts` fails the chain");
+assert.equal(readResult.details.pivanInferredReads, undefined, "Failed commands infer nothing");
+const successCommand = readCommand.replace(" missing.ts", "");
+const inferred = await tool.execute(
+  "read-call-ok",
+  { command: successCommand },
+  new AbortController().signal,
+  undefined,
+  ctx,
+);
+assert.equal(inferred.details.pivanOrigin.toolCallId, "read-call-ok");
+assert.deepEqual(inferred.details.pivanInferredReads, {
+  schemaVersion: 1,
+  reads: [
+    {
+      path: join(physicalRead, ".agents/skills/demo/SKILL.md"),
+      command: "cat",
+      startLine: null,
+      endLine: null,
+      bytes: 14,
+      lines: 2,
+    },
+    {
+      path: join(physicalRead, "a.ts"),
+      command: "sed",
+      startLine: 2,
+      endLine: 3,
+      bytes: 10,
+      lines: 2,
+    },
+    {
+      path: join(physicalRead, "b.ts"),
+      command: "cat",
+      startLine: null,
+      endLine: null,
+      bytes: 4,
+      lines: 1,
+    },
+  ],
+});
+const piped = await tool.execute(
+  "read-pipe",
+  { command: "nl -ba 'read dir/a.ts' | sed -n 1,2p" },
+  new AbortController().signal,
+  undefined,
+  ctx,
+);
+assert.ok(piped.details.pivanOrigin);
+assert.equal(piped.details.pivanInferredReads, undefined, "Pipelines stay unrecognised");
+const savedParserRoot = process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT;
+process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT = join(fixture, "missing-parser");
+const noParser = await tool.execute(
+  "read-no-parser",
+  { command: successCommand },
+  new AbortController().signal,
+  undefined,
+  ctx,
+);
+assert.deepEqual(noParser.content, inferred.content, "Missing parser fails open");
+assert.equal(noParser.details.pivanInferredReads, undefined);
+process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT = savedParserRoot;
 const privateCheck = await tool.execute(
   "private-env",
   { command: 'printf "<%s>" "${PIVAN_LOG_ORIGIN_RECEIPT-unset}"' },
@@ -393,5 +480,5 @@ assert.equal(
   "Every receipt directory is disposed",
 );
 console.log(
-  "PASS: production extension/native capture/actual Git reader, pipe IDs, concurrent/nested/absent context, capabilities, index integrity, prefix/status, late facts, abort/timeout, cleanup",
+  "PASS: production extension/native capture/actual Git reader, pipe IDs, concurrent/nested/absent context, capabilities, index integrity, prefix/status, late facts, inferred reads, abort/timeout, cleanup",
 );

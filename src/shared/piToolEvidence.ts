@@ -1,4 +1,5 @@
 import type { PiRpcActivityEntry, PiRpcActivityHydrateRef } from "./piActivity";
+import type { InferredRead } from "./inferredReads";
 
 /** Lightweight recorded facts only. UI row keys are deliberately not raw tool IDs. */
 export interface ToolCallEvidence {
@@ -25,6 +26,14 @@ export interface ReadContribution extends ToolCallEvidence {
   offset: number | null | "unavailable";
   limit: number | null | "unavailable";
   returnedBytes: number | null;
+  /** Present only for reads estimated from a Bash command; never exact returned bytes. */
+  inferred?: {
+    command: InferredRead["command"];
+    startLine: number | null;
+    endLine: number | null;
+    estimatedBytes: number | null;
+    lines: number | null;
+  };
 }
 
 function finiteMeasurement(value: unknown): number | null {
@@ -148,5 +157,44 @@ export function readContribution(
       typeof returnedBytes === "number" && Number.isFinite(returnedBytes) && returnedBytes >= 0
         ? returnedBytes
         : null,
+  };
+}
+
+/** Inferred Bash reads of a successful result, from its live, compact or hydrated form. */
+export function inferredReadsOf(entry: PiRpcActivityEntry): InferredRead[] {
+  if (entry.type === "tool-result") return entry.isError ? [] : (entry.inferredReads ?? []);
+  if (entry.type !== "compact" || entry.originalType !== "tool-result") return [];
+  const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
+  if (hydrated?.isError ?? entry.isError) return [];
+  return entry.inferredReads ?? hydrated?.inferredReads ?? [];
+}
+
+/** One estimated read attributed to its source Bash call. */
+export function inferredReadContribution(
+  entry: PiRpcActivityEntry,
+  input: InputEvidence | null,
+  read: InferredRead,
+): ReadContribution {
+  return {
+    ...toolCallEvidence(entry, input),
+    // The Bash output size is not this file's size.
+    exactResultBytes: null,
+    name:
+      input?.name ??
+      (entry.type === "tool-result" || entry.type === "compact" ? entry.toolName : undefined) ??
+      "bash",
+    ts: entry.ts,
+    status: "done",
+    path: read.path,
+    offset: "unavailable",
+    limit: "unavailable",
+    returnedBytes: null,
+    inferred: {
+      command: read.command,
+      startLine: read.startLine,
+      endLine: read.endLine,
+      estimatedBytes: read.bytes,
+      lines: read.lines,
+    },
   };
 }

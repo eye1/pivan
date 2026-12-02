@@ -141,4 +141,104 @@ describe("persisted read-size lifecycle", () => {
     loaded = piRpcSlice.reducer(loaded, activityLoaded({ sessionId, entries: results }));
     assertMetrics();
   });
+
+  it("keeps inferred Bash reads through live results, compaction, hydration and reload", () => {
+    const sessionId = "inferred";
+    const inferredReads = [
+      {
+        path: "/w/a.ts",
+        command: "sed" as const,
+        startLine: 1,
+        endLine: 60,
+        bytes: 6000,
+        lines: 60,
+      },
+      {
+        path: "/w/b.ts",
+        command: "cat" as const,
+        startLine: null,
+        endLine: null,
+        bytes: null,
+        lines: null,
+      },
+    ];
+    const bashResult = {
+      type: "tool-result" as const,
+      toolUseId: "bash-1",
+      toolName: "bash",
+      content: "output",
+      isError: false,
+      inferredReads,
+      ts: 2,
+      hydrateRef: { sessionPath: "/fixture/inferred.jsonl", lineNumber: 2 },
+    };
+    const entries: PiRpcActivityEntry[] = [
+      { type: "tool-use", id: "bash-1", name: "bash", input: { command: "cat a b" }, ts: 1 },
+      bashResult,
+    ];
+    const initial = piRpcSlice.reducer(undefined, sessionConnecting(sessionId));
+    let live = piRpcSlice.reducer(initial, turnRunning(sessionId));
+    live = piRpcSlice.reducer(
+      live,
+      toolUseStarted({ sessionId, id: "bash-1", name: "bash", input: { command: "cat a b" } }),
+    );
+    live = piRpcSlice.reducer(
+      live,
+      toolUseEnded({
+        sessionId,
+        toolUseId: "bash-1",
+        content: "output",
+        isError: false,
+        inferredReads,
+      }),
+    );
+    live = piRpcSlice.reducer(
+      live,
+      toolUseEnded({
+        sessionId,
+        toolUseId: "bash-2",
+        content: "err",
+        isError: true,
+        inferredReads,
+      }),
+    );
+    const results = live.sessions[sessionId].activityLog.filter(
+      (entry) => entry.type === "tool-result",
+    );
+    expect(
+      results.map((entry) => (entry.type === "tool-result" ? entry.inferredReads : null)),
+    ).toEqual([inferredReads, undefined]);
+    const padding: PiRpcActivityEntry[] = Array.from({ length: 205 }, (_, index) => ({
+      type: "text",
+      delta: "later activity",
+      ts: 100 + index,
+    }));
+    let loaded = piRpcSlice.reducer(
+      initial,
+      activityLoaded({ sessionId, entries: [...entries, ...padding] }),
+    );
+    const compact = loaded.sessions[sessionId].activityLog.find(
+      (entry) => entry.type === "compact" && entry.originalType === "tool-result",
+    );
+    if (!compact || compact.type !== "compact") throw new Error("bash result was not compacted");
+    expect(compact).not.toHaveProperty("content");
+    expect(compact.inferredReads).toEqual(inferredReads);
+    loaded = piRpcSlice.reducer(
+      loaded,
+      compactHydrationStarted({ sessionId, compactId: compact.id }),
+    );
+    loaded = piRpcSlice.reducer(
+      loaded,
+      compactHydrationSucceeded({ sessionId, compactId: compact.id, entry: bashResult }),
+    );
+    loaded = piRpcSlice.reducer(
+      loaded,
+      compactHydrationReleased({ sessionId, compactId: compact.id }),
+    );
+    expect(
+      loaded.sessions[sessionId].activityLog.find(
+        (entry) => entry.type === "compact" && entry.id === compact.id,
+      ),
+    ).toMatchObject({ inferredReads, hydratedEntry: undefined });
+  });
 });

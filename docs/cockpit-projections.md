@@ -154,6 +154,27 @@ returned bytes; receipt replay is rejected at ingestion. When shortening an abso
 path would collide with an unbound relative row, the list and widget-analysis evidence
 keep the absolute label. Open targets remain the underlying file paths.
 
+Both read widgets also show **inferred** rows: plain file reads recognised in a
+successful Bash call. Pivan's Bash delegate (`piExtensions/bashReadInference.ts`)
+recognises only `;`/`&&` chains of `cat`, `nl`, `head`, `tail`, `sed -n` line
+ranges and `awk` `NR` ranges, tracking `cd` and literal assignments from the
+invocation's origin; any pipeline, redirection, substitution, subshell, loop,
+heredoc or glob yields none. `bashReadEstimate.ts` sizes each regular file from
+its bytes and the selected lines when the command ran (bounded reads; unknown above
+the cap) and attaches `details.pivanInferredReads`; model-visible output is
+unchanged and any failure yields none. Native live and saved projections validate
+it into the tool result's `inferredReads`, which survives compaction and reload.
+No backfill exists for sessions saved earlier. Failed calls contribute nothing.
+
+Inferred rows carry `basis: "inferred"`, an **Inferred** tag and a `≈` size,
+and sort with exact rows under the same 5-KiB cutoff. Their identity includes the
+basis, so one file read both ways gives two rows, and one Bash call counts once
+across its live, compact and hydrated forms. Exact counts and totals exclude them;
+headers add a separate `≈ … inferred` total only when inferred rows exist.
+Widget-analysis evidence marks each row and contribution `exact` or `inferred`
+and gives inferred contributions their source Bash tool ID and estimated bytes,
+never returned bytes.
+
 General's context-read list sorts by aggregate numeric bytes: available sizes first,
 with recency retained for ties and wholly unavailable sizes. A single tool-result
 presentation builder supplies full/compact size and duration rows; correlation order,

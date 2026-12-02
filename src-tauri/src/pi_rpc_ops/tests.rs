@@ -1611,6 +1611,60 @@ fn test_live_diff_retains_first_snapshot_and_emission_order() {
 }
 
 #[test]
+fn test_live_tool_result_projects_validated_inferred_reads_only_on_success() {
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    use tauri::Listener;
+
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "fixture".into(), 1);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    {
+        let events = events.clone();
+        app.listen("pi-rpc:tool-result", move |event| {
+            events
+                .lock()
+                .unwrap()
+                .push(serde_json::from_str::<JsonValue>(event.payload()).unwrap());
+        });
+    }
+    let read = serde_json::json!({"path":"/w/a.ts","command":"sed","startLine":1,"endLine":2,"bytes":6,"lines":2});
+    let details = serde_json::json!({
+        "pivanOrigin": {"workspaceRoot":"/w","cwd":"/w","values":{},"sessionId":"s","toolCallId":"call"},
+        "pivanInferredReads": {"schemaVersion":1,"reads":[read.clone()]}
+    });
+    let mut pending = HashMap::new();
+    for (is_error, details, expected) in [
+        (
+            false,
+            Some(details.clone()),
+            Some(serde_json::json!([read])),
+        ),
+        (true, Some(details), None),
+        (
+            false,
+            Some(
+                serde_json::json!({"pivanInferredReads":{"schemaVersion":1,"reads":[{"path":"rel"}]}}),
+            ),
+            None,
+        ),
+        (false, None, None),
+    ] {
+        events.lock().unwrap().clear();
+        emitter.handle_tool_result(
+            "call".into(),
+            "ok".into(),
+            is_error,
+            details,
+            None,
+            &mut pending,
+        );
+        let captured = events.lock().unwrap();
+        assert_eq!(captured.len(), 1);
+        assert_eq!(captured[0].get("inferredReads").cloned(), expected);
+    }
+}
+
+#[test]
 fn test_finalize_write_byte_cap_and_authoritative_edit_gate() {
     let mut pending = PendingFileEdit {
         tool_call_id: "call".into(),

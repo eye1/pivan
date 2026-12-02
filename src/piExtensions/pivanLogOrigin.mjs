@@ -10,12 +10,32 @@ import { mkdtemp, open, rm } from "node:fs/promises";
 import { constants } from "node:fs";
 import process from "node:process";
 import { Buffer } from "node:buffer";
-import { setInterval, clearInterval } from "node:timers";
+import { setInterval, clearInterval, setTimeout, clearTimeout } from "node:timers";
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 import { randomUUID } from "node:crypto";
 
 const OBSERVE_RECEIPT_MS = 50;
+const INFER_READS_MS = 250;
+
+// Display-only metadata for Cockpit read widgets. Loaded lazily and bounded in
+// time; any failure leaves the Bash result exactly as the delegate returned it.
+async function inferredReads(command, origin) {
+  let timer;
+  try {
+    const { inferBashReads } = await import("./bashReadEstimate.ts");
+    return await Promise.race([
+      inferBashReads(command, origin, process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT),
+      new Promise((done) => {
+        timer = setTimeout(done, INFER_READS_MS);
+      }),
+    ]);
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const MAX_ORIGIN_BYTES = 64 * 1024;
 const capturePrefix = `{
   __pivan_log_capture_status=$?
@@ -180,7 +200,20 @@ export default function pivanLogOrigin(pi, beforeBashSpawn) {
           ctx,
         );
         await observe();
-        return origin ? { ...result, details: { ...result.details, pivanOrigin: origin } } : result;
+        if (!origin) return result;
+        // A non-zero exit is an error result; aborts and timeouts throw above.
+        const pivanInferredReads =
+          result.isError || typeof args?.command !== "string"
+            ? undefined
+            : await inferredReads(args.command, origin);
+        return {
+          ...result,
+          details: {
+            ...result.details,
+            pivanOrigin: origin,
+            ...(pivanInferredReads ? { pivanInferredReads } : {}),
+          },
+        };
       } finally {
         clearInterval(timer);
         await observe();

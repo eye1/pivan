@@ -263,6 +263,50 @@ describe("Pi RPC event router", () => {
     });
   });
 
+  it("forwards parsed inferred Bash reads only for successful results", () => {
+    const dispatch = vi.fn();
+    const router = createPiRpcEventRouter({
+      sessionId: "sid-reads",
+      cockpitSessionId: 3,
+      workspaceRoot: "/workspace",
+      isCancelled: () => false,
+      pendingPromptPreviewRef: { current: null },
+      dispatch: dispatch as never,
+      setters: makeSetters(),
+      runGitSync: vi.fn(),
+      setRpcCommands: vi.fn(),
+      setWorkspaceCommands: vi.fn(),
+    });
+    const read = {
+      path: "/w/a.ts",
+      command: "sed",
+      startLine: 1,
+      endLine: 2,
+      bytes: 6,
+      lines: 2,
+    };
+    const ended = () =>
+      dispatch.mock.calls
+        .map(([action]) => action)
+        .filter((action) => action.type === "piRpc/toolUseEnded")
+        .map((action) => action.payload.inferredReads);
+    for (const [toolUseId, isError, inferredReads] of [
+      ["ok", false, [read]],
+      ["failed", true, [read]],
+      ["malformed", false, [{ ...read, path: "relative" }]],
+    ] as const) {
+      router.handleToolUse({ sessionId: "sid-reads", id: toolUseId, name: "bash", input: {} });
+      router.handleToolResult({
+        sessionId: "sid-reads",
+        toolUseId,
+        content: "x",
+        isError,
+        inferredReads,
+      });
+    }
+    expect(ended()).toEqual([[read], undefined, undefined]);
+  });
+
   it("routes backend-scoped file edits before the local cockpit tab id prop is hydrated", () => {
     const dispatch = vi.fn();
     const router = createPiRpcEventRouter({

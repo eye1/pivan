@@ -1,5 +1,6 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
+import type { InferredRead } from "../../../shared/inferredReads";
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import {
   measureExactResultBytes,
@@ -22,6 +23,7 @@ export type CompletedToolResult = {
   diffRecordId?: string;
   diffPayload?: PiRpcDiffPayload;
   origin?: ToolLogOrigin;
+  inferredReads?: InferredRead[];
 };
 
 /** One completed-result projection in the existing session owner, including compact duplicates. */
@@ -92,6 +94,7 @@ export function receiveToolResult(
     ...(diffPayload && !diffRecordId ? { diffPayload } : {}),
     ...(exactResultBytes !== null ? { exactResultBytes } : {}),
     ...(readSize ? { resultMeta: readSize.label, readSize } : {}),
+    ...(result.inferredReads?.length && !isError ? { inferredReads: result.inferredReads } : {}),
     ...(durationMs !== null
       ? { durationMs, durationBasis: nativeDuration !== null ? "native-execution" : "observed" }
       : {}),
