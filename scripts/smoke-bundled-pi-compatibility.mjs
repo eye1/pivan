@@ -38,6 +38,7 @@ Object.assign(process.env, env);
 const guard = join(repo, "src/piExtensions/pivanToolBoundaryGuard.ts");
 const skills = join(repo, "src-tauri/harness-skills");
 const catalog = join(repo, "src/piExtensions/pivanSessionCatalog.ts");
+const toolWording = join(repo, "src/piExtensions/pivanToolPromptWording.ts");
 const catalogEvents = join(fixture, "catalog-events.jsonl");
 const fixtureExtension = join(fixture, "catalog-fixture.ts");
 writeFileSync(
@@ -64,9 +65,12 @@ const { ExtensionRunner } = await import(
   pathToFileURL(join(piRoot, "dist/core/extensions/runner.js"))
 );
 const { CacheWarmer } = await import(pathToFileURL(join(piRoot, "dist/core/cache-warmer.js")));
-const loaded = await loadExtensions([guard], cwd, createEventBus());
+const { buildSystemPromptSections, diffSystemPromptSections } = await import(
+  pathToFileURL(join(piRoot, "dist/core/system-prompt.js"))
+);
+const loaded = await loadExtensions([guard, toolWording], cwd, createEventBus());
 assert.deepEqual(loaded.errors, []);
-assert.equal(loaded.extensions.length, 1);
+assert.equal(loaded.extensions.length, 2);
 const runner = new ExtensionRunner(
   loaded.extensions,
   loaded.runtime,
@@ -172,6 +176,47 @@ for (const contents of warmingCases) {
   }
   if (contents !== undefined) assert.equal(readFileSync(settings, "utf8"), contents);
 }
+// Use fresh base options on each run, as AgentSession does, and Pi's own section diff.
+const selectedTools = ["read", "bash", "edit", "write"];
+const baseOptions = { cwd, selectedTools, toolSnippets: {}, toolGuidelines: {} };
+for (const tool of selectedTools) {
+  const module = await import(pathToFileURL(join(piRoot, `dist/core/tools/${tool}.js`)));
+  const contribution = module[`${tool}ToolSystemPromptContribution`];
+  baseOptions.toolSnippets[tool] = contribution.snippet;
+  baseOptions.toolGuidelines[tool] = contribution.guidelines;
+}
+const baseSections = buildSystemPromptSections(baseOptions);
+const promptSections = [];
+for (const enabled of [true, false]) {
+  writeFileSync(
+    env.PIVAN_TOOL_BOUNDARY_GUARD_CONFIG,
+    JSON.stringify({ schemaVersion: 1, enabled }),
+  );
+  const { messages, systemPromptOptions } = await runner.emitBeforeAgentStart(
+    { kind: "user", prompt: "Offline tool wording check", images: [] },
+    baseOptions,
+  );
+  assert.deepEqual(messages, []);
+  assert.equal(systemPromptOptions.forceSystemPrompt, undefined);
+  const sections = buildSystemPromptSections(systemPromptOptions);
+  for (const absent of [
+    "Use read to examine files instead of cat or sed.",
+    "Use edit for targeted changes",
+    "Use write only for new files or complete rewrites.",
+  ])
+    assert(!sections.rules.includes(absent), absent);
+  for (const kept of [
+    "Use bash for file operations like ls, rg, find",
+    "When using edit, batch changes to one file in a single call.",
+    "write creates or overwrites a whole file.",
+  ])
+    assert(sections.rules.split("\n").includes(`- ${kept}`), kept);
+  promptSections.push(sections);
+}
+assert.deepEqual(diffSystemPromptSections(baseSections, promptSections[0]), {
+  rules: promptSections[0].rules,
+});
+assert.equal(diffSystemPromptSections(promptSections[0], promptSections[1]), undefined);
 assert.deepEqual(errors, []);
 
 // Actual CLI/RPC process: explicit extension/resource loading with discovery off,
@@ -238,6 +283,8 @@ const child = spawn(
     guard,
     "--extension",
     catalog,
+    "--extension",
+    toolWording,
     "--extension",
     fixtureExtension,
     "--extension",
@@ -348,6 +395,8 @@ try {
       reason,
     );
   for (const event of lifecycle) {
+    for (const tool of selectedTools)
+      assert(event.tools.includes(tool) && event.active.includes(tool), tool);
     assert(!event.tools.includes("generate_image"), "image tool absent after rollback");
     assert(!event.active.includes("generate_image"), "image tool not active after rollback");
     for (const builtin of ["codemode", "tool_search"])
@@ -372,6 +421,8 @@ console.log(
       piVersion: expected,
       fixture,
       guard: "actual loader/runner; inert denial and exact-root allow",
+      toolWording:
+        "actual runner: rules-only change, no second patch with boundary guard off, default tools stay active",
       cacheWarming: "streaming/idle veto before dispatch; explicit choices preserved",
       rpc: "actual CLI, v3 resume, CRLF/Unicode, correlated failures, explicit skills, discovery disabled",
       catalog:
