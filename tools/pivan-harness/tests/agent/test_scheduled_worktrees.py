@@ -3,12 +3,10 @@ import json
 
 import pytest
 
-from test_task_retention_worktrees import resources  # noqa: F401
-from test_task_retention import workspace, NOW, git, retention  # noqa: F401
+from retention_workspace import NOW, git, retention
 import task_retention_policy as policy
 import task_retention_worktrees as worktrees
 import task_worktree_owner as ownership
-import task_retention_scheduled as scheduled
 from test_rh_kanban_remote_ci import mod as remote
 
 

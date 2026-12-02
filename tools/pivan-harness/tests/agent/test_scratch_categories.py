@@ -5,7 +5,7 @@ import stat
 
 import pytest
 
-from test_task_retention import workspace, NOW, retention  # noqa: F401
+from retention_workspace import NOW, retention
 from test_scratch_expiry import closed
 from task_scratch import task_scratch_path
 from task_scratch_categories import resolve, verify, receipt_name

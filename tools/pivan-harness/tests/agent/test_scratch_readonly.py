@@ -7,33 +7,11 @@ import sys
 
 import pytest
 
-from test_task_retention import workspace, NOW, retention  # noqa: F401
+from retention_workspace import NOW, retention
 from test_scratch_expiry import closed
 from test_terminal_worktree_retention import close
 from test_rh_kanban_remote_ci import canonical
 from task_scratch_categories import resolve
-
-
-@pytest.fixture
-def readonly_bundle():
-    directories = []
-
-    def create(parent):
-        bundle = parent / "readonly-bundle"
-        package = bundle / "node_modules/jws"
-        package.mkdir(parents=True)
-        license = package / "LICENSE"
-        license.write_text("owned copied package fixture\n")
-        license.chmod(0o444)
-        for path in (package, package.parent, bundle):
-            path.chmod(0o555)
-            directories.append(path)
-        return package, license
-
-    yield create
-    for path in reversed(directories):
-        if path.exists():
-            path.chmod(0o755)
 
 
 @pytest.mark.parametrize("category", [False, True])
