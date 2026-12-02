@@ -1346,7 +1346,9 @@ fn read_directory_rejects_regular_file_in_workspace() {
     let file = root.join("file.txt");
     fs::write(&file, "content").unwrap();
 
-    let error = files::read_directory(&NativeWorkspace, &root, "file.txt").unwrap_err();
+    let Err(error) = files::read_directory(&NativeWorkspace, &root, "file.txt") else {
+        panic!("Directory reader accepted a regular file");
+    };
     assert_eq!(error, format!("Not a directory: {}", file.display()));
 }
 
