@@ -10,6 +10,16 @@ const scriptPath = resolve(
   "../../tools/pivan-harness/runtime/agent/kanban_transition.py",
 );
 
+function isolatedFixtureEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (key.startsWith("PIVAN_") && key !== "PIVAN_HARNESS_PYTHON") delete env[key];
+  }
+  delete env.BASH_ENV;
+  delete env.ENV;
+  return env;
+}
+
 function fixtureTask(prefix: string) {
   const root = mkdtempSync(join(tmpdir(), prefix));
   const task = join(root, "epics", "E9999-fixture", "T0999-fixture");
@@ -84,18 +94,22 @@ describe("kanban_transition.py", () => {
     const dir = fixtureTask("pivan-kanban-transition-implementation-");
     const kanbanPath = writeFixtureKanban(dir);
 
-    const output = execFileSync("python3", [
-      scriptPath,
-      dir,
-      "--phase",
-      "implementation",
-      "--next-action",
-      "Continue implementation.",
-      "--evidence",
-      "Implementation is active.",
-      "--timestamp",
-      "2026-06-08T19:10:00Z",
-    ]).toString();
+    const output = execFileSync(
+      "python3",
+      [
+        scriptPath,
+        dir,
+        "--phase",
+        "implementation",
+        "--next-action",
+        "Continue implementation.",
+        "--evidence",
+        "Implementation is active.",
+        "--timestamp",
+        "2026-06-08T19:10:00Z",
+      ],
+      { env: isolatedFixtureEnv() },
+    ).toString();
 
     const content = JSON.parse(readFileSync(kanbanPath, "utf8"));
     expect(output).toContain("Implementation -> Implementation / Running (running)");
@@ -113,24 +127,28 @@ describe("kanban_transition.py", () => {
     const dir = fixtureTask("pivan-kanban-transition-");
     const kanbanPath = writeFixtureKanban(dir);
 
-    execFileSync("python3", [
-      scriptPath,
-      dir,
-      "--phase",
-      "qa",
-      "--next-action",
-      "Run focused and full validation.",
-      "--evidence",
-      "Implementation complete; validation started.",
-      "--repo",
-      "repohub-gui",
-      "--base-branch",
-      "origin/main",
-      "--feature-branch",
-      "t0204-kanban-session-flow-transitions",
-      "--timestamp",
-      "2026-06-08 19:12",
-    ]);
+    execFileSync(
+      "python3",
+      [
+        scriptPath,
+        dir,
+        "--phase",
+        "qa",
+        "--next-action",
+        "Run focused and full validation.",
+        "--evidence",
+        "Implementation complete; validation started.",
+        "--repo",
+        "repohub-gui",
+        "--base-branch",
+        "origin/main",
+        "--feature-branch",
+        "t0204-kanban-session-flow-transitions",
+        "--timestamp",
+        "2026-06-08 19:12",
+      ],
+      { env: isolatedFixtureEnv() },
+    );
 
     const content = JSON.parse(readFileSync(kanbanPath, "utf8"));
     expect(content.currentLane).toBe("QA");
@@ -180,7 +198,7 @@ describe("kanban_transition.py", () => {
         "--evidence",
         "Merged PR evidence is recorded.",
       ],
-      { env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` } },
+      { env: { ...isolatedFixtureEnv(), PATH: `${bin}:${process.env.PATH ?? ""}` } },
     );
 
     const content = JSON.parse(readFileSync(kanbanPath, "utf8"));
@@ -196,7 +214,7 @@ describe("kanban_transition.py", () => {
     const result = spawnSync(
       "python3",
       [scriptPath, dir, "--next-action", "Continue.", "--evidence", "No phase preset."],
-      { encoding: "utf8" },
+      { encoding: "utf8", env: isolatedFixtureEnv() },
     );
 
     expect(result.status).not.toBe(0);
