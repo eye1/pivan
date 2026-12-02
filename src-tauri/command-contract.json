@@ -137,7 +137,7 @@
     "selection"
   ],
   "task_start_pending": ["state"],
-  "task_create_session_pending": ["state"],
+  "task_create_session_pending": ["app", "state"],
   "task_create_session_operation": ["session_id", "request_id", "operation", "state"],
   "task_start_operation": ["session_id", "request_id", "operation", "outcome", "state"],
   "task_chain_snapshot": ["task_path"],

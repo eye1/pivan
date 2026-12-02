@@ -153,6 +153,42 @@ fn source_snapshot(
     )
 }
 
+/// Project the native snapshot onto the public, credential-free CLI contract.
+pub(crate) fn discovery_output(snapshot: &Value) -> Result<Value, String> {
+    let models = snapshot["models"]
+        .as_array()
+        .ok_or("Model choices unavailable")?;
+    let mut projected = Vec::with_capacity(models.len());
+    for model in models {
+        let provider = model["provider"].as_str().ok_or("Invalid model choices")?;
+        let id = model["id"].as_str().ok_or("Invalid model choices")?;
+        let levels = model["availableThinkingLevels"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        if levels.iter().any(|level| !level.is_string()) {
+            return Err("Invalid model choices".into());
+        }
+        projected.push(json!({
+            "provider": provider,
+            "id": id,
+            "ref": format!("{provider}/{id}"),
+            "reasoning": model["reasoning"].as_bool().unwrap_or(false),
+            "thinkingLevels": levels,
+        }));
+    }
+    let mut warnings = Vec::new();
+    if snapshot["error"].is_string() {
+        warnings.push(
+            "General Pi model choices unavailable; check the app’s Pi runtime and provider setup.",
+        );
+    }
+    if snapshot["claudeCodeError"].is_string() {
+        warnings.push("Claude Code choices unavailable; check CLI login and connection.");
+    }
+    Ok(json!({"status":"ok", "models":projected, "warnings":warnings}))
+}
+
 // Authoritative callers always perform fresh reads, with independent provider
 // failure isolation. UI preparation alone uses the scoped/cancellable path above.
 pub(crate) fn snapshot(resource: Option<&Path>) -> Result<Value, String> {

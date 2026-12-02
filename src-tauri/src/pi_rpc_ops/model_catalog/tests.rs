@@ -1,4 +1,28 @@
 use super::*;
+
+#[test]
+fn discovery_projection_keeps_selectable_levels_and_discards_secrets() {
+    let input = json!({
+        "models": [{"provider":"provider", "id":"model", "reasoning":true,
+            "thinkingLevels":["ignored"], "availableThinkingLevels":["low", "high"],
+            "authMethod":"SECRET"}],
+        "claudeCodeError":"SECRET"
+    });
+    let output = discovery_output(&input).unwrap();
+    assert_eq!(
+        output,
+        json!({"status":"ok", "models":[{
+        "provider":"provider", "id":"model", "ref":"provider/model",
+        "reasoning":true, "thinkingLevels":["low", "high"]
+    }], "warnings":["Claude Code choices unavailable; check CLI login and connection."]})
+    );
+    assert!(!output.to_string().contains("SECRET"));
+    assert_eq!(
+        discovery_output(&json!({"models":[], "claudeCodeError":null})).unwrap()["warnings"],
+        json!([])
+    );
+}
+
 #[test]
 fn general_metadata_is_nonrefreshing_allowlisted_and_honestly_unknown() {
     let root = tempfile::tempdir().unwrap();

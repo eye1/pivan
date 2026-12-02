@@ -25,7 +25,7 @@ def same_directory(saved, current):
 
 
 def read_record(path, *, limit=RECORD_LIMIT):
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
         metadata = os.fstat(stream.fileno())
         if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > limit:
             raise ValueError(f"invalid successor record type/size (limit {limit} encoded bytes)")

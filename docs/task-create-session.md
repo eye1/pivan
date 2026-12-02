@@ -23,6 +23,8 @@ pivan-harness task-create-session --input /absolute/scratch/idea.json --request-
 Write rough-idea text as JSON data using a file-writing tool, not shell interpolation.
 The helper publishes no task packet and accepts no workspace/caller identity flags.
 It requires a compatible live native GUI channel. Help is available without one.
+Use [`pivan-harness models`](pivan-harness-cli.md#discover-models-for-task-sessions)
+from that session to discover available models and selectable thinking levels.
 
 Serialize strings (including newlines, quotes and backslashes) with a JSON serializer,
 for example Python `json.dumps`, and validate the file before submission. Caller JSON
@@ -63,7 +65,9 @@ no friction lookback or new request fields are needed. See [task types](epic-tas
 
 Unknown fields, malformed types, unsupported types/presets, unavailable/foreign
 epics and invalid identifier/size bounds reject before launch. Thinking-only or
-unset-model choices retain the normal App Settings/Pi default semantics.
+unset-model choices retain the normal App Settings/Pi default semantics. From a
+[discovery result](pivan-harness-cli.md#discover-models-for-task-sessions), copy
+only `provider` and `id` into the override's `model` object; `ref` is for Task Start.
 
 ## Correlation, lifetime and recovery
 

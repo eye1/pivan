@@ -184,11 +184,7 @@ fn records(
     let mut bytes = 0;
     for file in &files {
         let meta = fs::symlink_metadata(file).map_err(|_| "Channel changed")?;
-        if !meta.is_file()
-            || meta.file_type().is_symlink()
-            || meta.nlink() != 1
-            || meta.len() > 262144
-        {
+        if !meta.is_file() || meta.file_type().is_symlink() || meta.nlink() != 1 {
             return Err("Unsafe channel file".into());
         }
         bytes += meta.len();
@@ -196,6 +192,15 @@ fn records(
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or("Unknown channel filename")?;
+        if let Some(limit) = super::models::record_limit(name) {
+            if meta.len() > limit {
+                return Err("Oversized discovery record".into());
+            }
+            continue;
+        }
+        if meta.len() > 262144 {
+            return Err("Unsafe channel file".into());
+        }
         if matches!(name, LEASE | "start-context.json") {
             continue;
         }

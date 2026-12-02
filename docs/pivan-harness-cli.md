@@ -22,6 +22,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | `lock`                | Acquire or refresh a task lock.                                  |
 | `task-start`          | Request an operator-authorized task start or chain approval.     |
 | `task-create-session` | Request a background guided Create session from the live GUI.    |
+| `models`              | List the live GUI model catalog as JSON (read-only).             |
 | `task-finalize`       | Persist attributed task completion and reconcile its close tail. |
 
 **Task state and validation**
@@ -660,6 +661,27 @@ routing, then uses a scratch Python-only adapter for probes and nested tests.
 A stale managed runtime fails actionably, never via ambient fallback. Validation
 and readiness do not provision dependencies. Operators receive compatible source changes
 through a later released installer upgrade/repair, not an app-only rebuild.
+
+## Discover models for task sessions
+
+Run `pivan-harness models` with no arguments from a live Pivan GUI session. It reads
+fresh choices from the same native catalog as the New AI Session picker, without
+starting a session or changing preferences. Exit 0 returns one JSON object with
+`status: "ok"`, an ordered `models` array, and a `warnings` array. Each model has
+`provider`, `id`, `ref` (`provider/id`), `reasoning`, and `thinkingLevels` (the
+catalog's selectable levels, or `[]` if unreported). No authentication or request
+configuration is included. Disabled Claude Code adds neither models nor a warning;
+an unavailable enabled source adds a warning when a partial catalog is available.
+
+Use `ref` with `task-start --model` for an operator-authorized Start, or pass only
+`{provider,id}` as the `model` in [guided Create overrides](task-create-session.md#public-helper).
+
+Exit 1 returns `{status, message}`. `unavailable` means there is no compatible
+channel or no usable catalog, or another read already occupies this session's slot.
+`rejected` means the request was refused (for example, the session origin was
+revoked). `unknown` means a response was not confirmed within the bounded read;
+it is safe to retry this read-only command. Run from the current GUI session and
+upgrade the app and runtime together if the capability is missing.
 
 ## Background guided Create session
 
@@ -1678,6 +1700,7 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                                             | `sync-progress`                                                  |
 | Pivan-native command                           | `runtime/agent/rh-task-ci-wait.py`                                              | `task-ci-wait`                                                   |
 | Pivan-native command                           | `runtime/agent/rh-task-create-session.py`                                       | `task-create-session`                                            |
+| Live GUI catalog                               | `runtime/agent/rh-models.py`                                                    | `models`                                                         |
 | `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                                             | `task-finalize`                                                  |
 | Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                                             | `task-pr-merge`                                                  |
 | `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                                   | `task-pr`                                                        |

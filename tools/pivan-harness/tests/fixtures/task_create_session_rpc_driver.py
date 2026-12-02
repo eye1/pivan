@@ -27,6 +27,29 @@ def handle(workspace, root, message, emit, session, model, thinking):
     if session.name.startswith("kanban__"):
         append(root / "implementation.jsonl", {"session": str(session), "model": model["id"], "thinking": thinking})
         return
+    if message == "discover models":
+        result = subprocess.run(["pivan-harness", "models"], cwd=workspace,
+                                capture_output=True, text=True, timeout=45)
+        outcome = json.loads(result.stdout)
+        entry = {"outcome": outcome, "returncode": result.returncode}
+        if outcome.get("models"):
+            first = outcome["models"][0]
+            # No Start authority: a syntactically valid ref reaches the consent guard.
+            target = workspace / "epics/E9999-test-epic/T9999-model-smoke"
+            start = subprocess.run(["pivan-harness", "task-start", str(target), "--model", first["ref"]],
+                                   cwd=workspace, capture_output=True, text=True, timeout=5)
+            entry["startValidation"] = json.loads(start.stdout)
+            # Observe a never-submitted ID: the real helper validates the overrides
+            # before looking for a retained record, without launching a creator.
+            create = subprocess.run(["pivan-harness", "task-create-session", "--input", "-",
+                                     "--observe", "--request-id", uuid.uuid4().hex], cwd=workspace,
+                                    input=json.dumps({"epicId": "E9999", "idea": "Model smoke",
+                                                      "planningOverrides": {"model": {key: first[key] for key in ("provider", "id")}}}),
+                                    capture_output=True, text=True, timeout=5)
+            entry["createValidation"] = json.loads(create.stdout)
+        append(root / "model-discovery.jsonl", entry)
+        assistant(emit, session, "Model discovery " + outcome["status"] + ".")
+        return
     if message.startswith("delegate "):
         scenario = message.split(" ", 1)[1].strip()
         if scenario == "replay":

@@ -27,6 +27,7 @@ COMMANDS = {
     "create-task-stub": "agent/rh-create-task-stub.py",
     "task-start": "agent/rh-task-start.py",
     "task-create-session": "agent/rh-task-create-session.py",
+    "models": "agent/rh-models.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",
     "kanban-transition": "agent/kanban_transition.py",
     "kanban-pr-disposition": "agent/kanban_pr_disposition.py",
@@ -59,6 +60,7 @@ HELP_GROUPS = (
         ("lock", "Acquire or refresh a task lock."),
         ("task-start", "Request an operator-authorized task start or chain approval."),
         ("task-create-session", "Request a background guided Create session from the live GUI."),
+        ("models", "List the live GUI model catalog as JSON (read-only)."),
         ("task-finalize", "Persist attributed task completion and reconcile its close tail."),
     )),
     ("Task state and validation", (
@@ -546,6 +548,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     path = runtime_path(relative)
+    if command == "models":
+        # The live channel alone scopes this read, independent of workspace packets.
+        with execution_environment(None, version()) as env:
+            return subprocess.run(command_argv(path, args), env=env, check=False).returncode
     if args in (["--help"], ["-h"]):
         # Help is read-only presentation: no workspace, identity or admission needed.
         workspace = optional_workspace(explicit_workspace)
