@@ -1,10 +1,12 @@
-// @ts-nocheck
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { renderWithProviders } from "./test-utils";
 import { Sidebar } from "../surfaces/Sidebar";
+import type { DiffFileListItem } from "../features/git/ui/DiffFileListItem";
+import type { GitRepoStatus } from "../shared/git";
+import type { EpicSummary } from "../types";
 import { tabsSlice } from "../features/editor/state/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
@@ -71,7 +73,7 @@ vi.mock("../parsers/status-helpers", async (importOriginal) => ({
   computeEpicProgressPercent: vi.fn(() => 0),
   isCompletedEpic: vi.fn(() => false),
   isNewGitStatus: vi.fn(() => false),
-  isOngoingEpic: vi.fn((e: any) => !e.initiative),
+  isOngoingEpic: vi.fn((epic: EpicSummary & { initiative?: boolean }) => !epic.initiative),
 }));
 vi.mock("../features/workspace/model/project-tree", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../features/workspace/model/project-tree")>()),
@@ -79,8 +81,8 @@ vi.mock("../features/workspace/model/project-tree", async (importOriginal) => ({
 }));
 
 vi.mock("../features/git/ui/DiffFileListItem", () => ({
-  DiffFileListItem: ({ file, onRevealFile }) => (
-    <button onClick={() => onRevealFile(file)}>Reveal {file.repoRelativePath}</button>
+  DiffFileListItem: ({ file, onRevealFile }: React.ComponentProps<typeof DiffFileListItem>) => (
+    <button onClick={() => onRevealFile?.(file)}>Reveal {file.repoRelativePath}</button>
   ),
 }));
 
@@ -124,6 +126,26 @@ function renderSidebar(store = defaultStore(), overrides: Record<string, unknown
     ...overrides,
   };
   return renderWithProviders(React.createElement(Sidebar, props), { store });
+}
+
+function repoStatus(
+  repoRoot: string,
+  overrides: Partial<Omit<GitRepoStatus, "repoRoot">> = {},
+): GitRepoStatus {
+  return {
+    repoRoot,
+    displayName: repoRoot,
+    rootKind: "external-local",
+    rootKindLabel: "External local",
+    repoName: null,
+    worktreeName: null,
+    branch: "main",
+    upstream: null,
+    aheadBy: null,
+    behindBy: null,
+    files: [{ path: `${repoRoot}/README.md`, repoRelativePath: "README.md", status: "M" }],
+    ...overrides,
+  };
 }
 
 describe("Sidebar", () => {
@@ -456,14 +478,8 @@ describe("Sidebar", () => {
     store.dispatch({ type: "uiPrefs/sidebarViewChanged", payload: "diff" });
     store.dispatch(
       gitSlice.actions.allReposGitStatusLoaded([
-        {
-          repoRoot: "/ws",
-          branch: "main",
-          files: [{ path: "/ws/README.md", repoRelativePath: "README.md", status: "M" }],
-        },
-        {
-          repoRoot: "/ws/repos/ai-mvps",
-          branch: "main",
+        repoStatus("/ws"),
+        repoStatus("/ws/repos/ai-mvps", {
           files: [
             {
               path: "/ws/repos/ai-mvps/README.md",
@@ -471,7 +487,7 @@ describe("Sidebar", () => {
               status: "M",
             },
           ],
-        },
+        }),
       ]),
     );
 
@@ -488,13 +504,12 @@ describe("Sidebar", () => {
       workspaceSlice.actions.workspaceLoaded({ root: "/ws/nested", epics: [], repos: [] }),
     );
     store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("diff"));
-    const status = (repoRoot: string, displayName: string, rootKind: string) => ({
-      repoRoot,
-      displayName,
-      rootKind,
-      branch: "main",
-      files: [{ path: `${repoRoot}/file.md`, repoRelativePath: "file.md", status: "M" }],
-    });
+    const status = (repoRoot: string, displayName: string, rootKind: GitRepoStatus["rootKind"]) =>
+      repoStatus(repoRoot, {
+        displayName,
+        rootKind,
+        files: [{ path: `${repoRoot}/file.md`, repoRelativePath: "file.md", status: "M" }],
+      });
     const a = status("/other/a", "Workspace", "feature-worktree");
     const b = status("/other/b", "Other", "feature-worktree");
     const workspace = status("/ws", "Workspace control", "harness-control");
@@ -519,7 +534,7 @@ describe("Sidebar", () => {
       "aria-expanded",
       "true",
     );
-    expect(store.getState().git.allReposGitStatus.map((entry) => entry.repoRoot)).toEqual([
+    expect(store.getState().git.allReposGitStatus?.map((entry) => entry.repoRoot)).toEqual([
       "/other/b",
       "/ws",
       "/other/a",
@@ -538,15 +553,7 @@ describe("Sidebar", () => {
     store.dispatch(workspaceSlice.actions.directoryLoaded({ path: "/ws", entries: [] }));
     store.dispatch(uiPrefsSlice.actions.filesSubtabChanged("sources"));
     store.dispatch({ type: "uiPrefs/sidebarViewChanged", payload: "diff" });
-    store.dispatch(
-      gitSlice.actions.allReposGitStatusLoaded([
-        {
-          repoRoot: "/ws",
-          branch: "main",
-          files: [{ path: "/ws/README.md", repoRelativePath: "README.md", status: "M" }],
-        },
-      ]),
-    );
+    store.dispatch(gitSlice.actions.allReposGitStatusLoaded([repoStatus("/ws")]));
     renderSidebar(store);
     fireEvent.click(screen.getByRole("button", { name: "Reveal README.md" }));
     await waitFor(() =>
@@ -566,15 +573,7 @@ describe("Sidebar", () => {
       }),
     );
     store.dispatch({ type: "uiPrefs/sidebarViewChanged", payload: "diff" });
-    store.dispatch(
-      gitSlice.actions.allReposGitStatusLoaded([
-        {
-          repoRoot: "/ws",
-          branch: "main",
-          files: [{ path: "/ws/README.md", repoRelativePath: "README.md", status: "M" }],
-        },
-      ]),
-    );
+    store.dispatch(gitSlice.actions.allReposGitStatusLoaded([repoStatus("/ws")]));
     store.dispatch(gitSlice.actions.allReposGitLoadStarted());
 
     renderSidebar(store);

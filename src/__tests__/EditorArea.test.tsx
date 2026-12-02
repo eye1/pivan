@@ -1,9 +1,8 @@
-// @ts-nocheck
 import { createRemoteCiRepair } from "../services/remoteCiRepair";
 vi.mock("../services/remoteCiRepair", () => ({ createRemoteCiRepair: vi.fn() }));
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { assert, describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { configureStore } from "@reduxjs/toolkit";
+import { combineReducers, configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { openIndicatorDetails, renderWithProviders } from "./test-utils";
 import { chartLatest, chartPoints, resetMemoryChartMock } from "./factories/memoryChartMock";
@@ -12,6 +11,7 @@ import { EditorArea } from "../surfaces/EditorArea";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import type { GitRepoStatus } from "../shared/git";
 import type { OpenTab, MarkdownMode } from "../shared/editorTabs";
+import type { LogTailSnapshot } from "../shared/logTail";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import {
   tabsSlice,
@@ -22,7 +22,7 @@ import {
   logPreviewOpened,
   logAutoRefreshChanged,
 } from "../features/editor/state/tabsSlice";
-import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
+import { uiPrefsSlice, type CockpitRailPanel } from "../store/slices/uiPrefsSlice";
 import {
   harnessSlice,
   userLiveSessionChanged,
@@ -42,7 +42,7 @@ import {
 } from "../features/monitoring/state/remoteCiMonitorSlice";
 import { branchSnapshot, protectedBranch } from "./factories/branchHealth";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
-import { makeProjectFileTab } from "./factories/index";
+import { makeEpicSummary, makeProjectFileTab, makeTaskSummary } from "./factories/index";
 import { memorySnapshot } from "./factories/memorySnapshot";
 import { findTaskForPath } from "../features/workspace/model/project-tree";
 
@@ -84,23 +84,47 @@ const {
   };
 });
 
-function createTestStore(initialState: Record<string, unknown> = {}) {
+const editorReducer = combineReducers({
+  tabs: tabsSlice.reducer,
+  uiPrefs: uiPrefsSlice.reducer,
+  harness: harnessSlice.reducer,
+  sessions: sessionsSlice.reducer,
+  git: gitSlice.reducer,
+  workspace: workspaceSlice.reducer,
+  selection: selectionSlice.reducer,
+  recents: recentsSlice.reducer,
+  ciMonitor: ciMonitorSlice.reducer,
+  remoteCiMonitor: remoteCiMonitorSlice.reducer,
+  piRpc: piRpcSlice.reducer,
+});
+type EditorState = ReturnType<typeof editorReducer>;
+type FixtureRailPanel = CockpitRailPanel | "diff";
+type FixtureState = {
+  [K in Exclude<keyof EditorState, "sessions" | "uiPrefs">]?: Partial<EditorState[K]>;
+} & {
+  sessions?: { byId: Record<number, Partial<EditorState["sessions"]["byId"][number]>> };
+  uiPrefs?: Partial<Omit<EditorState["uiPrefs"], "activeCockpitRailPanel">> & {
+    activeCockpitRailPanel?: FixtureRailPanel;
+  };
+};
+
+function createTestStore(initialState: FixtureState = {}) {
   return configureStore({
-    reducer: {
-      tabs: tabsSlice.reducer,
-      uiPrefs: uiPrefsSlice.reducer,
-      harness: harnessSlice.reducer,
-      sessions: sessionsSlice.reducer,
-      git: gitSlice.reducer,
-      workspace: workspaceSlice.reducer,
-      selection: selectionSlice.reducer,
-      recents: recentsSlice.reducer,
-      ciMonitor: ciMonitorSlice.reducer,
-      remoteCiMonitor: remoteCiMonitorSlice.reducer,
-      piRpc: piRpcSlice.reducer,
-    },
-    preloadedState: initialState as any,
+    reducer: editorReducer,
+    preloadedState: initialState as Partial<EditorState>,
   });
+}
+
+function currentTauriHandler() {
+  const handler = mockTauriInvoke.getMockImplementation();
+  assert(handler, "A default Tauri mock must be installed before overriding it");
+  return handler;
+}
+
+function firstLaunchOptions() {
+  const options = mockOpenPiSession.mock.calls[0]?.[0];
+  assert(options, "Expected launch options in the first Pi session call");
+  return options;
 }
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -130,7 +154,8 @@ vi.mock("@monaco-editor/react", () => ({
 }));
 
 vi.mock("../shared/ui/ReadOnlyDiffViewer", async (importOriginal) => {
-  const { ReadOnlyDiffViewer: RealDiffViewer } = await importOriginal();
+  const { ReadOnlyDiffViewer: RealDiffViewer } =
+    await importOriginal<typeof import("../shared/ui/ReadOnlyDiffViewer")>();
   return {
     ReadOnlyDiffViewer: (props: {
       original: string;
@@ -381,7 +406,15 @@ function harnessGitStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus
   };
 }
 
-function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
+type TabStoreFixture = FixtureState & {
+  tabs: Partial<EditorState["tabs"]> & Pick<EditorState["tabs"], "byId">;
+} & Required<
+    Pick<FixtureState, "uiPrefs" | "harness" | "sessions" | "git" | "workspace" | "selection">
+  >;
+
+const optimizationRails = ["general", "friction"] as const;
+
+function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null): TabStoreFixture {
   const byId: Record<string, OpenTab> = {};
   for (const tab of tabs) {
     byId[tab.id] = tab;
@@ -428,13 +461,7 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
       expandedPaths: [],
       loadingDirectories: [],
     },
-    selection: {
-      selectedEpicId: null,
-      selectedTaskPath: null,
-      browsedTaskPath: null,
-      highlightedTaskPath: null,
-      browsedTaskScope: null,
-    },
+    selection: { ...selectionSlice.getInitialState() },
   };
 }
 
@@ -614,7 +641,7 @@ describe("EditorArea component", () => {
     vi.useFakeTimers();
     const store = createTestStore();
     store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
-    const snapshot = {
+    const snapshot: LogTailSnapshot = {
       state: "ready",
       path: "/ws/tool.log",
       text: "live",
@@ -624,7 +651,7 @@ describe("EditorArea component", () => {
       omittedPrefix: false,
       message: null,
     };
-    const previousInvoke = mockTauriInvoke.getMockImplementation();
+    const previousInvoke = currentTauriHandler();
     mockTauriInvoke.mockImplementation((command, args) =>
       command === "read_log_tail" ? Promise.resolve(snapshot) : previousInvoke(command, args),
     );
@@ -638,13 +665,14 @@ describe("EditorArea component", () => {
       mockTauriInvoke.mock.calls.filter(([name]) => name === "read_log_tail").length;
     await act(flush);
     expect(reads()).toBe(1);
-    for (const hide of [
+    const hidePreviewActions: Array<() => void> = [
       () => fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" })),
       () => fireEvent.click(screen.getByRole("button", { name: "Open live cockpit" })),
       () => store.dispatch(gitDiffTabOpened({ path: "/ws/change.ts" })),
       () =>
         store.dispatch(tabOpened(makeProjectFileTab({ id: "neighbor", path: "/ws/readme.md" }))),
-    ]) {
+    ];
+    for (const hide of hidePreviewActions) {
       act(hide);
       expect(screen.queryByRole("region", { name: "Log text" })).toBeNull();
       const before = reads();
@@ -674,7 +702,7 @@ describe("EditorArea component", () => {
       store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
       const artifact = {
         ...makeProjectFileTab({ id: "artifact", name: "plan.md" }),
-        kind: "task-artifact",
+        kind: "task-artifact" as const,
         isReadOnly: true,
       };
       const image = makeProjectFileTab({
@@ -1940,7 +1968,7 @@ describe("EditorArea component", () => {
       label: "Still visible",
       timestamp: "",
     };
-    const fallback = mockTauriInvoke.getMockImplementation();
+    const fallback = currentTauriHandler();
     mockTauriInvoke.mockImplementation((command, args) =>
       command === "pi_rpc_list_sessions_snapshot"
         ? Promise.resolve({ sessions: [history] })
@@ -1977,7 +2005,7 @@ describe("EditorArea component", () => {
       label: "Archived design",
       timestamp: "",
     };
-    const fallback = mockTauriInvoke.getMockImplementation();
+    const fallback = currentTauriHandler();
     mockTauriInvoke.mockImplementation((command, args) =>
       command === "pi_rpc_list_sessions_snapshot"
         ? Promise.resolve({ sessions: args?.query ? [older] : [recent] })
@@ -2026,7 +2054,7 @@ describe("EditorArea component", () => {
         label: `Saved attempt ${attempt}`,
         timestamp: "",
       }));
-      const fallback = mockTauriInvoke.getMockImplementation();
+      const fallback = currentTauriHandler();
       mockTauriInvoke.mockImplementation((command, args) =>
         command === "pi_rpc_list_sessions_snapshot"
           ? Promise.resolve({ sessions: args?.query ? matches : [] })
@@ -2104,7 +2132,7 @@ describe("EditorArea component", () => {
 
   it("discards stale searches after query changes, clearing, mode exit and dialog close", async () => {
     const pending = new Map();
-    const fallback = mockTauriInvoke.getMockImplementation();
+    const fallback = currentTauriHandler();
     mockTauriInvoke.mockImplementation((command, args) => {
       if (command !== "pi_rpc_list_sessions_snapshot") return fallback(command, args);
       if (!args?.query) return Promise.resolve({ sessions: [] });
@@ -2158,7 +2186,7 @@ describe("EditorArea component", () => {
   });
 
   it("refuses a selected file deleted after search instead of starting a substitute session", async () => {
-    const fallback = mockTauriInvoke.getMockImplementation();
+    const fallback = currentTauriHandler();
     mockTauriInvoke.mockImplementation((command, args) => {
       if (command === "pi_rpc_resolve_session_path") return Promise.resolve(null);
       if (command === "pi_rpc_list_sessions_snapshot")
@@ -2180,7 +2208,7 @@ describe("EditorArea component", () => {
 
   it("keeps search editable after failure and retries the current query", async () => {
     let failed = true;
-    const fallback = mockTauriInvoke.getMockImplementation();
+    const fallback = currentTauriHandler();
     mockTauriInvoke.mockImplementation((command, args) => {
       if (command !== "pi_rpc_list_sessions_snapshot") return fallback(command, args);
       return args?.query && failed
@@ -2301,7 +2329,7 @@ describe("EditorArea component", () => {
         sessionName: "Epic assistant",
       }),
     );
-    const prompt = mockOpenPiSession.mock.calls[0][0].initialPrompt;
+    const prompt = firstLaunchOptions().initialPrompt;
     expect(prompt).toContain("E0007 — repohub-gui");
     expect(prompt).toContain("/ws/epics/E0007-repohub-gui/epic.md");
     expect(prompt).toContain("advisory and operational companion");
@@ -2428,7 +2456,7 @@ describe("EditorArea component", () => {
           sessionName: "Harness sync repair",
         }),
       );
-      const options = mockOpenPiSession.mock.calls[0][0];
+      const options = firstLaunchOptions();
       expect(options.initialPrompt).toContain("Pivan harness-sync repair Pi session");
       expect(options.initialPrompt).toContain("Workspace root: /ws");
       expect(options.initialPrompt).toContain("Branch: main");
@@ -2560,7 +2588,7 @@ describe("EditorArea component", () => {
           sessionName: "Local Check repair",
         }),
       );
-      const options = mockOpenPiSession.mock.calls[0][0];
+      const options = firstLaunchOptions();
       expect(options.initialPrompt).toContain("Pivan local harness Check repair Pi session");
       expect(options.initialPrompt).toContain("Workspace root: /ws");
       expect(options.initialPrompt).toContain("State: failed");
@@ -2609,7 +2637,7 @@ describe("EditorArea component", () => {
   }: {
     evidence?: boolean;
     liveSession?: boolean;
-    railPanel?: string;
+    railPanel?: FixtureRailPanel;
   } = {}) {
     const state = makeTabStoreState([makeLiveCockpitTab()], LIVE_COCKPIT_TAB_ID);
     state.uiPrefs.activeCockpitRailPanel = railPanel;
@@ -2618,7 +2646,7 @@ describe("EditorArea component", () => {
     if (liveSession) {
       state.harness.liveCockpitSessionId = 1;
       state.harness.piRpcSessionIds = [1];
-      state.harness.sessionStatuses = { 1: { status: "idle" } };
+      state.harness.sessionStatuses = { 1: "idle" };
       state.harness.piRpcSessionIdByCockpitId = { 1: "rpc-1" };
       state.sessions.byId = {
         1: {
@@ -2671,7 +2699,7 @@ describe("EditorArea component", () => {
     return state;
   }
 
-  it.each(["general", "friction"])(
+  it.each(optimizationRails)(
     "removes the global optimization action on %s while preserving New AI Session",
     (railPanel) => {
       const store = createTestStore(makeCockpitOptimizationToolbarState({ railPanel }));
@@ -2690,15 +2718,15 @@ describe("EditorArea component", () => {
     },
   );
 
-  it.each(["general", "friction"])("has no global launch path from %s", (railPanel) => {
+  it.each(optimizationRails)("has no global launch path from %s", (railPanel) => {
     vi.mocked(findTaskForPath).mockReturnValue({
-      epic: { id: "E0005", path: "/ws/epics/E0005-pivan" },
-      task: {
+      epic: makeEpicSummary({ id: "E0005", slug: "pivan", path: "/ws/epics/E0005-pivan" }),
+      task: makeTaskSummary({
         id: "T0817",
         slug: "cockpit-general-optimization-toolbar-icon",
         path: "/ws/epics/E0005-pivan/T0817-cockpit-general-optimization-toolbar-icon",
-      },
-    } as any);
+      }),
+    });
     const store = createTestStore(makeCockpitOptimizationToolbarState({ railPanel }));
     renderEditorArea(store);
 
@@ -2732,7 +2760,7 @@ describe("EditorArea component", () => {
     },
   );
 
-  it.each(["general", "friction"])(
+  it.each(optimizationRails)(
     "updates optimization visibility on %s as selection is cleared, restored, and removed",
     (railPanel) => {
       const store = createTestStore(makeCockpitOptimizationToolbarState({ railPanel }));
@@ -2768,7 +2796,7 @@ describe("EditorArea component", () => {
     "retains selected-session disabling with evidence=%s and launch=%s",
     (evidence, canOpenPiSession, reason) => {
       vi.mocked(usePiSessionShell).mockReturnValue({
-        openPiSession: mockOpenPiSession,
+        ...shell.value,
         canOpenPiSession,
       });
       renderEditorArea(createTestStore(makeCockpitOptimizationToolbarState({ evidence })));
@@ -2780,7 +2808,7 @@ describe("EditorArea component", () => {
     },
   );
 
-  it.each(["general", "friction"])(
+  it.each(optimizationRails)(
     "enables %s from recorded friction alone but retains the workspace guard",
     (railPanel) => {
       const state = makeCockpitOptimizationToolbarState({ evidence: false, railPanel });
@@ -2794,7 +2822,7 @@ describe("EditorArea component", () => {
       expect(mockOpenPiSession).not.toHaveBeenCalled();
       cleanup();
       vi.mocked(usePiSessionShell).mockReturnValue({
-        openPiSession: mockOpenPiSession,
+        ...shell.value,
         canOpenPiSession: false,
       });
       renderEditorArea(createTestStore(state));
@@ -2804,7 +2832,7 @@ describe("EditorArea component", () => {
     },
   );
 
-  it.each(["general", "friction"])("keeps empty evidence disabled on %s", (railPanel) => {
+  it.each(optimizationRails)("keeps empty evidence disabled on %s", (railPanel) => {
     renderEditorArea(
       createTestStore(makeCockpitOptimizationToolbarState({ evidence: false, railPanel })),
     );
@@ -2813,7 +2841,7 @@ describe("EditorArea component", () => {
     ).toBeNull();
   });
 
-  it.each(["session", "checklist", "trace", "plan", "tech-spec", "diff"])(
+  it.each(["session", "checklist", "trace", "plan", "tech-spec", "diff"] as const)(
     "hides optimization on unrelated %s tab",
     (railPanel) => {
       renderEditorArea(createTestStore(makeCockpitOptimizationToolbarState({ railPanel })));
@@ -2984,12 +3012,14 @@ describe("EditorArea component", () => {
     renderEditorArea(store);
     const viewer = screen.getByTestId("git-read-only-diff-viewer");
     const scroll = viewer.parentElement;
+    const text = viewer.querySelector("pre")?.firstChild;
+    const selection = window.getSelection();
+    assert(scroll && text && selection, "Expected a scroll container, diff text and DOM selection");
     scroll.scrollTop = 80;
-    const text = viewer.querySelector("pre").firstChild;
     const range = document.createRange();
     range.selectNodeContents(text);
-    window.getSelection().removeAllRanges();
-    window.getSelection().addRange(range);
+    selection.removeAllRanges();
+    selection.addRange(range);
     act(() =>
       store.dispatch(gitSlice.actions.gitDiffLoadStarted({ path: tab.path, requestId: "refresh" })),
     );
@@ -2997,8 +3027,8 @@ describe("EditorArea component", () => {
     expect(screen.getByTestId("git-read-only-diff-viewer")).toBe(viewer);
     expect(viewer.parentElement).toBe(scroll);
     expect(scroll.scrollTop).toBe(80);
-    expect(viewer.querySelector("pre").firstChild).toBe(text);
-    expect(window.getSelection().anchorNode).toBe(text);
+    expect(viewer.querySelector("pre")?.firstChild).toBe(text);
+    expect(selection.anchorNode).toBe(text);
     expect(screen.getByText("New file — no HEAD version yet.")).toBeDefined();
     act(() =>
       store.dispatch(
@@ -3011,8 +3041,8 @@ describe("EditorArea component", () => {
         }),
       ),
     );
-    expect(viewer.querySelector("pre").firstChild).toBe(text);
-    expect(window.getSelection().anchorNode).toBe(text);
+    expect(viewer.querySelector("pre")?.firstChild).toBe(text);
+    expect(selection.anchorNode).toBe(text);
     expect(scroll.scrollTop).toBe(80);
   });
 

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { describe, expect, it } from "vitest";
 import {
   classifyGroups,
@@ -9,6 +8,7 @@ import {
   parseLsofListeningPorts,
   parsePsOutput,
   processKind,
+  type ProcessRow,
 } from "../../scripts/dev_process_audit_lib.mjs";
 
 const options = {
@@ -17,7 +17,7 @@ const options = {
   currentTaskId: "T0276",
 };
 
-function proc(overrides: Partial<any>) {
+function proc(overrides: Partial<ProcessRow>): ProcessRow {
   return {
     pid: 100,
     ppid: 1,

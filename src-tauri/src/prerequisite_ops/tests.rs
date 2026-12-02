@@ -187,8 +187,8 @@ fn managed_python_probe_is_read_only_exact_path_and_recovers() {
     let dir = tempfile::tempdir().unwrap();
     let program = dir.path().join("managed python");
     let path = program.to_str().unwrap();
-    let probe = || check_managed_python(path, Duration::from_secs(5));
-    let missing = probe();
+    let probe_to_exit = || check_managed_python(path, None);
+    let missing = probe_to_exit();
     assert_eq!(missing.id, "python3");
     assert_eq!(missing.status, "failed");
     assert_eq!(missing.severity, "required");
@@ -199,17 +199,17 @@ fn managed_python_probe_is_read_only_exact_path_and_recovers() {
     assert!(missing.command.unwrap().contains(path));
     assert!(!program.exists());
     symlink(dir.path().join("absent"), &program).unwrap();
-    assert_eq!(probe().status, "failed");
+    assert_eq!(probe_to_exit().status, "failed");
     std::fs::remove_file(&program).unwrap();
     std::fs::write(&program, "#!/bin/sh\nprintf 'Python 3.12.14\\n'\n").unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o644)).unwrap();
-    assert_eq!(probe().status, "failed");
+    assert_eq!(probe_to_exit().status, "failed");
     assert_eq!(
         std::fs::metadata(&program).unwrap().permissions().mode() & 0o777,
         0o644
     );
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let healthy = probe();
+    let healthy = probe_to_exit();
     assert_eq!(healthy.status, "passed", "{:?}", healthy.output_summary);
     for body in [
         "printf 'Python 3.8.2\\n'",
@@ -219,17 +219,17 @@ fn managed_python_probe_is_read_only_exact_path_and_recovers() {
     ] {
         let source = format!("#!/bin/sh\n{body}\n");
         std::fs::write(&program, &source).unwrap();
-        assert_eq!(probe().status, "failed", "{body}");
+        assert_eq!(probe_to_exit().status, "failed", "{body}");
         assert_eq!(std::fs::read_to_string(&program).unwrap(), source);
     }
     std::fs::write(&program, "#!/bin/sh\nexec /bin/sleep 10\n").unwrap();
     let start = Instant::now();
-    let timed_out = check_managed_python(path, Duration::from_millis(500));
+    let timed_out = check_managed_python(path, Some(Duration::from_millis(500)));
     assert_eq!(timed_out.status, "failed");
     assert!(timed_out.output_summary.unwrap().contains("timed out"));
     assert!(start.elapsed() < Duration::from_secs(2));
     std::fs::write(&program, "#!/bin/sh\nprintf 'Python 3.12.14\\n'\n").unwrap();
-    assert_eq!(probe().status, "passed");
+    assert_eq!(probe_to_exit().status, "passed");
 }
 
 #[test]
