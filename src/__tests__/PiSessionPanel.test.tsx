@@ -1,8 +1,7 @@
-// @ts-nocheck
 import { useState } from "react";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { assert, describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { configureStore } from "@reduxjs/toolkit";
+import { combineReducers, configureStore } from "@reduxjs/toolkit";
 import { installResizeObserverMock, renderWithProviders } from "./test-utils";
 import {
   PiSessionHarnessDock,
@@ -19,6 +18,10 @@ import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import { handlePiRpcResponse } from "../features/session-events/application/response";
+import { createSessionFacts } from "../features/session-events/events/factsAdapter";
+import type { usePiRpcEvents } from "../hooks/usePiRpcEvents";
+import type * as PiRpc from "../services/piRpc";
+import type { PiRpcResponsePayload } from "../types/piRpc";
 
 const {
   mockPiRpcStartSession,
@@ -31,23 +34,24 @@ const {
   mockPiRpcGetSettingsSnapshot,
   mockUsePiRpcEvents,
 } = vi.hoisted(() => ({
-  mockPiRpcStartSession: vi.fn(() => Promise.resolve(7)),
-  mockPiRpcCloseSession: vi.fn(() => Promise.resolve()),
-  mockPiRpcSendRaw: vi.fn(() => Promise.resolve()),
-  mockPiRpcSendRawAndWaitForResponsePayload: vi.fn(() =>
-    Promise.resolve({ sessionId: "s1", command: "set_session_name", data: {}, success: true }),
+  mockPiRpcStartSession: vi.fn<typeof PiRpc.piRpcStartSession>(async () => 7),
+  mockPiRpcCloseSession: vi.fn<typeof PiRpc.piRpcCloseSession>(async () => {}),
+  mockPiRpcSendRaw: vi.fn<typeof PiRpc.piRpcSendRaw>(async () => {}),
+  mockPiRpcSendRawAndWaitForResponsePayload: vi.fn<
+    typeof PiRpc.piRpcSendRawAndWaitForResponsePayload
+  >(async () => ({ sessionId: "s1", command: "set_session_name", data: {}, success: true })),
+  mockPiRpcSendInput: vi.fn<typeof PiRpc.piRpcSendInput>(async () => {}),
+  mockPiRpcLoadSessionActivity: vi.fn<typeof PiRpc.piRpcLoadSessionActivity>(async () => ({
+    sessionPath: "/tmp/session.jsonl",
+    entries: [],
+  })),
+  mockPiRpcGetAvailableModelsSnapshot: vi.fn<typeof PiRpc.piRpcGetAvailableModelsSnapshot>(
+    async () => ({ models: [] }),
   ),
-  mockPiRpcSendInput: vi.fn(() => Promise.resolve()),
-  mockPiRpcLoadSessionActivity: vi.fn(() =>
-    Promise.resolve({ sessionPath: "/tmp/session.jsonl", entries: [] }),
-  ),
-  mockPiRpcGetAvailableModelsSnapshot: vi.fn(() => Promise.resolve({ models: [] })),
-  mockPiRpcGetSettingsSnapshot: vi.fn(() =>
-    Promise.resolve({
-      settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
-    }),
-  ),
-  mockUsePiRpcEvents: vi.fn(),
+  mockPiRpcGetSettingsSnapshot: vi.fn<typeof PiRpc.piRpcGetSettingsSnapshot>(async () => ({
+    settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+  })),
+  mockUsePiRpcEvents: vi.fn<typeof usePiRpcEvents>(),
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -58,9 +62,9 @@ vi.mock("../services/piRpc", () => ({
   piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
     levels: ["off", "low", "medium", "high", "xhigh"],
   })),
-  piRpcStartSession: (...args: unknown[]) => mockPiRpcStartSession(...args),
-  piRpcCloseSession: (...args: unknown[]) => mockPiRpcCloseSession(...args),
-  piRpcSendInput: (...args: unknown[]) => mockPiRpcSendInput(...args),
+  piRpcStartSession: mockPiRpcStartSession,
+  piRpcCloseSession: mockPiRpcCloseSession,
+  piRpcSendInput: mockPiRpcSendInput,
   piRpcCreateTempImageAttachment: vi.fn(async () => ({
     id: "image-1",
     name: "clip.png",
@@ -69,80 +73,86 @@ vi.mock("../services/piRpc", () => ({
     tempPath: "/tmp/clip.png",
   })),
   piRpcDeleteTempImageAttachment: vi.fn(async () => true),
-  piRpcLoadSessionActivity: (...args: unknown[]) => mockPiRpcLoadSessionActivity(...args),
+  piRpcLoadSessionActivity: mockPiRpcLoadSessionActivity,
   piRpcUpdateSessionShellContext: vi.fn(async () => undefined),
   piRpcSendAnswer: vi.fn(() => Promise.resolve()),
   piRpcSendAbort: vi.fn(() => Promise.resolve()),
-  piRpcSendRaw: (...args: unknown[]) => mockPiRpcSendRaw(...args),
-  piRpcSendRawAndWaitForResponse: async (sessionId: string, json: string, ...args: unknown[]) => {
+  piRpcSendRaw: mockPiRpcSendRaw,
+  piRpcSendRawAndWaitForResponse: async (
+    ...args: Parameters<typeof PiRpc.piRpcSendRawAndWaitForResponse>
+  ) => {
+    const [sessionId, json] = args;
     if (!json.includes("set_session_name")) {
       await mockPiRpcSendRaw(sessionId, json);
     }
-    return mockPiRpcSendRawAndWaitForResponsePayload(sessionId, json, ...args);
+    return mockPiRpcSendRawAndWaitForResponsePayload(...args);
   },
-  piRpcSendRawAndWaitForResponsePayload: (...args: unknown[]) =>
-    mockPiRpcSendRawAndWaitForResponsePayload(...args),
-  piRpcGetAvailableModelsSnapshot: (...args: unknown[]) =>
-    mockPiRpcGetAvailableModelsSnapshot(...args),
-  piRpcGetSettingsSnapshot: (...args: unknown[]) => mockPiRpcGetSettingsSnapshot(...args),
+  piRpcSendRawAndWaitForResponsePayload: mockPiRpcSendRawAndWaitForResponsePayload,
+  piRpcGetAvailableModelsSnapshot: mockPiRpcGetAvailableModelsSnapshot,
+  piRpcGetSettingsSnapshot: mockPiRpcGetSettingsSnapshot,
 }));
 
 vi.mock("../hooks/usePiRpcEvents", () => ({
-  usePiRpcEvents: (...args: unknown[]) => mockUsePiRpcEvents(...args),
+  usePiRpcEvents: mockUsePiRpcEvents,
 }));
 
 vi.mock("../services/devBridgeEvents", () => ({
   onDevBridgeCommand: vi.fn(() => Promise.resolve(() => undefined)),
 }));
 
-function createStore(overrides: Record<string, unknown> = {}) {
-  return configureStore({
-    reducer: {
-      tabs: tabsSlice.reducer,
-      uiPrefs: uiPrefsSlice.reducer,
-      harness: harnessSlice.reducer,
-      sessions: sessionsSlice.reducer,
-      workspace: workspaceSlice.reducer,
-      selection: selectionSlice.reducer,
-      piRpc: piRpcSlice.reducer,
-    },
-    preloadedState: {
-      tabs: {
-        byId: {},
-        order: [],
-        activeTabId: null,
-        markdownModeByTabId: {},
-        cockpitVisible: false,
-      },
+const panelReducer = combineReducers({
+  tabs: tabsSlice.reducer,
+  uiPrefs: uiPrefsSlice.reducer,
+  harness: harnessSlice.reducer,
+  sessions: sessionsSlice.reducer,
+  workspace: workspaceSlice.reducer,
+  selection: selectionSlice.reducer,
+  piRpc: piRpcSlice.reducer,
+});
+type PanelState = ReturnType<typeof panelReducer>;
 
-      harness: {
-        sessionStatuses: {},
-        liveCockpitSessionId: null,
-        piRpcSessionIds: [],
-        piRpcSessionIdByCockpitId: {},
-        piRpcSessionLabelByCockpitId: {},
-        piRpcSessionContextByCockpitId: {},
-      },
-      sessions: { byId: {} },
-      workspace: {
-        summary: { root: "/ws", epics: [], repos: [] },
-        directoryEntries: {},
-        expandedPaths: [],
-        loadingDirectories: [],
-      },
-      selection: {
-        epicId: null,
-        taskPath: null,
-        browsedPath: null,
-      },
-      piRpc: { sessions: {} },
-      ...overrides,
-      uiPrefs: {
-        ...uiPrefsSlice.reducer(undefined, { type: "@@INIT" }),
-        sidebarWidth: 280,
-        ...((overrides.uiPrefs as object) ?? {}),
-      },
-    } as any,
+type PanelFixture = { [K in keyof PanelState]?: Partial<PanelState[K]> };
+
+function createStore(overrides: Record<string, unknown> & Pick<PanelFixture, "uiPrefs"> = {}) {
+  const preloadedState: PanelFixture = {
+    tabs: {
+      byId: {},
+      order: [],
+      activeTabId: null,
+      markdownModeByTabId: {},
+    },
+
+    harness: {
+      sessionStatuses: {},
+      liveCockpitSessionId: null,
+      piRpcSessionIds: [],
+      piRpcSessionIdByCockpitId: {},
+      piRpcSessionLabelByCockpitId: {},
+      piRpcSessionContextByCockpitId: {},
+    },
+    sessions: { byId: {} },
+    workspace: {
+      summary: { root: "/ws", epics: [], repos: [] },
+      directoryEntries: {},
+      expandedPaths: [],
+      loadingDirectories: [],
+    },
+    selection: {
+      epicId: null,
+      taskPath: null,
+      browsedPath: null,
+    },
+    piRpc: { sessions: {} },
+    ...overrides,
+    uiPrefs: {
+      ...uiPrefsSlice.reducer(undefined, { type: "@@INIT" }),
+      sidebarWidth: 280,
+      ...overrides.uiPrefs,
+    },
+  };
+  return configureStore({
+    reducer: panelReducer,
+    preloadedState: preloadedState as Partial<PanelState>,
   });
 }
 
@@ -251,13 +261,13 @@ function PiSessionPanelHarness({
 
 function renderPiSessionPanel(store = createStore(), resumeLabel?: string, selectedLabel?: string) {
   return {
-    store,
     ...renderWithProviders(
       <PiSessionShellProvider>
         <PiSessionPanelHarness resumeLabel={resumeLabel} selectedLabel={selectedLabel} />
       </PiSessionShellProvider>,
       { store },
     ),
+    store,
   };
 }
 
@@ -288,13 +298,13 @@ function PiSessionPanelHarnessWithDockToggle() {
 
 function renderPiSessionPanelWithDockToggle(store = createStore()) {
   return {
-    store,
     ...renderWithProviders(
       <PiSessionShellProvider>
         <PiSessionPanelHarnessWithDockToggle />
       </PiSessionShellProvider>,
       { store },
     ),
+    store,
   };
 }
 
@@ -343,8 +353,8 @@ describe("PiSessionPanel", () => {
     mockPiRpcGetSettingsSnapshot.mockResolvedValue({
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
     });
-    mockUsePiRpcEvents.mockImplementation((...args: unknown[]) => {
-      const onResponseListenerReady = args[5] as (() => void) | undefined;
+    mockUsePiRpcEvents.mockImplementation((...args) => {
+      const onResponseListenerReady = args[5];
       onResponseListenerReady?.();
     });
   });
@@ -377,7 +387,7 @@ describe("PiSessionPanel", () => {
     await waitFor(() => expect(mockPiRpcStartSession).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
 
-    const state = store.getState() as any;
+    const state = store.getState();
     expect(state.harness.piRpcSessionIds).toEqual([7]);
     expect(state.harness.liveCockpitSessionId).toBe(7);
   });
@@ -698,7 +708,9 @@ describe("PiSessionPanel", () => {
       store.getState().piRpc.sessions[sessionId].pendingInputId,
     );
     expect(getActivePiTextarea()).toHaveValue("Unrelated draft");
-    expect(store.getState().piRpc.sessions[sessionId].activityLog.at(-1).imageCount).toBe(1);
+    const lastEntry = store.getState().piRpc.sessions[sessionId].activityLog.at(-1);
+    assert(lastEntry?.type === "user-input", "Expected the sent answer to be logged as user input");
+    expect(lastEntry.imageCount).toBe(1);
     expect(store.getState().piRpc.sessions[sessionId].activityLog[0]).toEqual(identity);
     act(() => store.dispatch(piRpcSlice.actions.turnAborted(sessionId)));
     fireEvent.change(getActivePiTextarea(), { target: { value: "Retained follow-up" } });
@@ -1059,8 +1071,8 @@ describe("PiSessionPanel", () => {
   });
 
   it("keeps Resume input blocked until authoritative preferences finish, even after native connected", async () => {
-    let release;
-    const waiting = new Promise((resolve) => {
+    let release!: (value: PiRpcResponsePayload) => void;
+    const waiting = new Promise<PiRpcResponsePayload>((resolve) => {
       release = resolve;
     });
     mockPiRpcSendRawAndWaitForResponsePayload.mockImplementationOnce(() => waiting);
@@ -1076,6 +1088,8 @@ describe("PiSessionPanel", () => {
     expect(mockPiRpcSendInput).not.toHaveBeenCalled();
     await act(async () =>
       release({
+        sessionId: sid,
+        command: "get_state",
         success: true,
         data: {
           model: { provider: "fixture", id: "saved-B" },
@@ -1090,10 +1104,13 @@ describe("PiSessionPanel", () => {
   });
 
   it("preserves a genuine Resume state failure without registration, continuation or automatic cleanup", async () => {
-    mockPiRpcSendRawAndWaitForResponsePayload.mockResolvedValueOnce({
+    mockPiRpcSendRawAndWaitForResponsePayload.mockImplementationOnce(async (sessionId) => ({
+      sessionId,
+      command: "get_state",
+      data: null,
       success: false,
       error: "transport admission failed",
-    });
+    }));
     const { store } = renderPiSessionPanel();
     fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
     await waitFor(() => expect(mockPiRpcStartSession).toHaveBeenCalled());
@@ -1112,13 +1129,13 @@ describe("PiSessionPanel", () => {
       let savedName =
         scenario === "failed" || scenario === "unavailable" ? "Private saved name" : scenario;
       const writes: string[] = [];
-      const settersById = new Map();
-      const readyById = new Map();
+      const settersById = new Map<string, Parameters<typeof usePiRpcEvents>[3]>();
+      const readyById = new Map<string, Parameters<typeof usePiRpcEvents>[5]>();
       mockUsePiRpcEvents.mockImplementation((...args) => {
         settersById.set(args[0], args[3]);
         readyById.set(args[0], args[5]);
       });
-      const rpc = async (sessionId, json) => {
+      const rpc: typeof PiRpc.piRpcSendRawAndWaitForResponsePayload = async (sessionId, json) => {
         const command = JSON.parse(json);
         if (command.type === "set_session_name") {
           writes.push(command.name);
@@ -1142,17 +1159,21 @@ describe("PiSessionPanel", () => {
           handlePiRpcResponse({
             payload: response,
             sessionId,
-            facts: { sessionPathUpdated: vi.fn(), sessionDiagnostic: vi.fn() },
+            facts: createSessionFacts(vi.fn()),
             present: (event) => {
-              if (event.kind === "confirmedSessionName")
-                settersById.get(sessionId).setConfirmedSessionName(event.value);
+              if (event.kind !== "confirmedSessionName") return;
+              const setters = settersById.get(sessionId);
+              if (!setters) throw new Error(`Missing event setters for ${sessionId}`);
+              setters.setConfirmedSessionName(event.value);
             },
             effects: { refreshSnapshot: vi.fn(), refreshCommands: vi.fn() },
           });
         }
         return response;
       };
-      mockPiRpcSendRaw.mockImplementation(rpc);
+      mockPiRpcSendRaw.mockImplementation(async (sessionId, json) => {
+        await rpc(sessionId, json, []);
+      });
       mockPiRpcSendRawAndWaitForResponsePayload.mockImplementation(rpc);
       const { store } = renderPiSessionPanel();
 
@@ -1241,6 +1262,7 @@ describe("PiSessionPanel", () => {
     });
     mockPiRpcLoadSessionActivity.mockResolvedValue({
       entries: [],
+      sessionPath: "/tmp/session.jsonl",
       savedEpicGrouping: { workspaceRoot: "/ws", epicId: "E0007" },
     });
     renderPiSessionPanel(store, "CI widget");
@@ -1285,11 +1307,18 @@ describe("PiSessionPanel", () => {
           cockpitSessionId: 8,
           rpcSessionId: "kanban-task-peer",
           label: "Task peer",
-          context: { taskPath, taskId: "T0321", taskSlug: "worker", epicId: "E0007" },
+          context: {
+            taskPath,
+            taskId: "T0321",
+            taskSlug: "worker",
+            epicId: "E0007",
+            runId: "workflow-test-peer",
+          },
         }),
       );
       mockPiRpcLoadSessionActivity.mockResolvedValue({
         entries: [],
+        sessionPath: "/tmp/session.jsonl",
         savedEpicGrouping: { workspaceRoot: "/ws", epicId: "E0007", displayType },
       });
       renderPiSessionPanel(store, savedName, savedName);
@@ -1520,9 +1549,7 @@ describe("PiSessionPanel", () => {
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
 
     await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
-    await waitFor(() =>
-      expect((store.getState() as any).harness.piRpcSessionIds).toEqual([11, 12, 13]),
-    );
+    await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toEqual([11, 12, 13]));
 
     const tabs = screen.getAllByRole("tab");
     const titles = tabs.map((tab) => tab.getAttribute("title"));
@@ -1532,7 +1559,7 @@ describe("PiSessionPanel", () => {
     ]);
     expect(titles[2]).toMatch(/^Pi Harness · Pi \d+$/);
     expect(tabs[2].getAttribute("aria-selected")).toBe("true");
-    expect((store.getState() as any).harness.liveCockpitSessionId).toBe(13);
+    expect(store.getState().harness.liveCockpitSessionId).toBe(13);
   });
 
   it("opens Cockpit Session when an existing Sidebar Pi Sessions row is clicked", async () => {
@@ -1561,7 +1588,7 @@ describe("PiSessionPanel", () => {
     fireEvent.click(secondTab);
 
     await waitFor(() => expect(secondTab.getAttribute("aria-selected")).toBe("true"));
-    const state = store.getState() as any;
+    const state = store.getState();
     expect(state.harness.liveCockpitSessionId).toBe(12);
     expect(state.uiPrefs.cockpitVisible).toBe(true);
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
@@ -1608,7 +1635,7 @@ describe("PiSessionPanel", () => {
     fireEvent.click(secondTab);
 
     await waitFor(() => expect(secondTab.getAttribute("aria-selected")).toBe("true"));
-    const state = store.getState() as any;
+    const state = store.getState();
     expect(state.harness.liveCockpitSessionId).toBe(12);
     expect(state.uiPrefs.cockpitVisible).toBe(true);
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("trace");
@@ -1732,7 +1759,7 @@ describe("PiSessionPanel", () => {
       expect.stringContaining('"type":"set_session_name","name":"SmokeBridge"'),
       ["set_session_name"],
     );
-    expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[7]).toBe("SmokeBridge");
+    expect(store.getState().harness.piRpcSessionLabelByCockpitId[7]).toBe("SmokeBridge");
   });
 
   it("keeps the local Pi label unchanged when a /name RPC response fails", async () => {
@@ -1753,19 +1780,17 @@ describe("PiSessionPanel", () => {
     fireEvent.keyDown(textarea, { key: "Enter" });
 
     await waitFor(() => {
-      const state = store.getState() as any;
-      const session = Object.values(state.piRpc.sessions).find((entry: any) =>
+      const state = store.getState();
+      const session = Object.values(state.piRpc.sessions).find((entry) =>
         String(entry.error ?? "").includes("rename denied"),
-      ) as any;
+      );
       expect(session?.status).toBe("error");
     });
     expect(screen.queryByText("RejectedName")).toBeNull();
     expect(
       screen.getByRole("tab").querySelector(".pi-session-tab-label span:last-child")?.textContent,
     ).toBe(originalLabel);
-    expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[7]).not.toBe(
-      "RejectedName",
-    );
+    expect(store.getState().harness.piRpcSessionLabelByCockpitId[7]).not.toBe("RejectedName");
   });
 
   it("preserves command-driven renames for externally registered Kanban Pi tabs", async () => {
@@ -1798,9 +1823,7 @@ describe("PiSessionPanel", () => {
       expect.stringContaining('"type":"set_session_name","name":"Operator label"'),
       ["set_session_name"],
     );
-    expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[11]).toBe(
-      "Operator label",
-    );
+    expect(store.getState().harness.piRpcSessionLabelByCockpitId[11]).toBe("Operator label");
 
     store.dispatch(
       harnessSlice.actions.piRpcSessionRegistered({
@@ -1827,7 +1850,7 @@ describe("PiSessionPanel", () => {
     await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByText("No AI session open")).toBeDefined());
 
-    const state = store.getState() as any;
+    const state = store.getState();
     expect(state.piRpc.sessions).toEqual({});
     expect(state.harness.piRpcSessionIds).toEqual([]);
     expect(state.harness.piRpcSessionIdByCockpitId).toEqual({});
@@ -1924,11 +1947,11 @@ describe("PiSessionPanel", () => {
     fireEvent.click(screen.getByTitle("New Pi Session with Model Override"));
 
     await waitFor(() => {
-      const state = store.getState() as any;
+      const state = store.getState();
       expect(state.uiPrefs.workspaceError).toContain("Model override could not be applied");
     });
     await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
-    const state = store.getState() as any;
+    const state = store.getState();
     expect(state.harness.piRpcSessionIds).toEqual([7]);
   });
 
@@ -1940,13 +1963,13 @@ describe("PiSessionPanel", () => {
     fireEvent.click(screen.getByTitle("New Pi Session with Thinking Override"));
 
     await waitFor(() => {
-      const state = store.getState() as any;
+      const state = store.getState();
       expect(state.uiPrefs.workspaceError).toContain(
         "Pi thinking override high could not be applied",
       );
     });
     await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
-    const state = store.getState() as any;
+    const state = store.getState();
     expect(state.harness.piRpcSessionIds).toEqual([7]);
   });
 });
