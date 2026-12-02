@@ -174,6 +174,14 @@ def schema_validator():
     return module
 
 
+def omit_legacy_scheduler_deadline(metadata: dict[str, Any]) -> None:
+    scheduler = metadata.get("scheduler")
+    if isinstance(scheduler, dict):
+        current_scheduler = dict(scheduler)
+        current_scheduler.pop("deadline", None)
+        metadata["scheduler"] = current_scheduler
+
+
 def normalize_metadata(raw: Any, *, profile: str = "strict", bookkeeping: bool = False) -> dict[str, Any]:
     if not isinstance(raw, dict) or raw.get("schemaVersion") != 1:
         raise SystemExit(
@@ -185,9 +193,8 @@ def normalize_metadata(raw: Any, *, profile: str = "strict", bookkeeping: bool =
     except (ValueError, TypeError) as error:
         raise SystemExit(f"kanban.json schema validation failed: {error}") from error
     metadata = dict(raw)
-    if metadata["scheduler"] is not None and not bookkeeping:
-        metadata["scheduler"] = dict(metadata["scheduler"])
-        metadata["scheduler"].pop("deadline", None)
+    if not bookkeeping:
+        omit_legacy_scheduler_deadline(metadata)
     return metadata
 
 

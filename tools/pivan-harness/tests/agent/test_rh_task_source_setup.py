@@ -116,7 +116,11 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
         tmp_path / "workspace",
         repos_json=catalog_json("ai-garmin-connect-trainer"),
     )
-    write_kanban(task, modeType="Dispatcher-managed", autonomyLevel="A3")
+    scheduler = {"runState": "running", "stopRequested": True, "futureClock": {"deadline": 42}}
+    write_kanban(
+        task, modeType="Dispatcher-managed", autonomyLevel="A3",
+        scheduler={**scheduler, "deadline": {"ignored": True}},
+    )
     worktree = tmp_path / "real worktree with spaces"
     args_path = tmp_path / "fake-args.txt"
     env = os.environ.copy()
@@ -144,6 +148,7 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
         "branch=e0005-t0825-model-proof-task-source-setup base=origin/main"
     )
     kanban = json.loads(task.joinpath("kanban.json").read_text(encoding="utf-8"))
+    assert kanban["scheduler"] == scheduler
     assert kanban["repositories"] == [
         {
             "name": "ai-garmin-connect-trainer",
