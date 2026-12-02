@@ -405,10 +405,10 @@ fn check_system_pi_cli() -> PrerequisiteCheckResult {
 }
 
 fn check_python3() -> PrerequisiteCheckResult {
-    check_managed_python(INSTALLED_HARNESS_PYTHON, Duration::from_secs(3))
+    check_managed_python(INSTALLED_HARNESS_PYTHON, Some(Duration::from_secs(3)))
 }
 
-fn check_managed_python(program: &str, timeout: Duration) -> PrerequisiteCheckResult {
+fn check_managed_python(program: &str, timeout: Option<Duration>) -> PrerequisiteCheckResult {
     let run = run_resolved_command(
         program,
         &["--version".to_string()],
@@ -612,7 +612,13 @@ fn run_pi_command(
     let command_text = pi_command.command_display(args);
     let mut full_args = pi_command.args_prefix.clone();
     full_args.extend(args.iter().map(|arg| (*arg).to_string()));
-    run_resolved_command(&pi_command.program, &full_args, command_text, cwd, timeout)
+    run_resolved_command(
+        &pi_command.program,
+        &full_args,
+        command_text,
+        cwd,
+        Some(timeout),
+    )
 }
 
 fn run_command(program: &str, args: &[&str], cwd: Option<&Path>, timeout: Duration) -> CommandRun {
@@ -625,7 +631,7 @@ fn run_command(program: &str, args: &[&str], cwd: Option<&Path>, timeout: Durati
                     .map(|arg| (*arg).to_string())
                     .collect::<Vec<_>>();
                 let mut run =
-                    run_resolved_command(&selected.path, &args, command_text, cwd, timeout);
+                    run_resolved_command(&selected.path, &args, command_text, cwd, Some(timeout));
                 if args == ["--version"] {
                     run.stdout.push_str(&format!("\n{}", selected.diagnostic()));
                 }
@@ -648,7 +654,7 @@ fn run_command(program: &str, args: &[&str], cwd: Option<&Path>, timeout: Durati
         .iter()
         .map(|arg| (*arg).to_string())
         .collect::<Vec<_>>();
-    run_resolved_command(&resolved, &args, command_text, cwd, timeout)
+    run_resolved_command(&resolved, &args, command_text, cwd, Some(timeout))
 }
 
 fn run_resolved_command(
@@ -656,7 +662,7 @@ fn run_resolved_command(
     args: &[String],
     command_text: String,
     cwd: Option<&Path>,
-    timeout: Duration,
+    timeout: Option<Duration>,
 ) -> CommandRun {
     let mut command = Command::new(program);
     let base_path = crate::exec_env::startup_safe_augmented_path();
@@ -714,7 +720,12 @@ fn run_resolved_command(
     let start = Instant::now();
 
     loop {
-        match child.try_wait() {
+        let status = if timeout.is_some() {
+            child.try_wait()
+        } else {
+            child.wait().map(Some)
+        };
+        match status {
             Ok(Some(status)) => {
                 return CommandRun {
                     command: command_text,
@@ -725,7 +736,9 @@ fn run_resolved_command(
                     spawn_error: None,
                 };
             }
-            Ok(None) if start.elapsed() < timeout => thread::sleep(Duration::from_millis(50)),
+            Ok(None) if timeout.is_some_and(|timeout| start.elapsed() < timeout) => {
+                thread::sleep(Duration::from_millis(50));
+            }
             Ok(None) => {
                 let _ = child.kill();
                 let output_status = child.wait().ok();
