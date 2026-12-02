@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from test_remote_ci_repair_tasks import repair, incident, inspect, provider, create  # noqa: F401
+from remote_ci_repair_fixture import repair as repair, incident as incident, inspect, provider, create
 
 
 def multiple(args):

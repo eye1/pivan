@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import pytest_configure, pytest_terminal_summary
+from fixtures.diagnostics_hooks import pytest_configure, pytest_terminal_summary
 
 
 @pytest.mark.parametrize("selected,expected", [(None, 30), (0, 0), (7, 7)])

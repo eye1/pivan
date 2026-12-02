@@ -3,8 +3,7 @@ from datetime import timedelta
 
 import pytest
 
-from test_task_retention import workspace, git, NOW, retention  # noqa: F401
-from test_task_retention_worktrees import resources  # noqa: F401
+from retention_workspace import git, NOW, retention
 from test_scheduled_worktrees import positive_ci
 from test_terminal_worktree_retention import close
 import task_retention_processes as processes

@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from test_task_retention import workspace, retention, git, NOW, proven_close  # noqa: F401
+from retention_workspace import retention, git, NOW, proven_close
 import task_retention_provenance as provenance
 
 
