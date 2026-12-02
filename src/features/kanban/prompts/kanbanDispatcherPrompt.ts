@@ -69,16 +69,5 @@ function renderDispatcherPrompt(template: WorkspacePromptTemplate, input: Dispat
 }
 
 export async function renderWorkspaceSingleCardDispatcherPrompt(input: DispatcherPromptInput) {
-  return renderSingleCardDispatcherPrompt(
-    await readWorkspacePromptTemplate("kanban-dispatcher"),
-    input,
-  );
-}
-
-/** @public */
-export function renderSingleCardDispatcherPrompt(
-  template: WorkspacePromptTemplate,
-  input: DispatcherPromptInput,
-) {
-  return renderDispatcherPrompt(template, input);
+  return renderDispatcherPrompt(await readWorkspacePromptTemplate("kanban-dispatcher"), input);
 }

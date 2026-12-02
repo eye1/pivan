@@ -76,8 +76,7 @@ export async function buildWorkspaceHarnessSyncRepairPrompt(
   );
 }
 
-/** @public */
-export function buildHarnessSyncRepairPrompt(
+function buildHarnessSyncRepairPrompt(
   template: WorkspacePromptTemplate,
   input: HarnessSyncRepairPromptInput,
 ): string {

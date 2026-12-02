@@ -17,10 +17,7 @@ import {
   updateKanbanPlanningSessionCostContent,
   updateKanbanSchedulerSessionCostContent,
 } from "../features/kanban/model/kanbanMetadataWriter";
-import {
-  renderSingleCardDispatcherPrompt,
-  renderWorkspaceSingleCardDispatcherPrompt,
-} from "../features/kanban/prompts/kanbanDispatcherPrompt";
+import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 
 vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
@@ -454,8 +451,11 @@ describe("kanbanScheduler", () => {
     expect(blocked).toEqual({ eligible: true, reasons: [] });
   });
 
-  it("renders the centralized one-session dispatcher prompt template", () => {
-    const prompt = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), {
+  it("renders the centralized one-session dispatcher prompt template", async () => {
+    vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce(
+      bundledPrompt("kanban-dispatcher"),
+    );
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
       task: task(),
       metadata: metadata(),
       runId: "workflow-1",
@@ -479,7 +479,7 @@ describe("kanbanScheduler", () => {
   });
 
   it.each([false, true])(
-    "delivers equivalent conditional stop guidance in both renderers (review gate: %s)",
+    "delivers conditional stop guidance from the bundled asset (review gate: %s)",
     async (reviewPr) => {
       vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
         id: "kanban-dispatcher",
@@ -493,28 +493,18 @@ describe("kanbanScheduler", () => {
         runId: "stop-context-run",
         hitlGates: { reviewPr },
       };
-      const bundled = await renderWorkspaceSingleCardDispatcherPrompt(input);
-      const synchronous = renderSingleCardDispatcherPrompt(
-        bundledPrompt("kanban-dispatcher"),
-        input,
-      );
-      const stopGuidance = (prompt: string) =>
-        prompt.split("## 5. Stopping and reporting")[1]?.split("## 6.")[0];
-      expect(stopGuidance(bundled)).toBeTruthy();
-      expect(stopGuidance(synchronous)).toBe(stopGuidance(bundled));
-      for (const prompt of [bundled, synchronous]) {
-        expect(prompt).toContain(input.runId);
-        expect(prompt).toContain(input.task.path);
-        expect(prompt).toContain("Task-specific forbidden actions: merge, deploy.");
-        expect(prompt).toContain(reviewPr ? "Review/PR gate:" : "Selected HITL gates: none");
-        expect(prompt).not.toMatch(/{{|}}/);
-        expect(prompt).toContain("pivan-harness task-ci-wait");
-        expect(prompt).toContain("pivan-harness task-pr-merge");
-        const finalResponse = stopGuidance(prompt)!;
-        expect(finalResponse).toContain("`PR: <url>`");
-        expect(finalResponse).toContain("`PR: N/A — <concrete reason>`");
-        expect(finalResponse).toContain("validation commands and results");
-      }
+      const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
+      expect(prompt).toContain(input.runId);
+      expect(prompt).toContain(input.task.path);
+      expect(prompt).toContain("Task-specific forbidden actions: merge, deploy.");
+      expect(prompt).toContain(reviewPr ? "Review/PR gate:" : "Selected HITL gates: none");
+      expect(prompt).not.toMatch(/{{|}}/);
+      expect(prompt).toContain("pivan-harness task-ci-wait");
+      expect(prompt).toContain("pivan-harness task-pr-merge");
+      const finalResponse = prompt.split("## 5. Stopping and reporting")[1]?.split("## 6.")[0];
+      expect(finalResponse).toContain("`PR: <url>`");
+      expect(finalResponse).toContain("`PR: N/A — <concrete reason>`");
+      expect(finalResponse).toContain("validation commands and results");
     },
   );
 
@@ -526,28 +516,24 @@ describe("kanbanScheduler", () => {
       content: readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8"),
     });
     const input = { task: task(), metadata: metadata(), runId: "existing-worker-run" };
-    const bundled = await renderWorkspaceSingleCardDispatcherPrompt(input);
-    const synchronous = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input);
-    const workerBoundary = (prompt: string) =>
-      prompt.split("### Existing worker and operator-directed starts\n")[1]?.split("\n## 2.")[0];
-    expect(workerBoundary(bundled)).toBeTruthy();
-    expect(workerBoundary(synchronous)).toBe(workerBoundary(bundled));
-    for (const prompt of [bundled, synchronous]) {
-      const boundary = workerBoundary(prompt)!;
-      expect(boundary).not.toMatch(/{{|}}/);
-      expect(boundary).toContain("`task/SKILL.md` → Unified run contract");
-      expect(boundary).toContain("pivan-harness task-start --help");
-      expect(boundary).toContain("task-start <absolute-target-path> --operator-message latest");
-      expect(boundary).toContain("--approve-chain --operator-message latest");
-      expect(boundary).toContain("--revoke");
-      const owner = readFileSync("src-tauri/harness-skills/.agents/skills/task/SKILL.md", "utf8");
-      expect(owner).toContain("## Unified run contract\n");
-    }
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
+    const boundary = prompt
+      .split("### Existing worker and operator-directed starts\n")[1]
+      ?.split("\n## 2.")[0];
+    expect(boundary).toBeTruthy();
+    expect(boundary).not.toMatch(/{{|}}/);
+    expect(boundary).toContain("`task/SKILL.md` → Unified run contract");
+    expect(boundary).toContain("pivan-harness task-start --help");
+    expect(boundary).toContain("task-start <absolute-target-path> --operator-message latest");
+    expect(boundary).toContain("--approve-chain --operator-message latest");
+    expect(boundary).toContain("--revoke");
+    const owner = readFileSync("src-tauri/harness-skills/.agents/skills/task/SKILL.md", "utf8");
+    expect(owner).toContain("## Unified run contract\n");
   });
 
   it("renders reworded bundled templates without losing dynamic context", async () => {
     const content = readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8");
-    vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+    vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
       id: "kanban-dispatcher",
       relativePath: ".agents/prompts/kanban-dispatcher.md",
       path: "/ws/.agents/prompts/kanban-dispatcher.md",
@@ -557,10 +543,11 @@ describe("kanbanScheduler", () => {
     const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
     expect(prompt).toContain("# Operator task run");
     expect(prompt).toContain("Custom instructions: preserve the incident worktree.");
-    for (const rendered of [
-      prompt,
-      renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), input),
-    ]) {
+    vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce(
+      bundledPrompt("kanban-dispatcher"),
+    );
+    const original = await renderWorkspaceSingleCardDispatcherPrompt(input);
+    for (const rendered of [prompt, original]) {
       expect(rendered).toContain("customized-run");
       expect(rendered).toContain(input.task.path);
       expect(rendered).toContain("Task-specific forbidden actions: merge, deploy.");
@@ -618,8 +605,11 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("overrides safe auto-merge for this run");
   });
 
-  it("builds a one-session task-run prompt from task metadata", () => {
-    const prompt = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), {
+  it("builds a one-session task-run prompt from task metadata", async () => {
+    vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce(
+      bundledPrompt("kanban-dispatcher"),
+    );
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
       task: task(),
       metadata: metadata(),
       runId: "workflow-20260605-101500",
@@ -637,8 +627,11 @@ describe("kanbanScheduler", () => {
     expect(prompt).not.toMatch(/{{|}}/);
   });
 
-  it("adds selected HITL gate instructions to the one-session prompt", () => {
-    const prompt = renderSingleCardDispatcherPrompt(bundledPrompt("kanban-dispatcher"), {
+  it("adds selected HITL gate instructions to the one-session prompt", async () => {
+    vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce(
+      bundledPrompt("kanban-dispatcher"),
+    );
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
       task: task(),
       metadata: metadata(),
       runId: "workflow-20260605-101500",
