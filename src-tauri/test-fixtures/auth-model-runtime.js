@@ -1,4 +1,18 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { Interface } from "node:readline";
+
+if (process.env.PIVAN_TEST_AUTH_READER_READY === "1" && process.argv.includes("--live-auth")) {
+  const once = Interface.prototype.once;
+  let sequence = 0;
+  Interface.prototype.once = function (event, listener) {
+    const result = once.call(this, event, listener);
+    if (event === "line" && this.input === process.stdin) {
+      process.stdout.write(`${JSON.stringify({ kind: "event", event: { type: "fixture_reader_ready", sequence: ++sequence } })}\n`);
+    }
+    return result;
+  };
+}
+
 const store = new URL("./credentials.json", import.meta.url);
 const config = new URL("./models.json", import.meta.url);
 const read = () => JSON.parse(readFileSync(store, "utf8"));
