@@ -93,7 +93,7 @@ def registration_result(output, pr, task, repo_path):
         policy = load_sibling("rh-kanban-terminal-state")
         require(not policy.kanban_requires_hosted_ci_gate(metadata),
                 "explicit hosted-CI gate requires enrollment")
-        require(registrar.existing_request_contract(kanban, owner, name) is None
+        require(not registrar.has_enrolled_workflow(kanban, owner, name)
                 and not any(registrar.workflow_from_pr(pr, repo_path).values()),
                 "repository has an enrollment/workflow contract; skip is not eligible")
         return f"WARNING: PR operation succeeded; remote CI not enrolled/unavailable: {NON_ENROLLED_REASON}."

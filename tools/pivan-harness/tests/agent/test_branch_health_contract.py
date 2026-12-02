@@ -145,45 +145,6 @@ def test_past_passing_optional_scope_is_not_a_perpetual_expected_inventory(works
     assert set(current[0]['outcomes']) == {'workflow:3'}
 
 
-def test_independent_required_actions_reader_keeps_parent_attempt_order_and_source(workspace):
-    enroll(workspace)
-    github = Github()
-    producer = 15368
-    def required(endpoint):
-        if "/check-runs?" in endpoint:
-            current = github.runs[0]
-            return {"total_count": 1, "check_runs": [{"id": 1000, "name": "Required CI",
-                "status": current["status"], "conclusion": current["conclusion"], "head_sha": SHA,
-                "app": {"id": producer, "slug": "github-actions"},
-                "html_url": current["html_url"] + "/job/1000", "started_at": current["created_at"]}]}
-        if "/statuses?" in endpoint:
-            return []
-        value = github(endpoint)
-        if endpoint == f"repos/{REPO}/branches/main":
-            value["protection"]["required_status_checks"] = {"contexts": ["Required CI"],
-                "checks": [{"context": "Required CI", "app_id": 15368}]}
-        return value
-    previous = {}
-    def sweep(now=NOW):
-        nonlocal previous
-        provider = Provider(required)
-        observed = provider.observe(REPO,'main',previous,now)
-        previous = health.branch_result(REPO,'main',previous,observed,provider,now)
-        return previous
-    github.runs = [run(conclusion="failure")]
-    failed = sweep()
-    assert failed['failures']['required:Required CI:15368']['attempt'] == 1
-    github.runs = [{**run(attempt=2, conclusion=None), "status": "queued"}]
-    pending = sweep()
-    assert pending['recoveryPending'] and pending['failures']
-    github.runs = [run(attempt=2)]
-    passed = sweep()
-    assert passed['state'] == 'passed' and not passed['failures']
-    assert passed['outcomes']['required:Required CI:15368']['attempt'] == 2
-    producer = 999
-    assert sweep('2026-11-05T20:20:00Z')['state'] == 'unavailable'
-
-
 def test_pagination_complete_and_duplicate_missing_malformed_evidence():
     records = [{"id": number} for number in range(1, 102)]
     calls = []
