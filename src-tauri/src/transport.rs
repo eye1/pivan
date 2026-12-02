@@ -465,10 +465,10 @@ pub(crate) fn read_workspace_file(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub(crate) fn read_workspace_prompt_template(
+pub(crate) fn read_bundled_prompt_template(
     id: String,
-) -> Result<pivan_domain::workspace::files::WorkspacePromptTemplate, String> {
-    prompt_template_ops::read_workspace_prompt_template(id)
+) -> Result<pivan_domain::workspace::files::BundledPromptTemplate, String> {
+    prompt_template_ops::read_bundled_prompt_template(id)
 }
 
 #[tauri::command]

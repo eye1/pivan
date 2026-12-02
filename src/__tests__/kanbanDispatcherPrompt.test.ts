@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledPrompt } from "./fixtures/bundledPrompts";
 import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
-import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+import { readBundledPromptTemplate } from "../services/promptTemplates";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
 
-vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
+vi.mock("../services/promptTemplates", () => ({ readBundledPromptTemplate: vi.fn() }));
 const template = bundledPrompt("kanban-dispatcher");
 const skills = "src-tauri/harness-skills/.agents/skills";
 const sections = [
@@ -23,7 +23,7 @@ const task = makeTaskSummary({
 });
 
 beforeEach(() => {
-  vi.mocked(readWorkspacePromptTemplate).mockReset().mockResolvedValue(template);
+  vi.mocked(readBundledPromptTemplate).mockReset().mockResolvedValue(template);
 });
 
 function slug(heading: string) {
@@ -44,7 +44,7 @@ describe("dispatcher prompt structure and routing", () => {
   ])("renders sections, run facts and gate summary with gates %j", async (hitlGates) => {
     const input = { task, metadata: null, runId: "actual-asset-run", hitlGates };
     const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
-    expect(readWorkspacePromptTemplate).toHaveBeenCalledExactlyOnceWith("kanban-dispatcher");
+    expect(readBundledPromptTemplate).toHaveBeenCalledExactlyOnceWith("kanban-dispatcher");
     expect(prompt.match(/^## [1-6]\. .+$/gm)).toEqual(sections);
     expect(prompt).toContain("literal {{taskId}}");
     expect(prompt).toContain(task.path);
@@ -176,12 +176,12 @@ describe("dispatcher prompt structure and routing", () => {
       [`${template.content}\n{{unknown}}`, /unknown placeholder/],
       [`${template.content}\nDeadline: enforce a wall clock`, /obsolete deadline/],
     ] as const) {
-      vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({ ...template, content });
+      vi.mocked(readBundledPromptTemplate).mockResolvedValueOnce({ ...template, content });
       await expect(
         renderWorkspaceSingleCardDispatcherPrompt({ task, metadata: null, runId: "invalid" }),
       ).rejects.toThrow(error);
     }
-    vi.mocked(readWorkspacePromptTemplate).mockRejectedValueOnce(
+    vi.mocked(readBundledPromptTemplate).mockRejectedValueOnce(
       new Error("native corpus unavailable"),
     );
     await expect(

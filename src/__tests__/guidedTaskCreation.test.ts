@@ -11,11 +11,11 @@ import {
   guidedCreateTaskCategoryGuidance,
 } from "../lib/guidedTaskCreation";
 import { buildWorkspaceGuidedCreateTaskPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
-import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+import { readBundledPromptTemplate } from "../services/promptTemplates";
 import type { WorkspaceSummary } from "../types";
 
 vi.mock("../services/promptTemplates", () => ({
-  readWorkspacePromptTemplate: vi.fn(async (id) => bundledPrompt(id)),
+  readBundledPromptTemplate: vi.fn(async (id) => bundledPrompt(id)),
 }));
 
 describe("screenshot intake contracts", () => {
@@ -262,7 +262,7 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
         intake,
         workspace,
       });
-    vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+    vi.mocked(readBundledPromptTemplate).mockResolvedValueOnce({
       id: "guided-create-task",
       relativePath: "guided-create-task.md",
       path: "pivan-bundled://guided-create-task.md",
@@ -421,7 +421,7 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
 });
 
 it("requires the executable creation configuration check in direct and compiled template rendering", async () => {
-  vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+  vi.mocked(readBundledPromptTemplate).mockResolvedValueOnce({
     id: "guided-create-task",
     relativePath: "guided-create-task.md",
     path: "pivan-bundled://guided-create-task.md",
@@ -449,7 +449,7 @@ it("requires the executable creation configuration check in direct and compiled 
 });
 
 it("routes future packets by section in fallback and real customized workspace rendering", async () => {
-  vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+  vi.mocked(readBundledPromptTemplate).mockResolvedValueOnce({
     id: "guided-create-task",
     relativePath: ".agents/prompts/guided-create-task.md",
     path: "/workspace/.agents/prompts/guided-create-task.md",
@@ -476,7 +476,7 @@ it("routes future packets by section in fallback and real customized workspace r
 });
 
 it("keeps Create-specific safeguards while the shared startup asset owns clarification", async () => {
-  vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+  vi.mocked(readBundledPromptTemplate).mockResolvedValueOnce({
     id: "guided-create-task",
     relativePath: ".agents/prompts/guided-create-task.md",
     path: "/workspace/.agents/prompts/guided-create-task.md",
@@ -646,7 +646,7 @@ describe("guided task creation prompt", () => {
   ] satisfies GuidedCreateTaskIntake[])(
     "routes small-batch planning and packet boundaries in both complete paths: $idea",
     async (intake) => {
-      vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+      vi.mocked(readBundledPromptTemplate).mockResolvedValueOnce({
         id: "guided-create-task",
         relativePath: ".agents/prompts/guided-create-task.md",
         path: "/workspace/.agents/prompts/guided-create-task.md",
@@ -724,7 +724,7 @@ describe("guided task creation prompt", () => {
         { mode: "new" as const },
       ]) {
         for (const autostartImplementation of [false, true]) {
-          vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+          vi.mocked(readBundledPromptTemplate).mockResolvedValueOnce({
             id: "guided-create-task",
             relativePath: ".agents/prompts/guided-create-task.md",
             path: "/workspace/.agents/prompts/guided-create-task.md",
@@ -803,7 +803,7 @@ describe("guided task creation prompt", () => {
         target: { mode: "existing", epicId: workspace.epics[0].id },
         autostartImplementation,
       };
-      vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+      vi.mocked(readBundledPromptTemplate).mockResolvedValueOnce({
         id: "guided-create-task",
         relativePath: ".agents/prompts/guided-create-task.md",
         path: "/workspace/.agents/prompts/guided-create-task.md",
@@ -1038,7 +1038,7 @@ describe("guided task creation prompt", () => {
           target: { mode: "existing" as const, epicId: "E0007" },
         },
       };
-      vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+      vi.mocked(readBundledPromptTemplate).mockResolvedValueOnce({
         id: "guided-create-task",
         relativePath: ".agents/prompts/guided-create-task.md",
         path: "/workspace/.agents/prompts/guided-create-task.md",
@@ -1150,7 +1150,7 @@ describe("guided task creation prompt", () => {
         target: { mode: "existing" as const, epicId: "E0007" },
       },
     };
-    vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+    vi.mocked(readBundledPromptTemplate).mockResolvedValueOnce({
       id: "guided-create-task",
       relativePath: ".agents/prompts/guided-create-task.md",
       path: "/workspace/.agents/prompts/guided-create-task.md",

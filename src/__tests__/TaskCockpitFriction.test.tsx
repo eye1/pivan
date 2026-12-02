@@ -17,7 +17,7 @@ import { cockpitRailPanelSet } from "../store/slices/uiPrefsSlice";
 import { refreshCockpitContentForTouchedFiles } from "../store/thunks/harnessThunks";
 vi.mock("../services/promptTemplates", async () => {
   const { bundledPrompt } = await import("./fixtures/bundledPrompts");
-  return { readWorkspacePromptTemplate: vi.fn(async (id: string) => bundledPrompt(id as never)) };
+  return { readBundledPromptTemplate: vi.fn(async (id: string) => bundledPrompt(id as never)) };
 });
 
 const workspace = await vi.hoisted(async () => {

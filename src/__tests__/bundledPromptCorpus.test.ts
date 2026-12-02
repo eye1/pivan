@@ -2,9 +2,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { readWorkspacePromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
+import { readBundledPromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
 import { parseQuestionnairePayload } from "../features/session-interaction/domain/questionnaire";
-import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
+import { renderBundledPromptTemplate } from "../lib/bundledPromptRenderer";
 import { prepareGuidedCreateTaskLaunchPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../features/session-launch/prompts/harnessSyncRepairPrompt";
@@ -53,14 +53,14 @@ const workspace: WorkspaceSummary = { root: "/fixture", repos: [], epics: [epic]
 beforeEach(() => {
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    expect(command).toBe("read_workspace_prompt_template");
+    expect(command).toBe("read_bundled_prompt_template");
     return asset((args as { id: string }).id);
   });
 });
 
 describe("app-owned prompt corpus", () => {
   it("serves concise clarification guidance with a renderer-compatible ordinary example", async () => {
-    const shared = await readWorkspacePromptTemplate("questionnaire-clarification");
+    const shared = await readBundledPromptTemplate("questionnaire-clarification");
     expect(shared.content).toContain("one direct decision");
     expect(shared.content).toContain("omit repeated background");
     expect(shared.content).toContain("do not hide them for brevity");
@@ -76,7 +76,7 @@ describe("app-owned prompt corpus", () => {
     expect(parsed?.questions[0].multiSelect).toBeUndefined();
   });
   it("documents the explicit multi-select example with the production parser", async () => {
-    const shared = await readWorkspacePromptTemplate("questionnaire-clarification");
+    const shared = await readBundledPromptTemplate("questionnaire-clarification");
     expect(shared.content).toContain('"multiSelect": true');
     const examples = [...shared.content.matchAll(/```json\n([\s\S]*?)\n```/g)].map((match) =>
       JSON.parse(match[1]),
@@ -105,7 +105,7 @@ describe("app-owned prompt corpus", () => {
         ),
       ];
       expect(
-        renderWorkspacePromptTemplate(
+        renderBundledPromptTemplate(
           template,
           keys,
           keys,
@@ -167,7 +167,7 @@ describe("app-owned prompt corpus", () => {
         [...template.content.matchAll(/{{\s*([A-Za-z0-9_]+)\s*}}/g)].map((match) => match[1]),
       ),
     ];
-    const rendered = renderWorkspacePromptTemplate(
+    const rendered = renderBundledPromptTemplate(
       template,
       keys,
       keys,
@@ -189,7 +189,7 @@ describe("app-owned prompt corpus", () => {
         ),
       ];
       const values = Object.fromEntries(keys.map((key) => [key, "literal {{notASecondPass}}"]));
-      const rendered = renderWorkspacePromptTemplate(template, keys, keys, values);
+      const rendered = renderBundledPromptTemplate(template, keys, keys, values);
       if (keys.length) expect(rendered).toContain("literal {{notASecondPass}}");
       else expect(rendered).toBe(template.content);
       expect(template.content.trim()).not.toBe("");
@@ -210,7 +210,7 @@ describe("app-owned prompt corpus", () => {
       },
     });
     expect(invoke).toHaveBeenCalledTimes(3);
-    expect(invoke).toHaveBeenCalledWith("read_workspace_prompt_template", {
+    expect(invoke).toHaveBeenCalledWith("read_bundled_prompt_template", {
       id: "guided-create-task",
     });
     expect(prepared.prompt).toContain(["```text", idea, "```"].join("\n"));

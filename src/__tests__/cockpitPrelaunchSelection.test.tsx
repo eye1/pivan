@@ -5,7 +5,7 @@ import { useCockpitWidgetAnalysisAction } from "../features/cockpit/hooks/useCoc
 import { useCockpitFrictionProposalAction } from "../features/cockpit/hooks/useCockpitFrictionProposalAction";
 import { modelChoices } from "../features/session-interaction/adapters/modelChoices";
 import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
-import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+import { readBundledPromptTemplate } from "../services/promptTemplates";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import {
   sessionConnecting,
@@ -23,7 +23,7 @@ import { installScrollIntoViewMock, renderWithProviders } from "./test-utils";
 vi.mock("../services/piRpc", () => ({ piRpcGetAvailableModelsSnapshot: vi.fn() }));
 vi.mock("../services/promptTemplates", async () => {
   const { bundledPrompt } = await import("./fixtures/bundledPrompts");
-  return { readWorkspacePromptTemplate: vi.fn(async (id: string) => bundledPrompt(id as never)) };
+  return { readBundledPromptTemplate: vi.fn(async (id: string) => bundledPrompt(id as never)) };
 });
 const taskPath = "/ws/epics/E0005-pivan/T1806-source";
 const selected = {
@@ -108,7 +108,7 @@ describe.each(["widget", "friction"] as const)("%s connected prelaunch selection
   it("confirms before template/launch effects and forwards model/thinking once", async () => {
     const { openPiSession } = setup(kind);
     fireEvent.click(screen.getByText("Analyze"));
-    expect(readWorkspacePromptTemplate).not.toHaveBeenCalled();
+    expect(readBundledPromptTemplate).not.toHaveBeenCalled();
     expect(openPiSession).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog").parentElement?.parentElement).toBe(document.body);
     await waitFor(() =>
@@ -145,7 +145,7 @@ describe.each(["widget", "friction"] as const)("%s connected prelaunch selection
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(opener).toHaveFocus();
-    expect(readWorkspacePromptTemplate).not.toHaveBeenCalled();
+    expect(readBundledPromptTemplate).not.toHaveBeenCalled();
     fireEvent.click(opener);
     fireEvent.click(screen.getByRole("button", { name: "Start session" }));
     await waitFor(() => expect(openPiSession).toHaveBeenCalledTimes(1));
@@ -155,11 +155,11 @@ describe.each(["widget", "friction"] as const)("%s connected prelaunch selection
     "handles %s while template IO is pending without reviving intent",
     async (change) => {
       const { store, openPiSession, unmount } = setup(kind);
-      const template = await readWorkspacePromptTemplate(
+      const template = await readBundledPromptTemplate(
         kind === "widget" ? "cockpit-widget-analysis" : "cockpit-friction-proposal",
       );
       let resolve!: (value: typeof template) => void;
-      vi.mocked(readWorkspacePromptTemplate).mockReturnValueOnce(
+      vi.mocked(readBundledPromptTemplate).mockReturnValueOnce(
         new Promise((done) => {
           resolve = done;
         }),

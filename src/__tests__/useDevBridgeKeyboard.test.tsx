@@ -5,10 +5,10 @@ import { openIndicatorDetails } from "./test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onDevBridgeCommand, type DevBridgeCommand } from "../services/devBridgeEvents";
 import { useDevBridge } from "../hooks/useDevBridge";
-import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+import { readBundledPromptTemplate } from "../services/promptTemplates";
 import { getAboutInfo } from "../services/about";
 vi.mock("../services/about", () => ({ getAboutInfo: vi.fn() }));
-vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
+vi.mock("../services/promptTemplates", () => ({ readBundledPromptTemplate: vi.fn() }));
 
 const bridge = vi.hoisted(() => ({
   handler: null as ((command: DevBridgeCommand) => void) | null,
@@ -239,14 +239,14 @@ describe("full bridge keyboard commands", () => {
       relativePath: "harness-prompts/epic-assistant.md",
       path: "pivan-bundled://harness-prompts/epic-assistant.md",
     };
-    vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce(template);
+    vi.mocked(readBundledPromptTemplate).mockResolvedValueOnce(template);
     bridge.dispatch.mockClear();
     expect(await command({ type: "get-bundled-prompt", id: "epic-assistant" })).toMatchObject({
       ok: true,
       template,
     });
     expect(bridge.dispatch).not.toHaveBeenCalled();
-    vi.mocked(readWorkspacePromptTemplate).mockRejectedValueOnce(
+    vi.mocked(readBundledPromptTemplate).mockRejectedValueOnce(
       new Error("Unknown Pivan bundled prompt"),
     );
     expect(await command({ type: "get-bundled-prompt", id: "../escape" })).toMatchObject({

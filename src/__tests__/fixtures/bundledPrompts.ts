@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { PromptTemplateId, WorkspacePromptTemplate } from "../../services/promptTemplates";
+import type { PromptTemplateId, BundledPromptTemplate } from "../../services/promptTemplates";
 import type { GuidedCreateTaskPromptAssets } from "../../features/session-launch/prompts/guidedCreateTaskPromptAssembly";
 
 const root = resolve(__dirname, "../../../src-tauri/harness-prompts");
@@ -13,7 +13,7 @@ export function bundledGuidedCreatePrompts(): GuidedCreateTaskPromptAssets {
   };
 }
 
-export function bundledPrompt(id: PromptTemplateId): WorkspacePromptTemplate {
+export function bundledPrompt(id: PromptTemplateId): BundledPromptTemplate {
   return {
     id,
     relativePath: `harness-prompts/${id}.md`,

@@ -4,45 +4,6 @@ import {
   type PiSessionElapsed,
 } from "../../../shared/piSessionStatus";
 
-export type SessionIndicatorSetVariant = "status-bar" | "general-row";
-
-interface SessionIndicatorVariantStyle {
-  model: string;
-  modelTitle: string;
-  thinking: string;
-  thinkingTitle: string;
-  contextWrapper: string | null;
-  turns: string;
-  cost: string;
-  costTitle: string | null;
-  elapsed: string;
-}
-
-const VARIANT_STYLES: Record<SessionIndicatorSetVariant, SessionIndicatorVariantStyle> = {
-  "status-bar": {
-    model: "cockpit-general-session-status-pill mono pi-status-indicator-interactive",
-    modelTitle: "Click to change model",
-    thinking: "cockpit-general-session-status-pill pi-status-indicator-interactive",
-    thinkingTitle: "Change thinking for this session",
-    contextWrapper: "cockpit-general-session-context pi-status-indicator-context",
-    turns: "cockpit-general-session-status-value",
-    cost: "cockpit-general-session-status-value",
-    costTitle: "Session cost",
-    elapsed: "cockpit-general-session-status-value",
-  },
-  "general-row": {
-    model: "cockpit-general-session-status-pill mono",
-    modelTitle: "Current model",
-    thinking: "cockpit-general-session-status-pill",
-    thinkingTitle: "Current thinking level",
-    contextWrapper: "cockpit-general-session-context",
-    turns: "cockpit-general-session-status-value",
-    cost: "cockpit-general-session-status-value",
-    costTitle: "Session cost",
-    elapsed: "cockpit-general-session-status-value",
-  },
-};
-
 export function SessionIndicatorSet({
   currentModel,
   currentThinkingLevel,
@@ -51,7 +12,6 @@ export function SessionIndicatorSet({
   turnCount,
   sessionCost,
   elapsed,
-  variant,
   onOpenModelPicker,
   onOpenThinkingPicker,
 }: {
@@ -62,99 +22,81 @@ export function SessionIndicatorSet({
   turnCount: number;
   sessionCost: number | null;
   elapsed: PiSessionElapsed | null;
-  variant: SessionIndicatorSetVariant;
-  onOpenModelPicker?: () => void;
-  onOpenThinkingPicker?: () => void;
+  onOpenModelPicker: () => void;
+  onOpenThinkingPicker: () => void;
 }) {
-  const style = VARIANT_STYLES[variant];
   const unknown = contextPct === null;
   const clampedContextPct = clampContextPct(contextPct ?? 0);
   const usageLabel = unknown
     ? "Context usage unknown after compaction; waiting for fresh usage."
     : `Context used: ${Math.round(clampedContextPct)}%`;
-
   const capacityLabel = formatContextWindow(contextWindow);
-  const contextBar = (
-    <span
-      className="pi-context-bar"
-      title={usageLabel}
-      role="progressbar"
-      aria-label="Context used"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={unknown ? undefined : clampedContextPct}
-      aria-valuetext={`${unknown ? usageLabel : `${Math.round(clampedContextPct)}% used`}${capacityLabel ? `; model context capacity: ${capacityLabel} tokens` : ""}`}
-    >
-      {!unknown && (
-        <span
-          className="pi-context-fill"
-          aria-hidden="true"
-          style={{ width: `${clampedContextPct}%` }}
-        />
-      )}
-      {capacityLabel || unknown ? (
-        <span
-          className="pi-context-capacity"
-          aria-label={capacityLabel ? `Model context capacity: ${capacityLabel} tokens` : undefined}
-        >
-          {unknown ? "?" : null}
-          {unknown && capacityLabel ? " · " : null}
-          {capacityLabel}
-        </span>
-      ) : null}
-    </span>
-  );
 
   return (
     <>
       {currentModel ? (
-        onOpenModelPicker ? (
-          <button
-            type="button"
-            className={style.model}
-            title={style.modelTitle}
-            onClick={onOpenModelPicker}
-          >
-            {currentModel}
-          </button>
-        ) : (
-          <span className={style.model} title={style.modelTitle}>
-            {currentModel}
-          </span>
-        )
+        <button
+          type="button"
+          className="cockpit-general-session-status-pill mono pi-status-indicator-interactive"
+          title="Click to change model"
+          onClick={onOpenModelPicker}
+        >
+          {currentModel}
+        </button>
       ) : null}
       {currentThinkingLevel ? (
-        onOpenThinkingPicker ? (
-          <button
-            type="button"
-            className={style.thinking}
-            title={style.thinkingTitle}
-            onClick={onOpenThinkingPicker}
-          >
-            Think: {currentThinkingLevel}
-          </button>
-        ) : (
-          <span className={style.thinking} title={style.thinkingTitle}>
-            Think: {currentThinkingLevel}
-          </span>
-        )
+        <button
+          type="button"
+          className="cockpit-general-session-status-pill pi-status-indicator-interactive"
+          title="Change thinking for this session"
+          onClick={onOpenThinkingPicker}
+        >
+          Think: {currentThinkingLevel}
+        </button>
       ) : null}
-      {style.contextWrapper ? (
-        <span className={style.contextWrapper}>{contextBar}</span>
-      ) : (
-        contextBar
-      )}
+      <span className="cockpit-general-session-context pi-status-indicator-context">
+        <span
+          className="pi-context-bar"
+          title={usageLabel}
+          role="progressbar"
+          aria-label="Context used"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={unknown ? undefined : clampedContextPct}
+          aria-valuetext={`${unknown ? usageLabel : `${Math.round(clampedContextPct)}% used`}${capacityLabel ? `; model context capacity: ${capacityLabel} tokens` : ""}`}
+        >
+          {!unknown && (
+            <span
+              className="pi-context-fill"
+              aria-hidden="true"
+              style={{ width: `${clampedContextPct}%` }}
+            />
+          )}
+          {capacityLabel || unknown ? (
+            <span
+              className="pi-context-capacity"
+              aria-label={
+                capacityLabel ? `Model context capacity: ${capacityLabel} tokens` : undefined
+              }
+            >
+              {unknown ? "?" : null}
+              {unknown && capacityLabel ? " · " : null}
+              {capacityLabel}
+            </span>
+          ) : null}
+        </span>
+      </span>
       {turnCount > 0 && (
-        <span className={style.turns} title={`Turns: ${turnCount}`}>
+        <span className="cockpit-general-session-status-value" title={`Turns: ${turnCount}`}>
           ⟳{turnCount}
         </span>
       )}
-      <span className={style.cost} title={style.costTitle ?? undefined}>
+      <span className="cockpit-general-session-status-value" title="Session cost">
         {sessionCost === null ? "—" : `$${sessionCost.toFixed(2)}`}
       </span>
       {elapsed ? (
         <span
-          className={style.elapsed}
+          className="cockpit-general-session-status-value"
           title="Complete applicable session activity span, from first to last credible activity; not measured work."
         >
           Elapsed {elapsed.label}

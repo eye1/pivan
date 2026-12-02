@@ -163,7 +163,7 @@ pub fn preview_size_error(size: u64) -> String {
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct WorkspacePromptTemplate {
+pub struct BundledPromptTemplate {
     pub id: String,
     pub relative_path: String,
     pub path: String,

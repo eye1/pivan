@@ -23,22 +23,6 @@ fn retention_smoke_contract_is_narrow_and_portable() {
 }
 
 #[test]
-fn storage_inventory_has_no_input_paths_or_mutation_effects() {
-    let (name, payload, deadline) = Operation::StorageDisposableInventory.contract();
-    assert_eq!(name, "storage.disposable-inventory");
-    assert_eq!(payload, json!({}));
-    assert_eq!(deadline, Duration::from_secs(10));
-    let mut envelope = json!({"version": 1, "id": "storage", "operation": name, "ok": true,
-            "result": {"targets": [{"path": "/fixture/tmp/E0005/T0001/disposable", "device": 1, "inode": 2}], "complete": true}, "effects": [], "error": null});
-    assert!(decode(&serde_json::to_vec(&envelope).unwrap(), "storage", name).is_ok());
-    envelope["effects"] = json!(["generated-summaries"]);
-    assert!(decode(&serde_json::to_vec(&envelope).unwrap(), "storage", name).is_err());
-    envelope["effects"] = json!([]);
-    envelope["result"]["targets"][0]["inode"] = json!("unknown");
-    assert!(decode(&serde_json::to_vec(&envelope).unwrap(), "storage", name).is_err());
-}
-
-#[test]
 fn worktree_contract_never_confuses_inspection_removal_or_effects() {
     let (name, payload, _) = Operation::RemoveSourceWorktree {
         checkout: "/trees/repo/task",

@@ -1,7 +1,7 @@
 use pivan_domain::workspace::files::{
     infer_asset_mime_type, preview_size_error, prompt_relative_path, should_skip_search_directory,
-    validate_new_entry_name, workspace_relative_display_path, FileSearchResult, FileTreeEntry,
-    WorkspacePromptTemplate, MAX_FILE_SIZE, MAX_PREVIEW_FILE_SIZE,
+    validate_new_entry_name, workspace_relative_display_path, BundledPromptTemplate,
+    FileSearchResult, FileTreeEntry, MAX_FILE_SIZE, MAX_PREVIEW_FILE_SIZE,
 };
 use std::path::{Path, PathBuf};
 
@@ -245,12 +245,12 @@ pub trait PromptRead {
     fn bundled_content(&self, relative_path: &str) -> Result<&'static str, String>;
 }
 
-pub fn read_prompt(io: &impl PromptRead, id: String) -> Result<WorkspacePromptTemplate, String> {
+pub fn read_prompt(io: &impl PromptRead, id: String) -> Result<BundledPromptTemplate, String> {
     let relative_path = prompt_relative_path(&id).ok_or_else(|| {
         format!("Unknown Pivan bundled prompt template id {id:?}; use a fixed GUI-owned prompt id")
     })?;
     let content = io.bundled_content(relative_path)?;
-    Ok(WorkspacePromptTemplate {
+    Ok(BundledPromptTemplate {
         id,
         relative_path: relative_path.to_string(),
         path: format!("pivan-bundled://{relative_path}"),

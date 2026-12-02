@@ -1,5 +1,5 @@
-import { renderWorkspacePromptTemplate } from "../../../lib/workspacePromptRenderer";
-import type { WorkspacePromptTemplate } from "../../../services/promptTemplates";
+import { renderBundledPromptTemplate } from "../../../lib/bundledPromptRenderer";
+import type { BundledPromptTemplate } from "../../../services/promptTemplates";
 import { deriveAiSessionContext } from "../../../shared/aiSessionContext";
 import type { PiRpcActivityEntry, PiRpcActivityHydrateRef } from "../../../shared/piActivity";
 import type { ToolCallEvidence } from "../../../shared/piToolEvidence";
@@ -77,7 +77,7 @@ function locator(evidence: ToolCallEvidence | undefined, rawSessionPath: string 
 }
 
 export function buildCockpitWidgetAnalysisPrompt(
-  template: WorkspacePromptTemplate,
+  template: BundledPromptTemplate,
   input: {
     widget: CockpitAnalysisWidget;
     activityLog: PiRpcActivityEntry[];
@@ -173,6 +173,6 @@ export function buildCockpitWidgetAnalysisPrompt(
   const keys = Object.keys(values);
   return {
     hasEvidence: target.length > 0,
-    prompt: renderWorkspacePromptTemplate(template, keys, keys, values),
+    prompt: renderBundledPromptTemplate(template, keys, keys, values),
   };
 }

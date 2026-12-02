@@ -4,7 +4,7 @@ import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../features/monitor
 import type { WorkspaceCiMonitorRecord } from "../shared/monitoring";
 
 vi.mock("../services/promptTemplates", () => ({
-  readWorkspacePromptTemplate: vi.fn(async (id) => bundledPrompt(id)),
+  readBundledPromptTemplate: vi.fn(async (id) => bundledPrompt(id)),
 }));
 
 function record(overrides: Partial<WorkspaceCiMonitorRecord> = {}): WorkspaceCiMonitorRecord {

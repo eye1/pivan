@@ -25,7 +25,7 @@ import { renderHookWithProviders } from "./test-utils";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 vi.mock("../services/promptTemplates", async () => {
   const { bundledPrompt } = await import("./fixtures/bundledPrompts");
-  return { readWorkspacePromptTemplate: vi.fn(async (id: string) => bundledPrompt(id as never)) };
+  return { readBundledPromptTemplate: vi.fn(async (id: string) => bundledPrompt(id as never)) };
 });
 
 vi.mock("../services/piRpc", async (importOriginal) => ({

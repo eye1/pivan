@@ -27,16 +27,26 @@ def request(root, operation, payload=None):
     return dict(version=1, id="test-1", operation=operation, workspace=str(root), payload=payload or {})
 
 
-def test_storage_inventory_is_passive_without_catalog_validation_or_state_allocation(tmp_path):
+def test_legacy_client_storage_inventory_v1_stays_read_only(tmp_path):
     root = workspace(tmp_path)
     (root / "epics/E0001-demo/T00000-legacy").mkdir(parents=True)
     before = sorted(str(path.relative_to(root)) for path in root.rglob("*"))
-    result = app.respond(request(root, "storage.disposable-inventory"), "test")
-    assert result["ok"] and result["effects"] == []
-    assert result["result"] == {"targets": [], "complete": True}
+    operation = "storage.disposable-inventory"
+    capabilities = app.respond(request(root, "capabilities"), "test")
+    assert operation in capabilities["result"]["operations"]
+    assert app.respond(request(root, operation), "test") == {
+        "version": 1,
+        "id": "test-1",
+        "operation": operation,
+        "ok": True,
+        "result": {"targets": [], "complete": True},
+        "effects": [],
+        "error": None,
+    }
     assert sorted(str(path.relative_to(root)) for path in root.rglob("*")) == before
     with patch.object(app, "execute", side_effect=AssertionError("must not execute")):
-        assert not app.respond(request(root, "storage.disposable-inventory", {"path": "/elsewhere"}), "test")["ok"]
+        rejected = app.respond(request(root, operation, {"path": "/elsewhere"}), "test")
+    assert not rejected["ok"] and rejected["effects"] == []
 
 
 @pytest.mark.parametrize("damage", [None, "content", "foreign", "unregistered"])

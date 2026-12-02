@@ -179,9 +179,9 @@ no duplicate DTOs. The scan capability above is reused by lifecycle selection.
 - Fixed GUI prompt resolution uses the pure domain ID/asset policy with compiled text from
   `src-tauri/harness-prompts/` through the native asset adapter. `include_str!` and const assertions reject missing,
   non-UTF-8, empty or oversized (256 KiB) assets at build time. Application validates
-  allowlisted IDs before its compiled-content-only port; native retains the compatibility command.
-  DTO names remain stable, with honest `harness-prompts/` asset identity and a
-  `pivan-bundled://` logical URI. No selected-root lookup, filesystem fallback,
+  allowlisted IDs before its compiled-content-only port. The native
+  `read_bundled_prompt_template` command returns the `harness-prompts/` asset identity
+  and a `pivan-bundled://` logical URI. No selected-root lookup, filesystem fallback,
   workspace override or legacy-file mutation occurs in either dev or packaged apps.
 
 `workspace_selection_diagnostics.rs` remains outer-only: actual filesystem read

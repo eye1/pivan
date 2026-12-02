@@ -1,6 +1,6 @@
 import type { FrictionEntry } from "../domain/friction-parser";
-import { renderWorkspacePromptTemplate } from "../../../lib/workspacePromptRenderer";
-import type { WorkspacePromptTemplate } from "../../../services/promptTemplates";
+import { renderBundledPromptTemplate } from "../../../lib/bundledPromptRenderer";
+import type { BundledPromptTemplate } from "../../../services/promptTemplates";
 
 export interface CockpitFrictionProposalInput {
   workspaceRoot: string;
@@ -12,7 +12,7 @@ export interface CockpitFrictionProposalInput {
 }
 
 export function buildCockpitFrictionProposalPrompt(
-  template: WorkspacePromptTemplate,
+  template: BundledPromptTemplate,
   input: CockpitFrictionProposalInput,
 ): string {
   const values = {
@@ -26,5 +26,5 @@ export function buildCockpitFrictionProposalPrompt(
     entryBody: input.entry.body,
   };
   const keys = Object.keys(values);
-  return renderWorkspacePromptTemplate(template, keys, keys, values);
+  return renderBundledPromptTemplate(template, keys, keys, values);
 }
