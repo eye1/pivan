@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+from collections.abc import Iterator
 import fcntl
 from functools import wraps
 from contextlib import contextmanager, nullcontext
@@ -484,16 +485,10 @@ def merge_commit_sha(item: dict[str, Any]) -> str | None:
     return first_nonempty(merge_commit)
 
 
-def existing_request_contract(
-    kanban_path: Path,
-    owner: str,
-    name: str,
-    *, pull_request: dict[str, Any] | None = None,
-) -> tuple[dict[str, str | None], list[str]] | None:
+def enrolled_workflow_requests(kanban_path: Path, owner: str, name: str) -> Iterator[dict[str, Any]]:
     metadata = json.loads(kanban_path.read_text())
     remote_ci = metadata.get("remoteCi") if isinstance(metadata, dict) else None
     active = remote_ci.get("activeRequests") if isinstance(remote_ci, dict) else None
-    contracts = []
     for request in active if isinstance(active, list) else []:
         repository = request.get("repository") if isinstance(request, dict) else None
         workflow = request.get("workflow") if isinstance(request, dict) else None
@@ -504,12 +499,24 @@ def existing_request_contract(
             and isinstance(workflow, dict)
             and any(workflow.get(key) for key in ("name", "path", "id"))
         ):
-            if pull_request is not None and not pull_request_equal(request.get("pullRequest"), pull_request):
-                continue
+            yield request
+
+
+def has_enrolled_workflow(kanban_path: Path, owner: str, name: str) -> bool:
+    return any(enrolled_workflow_requests(kanban_path, owner, name))
+
+
+def enrolled_pr_contract(
+    kanban_path: Path,
+    owner: str,
+    name: str,
+    *, pull_request: dict[str, Any],
+) -> tuple[dict[str, str | None], list[str]] | None:
+    contracts = []
+    for request in enrolled_workflow_requests(kanban_path, owner, name):
+        if pull_request_equal(request.get("pullRequest"), pull_request):
             checks = request.get("requiredChecks")
-            contracts.append((dict(workflow), list(checks) if isinstance(checks, list) else []))
-            if pull_request is None:
-                return contracts[0]
+            contracts.append((dict(request["workflow"]), list(checks) if isinstance(checks, list) else []))
     if not contracts:
         return None
     workflow, checks = contracts[0]
@@ -730,7 +737,7 @@ def register_pr_json(args: argparse.Namespace) -> int:
         workflow = workflow_from_pr(item, repo_path)
         required_checks = required_checks_from_pr(item)
         if not any(workflow.values()):
-            existing_contract = existing_request_contract(kanban_path, owner, name,
+            existing_contract = enrolled_pr_contract(kanban_path, owner, name,
                 pull_request={"number": number, "url": item.get("url")})
             if existing_contract is None:
                 raise SystemExit("Repository monitoring enrolled; explicit hosted-CI gate still requires a provider-bound workflow contract")
@@ -1395,10 +1402,6 @@ def validate_handoff_gates(metadata: dict[str, Any]) -> None:
     forbidden = {str(item).strip().lower() for item in metadata.get("forbiddenActions", [])}
     if forbidden & {"merge", "no-merge", "deploy", "no-deploy", "merge/deploy actions", "merge/deploy/release actions"}:
         raise RuntimeError("delegated merge refused: explicit merge/deploy action control")
-
-
-def merge_handoff(path: Path, payload: dict[str, str]) -> dict[str, Any]:
-    raise RuntimeError("Unattended merge handoff retired; use bounded task-ci-wait and checked foreground delivery")
 
 
 def merge_request(metadata: dict[str, Any], request_id: str) -> dict[str, Any]:
