@@ -16,11 +16,15 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { DEMO_OVERLAY_MAX_BYTES } from "../src/demo/mockFormat.ts";
+import {
+  DemoSceneError,
+  parseDemoScene,
+  sceneNameFromFile,
+  sceneOutputFiles,
+} from "../src/demo/sceneFormat.ts";
+
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const { DemoSceneError, parseDemoScene, sceneNameFromFile, sceneOutputFiles } = await import(
-  join(repo, "src/demo/sceneFormat.ts")
-);
-const { DEMO_OVERLAY_MAX_BYTES } = await import(join(repo, "src/demo/mockFormat.ts"));
 const { buildManifest, expectedFullPageSize, pngSize, runScene, SceneRunError } = await import(
   join(repo, "src/demo/sceneRunner.ts")
 );

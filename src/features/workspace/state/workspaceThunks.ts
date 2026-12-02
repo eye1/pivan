@@ -92,6 +92,14 @@ const directoryReads = new WeakMap<
   >
 >();
 
+async function isConfirmedMissingScratchDirectory(root: string, path: string): Promise<boolean> {
+  try {
+    return (await workspaceDirectoryMissing(root, path)) === true;
+  } catch {
+    return false;
+  }
+}
+
 export const ensureDirectoryLoaded = createAsyncThunk<
   void,
   {
@@ -172,14 +180,8 @@ export const ensureDirectoryLoaded = createAsyncThunk<
           } catch (error) {
             if (!read.current()) break;
             if (read.physicalOnly) dispatch(directoryUnavailable({ path, removed: false }));
-            let missing = false;
-            if (isScratchPath(root, path)) {
-              try {
-                missing = (await workspaceDirectoryMissing(root, path)) === true;
-              } catch {
-                void 0;
-              }
-            }
+            const missing =
+              isScratchPath(root, path) && (await isConfirmedMissingScratchDirectory(root, path));
             if (!read.current()) break;
             if (missing) {
               const parent = path.slice(0, path.lastIndexOf("/"));

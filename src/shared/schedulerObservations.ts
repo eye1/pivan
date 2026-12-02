@@ -125,36 +125,21 @@ export interface JobObserver {
   dispose(): void;
 }
 
+function observeWithoutAffectingJob<T>(observe: () => T, fallback: T): T {
+  try {
+    return observe();
+  } catch {
+    return fallback;
+  }
+}
+
 export function guardJobObserver(observer?: JobObserver): JobObserver {
   return {
-    start: () => {
-      try {
-        return observer?.start() ?? null;
-      } catch {
-        return null;
-      }
-    },
-    finish: (id, outcome) => {
-      try {
-        observer?.finish(id, outcome);
-      } catch {
-        void 0;
-      }
-    },
-    active: (value) => {
-      try {
-        observer?.active(value);
-      } catch {
-        void 0;
-      }
-    },
-    dispose: () => {
-      try {
-        observer?.dispose();
-      } catch {
-        void 0;
-      }
-    },
+    start: () => observeWithoutAffectingJob(() => observer?.start() ?? null, null),
+    finish: (id, outcome) =>
+      observeWithoutAffectingJob(() => observer?.finish(id, outcome), undefined),
+    active: (value) => observeWithoutAffectingJob(() => observer?.active(value), undefined),
+    dispose: () => observeWithoutAffectingJob(() => observer?.dispose(), undefined),
   };
 }
 

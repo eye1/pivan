@@ -4,8 +4,7 @@ import shutil
 
 import pytest
 
-from test_task_retention import workspace, retention, NOW, git  # noqa: F401
-from test_task_retention_worktrees import resources  # noqa: F401
+from retention_workspace import retention, NOW, git
 from test_terminal_worktree_retention import close
 import task_worktree_owner as ownership
 
@@ -78,7 +77,6 @@ def test_old_key_and_nested_proof_reconcile_only_original(resources, monkeypatch
     import copy
     import hashlib
     import subprocess
-    import task_retention_scheduled as scheduled
     import task_retention_worktrees as worktrees
     import task_retention_orphans as orphans
     import task_retention_identity as identities

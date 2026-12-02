@@ -351,6 +351,7 @@ describe("connected response measurements", () => {
     });
   });
   it("delivers session-owned measurements to the actual status bar without foreign leakage", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_000_000);
     const { responseMeasurementReceived } =
       await import("../features/session-interaction/state/piRpcSlice");
     const { measurementFixture } = await import("./factories/piResponseMeasurement");

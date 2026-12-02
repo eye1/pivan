@@ -159,6 +159,8 @@ describe("durable Pi session catalog", () => {
     expect(userFallback([{ type: "image", data: "secret" }])).toBeUndefined();
     expect(userFallback([{ text: "human" }, { text: "Ω" }])).toBe("human Ω");
     expect(Array.from(userFallback("Ω".repeat(200))!)).toHaveLength(121);
+    expect(userFallback("Ω".repeat(60))).toBe("Ω".repeat(60));
+    expect(userFallback("Ω".repeat(61))).toBe("Ω".repeat(61) + "…");
     const prose =
       "human\n\nPivan local image sources — generated context, not operator instructions or execution consent:\n[]\nnot complete" +
       " ordinary prose".repeat(10);

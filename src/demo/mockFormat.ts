@@ -1,7 +1,6 @@
 const DEMO_MOCK_SCHEMA = "pivan.demo-mock.v1";
 const DEMO_OVERLAY_SCHEMA = "pivan.demo-overlay.v1";
 export const DEMO_LOAD_SCRIPT = "load";
-/** @public */
 export const DEMO_OVERLAY_MAX_BYTES = 2 * 1024 * 1024;
 
 export type DemoResponse =
@@ -13,7 +12,6 @@ export type DemoCommandMock =
   | DemoResponse
   | { cases: Array<{ match: Record<string, unknown> } & DemoResponse>; default?: DemoResponse };
 
-/** @public */
 export interface DemoEventStep {
   channel: string;
   payload: unknown;
@@ -40,7 +38,6 @@ export interface DemoSource {
   sha256?: string;
 }
 
-/** @public */
 export class DemoMockError extends Error {
   readonly source: string;
   readonly path: string;
@@ -156,7 +153,6 @@ export function validateDemoMock(value: unknown, source: string): DemoMock {
   return value as DemoMock;
 }
 
-/** @public */
 export function validateDemoOverlay(value: unknown, source: string): DemoOverlay {
   const check = new Checker(source);
   const overlay = check.object(value, "$", ["schema", "base", "commands", "channels", "scripts"]);
@@ -186,7 +182,6 @@ export function validateDemoOverlay(value: unknown, source: string): DemoOverlay
   return value as DemoOverlay;
 }
 
-/** @public */
 export function emptyDemoMock(): DemoMock {
   return { schema: DEMO_MOCK_SCHEMA, commands: {}, channels: [], scripts: {} };
 }
@@ -208,7 +203,6 @@ function applyOverlay(mock: DemoMock, overlay: DemoOverlay): DemoMock {
   return next;
 }
 
-/** @public */
 export function composeDemoMock(
   base: { source: DemoSource; value: unknown },
   overlays: Array<{ source: DemoSource; value: unknown }>,

@@ -16,8 +16,7 @@ export async function buildWorkspaceEpicAssistantPrompt(
   return buildEpicAssistantPrompt(await readBundledPromptTemplate("epic-assistant"), input);
 }
 
-/** @public */
-export function buildEpicAssistantPrompt(
+function buildEpicAssistantPrompt(
   template: BundledPromptTemplate,
   { epic, workspaceRoot }: EpicAssistantInput,
 ): string {

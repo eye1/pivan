@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from test_prompt_helpers import ROOT, command, installed, transition_workspace  # noqa: F401
+from fixtures.prompt_helpers import ROOT, command, installed as installed, transition_workspace as transition_workspace
 
 
 def pr(number=959, **fields):

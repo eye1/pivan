@@ -1,13 +1,12 @@
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 
 import pytest
 
-from test_workspace_operational_publish import PACKAGE, REF, git, invoke, repository  # noqa: F401
+from workspace_publish_fixture import PACKAGE, REF, git, invoke, repository as repository
 
 
 @pytest.mark.parametrize("endpoint", ["source", "destination"])

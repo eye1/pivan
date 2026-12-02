@@ -22,8 +22,7 @@ interface DetailsGitObservation {
   requestId: string | null;
 }
 
-/** @public */
-export interface GitState {
+interface GitState {
   comparisonContexts: Record<string, GitComparisonContext>;
   comparisonResults: {
     contextId: string;

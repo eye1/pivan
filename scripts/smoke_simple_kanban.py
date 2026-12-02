@@ -63,8 +63,6 @@ def main():
     for fixture_task in (task, newer, *historical, conflicting, malformed, *lifecycle_tasks):
         checklist = fixture_task / "checklist.md"
         checklist.write_text(checklist.read_text().replace("**Task creation state:**", f"**Created at:** {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}\n**Task creation state:**") + "\n## Phases\n\n### Phase 1 — Isolated smoke\n\n- [ ] Verify the isolated fixture.\n\n")
-    index = task.parent / "INDEX.md"
-    index.write_text(index.read_text().replace("\n\n| T", "\n| T"))
     advanced = runpy.run_path(str(REPO / "scripts/tests/test_kanban_session_transition.py"))["canonical_kanban"]()
     advanced.update(schemaVersion=3, phaseDeclaredAt=None,
                     localValidation={"version": 2, "legacyFailure": None, "requirements": [], "observations": []},
@@ -115,6 +113,7 @@ def main():
             (task / name).unlink(missing_ok=True)
         checklist = task / "checklist.md"
         checklist.write_text(checklist.read_text().replace("not applicable — isolated docs fixture", "required").replace("## Goal\n", "## Goal\n\n[Advisory missing artifact](missing.md)\n"))
+        index = task.parent / "INDEX.md"
         index_before = index.read_bytes()
         index.unlink()
         snapshot = {str(p): p.read_bytes() for p in workspace.rglob("*") if p.is_file() and ".git" not in p.parts}
@@ -382,7 +381,7 @@ def main():
             assert any(item["argv"][:2] == ["terminal-evidence", "assess"] and item["code"] == 0 for item in helpers)
         assert (newer / "kanban.json").read_bytes() == original
         bridge("click-selector", '.kanban-card-main[title*="T0001"]')
-        bridge("wait-for-text", "Done", "10000", ".kanban-detail-status-grid")
+        bridge("wait-for-text", "Done", "10000", ".kanban-detail-summary-group .kanban-detail-field:first-child dd")
         bridge("capture-self", str(screenshots / "03-fixture-complete-current-record-retained.png"))
         for path, content in historical_bytes.items(): assert path.read_bytes() == content
         provenance = json.loads((run / "harness-invocation.json").read_text())

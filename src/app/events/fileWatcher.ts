@@ -501,12 +501,13 @@ export function startFileWatcherListener(
             void requestCiMonitorRun().catch((error) => {
               const message = error instanceof Error ? error.message : String(error);
               if (workspaceRoot) {
+                const retainSchedulerFailureWithoutHistory = () => undefined;
                 void recordLocalCiHistoryError({
                   workspaceRoot,
                   monitorStage: "scheduler-request",
                   summary: "Local harness check scheduler request failed",
                   error: message,
-                }).catch(() => undefined);
+                }).catch(retainSchedulerFailureWithoutHistory);
               }
               tracePerformance("localHarnessCheckRequestFailed", { error: message });
             });

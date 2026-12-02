@@ -65,13 +65,12 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
 
   flushSection();
 
-  const hasLegacySummary = sections.some((s) => isLegacyChecklistSummary(s.heading));
-  const presentationSections = sections.filter((s) => !isLegacyChecklistSummary(s.heading));
-  const phasesSection = sections.find((s) => s.heading === "Phases");
-  const outputsSection = sections.find((s) => s.heading === "Outputs");
-  const dependenciesSection = sections.find((s) => s.heading === "Dependencies");
-  const notesSection = sections.find((s) => s.heading === "Notes");
-  const goalSection = sections.find((s) => s.heading === "Goal");
+  const { visible: presentationSections, hasRetiredSummary } = readChecklistSections(sections);
+  const phasesSection = presentationSections.find((s) => s.heading === "Phases");
+  const outputsSection = presentationSections.find((s) => s.heading === "Outputs");
+  const dependenciesSection = presentationSections.find((s) => s.heading === "Dependencies");
+  const notesSection = presentationSections.find((s) => s.heading === "Notes");
+  const goalSection = presentationSections.find((s) => s.heading === "Goal");
 
   const structuredSections = new Set([
     phasesSection,
@@ -91,7 +90,7 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
     phases,
     outputs,
     narrativeSections,
-    hasStructuredSurface: hasLegacySummary || phasesSection != null || outputsSection != null,
+    hasStructuredSurface: hasRetiredSummary || phasesSection != null || outputsSection != null,
   };
 }
 
@@ -103,9 +102,18 @@ export function checklistPresentationHeadingKey(heading: string) {
     .toLowerCase();
 }
 
-export function isLegacyChecklistSummary(heading: string): boolean {
-  const normalized = checklistPresentationHeadingKey(heading);
-  return normalized.includes("what's left") || normalized.includes("whats left");
+function readChecklistSections(sections: ParsedChecklistSection[]) {
+  const visible: ParsedChecklistSection[] = [];
+  let hasRetiredSummary = false;
+  for (const section of sections) {
+    const heading = checklistPresentationHeadingKey(section.heading);
+    if (heading.includes("what's left") || heading.includes("whats left")) {
+      hasRetiredSummary = true;
+    } else {
+      visible.push(section);
+    }
+  }
+  return { visible, hasRetiredSummary };
 }
 
 function parseChecklistItems(content: string): ParsedChecklistItem[] {
@@ -269,9 +277,10 @@ export function isPhaseHeading(heading: string): boolean {
 
 export function isSectionBodyComplete(body: string): boolean {
   const items = parseChecklistSectionItems(body);
-  if (items.length > 0) {
-    return items.every(isChecklistItemComplete);
-  }
+  return items.length > 0 ? items.every(isChecklistItemComplete) : isLegacyPhaseBodyComplete(body);
+}
+
+function isLegacyPhaseBodyComplete(body: string): boolean {
   const hasIncomplete = body.includes("\u{1F534}") || /[-*+]\s+\[ \]/.test(body);
   const hasWorkItems = body.includes("\u2705") || body.includes("\u{1F534}") || /\[.?\]/.test(body);
   return hasWorkItems && !hasIncomplete;

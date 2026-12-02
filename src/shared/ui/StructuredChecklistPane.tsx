@@ -9,7 +9,6 @@ import type { TaskSummary } from "../../types";
 import {
   checklistProgress,
   isChecklistItemComplete,
-  isLegacyChecklistSummary,
   isPhaseHeading,
   isSectionBodyComplete,
   checklistPresentationHeadingKey,
@@ -170,8 +169,6 @@ export function ChecklistStructuredPane({
 
   const renderSection = (section: ParsedChecklistSection) => {
     const h = checklistPresentationHeadingKey(section.heading);
-
-    if (isLegacyChecklistSummary(section.heading)) return null;
 
     if (h === "phases" && document.phases.length > 0) {
       return (

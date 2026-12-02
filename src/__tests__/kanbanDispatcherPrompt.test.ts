@@ -1,10 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledPrompt } from "./fixtures/bundledPrompts";
-import {
-  renderSingleCardDispatcherPrompt,
-  renderWorkspaceSingleCardDispatcherPrompt,
-} from "../features/kanban/prompts/kanbanDispatcherPrompt";
+import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
 import { readBundledPromptTemplate } from "../services/promptTemplates";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
 
@@ -47,7 +44,6 @@ describe("dispatcher prompt structure and routing", () => {
   ])("renders sections, run facts and gate summary with gates %j", async (hitlGates) => {
     const input = { task, metadata: null, runId: "actual-asset-run", hitlGates };
     const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
-    expect(renderSingleCardDispatcherPrompt(template, input)).toBe(prompt);
     expect(readBundledPromptTemplate).toHaveBeenCalledExactlyOnceWith("kanban-dispatcher");
     expect(prompt.match(/^## [1-6]\. .+$/gm)).toEqual(sections);
     expect(prompt).toContain("literal {{taskId}}");
@@ -70,8 +66,12 @@ describe("dispatcher prompt structure and routing", () => {
     }
   });
 
-  it("routes policy to the owning skill sections, which exist", () => {
-    const prompt = renderSingleCardDispatcherPrompt(template, { task, metadata: null, runId: "r" });
+  it("routes policy to the owning skill sections, which exist", async () => {
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
+      task,
+      metadata: null,
+      runId: "r",
+    });
     const routes: [string, string, string][] = [
       ["task", "SKILL.md", "Unified run contract"],
       ["task", "SKILL.md", "Material scope changes"],
@@ -97,8 +97,12 @@ describe("dispatcher prompt structure and routing", () => {
     }
   });
 
-  it("delivers one visible unfinished reply and retains terminal handoffs without changing authority", () => {
-    const prompt = renderSingleCardDispatcherPrompt(template, { task, metadata: null, runId: "r" });
+  it("delivers one visible unfinished reply and retains terminal handoffs without changing authority", async () => {
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
+      task,
+      metadata: null,
+      runId: "r",
+    });
     expect(prompt.indexOf("already started")).toBeLessThan(prompt.indexOf(sections[0]));
     expect(prompt).toContain('never ask the operator to say "Continue"');
     expect(prompt).not.toContain("Terminal handoff");

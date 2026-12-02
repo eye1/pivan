@@ -122,7 +122,7 @@ async function estimateBashReads(operands: BashReadOperand[]): Promise<InferredR
       const read = await estimateOperand(operand, budget);
       if (read) result.push(read);
     } catch {
-      void 0;
+      continue;
     }
   }
   return result;

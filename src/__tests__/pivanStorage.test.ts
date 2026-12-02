@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getPivanStorageItem,
   removePivanStorageItem,
@@ -32,6 +32,19 @@ describe("Pivan storage namespace", () => {
 
     expect(localStorage.getItem("pivan.default-pi-model")).toBe('"current"');
     expect(localStorage.getItem("repohub-gui.default-pi-model")).toBeNull();
+  });
+
+  it("keeps preference updates usable when storage access is denied", () => {
+    const storage = vi.spyOn(globalThis, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("Storage denied", "SecurityError");
+    });
+    try {
+      expect(() => setPivanStorageItem("test", "current")).not.toThrow();
+      expect(() => removePivanStorageItem("test")).not.toThrow();
+      expect(getPivanStorageItem("test")).toBeNull();
+    } finally {
+      storage.mockRestore();
+    }
   });
 
   it("removes both namespaces so a disabled legacy flag cannot be resurrected", () => {

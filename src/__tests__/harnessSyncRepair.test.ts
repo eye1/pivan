@@ -1,7 +1,11 @@
 import { bundledPrompt } from "./fixtures/bundledPrompts";
-import { describe, expect, it } from "vitest";
-import { buildHarnessSyncRepairPrompt } from "../features/session-launch/prompts/harnessSyncRepairPrompt";
+import { describe, expect, it, vi } from "vitest";
+import { buildWorkspaceHarnessSyncRepairPrompt } from "../features/session-launch/prompts/harnessSyncRepairPrompt";
 import type { GitRepoStatus } from "../shared/git";
+
+vi.mock("../services/promptTemplates", () => ({
+  readBundledPromptTemplate: vi.fn(async (id) => bundledPrompt(id)),
+}));
 
 function harnessStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   return {
@@ -28,9 +32,9 @@ function harnessStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   };
 }
 
-describe("buildHarnessSyncRepairPrompt", () => {
-  it("renders bounded harness diagnostics and safety instructions", () => {
-    const prompt = buildHarnessSyncRepairPrompt(bundledPrompt("harness-sync-repair"), {
+describe("buildWorkspaceHarnessSyncRepairPrompt", () => {
+  it("renders bounded harness diagnostics and safety instructions", async () => {
+    const prompt = await buildWorkspaceHarnessSyncRepairPrompt({
       workspaceRoot: "/workspace/pivan-workspace",
       statuses: [harnessStatus()],
       indicator: {
@@ -67,8 +71,8 @@ describe("buildHarnessSyncRepairPrompt", () => {
     expect(prompt).toContain("`eligible: true`");
   });
 
-  it("marks unavailable diagnostics explicitly when harness status is missing", () => {
-    const prompt = buildHarnessSyncRepairPrompt(bundledPrompt("harness-sync-repair"), {
+  it("marks unavailable diagnostics explicitly when harness status is missing", async () => {
+    const prompt = await buildWorkspaceHarnessSyncRepairPrompt({
       workspaceRoot: null,
       statuses: null,
       indicator: { visible: false },

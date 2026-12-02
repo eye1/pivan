@@ -11,7 +11,7 @@ import {
   isTaskVisibleInKanbanCards,
   proposedTaskReviewNextAction,
 } from "../../../shared/taskCreation";
-import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
+import { readTaskTerminalTimestamp } from "./taskTerminalTimestamp";
 
 export type KanbanLaneId = "intake" | "coding" | "qa" | "review-pr" | "done";
 export type KanbanTaskAgeFilterValue = "1d" | "2d" | "3d" | "7d" | "14d" | "30d" | "all";
@@ -380,15 +380,6 @@ function parseTaskCreatedTime(value: string | null | undefined) {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
-function parseTerminalAgeTime(value: string | null | undefined): number | null {
-  const explicit = parseImplementationTimestamp(value);
-  if (explicit !== null) return explicit;
-  if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00$/.test(value)) return null;
-  if (parseImplementationTimestamp(`${value}Z`) === null) return null;
-  const at = Date.parse(value);
-  return Number.isFinite(at) ? at : null;
-}
-
 export function isKanbanCardVisibleForTaskAge(
   card: Pick<KanbanCard, "task">,
   taskAgeFilter: KanbanTaskAgeFilterValue,
@@ -396,15 +387,7 @@ export function isKanbanCardVisibleForTaskAge(
 ) {
   if (taskAgeFilter === "all" || !isDoneTask(card.task)) return true;
   const cutoff = nowMs - KANBAN_TASK_AGE_FILTER_DAYS[taskAgeFilter] * MS_PER_DAY;
-  const explicit = (card.task.kanban?.transitions ?? []).reduce<number | null>((latest, entry) => {
-    if (entry.toLane?.trim() !== "Done" && entry.toLane?.trim() !== "Cancelled") return latest;
-    const at = parseImplementationTimestamp(entry.at);
-    return at !== null && (latest === null || at > latest) ? at : latest;
-  }, null);
-  const terminalAt =
-    explicit ??
-    parseTerminalAgeTime(card.task.terminalAt) ??
-    (card.task.statusText?.startsWith("✅") ? parseTerminalAgeTime(card.task.completedAt) : null);
+  const terminalAt = readTaskTerminalTimestamp(card.task);
   return terminalAt !== null && terminalAt >= cutoff;
 }
 

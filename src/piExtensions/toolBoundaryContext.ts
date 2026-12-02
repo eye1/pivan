@@ -68,7 +68,7 @@ export function trustedSystemExecutable(
           selected = candidate;
           break;
         } catch {
-          void 0;
+          continue;
         }
       }
     if (!selected || realpathSync.native(selected) !== realpathSync.native(expected[family]))

@@ -108,12 +108,13 @@ export function useWorkspaceSetupFlow({
         setCloneTarget(state.recommendedPath);
         setCreateTarget(state.recommendedPath);
         setCloneReview(null);
+        const leaveOptionalScaffoldReviewEmpty = () => undefined;
         void session
           .prepareScaffold(state.recommendedPath)
           .then((review) => {
             if (review) setScaffoldReview(review);
           })
-          .catch(() => undefined);
+          .catch(leaveOptionalScaffoldReviewEmpty);
         void refreshPrerequisites(state.workspaceRoot);
         void refreshPiReadiness();
       })

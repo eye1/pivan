@@ -6,11 +6,10 @@ function serializedLogRead(key: string, read: () => Promise<LogTailSnapshot | nu
   const previous = reads.get(key) ?? Promise.resolve(null);
   const current = previous.catch(() => null).then(read);
   reads.set(key, current);
-  void current
-    .finally(() => {
-      if (reads.get(key) === current) reads.delete(key);
-    })
-    .catch(() => {});
+  const releaseIfCurrent = () => {
+    if (reads.get(key) === current) reads.delete(key);
+  };
+  void current.then(releaseIfCurrent, releaseIfCurrent);
   return current;
 }
 export function startLogRefresh(options: {

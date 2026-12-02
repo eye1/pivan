@@ -113,7 +113,6 @@ export type PiRpcSessionState = ContextFacts &
     };
   };
 
-/** @public */
 export interface PiRpcState {
   sessions: Record<string, PiRpcSessionState>;
   connectionSequence?: number;

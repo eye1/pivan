@@ -496,9 +496,13 @@ impl Channel {
     pub(crate) fn worker_started(&mut self) {
         self.worker_started = true;
     }
+    fn revoke_helper_marker_best_effort(&self) {
+        let _ = creation::revoke(&self.directory, None);
+    }
+
     pub(crate) fn invalidate(&mut self) {
         if !self.invalidated && (self.creation.enabled() || self.models_enabled) {
-            let _ = creation::revoke(&self.directory, None);
+            self.revoke_helper_marker_best_effort();
         }
         self.invalidated = true;
         self.completion_enabled = false;

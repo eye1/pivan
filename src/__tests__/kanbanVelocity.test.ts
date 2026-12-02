@@ -352,15 +352,14 @@ const DAY_MS = 24 * HOUR_MS;
 function executionStats(
   transitions: NonNullable<ReturnType<typeof makeTaskSummary>["kanban"]>["transitions"],
   completedAt = "2026-07-21T12:00:00Z",
+  evidence: "readable" | "rejected" = "readable",
 ) {
+  const resolveStart = () => resolveLegacyImplementationStart(transitions, Date.parse(completedAt));
   let implementationStartedAt: string | null = null;
-  try {
-    implementationStartedAt = resolveLegacyImplementationStart(
-      transitions,
-      Date.parse(completedAt),
-    );
-  } catch {
-    void 0;
+  if (evidence === "rejected") {
+    expect(resolveStart).toThrow("Invalid or contradictory legacy implementation-start evidence");
+  } else {
+    implementationStartedAt = resolveStart();
   }
   const model = deriveKanbanVelocity(
     makeWorkspaceSummary({
@@ -595,7 +594,9 @@ describe("legacy start resolution before canonical-field persistence", () => {
     "2026-07-21T24:00:00Z",
     "2026-07-21T10:00:00+24:00",
   ])("does not hide malformed/ambiguous original evidence %s behind a later entry", (at) => {
-    expect(executionStats([entry(at), entry("2026-07-21T11:00:00Z")])).toEqual({
+    expect(
+      executionStats([entry(at), entry("2026-07-21T11:00:00Z")], undefined, "rejected"),
+    ).toEqual({
       medianMs: null,
       includedCount: 0,
       excludedCount: 1,
@@ -603,15 +604,21 @@ describe("legacy start resolution before canonical-field persistence", () => {
   });
 
   it("rejects missing, readiness-only, contradictory and inverted evidence", () => {
+    const noStart = [[], [{ ...entry("2026-07-21T10:00:00Z"), fromLane: "Coding" as const }]];
+    for (const history of noStart) {
+      expect(executionStats(history)).toEqual({
+        medianMs: null,
+        includedCount: 0,
+        excludedCount: 1,
+      });
+    }
     for (const history of [
-      [],
-      [{ ...entry("2026-07-21T10:00:00Z"), fromLane: "Coding" as const }],
       [{ ...entry("2026-07-21T10:00:00Z"), phase: "planning" }],
       [{ ...entry("2026-07-21T10:00:00Z"), phase: "implementation", toLane: "QA" as const }],
       [entry("2026-07-21T13:00:00Z")],
       [entry("2026-07-21T10:00:00Z"), entry("2026-07-21T13:00:00Z")],
     ]) {
-      expect(executionStats(history)).toEqual({
+      expect(executionStats(history, undefined, "rejected")).toEqual({
         medianMs: null,
         includedCount: 0,
         excludedCount: 1,

@@ -42,14 +42,14 @@ export type ProtectedContext = {
 };
 const within = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 function homes(context: ProtectedContext): string[] {
-  const result = context.home ? [posix.normalize(context.home)] : [];
-  if (context.home && context.observeFilesystem !== false)
-    try {
-      result.push(realpathSync.native(context.home));
-    } catch {
-      void 0;
-    }
-  return [...new Set(result)];
+  if (!context.home) return [];
+  const literal = posix.normalize(context.home);
+  if (context.observeFilesystem === false) return [literal];
+  try {
+    return [...new Set([literal, realpathSync.native(context.home)])];
+  } catch {
+    return [literal];
+  }
 }
 function protectedLabel(path: string, context: ProtectedContext): string | undefined {
   const normalized = posix.normalize(path);
@@ -108,17 +108,18 @@ export function observeProtectedPath(
     const next = `${current === "/" ? "" : current}/${part}`;
     const protectedPart = protectedLabel(next, context);
     if (protectedPart) return deny("protected-location", protectedPart);
+    let observedLink: string | undefined;
     try {
-      if (lstatSync(next).isSymbolicLink() && ++links <= 40) {
-        const destination = readlinkSync(next);
-        if (isAbsolute(destination)) current = "/";
-        pending.unshift(...destination.split("/").filter(Boolean));
-        continue;
-      }
+      if (lstatSync(next).isSymbolicLink() && ++links <= 40) observedLink = readlinkSync(next);
     } catch {
-      void 0;
+      observedLink = undefined;
     }
-    current = next;
+    if (observedLink !== undefined) {
+      if (isAbsolute(observedLink)) current = "/";
+      pending.unshift(...observedLink.split("/").filter(Boolean));
+    } else {
+      current = next;
+    }
   }
   return check(current);
 }

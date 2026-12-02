@@ -1,6 +1,10 @@
 import { bundledPrompt } from "./fixtures/bundledPrompts";
-import { describe, expect, it } from "vitest";
-import { buildEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
+import { describe, expect, it, vi } from "vitest";
+import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
+
+vi.mock("../services/promptTemplates", () => ({
+  readBundledPromptTemplate: vi.fn(async (id) => bundledPrompt(id)),
+}));
 
 const epic = {
   id: "E0007",
@@ -10,12 +14,12 @@ const epic = {
 };
 
 function prompt() {
-  return buildEpicAssistantPrompt(bundledPrompt("epic-assistant"), { epic, workspaceRoot: "/ws" });
+  return buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot: "/ws" });
 }
 
-describe("buildEpicAssistantPrompt", () => {
-  it("renders the selected epic context", () => {
-    const text = prompt();
+describe("buildWorkspaceEpicAssistantPrompt", () => {
+  it("renders the selected epic context", async () => {
+    const text = await prompt();
     expect(text).toContain("long-lived Pivan epic assistant focused on E0007 — repohub-gui");
     expect(text).toContain("## Epic context");
     expect(text).toContain("Workspace root: /ws");
@@ -25,8 +29,8 @@ describe("buildEpicAssistantPrompt", () => {
     expect(text).not.toMatch(/{{|}}/);
   });
 
-  it("orders task decisions: operate first, ask before development, delegate creation", () => {
-    const text = prompt();
+  it("orders task decisions: operate first, ask before development, delegate creation", async () => {
+    const text = await prompt();
     const section = text.split("## When a task is needed")[1].split("## Epic context")[0];
     const steps = [...section.matchAll(/^(\d)\. /gm)].map(([, n]) => Number(n));
     expect(steps).toEqual([1, 2, 3, 4, 5, 6]);
@@ -45,8 +49,8 @@ describe("buildEpicAssistantPrompt", () => {
     expect(text).toContain("preparation, not Start");
   });
 
-  it("routes boundaries to their owners and keeps review links clickable", () => {
-    const text = prompt();
+  it("routes boundaries to their owners and keeps review links clickable", async () => {
+    const text = await prompt();
     for (const route of [
       "AGENTS → Ticket boundary",
       "`task/task-lifecycle.md` → Create a new task",
@@ -58,8 +62,8 @@ describe("buildEpicAssistantPrompt", () => {
     expect(text).toContain("[epic.md](epics/E0008-not-another-bible-app/epic.md)");
   });
 
-  it("defers the operational boundary to AGENTS instead of restating task triggers (T1767)", () => {
-    const text = prompt();
+  it("defers the operational boundary to AGENTS instead of restating task triggers (T1767)", async () => {
+    const text = await prompt();
     const section = text.split("## When a task is needed")[1].split("## Epic context")[0];
     const [first, , third] = section.split(/^\d\. /m).slice(1);
     expect(first).toContain("requested bounded operations need no task");

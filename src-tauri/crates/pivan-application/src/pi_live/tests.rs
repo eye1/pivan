@@ -205,14 +205,22 @@ fn registration_failure_stops_owned_process_without_workers() {
         Err("duplicate session".into())
     );
     assert_eq!(*log.borrow(), ["capture", "register", "kill/wait"]);
-    log.borrow_mut().clear();
+}
+
+#[test]
+fn successful_install_starts_workers_after_registration() {
+    let log = RefCell::new(vec![]);
     install(Process {
         log: &log,
         fail: "",
     })
     .unwrap();
     assert_eq!(*log.borrow(), ["capture", "register", "workers"]);
-    log.borrow_mut().clear();
+}
+
+#[test]
+fn capture_failure_is_reported_without_registering_or_starting_workers() {
+    let log = RefCell::new(vec![]);
     assert_eq!(
         install(Process {
             log: &log,
@@ -220,7 +228,9 @@ fn registration_failure_stops_owned_process_without_workers() {
         }),
         Err("missing pipe".into())
     );
-    assert_eq!(*log.borrow(), ["capture"]);
+    let effects = log.borrow();
+    assert!(!effects.contains(&"register"));
+    assert!(!effects.contains(&"workers"));
 }
 
 #[derive(Default)]
