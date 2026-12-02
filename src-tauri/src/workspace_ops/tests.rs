@@ -1340,10 +1340,14 @@ fn test_scan_workspace_task_no_checklist() {
 }
 
 #[test]
-fn test_read_workspace_directory_not_a_directory() {
+fn read_directory_rejects_regular_file_in_workspace() {
     let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join("file.txt"), "content").unwrap();
-    let _result = read_workspace_directory(dir.path().join("file.txt").display().to_string());
+    let root = dir.path().canonicalize().unwrap();
+    let file = root.join("file.txt");
+    fs::write(&file, "content").unwrap();
+
+    let error = files::read_directory(&NativeWorkspace, &root, "file.txt").unwrap_err();
+    assert_eq!(error, format!("Not a directory: {}", file.display()));
 }
 
 fn create_valid_setup_workspace(path: &Path) {
