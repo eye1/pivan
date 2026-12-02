@@ -39,6 +39,16 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("Kanban session wire compatibility", () => {
+  it.each([
+    [{ modelId: "old" }, "old"],
+    [{ id: "current", modelId: "old" }, "current"],
+    [{ id: "", modelId: "old" }, null],
+  ] as const)("reads model wire fields %j with current ID precedence", async (fields, id) => {
+    const pending = sessions.readCurrentModel("sid");
+    await respond("get_state", { model: { ...fields, provider: "p" } }, true);
+    await expect(pending).resolves.toEqual(id === null ? null : { provider: "p", id });
+  });
+
   it.each([true, false, undefined])(
     "strict model requires positive acknowledgement and effective state: %s",
     async (success) => {
@@ -68,7 +78,7 @@ describe("Kanban session wire compatibility", () => {
           command: "get_state",
           responseId: state.id,
           success: true,
-          data: { model: { provider: "p", id: "family/model" } },
+          data: { model: { provider: "p", modelId: "family/model" } },
         },
       });
       await expect(pending).resolves.toBeUndefined();
@@ -96,7 +106,7 @@ describe("Kanban session wire compatibility", () => {
         command: command.type,
         responseId: command.id,
         success: true,
-        data: { model: { provider: "p", id: "other" } },
+        data: { model: { provider: "p", id: "other", modelId: "m" } },
       },
     });
     await rejected;
