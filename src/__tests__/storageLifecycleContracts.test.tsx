@@ -87,7 +87,7 @@ it("keeps old within-policy cached measurements honest, sorted and passive witho
   expect(main.querySelector(".storage-usage-value")).not.toHaveAttribute("title");
   expect(main.querySelector("dd")).not.toHaveAttribute("aria-description");
   expect(view.container.querySelectorAll("dt small")).toHaveLength(0);
-  expect(view.container.querySelector(".storage-usage-heading")).toHaveTextContent(/^Storage$/);
+  expect(view.container.querySelector(".storage-usage-status")).toBeEmptyDOMElement();
   expect(screen.getAllByRole("term")[0]).toHaveTextContent("Main repos");
   expect(JSON.stringify(value.getState())).toBe(before);
   expect(invoke).not.toHaveBeenCalled();
