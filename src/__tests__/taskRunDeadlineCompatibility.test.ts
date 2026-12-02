@@ -12,9 +12,9 @@ import {
   deriveKanbanSessionTraceability,
 } from "../features/kanban/model/kanbanScheduler";
 import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
-import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+import { readBundledPromptTemplate } from "../services/promptTemplates";
 
-vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
+vi.mock("../services/promptTemplates", () => ({ readBundledPromptTemplate: vi.fn() }));
 afterEach(() => vi.useRealTimers());
 
 function input(deadline: unknown) {
@@ -125,7 +125,7 @@ describe("inert task deadline compatibility", () => {
       let content = readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8");
       if (stale) content += "\nDeadline: {{deadline}}\n";
       content += "\nCustom review convention: inspect adjacent surfaces.\n";
-      vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+      vi.mocked(readBundledPromptTemplate).mockResolvedValue({
         id: "kanban-dispatcher",
         path: "/fixture/template.md",
         relativePath: ".agents/prompts/kanban-dispatcher.md",
@@ -144,7 +144,7 @@ describe("inert task deadline compatibility", () => {
   );
 
   it("refuses ambiguous customized deadline policy rather than silently deleting it", async () => {
-    vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+    vi.mocked(readBundledPromptTemplate).mockResolvedValue({
       id: "kanban-dispatcher",
       path: "/fixture/template.md",
       relativePath: ".agents/prompts/kanban-dispatcher.md",

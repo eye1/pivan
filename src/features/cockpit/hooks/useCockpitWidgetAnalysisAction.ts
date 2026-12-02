@@ -14,7 +14,7 @@ import {
   WIDGET_ANALYSES,
   type CockpitAnalysisWidget,
 } from "../model/cockpitWidgetAnalysisPrompt";
-import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
+import { readBundledPromptTemplate } from "../../../services/promptTemplates";
 
 export interface CockpitWidgetAnalysisAction {
   visible: boolean;
@@ -147,7 +147,7 @@ export function useCockpitWidgetAnalysisAction({
     };
     try {
       currentSource();
-      const template = await readWorkspacePromptTemplate("cockpit-widget-analysis").catch(() => {
+      const template = await readBundledPromptTemplate("cockpit-widget-analysis").catch(() => {
         throw new Error("Unable to load the widget analysis prompt.");
       });
       if (token !== generation.current) return;

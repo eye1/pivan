@@ -94,7 +94,7 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
   };
 }
 
-export function normalizeChecklistHeading(heading: string) {
+export function checklistPresentationHeadingKey(heading: string) {
   return heading
     .replace(/[👉✅🟡🔴🔵☑]\uFE0F?/gu, "")
     .replace(/\s+/g, " ")
@@ -106,7 +106,7 @@ function readChecklistSections(sections: ParsedChecklistSection[]) {
   const visible: ParsedChecklistSection[] = [];
   let hasRetiredSummary = false;
   for (const section of sections) {
-    const heading = normalizeChecklistHeading(section.heading);
+    const heading = checklistPresentationHeadingKey(section.heading);
     if (heading.includes("what's left") || heading.includes("whats left")) {
       hasRetiredSummary = true;
     } else {

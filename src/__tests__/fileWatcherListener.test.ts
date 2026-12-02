@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   startFileWatcherListener,
-  syncNativeGitStartupForWorkspaceRoot,
+  requestStartupStaleDevProcessCleanup,
 } from "../app/events/fileWatcher";
 import {
   comparisonInvalidated,
@@ -147,19 +147,19 @@ describe("fileWatcherListener pending git sync tracking", () => {
     expect(mockRefreshWorkspaceSummary).toHaveBeenCalled();
     expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     enabled = true;
-    syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, "/ws");
-    syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, "/ws");
+    requestStartupStaleDevProcessCleanup(dispatch as never, "/ws");
+    requestStartupStaleDevProcessCleanup(dispatch as never, "/ws");
     expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
     handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
     enabled = false;
-    syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, "/ws");
+    requestStartupStaleDevProcessCleanup(dispatch as never, "/ws");
     await vi.advanceTimersByTimeAsync(5000);
     expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     expect(dispatch.mock.calls.some(([action]) => action.type === gitSyncPathsMarked.type)).toBe(
       false,
     );
     enabled = true;
-    syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, "/ws");
+    requestStartupStaleDevProcessCleanup(dispatch as never, "/ws");
     await vi.advanceTimersByTimeAsync(5000);
     expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     stop();
@@ -173,7 +173,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
     const stop = await startFileWatcherListener(dispatch as never, getState);
     handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
     root = "/ws-b";
-    syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, root);
+    requestStartupStaleDevProcessCleanup(dispatch as never, root);
     await vi.advanceTimersByTimeAsync(60);
     expect(dispatch.mock.calls.some(([action]) => action.type === gitSyncPathsMarked.type)).toBe(
       false,
@@ -361,7 +361,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
     stop();
   });
 
-  it("runs harness cleanup at startup to sweep already-dirty operational files", async () => {
+  it("requests only stale dev process cleanup at listener startup", async () => {
     const dispatch = vi.fn();
     const stop = await startFileWatcherListener(dispatch as never, state);
 
@@ -377,7 +377,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
     stop();
   });
 
-  it("does not run startup harness cleanup when no workspace is selected yet", async () => {
+  it("does not request startup process cleanup before workspace selection", async () => {
     const dispatch = vi.fn();
     const noWorkspaceState = () => state({ workspace: { summary: null, expandedPaths: [] } });
     const stop = await startFileWatcherListener(dispatch as never, noWorkspaceState);
@@ -390,16 +390,12 @@ describe("fileWatcherListener pending git sync tracking", () => {
     stop();
   });
 
-  it("starts native-sync startup when a workspace root arrives after listener startup", async () => {
+  it("requests startup process cleanup when a workspace arrives after listener startup", async () => {
     const dispatch = vi.fn();
     const noWorkspaceState = () => state({ workspace: { summary: null, expandedPaths: [] } });
-    const lateWorkspaceState = () =>
-      state({
-        workspace: { summary: { root: "/late-ws", epics: [], repos: [] }, expandedPaths: [] },
-      });
     const stop = await startFileWatcherListener(dispatch as never, noWorkspaceState);
 
-    syncNativeGitStartupForWorkspaceRoot(dispatch as never, lateWorkspaceState, "/late-ws");
+    requestStartupStaleDevProcessCleanup(dispatch as never, "/late-ws");
 
     expect(mockRequestStaleDevProcessCleanup).toHaveBeenCalledWith(dispatch, "/late-ws", {
       bypassCooldown: true,
@@ -412,25 +408,25 @@ describe("fileWatcherListener pending git sync tracking", () => {
     stop();
   });
 
-  it("does not start native-sync startup for late roots when native sync is disabled", async () => {
+  it("requests startup process cleanup even when native Git sync is disabled", async () => {
     vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
     const dispatch = vi.fn();
     const noWorkspaceState = () => state({ workspace: { summary: null, expandedPaths: [] } });
-    const lateWorkspaceState = () =>
-      state({
-        workspace: { summary: { root: "/late-ws", epics: [], repos: [] }, expandedPaths: [] },
-      });
     const stop = await startFileWatcherListener(dispatch as never, noWorkspaceState);
 
-    syncNativeGitStartupForWorkspaceRoot(dispatch as never, lateWorkspaceState, "/late-ws");
+    requestStartupStaleDevProcessCleanup(dispatch as never, "/late-ws");
     await vi.advanceTimersByTimeAsync(1000);
 
+    expect(mockRequestStaleDevProcessCleanup).toHaveBeenCalledWith(dispatch, "/late-ws", {
+      bypassCooldown: true,
+      reason: "startup",
+    });
     expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
     stop();
   });
 
-  it("does not duplicate native-sync startup for repeated same-root lifecycle updates", async () => {
+  it("does not duplicate startup process cleanup for repeated same-root lifecycle updates", async () => {
     const dispatch = vi.fn();
     const lateWorkspaceState = () =>
       state({
@@ -439,8 +435,8 @@ describe("fileWatcherListener pending git sync tracking", () => {
     const stop = await startFileWatcherListener(dispatch as never, lateWorkspaceState);
     vi.clearAllMocks();
 
-    syncNativeGitStartupForWorkspaceRoot(dispatch as never, lateWorkspaceState, "/late-ws");
-    syncNativeGitStartupForWorkspaceRoot(dispatch as never, lateWorkspaceState, "/late-ws");
+    requestStartupStaleDevProcessCleanup(dispatch as never, "/late-ws");
+    requestStartupStaleDevProcessCleanup(dispatch as never, "/late-ws");
     await vi.advanceTimersByTimeAsync(1000);
 
     expect(mockRequestStaleDevProcessCleanup).not.toHaveBeenCalled();
@@ -449,16 +445,14 @@ describe("fileWatcherListener pending git sync tracking", () => {
     stop();
   });
 
-  it("restarts native-sync startup when the workspace root changes", async () => {
+  it("requests startup process cleanup again when the workspace root changes", async () => {
     const dispatch = vi.fn();
     const firstWorkspaceState = () =>
       state({ workspace: { summary: { root: "/ws-a", epics: [], repos: [] }, expandedPaths: [] } });
-    const secondWorkspaceState = () =>
-      state({ workspace: { summary: { root: "/ws-b", epics: [], repos: [] }, expandedPaths: [] } });
     const stop = await startFileWatcherListener(dispatch as never, firstWorkspaceState);
     vi.clearAllMocks();
 
-    syncNativeGitStartupForWorkspaceRoot(dispatch as never, secondWorkspaceState, "/ws-b");
+    requestStartupStaleDevProcessCleanup(dispatch as never, "/ws-b");
 
     expect(mockRequestStaleDevProcessCleanup).toHaveBeenCalledWith(dispatch, "/ws-b", {
       bypassCooldown: true,

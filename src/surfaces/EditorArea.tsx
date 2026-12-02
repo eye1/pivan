@@ -109,7 +109,7 @@ export function EditorArea() {
 
   useEffect(() => {
     if (!activeGitDiffPath) return;
-    requestHarnessGitCleanup(dispatch, activeGitDiffPath, { bypassCooldown: true });
+    requestHarnessGitCleanup(dispatch, activeGitDiffPath);
   }, [dispatch, activeGitDiffPath]);
 
   const handleRefreshTab = useCallback(() => {

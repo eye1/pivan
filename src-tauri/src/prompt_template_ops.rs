@@ -1,5 +1,5 @@
 use pivan_application::workspace::files::{self, PromptRead};
-use pivan_domain::workspace::files::WorkspacePromptTemplate;
+use pivan_domain::workspace::files::BundledPromptTemplate;
 
 const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
     (
@@ -69,9 +69,7 @@ impl PromptRead for NativePromptRead {
     }
 }
 
-pub(crate) fn read_workspace_prompt_template(
-    id: String,
-) -> Result<WorkspacePromptTemplate, String> {
+pub(crate) fn read_bundled_prompt_template(id: String) -> Result<BundledPromptTemplate, String> {
     files::read_prompt(&NativePromptRead, id)
 }
 

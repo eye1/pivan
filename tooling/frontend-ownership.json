@@ -192,7 +192,7 @@
         "src/lib/piThinkingCapabilities.ts",
         "src/lib/taskIdentity.ts",
         "src/lib/repairDiagnosticPresentation.ts",
-        "src/lib/workspacePromptRenderer.ts",
+        "src/lib/bundledPromptRenderer.ts",
         "src/parsers/path-helpers.ts",
         "src/parsers/status-helpers.ts",
         "src/shared/aiActivityMessageIdentity.ts",

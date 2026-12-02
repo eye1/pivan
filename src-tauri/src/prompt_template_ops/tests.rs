@@ -57,7 +57,7 @@ fn complete_fixed_corpus_has_truthful_identity_and_exact_compiled_bytes() {
         let id = filename.strip_suffix(".md").unwrap();
         assert_eq!(prompt_relative_path(id), Some(*relative));
         expected.push(filename.to_string());
-        let template = read_workspace_prompt_template(id.into()).unwrap();
+        let template = read_bundled_prompt_template(id.into()).unwrap();
         assert_eq!(template.id, id);
         assert_eq!(template.relative_path, *relative);
         assert_eq!(template.path, format!("pivan-bundled://{relative}"));
@@ -78,11 +78,11 @@ fn complete_fixed_corpus_has_truthful_identity_and_exact_compiled_bytes() {
     assert_eq!(actual, expected);
     assert_eq!(expected.len(), 11);
     assert_eq!(prompt_relative_path("artifact-backup-setup"), None);
-    assert!(read_workspace_prompt_template("artifact-backup-setup".into()).is_err());
+    assert!(read_bundled_prompt_template("artifact-backup-setup".into()).is_err());
     assert!(NativePromptRead
         .bundled_content("harness-prompts/artifact-backup-setup.md")
         .is_err());
-    assert!(read_workspace_prompt_template("../../escape".into()).is_err());
+    assert!(read_bundled_prompt_template("../../escape".into()).is_err());
     assert!(NativePromptRead
         .bundled_content("harness-prompts/missing.md")
         .is_err());

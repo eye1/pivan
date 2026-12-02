@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
-import type { WorkspacePromptTemplate } from "../services/promptTemplates";
+import { renderBundledPromptTemplate } from "../lib/bundledPromptRenderer";
+import type { BundledPromptTemplate } from "../services/promptTemplates";
 
-function template(content: string): WorkspacePromptTemplate {
+function template(content: string): BundledPromptTemplate {
   return {
     id: "epic-assistant",
     relativePath: ".agents/prompts/epic-assistant.md",
@@ -11,10 +11,10 @@ function template(content: string): WorkspacePromptTemplate {
   };
 }
 
-describe("renderWorkspacePromptTemplate", () => {
+describe("renderBundledPromptTemplate", () => {
   it("preserves scalar conversion and null/undefined empty values", () => {
     expect(
-      renderWorkspacePromptTemplate(
+      renderBundledPromptTemplate(
         template("{{number}}/{{boolean}}/{{nil}}/{{absent}}"),
         ["number", "boolean", "nil", "absent"],
         [],
@@ -23,7 +23,7 @@ describe("renderWorkspacePromptTemplate", () => {
     ).toBe("42/false//");
   });
   it("renders repeated placeholders without interpreting inserted braces", () => {
-    const rendered = renderWorkspacePromptTemplate(
+    const rendered = renderBundledPromptTemplate(
       template("Hello {{name}} {{name}} {{body}}"),
       ["name", "body"],
       ["name", "body"],
@@ -35,13 +35,13 @@ describe("renderWorkspacePromptTemplate", () => {
 
   it("rejects unknown placeholders and unexpected values", () => {
     expect(() =>
-      renderWorkspacePromptTemplate(template("Hello {{unknown}}"), ["name"], ["name"], {
+      renderBundledPromptTemplate(template("Hello {{unknown}}"), ["name"], ["name"], {
         name: "Pivan",
       }),
     ).toThrow(/unknown placeholder/);
 
     expect(() =>
-      renderWorkspacePromptTemplate(template("Hello {{name}}"), ["name"], ["name"], {
+      renderBundledPromptTemplate(template("Hello {{name}}"), ["name"], ["name"], {
         name: "Pivan",
         extra: "nope",
       }),
@@ -50,17 +50,17 @@ describe("renderWorkspacePromptTemplate", () => {
 
   it("rejects missing required placeholders and unresolved syntax", () => {
     expect(() =>
-      renderWorkspacePromptTemplate(template("Hello {{name}}"), ["name"], ["name", "body"], {
+      renderBundledPromptTemplate(template("Hello {{name}}"), ["name"], ["name", "body"], {
         name: "Pivan",
       }),
     ).toThrow(/missing required value/);
 
     expect(() =>
-      renderWorkspacePromptTemplate(template("Hello"), ["name"], ["name"], { name: "Pivan" }),
+      renderBundledPromptTemplate(template("Hello"), ["name"], ["name"], { name: "Pivan" }),
     ).toThrow(/required placeholder .* is not present/);
 
     expect(() =>
-      renderWorkspacePromptTemplate(template("Hello {{ name"), ["name"], [], { name: "Pivan" }),
+      renderBundledPromptTemplate(template("Hello {{ name"), ["name"], [], { name: "Pivan" }),
     ).toThrow(/unresolved placeholder syntax/);
   });
 });

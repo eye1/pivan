@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledPrompt } from "./fixtures/bundledPrompts";
-import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+import { readBundledPromptTemplate } from "../services/promptTemplates";
 import { makeReleaseTemplate } from "./factories/epicTaskTemplate";
 import { configureTaskAutostart } from "../services/taskReady";
 import { guidedCreateAutostartChosen } from "../store/slices/uiPrefsSlice";
@@ -51,7 +51,7 @@ vi.mock("../services/taskReady", () => ({
 }));
 
 vi.mock("../services/promptTemplates", () => ({
-  readWorkspacePromptTemplate: vi.fn(async (id) => bundledPrompt(id)),
+  readBundledPromptTemplate: vi.fn(async (id) => bundledPrompt(id)),
 }));
 
 vi.mock("../services/piRpc", () => ({
@@ -504,7 +504,7 @@ describe("startGuidedCreateTaskSession", () => {
   it.each(["guided-create-image-retention", "guided-create-autostart-handoff"] as const)(
     "rejects missing %s during preflight without starting a session",
     async (failedId) => {
-      vi.mocked(readWorkspacePromptTemplate).mockImplementation(async (id) => {
+      vi.mocked(readBundledPromptTemplate).mockImplementation(async (id) => {
         if (id === failedId) throw new Error("native asset unavailable");
         return bundledPrompt(id);
       });
@@ -518,7 +518,7 @@ describe("startGuidedCreateTaskSession", () => {
         expect(piRpcSendInputMock).not.toHaveBeenCalled();
         expect(configureTaskAutostart).not.toHaveBeenCalled();
       } finally {
-        vi.mocked(readWorkspacePromptTemplate).mockImplementation(async (id) => bundledPrompt(id));
+        vi.mocked(readBundledPromptTemplate).mockImplementation(async (id) => bundledPrompt(id));
       }
     },
   );

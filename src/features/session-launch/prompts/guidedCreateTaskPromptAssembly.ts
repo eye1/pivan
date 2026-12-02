@@ -1,8 +1,8 @@
 import {
-  renderWorkspacePromptTemplate,
+  renderBundledPromptTemplate,
   type PromptRenderValues,
-} from "../../../lib/workspacePromptRenderer";
-import type { WorkspacePromptTemplate } from "../../../services/promptTemplates";
+} from "../../../lib/bundledPromptRenderer";
+import type { BundledPromptTemplate } from "../../../services/promptTemplates";
 import type { EpicSummary, WorkspaceSummary } from "../../../types";
 import {
   guidedCreateTaskCategoryGuidance,
@@ -17,9 +17,9 @@ import {
 } from "./guidedCreateTaskPrompt";
 
 export type GuidedCreateTaskPromptAssets = {
-  task: WorkspacePromptTemplate;
-  imageRetention: WorkspacePromptTemplate;
-  autostartHandoff: WorkspacePromptTemplate;
+  task: BundledPromptTemplate;
+  imageRetention: BundledPromptTemplate;
+  autostartHandoff: BundledPromptTemplate;
 };
 
 function compact(value: string): string {
@@ -131,7 +131,7 @@ export function prepareWorkspaceGuidedCreateTaskPrompt({
   const values = buildGuidedCreateTaskPromptValues({ intake, workspace, now });
   return (assets: GuidedCreateTaskPromptAssets) => {
     const parts = [
-      renderWorkspacePromptTemplate(
+      renderBundledPromptTemplate(
         assets.task,
         GUIDED_CREATE_TEMPLATE_KEYS,
         GUIDED_CREATE_TEMPLATE_KEYS,
@@ -145,13 +145,13 @@ export function prepareWorkspaceGuidedCreateTaskPrompt({
       sourcePath: tempPath,
     }));
     const keys = ["imageManifestBlock"];
-    const imageRetention = renderWorkspacePromptTemplate(assets.imageRetention, keys, keys, {
+    const imageRetention = renderBundledPromptTemplate(assets.imageRetention, keys, keys, {
       imageManifestBlock: renderGuidedCreateTaskLiteralContext(
         JSON.stringify(manifest, null, 2),
         "json",
       ),
     });
-    const autostartHandoff = renderWorkspacePromptTemplate(assets.autostartHandoff, [], [], {});
+    const autostartHandoff = renderBundledPromptTemplate(assets.autostartHandoff, [], [], {});
     if (intake.images?.length) parts.push(imageRetention);
     if (intake.autostartImplementation) parts.push(autostartHandoff);
     return parts.join("\n\n");

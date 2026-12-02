@@ -1,4 +1,4 @@
-import type { PromptTemplateId, WorkspacePromptTemplate } from "../services/promptTemplates";
+import type { PromptTemplateId, BundledPromptTemplate } from "../services/promptTemplates";
 
 export type PromptRenderValues = Record<string, string | number | boolean | null | undefined>;
 
@@ -20,8 +20,8 @@ function stringifyPromptValue(value: string | number | boolean | null | undefine
   return String(value);
 }
 
-export function renderWorkspacePromptTemplate(
-  template: WorkspacePromptTemplate,
+export function renderBundledPromptTemplate(
+  template: BundledPromptTemplate,
   allowedKeys: readonly string[],
   requiredKeys: readonly string[],
   values: PromptRenderValues,

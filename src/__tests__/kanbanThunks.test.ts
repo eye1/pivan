@@ -72,7 +72,7 @@ vi.mock("../services/promptTemplates", () => {
     }
   };
   return {
-    readWorkspacePromptTemplate: vi.fn(async (id: string) => ({
+    readBundledPromptTemplate: vi.fn(async (id: string) => ({
       id,
       relativePath: `.agents/prompts/${id}.md`,
       path: `/ws/.agents/prompts/${id}.md`,

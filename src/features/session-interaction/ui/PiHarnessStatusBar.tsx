@@ -69,7 +69,6 @@ export function PiHarnessStatusBar({
           turnCount={turnCount}
           sessionCost={sessionCost}
           elapsed={elapsed}
-          variant="status-bar"
           onOpenModelPicker={onOpenModelPicker}
           onOpenThinkingPicker={onOpenThinkingPicker}
         />

@@ -54,8 +54,7 @@ vi.mock("../features/git/state/gitThunks", () => ({
 }));
 
 vi.mock("../features/git/state/explicitCleanup", () => ({
-  requestHarnessGitCleanup: (dispatch: unknown, reasonPath: string, options?: unknown) =>
-    mockRequestHarnessGitCleanup(dispatch, reasonPath, options),
+  requestHarnessGitCleanup: mockRequestHarnessGitCleanup,
 }));
 
 vi.mock("../sharedComponents", () => ({
@@ -444,9 +443,7 @@ describe("Sidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Diff (⌘3)" }));
 
     expect(mockRequestHarnessGitCleanup).toHaveBeenCalledTimes(1);
-    expect(mockRequestHarnessGitCleanup).toHaveBeenCalledWith(expect.any(Function), "/ws", {
-      bypassCooldown: true,
-    });
+    expect(mockRequestHarnessGitCleanup).toHaveBeenCalledWith(expect.any(Function), "/ws");
   });
 
   it("requests guarded harness cleanup when the diff sidebar surface becomes active programmatically", async () => {
@@ -465,9 +462,7 @@ describe("Sidebar", () => {
     store.dispatch({ type: "uiPrefs/sidebarViewChanged", payload: "diff" });
 
     await waitFor(() =>
-      expect(mockRequestHarnessGitCleanup).toHaveBeenCalledWith(expect.any(Function), "/ws", {
-        bypassCooldown: true,
-      }),
+      expect(mockRequestHarnessGitCleanup).toHaveBeenCalledWith(expect.any(Function), "/ws"),
     );
   });
 

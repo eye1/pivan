@@ -13,13 +13,13 @@ export type PromptTemplateId =
   | "cockpit-widget-analysis"
   | "storage-cleanup";
 
-export type WorkspacePromptTemplate = {
+export type BundledPromptTemplate = {
   id: PromptTemplateId;
   relativePath: string;
   path: string;
   content: string;
 };
 
-export function readWorkspacePromptTemplate(id: PromptTemplateId) {
-  return invoke<WorkspacePromptTemplate>("read_workspace_prompt_template", { id });
+export function readBundledPromptTemplate(id: PromptTemplateId) {
+  return invoke<BundledPromptTemplate>("read_bundled_prompt_template", { id });
 }

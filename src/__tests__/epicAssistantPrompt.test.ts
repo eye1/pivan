@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
 
 vi.mock("../services/promptTemplates", () => ({
-  readWorkspacePromptTemplate: vi.fn(async (id) => bundledPrompt(id)),
+  readBundledPromptTemplate: vi.fn(async (id) => bundledPrompt(id)),
 }));
 
 const epic = {

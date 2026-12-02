@@ -1,7 +1,7 @@
-import { renderWorkspacePromptTemplate } from "../../../lib/workspacePromptRenderer";
+import { renderBundledPromptTemplate } from "../../../lib/bundledPromptRenderer";
 import {
-  readWorkspacePromptTemplate,
-  type WorkspacePromptTemplate,
+  readBundledPromptTemplate,
+  type BundledPromptTemplate,
 } from "../../../services/promptTemplates";
 import type { EpicSummary } from "../../../types";
 
@@ -13,11 +13,11 @@ type EpicAssistantInput = {
 export async function buildWorkspaceEpicAssistantPrompt(
   input: EpicAssistantInput,
 ): Promise<string> {
-  return buildEpicAssistantPrompt(await readWorkspacePromptTemplate("epic-assistant"), input);
+  return buildEpicAssistantPrompt(await readBundledPromptTemplate("epic-assistant"), input);
 }
 
 function buildEpicAssistantPrompt(
-  template: WorkspacePromptTemplate,
+  template: BundledPromptTemplate,
   { epic, workspaceRoot }: EpicAssistantInput,
 ): string {
   const values = {
@@ -29,5 +29,5 @@ function buildEpicAssistantPrompt(
     reposPath: `${epic.path}/repos.json`,
   };
   const keys = Object.keys(values);
-  return renderWorkspacePromptTemplate(template, keys, keys, values);
+  return renderBundledPromptTemplate(template, keys, keys, values);
 }

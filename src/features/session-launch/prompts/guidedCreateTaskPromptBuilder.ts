@@ -1,4 +1,4 @@
-import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
+import { readBundledPromptTemplate } from "../../../services/promptTemplates";
 import {
   buildGuidedCreateTaskPrompt,
   prepareWorkspaceGuidedCreateTaskPrompt,
@@ -10,9 +10,9 @@ export async function prepareGuidedCreateTaskLaunchPrompt(
   const snapshot = { ...input, now: input.now ?? new Date() };
   prepareWorkspaceGuidedCreateTaskPrompt(snapshot);
   const [task, imageRetention, autostartHandoff] = await Promise.all([
-    readWorkspacePromptTemplate("guided-create-task"),
-    readWorkspacePromptTemplate("guided-create-image-retention"),
-    readWorkspacePromptTemplate("guided-create-autostart-handoff"),
+    readBundledPromptTemplate("guided-create-task"),
+    readBundledPromptTemplate("guided-create-image-retention"),
+    readBundledPromptTemplate("guided-create-autostart-handoff"),
   ]);
   const assets = { task, imageRetention, autostartHandoff };
   return {

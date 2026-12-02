@@ -311,7 +311,7 @@ fn prompt_connected_read_ignores_missing_colliding_and_hostile_legacy_files() {
     let _home = crate::test_support::HomeGuard::set(home.path());
     let root = home.path().join("workspace");
     fixture(&root);
-    let read = crate::prompt_template_ops::read_workspace_prompt_template;
+    let read = crate::prompt_template_ops::read_bundled_prompt_template;
     let _runtime = RuntimeWorkspaceRootGuard::clear();
     let baseline = read("guided-create-task".into()).unwrap().content;
     assert!(read("../unknown".into())

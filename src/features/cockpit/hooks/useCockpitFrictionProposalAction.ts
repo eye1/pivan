@@ -13,7 +13,7 @@ import { findTaskForPath } from "../../workspace/model/project-tree";
 import { selectCockpitFriction, selectCockpitTaskPath } from "../state/cockpitSelectors";
 import { parseFrictionEntries } from "../domain/friction-parser";
 import { buildCockpitFrictionProposalPrompt } from "../model/cockpitFrictionProposalPrompt";
-import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
+import { readBundledPromptTemplate } from "../../../services/promptTemplates";
 
 export interface CockpitFrictionProposalAction {
   disabledReason: string | null;
@@ -173,7 +173,7 @@ export function useCockpitFrictionProposalAction({
     };
     try {
       currentEntry();
-      const template = await readWorkspacePromptTemplate("cockpit-friction-proposal").catch(() => {
+      const template = await readBundledPromptTemplate("cockpit-friction-proposal").catch(() => {
         throw new Error("Unable to load the friction proposal prompt.");
       });
       if (token !== generation.current) return;
