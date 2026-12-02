@@ -3,7 +3,7 @@ from datetime import timedelta
 import pytest
 
 from test_task_retention_policy import policy, NOW, DONE, CANCELLED
-from test_task_retention import retention
+from retention_workspace import retention
 
 
 def dated(text, at=NOW):

@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 import pytest
 
-from test_task_retention import retention, workspace  # noqa: F401
+from retention_workspace import retention
 import task_retention_identity as identities
 
 

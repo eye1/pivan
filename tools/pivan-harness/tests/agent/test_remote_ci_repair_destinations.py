@@ -2,7 +2,7 @@ import json
 import shutil
 
 import pytest
-from test_remote_ci_repair_tasks import repair, incident, inspect, provider, locator, saved_catalog, create  # noqa: F401
+from remote_ci_repair_fixture import repair as repair, incident as incident, inspect, provider, locator, saved_catalog, create
 from test_rh_create_task_stub import git
 
 

@@ -1,8 +1,6 @@
 import json
-import os
 
 import pytest
-from test_task_retention import workspace  # noqa: F401
 from task_scratch_categories import verify, receipt_name, resolve
 import storage_disposable as storage
 

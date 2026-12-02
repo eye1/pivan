@@ -3,11 +3,10 @@ from unittest.mock import patch
 
 import pytest
 
-from test_task_retention import NOW, retention, workspace  # noqa: F401
+from retention_workspace import NOW, retention
 import task_retention_policy as policy
 import task_retention_branches as branches
-from test_origin_branch_retention import branch_fixture, rows  # noqa: F401
-from test_task_retention_worktrees import resources  # noqa: F401
+from origin_branch_fixture import rows
 import task_retention_worktrees as worktrees
 import subprocess
 import json

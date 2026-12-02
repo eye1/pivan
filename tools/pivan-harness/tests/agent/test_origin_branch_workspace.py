@@ -6,8 +6,8 @@ import sys
 
 import pytest
 
-from test_origin_branch_retention import branch_fixture, rows  # noqa: F401
-from test_task_retention import workspace, git, retention  # noqa: F401
+from origin_branch_fixture import rows
+from retention_workspace import git
 
 branches = importlib.import_module("task_retention_branches")
 REAL_API = branches.api

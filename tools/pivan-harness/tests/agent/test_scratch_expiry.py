@@ -1,13 +1,12 @@
 from datetime import timedelta
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 
 import pytest
 
-from test_task_retention import workspace, NOW, git, retention  # noqa: F401
+from retention_workspace import NOW, git, retention
 from test_terminal_worktree_retention import close
 from test_rh_kanban_remote_ci import canonical
 from task_resource_fence import state_directory

@@ -3,8 +3,7 @@ import json
 
 import pytest
 
-from test_task_retention import workspace, NOW, git, retention  # noqa: F401
-from test_task_retention_worktrees import resources  # noqa: F401
+from retention_workspace import NOW, git, retention
 from test_scheduled_worktrees import positive_ci, save_task
 import task_retention_policy as policy
 import task_retention_scheduled as scheduled
