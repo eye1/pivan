@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type RefObject,
+} from "react";
 import type {
   GitChangedFile,
   GitComparison,
@@ -98,9 +106,11 @@ function useInitialFileDefault(
         )
       : null;
   const firstKey = first ? comparisonSelectionKey(first) : null;
+  const readFirstSelection = useEffectEvent(() => first);
   useEffect(() => {
-    if (first) selectDefault(first);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (firstKey === null) return;
+    const selection = readFirstSelection();
+    if (selection) selectDefault(selection);
   }, [firstKey, selectDefault]);
 }
 

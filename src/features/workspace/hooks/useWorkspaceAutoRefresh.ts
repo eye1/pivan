@@ -20,8 +20,7 @@ export function useWorkspaceAutoRefresh() {
 
   useEffect(() => {
     void dispatch(loadWorkspaceFromCurrentDirectory());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [dispatch]);
 
   useEffect(() => {
     const maybeRefreshWorkspace = () => {

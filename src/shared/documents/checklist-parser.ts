@@ -96,7 +96,7 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
 
 export function normalizeChecklistHeading(heading: string) {
   return heading
-    .replace(/[👉✅🟡🔴🔵☑️☑]/g, "") // eslint-disable-line no-misleading-character-class
+    .replace(/[👉✅🟡🔴🔵☑]\uFE0F?/gu, "")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();

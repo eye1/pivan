@@ -92,6 +92,7 @@ describe("useWorkspaceAutoRefresh", () => {
       );
     });
 
+    expect(mockLoadWorkspaceFromCurrentDirectory).toHaveBeenCalledTimes(1);
     expect(addWindowListener).toHaveBeenCalledWith("focus", expect.any(Function));
     expect(removeWindowListener).toHaveBeenCalledWith("focus", expect.any(Function));
   });
