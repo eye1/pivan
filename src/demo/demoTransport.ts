@@ -13,16 +13,14 @@ import type {
   UnlistenFn,
 } from "../services/nativeTransport";
 
-/** @public */
-export const DEMO_PASSTHROUGH_COMMANDS: Readonly<Record<string, string>> = {
+const DEMO_PASSTHROUGH_COMMANDS: Readonly<Record<string, string>> = {
   complete_dev_bridge_command: "returns bridge command results to the local bridge client",
   write_self_screenshot: "writes capture-self PNGs into the run's screenshot folder",
   capture_native_snapshot: "captures the development app's own native WebView",
   get_about_info: "launcher readiness checks the isolated instance identity",
 };
 
-/** @public */
-export const DEMO_PASSTHROUGH_CHANNELS: Readonly<Record<string, string>> = {
+const DEMO_PASSTHROUGH_CHANNELS: Readonly<Record<string, string>> = {
   "pivan-dev-bridge": "receives bridge commands that drive the demo",
   "native-edit-menu-action": "native Edit menu Select All routing; carries no data",
 };

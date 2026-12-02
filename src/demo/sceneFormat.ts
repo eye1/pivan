@@ -1,8 +1,7 @@
 import { DemoMockError, validateDemoOverlay } from "./mockFormat.ts";
 import type { ScreenshotMethod } from "../services/devBridgeEvents.ts";
 
-/** @public */
-export const SCENE_SCHEMA_VERSION = 1;
+const SCENE_SCHEMA_VERSION = 1;
 
 const SCENE_BRIDGE_COMMANDS = ["click-selector", "scroll-selector", "set-input-value"] as const;
 type SceneBridgeCommand = (typeof SCENE_BRIDGE_COMMANDS)[number];
@@ -44,7 +43,6 @@ export interface DemoScene {
   steps: SceneStep[];
 }
 
-/** @public */
 export class DemoSceneError extends Error {
   readonly source: string;
   readonly path: string;
@@ -261,7 +259,6 @@ function parseStep(check: SceneChecker, value: unknown, index: number): SceneSte
   }
 }
 
-/** @public */
 export function parseDemoScene(value: unknown, source: string): DemoScene {
   const check = new SceneChecker(source);
   const scene = check.object(value, "$", [

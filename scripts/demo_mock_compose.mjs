@@ -4,10 +4,14 @@ import { lstatSync, readFileSync, readdirSync, writeFileSync, renameSync } from 
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  composeDemoMock,
+  emptyDemoMock,
+  DEMO_OVERLAY_MAX_BYTES,
+  DemoMockError,
+} from "../src/demo/mockFormat.ts";
+
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const { composeDemoMock, emptyDemoMock, DEMO_OVERLAY_MAX_BYTES, DemoMockError } = await import(
-  join(repo, "src/demo/mockFormat.ts")
-);
 
 function fail(message) {
   console.error(`ERROR: ${message}`);

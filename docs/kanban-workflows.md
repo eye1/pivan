@@ -356,12 +356,11 @@ the approved outcome and independent gates. Rendered-contract tests prove routin
 compatibility, not future model obedience or installed adoption.
 
 `prompts/kanbanDispatcherPrompt.ts` owns feature-local context and stage guidance.
-The native corpus supplies `src-tauri/harness-prompts/kanban-dispatcher.md` for actual
-Start dispatch. The synchronous compatibility renderer keeps a feature-local fixed shell to
-respect the frontend/native import boundary. Both share context/stage guidance and
-one strict single-pass composer; real-asset equality tests prevent shell drift.
-Neither uses workspace fallback reads. Real-asset/parity tests plus disposable actual dispatch protect the
-seam. Other prompts and historical transcripts are unchanged; [guidance adoption](bundled-harness-skills.md#bundled-harness-skills)
+The native corpus supplies `src-tauri/harness-prompts/kanban-dispatcher.md` for
+Start dispatch. The async builder uses one strict single-pass composer, without
+workspace fallback reads. Tests exercise that builder with the real asset and
+reject invalid templates; disposable dispatch can exercise the native seam.
+Other prompts and historical transcripts are unchanged; [guidance adoption](bundled-harness-skills.md#bundled-harness-skills)
 applies. Resource prose follows the current
 [Closed at-only retention authority](task-scratch.md#current-closure-policy).
 
