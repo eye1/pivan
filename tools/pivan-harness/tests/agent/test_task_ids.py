@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from task_ids import normalize_selector, require_task_id
+from task_ids import canonical_evidence_ids, normalize_selector, require_task_id
 
 
 @pytest.fixture
@@ -40,6 +40,20 @@ def test_installed_entrypoint_refuses_invalid_paths_before_lock_mutation(workspa
     assert result.returncode == 1
     assert "migration required" in result.stderr
     assert not target.exists()
+
+
+def test_migration_association_resolves_evidence_but_never_task_selectors(workspace):
+    old = "epics/E0001-example/T001-example"
+    new = "epics/E0001-example/T0001-example"
+    association = workspace / ".pivan/task-id-associations.json"
+    association.parent.mkdir()
+    assert canonical_evidence_ids(workspace, {"T001", "T0002"}) == {"T0002"}
+    association.write_text(json.dumps({"schemaVersion": 1, "paths": {old: new}}))
+    before = association.read_bytes()
+    assert canonical_evidence_ids(workspace, {"T001", "T0002"}) == {"T0001", "T0002"}
+    with pytest.raises(ValueError, match="migration required"):
+        normalize_selector("T001")
+    assert association.read_bytes() == before
 
 
 def test_shared_cross_language_identity_fixture():

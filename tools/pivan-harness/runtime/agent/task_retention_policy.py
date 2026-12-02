@@ -6,10 +6,6 @@ import json
 import re
 from task_cleanup_configuration import Policy
 
-RETENTION = timedelta(days=7)
-SCRATCH_RETENTION = timedelta(days=7)
-DISPOSABLE_SCRATCH_RETENTION = timedelta(hours=6)
-WORKTREE_RETENTION = timedelta(hours=6)
 TERMINAL = {"✅ Done": "Done", "❌ Cancelled": "Cancelled"}
 
 
@@ -106,22 +102,7 @@ def plan_scratch(checklist, metadata, revision, now, *, category=None, policy=No
     return current_closure(checklist, now, seconds)
 
 
-def validate_legacy_worktree_clock(record):
-    epoch = instant(record["clockAt"])
-    first, last = instant(record["firstObservedAt"]), instant(record["lastObservedAt"])
-    if last < first or epoch > first:
-        raise ValueError("corrupt physical worktree observation")
-    if record["clockSource"] == "first-observed grace":
-        if epoch != first:
-            raise ValueError("physical worktree grace predates observation")
-    elif record["clockSource"] == "physical creation":
-        if instant(record.get("createdAt")) != epoch:
-            raise ValueError("physical creation disagrees with retained clock")
-    else:
-        raise ValueError("unknown physical worktree clock source")
-
-
-def plan_worktree(checklist, metadata, revision, previous, now, *, policy=None):
+def plan_worktree(checklist, now, *, policy=None):
     decision = current_closure(checklist, now, (policy or Policy()).worktreeSeconds)
     if decision["state"] == "nonterminal":
         record = {"generation": None, "terminalAt": None, "notTerminalSince": iso(now),
@@ -131,37 +112,3 @@ def plan_worktree(checklist, metadata, revision, previous, now, *, policy=None):
                   "clockAt": decision["closedAt"], "clockSource": "terminal timestamp",
                   "firstObservedAt": iso(now), "lastObservedAt": iso(now)}
     return decision, record
-
-
-def plan_clock(checklist, metadata, revision, previous, now, *, retention=RETENTION):
-    if now.tzinfo is None or now.utcoffset() != timedelta(0):
-        raise ValueError("injected clock must be UTC")
-    generation = terminal_generation(checklist, metadata, revision)
-    if generation is None:
-        return {"state": "nonterminal", "reason": "task is not terminal"}, {
-            "generation": None, "terminalAt": None, "notTerminalSince": iso(now),
-            "firstObservedAt": iso(now), "lastObservedAt": iso(now),
-        }
-    terminal_at = generation["terminalAt"]
-    if terminal_at and instant(terminal_at) > now:
-        raise ValueError("future terminal timestamp")
-    if previous is not None and instant(previous["lastObservedAt"]) > now:
-        raise ValueError("clock rollback")
-    if previous is not None and previous.get("generation") == generation["generation"]:
-        epoch = instant(previous["clockAt"])
-        if epoch > now or instant(previous["firstObservedAt"]) > now:
-            raise ValueError("clock rollback or corrupt grace record")
-        record = {**previous, "lastObservedAt": iso(now)}
-    else:
-        use_terminal = terminal_at and (previous is None or terminal_at != previous.get("terminalAt"))
-        if previous and previous.get("notTerminalSince") and terminal_at:
-            use_terminal = use_terminal and instant(terminal_at) > instant(previous["notTerminalSince"])
-        if previous and previous.get("terminalAt") and terminal_at and instant(terminal_at) < instant(previous["terminalAt"]):
-            raise ValueError("terminal history moved backwards")
-        epoch = instant(terminal_at) if use_terminal else now
-        record = {**generation, "firstObservedAt": iso(now), "lastObservedAt": iso(now),
-                  "clockAt": iso(epoch), "clockSource": "terminal timestamp" if use_terminal else "first-observed grace"}
-    eligible = epoch + retention
-    return {"state": "eligible" if now >= eligible else "retained",
-            "reason": record["clockSource"],
-            "eligibleAt": iso(eligible), "generation": generation["generation"]}, record

@@ -20,6 +20,7 @@ import uuid
 
 from task_resource_fence import (AdmissionBusy, admission, maintenance, state_directory,
                                  revisions, verify_admission, verify_maintenance, DIRECTORY_FLAGS)
+from task_retention_compat import validate_generation_records, validate_physical_records
 from task_retention_policy import plan_scratch, iso, instant, terminal_generation
 from task_retention_provenance import snapshot, terminal_transition
 from task_scratch import EPIC_ID, TASK_ID, no_symlink_components, path_identity, task_scratch_path, task_workspace
@@ -87,41 +88,12 @@ def read_ledger(root):
         from task_retention_progress import validate
         validate(data["sweepProgress"])
     import task_retention_scheduled as scheduled
-    scheduled.validate_records(data.get("worktrees", {}))
+    validate_physical_records(data.get("worktrees", {}))
     terminals = data.get("worktreeTerminals", {})
     scheduled.validate_terminal_records(terminals)
     import task_retention_branches as branches
     branches.validate_effects(data.get("originBranchEffects", {}))
     return data
-
-
-def validate_generation_records(records):
-    if not isinstance(records, dict) or len(records) > 100000:
-        raise ValueError("invalid/bounded terminal generation ledger")
-    try:
-        for record in records.values():
-            if not isinstance(record, dict):
-                raise ValueError("invalid generation record")
-            first, last = instant(record["firstObservedAt"]), instant(record["lastObservedAt"])
-            if last < first:
-                raise ValueError("reversed observation history")
-            if record.get("generation") is None:
-                if instant(record["notTerminalSince"]) != first or record.get("terminalAt") is not None:
-                    raise ValueError("invalid ineligible tombstone")
-            else:
-                if not isinstance(record["generation"], str) or not re.fullmatch(r"[a-f0-9]{64}", record["generation"]):
-                    raise ValueError("invalid generation identity")
-                clock = instant(record["clockAt"])
-                if record.get("clockSource") == "first-observed grace":
-                    if clock != first:
-                        raise ValueError("grace clock predates observation")
-                elif record.get("clockSource") == "terminal timestamp":
-                    if clock != instant(record["terminalAt"]) or clock > first:
-                        raise ValueError("invalid terminal clock")
-                else:
-                    raise ValueError("invalid clock source")
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError("corrupt retention generation ledger; preserve resources") from exc
 
 
 def persist(fd, data):

@@ -61,8 +61,21 @@ def test_legacy_physical_records_preserved_but_never_inherited(resources):
     state = root / "tmp/.pivan-maintenance"
     state.mkdir(exist_ok=True)
     ledger_path = state / "retention-v1.json"
+    grace = {"task": str(task.relative_to(root)), "target": str(path),
+             "generation": "a" * 64, "terminalAt": None,
+             "clockSource": "first-observed grace", "clockAt": policy.iso(NOW - timedelta(days=30)),
+             "firstObservedAt": policy.iso(NOW - timedelta(days=30)), "lastObservedAt": policy.iso(NOW)}
     ledger_path.write_text(json.dumps({"schemaVersion": 1, "workspace": str(root),
-        "tasks": {}, "worktrees": legacy, "reports": []}))
+        "tasks": {}, "worktrees": legacy, "worktreeTerminals": {identity: grace}, "reports": []}))
+    checklist = task / "checklist.md"
+    dated = checklist.read_text()
+    checklist.write_text("## Status: ✅ Done\n")
+    undated = retention.sweep(root, apply=True, now=NOW)
+    assert path.exists() and undated["counts"]["deleted"] == 0
+    assert any(row.get("target") == str(path) and row["state"] == "skipped" and "Closed at" in row["reason"]
+               for row in undated["items"]), undated
+    assert retention.read_ledger(root)["worktreeTerminals"][identity] == grace
+    checklist.write_text(dated)
     result = retention.sweep(root, apply=True, now=NOW)
     assert path.exists() and result["counts"]["deleted"] == 0
     ledger = retention.read_ledger(root)

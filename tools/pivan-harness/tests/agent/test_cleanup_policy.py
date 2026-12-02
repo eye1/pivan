@@ -47,7 +47,7 @@ def test_custom_scratch_and_worktree_boundary(hours, offset):
     expected = "retained" if offset < 0 else "eligible"
     assert policy.plan_scratch(text, None, None, at, policy=snapshot)["state"] == expected
     assert policy.plan_scratch(text, None, None, at, category="disposable", policy=snapshot)["state"] == expected
-    assert policy.plan_worktree(text, None, None, None, at, policy=snapshot)[0]["state"] == expected
+    assert policy.plan_worktree(text, at, policy=snapshot)[0]["state"] == expected
 
 
 def test_reversed_periods_expire_siblings_without_invalidating_disposable(workspace):

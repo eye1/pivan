@@ -9,7 +9,7 @@ The scheduler deletes closed tasks' scratch, worktrees and origin branches. A wr
 ## Decision
 
 - **Observation is not permission.** A planned row, a name, a receipt or an earlier observation is a hint. Every effect is gated by fresh, independent proof of exact identity (inode, type and birth, never the saved device number), lifecycle and ownership, taken at the effect.
-- **Clocks.** Terminal age comes only from the owner-written terminal timestamp of the current closure. mtime, display dates, commit time and board position are never a clock. Git provenance only distinguishes generations. Reopen or reclose, and any new resource admission after the recorded terminal epoch, earns a fresh grace period. Missing or reopened identities keep bounded tombstones so a restored task cannot resurrect an expired clock.
+- **Clocks.** Scheduled age comes only from the checklist owner's current `Closed at`. Legacy ledger clocks are validated as saved data, never used to calculate age. An open task or a terminal task without a usable current closure date stays protected. A started-effect journal may identify the original target for reconciliation; it cannot supply a closure date.
 - **Exclusion.** Participants hold a shared lease on the workspace directory inode; a task's scratch effects additionally hold an exclusive lease on its own inode, taken in the order shared workspace then exclusive task. Maintenance has its own single-flight inode. Allocators never take it and never wait on an active setup. Participant activity and long-lived shared holders are not an expiry veto, but a disappearing or uninspectable process is uncertainty, not permission, and the whole selected workspace stays protected.
 - **Two-phase effects.** The root stamp is dirtied before any effect so a partial mutation or lost reply cannot be mistaken for a clean sample. Started effects are journaled, survive missing links, receipts and registrations, and are reconciled rather than repeated. An absent worktree name is reserved atomically with a journaled regular inode and only pinned registration descriptors are operated on, because Git's worktree removal can delete a recreated directory. A partial registration transaction cannot unblock origin deletion.
 - **Scope only narrows.** A scope or smoke filter may exclude candidates, never add one, and never narrows the uncertainty feeding origin safety.
@@ -33,6 +33,7 @@ The scheduler deletes closed tasks' scratch, worktrees and origin branches. A wr
 - `tools/pivan-harness/runtime/agent/source_worktree_destructive.py`
 - `tools/pivan-harness/runtime/agent/task_retention.py`
 - `tools/pivan-harness/runtime/agent/task_retention_branches.py`
+- `tools/pivan-harness/runtime/agent/task_retention_compat.py`
 - `tools/pivan-harness/runtime/agent/task_retention_discovery.py`
 - `tools/pivan-harness/runtime/agent/task_retention_identity.py`
 - `tools/pivan-harness/runtime/agent/task_retention_objects.py`

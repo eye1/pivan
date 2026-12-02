@@ -6,7 +6,8 @@ import os
 import subprocess
 import time
 
-from task_retention_policy import plan_worktree, validate_legacy_worktree_clock, iso
+from task_retention_compat import validate_generation_records
+from task_retention_policy import plan_worktree, iso
 from task_resource_fence import verify_admission, verify_maintenance
 import task_retention_worktrees as worktrees
 import task_retention_identity as identities
@@ -20,18 +21,6 @@ def physical_identity(resource, proof):
         value.extend([proof["mode"], [[path, identities.normalized(value)] for path, value in proof["ancestors"]],
                       [identities.normalized(entry[0]), entry[1]] if entry else None])
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
-
-
-def associated(root, task, metadata, ledger, *, discovery_inventory=None, cancelled=lambda: False):
-    from task_retention_discovery import Inventory
-    from task_retention import canonical_tasks
-    from task_retention_progress import planning
-    if isinstance(discovery_inventory, Inventory):
-        inventory = discovery_inventory
-    else:
-        with planning():
-            inventory = Inventory(root, canonical_tasks(root), ledger, cancelled=cancelled)
-    return inventory.associated(task), inventory.failures
 
 
 def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, tasks=None, on_row=None):
@@ -61,7 +50,7 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, t
             if progress:
                 progress.stage("worktree-planning", key)
             with planning(deadline):
-                checklist, metadata, revision = claims.state(root, task, now)
+                checklist, _, _ = claims.state(root, task, now)
             proofs = []
             for resource in resources:
                 try:
@@ -77,7 +66,7 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, t
                 identity = resource.get("journalKey") or physical_identity(resource, proof)
                 try:
                     previous = records.get(identity, ledger.get("worktreeTerminals", {}).get(identity))
-                    decision, record = plan_worktree(checklist, metadata, revision, previous, now, policy=getattr(retention, "policy", None))
+                    decision, record = plan_worktree(checklist, now, policy=getattr(retention, "policy", None))
                     record.update(task=key, target=str(resource["path"]))
                     if previous and previous.get("removalProof"):
                         record["removalProof"] = previous["removalProof"]
@@ -144,7 +133,6 @@ def apply(root, root_fd, fd, ledger, row, now, retention, app_pid, parent_stream
 
 
 def validate_terminal_records(records):
-    from task_retention import validate_generation_records
     validate_generation_records(records)
     for key, record in records.items():
         if not isinstance(key, str) or len(key) != 64 or any(ch not in "0123456789abcdef" for ch in key):
@@ -155,17 +143,3 @@ def validate_terminal_records(records):
         if isinstance(proof, dict) and proof.get("mode") is not None:
             import task_retention_orphans as orphans
             orphans.validate_proof(proof)
-
-
-def validate_records(records):
-    if not isinstance(records, dict) or len(records) > 100000:
-        raise ValueError("invalid/bounded physical worktree ledger")
-    for key, record in records.items():
-        if not isinstance(key, str) or len(key) != 64 or any(ch not in "0123456789abcdef" for ch in key):
-            raise ValueError("invalid physical worktree identity")
-        if not isinstance(record, dict):
-            raise ValueError("invalid physical worktree clock")
-        try:
-            validate_legacy_worktree_clock(record)
-        except (ValueError, TypeError, KeyError) as exc:
-            raise ValueError("corrupt physical worktree ledger; preserve resources") from exc
