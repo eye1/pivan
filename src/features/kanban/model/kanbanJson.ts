@@ -685,11 +685,10 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
   if (pushback) requiredKeys(pushback, PUSHBACK_KEYS, "kanban.json.pushback");
 
   const scheduler =
-    item.scheduler === null ? null : record(item.scheduler, "kanban.json.scheduler");
+    item.scheduler === null ? null : { ...record(item.scheduler, "kanban.json.scheduler") };
   if (scheduler) {
-    const currentScheduler = { ...scheduler };
-    delete currentScheduler.deadline;
-    requiredKeys(currentScheduler, SCHEDULER_KEYS, "kanban.json.scheduler");
+    delete scheduler.deadline;
+    requiredKeys(scheduler, SCHEDULER_KEYS, "kanban.json.scheduler");
     const runState = nullableString(scheduler.runState, "kanban.json.scheduler.runState");
     if (runState !== null && !RUN_STATES.has(runState as KanbanSchedulerRunState)) {
       throw new Error("kanban.json scheduler.runState is invalid.");
@@ -786,7 +785,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
       : null,
     scheduler: scheduler
       ? {
-          ...Object.fromEntries(Object.entries(scheduler).filter(([key]) => key !== "deadline")),
+          ...scheduler,
           runState: nullableString(
             scheduler.runState,
             "kanban.json.scheduler.runState",
