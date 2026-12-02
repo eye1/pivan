@@ -171,7 +171,7 @@ describe("storage footer facts", () => {
       const before = store.getState();
       const serialized = JSON.stringify(before);
       const view = renderWithProviders(<StorageUsageFooter />, { store });
-      expect(view.container.querySelector(".storage-usage-heading")).toHaveTextContent(/^Storage$/);
+      expect(view.container.querySelector(".storage-usage-status")).toBeEmptyDOMElement();
       expect(view.container.querySelectorAll("dt small")).toHaveLength(0);
       expect(displayedLabels()).toEqual([
         labels[1],
@@ -218,8 +218,8 @@ describe("storage footer facts", () => {
   it("preserves non-target heading statuses without replacing suppressed stale output", () => {
     const store = storeWithRoot();
     const view = renderWithProviders(<StorageUsageFooter />, { store });
-    const heading = () => view.container.querySelector(".storage-usage-heading")!;
-    expect(heading()).toHaveTextContent("Measuring…");
+    const headingStatus = () => view.container.querySelector(".storage-usage-status")!;
+    expect(headingStatus()).toHaveTextContent("Measuring…");
     const unknown = snapshot();
     unknown.categories = unknown.categories.map(() => ({
       allocatedBytes: null,
@@ -227,20 +227,20 @@ describe("storage footer facts", () => {
       issues: 1,
     })) as StorageUsageSnapshot["categories"];
     act(() => receive(store, { ...unknown, refreshing: true }));
-    expect(heading()).toHaveTextContent("Measuring…");
+    expect(headingStatus()).toHaveTextContent("Measuring…");
     act(() => receive(store, unknown));
-    expect(heading()).toHaveTextContent("Not measured");
+    expect(headingStatus()).toHaveTextContent("Not measured");
     act(() => receive(store, null, "unavailable"));
-    expect(heading()).toHaveTextContent("Unavailable");
+    expect(headingStatus()).toHaveTextContent("Unavailable");
     act(() => receive(store, snapshot({ refreshing: true })));
-    expect(heading()).toHaveTextContent("Refreshing…");
+    expect(headingStatus()).toHaveTextContent("Refreshing…");
     act(() => receive(store, snapshot({ stale: true, refreshing: true })));
-    expect(heading()).toHaveTextContent(/^Storage$/);
+    expect(headingStatus()).toBeEmptyDOMElement();
     expect(view.container.querySelectorAll("dt small")).toHaveLength(0);
     for (const label of labels)
       expect(categoryDefinition(label)).toHaveAttribute("aria-label", `${label}: 0 B, Stale`);
     act(() => receive(store, snapshot()));
-    expect(heading()).toHaveTextContent(/^Storage$/);
+    expect(headingStatus()).toBeEmptyDOMElement();
     expect(view.container.querySelectorAll("dt small")).toHaveLength(0);
     expect(read).not.toHaveBeenCalled();
   });
@@ -581,7 +581,7 @@ describe("storage footer facts", () => {
     value.categories[4] = { allocatedBytes: 1024, status: "partial", issues: 2 };
     value.categories[5] = { allocatedBytes: null, status: "unavailable", issues: 1 };
     receive(store, value);
-    renderWithProviders(<StorageUsageFooter />, { store });
+    const view = renderWithProviders(<StorageUsageFooter />, { store });
     expect(screen.getByText("1 TiB")).toBeInTheDocument();
     expect(screen.getByText("1 KiB").parentElement).toHaveAttribute(
       "aria-label",
@@ -593,7 +593,7 @@ describe("storage footer facts", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Partial", { selector: "dt small" })).not.toBeInTheDocument();
     act(() => receive(store, null, "Transport unavailable"));
-    expect(screen.getByText("Storage").parentElement).toHaveTextContent(/^Storage$/);
+    expect(view.container.querySelector(".storage-usage-status")).toBeEmptyDOMElement();
     expect(screen.queryByText("Stale")).not.toBeInTheDocument();
     expect(screen.getByText("1 TiB")).toBeInTheDocument();
     expect(categoryDefinition("Main repos")).toHaveAttribute(
@@ -603,7 +603,7 @@ describe("storage footer facts", () => {
     expect(store.getState().workspace.storageUsage.error).toBe("Transport unavailable");
     expect(store.getState().workspace.storageUsage.snapshot).toBe(value);
     act(() => receive(store, snapshot({ stale: true, observedAt: Date.now() - 600_001 })));
-    expect(screen.getByText("Storage").parentElement).toHaveTextContent(/^Storage$/);
+    expect(view.container.querySelector(".storage-usage-status")).toBeEmptyDOMElement();
     expect(screen.queryByText("Stale")).not.toBeInTheDocument();
     expect(categoryDefinition("Main repos")).toHaveAttribute(
       "aria-label",

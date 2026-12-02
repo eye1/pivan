@@ -42,6 +42,10 @@ const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
         "harness-prompts/cockpit-widget-analysis.md",
         include_str!("../harness-prompts/cockpit-widget-analysis.md"),
     ),
+    (
+        "harness-prompts/storage-cleanup.md",
+        include_str!("../harness-prompts/storage-cleanup.md"),
+    ),
 ];
 const _: () = {
     let mut index = 0;

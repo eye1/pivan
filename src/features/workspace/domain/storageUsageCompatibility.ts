@@ -1,3 +1,12 @@
+export const STORAGE_CATEGORY_LABELS = [
+  "Main repos",
+  "Worktrees",
+  "Task files",
+  "Artifacts",
+  "Disposable scratches",
+  "Other scratches",
+] as const;
+
 type StorageReading = {
   allocatedBytes: number | null;
   observedAt?: number | null;

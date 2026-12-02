@@ -109,54 +109,56 @@ describe("inferTaskForResumedPiSession", () => {
     },
   );
 
-  it.each([false, true])(
-    "preserves new widget role on Resume including compact history=%s",
-    (compact) => {
-      const text = `You are a dedicated Pivan widget-analysis session launched from an Indicators widget wrench.\nSource: ${task356.path}`;
-      const entries: PiRpcActivityEntry[] = [
-        compact
-          ? {
-              type: "compact",
-              id: "prompt",
-              originalType: "user-input",
-              title: "User",
-              detail: text,
-              ts: 1,
-            }
-          : { type: "user-input", text, ts: 1 },
-        {
-          type: "tool-use",
-          id: "artifact",
-          name: "read",
-          input: { path: `${task356.path}/checklist.md` },
-          ts: 2,
-        },
-      ];
-      expect(
-        inferTaskForResumedPiSession({
-          workspace: workspace(),
-          session: { label: "T0356 renamed" },
-          entries,
-        }),
-      ).toBeNull();
-      expect(
-        inferTaskForResumedPiSession({
-          workspace: workspace(),
-          session: {},
-          entries: [
-            ...entries,
-            {
-              type: "initial-prompt",
-              text: "explicit",
-              taskPath: task356.path,
-              source: "manual",
-              ts: 3,
-            },
-          ],
-        })?.taskPath,
-      ).toBe(task356.path);
-    },
-  );
+  it.each([
+    ["widget-analysis session launched from an Indicators widget wrench.", false],
+    ["widget-analysis session launched from an Indicators widget wrench.", true],
+    ["storage cleanup session launched from the Storage widget wrench.", false],
+    ["storage cleanup session launched from the Storage widget wrench.", true],
+  ] as const)("excludes the %s from heuristic adoption on Resume (compact=%s)", (role, compact) => {
+    const text = `You are a dedicated Pivan ${role}\nReport: ${task356.path}`;
+    const entries: PiRpcActivityEntry[] = [
+      compact
+        ? {
+            type: "compact",
+            id: "prompt",
+            originalType: "user-input",
+            title: "User",
+            detail: text,
+            ts: 1,
+          }
+        : { type: "user-input", text, ts: 1 },
+      {
+        type: "tool-use",
+        id: "artifact",
+        name: "read",
+        input: { path: `${task356.path}/checklist.md` },
+        ts: 2,
+      },
+    ];
+    expect(
+      inferTaskForResumedPiSession({
+        workspace: workspace(),
+        session: { label: "T0356 renamed" },
+        entries,
+      }),
+    ).toBeNull();
+    expect(
+      inferTaskForResumedPiSession({
+        workspace: workspace(),
+        session: {},
+        entries: [
+          ...entries,
+          {
+            type: "initial-prompt",
+            text: "explicit",
+            taskPath: task356.path,
+            source: "manual",
+            ts: 3,
+          },
+        ],
+      })?.taskPath,
+    ).toBe(task356.path);
+  });
 
   it("does not classify quoted analysis text in later activity as the initial role", () => {
     expect(
