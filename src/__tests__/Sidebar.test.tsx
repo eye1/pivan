@@ -74,7 +74,7 @@ vi.mock("../parsers/status-helpers", async (importOriginal) => ({
   computeEpicProgressPercent: vi.fn(() => 0),
   isCompletedEpic: vi.fn(() => false),
   isNewGitStatus: vi.fn(() => false),
-  isOngoingEpic: vi.fn((epic: EpicSummary) => !epic.initiative),
+  isOngoingEpic: vi.fn((epic: EpicSummary & { initiative?: boolean }) => !epic.initiative),
 }));
 vi.mock("../features/workspace/model/project-tree", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../features/workspace/model/project-tree")>()),
