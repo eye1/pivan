@@ -1,4 +1,3 @@
-"""Fail-closed live participants, including surviving native Pi process groups."""
 import json
 import os
 import re
@@ -9,7 +8,6 @@ from task_scratch import path_identity
 
 
 def file_use(probe, paths, *, own_pins=()):
-    """Check selected paths, ignoring only our numeric fd for an exact task pin."""
     prefixes = [str(path) for path in paths]
     pins = {str(path) for path in own_pins}
     files = probe(["lsof", "-nP", "-F", "fn" if pins else "n"]).splitlines()
@@ -31,11 +29,6 @@ def file_use(probe, paths, *, own_pins=()):
 
 
 def participant_use(probe, participants, paths):
-    """Exclude unrelated participants only with complete current open-file evidence.
-
-    A disappearing/uninspectable PID is uncertainty, not permission. Command-path
-    references are checked by the caller too; cwd alone does not prove non-use.
-    """
     prefixes = [str(path) for path in paths]
     path_types = {"DIR", "REG", "CHR", "BLK", "FIFO", "LINK"}
     non_path_types = {"PIPE", "unix", "IPv4", "IPv6", "KQUEUE", "PSXSEM", "PSXSHM", "systm"}
@@ -112,7 +105,7 @@ def processes(probe, app_pid, *, paths=None):
     if not participants:
         return groups, None
     if paths is None:
-        return groups, next(reversed(participants.values()))  # unchanged scratch guard
+        return groups, next(reversed(participants.values()))
     for pid, reason in participants.items():
         if any(re.search(re.escape(str(path)) + r"(?:/|(?=[\s\"']|$))", records[pid][1]) for path in paths):
             return groups, reason
@@ -142,9 +135,6 @@ def receipts(root, directory):
                     or not isinstance(data.get("leaderStart"), str) or not data["leaderStart"].strip()
                     or not isinstance(data.get("tasks"), list) or not 1 <= len(data["tasks"]) <= 64):
                 raise ValueError("unproven scoped Pi participant ownership")
-            # Historical scoped receipts retain their group ownership proof.
-            # Never use idle/task bindings to exempt a live group: current
-            # retention conservatively protects the entire selected workspace.
         result.append((name, data["processGroup"]))
     return result
 
@@ -163,7 +153,6 @@ def conflict(root, probe, app_pid, *, paths=None):
 
 
 def retire_quiescent(root, directory, probe, app_pid):
-    """Caller holds exclusive resource admission; never terminate a process."""
     records = receipts(root, directory)
     if not records:
         return

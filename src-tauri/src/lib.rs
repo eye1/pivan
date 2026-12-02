@@ -1,4 +1,3 @@
-//! Native composition: modules, managed state, plugins, registration and startup.
 mod app_operations;
 mod app_paths;
 mod atomic_file;
@@ -283,10 +282,6 @@ pub fn run() {
     }
 }
 
-/// Build the macOS application menu (app submenu with About/Services/Hide/Quit
-/// and an Edit submenu with scoped Select All and unchanged native history).
-/// On non-macOS targets this returns an empty menu, matching the prior inline
-/// behaviour.
 fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
     let menu = tauri::menu::Menu::new(app)?;
     #[cfg(target_os = "macos")]
@@ -321,9 +316,6 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
     Ok(menu)
 }
 
-/// App setup: dock badge/icon, workspace runtime + file watcher (or setup-wizard
-/// fallback), and dev bridge. Order is preserved exactly from the prior inline
-/// setup closure.
 fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     lifecycle_diagnostics::start();
     pi_rpc_ops::connection_recovery::start(app.handle().clone());
@@ -337,16 +329,12 @@ fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
     set_dock_badge();
     set_app_dock_icon();
 
-    // Classify upgrades before workspace resolution/onboarding can persist selection.
     if let Err(error) = workspace_auto_sync::initialize() {
         eprintln!("Automatic workspace Git sync unavailable: {error}");
     }
     app.manage(file_watcher::FileWatcherState::default());
 
     if let Ok(workspace_root) = current_workspace_root() {
-        // Prune old state log files and start the filesystem watcher (replaces the
-        // 3s polling interval in the frontend). The watcher runs on its own internal
-        // thread and emits `file-changed` / `directory-changed` Tauri events.
         start_workspace_runtime(&app.handle().clone(), &workspace_root)?;
     } else {
         eprintln!(
@@ -359,11 +347,6 @@ fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
     dev_bridge::start(app.handle().clone());
     Ok(())
 }
-
-// ── macOS dock icon ──
-// In debug mode, sets a "DEV" badge on the dock tile.
-// In all macOS builds, sets the app icon from embedded PNG data so the
-// raw release binary (outside .app) shows the correct dock icon.
 
 #[cfg(all(target_os = "macos", debug_assertions))]
 fn set_dock_badge() {

@@ -6,7 +6,6 @@ export interface FileWatcherInterests {
   shallowWorkspaceDirectories?: string[];
 }
 
-/** Candidates omitted from native observation, never reusable read/write grants. */
 export interface FileWatcherScopeOutcome {
   previewOnlyFiles: string[];
   rejectedWorkspaceFiles: string[];
@@ -28,11 +27,9 @@ export interface FileWatcherHandlers {
   fileChanged(payload: NativeFileWatchPayload): void;
   directoryChanged(payload: NativeFileWatchPayload): void;
   gitMetadataChanged(payload: NativeFileWatchPayload): void;
-  /** Failed observation: path is the workspace root, kind is the native error. */
   failed?(payload: NativeFileWatchPayload): void;
 }
 
-/** Transport only: no route policy, Redux, navigation or filesystem-scope authority. */
 export async function subscribeFileWatcher(handlers: FileWatcherHandlers): Promise<() => void> {
   const subscriptions: UnlistenFn[] = [];
   let disposed = false;

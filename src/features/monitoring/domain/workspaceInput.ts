@@ -1,6 +1,5 @@
 import type { KanbanRemoteCiRequest, KanbanRepository } from "../../../shared/kanban";
 
-/** Only metadata consumed by monitoring; no dependency on the shell's root DTO. */
 export type MonitorTask = {
   path: string;
   statusText: string | null;

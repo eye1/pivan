@@ -1,4 +1,3 @@
-"""Strict bounded JSON repository catalog; saved-CI semantics have their own owner."""
 from __future__ import annotations
 
 from datetime import date

@@ -1,7 +1,3 @@
-"""Prepare only disposable real-Git resources for the connected native owner test.
-
-No sweep or deletion is executed here. Native RetentionSweep owns all effects.
-"""
 import json
 import os
 from pathlib import Path
@@ -68,7 +64,7 @@ def prepare(root):
             receipt = json.loads(receipt_path.read_text())
             receipt.pop("scheduledBinding")
             for field in ("workspaceIdentity", "taskIdentity", "identity", "registration"):
-                receipt[field][0] += 1  # complete pre-renumbering macOS receipt
+                receipt[field][0] += 1
             receipt_path.write_text(json.dumps(receipt))
         metadata = canonical()
         metadata["repositories"] = [{"name": "demo", "baseBranch": "main", "featureBranch": branch,
@@ -91,8 +87,6 @@ def prepare(root):
             (path / "untracked").write_text("discarded\n")
             (path / ".gitignore").write_text("ignored\n")
             (path / "ignored").write_text("discarded\n")
-        # T1445: every native physical control has stale branch metadata. The
-        # receipt, actual target/registration and lifecycle must drive discovery.
         metadata["repositories"][0]["featureBranch"] = branch + "-follow-up"
         if label == "live":
             git(path, "switch", "-c", branch + "-checked-out-drift")
@@ -113,18 +107,12 @@ def prepare(root):
             receipt["exclusive"] = False
             (registration(path) / NAME).write_text(json.dumps(receipt))
         elif label == "failure":
-            # A real macOS immutable disposable file produces a filesystem
-            # refusal even with force. Native smoke clears only this fixture flag
-            # between sweeps to prove failure isolation and ordinary retry.
             os.chflags(path / "source.txt", stat.UF_IMMUTABLE)
         scratch = workspace / f"tmp/E0005/T{number:04d}"
         scratch.mkdir(parents=True)
         (scratch / "evidence.txt").write_text("scratch younger than seven days preserved\n")
         (scratch / "source-worktree").symlink_to(path)
         paths[label] = str(path)
-    # Dedicated scratch controls keep the worktree-only tasks' seven-hour
-    # closures unchanged. Native dispatch, not this preparer, performs deletion.
-    # Root/default expiry is seven days; 48-hour evidence must survive.
     for number, label, hours in [(7, "scratch-expired", 192), (8, "scratch-recent", 48),
                                   (9, "scratch-reopened", 192), (10, "scratch-cancelled", 192),
                                   (11, "scratch-failure", 192), (12, "nonkanban-expired", 192),
@@ -142,8 +130,6 @@ def prepare(root):
         metadata["currentLane"] = lane
         metadata["transitions"] = [{"fromLane": "Coding", "toLane": lane,
             "at": iso(now - timedelta(hours=hours)), "reason": "finalize helper — task closed"}]
-        # Model real asynchronous persistence/auto-sync, not only simultaneous
-        # fixture writes. Non-Kanban uses the same checklist-owned fact renderer.
         if number in (8, 9):
             (task / "kanban.json").write_text(json.dumps(metadata))
             git(workspace, "add", ".")
@@ -181,8 +167,6 @@ def prepare(root):
         if number == 11:
             os.chflags(scratch / "evidence.txt", stat.UF_IMMUTABLE)
         paths[label] = str(scratch)
-    # T1492: native dispatch exercises genuine category allocation and independent
-    # effects, not a Python-only policy mock. Every object is new fixture data.
     from task_scratch_categories import resolve, verify
     for number, label, hours in ((17, "category-six-hour", 7), (18, "category-48-hour", 48),
                                   (19, "category-expired", 192), (20, "category-unclassified", 48),
@@ -195,7 +179,7 @@ def prepare(root):
         evidence = resolve(task, "evidence", create=True)
         if number == 20:
             disposable = scratch / "disposable"
-            disposable.mkdir(mode=0o700)  # Old named data is never auto-adopted.
+            disposable.mkdir(mode=0o700)
         else:
             disposable = resolve(task, "disposable", create=True)
         (evidence / "recovery.log").write_text("seven-day recovery\n")
@@ -204,14 +188,11 @@ def prepare(root):
         if number == 21:
             (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
         if number == 22:
-            # Synthetic old writer output on a genuinely allocated new fixture.
             proof = verify(task, "disposable")
             (disposable / (".pivan-category-" + proof["marker"]["name"])).write_bytes(b"preserve-recovery-v1\n")
         paths[label] = str(scratch)
         paths[label + "-evidence"] = str(evidence)
         paths[label + "-disposable"] = str(disposable)
-    # T1475: native transport must retain actual replacements/wrong Git targets,
-    # paired with the complete legacy device-only positive controls above.
     for number, label in ((15, "replacement"), (16, "wrong-target")):
         task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
         task.mkdir()
@@ -227,8 +208,6 @@ def prepare(root):
             (path / ".git").write_text("gitdir: " + str(workspace / ".git") + "\n")
         (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + iso(now - timedelta(hours=7)) + "\n")
         paths[label] = str(path)
-    # Deliberately stale historical receipt whose PGID is a genuinely live
-    # fixture group. Neither scheduled worktrees nor scratch consults it.
     from task_resource_fence import state_directory
     from task_scratch import path_identity
     with state_directory(workspace, create=True):
@@ -237,9 +216,6 @@ def prepare(root):
             "processGroup": os.getpgrp(), "leaderStart": "stale historical leader",
             "idle": True, "tasks": [{"path": "epics/E0005-fixture/T0001-expired",
                                        "identity": path_identity(workspace / "epics/E0005-fixture/T0001-expired")[:2]}]}))
-    # Same producer intent as a read-only copied package probe: real owner-mode
-    # directories, not a mocked PermissionError. Existing native assertions prove
-    # root and six-hour category deletion while preserving outside/task/evidence.
     readonly_artifacts = []
     for target in (Path(paths["scratch-expired"]), Path(paths["category-six-hour-disposable"])):
         package = target / "readonly-bundle/node_modules/jws"

@@ -1,4 +1,3 @@
-"""Disposable Git/gh/registrar boundary tests for the actual task-pr entrypoint."""
 import importlib.util
 import json
 import os
@@ -95,7 +94,6 @@ class TaskPrTest(unittest.TestCase):
         self.git("add", "README.md")
         self.git("commit", "-m", "fixture")
         self.git("switch", "-c", "task/quoted-path")
-        # A real pushed branch: task-pr refuses when local and origin heads differ.
         self.origin = self.root / "origin.git"
         subprocess.run(["git", "init", "-q", "--bare", str(self.origin)], check=True, capture_output=True)
         self.git("remote", "add", "origin", str(self.origin))
@@ -108,7 +106,6 @@ class TaskPrTest(unittest.TestCase):
         gh.chmod(0o755)
         self.env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
                     "GH_TEST_LOG": str(self.log)}
-        # Nested Bash must not reload the GUI session and replace fake boundaries.
         self.env.pop("BASH_ENV", None)
         for key in list(self.env):
             if key.startswith("PIVAN_"):
@@ -148,7 +145,6 @@ class TaskPrTest(unittest.TestCase):
                     baseRefName="main", headRefOid="a" * 40, **overrides)
 
     def fake_registrar(self, output, status=0):
-        # Copy the real runtime; only the registrar subprocess boundary is replaced.
         runtime = self.root / "runtime"
         if not runtime.exists():
             shutil.copytree(SCRIPT.parent, runtime)
@@ -272,8 +268,6 @@ class TaskPrTest(unittest.TestCase):
                            ("headRefName", "wrong"), ("baseRefName", "wrong"),
                            ("url", "https://github.com/other/repo/pull/42"), ("number", 44)]:
             invalid.append(json.dumps([{**base, key: value}]))
-        # Metadata values belong to the actual parser/policy, not repeated Git,
-        # provider and shell startup. Keep a real ambiguous-result refusal too.
         for raw in invalid:
             with self.subTest(raw=raw[:100]), self.assertRaises(ValueError):
                 outcomes.select_open(json.loads(raw), REPO_URL, "task/quoted-path", "main")
@@ -362,8 +356,6 @@ class TaskPrTest(unittest.TestCase):
         for raw in bad:
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 outcomes.registration_result(json.loads(raw), self.pr(), task, self.repo)
-        # One malformed successful response and both nonzero transport forms
-        # retain actual partial-effect/one-create/diagnostic propagation.
         for output, status in [(bad[0], 0)] + failures:
             with self.subTest(output=output, status=status):
                 self.fake_registrar(output, status)
@@ -440,7 +432,7 @@ class TaskPrTest(unittest.TestCase):
         self.fake_registrar(json.dumps([success]))
         authoritative = {**self.pr(), 'number':43, 'url':f'{REPO_URL}/pull/43', 'headRefOid':'a' * 40}
         self.assertIsNone(outcomes.registration_result([success], authoritative, task, self.repo))
-        Path(str(self.log) + '.created').write_text('43')  # Provider fixture already has the matching OPEN PR.
+        Path(str(self.log) + '.created').write_text('43')
         original = dict(requests[0])
         for field, wrong in [("requiredSha", "wrong"), ("kind", "base"), ("targetBranch", "other"),
                              ("pullRequest", {"number": 42, "url": f"{REPO_URL}/pull/42"}),

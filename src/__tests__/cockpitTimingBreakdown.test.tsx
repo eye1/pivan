@@ -225,7 +225,7 @@ describe("Cockpit timing presentation", () => {
     expect(totals).toEqual(components(773000, 314000, 290000));
   });
   it.each([
-    [2939999, false], // Positive deficit is now explicitly Unknown.
+    [2939999, false],
     [2940000, false],
     [2940001, false],
     [3059999, false],
@@ -246,7 +246,6 @@ describe("Cockpit timing presentation", () => {
         Boolean(timingBreakdown(components(1000000 + direction * difference), 1000000).mismatch),
       ).toBe(direction > 0 && visible);
     }
-    // Short sessions are eligible; the floor applies to difference, not session age.
     expect(timingBreakdown(components(90000), 30000).mismatch).toContain("1m 00s (200.0%)");
   });
   it.each([97999, 98000, 102000, 102001, 145000])(
@@ -267,7 +266,7 @@ describe("Cockpit timing presentation", () => {
     expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("22m 45s");
     expect(screen.getByText("Total").parentElement?.title).toContain("first to last");
     const chart = document.querySelector<HTMLElement>(".cockpit-timing-chart")!;
-    expect(chart.title).toBe(""); // Generic native hover must not mask slice values.
+    expect(chart.title).toBe("");
     expect(screen.queryByText("Timing details")).toBeNull();
     expect(document.getElementById(chart.getAttribute("aria-describedby")!)?.textContent).toContain(
       "known categories plus the derived Unknown",
@@ -443,7 +442,7 @@ describe("Cockpit timing presentation", () => {
     expect(slices).toHaveLength(5);
     expect(document.querySelectorAll(".cockpit-timing-boundary")).toHaveLength(5);
     for (const slice of slices) {
-      expect(slice.tagName).toBe("path"); // Real arcs, not overlapping full-circle hit targets.
+      expect(slice.tagName).toBe("path");
       fireEvent.mouseEnter(slice);
       const row = document.querySelector<HTMLElement>(
         `.cockpit-timing-legend [data-timing-category="${slice.getAttribute("data-timing-category")}"]`,
@@ -478,7 +477,7 @@ describe("Cockpit timing presentation", () => {
     expect(tooltip).toHaveTextContent("Model stream · 3s (33.3%)");
     fireEvent.keyDown(document, { key: "Escape" });
     rerender(<CockpitTimingBreakdown totals={components(3000, 3000)} />);
-    expect(screen.queryByRole("tooltip")).toBeNull(); // Dismissed data returning must not resurrect hover.
+    expect(screen.queryByRole("tooltip")).toBeNull();
     reveal();
     rerender(<CockpitTimingBreakdown totals={components(3000, 1999)} />);
     expect(screen.queryByText("Model stream")).toBeNull();
@@ -506,7 +505,6 @@ describe("Cockpit timing presentation", () => {
     const anchor = document.querySelector('.cockpit-timing-slice[data-timing-category="stream"]')!;
     fireEvent.mouseEnter(anchor);
     await act(async () => {
-      // Changing two arcs to a single circle replaces the same-category SVG anchor.
       view.rerender(<CockpitTimingBreakdown totals={components(0, 3000)} identity="a" />);
     });
     expect(anchor.isConnected).toBe(false);

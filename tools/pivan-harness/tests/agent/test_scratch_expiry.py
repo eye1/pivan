@@ -1,4 +1,3 @@
-"""Closure-only scratch expiry; real Git history and independent live holders."""
 from datetime import timedelta
 import json
 import os
@@ -38,7 +37,6 @@ def test_t1239_shaped_global_and_local_activity_cannot_veto(workspace, monkeypat
     metadata["ownerSession"] = "retained-live-session"
     metadata["scheduler"] = {"runState": "running"}
     metadata["remoteCi"] = {"activeRequests": ["unresolved observation"]}
-    # These uncommitted observations are not lifecycle changes.
     (task / "kanban.json").write_text(json.dumps(metadata))
     (task / ".lock").write_text("active fixture lock")
     with state_directory(root, create=True):
@@ -62,8 +60,6 @@ def test_t1239_shaped_global_and_local_activity_cannot_veto(workspace, monkeypat
 
 def test_shared_lease_open_cwd_file_and_orphan_group_survive_expiry(workspace):
     root, task, scratch, _ = closed(workspace)
-    # Launcher exits after spawning a holder in a separate process group. The
-    # orphan child independently handshakes while holding shared admission/cwd/fd.
     script = """import fcntl,os,sys
 fd=os.open(sys.argv[1],os.O_RDONLY)
 fcntl.flock(fd,fcntl.LOCK_SH)
@@ -77,8 +73,7 @@ sys.stdin.readline()
         script, str(root), str(scratch)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
         pid = int(launcher.stdout.readline())
-        launcher.wait(timeout=10)  # Group leader/helper survives its launcher.
-        # Real holder remains alive, without requiring process discovery success.
+        launcher.wait(timeout=10)
         os.kill(pid, 0)
         result = retention.sweep(root, apply=True, now=NOW)
         assert result["counts"]["deleted"] == 1, result
@@ -101,7 +96,6 @@ def test_disposable_contents_and_aliases_do_not_protect_scratch(workspace):
     os.mkfifo(scratch / "fifo")
     import socket
     with socket.socket(socket.AF_UNIX) as sock:
-        # Keep the pathname short enough for Darwin's Unix socket limit.
         old = os.open(".", os.O_RDONLY)
         try:
             os.chdir(scratch)
@@ -121,7 +115,6 @@ def test_bookkeeping_and_old_ledger_never_renew_proven_closure(workspace):
     root, task, scratch, metadata = closed(workspace, NOW - timedelta(days=8))
     before = retention.sweep(root, apply=True, now=NOW - timedelta(days=2))
     assert before["counts"]["retained"] == 1 and scratch.exists(), before
-    # Fresh scratch contents and a same-lane transition after the true close.
     (scratch / "new").write_text("new temporary evidence")
     metadata["transitions"].append({"fromLane": "Done", "toLane": "Done", "at": retention.iso(NOW), "reason": "observation"})
     (task / "kanban.json").write_text(json.dumps(metadata))
@@ -173,7 +166,7 @@ def test_effect_rechecks_lifecycle_not_observation_bytes(workspace, monkeypatch,
     monkeypatch.setattr(retention, "remove_scratch", racing_remove)
     result = retention.sweep(root, apply=True, now=NOW)
     assert not scratch.exists(), result
-    assert result["counts"]["deleted"] == 1, result  # Accepted post-observation lifecycle race.
+    assert result["counts"]["deleted"] == 1, result
 
 
 def test_missing_actual_closure_is_diagnostic_not_first_seen_grace(workspace):

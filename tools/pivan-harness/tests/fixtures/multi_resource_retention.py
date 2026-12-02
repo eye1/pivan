@@ -1,10 +1,3 @@
-"""Opt-in disposable T1455 production-path measurement; no live roots accepted.
-
-Run manually with --source <checkout-or-revision-marked-archive> --case <new-root>.
-Default shape is representative and intentionally expensive, not routine pytest.
-Use identical options on both sources. --warm primes BOTH via read-only inspect;
-setup/verification are excluded. All deletion targets/origins are created here.
-"""
 import argparse
 from collections import Counter, defaultdict
 from contextlib import contextmanager
@@ -70,14 +63,9 @@ git(primary, 'commit', '-m', 'base')
 git(case, 'init', '--bare', str(remote))
 git(primary, 'remote', 'add', 'origin', str(remote))
 git(primary, 'push', 'origin', 'main')
-# Same server policy on both sources: the old proactive provider gate and the
-# new conditional delete must encounter identical protected refs. Never use a
-# removed metadata gate as the only simulated protection.
 hook = remote / 'hooks/update'
 hook.write_text('#!/bin/sh\ncase "$1:$3" in refs/heads/t0017-*:0000000000000000000000000000000000000000|refs/heads/t0034-*:0000000000000000000000000000000000000000|refs/heads/t0051-*:0000000000000000000000000000000000000000|refs/heads/t0068-*:0000000000000000000000000000000000000000) exit 1;; esac\n')
 hook.chmod(0o755)
-# Every fixture uses the same source/tree/history/provider inputs. Inode/receipt
-# identities are independently rebound to its exact disposable root, not reused.
 tasks, metadata = [], []
 active = max(args.scratch, args.branches, args.worktrees)
 for n in range(1, args.catalog + 1):
@@ -94,7 +82,6 @@ git(root, 'add', '.')
 git(root, 'commit', '-m', 'active catalog')
 for n, (task, board) in enumerate(zip(tasks, metadata), 1):
     if n <= active:
-        # Expired, young, reopened and protected siblings, never all-green input.
         status = '🟡 In progress' if n % 13 == 0 else '✅ Done'
         board['currentLane'] = 'Coding' if n % 13 == 0 else 'Done'
         board['substate'] = 'Running' if n % 13 == 0 else 'Closed'
@@ -139,8 +126,6 @@ manifest = {'catalog': args.catalog, 'scratch': args.scratch, 'branches': args.b
             'filesSha256': hashlib.sha256(b''.join(p.read_bytes() for p in sorted((root / 'epics').rglob('*')) if p.is_file())).hexdigest()}
 manifest['inputSha256'] = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
 (case / 'manifest.json').write_text(json.dumps(manifest, indent=2))
-# Real Git, actual provider parser, fresh mutable scans, and production effects.
-# Only unsupported local-origin provider identity/gh transport is deterministic.
 original_run = branches.run
 head = git(primary, 'rev-parse', 'HEAD')
 def provider_run(budget, repo, *cmd, **kwargs):
@@ -164,8 +149,6 @@ def provider_run(budget, repo, *cmd, **kwargs):
     accounting['provider:' + phase() + ':' + category] += 1
     return subprocess.CompletedProcess(cmd, 0, 'HTTP/2.0 200 OK\n\n' + json.dumps(value), '')
 accounting = Counter()
-# Fixture-only, bounded command/caller attribution at the actual child boundary.
-# No production telemetry and no live credentials/paths enter these counters.
 launch_sites = Counter()
 waits = defaultdict(float)
 objects, blob_ids, history_revisions, history_paths = set(), set(), set(), set()
@@ -274,7 +257,7 @@ class CountedPopen(original_popen):
                 end = output.find(b'\n', offset)
                 fields = output[offset:end].split()
                 if end < 0 or len(fields) != 3 or fields[1] != b'blob':
-                    break  # Keep malformed raw output; production parser owns refusal.
+                    break
                 size = int(fields[2])
                 accounting['objectBodyBytes:' + self.observed_phase] += size
                 accounting['blobBodies:' + self.observed_phase] += 1
@@ -291,8 +274,6 @@ def persist(fd, value):
     accounting['persistBytes:' + phase()] += len(json.dumps(value).encode())
     original_persist(fd, value)
     waits['persist:' + phase()] += time.monotonic() - started
-    # Diagnostic output is outside the measured production ledger and survives
-    # interruption; its overhead is included equally in before/after wall time.
     if sum(v for k,v in accounting.items() if k.startswith('persist:')) % 50 == 0:
         (case / 'checkpoint.json').write_text(json.dumps({'accounting': dict(accounting),
             'observedWaitSeconds': dict(waits), 'elapsedSeconds': time.monotonic() - phase_start,
@@ -308,8 +289,6 @@ def regular(path, *a, **kw):
     name = Path(path).name
     accounting['regularReadKind:' + phase() + ':' + (name if name in ('checklist.md', 'kanban.json') else 'other')] += 1
     value = original_regular(path, *a, **kw)
-    # Preserve optional absence and count actual returned bytes, not a new stat
-    # prerequisite that changes task-writer behavior on missing .lock files.
     accounting['regularReadBytes:' + phase()] += len(value or b'')
     return value
 original_catalog = branches.catalog

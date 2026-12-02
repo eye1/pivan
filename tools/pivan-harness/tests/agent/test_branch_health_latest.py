@@ -1,4 +1,3 @@
-"""T1678 latest execution reporting; independent full-reader safety stays separate."""
 import copy
 import json
 from urllib.parse import parse_qs, urlsplit
@@ -173,7 +172,7 @@ def test_recreated_path_needs_unambiguous_active_id_not_guessed_continuity(works
     enroll(workspace); github = LatestGithub()
     github.definitions[0]['state'] = previous_state
     github.definitions.append({**DEFINITION, 'id': 3, 'name': 'Replacement definition'})
-    github.paths = [DEFINITION['path']]  # One actual file, not duplicate directory entries.
+    github.paths = [DEFINITION['path']]
     github.runs = [execution(conclusion='failure'), execution(11, workflow_id=3)]
     result = health.observe(workspace, provider=Provider(github), now=NOW)
     if previous_state == 'active':

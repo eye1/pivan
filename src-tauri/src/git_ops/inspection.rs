@@ -1,4 +1,3 @@
-//! Concrete read-only Git effects. Mutation callers keep their existing executor.
 use super::{
     current_branch, current_upstream, discover_git_repo_candidates,
     ensure_git_diff_path_allow_missing_from_roots, git_scan_pool, resolve_git_root, run_git,

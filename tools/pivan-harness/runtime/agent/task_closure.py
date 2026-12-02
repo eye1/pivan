@@ -1,4 +1,3 @@
-"""Checklist-owned actual closure fact; no retention ledger or board authority."""
 import re
 from uuid import uuid4
 from datetime import datetime, timezone
@@ -33,7 +32,6 @@ def fact(text):
 
 
 def record(text, closure=None):
-    """Called only by the existing lifecycle writer, never by retention inspection."""
     at, identity = closure or (iso(datetime.now(timezone.utc).replace(microsecond=0)), uuid4().hex)
     for label in FIELDS:
         text = re.sub(r"^\*\*" + label + r":\*\*[^\n]*\n?", "", text, flags=re.M)
@@ -44,16 +42,13 @@ def record(text, closure=None):
 
 
 def closing(text, new_text):
-    # Already-terminal legacy tasks must not acquire a fabricated 'now' date.
-    # Explicit evidence-backed resolution is a separate authorized invocation.
     if status(text) in TERMINAL:
-        fact(text)  # Refuse malformed facts, but preserve genuinely absent legacy dates.
+        fact(text)
         return new_text
     return record(new_text)
 
 
 def resolve_legacy(root, task, text, metadata):
-    """Explicit finalizer subflow: recover evidence, never manufacture a date."""
     from task_retention_provenance import snapshot
     from task_scratch_closure import resolve
     if status(text) not in TERMINAL:

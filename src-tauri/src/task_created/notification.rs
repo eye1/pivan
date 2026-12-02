@@ -1,5 +1,3 @@
-//! A hint source for one private origin, not a receipt reader or effect owner.
-//! macOS watches only the directory vnode: no ancestor or implicit recursive scan.
 use std::{
     collections::BTreeMap,
     fs,
@@ -46,8 +44,6 @@ fn inventory(directory: &Path) -> Result<Inventory, String> {
         let entry = entry.map_err(|_| "publication inventory unavailable")?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        // Immutable producer inputs and result progression only. Ack/config/temp
-        // writes must not become a self-sustaining reconciliation loop.
         if !name.ends_with(".json")
             || name.ends_with("capability.json")
             || !["receipt-", "pending-", "ready-", "outcome-"]
@@ -78,7 +74,6 @@ impl Notification {
             return Err("publication directory replaced".into());
         }
         let mut native = Native::new(&directory)?;
-        // Watch before inventory; caller reconciles authoritatively after this barrier.
         let mut previous = inventory(&directory)?;
         let active = Arc::new(AtomicBool::new(true));
         let running = active.clone();
@@ -98,7 +93,6 @@ impl Notification {
                             break;
                         }
                     }
-                    // One bounded coalescing window; no periodic directory/receipt IO.
                     thread::sleep(Duration::from_millis(25));
                     if !running.load(Ordering::Acquire) {
                         break;
@@ -163,7 +157,6 @@ impl Native {
             .custom_flags(libc::O_EVTONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
             .open(path)
             .map_err(|_| "publication vnode unavailable")?;
-        // SAFETY: fresh descriptor, owned once; initialized change has no pointer data.
         let fd = unsafe { libc::kqueue() };
         if fd < 0 {
             return Err("publication event queue unavailable".into());
@@ -203,7 +196,6 @@ impl Native {
             tv_sec: 0,
             tv_nsec: 250_000_000,
         };
-        // SAFETY: valid owned queue and initialized output/timeout values.
         let count = unsafe {
             libc::kevent(
                 self.queue.as_raw_fd(),
@@ -226,8 +218,6 @@ impl Native {
     }
 }
 
-// Compile the exact portable callback/inbox in macOS tests too, so callback
-// ordering and capacity are deterministic tests rather than Linux-only timing.
 #[cfg(any(not(target_os = "macos"), test))]
 struct PortableInbox {
     events: std::sync::mpsc::Receiver<()>,
@@ -244,17 +234,11 @@ impl PortableInbox {
         let failed = fault.clone();
         let receive = move |event: notify::Result<notify::Event>| {
             match event {
-                // Latch faults outside the lossy wake slot: even a full queue
-                // must retain overflow/error and request an authoritative rescan.
                 Ok(event) if event.need_rescan() => failed.store(true, Ordering::Release),
                 Err(_) => failed.store(true, Ordering::Release),
-                // Inventory reads themselves generate inotify OPEN/CLOSE. They
-                // must never occupy capacity or displace the sole MOVE_SELF hint.
                 Ok(event) if matches!(event.kind, notify::EventKind::Access(_)) => return,
                 Ok(_) => {}
             }
-            // One coalesced dirty wake, not a queue of event payloads. A queued
-            // wake covers subsequent normal hints; the fault latch is monotonic.
             let _ = send.try_send(());
         };
         (receive, Self { events, fault })

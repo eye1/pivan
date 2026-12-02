@@ -5,7 +5,6 @@ import {
 } from "../../../store/slices/uiPrefsSlice";
 import type { AppDispatch, RootState } from "../../../store/store";
 
-/** Only the notification's explicit Open gesture has navigation authority. */
 export const openCreatorSession =
   (
     target: NonNullable<Notification["openCreator"]>,
@@ -30,8 +29,6 @@ export const openCreatorSession =
       return false;
     }
     dispatch(sidebarViewChanged("pi-sessions"));
-    // The provider owns local tab/focus/draft continuity as well as Redux intent.
-    // Reuse the same user gesture as Sidebar rows; Redux-only navigation is incomplete.
     selectSession(target.rpcSessionId, { showSession: true });
     return true;
   };

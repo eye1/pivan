@@ -149,7 +149,7 @@ fn global_controls_round_trip_only_canonical_keys_and_preserve_unknown_defaults_
     let initial =
         pivan_domain::pi_history::settings::parse_control_settings(&store.content.borrow())
             .unwrap();
-    assert_eq!(initial["settings"]["compactionEnabled"], true); // flat legacy key is ignored by Pi
+    assert_eq!(initial["settings"]["compactionEnabled"], true);
     for (key, parent, child) in [
         ("compactionEnabled", "compaction", "enabled"),
         ("retryEnabled", "retry", "enabled"),

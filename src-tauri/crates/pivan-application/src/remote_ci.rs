@@ -1,4 +1,3 @@
-//! Fact-only remote observation. No unattended merge capability.
 use pivan_domain::remote_ci::{
     is_exact_concurrent_kanban_overwrite_error, snapshot_from_raw, unavailable_snapshot,
     RemoteCiMonitorObservation, RemoteCiMonitorSnapshot, RemoteCiMonitorStartRequest,
@@ -55,8 +54,6 @@ fn observer_error_message(output: &RemoteCiCommandResult) -> String {
 
 pub fn observe_only(effects: &mut impl RemoteEffects) -> Result<RemoteCiCommandResult, String> {
     let mut observed = effects.observe()?;
-    // Old helper results may contain legacy identities. They are inert facts,
-    // never calls to an executor, and are not advertised as current work.
     if let Some(object) = observed.as_object_mut() {
         object.remove("delegations");
     }

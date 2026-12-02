@@ -19,11 +19,8 @@ async function confirmedResponse(sessionId: string, type: string, fields: object
   } | null;
 }
 
-/** Wire compatibility only: no workflow policy, state, retries or admission authority. */
 export const kanbanSessionOperations: KanbanSessionOperations = {
   async startInput(sessionId, input) {
-    // Pi 0.87.1 emits this correlated response after prompt preflight, before
-    // waiting for model output. A stdin flush or optimistic Running is not acceptance.
     const response = await piRpcSendRawAndWaitForResponsePayload(
       sessionId,
       JSON.stringify({ id: crypto.randomUUID(), type: "prompt", message: input }),
@@ -42,7 +39,6 @@ export const kanbanSessionOperations: KanbanSessionOperations = {
       ["get_state"],
       3_000,
     );
-    // The model query intentionally remains lenient, unlike Resume name confirmation.
     const data = response.data as {
       model?: { provider?: string; id?: string; modelId?: string } | null;
     };

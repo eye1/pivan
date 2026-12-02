@@ -32,7 +32,6 @@ import { filesSubtabChanged } from "../store/slices/uiPrefsSlice";
 const transport = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: transport.invoke }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
-// Only the native boundary and imperative Monaco view are replaced.
 vi.mock("@monaco-editor/react", () => ({
   default: (props: { defaultValue: string; options: { readOnly: boolean } }) => (
     <textarea
@@ -172,7 +171,6 @@ it("opens full literal skill/helper/template source, reuses immutable identity a
   );
   await screen.findByText("Skills");
   expect(Object.keys(store.getState().tabs.byId)).toHaveLength(2);
-  // Disclosure/visit is not document intent.
   fireEvent.click(screen.getByText("clean-code"));
   fireEvent.click(screen.getByText("task"));
   for (const { asset, content } of corpus) {

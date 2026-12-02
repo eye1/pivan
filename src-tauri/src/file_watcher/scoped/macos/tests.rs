@@ -11,8 +11,6 @@ fn delayed_workspace_source_access_is_not_a_content_mutation() {
     native.reconcile(&Plan::new(), &plan).unwrap();
     let before = mutation_stamp(&path, native.files.get(&path).unwrap())
         .expect("admitted source files need a non-access mutation signature");
-    // APFS can leave an immediate same-tick read quiet. Exercise a later
-    // access update, as selected-content/status follow-ups do in the app.
     std::thread::sleep(Duration::from_millis(1100));
     fs::read(&path).unwrap();
     assert_eq!(

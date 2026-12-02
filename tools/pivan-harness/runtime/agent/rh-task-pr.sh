@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Open or inspect a Pivan task PR for an explicitly selected source worktree.
 set -eu
 
 REPO=""
@@ -268,14 +267,12 @@ register_feature_remote_ci() {
   fi
 }
 
-# Advisory only: a reminder failure never changes this command's result.
 checklist_reminder() {
   [ -n "$TASK_PATH" ] || return 0
   python3 "$RUNTIME_DIR/checklist_reminder.py" "$TASK_PATH" --event delivery || true
 }
 
 cd "$REPO"
-# The explicit worktree, not inherited gh routing, owns repository selection.
 unset GH_REPO
 repo_url=$(gh repo view --json url --jq .url) || fail "repository query failed; no PR mutation attempted"
 REPOSITORY_URL=$(printf '%s\n' "$repo_url" | python3 "$OUTCOMES" repository) || fail "invalid repository identity"
@@ -290,8 +287,6 @@ if [ "$VIEW_ONLY" -eq 1 ]; then
   exit 0
 fi
 
-# A PR must describe what is actually pushed: refuse when the local branch head differs
-# from the live remote branch (e.g. a rejected push after a rebuilt/squash-merged branch).
 if git -C "$REPO" rev-parse --verify "refs/heads/$HEAD^{commit}" >/dev/null 2>&1; then
   local_head=$(git -C "$REPO" rev-parse "refs/heads/$HEAD^{commit}")
   remote_head=$(git -C "$REPO" ls-remote --heads origin "refs/heads/$HEAD" | awk 'NR==1 {print $1}') || \

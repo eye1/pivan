@@ -1,9 +1,3 @@
-"""Scheduler-only physical worktree retention, independent of scratch expiration.
-
-Candidates are discovered from bounded physical inventory and exact receipt task identity.
-A planned row is a hint; fresh inode/lifecycle/ownership proofs gate every Git effect.
-Maintenance serializes effects; participant activity does not veto physical disposal.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -19,7 +13,6 @@ import task_retention_identity as identities
 
 
 def physical_identity(resource, proof):
-    # Bind terminal grace to the exact resource; never borrow a legacy age clock.
     value = [str(resource["path"]), identities.normalized(proof["identity"]) if proof["identity"] is not None else None,
              identities.normalized(proof["registration"]), identities.key_owner(proof["owner"])]
     if resource.get("registrationOnly"):
@@ -30,7 +23,6 @@ def physical_identity(resource, proof):
 
 
 def associated(root, task, metadata, ledger, *, discovery_inventory=None, cancelled=lambda: False):
-    """Compatibility entry; metadata cannot reconstruct or hide a physical target."""
     from task_retention_discovery import Inventory
     from task_retention import canonical_tasks
     from task_retention_progress import planning
@@ -82,8 +74,6 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, t
             for resource, proof in zip(resources, proofs):
                 if proof is None:
                     continue
-                # Discovery + residual inspection validated the exact original
-                # effect. Keep its legacy key/lineage; never rekey uncertain work.
                 identity = resource.get("journalKey") or physical_identity(resource, proof)
                 try:
                     previous = records.get(identity, ledger.get("worktreeTerminals", {}).get(identity))
@@ -97,13 +87,11 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, t
                     rows.append(row)
                     retention.worktree_plans[identity] = (resource, proof, claims)
                     if on_row:
-                        # Persist compatible records/journals, not another age authority.
                         on_row(row, records)
                 except (ValueError, KeyError, TypeError) as exc:
                     rows.append({"task": key, "resource": "worktree-registration" if resource.get("registrationOnly") else "worktree", "target": str(resource["path"]),
                                  "state": "skipped", "reason": str(exc)[:500]})
         except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
-            # Preserve compatible old records/journals; none supplies age permission.
             rows.append({"task": key, "resource": "worktree", "state": "skipped", "reason": str(exc)[:500]})
     return rows, records
 
@@ -129,7 +117,6 @@ def apply(root, root_fd, fd, ledger, row, now, retention, app_pid, parent_stream
             verify_maintenance(root, fd)
 
         before_remove()
-        # Per-identity retry proof cannot be evicted by the bounded report history.
         ledger["worktreeTerminals"][identity]["removalProof"] = proof
         ledger["reports"] = (ledger["reports"] + [{"at": iso(now), **row, "state": "started"}])[-retention.REPORT_LIMIT:]
         retention.persist(fd, ledger)

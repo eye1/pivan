@@ -1,4 +1,3 @@
-"""Portable contracts. Native GUI proof is a separate isolated macOS smoke."""
 import copy
 import json
 import os
@@ -806,7 +805,7 @@ class NativeInspectionBridge(unittest.TestCase):
 
     def test_running_app_with_newer_disk_bundle_stays_exactly_bound(self):
         app, _ = self.preflight_fixture()
-        app["version"] = "2"  # updated bundle, still running version 1
+        app["version"] = "2"
         self.reply(enabled=True)
         result = self.backend.preflight()
         self.assertEqual("1", result["identity"]["appVersion"])
@@ -928,8 +927,6 @@ class Cli(unittest.TestCase):
 
 
 def load_tests(loader, tests, pattern):
-    # Existing CI/local-full commands name this module. Keep the new contracts
-    # enrolled there; discovery already selects the separate file itself.
     if pattern is None:
         from scripts.tests import test_web_inspector_snapshot
         tests.addTests(loader.loadTestsFromModule(test_web_inspector_snapshot))

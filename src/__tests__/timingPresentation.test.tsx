@@ -74,7 +74,7 @@ describe("matched non-thinking Output sample", () => {
   it("uses native matched sums independent of frontend timing, batching and idle age", () => {
     const input = { timing: matched(), measurement: model(90) };
     const sampled = sampleTimingPresentation(input, 100000);
-    expect(sampled.outputRate).toBe(12); // (20+10 + 30+60) / (2+8), not mean(call rates).
+    expect(sampled.outputRate).toBe(12);
     input.timing.totals.stream += 40000;
     input.timing.totals.split!.thinking += 40000;
     expect(sampleTimingPresentation(input, 100000).outputRate).toBe(12);
@@ -151,7 +151,7 @@ describe("matched non-thinking Output sample", () => {
       },
     };
     const sampled = sampleTimingPresentation({ measurement, timing: matched() }, 100000);
-    expect(sampled.outputRate).toBe(25); // (60 text + 40 arguments) / (3s + 1s), not latest40 or mean30.
+    expect(sampled.outputRate).toBe(25);
     expect(sampled.upstreamStream).toBe(true);
     expect(sampled.generationUnavailable).toBe(false);
     render(<CockpitCallStatistics timing={matched()} timingPresentation={{ measurement }} />);
@@ -319,13 +319,13 @@ describe("matched non-thinking Output sample", () => {
     expect(value("Output")).toBe("12 tok/s");
     advance(9000);
     expect(value("Model stream")).toBe("20s");
-    expect(value("Output")).toBe("24 tok/s"); // 240 / native 10s, latest pair at shared refresh.
+    expect(value("Output")).toBe("24 tok/s");
     fireEvent.focus(screen.getByText("Model stream").parentElement!);
     advance(10000);
     view.rerender(draw(300));
     expect(value("Output")).toBe("24 tok/s");
     view.rerender(draw(300, true));
-    expect(value("Output")).toBe("10 tok/s"); // Final replaces active, never adds both.
+    expect(value("Output")).toBe("10 tok/s");
     expect(screen.getByRole("tooltip")).toHaveTextContent("30s");
     expect(screen.queryByText(/Last/)).toBeNull();
   });
@@ -359,7 +359,7 @@ describe("timing-only sampled presentation", () => {
     expect(value()).toBe("20s");
     advance(10000);
     expect(value()).toBe("30s");
-    expect(phase.totals.stream).toBe(10000); // Sampling never writes facts.
+    expect(phase.totals.stream).toBe(10000);
   });
 
   it("refreshes each completed LLM call inside a still-running phase, not duplicate sequence receipts", () => {

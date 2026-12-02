@@ -177,7 +177,6 @@ fn publication_fixture(workspace: &Path, channel: &Channel, epic: &str, sequence
     let task_path = format!("epics/{epic}/T0001-ready");
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let output = std::process::Command::new("python3")
-        // The Rust CI job does not install pytest; keep this fixture usable without site packages.
         .args(["-S", "-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from task_ready_fixture import finalize; finalize(Path(sys.argv[2]))"])
         .arg(repo.join("tools/pivan-harness/tests/fixtures"))
         .arg(workspace.join(&task_path)).output().unwrap();
@@ -325,8 +324,6 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
             .unwrap()["status"],
         "claimed"
     );
-    // Retain the publication object but replace the concrete directory. Target
-    // binding, unlike changed/absent prose, still refuses without approval.
     fs::rename(&target, workspace.join("retained-original-target")).unwrap();
     fs::create_dir(&target).unwrap();
     fs::write(target.join("checklist.md"), "## Status: 🟡 Not started\n").unwrap();

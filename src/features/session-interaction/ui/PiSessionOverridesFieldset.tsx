@@ -9,25 +9,13 @@ import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
 
 export type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
 
-/**
- * Imperative handle so parent dialogs can read the currently-selected overrides
- * at submit time without lifting the choice state out of the fieldset. The
- * fieldset owns its own loading/choice state (A14: user-driven UI intent).
- */
 export interface PiSessionOverridesFieldsetHandle {
   buildOverrides: () => PiSessionOverrides | undefined;
 }
 
 const DEFAULT_CHOICE = "";
-// UI preferences only. Launch must verify these against the active model.
 const UNVERIFIED_THINKING_PREFERENCES = ["off", "minimal", "low", "medium", "high", "xhigh"];
 
-/**
- * Compact, shared fieldset for optional per-session Pi model + thinking-level
- * overrides. Defaults to no override selected (Pi/App Settings default applies).
- * Load failures are non-blocking: a concise warning is shown and the operator
- * can still proceed with defaults.
- */
 export const PiSessionOverridesFieldset = forwardRef<
   PiSessionOverridesFieldsetHandle,
   {

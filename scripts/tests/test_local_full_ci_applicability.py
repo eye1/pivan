@@ -141,9 +141,9 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
     def test_full_final_guardrails_precede_expensive_suites_after_prerequisites(self):
         stages = local_ci.evaluate(["scripts/local-full-ci.sh"]).stages_for("final")
-        self.assertEqual(stages[:7], (
-            "Python dead code", "Portable harness prerequisites", "Rust final prerequisites", "Tool availability",
-            "npm dependencies", "Rust format", "Rust backend guardrails",
+        self.assertEqual(stages[:8], (
+            "Python dead code", "No code comments", "Portable harness prerequisites", "Rust final prerequisites",
+            "Tool availability", "npm dependencies", "Rust format", "Rust backend guardrails",
         ))
         for expensive in ("TypeScript/Vite build", "Frontend tests (uninstrumented)",
                           "Portable harness tests", "Rust clippy", "Rust build", "Rust tests",
@@ -251,7 +251,6 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
 
 class TestLocalCiBytecodeIntegration(unittest.TestCase):
-    """Exercise real entry points and Git provenance, without caller suppression."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="local CI bytecode ")
@@ -266,7 +265,6 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
                 "BASH_ENV", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
             }
         }
-        # Nested shell profiles must not share the outer local CI decision file.
         self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", TMPDIR=str(self.tmp))
         source = Path(__file__).resolve().parents[2]
         for name in (
@@ -281,9 +279,8 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         (self.root / 'src-tauri').mkdir()
         self.write("cache_probe.py", "VALUE = 42\n")
         self.write("scripts/collect_release_note_fragments.py", "import cache_probe\n")
-        # Exercise bytecode suppression for the new Python child, independently
-        # of actual scanner behavior (covered by real-scanner fixtures).
         self.write("scripts/check_python_dead_code.py", "import cache_probe\n")
+        self.write("scripts/check_no_comments.py", "import cache_probe\n")
         self.git("init", "-q")
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "fixture@example.invalid")
@@ -503,7 +500,6 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         self.assertIn("Tauri app build (no raw DMG)", result["stages"])
 
     def install_command_probes(self):
-        """Keep dispatch real; replace heavyweight stages with recording commands."""
         bin_dir = self.tmp / "bin with spaces"
         bin_dir.mkdir()
         self.env.update(
@@ -523,7 +519,6 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
             'exec "$BYTECODE_TEST_PYTHON" "$@"\n'
         )
         python_probe.chmod(0o755)
-        # This fixture owns interpreter routing even inside a managed Pi session.
         self.env["PIVAN_HARNESS_PYTHON"] = str(python_probe)
         for name in ("npm", "npx"):
             probe = bin_dir / name
@@ -536,7 +531,6 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
 
     def test_fast_and_final_shell_entry_points_suppress_all_python_children(self):
         self.install_command_probes()
-        # Put the probe on the fixture script import path without requiring PYTHONPATH.
         self.write("scripts/cache_probe.py", "VALUE = 42\n")
         self.git("add", ".")
         self.git("commit", "-qm", "child probe")
@@ -544,8 +538,6 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         for profile, paths in (("none", []), ("exempt", ["docs/guide.md"]), ("frontend", ["src/App.tsx"])):
             for path in paths:
                 self.write(path)
-            # Preserve each profile/tier/child boundary, not an identical second
-            # launch. Repeated standalone classification has its own regression.
             for tier in ("fast", "final"):
                 with self.subTest(profile=profile, tier=tier):
                     output = self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--" + tier)

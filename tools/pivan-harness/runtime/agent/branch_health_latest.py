@@ -1,4 +1,3 @@
-"""Definition/ref latest reporting only; never historical or delivered-revision proof."""
 from __future__ import annotations
 
 import copy
@@ -42,8 +41,6 @@ def observe_latest_repository(repository, repo, provider, metadata, configured, 
     endpoints = {winner_key(definition['id'], ref):
                  f"repos/{repository}/actions/workflows/{definition['id']}/runs?branch={quote(ref, safe='')}&per_page={LATEST_PAGE_SIZE}&page=1"
                  for ref, definition in pairs}
-    # Existing six-endpoint group, at most three independent latest manifest reads.
-    # Actual-HTTP receipts showed fresh sequential I/O dominating after catalog reuse.
     first_pages = {}
     errors, refused_refs, executed_refs = [], set(), set()
     for offset in range(0, len(pairs), 6):
@@ -57,7 +54,7 @@ def observe_latest_repository(repository, repo, provider, metadata, configured, 
             run = provider.latest_run(repository, repo['providerId'], ref, definition, now,
                                       first=first_pages.get(endpoints[key], MISSING))
             if run is None:
-                continue  # Complete absence is not a failing or successful obligation.
+                continue
             if before:
                 old = next(iter(before['row']['outcomes'].values()))
                 require(run['run_number'] >= before['runNumber']
@@ -80,24 +77,20 @@ def observe_latest_repository(repository, repo, provider, metadata, configured, 
                 retained = copy.deepcopy(before)
                 retained['row'].update(state='unavailable', error=str(error)[:500], attemptedAt=now,
                                        recoveryPending=False)
-                latest['rows'][key] = retained  # Original check time, not failed attempt time.
+                latest['rows'][key] = retained
     for ref in set(refs) & set(configured):
         if ref in executed_refs:
             errors.append('Saved CI=no contradicts current Actions workflow evidence; reconcile exact setup')
         elif ref not in refused_refs:
-            # Omission authority is the independently proven catalog, never an
-            # empty manifest. Contradictions use the same current definition/ref
-            # reader, not a repository-wide scan of retired run history.
             latest['notConfigured'][ref] = copy.deepcopy(configured[ref])
     repo['latestResults'] = latest
     repo['discoveredAt'] = metadata.value['validatedAt']
     repo['error'] = '; '.join(dict.fromkeys(errors))[:500] or None
-    repo.pop('eventError', None)  # Old event scheduling is not a current observation.
+    repo.pop('eventError', None)
     return not errors
 
 
 def project_latest(repo):
-    """Replace only the public projection; legacy store subtrees stay byte-for-value."""
     latest = repo.pop('latestResults', None)
     if latest is None:
         refs = [name for name, row in repo['branches'].items() if not row.get('detached')]

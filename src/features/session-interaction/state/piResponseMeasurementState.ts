@@ -22,7 +22,6 @@ export function receiveResponseMeasurement(
       Number.isSafeInteger(measurement?.sequence) &&
       session.responseMeasurement?.measurement.modelOutput
     ) {
-      // A rejected newer population cannot leave an apparently complete old native pair.
       session.responseMeasurement.measurement.modelOutput.complete = false;
       session.responseMeasurement.measurement.modelOutput.decode = null;
     }
@@ -35,7 +34,7 @@ export function endResponseMeasurement(session: PiRpcSessionState): void {
   if (!session.responseMeasurement) return;
   const measurement = session.responseMeasurement.measurement;
   if (measurement.modelOutput && ["waiting", "streaming"].includes(measurement.phase)) {
-    measurement.modelOutput.complete = false; // Frontend settlement alone cannot seal native tokens.
+    measurement.modelOutput.complete = false;
     measurement.modelOutput.decode = null;
   }
   session.responseMeasurement.measurement.phase = "idle";

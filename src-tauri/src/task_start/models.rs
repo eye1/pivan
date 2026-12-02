@@ -1,4 +1,3 @@
-//! One ephemeral request slot per live origin, independent of all launch records.
 use super::{read, read_limited, write, Channel};
 use serde_json::{json, Value};
 use std::{fs, path::Path, time::Duration};
@@ -36,7 +35,6 @@ pub(super) fn mark_closed(directory: &Path) {
 }
 
 pub(super) fn record_limit(name: &str) -> Option<u64> {
-    // Only fixed discovery slots, independent of task-start scan capacity.
     match name {
         CONTEXT | CLOSED | REQUEST => Some(REQUEST_LIMIT),
         LOCK => Some(0),
@@ -84,7 +82,7 @@ impl Channel {
         result: Value,
     ) -> Result<(), String> {
         if request_id(&self.directory.join(REQUEST)).as_deref() != Some(id) {
-            return Ok(()); // Caller timed out or has already given up this slot.
+            return Ok(());
         }
         let result = if !self.models_live(workspace) {
             json!({"status":"rejected","message":REVOKED})

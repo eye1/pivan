@@ -16,7 +16,6 @@ FIELDS = {"schemaVersion", "workspaceRoot", "predecessor", "successor", "revisio
 
 
 def same_directory(saved, current):
-    """Saved device:inode bindings compare by inode; the device number is renumbered by the OS."""
     try:
         values = [int(part) for part in (*saved.split(":"), *current.split(":"))]
     except (AttributeError, ValueError):
@@ -51,7 +50,6 @@ def channel_context():
 
 
 def publish(path, context, *, limit=RECORD_LIMIT):
-    """Immutable atomic publication; replay cannot overwrite a different run."""
     payload = json.dumps(context).encode("utf-8")
     if len(payload) > limit:
         raise ValueError(f"successor publication exceeds limit {limit} encoded bytes")
@@ -110,7 +108,6 @@ def register(successor):
 
 
 def complete(task):
-    """Called only by the canonical finalizer after its entire successful tail."""
     if not os.environ.get("PIVAN_TASK_SUCCESSOR_CHANNEL"):
         return
     channel, context = channel_context()
@@ -130,7 +127,6 @@ def main():
         print(json.dumps(register(args.successor)))
         return 0
     except (OSError, ValueError, KeyError, TypeError):
-        # Never echo private channel paths, capability records or arbitrary file contents.
         print(json.dumps({"status": "rejected", "message": "No compatible current-run successor grant. Inspect native edge consent and Kanban; coordinate upgrade/manual recovery, never use task-ready or a direct spawn."}))
         return 1
 

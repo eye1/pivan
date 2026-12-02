@@ -33,7 +33,6 @@ const image = {
   byteSize: 68,
 };
 
-// Read Markdown structure, not heading-like bytes inside supplied literal data.
 function sections(prompt: string) {
   const result: { level: number; title: string; lines: string[] }[] = [];
   let fence: string | undefined;
@@ -76,7 +75,6 @@ function headingSlug(heading: string) {
     .replace(/ /g, "-");
 }
 
-// Every `skill/file.md` → Section route in the prompt names a real heading.
 function expectRoutesResolve(prompt: string) {
   const routes = [
     ...prompt.matchAll(
@@ -85,7 +83,7 @@ function expectRoutesResolve(prompt: string) {
   ];
   expect(routes.length).toBeGreaterThanOrEqual(3);
   for (const [, skill, file, section] of routes) {
-    if (skill === "docs") continue; // source docs are checked by documentation route tests
+    if (skill === "docs") continue;
     const headings = [
       ...readFileSync(`${skillsRoot}/${skill}/${file}`, "utf8").matchAll(/^#{2,4} (.+)$/gm),
     ].map(([, heading]) => headingSlug(heading));
@@ -129,8 +127,6 @@ for (const path of ["direct", "compiled asset"] as const) {
             },
           ],
         };
-        // Intent stays operator data; routing must survive either prompt renderer,
-        // regardless of whether intake designs smoke or executes an existing recipe.
         for (const idea of ["Design smoke coverage", "Run the established smoke recipe"]) {
           const input = {
             intake: { idea, category: "general" as const, target },

@@ -1,4 +1,3 @@
-"""Tests for rh-dev-process-audit.py."""
 import importlib.util
 import sys
 import tempfile

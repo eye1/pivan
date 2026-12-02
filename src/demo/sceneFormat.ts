@@ -1,26 +1,17 @@
-// Demo scene format (T1897). Pure and dependency-light so the Node scene runner
-// and the Vitest suite validate committed scenes the same way, before any app launches.
-//
-// A scene describes one shot (or a short series of shots): the mock to open, the
-// window to fit and an ordered list of allowlisted steps ending in named captures.
 import { DemoMockError, validateDemoOverlay } from "./mockFormat.ts";
 import type { ScreenshotMethod } from "../services/devBridgeEvents.ts";
 
-/** @public Used by scripts/demo_scene.mjs (Node) before launch. */
+/** @public */
 export const SCENE_SCHEMA_VERSION = 1;
 
-/** Bridge gestures a scene may replay. `raw`, `dispatch` and the rest are not scene steps. */
 const SCENE_BRIDGE_COMMANDS = ["click-selector", "scroll-selector", "set-input-value"] as const;
 type SceneBridgeCommand = (typeof SCENE_BRIDGE_COMMANDS)[number];
 
-/** An overlay file path (relative to the working directory) or an inline overlay object. */
 type SceneOverlay = string | Record<string, unknown>;
 
 export interface SceneWindow {
-  /** Logical (CSS) pixels. */
   width: number;
   height: number;
-  /** Capture scale: output pixels per CSS pixel. */
   scale: number;
   method?: ScreenshotMethod;
 }
@@ -53,7 +44,7 @@ export interface DemoScene {
   steps: SceneStep[];
 }
 
-/** @public Used by scripts/demo_scene.mjs (Node) before launch. */
+/** @public */
 export class DemoSceneError extends Error {
   readonly source: string;
   readonly path: string;
@@ -135,7 +126,6 @@ function parseWindow(check: SceneChecker, value: unknown): SceneWindow {
   };
 }
 
-/** An inline overlay is checked with the mock format's own validator; its error names the scene field. */
 function checkInlineOverlay(check: SceneChecker, overlay: Json, path: string) {
   try {
     validateDemoOverlay(overlay, check.source);
@@ -256,7 +246,6 @@ function parseStep(check: SceneChecker, value: unknown, index: number): SceneSte
         value.selector === undefined || value.selector === null ? null : value.selector;
       const method = parseMethod(check, value.method, `${path}.method`);
       return {
-        // Keep the step kind first for CLI progress output.
         capture: check.name(value.capture, `${path}.capture`),
         selector: selector === null ? null : check.text(selector, `${path}.selector`),
         settleMs: check.integer(
@@ -272,12 +261,7 @@ function parseStep(check: SceneChecker, value: unknown, index: number): SceneSte
   }
 }
 
-/**
- * Validate a scene and fill its defaults. Throws DemoSceneError naming the source
- * and JSON path. Action names are checked against the app's allowlist at run time
- * (and for committed scenes by their test); here only their shape is checked.
- * @public Used by scripts/demo_scene.mjs (Node) before launch.
- */
+/** @public */
 export function parseDemoScene(value: unknown, source: string): DemoScene {
   const check = new SceneChecker(source);
   const scene = check.object(value, "$", [
@@ -311,7 +295,6 @@ export function parseDemoScene(value: unknown, source: string): DemoScene {
   };
 }
 
-/** The scene name is its file name without `.json`; it prefixes every output file. */
 export function sceneNameFromFile(file: string): string {
   const base = file.split(/[\\/]/).pop() ?? file;
   const name = base.replace(/\.json$/, "");
@@ -324,7 +307,6 @@ export function sceneNameFromFile(file: string): string {
   return name;
 }
 
-/** Output files of one scene run, in capture order: `<scene>-<capture>.png` plus the manifest. */
 export function sceneOutputFiles(sceneName: string, scene: DemoScene): string[] {
   const captures = scene.steps.flatMap((step) =>
     "capture" in step ? [`${sceneName}-${step.capture}.png`] : [],

@@ -1,4 +1,3 @@
-"""Cooperative checkout-local Cargo writer/run admission; no cache or lock files."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -8,7 +7,7 @@ from pathlib import Path
 import stat
 import sys
 
-FD = 9  # Reserved by supported shell entry points; inherited by nested commands.
+FD = 9
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
@@ -35,8 +34,6 @@ def acquire(repo: Path, fd: int = FD) -> None:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError as error:
         raise ValueError("checkout Cargo writer/run busy; finish the current supported command or smoke first") from error
-    # Cargo uses its own output locks. Detect an already-active raw Cargo writer,
-    # but do not pretend nonparticipating future commands obey our run lease.
     target = native_root(repo) / "target"
     if target.is_symlink():
         raise ValueError("Cargo target must not be an alias")

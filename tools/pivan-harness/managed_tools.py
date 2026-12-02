@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Git/gh policy and read-only selection shared by native, installer and children.
-
-Only explicit installer code publishes managed source records. Runtime discovery
-never invokes Homebrew, profiles, authentication or repair. Shared Homebrew kegs
-are not private runtimes and must remain installed and compatible.
-"""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -29,8 +23,6 @@ import time
 import uuid
 
 MINIMUMS = {"git": (2, 55, 0), "gh": (2, 98, 0)}
-# Cold macOS shell fixtures were measured taking ~3.12s before producing output.
-# Allow that startup latency without removing per-probe or whole-search bounds.
 PROBE_TIMEOUT = 5.0
 SELECTION_BUDGET = 12.0
 MANAGED_ROOT = Path("/Library/Pivan/git-tools")
@@ -53,15 +45,12 @@ def version_text(version: tuple[int, ...]) -> str:
 
 
 def probe(tool: str, path: Path, timeout: float = PROBE_TIMEOUT) -> tuple[int, int, int]:
-    """Bound time AND output; kill the probe group, including inherited pipes."""
     if not path.is_absolute() or not path.is_file() or not os.access(path, os.X_OK):
         raise ToolUnavailable("not an absolute executable file")
     if is_adapter(path):
         raise ToolUnavailable("refusing a Pivan adapter as a backing executable")
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", GH_PROMPT_DISABLED="1")
     env.pop("BASH_ENV", None)
-    # Selection is not the requested Git operation. Keep its probe out of the
-    # caller's private acquisition/recovery Trace2 stream, including repo config.
     for key in tuple(env):
         if key.startswith("GIT_TRACE"):
             env[key] = "0"
@@ -109,7 +98,6 @@ def probe(tool: str, path: Path, timeout: float = PROBE_TIMEOUT) -> tuple[int, i
 
 
 def trusted_path(path: Path) -> None:
-    """Managed destinations must be real, owned, non-writable directory chains."""
     nodes = list(reversed((path, *path.parents)))
     for node in nodes:
         metadata = node.lstat()
@@ -123,8 +111,6 @@ def trusted_path(path: Path) -> None:
         if node != path and not stat.S_ISDIR(metadata.st_mode):
             raise ToolUnavailable(f"non-directory managed ancestor: {node}")
     if sys.platform == "darwin":
-        # Inspect metadata only, in one bounded process after existence/type
-        # checks. Forking once per ancestor made cold probes spuriously fail.
         acl = subprocess.run(["/bin/ls", "-lde", "--", *(str(node) for node in nodes)],
                              capture_output=True, text=True, timeout=PROBE_TIMEOUT, check=True).stdout
         if re.search(r"^\s*\d+:.* allow ", acl, re.MULTILINE):
@@ -205,7 +191,6 @@ def select(tool: str, root: Path = MANAGED_ROOT, path: str | None = None,
 
 
 def write_adapters(directory: Path, module: Path, python: str, root: Path = MANAGED_ROOT) -> None:
-    """Caller owns a private temporary directory; publish only Git and gh."""
     for tool in MINIMUMS:
         wrapper = directory / tool
         wrapper.write_text("#!/bin/sh\n" + MARKER.decode() + "\nexec " +
@@ -213,9 +198,6 @@ def write_adapters(directory: Path, module: Path, python: str, root: Path = MANA
                            " run " + tool + " --managed-root " + shlex.quote(str(root)) + ' -- "$@"\n')
         wrapper.chmod(0o755)
 
-
-# Canonical production diagnostic owner. This source is shipped unchanged in
-# CLI, installer and native adapter layouts; do not add an ambient import here.
 RECORD_SCHEMA = 1
 RECORD_LIMIT = 1024
 RECORD_BYTES = 16384
@@ -227,9 +209,6 @@ DIAGNOSTIC_ID = re.compile(r"[A-Za-z0-9_.:|\-]{1,160}\Z")
 OPERATION_ID = re.compile(r"[0-9a-f]{32}\Z")
 CATEGORIES = frozenset("add am apply archive bisect blame branch bundle cat-file check-attr check-ignore check-ref-format checkout cherry cherry-pick clean clone commit config describe diff difftool fetch for-each-ref format-patch fsck gc grep hash-object help init log ls-files ls-remote ls-tree merge merge-base mv notes pack-refs prune pull push range-diff read-tree rebase reflog remote repack replace reset restore rev-list rev-parse revert rm show show-ref sparse-checkout stash status submodule switch symbolic-ref tag update-index update-ref verify-commit verify-tag version worktree write-tree".split())
 
-
-# Retention priority only, never proof that a command did not acquire an index
-# lock. Unknown/mixed-use categories (config, branch, aliases, etc.) stay useful.
 INSPECTION_CATEGORIES = frozenset("status rev-parse rev-list ls-files ls-tree diff log show cat-file for-each-ref merge-base ls-remote check-ignore check-attr check-ref-format describe blame grep show-ref".split())
 
 
@@ -247,11 +226,9 @@ _helper_interval = ContextVar("pivan_helper_index_interval", default=None)
 
 
 class RecordingUnavailable(RuntimeError):
-    """A diagnostic failure, never a Git-effect or safe-replay judgment."""
-
+    pass
 
 def _directory(path: Path) -> int:
-    """Open an exact physical root without following a component symlink."""
     if not path.is_absolute():
         raise RecordingUnavailable("root-unavailable")
     fd = os.open(path.anchor, os.O_RDONLY | os.O_DIRECTORY)
@@ -267,7 +244,6 @@ def _directory(path: Path) -> int:
 
 
 def _store_directory(parent: int, name: str, *, create: bool, private: bool) -> int:
-    """Shared namespace admission is distinct from private child protection."""
     if create:
         try:
             os.mkdir(name, 0o700, dir_fd=parent)
@@ -290,7 +266,6 @@ def record_root(env: dict | None = None) -> Path:
         path = Path(env["PIVAN_STATE_LOG_DIR"])
         if not path.is_absolute():
             raise RecordingUnavailable("root-unavailable")
-        # Canonicalize only the explicitly selected parent, not a log symlink.
         return path.parent.resolve(strict=True) / path.name / "git-operations"
     workspace = env.get("PIVAN_WORKSPACE_ROOT")
     if not workspace or not Path(workspace).is_absolute():
@@ -299,13 +274,6 @@ def record_root(env: dict | None = None) -> Path:
 
 
 class OperationStore:
-    """Atomic bounded snapshots, serial transactions and lifetime writer leases.
-
-    fsync(snapshot) -> replace -> fsync(directory). Directory fsync unsupported
-    by the filesystem is a durability limitation, not a Git execution failure.
-    All access is descriptor-relative below a private no-follow store. Same-UID
-    malicious code is not a security boundary; no filesystem lock controls Git.
-    """
 
     def __init__(self, env: dict | None = None, *, create: bool = True):
         self.path = record_root(env)
@@ -337,8 +305,6 @@ class OperationStore:
         flags |= os.O_NOFOLLOW | os.O_NONBLOCK
         if create:
             try:
-                # Exclusive publication avoids macOS's observed concurrent
-                # openat(O_CREAT|O_NOFOLLOW) ENOENT race for the shared lock.
                 fd = os.open(name, flags | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=self.fd)
             except FileExistsError:
                 if exclusive:
@@ -413,8 +379,6 @@ class OperationStore:
         raw = json.dumps(record, ensure_ascii=True, separators=(",", ":")).encode()
         if len(raw) > RECORD_BYTES:
             raise RecordingUnavailable("oversized-record")
-        # Only under the transaction lock. A crash leaves a private orphan temp,
-        # not a partial canonical snapshot. Never truncate an unsafe destination.
         try:
             os.unlink(".pending", dir_fd=self.fd)
         except FileNotFoundError:
@@ -437,8 +401,6 @@ class OperationStore:
         try:
             os.fsync(self.fd)
         except OSError as exc:
-            # macOS/filesystems may not support directory fsync. Other I/O
-            # failures are observable unavailability, not successful persistence.
             import errno
             if exc.errno not in (errno.EINVAL, errno.ENOTSUP):
                 raise
@@ -464,9 +426,6 @@ class OperationStore:
             expired = now - updated > RECORD_AGE
             candidates.append((0 if expired else priority, updated, operation_id))
         remaining = len(ids)
-        # First expire all old records, then evict routine successful inspection
-        # churn before helpers/mutations/failures/unknown or incomplete outcomes.
-        # One shared finite budget; leases still win over every priority/age.
         for _, updated, operation_id in sorted(candidates):
             if remaining < RECORD_LIMIT and now - updated <= RECORD_AGE:
                 continue
@@ -475,7 +434,7 @@ class OperationStore:
                 try:
                     fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
-                    continue  # Never evict a current writer, even when expired.
+                    continue
                 for suffix in (".json", ".lease"):
                     try:
                         os.unlink(operation_id + suffix, dir_fd=self.fd)
@@ -526,21 +485,18 @@ class OperationStore:
             raise
 
     def unavailable(self):
-        """Bounded health signal in the existing diagnostic namespace, no argv."""
         try:
-            # Presence is the entire monotonic fault marker, not a mutable
-            # history/snapshot. No transaction wait when a writer is busy.
             fd = self._file("unavailable", create=True, exclusive=True)
             os.close(fd)
             self._sync_directory()
         except (OSError, RecordingUnavailable):
-            pass  # doctor separately reports unwritable/unopenable stores.
+            pass
 
 
 class OperationWriter:
     def __init__(self, store, record, lease):
         self.store, self.record, self.lease = store, record, lease
-        self.pending = None  # Exact attempted snapshot; replace may precede a failed directory sync.
+        self.pending = None
 
     def update(self, *, pid: int | None = None, returncode: int | None = None, spawn_failed: bool = False,
                helper_event: str | None = None, physical=None, release="unobserved", outcome="unknown"):
@@ -581,12 +537,6 @@ class OperationWriter:
             self.pending = None
 
     def finish(self, *, returncode: int | None = None, spawn_failed: bool = False):
-        """Persist a genuinely observed process result, never replay the child.
-
-        Only this terminal path retries. Default transaction admission and helper
-        intervals are unchanged. Reconcile exact attempted bytes after replace;
-        an unrelated/newer revision is never adopted or overwritten.
-        """
         if (self.lease < 0 or self.record["producer"] == "helper-index-lock"
                 or (returncode is None) == (not spawn_failed)
                 or self.record["lifecycle"] in ("exited", "spawn-failed")):
@@ -601,8 +551,6 @@ class OperationWriter:
                     if old != self.record:
                         raise RecordingUnavailable("revision-conflict")
                     if old["lifecycle"] in ("exited", "spawn-failed"):
-                        # A previous attempt replaced the snapshot but failed
-                        # its durability barrier. Retry that barrier, not history.
                         self.store._sync_directory()
                         return
                     record = dict(old, revision=old["revision"] + 1, updatedAt=observed_at,
@@ -651,11 +599,10 @@ def process_identity(pid: int) -> dict:
               "reason": "birth-unavailable"}
     try:
         if sys.platform.startswith("linux"):
-            # comm may contain spaces/parentheses. Start ticks is field 22.
             raw = Path(f"/proc/{pid}/stat").read_text()[:4096]
             result.update(birth="ticks:" + raw[raw.rfind(")") + 2:].split()[19], reason=None)
         elif sys.platform == "darwin":
-            info = ctypes.create_string_buffer(136)  # Darwin proc_bsdinfo ABI
+            info = ctypes.create_string_buffer(136)
             libproc = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
             if libproc.proc_pidinfo(pid, 3, 0, info, len(info)) == len(info):
                 import struct
@@ -730,7 +677,6 @@ def operation_context(env: dict) -> dict:
 
 
 def operation_prefix(args: list[str]):
-    """Parse routing only, never persist raw options or pathspecs."""
     prefix = []
     i = 0
     while i < len(args):
@@ -749,9 +695,6 @@ def operation_prefix(args: list[str]):
             return prefix, "redacted", False
         else:
             category = arg if arg in CATEGORIES else "redacted"
-            # clone/init route through destination operands, and unknown aliases
-            # may execute arbitrary routing. Never label the launch cwd as their
-            # verified target. Version/help do not use a repository at all.
             supported = category not in ("redacted", "clone", "init", "version", "help")
             return prefix, category, supported
     return prefix, "redacted", False
@@ -764,7 +707,6 @@ def repository_identity(executable: str, prefix: list[str], supported: bool, env
     probe_env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0",
                      GIT_TRACE2="0", GIT_TRACE2_EVENT="0", GIT_TRACE2_PERF="0")
     try:
-        # Direct executable, no aliases/adapters, no caller Trace2 pollution.
         status, raw = _identity_probe([executable, *prefix, "rev-parse", "--path-format=absolute",
                                        "--absolute-git-dir", "--git-common-dir", "--git-path", "index"], probe_env)
         lines = raw.decode("utf-8", "strict").splitlines()
@@ -772,8 +714,6 @@ def repository_identity(executable: str, prefix: list[str], supported: bool, env
             return {"reason": "not-resolved"}
         result = {"reason": None}
         for key, value in zip(("gitDir", "commonDir", "index"), lines):
-            # Git resolves index symlinks for locking (its error may still name
-            # the original alias); use the selected physical index, not stderr.
             path = Path(value).resolve()
             entry = {"path": str(path), "device": None, "inode": None, "reason": "not-present-at-observation"}
             try:
@@ -785,8 +725,6 @@ def repository_identity(executable: str, prefix: list[str], supported: bool, env
                 entry.pop("path")
                 entry.update(scope="helper-private", pathDigest=hashlib.sha256(os.fsencode(path)).hexdigest())
             result[key] = entry
-        # A .git directory implies a checkout only for the standard shape;
-        # ask Git for worktree/bare routing rather than infer linked worktrees.
         status, raw = _identity_probe([executable, *prefix, "rev-parse", "--show-toplevel"], probe_env)
         result["checkout"] = (str(Path(raw.decode("utf-8", "strict").rstrip("\n")).resolve())
                               if status == 0 and len(raw) <= 4096 and raw.count(b"\n") == 1 else None)
@@ -827,8 +765,6 @@ def _identity_probe(argv, env):
         child.wait()
         child.stdout.close()
 
-
-# Static allowlist only: exception strings/paths may contain private data.
 _RECORDING_RECOVERY = {
     "routing-unavailable": "Select an existing workspace or an absolute PIVAN_STATE_LOG_DIR with an existing parent.",
     "unsafe-storage": "Inspect namespace ownership, permissions and symlinks; keep git-operations private. No automatic permission repair is performed.",
@@ -915,7 +851,6 @@ def _lock_stat(parent: int, name: str) -> dict | None:
 
 
 def _matching_operations(repository: dict, env: dict, physical: dict | None = None) -> tuple[list[dict], str | None]:
-    """Bounded references, never a second history or proof of lock ownership."""
     store = None
     try:
         store = OperationStore(env, create=False)
@@ -927,8 +862,6 @@ def _matching_operations(repository: dict, env: dict, physical: dict | None = No
                         raise RecordingUnavailable("store-scan-limit")
                     names.append(entry.name)
             ids = [name[:-5] for name in names if name.endswith(".json") and OPERATION_ID.fullmatch(name[:-5])]
-            # At most 64 canonical snapshots are inspected; newest physical
-            # snapshots first. Truncated lookup is explicit, never exhaustive.
             ids.sort(key=lambda key: os.stat(key + ".json", dir_fd=store.fd, follow_symlinks=False).st_mtime_ns,
                      reverse=True)
             references = []
@@ -990,7 +923,6 @@ def _matching_operations(repository: dict, env: dict, physical: dict | None = No
 
 
 def observe_index_lock(executable: str, env: dict | None = None) -> dict:
-    """Read-only instant facts. No lock opens, mutation, process scan or cleanup."""
     env = os.environ.copy() if env is None else env
     started = int(time.time() * 1000)
     result = {"observationId": uuid.uuid4().hex, "startedAt": started, "observedAt": started,
@@ -1032,7 +964,6 @@ def observe_index_lock(executable: str, env: dict | None = None) -> dict:
 
 
 class HelperIndexInterval:
-    """Best-effort observations only; never owns or opens the Git lock."""
 
     def __init__(self, workspace, index, task, purpose):
         self.store = self.writer = None
@@ -1040,7 +971,6 @@ class HelperIndexInterval:
         self.release = "unobserved"
         self.env = os.environ.copy()
         self.env.setdefault("PIVAN_WORKSPACE_ROOT", str(workspace))
-        # Caller task is known; inherited ownership must not substitute for it.
         self.env.pop("PIVAN_TASK_PATH", None)
         if task is not None:
             self.env["PIVAN_TASK_PATH"] = str(task)
@@ -1073,8 +1003,6 @@ class HelperIndexInterval:
             try:
                 self.writer.update(**facts)
             except Exception:
-                # Preserve the last durable (possibly intent-only) snapshot.
-                # A missed acquisition cannot later become a false refusal.
                 self.degrade()
 
     def finish(self, outcome):
@@ -1101,7 +1029,6 @@ def helper_index_interval(workspace, index, *, task=None, purpose="unspecified")
 
 
 def helper_git_environment(env: dict, *, private_index=False) -> dict:
-    """Explicit child copy, restored by ContextVar scope; no global env writes."""
     interval = _helper_interval.get()
     if interval is not None:
         env = dict(env)
@@ -1126,11 +1053,8 @@ def helper_git_environment(env: dict, *, private_index=False) -> dict:
 
 def run_git(executable: str, args: list[str], *, producer: str = "managed-adapter",
             operation_id: str | None = None) -> int:
-    """Observe one actual child. Diagnostic failure never retries/changes Git."""
     store = writer = None
     env = os.environ.copy()
-    # Optional refreshes are unnecessary for managed execution, not forbidden
-    # writes. Explicit caller environment/options retain Git's own semantics.
     env.setdefault("GIT_OPTIONAL_LOCKS", "0")
     try:
         store = OperationStore(env)
@@ -1140,8 +1064,6 @@ def run_git(executable: str, args: list[str], *, producer: str = "managed-adapte
                              producer=producer, operation_id=operation_id)
         env["PIVAN_GIT_PARENT_OPERATION"] = writer.record["operationId"]
     except Exception:
-        # Even a diagnostic implementation/optional-platform failure must not
-        # substitute its outcome for Git's. The monotonic fault marker remains.
         if store:
             store.unavailable()
     child = None
@@ -1183,7 +1105,6 @@ def run_git(executable: str, args: list[str], *, producer: str = "managed-adapte
             except Exception:
                 store.unavailable()
     finally:
-        # Closing a writer does NOT finalize an unobserved child outcome.
         if writer:
             writer.close()
         if store:
@@ -1208,8 +1129,6 @@ def main(argv: list[str] | None = None) -> int:
         selected = select("git")
         return run_git(selected["path"], arguments, operation_id=operation_id)
     if action == "native-run" and tool == "git":
-        # The native boundary already selected/validated this executable. No
-        # adapter is launched around it, so there is exactly one child record.
         executable, operation_id, *arguments = rest
         return run_git(executable, arguments, producer="native", operation_id=operation_id)
     if tool not in MINIMUMS:
@@ -1232,8 +1151,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if action != "run":
         raise ToolUnavailable(f"unsupported action: {action}")
-    # Native/packaged/Pi entrypoints install both adapters, so gh's Git child
-    # inherits the same per-tool policy without moving Homebrew ahead of Node.
     if tool == "git":
         return run_git(selected["path"], rest)
     os.execv(selected["path"], [selected["path"], *rest])

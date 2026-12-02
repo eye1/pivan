@@ -1,6 +1,3 @@
-//! Check-time description of the exact native-generated Bash startup, not a sandbox.
-//! The generator owns these bounded effects. Dynamic source aliases are deliberately
-//! absent: a later diagnostic receipt is never pre-execution authorization.
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::Write;

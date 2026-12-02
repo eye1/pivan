@@ -1,4 +1,3 @@
-//! Native-lifetime checkpoint adapter. No file persistence and no session commands.
 use pivan_domain::frontend_recovery::{Checkpoint, CheckpointOwner, Lease};
 use serde::Serialize;
 use std::sync::{Mutex, OnceLock};

@@ -37,7 +37,6 @@ export interface PiSessionShellContextValue {
 
 export const PiSessionShellContext = createContext<PiSessionShellContextValue | null>(null);
 
-// Navigation-only consumers must not subscribe to drafts, focus counters or tab status churn.
 export const PiSessionSelectionContext = createContext<
   PiSessionShellContextValue["selectPiSession"] | null
 >(null);

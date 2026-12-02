@@ -1,4 +1,3 @@
-"""T1678 persistent definition metadata and strict current facts, not job-proof caching."""
 import copy
 import json
 
@@ -21,7 +20,7 @@ def test_warm_new_provider_reuses_definitions_only_and_freshens_current_manifest
     assert row(first)['state'] == row(second)['state'] == 'passed'
     assert row(second)['checkedAt'] != row(first)['checkedAt']
     assert len(github.calls) == 1 and '/actions/workflows/2/runs?' in github.calls[0]
-    assert Store(workspace).load()['repositories'][REPO]['monitorMetadata'] == before  # Reads do not renew TTL.
+    assert Store(workspace).load()['repositories'][REPO]['monitorMetadata'] == before
     assert 'monitorMetadata' not in json.dumps(second) and 'latestResults' not in json.dumps(second)
 
 

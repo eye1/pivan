@@ -12,7 +12,6 @@ const noop: JobObserver = {
   active: () => {},
   dispose: () => {},
 };
-/** Process-memory diagnostics only; no persisted state and no job execution capability. */
 export const readFrontendSchedulerObservations = () => [
   ...registry.snapshot(),
   ...(import.meta.env.DEV && storageFixture ? [storageFixture] : []),
@@ -82,7 +81,6 @@ export const retireSchedulerWorkspace = (root: string) => {
   registry.retireWorkspace(root);
   if (storageFixture?.workspaceRoot === root) storageFixture = null;
 };
-/** Development-only presentation fixtures, visibly attributed and containing no execution capability. */
 export function seedSchedulerSmoke(
   workspaceRoot: string | null,
   storageScenario?: StorageSmokeScenario,
@@ -141,21 +139,21 @@ export function observeJob(
         try {
           observer.finish(id, outcome);
         } catch {
-          /* Diagnostics cannot change job results. */
+          void 0;
         }
       },
       active: (value) => {
         try {
           observer.active(value);
         } catch {
-          /* Best effort. */
+          void 0;
         }
       },
       dispose: () => {
         try {
           observer.dispose();
         } catch {
-          /* Best effort. */
+          void 0;
         }
       },
     };

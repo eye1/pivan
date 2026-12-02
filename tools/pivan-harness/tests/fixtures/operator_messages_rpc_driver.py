@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Provider-free raw Pi RPC fixture for the saved operator-message indicator.
-
-Only disposable, exactly marked workspaces are accepted. Stats deliberately omit
-sessionUserMessageCount: the real native saved-file adapter must supply it.
-Optional context-control.json enables authored T1515 aggregate/lifecycle scenarios.
-"""
 import json
 import os
 from pathlib import Path
@@ -15,11 +9,6 @@ import uuid
 
 
 def emit_bash_reads(workspace, persist, emit):
-    """One exact native read plus one Bash chain reading a skill and two sources.
-
-    The Bash result carries the delegate's additive estimated-read details, sized
-    from these fixture files; the production delegate itself is covered offline.
-    """
     files = {
         ".agents/skills/demo/SKILL.md": "# Demo skill\n" + "Guidance line.\n" * 160,
         "src/alpha.ts": "export const alpha = 1;\n" * 400,
@@ -162,8 +151,6 @@ def main():
             persist({"type": "message", "message": {"role": "user", "content": content, "timestamp": int(time.time() * 1000)}})
             emit({"type": "agent_start"})
             if text == "file-reads":
-                # Raw live and persisted reads share real IDs/paths/returned bytes.
-                # No normalized frontend facts or counter scalars are injected.
                 for index, path in enumerate(["docs/read rows.md", str(workspace / "docs/read rows.md"), str(workspace / "other/read rows.md")]):
                     call_id = str(uuid.uuid4())
                     arguments = {"path": path}

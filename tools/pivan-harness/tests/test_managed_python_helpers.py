@@ -1,4 +1,3 @@
-"""Execute owned dev helper boundaries without network, app launches or host repair."""
 import json
 import os
 from pathlib import Path
@@ -39,7 +38,6 @@ exec {shlex.quote(sys.executable)} "$@"
 ''')
     executable(bin_dir / "python3", 'echo ambient >> "$INVOCATIONS"; exit 89\n')
     executable(bin_dir / "npm", 'echo npm >> "$INVOCATIONS"; exit 47\n')
-    # Minimal HTTP transport double: preserve exact JSON and return a body.
     executable(bin_dir / "curl", '''
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -85,7 +83,6 @@ def test_bridge_managed_json_under_hostile_project_path(fixture, args, expected)
 def test_launcher_resolves_repo_with_selected_python_before_preparation(fixture):
     result = run(fixture, "launch-dev.sh")
     assert result.returncode == 47, result.stdout + result.stderr
-    # Both lease probes and repository resolution must use the selected Python.
     assert Path(fixture[1]["INVOCATIONS"]).read_text() == "managed\nmanaged\nmanaged\nnpm\n"
     assert "launching" not in result.stdout
 
@@ -119,7 +116,6 @@ def test_bridge_payload_failure_is_not_false_success(fixture):
 
 
 def test_version_probe_ignores_import_hooks_but_child_keeps_them(tmp_path):
-    """Run the real source selector, including on Linux without installed adapters."""
     audit = tmp_path / "audit"
     audit.mkdir()
     log = tmp_path / "identity.jsonl"
@@ -139,8 +135,6 @@ def test_version_probe_ignores_import_hooks_but_child_keeps_them(tmp_path):
                             env=env, capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr
     assert result.stdout == "42\n"
-    # Only the real child may import caller hooks; a leaked version probe adds
-    # another -c entry. Do not filter audit entries or weaken identity checks.
     assert [json.loads(line) for line in log.read_text().splitlines()] == [["-c"]]
 
 

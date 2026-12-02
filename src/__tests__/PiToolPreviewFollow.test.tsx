@@ -106,7 +106,6 @@ for (const tool of ["edit", "write"] as const) {
       metrics(preview, 800);
       frame();
       frame();
-      // Browser clamps scrollTop after content reflow/viewport resize.
       metrics(preview, 700);
       preview.scrollTop = 340;
       fireEvent.scroll(preview);
@@ -121,7 +120,6 @@ for (const tool of ["edit", "write"] as const) {
       const preview = container.querySelector<HTMLElement>(selector)!;
       metrics(preview, 800);
       frame();
-      // A real upward gesture can arrive before another animation frame.
       preview.scrollTop = 120;
       fireEvent.scroll(preview);
       metrics(preview, 900);

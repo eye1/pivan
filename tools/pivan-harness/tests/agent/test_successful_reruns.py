@@ -1,4 +1,3 @@
-"""Independent legacy exact-attempt readers; no mutable historical task sweep."""
 import copy
 import json
 from unittest.mock import patch
@@ -56,7 +55,7 @@ def test_captured_rerun_insufficient_legacy_proof_never_clears(tmp_path, fault):
             next(i for i in raw["tree"] if i["path"] == ".github/workflows/ci.yaml")["sha"] = "unknown"
     with patch.object(mod, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, responses)):
         results = proof_actions(json.loads(before))
-    recovered = fault in {"skip-failed", "unsupported-tree"}  # Legacy outcome is not per-job hosted coverage.
+    recovered = fault in {"skip-failed", "unsupported-tree"}
     assert sum(action == "success-cleared" for action, _, _ in results) == (2 if recovered else 0)
     assert path.read_bytes() == before
 
@@ -76,7 +75,6 @@ def test_same_id_attempt_order_requires_exact_provider_identity():
 
 
 def failed_only_dataset():
-    """Synthetic failed-only protocol; not a reinterpretation of the real capture."""
     data = successful_reruns.load()
     repository = {"owner": "codexa-bh", "name": "pivan"}
     responses = data["responses"]
@@ -137,7 +135,7 @@ def test_failed_only_legacy_proof_uses_actual_prior_passes_not_synthetic_jobs(tm
     for _, _, proof in results:
         for receipt in proof if isinstance(proof, list) else [proof]:
             if receipt and receipt.get("attempt") == 2:
-                assert len(receipt["checks"]) == 1  # Never manufacture inherited jobs.
+                assert len(receipt["checks"]) == 1
     assert (task / "kanban.json").read_bytes() == before
 
 

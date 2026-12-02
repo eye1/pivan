@@ -685,8 +685,6 @@ fn pi_rpc_send_raw_get_commands_emits_agent_commands_and_forwards_raw() {
         "# Sample command\n\nbody",
     )
     .unwrap();
-    // Cached/persisted selection takes precedence over the environment root.
-    // Isolate both so this fixture never reads the operator's workspace.
     let home = tempfile::tempdir().unwrap();
     let _selection = IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
     let app = test_app();
@@ -866,8 +864,6 @@ fn pi_rpc_start_session_surfaces_initial_prompt_send_failure() {
 
     let numeric_id = pi_rpc_start_session_inner(
         "s-start-fail".to_string(),
-        // Exceed pipe capacity so this cannot falsely succeed if a cold
-        // fixture starts after the sender's delay but before closing stdin.
         Some("x".repeat(2 * 1024 * 1024)),
         None,
         None,

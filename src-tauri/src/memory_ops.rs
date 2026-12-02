@@ -12,7 +12,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 mod footprint;
 use pivan_domain::native_diagnostics::{Kind, Process, Usage};
 
-/// Fresh native birth identity only; no process discovery or cached footprint.
 pub(crate) fn current_app_identity() -> Result<String, String> {
     let pid = std::process::id();
     let usage = footprint::usage(pid)?;
@@ -428,9 +427,6 @@ fn build_memory_snapshot(
     }
 }
 
-/// One extra bounded table cut and at most 2 * 128 + 1 direct rusage calls.
-/// No cache: each completed request owns a fresh secondary observation, even when
-/// primary attribution fails or its sample ID replays the independent primary cache.
 fn collect_pi_memory(
     rows: &[Row],
     app_pid: u32,
@@ -480,7 +476,6 @@ fn collect_pi_memory(
 }
 
 pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
-    // Serialize collection so toolbar/About/bridge requests cannot create a subprocess storm.
     let _guard = COLLECTION
         .lock()
         .map_err(|_| "memory collection lock unavailable")?;
@@ -579,7 +574,6 @@ pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
 }
 
 fn history_point(snapshot: &MemorySnapshot) -> Option<crate::memory_history::Point> {
-    // Accept only the same complete verified primary cohort used by the display.
     (snapshot.attribution_status == "verified"
         && snapshot.primary_footprint_status == "available"
         && snapshot.web_content_footprint.count == snapshot.web_content_count)

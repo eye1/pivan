@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { readTaskScreenshot, type TaskScreenshot } from "../../../services/workspace";
 
-// One queue per mounted gallery. Cancelled native reads retain their slot until settled.
 export function useSmokeThumbnailQueue() {
   const slots = useRef<{ waiting: Array<() => Promise<void>>; running: number }>({
     waiting: [],

@@ -37,10 +37,6 @@ import type {
   PiRpcSessionState,
 } from "../features/session-interaction/state/piRpcSlice";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 const emptyState: PiRpcState = {
   sessions: {},
 };
@@ -68,10 +64,6 @@ function reduce(
 ): PiRpcState {
   return piRpcSlice.reducer(state, action) as PiRpcState;
 }
-
-// ---------------------------------------------------------------------------
-// Session lifecycle
-// ---------------------------------------------------------------------------
 
 describe("piRpcSlice — session lifecycle", () => {
   it("sessionConnecting creates session if new and sets status", () => {
@@ -121,10 +113,6 @@ describe("piRpcSlice — session lifecycle", () => {
     expect(state.sessions).toEqual({});
   });
 });
-
-// ---------------------------------------------------------------------------
-// turnRunning / turnIdle / turnAborted
-// ---------------------------------------------------------------------------
 
 describe("piRpcSlice — turn lifecycle", () => {
   it("turnRunning sets isRunning, status=running, resets buffers and tracking", () => {
@@ -182,10 +170,6 @@ describe("piRpcSlice — turn lifecycle", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// textReceived — accumulation, merging, new-entry creation
-// ---------------------------------------------------------------------------
-
 describe("piRpcSlice — textReceived", () => {
   it("adds a new text entry when activity log is empty", () => {
     let state = withSession({ s1: emptySession() });
@@ -207,9 +191,7 @@ describe("piRpcSlice — textReceived", () => {
 
   it("creates a new text entry when last entry is not text", () => {
     let state = withSession({ s1: emptySession() });
-    // First add a thinking entry
     state = reduce(state, thinkingReceived({ sessionId: "s1", delta: "think" }));
-    // Then a text entry — should create new
     state = reduce(state, textReceived({ sessionId: "s1", delta: "response" }));
     const log = state.sessions["s1"].activityLog;
     expect(log).toHaveLength(2);
@@ -223,10 +205,6 @@ describe("piRpcSlice — textReceived", () => {
     expect(state.sessions).toEqual({});
   });
 });
-
-// ---------------------------------------------------------------------------
-// thinkingReceived — accumulation and merging
-// ---------------------------------------------------------------------------
 
 describe("piRpcSlice — thinkingReceived", () => {
   it("adds a new thinking entry when activity log is empty", () => {
@@ -288,10 +266,6 @@ describe("piRpcSlice — thinkingReceived", () => {
     expect(state.sessions).toEqual({});
   });
 });
-
-// ---------------------------------------------------------------------------
-// toolCallUpdate — streaming partial args
-// ---------------------------------------------------------------------------
 
 describe("piRpcSlice — toolCallUpdate", () => {
   it("creates a new streaming entry on first update", () => {
@@ -365,10 +339,6 @@ describe("piRpcSlice — toolCallUpdate", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// toolUseStarted — full tool-use replaces streaming entries
-// ---------------------------------------------------------------------------
-
 describe("piRpcSlice — toolUseStarted", () => {
   it("adds a tool-use entry and carries the matching streaming pending start", () => {
     const dateNow = vi.spyOn(Date, "now").mockReturnValue(1_000);
@@ -400,7 +370,6 @@ describe("piRpcSlice — toolUseStarted", () => {
       state,
       toolUseStarted({ sessionId: "s1", id: "t2", name: "write", input: { path: "/f.txt" } }),
     );
-    // All streaming entries removed, only the tool-use remains
     const log = state.sessions["s1"].activityLog;
     expect(log).toHaveLength(1);
     expect(log[0].type).toBe("tool-use");
@@ -420,10 +389,6 @@ describe("piRpcSlice — toolUseStarted", () => {
     expect(state.sessions).toEqual({});
   });
 });
-
-// ---------------------------------------------------------------------------
-// toolUseEnded — tool result entry, clears currentToolUse
-// ---------------------------------------------------------------------------
 
 describe("piRpcSlice — toolUseEnded", () => {
   it("adds a tool-result entry and clears currentToolUse", () => {
@@ -640,21 +605,16 @@ describe("piRpcSlice — toolUseEnded", () => {
   });
 
   it("interleaved tool results receive correct metadata from their tool-use", () => {
-    // Simulate: write starts, bash starts, write ends, bash ends
-    // Each result should get the correct tool name from its paired tool-use
     let state = withSession({ s1: { ...emptySession(), isRunning: true } });
 
-    // Start write tool (t1)
     state = reduce(
       state,
       toolUseStarted({ sessionId: "s1", id: "t1", name: "write", input: { path: "/f.txt" } }),
     );
-    // Start bash tool (t2)
     state = reduce(
       state,
       toolUseStarted({ sessionId: "s1", id: "t2", name: "bash", input: { command: "ls" } }),
     );
-    // End write tool first
     state = reduce(
       state,
       toolUseEnded({
@@ -666,7 +626,6 @@ describe("piRpcSlice — toolUseEnded", () => {
         filePath: "/f.txt",
       }),
     );
-    // End bash tool second
     state = reduce(
       state,
       toolUseEnded({
@@ -677,7 +636,6 @@ describe("piRpcSlice — toolUseEnded", () => {
         toolName: "bash",
       }),
     );
-    // Both results are in the log — verify correct metadata per result
     const results = state.sessions["s1"].activityLog.filter((e) => e.type === "tool-result");
     expect(results).toHaveLength(2);
     expect((results[0] as { toolUseId: string; toolName?: string }).toolUseId).toBe("t1");
@@ -686,10 +644,6 @@ describe("piRpcSlice — toolUseEnded", () => {
     expect((results[1] as { toolName?: string }).toolName).toBe("bash");
   });
 });
-
-// ---------------------------------------------------------------------------
-// questionReceived / questionAnswered
-// ---------------------------------------------------------------------------
 
 describe("piRpcSlice — question lifecycle", () => {
   it("questionReceived sets activeQuestion and adds activity entry", () => {
@@ -756,10 +710,6 @@ describe("piRpcSlice — question lifecycle", () => {
     expect(state.sessions).toEqual({});
   });
 });
-
-// ---------------------------------------------------------------------------
-// userInputSent / clearActivity
-// ---------------------------------------------------------------------------
 
 describe("piRpcSlice — user input and activity clear", () => {
   it("userInputSent adds a user-input activity entry", () => {
@@ -987,10 +937,6 @@ describe("piRpcSlice — user input and activity clear", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// clearError
-// ---------------------------------------------------------------------------
-
 describe("piRpcSlice — clearError", () => {
   it("clears the error field", () => {
     let state = withSession({ s1: { ...emptySession(), error: "something broke" } });
@@ -1003,10 +949,6 @@ describe("piRpcSlice — clearError", () => {
     expect(state.sessions).toEqual({});
   });
 });
-
-// ---------------------------------------------------------------------------
-// sessionError
-// ---------------------------------------------------------------------------
 
 describe("piRpcSlice — sessionError", () => {
   it("sets status=error, error message, isRunning=false, and adds status activity", () => {
@@ -1042,10 +984,6 @@ it("clears activeSessionId when the last session is removed", () => {
   state = reduce(state, sessionRemoved("s1"));
   expect(state.sessions).toEqual({});
 });
-
-// ---------------------------------------------------------------------------
-// Compaction lifecycle
-// ---------------------------------------------------------------------------
 
 describe("piRpcSlice — compaction lifecycle", () => {
   it("marks overflow compaction as running and records CLI-equivalent status", () => {
@@ -1122,10 +1060,6 @@ describe("piRpcSlice — compaction lifecycle", () => {
     expect(state.sessions["s1"].isRunning).toBe(false);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Activity log viewport compaction
-// ---------------------------------------------------------------------------
 
 describe("piRpcSlice — activity log viewport compaction", () => {
   it("keeps all activity entries and compacts only entries older than the latest 200", () => {
@@ -1477,31 +1411,23 @@ describe("piRpcSlice — activity log viewport compaction", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Edge cases
-// ---------------------------------------------------------------------------
-
 describe("piRpcSlice — edge cases", () => {
   it("abort during streaming: turnAborted clears buffers, tool events are ignored after abort", () => {
     let state = withSession({ s1: { ...emptySession(), isRunning: true, status: "running" } });
-    // Simulate some streaming
     state = reduce(state, textReceived({ sessionId: "s1", delta: "hello" }));
     state = reduce(state, toolCallUpdate({ sessionId: "s1", id: "t1", name: "bash", input: "{}" }));
-    // Abort
     state = reduce(state, turnAborted("s1"));
     expect(state.sessions["s1"].isRunning).toBe(false);
-    // Subsequent tool events should be ignored
     state = reduce(
       state,
       toolCallUpdate({ sessionId: "s1", id: "t1", name: "bash", input: '{"command": "rm"}' }),
     );
     state = reduce(state, toolUseStarted({ sessionId: "s1", id: "t1", name: "bash", input: {} }));
-    // Only the pre-abort entries + abort status should remain
     const log = state.sessions["s1"].activityLog;
     const streamingCount = log.filter((e) => e.type === "tool-call-streaming").length;
-    expect(streamingCount).toBe(1); // Only the pre-abort one
+    expect(streamingCount).toBe(1);
     const toolUseCount = log.filter((e) => e.type === "tool-use").length;
-    expect(toolUseCount).toBe(0); // Post-abort tool use was ignored
+    expect(toolUseCount).toBe(0);
   });
 
   it("empty state: all reducers are no-ops when sessions is empty", () => {
@@ -1532,7 +1458,6 @@ describe("piRpcSlice — edge cases", () => {
 
   it("idle state: tool events not arriving during idle are ignored", () => {
     const state = withSession({ s1: { ...emptySession(), isRunning: false, status: "idle" } });
-    // tool-use events should be ignored when not running
     const afterTool = reduce(
       state,
       toolUseStarted({ sessionId: "s1", id: "t1", name: "b", input: {} }),

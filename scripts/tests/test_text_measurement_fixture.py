@@ -1,4 +1,3 @@
-"""No-provider protocol fixtures keep text boundaries and interruption honest."""
 import importlib.util
 import json
 import os
@@ -56,7 +55,6 @@ def test_output_holds_sparse_thinking_and_arguments_across_unequal_calls(tmp_pat
     gates = []
     class Release:
         def wait(self, _):
-            # Release exactly the next gate: exercise the same held sequence without test sleeps.
             name = ("output-first", "output-text", "output-text-end", "output-thinking", "output-arguments", "output-arguments-end", "output-second", "output-second-end")[len(gates)]
             gates.append(name)
             (tmp_path / f"release-measurement-{name}").touch()
@@ -67,7 +65,6 @@ def test_output_holds_sparse_thinking_and_arguments_across_unequal_calls(tmp_pat
     updates = [e["assistantMessageEvent"] for e in events if e["type"] == "message_update"]
     assert [u["type"] for u in updates].count("toolcall_delta") == 4
     assert [u["type"] for u in updates].count("text_delta") == 3
-    # Counted chunks actually bracket gates; holding an end alone is not decode evidence.
     assert len([u for u in updates if u["contentIndex"] == 3 and u["type"] == "text_delta"]) == 1
     assert [u["type"] for u in updates].count("thinking_delta") == 1
     assert len(saved) == 2
@@ -109,7 +106,7 @@ def test_claude_burst_is_one_batch_and_incremental_is_gated(tmp_path):
         (tmp_path / f"release-measurement-{name}").touch()
     fixture.run_measurement("measurement-claude-incremental", tmp_path, events.append, saved.append,
                             threading.Event(), batches.append)
-    assert len(batches) == 1  # incremental must use separate emissions
+    assert len(batches) == 1
     assert [event["assistantMessageEvent"]["delta"] for event in events
             if event["type"] == "message_update" and event["assistantMessageEvent"]["type"] == "text_delta"] == ["one", " two three"]
     assert [event["type"] for event in events[-2:]] == ["tool_execution_start", "tool_execution_end"]

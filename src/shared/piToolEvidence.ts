@@ -1,7 +1,6 @@
 import type { PiRpcActivityEntry, PiRpcActivityHydrateRef } from "./piActivity";
 import type { InferredRead } from "./inferredReads";
 
-/** Lightweight recorded facts only. UI row keys are deliberately not raw tool IDs. */
 export interface ToolCallEvidence {
   toolUseId: string | null;
   inputRef: PiRpcActivityHydrateRef | null;
@@ -26,7 +25,6 @@ export interface ReadContribution extends ToolCallEvidence {
   offset: number | null | "unavailable";
   limit: number | null | "unavailable";
   returnedBytes: number | null;
-  /** Present only for reads estimated from a Bash command; never exact returned bytes. */
   inferred?: {
     command: InferredRead["command"];
     startLine: number | null;
@@ -160,7 +158,6 @@ export function readContribution(
   };
 }
 
-/** Inferred Bash reads of a successful result, from its live, compact or hydrated form. */
 export function inferredReadsOf(entry: PiRpcActivityEntry): InferredRead[] {
   if (entry.type === "tool-result") return entry.isError ? [] : (entry.inferredReads ?? []);
   if (entry.type !== "compact" || entry.originalType !== "tool-result") return [];
@@ -169,7 +166,6 @@ export function inferredReadsOf(entry: PiRpcActivityEntry): InferredRead[] {
   return entry.inferredReads ?? hydrated?.inferredReads ?? [];
 }
 
-/** One estimated read attributed to its source Bash call. */
 export function inferredReadContribution(
   entry: PiRpcActivityEntry,
   input: InputEvidence | null,
@@ -177,7 +173,6 @@ export function inferredReadContribution(
 ): ReadContribution {
   return {
     ...toolCallEvidence(entry, input),
-    // The Bash output size is not this file's size.
     exactResultBytes: null,
     name:
       input?.name ??

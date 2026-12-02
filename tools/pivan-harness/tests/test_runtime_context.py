@@ -1,4 +1,3 @@
-"""Real shell boundaries for invocation-owned interpreter propagation."""
 from __future__ import annotations
 
 import json
@@ -59,7 +58,6 @@ def test_nested_contexts_pin_only_python3_and_preserve_caller(tmp_path, monkeypa
     assert not directory.exists()
     assert os.environ == before
     assert not marker.exists()
-    # Outside the owned context, project PATH selection was not changed.
     assert shell(before, "--version").returncode == 91
     assert marker.exists()
 

@@ -11,7 +11,6 @@ export function GlobalErrorBanners() {
   const workspaceError = useAppSelector(selectWorkspaceError);
   const notifications = useAppSelector((state) => state.uiPrefs.notifications);
   const fallbackRef = useRef<HTMLDivElement>(null);
-  // A gesture-owned reading snapshot, not a second live error store. Keep it after source expiry.
   const [selected, setSelected] = useState<{
     message: string;
     trigger: HTMLButtonElement;

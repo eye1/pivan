@@ -75,8 +75,6 @@ if [ -z "${PIVAN_STATE_LOG_DIR:-}" ]; then
   export PIVAN_STATE_LOG_DIR
 fi
 
-# Opt-in presentation for an owned disposable smoke window. Startup properties
-# need no frontend show/focus capability and never alter production configuration.
 PRESENTATION_CONFIG=""
 case "${PIVAN_DEV_PRESENT_WINDOW:-0}" in
   0) ;;
@@ -84,8 +82,6 @@ case "${PIVAN_DEV_PRESENT_WINDOW:-0}" in
   *) echo "PIVAN_DEV_PRESENT_WINDOW must be 0 or 1" >&2; exit 2 ;;
 esac
 
-# Demo mode (T1896) is admitted only by the disposable launcher's --demo, which
-# composes the mock and marks the workspace; never from an ambient variable.
 if [ -n "${VITE_PIVAN_DEMO:-}" ] && { [ "$VITE_PIVAN_DEMO" != 1 ] || [ ! -f "${PIVAN_DEMO_MOCK_FILE:-}" ]; }; then
   echo "VITE_PIVAN_DEMO is set outside a demo launch; use scripts/launch_dev_smoke.sh demo-open" >&2
   exit 2
@@ -124,12 +120,8 @@ cat > "$CONFIG_FILE" <<EOF
 }
 EOF
 
-# The isolated beforeDevCommand replaces tauri.conf.json's preparation chain.
-# Prepare before detaching so a failed prerequisite reaches the caller unchanged.
 npm run bundled-pi:prepare
 
-# Disposable smoke supervision owns the process group, logs and readiness gate.
-# The ordinary invocation below deliberately retains its detached behavior.
 if [ "${1:-}" = "--foreground" ]; then
   exec npx tauri dev --config "$CONFIG_FILE"
 fi

@@ -1,4 +1,3 @@
-"""Origin-only retention: disposable real Git and deterministic provider evidence."""
 import hashlib
 import importlib
 import json
@@ -46,7 +45,6 @@ def make_branch_fixture(workspace, tmp_path, monkeypatch, name="demo"):
     hook.write_text('#!/bin/sh\nif test "$3" = "0000000000000000000000000000000000000000" && test -f "hooks/deny-delete"; then exit 1; fi\n')
     hook.chmod(0o755)
     provider = {"default_branch": "main", "protected": False, "rules": [], "prs": []}
-    # Only provider transport/origin parser is faked; Git effects remain real.
     monkeypatch.setattr(branches, "provider_repository", lambda _url: "example/demo")
     def api(_budget, _primary, endpoint):
         if "/pulls?" in endpoint:
@@ -77,7 +75,6 @@ def rows(fixture, *, apply=False, now=NOW):
 
 def test_exact_seven_days_without_worktree_or_scratch_preserves_local_heads(branch_fixture):
     _, root, task, primary, _, _, _ = branch_fixture
-    # Discovery survives absent physical worktree AND absent scratch.
     scratch = root / "tmp/E0005/T0001"
     (scratch / "evidence.log").unlink()
     scratch.rmdir()
@@ -106,7 +103,6 @@ def test_push_uses_command_only_remote_without_tracking_map(branch_fixture, monk
             transport = args[args.index("push") + 3]
             assert transport.startswith("pivan-retention-")
             assert args[args.index("-c") + 1] == f"remote.{transport}.url={remote}"
-            # Only the command defines this remote, and it has no fetch map.
             assert git(primary, "remote") == "origin"
         return original(budget, repo, *args, **kwargs)
     monkeypatch.setattr(branches, "run", run)
@@ -209,7 +205,6 @@ def test_unsafe_or_unknown_preserves_origin(branch_fixture, monkeypatch, tmp_pat
     before = git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
     result = rows(branch_fixture, apply=True)
     if case in ("open", "local-ahead", "checked-out", "young", "future"):
-        # Delivery/activity and tip age are intentionally no longer vetoes.
         assert result[0]["state"] == "deleted", result
         assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
     else:

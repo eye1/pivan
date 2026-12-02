@@ -1,4 +1,3 @@
-// Behavior regression against the prepared, patched bundled extension.
 import assert from "node:assert/strict";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";

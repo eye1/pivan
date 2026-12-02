@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Exact-version native resource regression only. Production remains a CLI/RPC host.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -27,7 +26,7 @@ process.env.HOME = home;
 process.env.PI_CODING_AGENT_DIR = agentDir;
 process.env.PI_OFFLINE = "1";
 mkdirSync(agentDir, { recursive: true });
-mkdirSync(join(cwd, ".git"), { recursive: true }); // Stop ancestor project discovery.
+mkdirSync(join(cwd, ".git"), { recursive: true });
 const { DefaultResourceLoader, SettingsManager } = await import(
   pathToFileURL(join(piRoot, "dist/index.js"))
 );
@@ -62,7 +61,6 @@ for (const name of names) {
   skill(configured, name, "CONFIGURED LEGACY");
   skill(join(otherPackage, "skills"), name, "PACKAGE LEGACY");
 }
-// Old identities are independent discovered resources, not hidden aliases.
 const legacyNames = ["rh-epic", "rh-gh-git", "rh-resolve-conflicts", "rh-task"];
 const legacySkills = legacyNames.map((name) =>
   skill(join(cwd, ".agents/skills"), name, "INDEPENDENT OLD-NAME BYTES"),
@@ -195,7 +193,6 @@ for (const name of names) {
   assert.equal(selected?.filePath, expected);
   assert.deepEqual(readFileSync(selected.filePath), readFileSync(expected));
 }
-// Fresh and resumed loader generations must not depend on a legacy command copy.
 assert(!existsSync(join(cwd, ".agents/commands")));
 const legacyCommand = prompt(join(cwd, ".agents/commands"), "rh-hygiene", "UNCHANGED LEGACY");
 for (const bytes of ["UNCHANGED LEGACY", "CUSTOMIZED LEGACY"]) {
@@ -204,7 +201,6 @@ for (const bytes of ["UNCHANGED LEGACY", "CUSTOMIZED LEGACY"]) {
   assert(!resumed.getPrompts().prompts.some((p) => p.name === "rh-hygiene"));
   assert.equal(readFileSync(legacyCommand, "utf8"), bytes);
 }
-// Independent same-name native prompts are not blacklisted or rewritten.
 const promptCollisions = [
   prompt(join(agentDir, "prompts"), "rh-hygiene", "GLOBAL LEGACY"),
   prompt(join(cwd, ".pi/prompts"), "rh-hygiene", "PROJECT MODIFIED"),

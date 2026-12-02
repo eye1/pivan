@@ -89,10 +89,6 @@ function samePiSessionStatusSnapshot(
   );
 }
 
-/**
- * Memoized: maps each piRpc session to its status string.
- * Returns the same reference unless session statuses actually change.
- */
 export const selectPiStatuses = createSelector(
   [selectPiRpcSessions],
   (sessions): Record<string, string> => {

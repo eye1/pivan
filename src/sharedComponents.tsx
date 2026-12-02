@@ -10,8 +10,6 @@ import { compactStatus, statusToneClass } from "./parsers/status-helpers";
 import { isExternalUrl, resolveMarkdownPath } from "./parsers/path-helpers";
 import { readWorkspaceAssetDataUrl } from "./services/workspace";
 
-// EmptyState
-
 export function EmptyState({ title, body }: { title: string; body: string }) {
   return (
     <div className="empty-state">
@@ -20,8 +18,6 @@ export function EmptyState({ title, body }: { title: string; body: string }) {
     </div>
   );
 }
-
-// TaskStatusBadge + TaskProgressBar
 
 export function TaskStatusBadge({ task }: { task: TaskSummary }) {
   return (
@@ -49,8 +45,6 @@ export function TaskProgressBar({
   );
 }
 
-// MarkdownContent + WorkspaceMarkdownImage
-
 const MarkdownPre: Components["pre"] = ({ node, children, ...props }) => {
   const code = node?.children[0];
   if (
@@ -67,8 +61,6 @@ const MarkdownPre: Components["pre"] = ({ node, children, ...props }) => {
   return <pre {...props}>{children}</pre>;
 };
 
-// Remove only standalone, empty documentation aliases from the parsed Markdown tree.
-// Raw HTML remains escaped; code nodes and authored source are never rewritten.
 function remarkHideCompatibilityAnchors() {
   return (tree: Root) => {
     function filterChildren(node: { children: RootContent[] }) {
@@ -138,7 +130,6 @@ function WorkspaceMarkdownImage({
   const resolvedSrc = useMemo(() => resolveMarkdownPath(baseFilePath, src), [baseFilePath, src]);
   const [assetUrl, setAssetUrl] = useState<string | null>(null);
 
-  // Derive assetUrl for null/external cases in render; effect only handles async workspace reads
   useEffect(() => {
     if (!resolvedSrc || isExternalUrl(resolvedSrc)) return;
     let cancelled = false;

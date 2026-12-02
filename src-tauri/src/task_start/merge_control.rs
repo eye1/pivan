@@ -1,5 +1,3 @@
-//! Merge-specific requests reuse the live native operator-message channel.
-//! No launch, generic permission, or consent restored from editable files.
 use super::{read, valid_id, write, Channel};
 use pivan_domain::task_authority::MergeControlRequest as Request;
 use serde_json::json;
@@ -37,7 +35,6 @@ impl Channel {
                 let request: Request = serde_json::from_value(read(&entry.path())?)
                     .map_err(|e| format!("Invalid merge request: {e}"))?;
                 self.validate_merge_request(workspace, id, &request)?;
-                // Persist before handing off: timeout/crash is unknown, never a replay.
                 write(
                     &outcome,
                     &json!({"status":"unknown", "requestId":request.request_id,

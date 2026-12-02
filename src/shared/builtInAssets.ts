@@ -1,4 +1,3 @@
-/** Logical compiled-asset identities never confer filesystem access. */
 export interface BuiltInAsset {
   key: string;
   category: "skill" | "prompt";

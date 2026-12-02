@@ -495,7 +495,6 @@ describe("handlePiRpcResponse extra branches", () => {
       setters,
       setRpcCommands: vi.fn(),
     });
-    // Uncorrelated old command replies cannot clear a newer compaction.
     expect(setters.setIsCompacting).not.toHaveBeenCalled();
     expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
   });

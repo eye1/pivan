@@ -75,9 +75,6 @@ function ProjectTreeNodeRow({
         onClick={(event) => {
           if (node.data.isDirectory) {
             event.stopPropagation();
-            // Dispatch directly to Redux — never go through react-arborist's
-            // internal toggle. Redux is the single source of truth for
-            // expandedPaths; react-arborist is a controlled view.
             void onToggleDirectory(node.data.path, !node.isOpen);
             return;
           }
@@ -117,7 +114,6 @@ function ProjectTreeNodeRow({
   );
 }
 
-// Keep the lifetime observer outside the component's file-action/props scope.
 function useProjectTreeSize() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 280, height: 320 });
@@ -178,11 +174,6 @@ function ProjectTreePanelComponent({
     });
   }
 
-  // One-way sync: Redux → react-arborist.
-  // Three signals synced here: expandedPaths (via open/close diff),
-  // projectSelectedPath (via select), and both user + programmatic
-  // state changes go through Redux only. This is the ONLY path from
-  // Redux to the tree — treeRef never leaves this component.
   const prevExpandedRef = useRef<string[]>([]);
   const prevSelectedRef = useRef<string | null>(null);
   const prevRevealRevision = useRef(revealRevision);
@@ -190,14 +181,12 @@ function ProjectTreePanelComponent({
     const prevSet = new Set(prevExpandedRef.current);
     const newSet = new Set(expandedPaths);
 
-    // Close nodes removed from expandedPaths
     prevExpandedRef.current.forEach((path) => {
       if (!newSet.has(path)) {
         treeRef.current?.close(path);
       }
     });
 
-    // Open nodes added to expandedPaths
     expandedPaths.forEach((path) => {
       if (!prevSet.has(path)) {
         treeRef.current?.open(path);
@@ -206,7 +195,6 @@ function ProjectTreePanelComponent({
 
     prevExpandedRef.current = expandedPaths;
 
-    // Only a successful explicit reveal pulse reselects/scrolls an unchanged target.
     if (
       projectSelectedPath !== prevSelectedRef.current ||
       revealRevision !== prevRevealRevision.current

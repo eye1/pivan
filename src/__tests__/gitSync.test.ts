@@ -129,24 +129,20 @@ describe("gitSync path classification", () => {
   });
 
   it("rejects non-root tech-spec paths from harness classification", () => {
-    // epic-level tech-spec.md is not a root task artifact
     expect(
       classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/tech-spec.md`, ROOT).className,
     ).toBe("workspace");
 
-    // content/ subdirectory is reviewed deliverable, not operational state
     expect(
       classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T0650-task/content/tech-spec.md`, ROOT)
         .className,
     ).toBe("workspace");
 
-    // differently named spec files are not operational state
     expect(
       classifyGitSyncPath(`${ROOT}/epics/E0007-repohub-gui/T0650-task/tech-spec-draft.md`, ROOT)
         .className,
     ).toBe("workspace");
 
-    // source-repository specs are not operational state
     expect(classifyGitSyncPath(`${ROOT}/repohub-gui/docs/tech-spec.md`, ROOT).className).toBe(
       "workspace",
     );

@@ -53,13 +53,6 @@ import {
 } from "../features/workspace/state/modalSlice";
 import { PiSessionsSidebarPane } from "./PiSessionPanel";
 
-// Sidebar — left panel (tasks / files / diff views + nav tabs)
-//
-// After T063.2 + T066.2: consumes Redux directly via useAppSelector/useAppDispatch.
-// Only file-search state (local) and refs remain as props.
-// Create/delete modal state is dispatched to modalSlice directly.
-
-// Keep stable file actions outside the catalog projection's lexical scope.
 function useGroupedSidebarEpics(hideDone: boolean) {
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   return useMemo(
@@ -150,9 +143,6 @@ export function Sidebar({
     [rootEntries, directoryEntries],
   );
 
-  // Tree selection: only the explicitly revealed path (reveal button or task click).
-  // Removed active-tab fallback — auto-expanding the tree on every tab switch forced
-  // ancestor directories open and made them impossible to collapse.
   const treeSelection = projectSelectedPath;
 
   const hasWorkspace = workspaceRoot !== null;
@@ -191,7 +181,6 @@ export function Sidebar({
       consumedGitReveal.current = revision;
       return;
     }
-    // First commit expansion, then scroll the real group node after that render.
     if (expandedRepoRoots[repoRoot] !== true) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- Explicit reveal must commit expansion before the next render scrolls the real node and consumes this revision.
       setExpandedRepoRoots((previous) => ({ ...previous, [repoRoot]: true }));

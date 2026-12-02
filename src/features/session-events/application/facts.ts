@@ -1,7 +1,6 @@
 import type { PiCompactionOutcome } from "../../../shared/pi";
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 
-/** Facts owned by existing state adapters, never navigation commands. */
 export interface SessionFacts {
   responseMeasurementReceived(payload: {
     sessionId: string;

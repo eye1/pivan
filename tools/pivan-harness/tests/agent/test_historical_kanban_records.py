@@ -1,4 +1,3 @@
-"""Archived authority cannot be loaded by the supported-only validator."""
 import copy
 import os
 import shutil
@@ -47,7 +46,6 @@ def test_archived_exceptions_and_overrides_are_not_current_approval(tmp_path, ve
     with pytest.raises(mod.ValidationError):
         mod.run(task / "kanban.json")
     assert tree_hashes(tmp_path) == before
-    # The normal execution validator cannot take this archived override as approval.
     with pytest.raises(mod.ValidationError):
         mod.validate(value)
 

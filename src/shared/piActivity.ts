@@ -2,7 +2,6 @@ import type { PiRpcDiffPayload } from "../types/piRpcDiff";
 import type { ToolLogOrigin } from "./toolLogOrigin";
 import type { InferredRead } from "./inferredReads";
 
-/** Complete applicable activity bounds, not phase coverage or the retained display window. */
 export interface PiSessionActivityRange {
   sessionId: string | null;
   stopMessageId: string | null;
@@ -12,9 +11,7 @@ export interface PiSessionActivityRange {
   activityCount: number;
 }
 
-/** Additive producer contract; older producers may omit the complete range. */
 export interface PiSessionHistory {
-  /** Native exact-history display fact only; never task/launch authority. */
   savedEpicGrouping?: {
     workspaceRoot: string;
     epicId: string | null;
@@ -22,13 +19,11 @@ export interface PiSessionHistory {
   };
   sessionPath: string;
   entries: PiRpcActivityEntry[];
-  /** Compact saved-user references preceding the bounded recent output tail. */
   operatorEntries?: PiRpcActivityEntry[];
   activityRange?: PiSessionActivityRange | null;
   savedSettings?: { model: { provider: string; id: string } | null; thinkingLevel: string | null };
 }
 
-/** Live-only frontend receipt of confirmed execution, never reconstructed from transcript timing. */
 export interface PiToolExecution {
   toolId: string;
   name: string;
@@ -82,7 +77,6 @@ export type PiRpcHydratableActivityEntry =
     })
   | {
       type: "text";
-      /** Frontend retention identity; never a wire/storage identifier. */
       traceId?: string;
       delta: string;
       ts: number;
@@ -121,7 +115,6 @@ export type PiRpcHydratableActivityEntry =
       resultMeta?: string;
       exactResultBytes?: number;
       readSize?: ReadResultSizeMetadata;
-      /** Estimated Bash file reads; never exact read bytes or returned output size. */
       inferredReads?: InferredRead[];
       durationMs?: number;
       durationBasis?: "native-execution" | "observed";
@@ -147,8 +140,6 @@ export type PiRpcActivityEntry =
       toolUseId: string;
       toolName?: string;
       content: string;
-      // Only present during proven empty partials; bounded last meaningful Session preview.
-      // Empty string means no output body yet. Diagnostics always read content.
       sessionContent?: string;
       ts: number;
       startedAt?: number;
@@ -160,20 +151,16 @@ export type PiRpcActivityEntry =
       id: string;
       title: string;
       detail?: string;
-      /** Frontend compaction provenance: detail is the complete string command, not a fallback. */
       toolInputDetailSource?: "command";
-      /** Known read scalars survive compaction; absent legacy values stay unknown. */
       readArguments?: import("./piToolEvidence").ReadArguments;
       meta?: string;
       originalType: string;
-      /** Full displayed operator-text SHA-256; never a preview/timestamp identity. */
       operatorKey?: string;
       initialPrompt?: PiInitialPromptContext;
       ts: number;
       assistantMessage?: PiRpcAssistantMessageBoundary;
       hydrateRef?: PiRpcActivityHydrateRef;
       hydrateStatus?: "loading" | "loaded" | "error";
-      /** Transient disclosure leases; originals are released after the last consumer leaves. */
       hydrateConsumers?: string[];
       hydrateRequestId?: string;
       hydrateError?: string;

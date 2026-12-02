@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Repository-owned final verdict for .github/workflows/ci.yaml, not app policy."""
 from __future__ import annotations
 
 import json
@@ -31,7 +30,6 @@ def require(condition, reason):
 
 
 def verdict(needs, jobs, *, run_id, attempt, head):
-    """Require classification, actual dependency results and complete matrix members."""
     require(isinstance(needs, dict) and set(needs) == {"classify-changes", *DEPENDENCIES},
             "missing or changed workflow dependency contract")
     require(all(isinstance(value, dict) for value in needs.values()), "malformed dependency")
@@ -76,7 +74,6 @@ def verdict(needs, jobs, *, run_id, attempt, head):
                 "unexpected dependency result: " + dependency)
         for name in names:
             if active:
-                # needs.<matrix>.result alone cannot prove each matrix member.
                 successful(name)
             else:
                 inactive.append(name)
@@ -88,7 +85,6 @@ def verdict(needs, jobs, *, run_id, attempt, head):
 
 
 def current_jobs(query):
-    """Complete, bounded attempt-scoped pagination; never silently accept truncation."""
     jobs, total = [], None
     for page in range(1, 11):
         raw = query(page)
@@ -132,7 +128,6 @@ def main():
         print(json.dumps(result, sort_keys=True))
         return 0
     except (RuntimeError, ValueError, TypeError, KeyError, OSError) as exc:
-        # Provider errors do not print headers/tokens or become empty-as-green.
         print("Required CI refused: " + str(exc)[:400], file=sys.stderr)
         return 1
 

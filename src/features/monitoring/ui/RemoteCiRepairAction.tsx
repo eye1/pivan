@@ -12,7 +12,6 @@ import {
   type PiSessionOverridesFieldsetHandle,
 } from "../../session-interaction/ui/PiSessionOverridesFieldset";
 
-/** Single-surface gesture state. Provider snapshots never invoke this action. */
 export function RemoteCiRepairAction({
   run,
   onRepair,
@@ -51,8 +50,6 @@ export function RemoteCiRepairAction({
       opener.current?.focus();
     }
   }, [open]);
-  // Disabled/removed initiating controls must not strand focus on document.body:
-  // the shared nonmodal popover would correctly dismiss that abandoned surface.
   useEffect(() => {
     if (open && (busy !== null || result !== null)) panel.current?.focus({ preventScroll: true });
   }, [open, busy, result]);
@@ -142,8 +139,6 @@ export function RemoteCiRepairAction({
       );
       if (current === generation.current) setResult(created);
     } catch (cause) {
-      // Native already supplies the refusal/reconciliation action. Keep one
-      // explanation instead of repeating it or claiming publication occurred.
       if (current === generation.current) setError(String(cause));
     } finally {
       submitting.current = false;

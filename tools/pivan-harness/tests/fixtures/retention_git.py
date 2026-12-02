@@ -1,9 +1,3 @@
-"""Immutable Git seed construction; each test copies independent files/objects.
-
-Only repeated initial history is amortized. Checkout registrations, owner receipts,
-resource effects and test mutations remain real and test-local. No hardlinks,
-alternates, shared writable repositories or cached test results.
-"""
 import os
 import subprocess
 
@@ -16,8 +10,6 @@ def git(root, *args):
 
 
 def synchronous_maintenance(root):
-    # A returned seed must be immutable before copytree enumerates its objects.
-    # Keep real automatic maintenance, but never let it outlive a seed command.
     for option in ("gc.autoDetach", "maintenance.autoDetach"):
         git(root, "config", option, "false")
 

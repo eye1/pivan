@@ -6,8 +6,6 @@ import type {
 } from "../../../shared/kanban";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 
-// Reuse the enclosing codec's existing wire primitives without a reverse import
-// into kanbanJson. This module owns original identity and retained coverage wire values.
 type IdentityReaders = {
   repository: (value: unknown, path: string) => KanbanRemoteCiRepository;
   workflow: (value: unknown, path: string) => KanbanRemoteCiWorkflow;
@@ -54,8 +52,6 @@ export function parseRemoteCiEnrollmentIdentity(
   return { ...identity, version: 1, repository, workflow, requiredChecks };
 }
 
-// Mechanically relocated retained-coverage codec: its calendar, merge binding
-// and primitive validation remain unchanged; this is representation, not proof.
 type CoverageReaders = {
   record: (value: unknown, path: string) => Record<string, unknown>;
   requiredKeys: (value: Record<string, unknown>, keys: readonly string[], path: string) => void;
@@ -65,9 +61,6 @@ type CoverageReaders = {
 };
 
 function isCoverageCalendarInstant(value: string): boolean {
-  // Python's canonical fromisoformat normalizes offset minutes (e.g. +02:60).
-  // Validate its bounded total offset without changing the retained wire value
-  // or broadening the unrelated implementation-start timestamp contract.
   const offsetMinutes = value.endsWith("Z")
     ? 0
     : Number(value.slice(20, 22)) * 60 + Number(value.slice(23, 25));

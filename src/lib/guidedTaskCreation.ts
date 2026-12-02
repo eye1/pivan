@@ -36,7 +36,6 @@ export type GuidedCreateTaskCategorySpec = {
   readonly guidance: (input: GuidedCreateTaskCategoryGuidanceInput) => string;
 };
 
-// Selected-type guidance lives in Markdown next to the prompt builders (T1736).
 const fillLookback = (text: string, sessions?: number) =>
   text
     .split("{{frictionLookbackSessions}}")
@@ -149,7 +148,6 @@ export function validateGuidedCreateTaskIntake(
   workspace: WorkspaceSummary | null,
 ): GuidedCreateTaskValidation {
   const errors: string[] = [];
-  // Epic presets supply initial context; their snapshot and target still validate below.
   if (!compact(intake.idea) && !intake.images?.length && !isEpicTaskTemplateId(intake.category))
     errors.push("Describe the task idea before starting clarification.");
   if (

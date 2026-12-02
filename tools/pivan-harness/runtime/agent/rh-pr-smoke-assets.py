@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""Retain inspected local smoke evidence; never commit or upload image assets.
-
-Public command: pivan-harness smoke-evidence (pr-smoke-assets remains an alias).
-"""
 from __future__ import annotations
 
 import argparse
@@ -67,7 +63,6 @@ def main(argv=None):
         folder = scratch / "evidence/screenshots"
         no_symlink_components(folder, workspace)
         prepared = []
-        # Validate every input before creating/copying anything; bounded and no-follow.
         for value in args.screenshot:
             path = Path(value)
             if not path.is_absolute():

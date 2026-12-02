@@ -1,5 +1,3 @@
-// Auto-load git status on first workspace arrival.
-// Extracted from useAppLifecycle (effect #5).
 import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { loadAllGitStatus } from "../state/gitThunks";

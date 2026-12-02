@@ -154,7 +154,7 @@ export function TaskCockpitFrictionTab({
       <TracePreviewPane
         tab={tab}
         document={{
-          intro: "", // Cockpit Friction omits its introductory Overview only.
+          intro: "",
           entries: friction.entries.map((entry, sourceIndex) => ({
             heading: entry.heading.slice("### ".length),
             body: entry.body,

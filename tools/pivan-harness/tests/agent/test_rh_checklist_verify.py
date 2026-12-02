@@ -1,4 +1,3 @@
-"""Tests for rh-checklist.py verify script."""
 import sys
 from pathlib import Path
 import tempfile
@@ -13,7 +12,6 @@ VERIFY_SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-checklist.py"
 
 
 def _verify(content: str) -> tuple[int, str, str]:
-    """Run verify against a temp root checklist, return (exit_code, stdout, stderr)."""
     with tempfile.TemporaryDirectory() as tmp_dir:
         path = Path(tmp_dir) / "checklist.md"
         path.write_text(content, encoding="utf-8")
@@ -141,7 +139,6 @@ Blocked by: E0005/T0002 — waiting
 
 
 def test_summary_matches_cockpit_bullet_groups_and_subheadings():
-    # Pure summary supports the parser's list dialect without relaxing R10.
     content = """## Phases
 - [x] Parent of a non-checkbox leaf
   - Description
@@ -413,7 +410,6 @@ def test_missing_goal():
 
 
 def test_done_task_skips_r6_r7_r8():
-    """Done tasks don't need What's left/Goal/Phases."""
     content = VALID.replace("## Status: 🟡 In progress", "## Status: ✅ Done")
     content = content.replace("**Progress:** ██████░░░░  60%", "**Progress:** ██████████ 100%")
     content = content.replace("## 👉 What's left\n\n- [x] Phase 1 — Setup\n- [ ] Phase 2 — Build\n", "")
@@ -466,7 +462,6 @@ def test_rejects_phase_level_blocked_by_line_after_checkboxes():
 
 
 def test_orphaned_text_before_first_section():
-    # Insert text between H1 and first ## section (Status)
     content = VALID.replace(
         "## Status: 🟡 In progress",
         "Orphan text here\n\n## Status: 🟡 In progress",
@@ -477,7 +472,6 @@ def test_orphaned_text_before_first_section():
 
 
 def test_valid_body_text_not_orphaned():
-    """Text in What's left and Phases is section body, not orphaned."""
     exit_code, stdout, stderr = _verify(VALID)
     assert exit_code == 0, f"stderr: {stderr}"
 
@@ -519,7 +513,6 @@ def load_verifier():
 
 
 def test_cli_unreadable_file_diagnostic_is_deterministic(tmp_path, monkeypatch, capsys):
-    # Inject at the file-read boundary: chmod tests are unreliable as root/on ACL filesystems.
     path = tmp_path / "checklist.md"
     path.write_text(VALID, encoding="utf-8")
     module = load_verifier()
@@ -555,7 +548,6 @@ def test_cli_does_not_suppress_internal_verifier_bugs(tmp_path, monkeypatch):
 
 
 def test_usage_without_args():
-    """Running with no args or wrong subcommand shows usage."""
     result = subprocess.run(
         [sys.executable, str(VERIFY_SCRIPT)],
         capture_output=True, text=True,

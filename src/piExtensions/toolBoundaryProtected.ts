@@ -1,7 +1,6 @@
 import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { isAbsolute, posix } from "node:path";
 
-/** The deny-only baseline policy. Strict's independent allow-list is not this table. */
 const protectedHomeSuffixes = [
   "Library/Mail",
   "Library/Messages",
@@ -39,7 +38,6 @@ export type ProtectedContext = {
   home?: string;
   cwd: string;
   literals?: Record<string, string>;
-  /** Replay must not substitute today's filesystem for historical observations. */
   observeFilesystem?: boolean;
 };
 const within = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
@@ -49,7 +47,7 @@ function homes(context: ProtectedContext): string[] {
     try {
       result.push(realpathSync.native(context.home));
     } catch {
-      /* literal policy still applies */
+      void 0;
     }
   return [...new Set(result)];
 }
@@ -81,7 +79,6 @@ function deny(reasonCode: string, label: string, fallback?: string): BoundaryDec
     reason: `Blocked by Pivan tool boundary: ${reasonCode} (${label}).\nUse a targeted non-protected path instead.`,
   };
 }
-/** Resolve physical components, including symlink/.. and missing write suffixes; no enumeration. */
 export function observeProtectedPath(
   input: string,
   context: ProtectedContext,
@@ -95,7 +92,6 @@ export function observeProtectedPath(
     const broad = (traversal || glob) && broadLabel(path, context);
     return broad ? deny("broad-scan", broad) : { action: "allow" };
   };
-  // Deny literal protected targets without probing a privacy-protected directory.
   const lexical = check(target);
   if (lexical.action === "block") return lexical;
   if (context.observeFilesystem === false) return lexical;
@@ -120,14 +116,13 @@ export function observeProtectedPath(
         continue;
       }
     } catch {
-      /* Missing suffixes still receive literal component checks. */
+      void 0;
     }
     current = next;
   }
   return check(current);
 }
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** Literal scanning is confined to opaque programs or a reported parser failure. */
 export function scanProtectedLiterals(text: string, context: ProtectedContext): BoundaryDecision {
   const source = text.replace(/\\([ /])/g, "$1");
   const prefixes = ["~", "$HOME", "${HOME}", ...homes(context)].map(escape).join("|");
@@ -136,7 +131,6 @@ export function scanProtectedLiterals(text: string, context: ProtectedContext): 
     if (new RegExp(`(?:${prefixes})/${escape(suffix)}${end}`).test(source))
       return deny("protected-location", `home/${suffix}`);
   }
-  // Include dot traversal and literal symlink spellings, not just direct table spellings.
   const candidates =
     source.match(
       /(?:~|\$HOME|\$\{HOME\})?(?:\/(?:Application Support|Group Containers|Mobile Documents|[^/\s'"`;,)<>]+))+/g,
@@ -152,7 +146,6 @@ export function scanProtectedLiterals(text: string, context: ProtectedContext): 
     if (label) return deny("protected-location", label);
   }
   if (/\/Volumes\/[^\s/'";,)]/.test(source)) return deny("protected-location", "external volume");
-  // Home APIs followed by literal protected suffixes; home discovery alone is benign.
   const markers =
     /\b(?:Path\.home\s*\(\s*\)|os\.path\.expanduser\s*\(\s*['"]~['"]\s*\)|process\.env\.HOME|Deno\.env\.get\s*\(\s*['"]HOME['"]\s*\))/g;
   for (const marker of source.matchAll(markers)) {
@@ -175,7 +168,6 @@ export function literalFallback(
   const protectedResult = scanProtectedLiterals(text, context);
   if (protectedResult.action === "block")
     return deny("fallback-protected-literal", protectedResult.matchedRoot, cause);
-  // Only traversal forms, never a bare slash/tilde in prose, trigger broad-parent fallback.
   const roots = [
     "/",
     "/Users",

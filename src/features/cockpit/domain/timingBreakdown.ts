@@ -8,7 +8,6 @@ export const validTimingMs = (value: unknown): value is number =>
   value >= 0 &&
   value <= Number.MAX_SAFE_INTEGER;
 
-/** Unknown is a retained-Total remainder, never another measured execution phase. */
 export function timingBreakdown(components: TimingComponents | null | undefined, total: unknown) {
   const values = [components?.wait, components?.stream, components?.tool, components?.idle];
   const complete = values.every(validTimingMs);

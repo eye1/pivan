@@ -1,4 +1,3 @@
-"""Permission preparation must not broaden descriptor/identity authority."""
 import os
 import stat
 from types import SimpleNamespace
@@ -60,14 +59,12 @@ def test_no_permission_change_on_open_identity_mismatch(workspace, readonly_bund
         try:
             if name == "jws":
                 if damage == "replacement":
-                    # Darwin may require the moved directory itself to be writable.
-                    # Stage only our fixture, then restore it before the guard runs.
                     package.parent.chmod(0o755)
                     try:
                         os.fchmod(fd, 0o755)
                         package.rename(saved)
                         package.mkdir(mode=0o555)
-                        package.chmod(0o555)  # Independent of the test user's umask.
+                        package.chmod(0o555)
                     finally:
                         os.fchmod(fd, 0o555)
                         package.parent.chmod(0o555)
@@ -84,7 +81,7 @@ def test_no_permission_change_on_open_identity_mismatch(workspace, readonly_bund
                                 if descriptor == fd else info)
                     monkeypatch.setattr(os, "fstat", changed_device)
         except BaseException:
-            os.close(fd)  # Production has not received the descriptor yet.
+            os.close(fd)
             raise
         return fd
 
@@ -108,6 +105,5 @@ def test_no_permission_change_on_open_identity_mismatch(workspace, readonly_bund
             assert list(package.iterdir()) == []
     finally:
         os.close(parent)
-        # The shared fixture tracks the original pathname, not the renamed one.
         if saved.exists():
             saved.chmod(0o755)

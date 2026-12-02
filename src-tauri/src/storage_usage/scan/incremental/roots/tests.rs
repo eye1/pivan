@@ -120,14 +120,12 @@ fn root_coverage_reuse_removal_and_shared_transfer_match_reference() {
     fs::write(f.workspace.join("tmp/noncanonical/build/f"), vec![3; 4096]).unwrap();
     let mut s = RootSession::default();
     let cold = f.finish(&mut s, 1_000_000, 7);
-    // Resolve hints deferred by the deliberately tiny bootstrap budget, including
-    // its one final-close opportunity, before asserting stable maintenance.
     f.finish(&mut s, 1_000_000, 4096);
     let disposable_directory = fs::metadata(f.workspace.join("tmp/E0005/T0001/disposable"))
         .unwrap()
         .blocks()
         * 512;
-    assert_eq!(cold.rows[4].allocated_bytes, Some(disposable_directory)); // earlier Main owns link
+    assert_eq!(cold.rows[4].allocated_bytes, Some(disposable_directory));
     let shared_bytes = fs::metadata(&source).unwrap().blocks() * 512;
     let warm = f.finish(&mut s, 1_001_000, 4096);
     assert_eq!(cold.rows[0].allocated_bytes, warm.rows[0].allocated_bytes);
@@ -238,7 +236,7 @@ fn cache_reload_preserves_times_and_corruption_contention_and_aliases_are_bounde
         .unwrap();
     let mut cache =
         cache::Cache::open(&path, &f.workspace, Some(&f.repos), Some(&f.trees)).unwrap();
-    assert!(cache.load().is_ok()); // other complete slot survives corruption
+    assert!(cache.load().is_ok());
     for entry in fs::read_dir(&path).unwrap() {
         let p = entry.unwrap().path();
         if p.extension().is_some_and(|e| e == "cache") {

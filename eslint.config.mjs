@@ -11,17 +11,6 @@ import {
   nativeTransportOnlyThroughSeam,
 } from "./tooling/eslint/architecture.mjs";
 
-/**
- * Custom rule: no-harness-ui-dispatch
- *
- * Enforces A14.2 in the routed event-only owners: harness thunks, app/events,
- * Pi RPC subscriptions and feature event/application handlers. The shared
- * dispatchedUserAction helper recognizes user[A-Z] plus explicit navigation,
- * reveal and inspection action/thunk names, including raw slice members.
- *
- * UI changes must be derived through selectors (A13). Only user gestures may
- * dispatch UI intent actions (A14).
- */
 const noHarnessUiDispatch = {
   meta: {
     type: "problem",
@@ -46,12 +35,6 @@ const noHarnessUiDispatch = {
   },
 };
 
-/**
- * Custom rule: no-app-tsx-prop-relay
- *
- * Enforces the App.tsx shell-composition architecture:
- * - Forbids `useEffect(` calls (must use `useAppLifecycle`)
- */
 const noAppTsxPropRelay = {
   meta: {
     type: "problem",
@@ -96,7 +79,6 @@ export default tseslint.config(
       "react-hooks/set-state-in-effect": "error",
     },
   },
-  // Test files: relax style rules while still bounding file growth.
   {
     files: ["src/__tests__/**/*.ts", "src/__tests__/**/*.tsx"],
     rules: {
@@ -106,11 +88,6 @@ export default tseslint.config(
       "max-lines": ["error", { max: 3000, skipBlankLines: true, skipComments: true }],
     },
   },
-  // Baseline maintainability and security guardrails for production frontend code.
-  // The limits are intentionally evidence-based: current broad frontend complexity
-  // thresholds at 20/35 are noisy, while max 55 catches new hotspots and the five
-  // existing large hotspots are documented below instead of folded into unrelated
-  // refactors.
   {
     files: ["src/**/*.ts", "src/**/*.tsx"],
     ignores: ["src/__tests__/**"],
@@ -146,10 +123,6 @@ export default tseslint.config(
       ],
     },
   },
-  // Documented complexity baseline for known pre-existing hotspots. New files and
-  // most existing production code are capped at 55 cyclomatic / 80 cognitive;
-  // these modules may not grow beyond the measured current hotspot band without
-  // a focused refactor task.
   {
     files: [
       "src/features/session-interaction/ui/ActivityFeed.tsx",
@@ -170,7 +143,6 @@ export default tseslint.config(
       "sonarjs/cognitive-complexity": ["error", 220],
     },
   },
-  // Custom rule: no-component-export
   {
     files: [
       "src/components/**/*.tsx",
@@ -236,7 +208,6 @@ export default tseslint.config(
       "no-component-export/no-component-export": "error",
     },
   },
-  // A15: no dispatch(userXxx) inside useEffect — user actions only from user gestures
   {
     files: ["src/**/*.tsx", "src/**/*.ts"],
     ignores: [
@@ -256,11 +227,6 @@ export default tseslint.config(
       "no-user-action-in-effect/no-user-dispatch-in-effect": "error",
     },
   },
-  // A15: forbid view-library imperative handles (refs) in store/ files.
-  // Thunks and slices must not hold refs to DOM, react-arborist, Monaco,
-  // or any other imperative API. All imperative interaction flows
-  // through the controlled-view useEffect in the component, never from
-  // store code. This structurally enforces the A15 one-way gate.
   {
     files: [
       "src/store/**/*.ts",
@@ -300,7 +266,6 @@ export default tseslint.config(
       ],
     },
   },
-  // Custom rule: App.tsx shell composition enforcement
   {
     files: ["src/App.tsx"],
     plugins: {
@@ -312,13 +277,10 @@ export default tseslint.config(
       "no-app-tsx-prop-relay/no-app-tsx-prop-relay": "error",
     },
   },
-  // Custom rule: A14.2 event contract — no UI dispatch in harness event handlers
   {
     files: [
       "src/store/thunks/harnessThunks.ts",
       "src/app/events/**/*.{ts,tsx}",
-      // frontendRecovery.ts is bootstrap composition applying validated prior
-      // intent, not event-only: docs/state-architecture.md#same-native-frontend-reset.
       "src/hooks/usePiRpcEvents.ts",
       "src/features/session-events/application/**/*.ts",
       "src/features/*/events/**/*.{ts,tsx}",
@@ -332,9 +294,6 @@ export default tseslint.config(
       "no-harness-ui-dispatch/no-harness-ui-dispatch": "error",
     },
   },
-  // A16: pure-logic roots must not contain React or JSX
-  // Blocks both explicit React imports AND JSX syntax (which works without
-  // import React in React 19 via the automatic JSX transform).
   {
     files: [
       "src/{lib,parsers}/**/*.{ts,tsx}",
@@ -376,7 +335,6 @@ export default tseslint.config(
       ],
     },
   },
-  // A17: UI/lifecycle owners use typed services, not raw Tauri transport.
   {
     files: [
       "src/{components,surfaces,hooks}/**/*.{ts,tsx}",
@@ -392,7 +350,6 @@ export default tseslint.config(
       "no-raw-tauri-invoke/no-raw-tauri-invoke": "error",
     },
   },
-  // T1896: every native invoke/listen/emit goes through the demo-aware seam.
   {
     files: ["src/**/*.ts", "src/**/*.tsx"],
     ignores: ["src/__tests__/**", "src/piExtensions/**"],
@@ -428,7 +385,6 @@ export default tseslint.config(
     },
   },
   {
-    // model/ may read the clock (Date) but performs no IO or ambient-environment access.
     files: ["src/features/*/model/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-globals": [

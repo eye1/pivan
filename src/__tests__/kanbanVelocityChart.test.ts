@@ -11,7 +11,6 @@ import {
 
 import { coverageVariants, decodedCoverageMetadata } from "./factories/coverageMetadata";
 
-// Historical chart fixtures explicitly carry the now-canonical persisted start.
 function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) {
   return makeMetadata({ implementationStartedAt: overrides.transitions?.[0]?.at, ...overrides });
 }
@@ -355,7 +354,6 @@ describe("kanban velocity chart options", () => {
           : "unavailable (0 tickets, 0 excluded)",
       );
     });
-    // A suppressed raw outlier must not become a plotted value or axis input.
     const withoutOutlier = {
       ...model,
       buckets: model.buckets.map((bucket) => ({
@@ -584,7 +582,6 @@ describe("Daily rolling chart presentation", () => {
     );
     expect(values.some((value) => value === null)).toBe(true);
     expect(values.some((value) => value !== null)).toBe(true);
-    // 07-14 completion spans 07-14..07-20; 07-21 completion adds to 07-21 only.
     expect(
       model.buckets[model.buckets.length - 1].rollingExecutionTime!.includedCount,
     ).toBeGreaterThan(0);

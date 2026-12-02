@@ -1,4 +1,3 @@
-"""Capture policy and wire-independent validation."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -11,7 +10,6 @@ EXIT = {"unsupported": 2, "permission": 3, "identity": 4, "partial": 5,
 
 
 class CaptureError(Exception):
-    """Only fixed, content-free codes cross the CLI boundary."""
     def __init__(self, code: str, outcome: str = "partial"):
         super().__init__(code)
         self.code = code
@@ -45,7 +43,6 @@ class Limits:
 
 
 def admission(diagnostic: dict, expected_pid: int) -> dict:
-    """A footprint observation is useful only with verified, available attribution."""
     try:
         if diagnostic["schemaVersion"] != "pivan.memory-diagnostic.v2":
             raise CaptureError("unsupported-memory-export", "unsupported")

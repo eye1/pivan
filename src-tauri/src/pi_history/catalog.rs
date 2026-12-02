@@ -1,4 +1,3 @@
-//! Durable picker metadata. Only absent records require transcript-content reads.
 use super::{apply_session_meta_entry, SessionMeta};
 use pivan_application::pi_history::SessionCatalogMeta;
 use serde::{Deserialize, Serialize};
@@ -87,9 +86,6 @@ fn read_record(path: &Path) -> Result<Record, String> {
     Ok(record)
 }
 
-/// Unique complete temp, then create-only publication. A live rename always wins,
-/// including when it races the hard link; no read/modify/write or lock is needed.
-/// Returns false when create-only publication found an existing winner.
 fn publish(root: &Path, path: &Path, bytes: &[u8], create_only: bool) -> Result<bool, String> {
     let temp = root.join(format!(
         ".{}-{}.tmp",
@@ -219,8 +215,6 @@ fn apply_import_entry(
             *cwd = entry["cwd"].as_str().map(str::to_owned);
         }
     }
-    // Keep the legacy parser for its established first-user/image-context fallback.
-    // Track explicit clear separately: it must never revive an older name.
     if entry["type"] == "message" && *fallback == meta.default_label {
         let mut unnamed = SessionMeta::new(Path::new(&meta.default_label));
         unnamed.default_label = meta.default_label.clone();
@@ -237,8 +231,6 @@ fn apply_import_entry(
     Ok(())
 }
 
-// Resolve only files admitted by discovery. Invalid existing records remain errors;
-// absence alone authorizes extraction. Reload after publication to serve a live winner.
 fn resolve_record(
     root: &Path,
     path: &Path,
@@ -298,7 +290,6 @@ pub(super) fn load(
             Err(error) => return Err(storage_error(error)),
         }
     }
-    // Actual histories authorize candidates; catalog-only records authorize no IO.
     let mut paths = Vec::new();
     collect(sessions, &mut paths, cancelled)?;
     let mut entries = Vec::new();

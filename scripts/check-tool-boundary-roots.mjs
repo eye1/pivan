@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Native-materialized, inert hook regression. No protected tool or shell executes.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
@@ -104,7 +103,6 @@ await denied(
   { command: "printf fixture | python3 <<'PY'\nPath.home() / 'Library' / 'Messages'\nPY" },
   /protected-location/,
 );
-// Strict's separate root allow-list remains closed even for otherwise benign targets.
 publish("strict");
 const outside = join(fixture, "outside.txt");
 writeFileSync(outside, "owned fixture\n");

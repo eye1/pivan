@@ -113,9 +113,8 @@ fn exact_tags_lengths_eof_scope_and_cancellation_are_bounded() {
     assert!(decode(&scope, &bad, &flag).is_err());
     let path_len = u32::from_le_bytes(bytes[path_at..path_at + 4].try_into().unwrap()) as usize;
     let mut bad = bytes.clone();
-    bad[path_at + 4 + path_len + 1] = 2; // strict container boolean
+    bad[path_at + 4 + path_len + 1] = 2;
     assert!(decode(&scope, &bad, &flag).is_err());
-    // A tiny byte stream cannot preallocate an otherwise admitted vector length.
     let mut d = Decoder {
         bytes: &[0; 16],
         cancelled: &flag,
@@ -185,7 +184,5 @@ fn global_vector_budgets_refuse_before_the_next_allocation() {
     let row = bytes[at + 4..].to_vec();
     bytes[at..at + 4].copy_from_slice(&2u32.to_le_bytes());
     bytes.extend_from_slice(&row);
-    // Duplicate-key detection is later than decoding the second root. This must
-    // hit the cumulative directory count before reserving its second vector.
     assert!(decode(&scope, &bytes, &flag).is_err());
 }

@@ -22,7 +22,6 @@ function usageIdentity(data: unknown) {
   return { id: literal(fields.sessionId), path: literal(fields.sessionFile) };
 }
 
-/** Update correlation only; percentage remains solely in the session Redux owner. */
 function updateResponseIdentity(
   data: unknown,
   state: SessionRoutingState,
@@ -31,11 +30,9 @@ function updateResponseIdentity(
   if (!isRecord(data) || !("sessionId" in data || "sessionFile" in data)) return false;
   const previous = state.usageIdentity;
   const next = usageIdentity(data);
-  // Partial metadata does not revoke a previously confirmed identity component.
   if (!("sessionId" in data) && previous?.path === next.path) next.id = previous.id;
   if (!("sessionFile" in data) && previous?.id === next.id) next.path = previous.path;
   state.contextIdentityPending = false;
-  // First identity/path discovery is not replacement of the same live session.
   if (
     (previous?.id && next.id && previous.id !== next.id) ||
     (previous?.path && "sessionFile" in data && previous.path !== next.path)
@@ -46,7 +43,6 @@ function updateResponseIdentity(
   return previous?.id !== next.id || previous?.path !== next.path;
 }
 
-/** Correlation metadata only; Redux is the sole owner of usage totals. */
 function projectSessionUsageResponse(
   payload: PiRpcResponsePayload,
   state: SessionRoutingState | undefined,
@@ -87,7 +83,6 @@ function projectSessionUsageResponse(
   if (command !== "get_session_stats" || !state.usageIdentity) return;
   const received = usageIdentity(data);
   const expected = state.usageIdentity;
-  // Known foreign identity is a late reply, not a malformed current replacement.
   if (
     (received.id && expected.id && received.id !== expected.id) ||
     (received.path && expected.path && received.path !== expected.path)
@@ -120,7 +115,6 @@ function projectSessionUsageResponse(
   });
 }
 
-/** IO ordering only; unavailable samples never mutate rendered validity. */
 function contextReadFreshness(
   payload: PiRpcResponsePayload,
   state?: SessionRoutingState,
@@ -159,8 +153,6 @@ function contextReadFreshness(
     payload.command === "get_session_stats"
       ? normalizeContextPct(data?.contextUsage?.percent)
       : contextPercentFromState(payload.data);
-  // Unavailable reads retain usage; they cannot suppress an in-flight valid sample
-  // from this same post-compaction epoch either.
   if (sample && payload.success !== false && percent !== null) reads.latest = sequence;
   return { sample, identity: true };
 }
@@ -289,7 +281,6 @@ export function isTerminalPiRpcResponseFailure(
   payload: PiRpcResponsePayload,
   runActive = false,
 ): boolean {
-  // Provider wording is not evidence that a metadata command owns the active run.
   return payload.success === false && payload.command === "prompt" && !runActive;
 }
 
@@ -346,8 +337,6 @@ function publishStateResponse(
     isCompacting?: boolean;
     pendingMessageCount?: number;
   };
-  // Pi owns this reference, including absence for an ephemeral/new session.
-  // Preserve literal path characters; recording metadata is not an access check.
   if (isRecord(data) && "sessionFile" in data) {
     facts.sessionPathUpdated({
       sessionId,
@@ -404,7 +393,6 @@ function textList(value: unknown): string[] {
     : [];
 }
 
-/** A refused queued prompt or failed clear leaves no queue claim behind. */
 function releaseQueueClaim(
   payload: PiRpcResponsePayload,
   sessionId: string,
@@ -458,15 +446,10 @@ export function handlePiRpcResponse({
   state?: SessionRoutingState;
 }): void {
   const { command, data } = payload;
-  // Late successful snapshots cannot revive facts for a disconnected identity.
   if (state?.usageDisconnected && payload.success !== false) return;
   const freshness = contextReadFreshness(payload, state);
-  // A stale state reply must not replace identity (and indirectly reset usage).
-  // Stats totals/cost/count and command diagnostics retain their independent owners.
   if (command === "get_state" && payload.success !== false && !freshness.identity) return;
   projectSessionUsageResponse(payload, state, present);
-  // The workflow reconciles only the originating compact request. Uncorrelated
-  // responses cannot clear a newer episode or duplicate its event outcome.
   if (command === "compact") return;
 
   if (payload.success === false) {
@@ -482,7 +465,7 @@ export function handlePiRpcResponse({
 
   if (["prompt", "steer", "follow_up", "clear_queue"].includes(command)) {
     publishInputResponse(payload, sessionId, facts);
-    return; // Acceptance is neither run/queue authority nor settlement.
+    return;
   }
 
   if (command === "get_state") {
@@ -496,7 +479,6 @@ export function handlePiRpcResponse({
     if (command === "cycle_model" && isRecord(data) && typeof data.thinkingLevel === "string") {
       present({ kind: "currentThinkingLevel", value: normalizeThinkingLevel(data.thinkingLevel) });
     }
-    // set_model returns the model, not the effective clamped thinking value.
     effects.refreshSnapshot(sessionId);
     return;
   }
@@ -547,8 +529,6 @@ export function handlePiRpcResponse({
     if (command === "new_session" || command === "clone" || command === "fork") {
       facts.clearActivity(sessionId);
     } else {
-      // Even same-path Resume invalidates pending reads from the preceding
-      // native identity-command epoch; new history must be recomputed.
       facts.sessionIdentityChanged(sessionId);
     }
     present({ kind: "currentModel", value: null, contextWindow: null });
@@ -569,7 +549,6 @@ export function handlePiRpcResponse({
     const settings = data as { settings?: Record<string, unknown> };
     if (settings?.settings) {
       present({ kind: "settings", value: settings.settings });
-      // Global startup defaults are not this session's effective runtime value.
     }
     return;
   }

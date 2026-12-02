@@ -50,7 +50,6 @@ export function useFileSearch({ enabled }: { enabled: boolean }) {
     );
   }, []);
 
-  // Sync refs in effects — allowed by react-hooks/refs (refs accessed outside render)
   useEffect(() => {
     enabledRef.current = enabled;
     if (!enabled) {
@@ -94,7 +93,6 @@ export function useFileSearch({ enabled }: { enabled: boolean }) {
       }
       const gen = ++searchGenRef.current;
       debounceTimerRef.current = window.setTimeout(() => {
-        // Gate checks run inside the callback so refs have been synced by effects
         if (!isCurrentFileSearch(gen, trimmed)) {
           if (searchGenRef.current === gen) {
             cancelPendingFileSearch();

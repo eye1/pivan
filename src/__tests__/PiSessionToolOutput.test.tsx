@@ -149,7 +149,6 @@ it("preserves a wrapped retained anchor rather than assuming fixed-height lines"
   const { container, rerender } = render(output(1000));
   const viewport = geometry(container);
   frame();
-  // The first twenty logical lines wrap to twice their normal height.
   container.querySelectorAll<HTMLElement>("[data-output-line]").forEach((line, i) => {
     Object.defineProperty(line, "offsetTop", {
       configurable: true,

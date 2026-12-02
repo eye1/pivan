@@ -1,4 +1,3 @@
-"""Pure fixture synchronization regression; not native publication/start evidence."""
 import importlib.util
 import json
 from pathlib import Path

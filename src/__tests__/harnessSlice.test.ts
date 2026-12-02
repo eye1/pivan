@@ -11,10 +11,6 @@ import {
 
 type HarnessState = ReturnType<typeof harnessSlice.reducer>;
 
-// ---------------------------------------------------------------------------
-// Helper
-// ---------------------------------------------------------------------------
-
 const emptyState: HarnessState = {
   sessionStatuses: {},
   liveCockpitSessionId: null,
@@ -31,8 +27,6 @@ function reduce(
 ): HarnessState {
   return actions.reduce((s, a) => harnessSlice.reducer(s, a), state);
 }
-
-// ---------------------------------------------------------------------------
 
 describe("harnessSlice — session lifecycle", () => {
   it("keeps transient creator launch identity through same-session registration, not cockpit ID reuse or close", () => {

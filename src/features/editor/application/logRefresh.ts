@@ -2,8 +2,6 @@ import type { LogTailSnapshot } from "../../../shared/logTail";
 const LOG_REFRESH_INTERVAL_MS = 1000;
 const reads = new Map<string, Promise<LogTailSnapshot | null>>();
 
-// Serialize even across hide/remount/toggle disposal; native reads cannot be
-// aborted by Tauri. A canceled queued callback does no IO or publication.
 function serializedLogRead(key: string, read: () => Promise<LogTailSnapshot | null>) {
   const previous = reads.get(key) ?? Promise.resolve(null);
   const current = previous.catch(() => null).then(read);
@@ -31,8 +29,6 @@ export function startLogRefresh(options: {
     );
     if (disposed) return;
     if (snapshot) options.publish(snapshot);
-    // An ineligible native readback can precede/coalesce WebKit's visibility
-    // event. Recheck eligibility at normal cadence, without admitting log IO.
     if (options.automatic)
       timer = options.schedule(() => {
         void tick();

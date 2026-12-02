@@ -12,8 +12,7 @@ from typing import Sequence
 
 
 class TraceError(ValueError):
-    """Raised when a requested trace append is invalid."""
-
+    pass
 
 def _workspace_root() -> Path:
     raw = os.environ.get("PIVAN_WORKSPACE_ROOT")
@@ -95,7 +94,6 @@ def append_trace(
     body_text: str | None = None,
     now: datetime | None = None,
 ) -> str:
-    """Validate and append one entry, returning the appended entry text."""
 
     target = _trace_path(trace_path, workspace)
     validated_note = _single_line(note, "note") if note is not None else None

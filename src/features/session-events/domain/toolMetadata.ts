@@ -45,8 +45,6 @@ export function rememberToolInfo(
 ): void {
   const filePath = getToolFilePath(payload.input);
   const existing = toolInfoById.get(payload.id);
-  // Output updates may repeat raw arguments after the native final tool-use.
-  // Preserve its origin-bound path when those arguments have not changed.
   const resolvedFilePath =
     payload.filePath ??
     (filePath === getToolFilePath(existing?.input) ? existing?.filePath : undefined) ??

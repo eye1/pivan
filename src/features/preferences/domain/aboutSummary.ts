@@ -80,7 +80,6 @@ const GROUP_TITLES: Record<RuntimeToolGroupId, string> = {
   detected: "Not Pivan-provided",
 };
 
-// Exact origin facts from the native collector and managed-tool selector. Never infer origin from a path.
 const PROVIDED_ORIGIN_LABELS: Record<string, string> = {
   "Pivan-managed": "Pivan-managed",
   managed: "Pivan-managed",
@@ -119,7 +118,6 @@ function presentRuntimeTool(tool: RuntimeToolDiagnostic): RuntimeToolPresentatio
   };
 }
 
-// Node then npm stay adjacent after provided tools; other detected tools follow in input order.
 function runtimeToolSortKey(presentation: RuntimeToolPresentation) {
   if (presentation.group === "provided") return 0;
   if (presentation.tool.id === "node") return 1;

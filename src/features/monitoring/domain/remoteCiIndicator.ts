@@ -74,7 +74,6 @@ function knownRelevant(repo: BranchHealthSnapshot["repositories"][number], time:
 
 type Outcome = NonNullable<ProtectedBranchCi["outcomes"]>[string];
 
-/** Names and positive parent membership come from outcomes, never URL-derived names. */
 function reportLinks(
   repository: string,
   observations: ProtectedBranchCi[],
@@ -97,8 +96,6 @@ function reportLinks(
       if (!sourceName) return [];
       const parent = parentUrl(outcome, sourceName);
       if (parent && destination !== parent && !destination.startsWith(`${parent}/job/`)) return [];
-      // Restrict grouping to this exact observation (ref/event/revision), and only
-      // positively bound passed required jobs. Adverse/unknown evidence stays flat.
       if (
         outcome.scope.startsWith("required:") &&
         outcome.state === "passed" &&
@@ -167,7 +164,6 @@ function reportLinks(
       return [{ name, url, event, outcome, identity, repair }];
     });
   });
-  // Sort before deduplication so insertion order cannot choose a different name.
   links.sort(
     (a, b) =>
       Number(Boolean(a.outcome.name?.trim())) - Number(Boolean(b.outcome.name?.trim())) ||
@@ -233,7 +229,6 @@ function reportRow(
     [failed ? "Failed" : null, missing ? "Unavailable" : null, pending ? "Pending" : null]
       .filter(Boolean)
       .join(" · ") || "Passed";
-  // A folded row cannot claim a newer complete check than its oldest contribution.
   const times = observations.map((row) => ({
     value: row.checkedAt,
     instant: checkedInstant(row.checkedAt, time),
@@ -254,7 +249,6 @@ function reportRow(
   };
 }
 
-/** One current branch model for rendering and complete Copy; never a history inventory. */
 export function describeRemoteCiIndicator({
   snapshot,
   inFlight,
@@ -349,8 +343,6 @@ export function describeRemoteCiIndicator({
   ].join("\n");
   return {
     visible: Boolean(attention || error || scopedError),
-    // Last-good terminal references can enter/leave relevance as the clock moves.
-    // Keep their existing periodic reevaluation, including future times/rollback.
     timeDependent: Boolean(
       health?.repositories.some(
         (repo) =>

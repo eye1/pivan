@@ -1,6 +1,5 @@
 import type { PiSessionTabInfo } from "./shellModel";
 
-/** Tab presence, not connection status or display name, reserves a known history. */
 export function openResumeSessionPaths(
   tabs: readonly Pick<PiSessionTabInfo, "sessionId" | "resumeSessionPath">[],
   sessions: Readonly<Record<string, { activeSessionPath?: string | null }>>,

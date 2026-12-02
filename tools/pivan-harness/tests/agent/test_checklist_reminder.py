@@ -1,4 +1,3 @@
-"""The checklist reminder is advisory output only: facts, a few fixed warnings, silence otherwise."""
 import os
 import subprocess
 import sys
@@ -79,8 +78,8 @@ def test_plain_progress_never_warns():
 
 
 @pytest.mark.parametrize("content", [
-    "## Status: 🟡 In progress\n",  # no Phases section
-    "## Status: 🟡 In progress\n\n## Phases\n\n### Phase 1\n\n- [-] Cancelled only\n",  # zero eligible
+    "## Status: 🟡 In progress\n",
+    "## Status: 🟡 In progress\n\n## Phases\n\n### Phase 1\n\n- [-] Cancelled only\n",
     "## Status: 🟡 In progress\n\n## Phases\n\n### Phase a/b\n\n- [ ] Unaddressable\n",
 ])
 def test_malformed_or_empty_checklists_are_silent(content):

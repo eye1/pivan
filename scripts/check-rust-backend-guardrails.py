@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Pivan Rust backend guardrails.
-
-Clippy handles generic Rust lints. This script enforces repo-specific rules that
-are either production-only or architecture-shaped enough that a custom Clippy lint
-would be overkill.
-"""
 
 from __future__ import annotations
 
@@ -20,20 +14,12 @@ TAURI_SRC = ROOT / "src-tauri" / "src"
 BUILD_RS = ROOT / "src-tauri" / "build.rs"
 CORE = ROOT / "src-tauri" / "crates"
 CORE_NAMES = ("pivan-domain", "pivan-application")
-# Reviewed pure parsing/serialization closure, including their compile-time derives.
-# Only registry packages qualify; a same-named local adapter is not trusted.
 PURE_PACKAGES = {"serde", "serde_core", "serde_derive", "serde_json", "chrono",
                  "num-traits", "autocfg", "itoa", "memchr", "zmij", "ryu",
                  "proc-macro2", "quote", "syn", "unicode-ident"}
 
 
 def selected_core_packages(manifest: Path) -> dict[str, set[tuple[str, str]]]:
-    """Resolve the actual per-core build closure, not outer feature unification.
-
-    cargo metadata includes chrono's outer clock features even though the core
-    explicitly disables them. cargo tree -p uses the selected package's features;
-    all target, dev and build edges remain included.
-    """
     selected = {}
     for name in CORE_NAMES:
         output = subprocess.check_output(
@@ -50,10 +36,8 @@ PRODUCTION_FORBIDDEN = re.compile(
     r"(?P<pattern>\.(?:unwrap|expect)\s*\(|\b(?:panic|dbg|todo|unimplemented)!\s*\()"
 )
 OWNERSHIP = ROOT / "src-tauri/backend-ownership.json"
-# Ownership units are direct children of these roots, relative to src-tauri.
 SOURCE_ROOTS = {"src/": "outer", "crates/pivan-domain/src/": "domain",
                 "crates/pivan-application/src/": "application"}
-# Preserve line boundaries while ignoring comments and literal protocol/diagnostic text.
 TRIVIA = re.compile(r'//[^\n]*|/\*.*?\*/|r(\#*)".*?"\1|"(?:\\.|[^"\\])*"', re.S)
 
 
@@ -62,7 +46,6 @@ def source_code(text: str) -> str:
 
 
 def unit_of(rel: str) -> str | None:
-    """Top-level module owning a src-tauri-relative Rust path: `X` owns `X.rs` and `X/**`."""
     if rel == "build.rs":
         return "build"
     for root in SOURCE_ROOTS:
@@ -77,7 +60,6 @@ def crate_layer(rel: str) -> str:
 
 
 def implicit_pair(source: str, target: str) -> bool:
-    """Inward references and outer -> native-support need no entry."""
     source_layer, source_capability = source.split(":", 1)
     target_layer, target_capability = target.split(":", 1)
     if source_layer == "outer":
@@ -86,12 +68,10 @@ def implicit_pair(source: str, target: str) -> bool:
 
 
 def core_to_outer(source: str, target: str) -> bool:
-    """Domain/application never reference native modules, whatever the inventory says."""
     return not source.startswith("outer:") and target.startswith("outer:")
 
 
 def native_support_to_outer(source: str, target: str) -> bool:
-    """Native support is a leaf, even when an outward pair is declared."""
     return source == "outer:native-support" and target.startswith("outer:") and target != source
 
 
@@ -107,7 +87,6 @@ def load_inventory(text: str) -> dict:
 
 
 def rust_tokens(text: str, offsets: list[int] | None = None) -> list[str]:
-    """Lex source, not expanded Rust. Keep literals opaque for #[path] handling."""
     tokens = []
     i = 0
     while i < len(text):
@@ -177,7 +156,6 @@ def group_end(tokens: list[str], start: int) -> int:
 
 
 def cfg_test_only(attribute: list[str]) -> bool:
-    """Prove cfg false with test=false; unknown platform/feature atoms stay both."""
     def values(tokens):
         if tokens == ['test']:
             return {False}
@@ -204,7 +182,6 @@ def cfg_test_only(attribute: list[str]) -> bool:
 
 
 def use_leaves(tokens: list[str], prefix: tuple = ()) -> list[tuple[tuple, str]]:
-    """Expand use groups and aliases without importing guessed glob exports."""
     result = []
     i = 0
     path = prefix
@@ -248,14 +225,6 @@ def use_leaves(tokens: list[str], prefix: tuple = ()) -> list[tuple[tuple, str]]
 
 
 class CapabilityGraph:
-    """Bounded source-reference graph. No type inference, Cargo or macro expansion.
-
-    Module keys include crate identity. Top-level module units own capabilities;
-    nested files and inline modules inherit their unit owner. Imports are
-    conservatively unioned within a module (including block-local imports);
-    ambiguous local aliases are rejected. Observations are keyed by owner-id
-    pair and keep source file, reference and target file provenance.
-    """
 
     def __init__(self, root: Path, inventory: dict):
         self.root = root
@@ -290,12 +259,10 @@ class CapabilityGraph:
                 self.errors.append(f'{source}: reference {"::".join(reference)}: {error}')
 
     def owner(self, rel: str) -> str | None:
-        """Production owner id: the file's crate layer and its unit's capability."""
         unit = self.units.get(unit_of(rel))
         return None if unit is None else crate_layer(rel) + ':' + unit[1]
 
     def record(self, source: str, reference: str, target: str):
-        """Observe one resolved reference; same-owner and unowned files add no pair."""
         pair = (self.owner(source), self.owner(target))
         if None not in pair and pair[0] != pair[1]:
             self.observed.setdefault(pair, {}).setdefault((source, target), set()).add(reference)
@@ -342,7 +309,6 @@ class CapabilityGraph:
                 i = end + 1
                 continue
             if any(cfg_test_only(attribute) for attribute in attributes):
-                # Skip precisely one item including all its attributes/body.
                 while i < len(tokens) and tokens[i] not in ('{', ';'):
                     if tokens[i] in ('(', '['):
                         i = group_end(tokens, i)
@@ -359,7 +325,6 @@ class CapabilityGraph:
                 continue
             for attribute in attributes:
                 if attribute and attribute[0] not in ('cfg', 'path'):
-                    # Visible procedural/derive paths count; expansions do not.
                     self.scan(attribute, module, path, directory)
             if token == 'mod' and i + 2 < len(tokens):
                 name, delimiter = tokens[i + 1:i + 3]
@@ -442,7 +407,6 @@ class CapabilityGraph:
             i += 1
 
     def resolve(self, module: tuple, reference: tuple, trail: tuple) -> set[str]:
-        """Follow use aliases/re-exports with provenance; unknown local roots fail."""
         if not reference:
             return {self.modules[module]}
         first, *tail = reference
@@ -465,8 +429,6 @@ class CapabilityGraph:
         if first in self.imports[module]:
             key = (module, first)
             if key in trail:
-                # `use external::Value` binds Value, not external; a root alias
-                # such as `use std as std` is external and outside this graph.
                 raise ValueError(f'cyclic/ambiguous import alias {first}')
             target = self.imports[module][first]
             if target == reference and len(reference) == 1:
@@ -474,11 +436,8 @@ class CapabilityGraph:
             return self.resolve(module, target + tuple(tail), trail + (key,))
         if first in self.items[module]:
             return {self.modules[module]}
-        # Only this resolved external prelude glob is currently reviewed.
-        # Other glob roots require explicit coverage, not guessed imports.
         if '*' in reference and reference != ('rayon', 'prelude', '*'):
             raise ValueError('unsupported external/unknown glob import')
-        # Non-local external crate/type roots are outside source ownership.
         return set()
 
     def descend(self, module: tuple, parts: tuple, trail: tuple) -> set[str]:
@@ -501,7 +460,6 @@ class CapabilityGraph:
         return {self.modules[module]}
 
     def check(self) -> list[str]:
-        """Compare observed owner-id pairs with implicit inward rules and declared pairs."""
         errors = list(self.errors)
         declared = self.inventory.get('capabilityEdges', {})
         if not isinstance(declared, dict):
@@ -540,19 +498,16 @@ class CapabilityGraph:
 
 
 def native_ops_edges(path: Path) -> set[str]:
-    """Explicit/grouped/aliased/qualified references all contain the owner token."""
     text = source_code("\n".join(line for _, line in production_lines(path)))
     own = path.relative_to(TAURI_SRC).parts[0].removesuffix(".rs")
     return set(re.findall(r'\b\w+_ops\b', text)) - {own}
 
 
 def brace_delta(line: str) -> int:
-    """Best-effort brace counter for skipping #[cfg(test)] modules."""
     return line.count("{") - line.count("}")
 
 
 def production_lines(path: Path) -> list[tuple[int, str]]:
-    """Return lines outside #[cfg(test)] modules/functions."""
     lines = path.read_text().splitlines()
     result: list[tuple[int, str]] = []
     pending_test_attr = False
@@ -600,7 +555,6 @@ def check_forbidden_production_patterns(paths: list[Path]) -> list[str]:
 
 
 def check_app_support_literal(paths: list[Path]) -> list[str]:
-    """The app-owned support path has one production definition."""
     tests = nested_test_modules()
     violations = []
     for path in paths:
@@ -613,7 +567,6 @@ def check_app_support_literal(paths: list[Path]) -> list[str]:
 
 
 def check_ops_boundaries(inventory: dict | None = None) -> list[str]:
-    """Permanent exact native edges, not a blanket workspace_ops migration exception."""
     edges = (inventory or {}).get("nativeOpsEdges", {})
     violations = []
     tests = nested_test_modules()
@@ -635,7 +588,6 @@ def check_ops_boundaries(inventory: dict | None = None) -> list[str]:
 
 
 def check_ownership(inventory: dict, paths: list[Path]) -> list[str]:
-    """Every source (including tests/build glue) resolves to exactly one declared unit."""
     violations = []
     declared = set()
     if inventory.get("schemaVersion") != 2:
@@ -693,7 +645,6 @@ ASYNC_TEST_ATTRIBUTES = {('tokio', '::', 'test'), ('async_std', '::', 'test'),
 
 
 def test_attribute(attribute: list[str]) -> bool:
-    """Recognize only known test attributes, including conditional application."""
     if attribute[:2] == ['cfg_attr', '(']:
         start = 2
         i = start
@@ -711,7 +662,6 @@ def test_attribute(attribute: list[str]) -> bool:
 
 
 class TestPlacement:
-    """Check spelling and module reachability, independently of the capability graph."""
 
     def __init__(self, paths: list[Path], roots: list[Path]):
         self.sources = set(paths)
@@ -724,8 +674,6 @@ class TestPlacement:
         for path in roots:
             if path in self.sources:
                 self.load(path, path.parent, False)
-        # Unknown or newly added files cannot claim a filename exemption. Visit
-        # conventional parents before descendants in disconnected source units.
         for path in sorted(paths, key=lambda p: (len(p.parts), p.name == 'mod.rs', p)):
             if path not in self.production and path not in self.tests:
                 directory = path.parent if path.name == 'mod.rs' else path.with_suffix('')
@@ -739,9 +687,6 @@ class TestPlacement:
         if route in self.routes:
             return
         self.routes.add(route)
-        # Paths are admitted only from the recursive source inventory, which
-        # does not descend into symlink directories. The checkout's own parent
-        # can be reached through a system alias (e.g. macOS /var).
         if path not in self.sources or path.is_symlink():
             self.violations.add(f'{path}: module source is outside discovered Rust sources or symlinked')
             return
@@ -838,8 +783,6 @@ class TestPlacement:
                     raise ValueError(f'unsupported module declaration {name}')
                 except ValueError as error:
                     self.report(path, item, str(error))
-            # Macro token trees are opaque; cfg-gated module-level invocations
-            # must still be separated, unlike statements inside a production body.
             macro = i
             while tokens[macro+1:macro+2] == ['::'] and macro+2 < end:
                 macro += 2
@@ -876,12 +819,6 @@ def nested_test_modules() -> set[Path]:
 
 
 def check_core_sources(core: Path = CORE) -> list[str]:
-    """Fail-closed source ratchet for the small migrated core, including tests.
-
-    This is not a general Rust parser/security sandbox. Migrated inner
-    code follows a narrow syntax rule: explicit pure standard modules, no alias
-    of the standard root, FFI, generated source or arbitrary macro expansion.
-    """
     violations: list[str] = []
     pure_modules = {"borrow", "cell", "cmp", "collections", "convert", "default", "fmt",
                     "hash", "iter", "marker", "mem", "num", "ops", "option",
@@ -889,7 +826,6 @@ def check_core_sources(core: Path = CORE) -> list[str]:
     pure_macros = {"assert", "assert_eq", "assert_ne", "debug_assert", "debug_assert_eq",
                    "debug_assert_ne", "matches", "vec", "format", "write", "writeln",
                    "panic", "unreachable"}
-    # Preserve newlines for diagnostics; remove comments/strings before syntax checks.
     for name in CORE_NAMES:
         for entry in (core / name).rglob("*"):
             if entry.is_symlink():
@@ -910,7 +846,6 @@ def check_core_sources(core: Path = CORE) -> list[str]:
                 if match[1] not in pure_modules:
                     violations.append(f"{path}: forbidden inner standard capability {match[0]}")
             for match in re.finditer(r'\b(\w+)\s*!\s*[({\[]', text):
-                # Reviewed serde_json value construction only, never a bare/aliased macro.
                 qualified_json = match[1] == "json" and text[:match.start()].endswith("serde_json::")
                 if match[1] not in pure_macros and not qualified_json:
                     violations.append(f"{path}: unapproved inner macro {match[1]}")
@@ -936,7 +871,6 @@ def check_workspace_members(metadata: dict) -> list[str]:
 
 def check_core_dependencies(metadata: dict, core: Path = CORE,
                             selected: dict[str, set[tuple[str, str]]] | None = None) -> list[str]:
-    """Inspect resolved edges of every kind/target, including renamed/transitive deps."""
     violations: list[str] = []
     packages = {p["id"]: p for p in metadata["packages"]}
     ids = {}
@@ -981,7 +915,6 @@ def check_core_dependencies(metadata: dict, core: Path = CORE,
 
 
 def check_workspace_policy_copies(paths: list[Path]) -> list[str]:
-    """Migrated lexical rules have one inner owner; native ports are not copies."""
     migrated = r"(?:prompt_relative_path|validate_new_entry_name|should_skip_search_directory|repository_name_from_remote|normalize_workspace_candidate)"
     violations = []
     for path in paths:
@@ -991,7 +924,6 @@ def check_workspace_policy_copies(paths: list[Path]) -> list[str]:
 
 
 def check_source_watch_boundaries(paths: list[Path]) -> list[str]:
-    """Keep migrated routing/admission policy inward and sources on-demand."""
     violations = []
     pure = r"(?:ordinary_absolute|checkout_at_depth|validate_target_request|validate_target_identity|is_git_metadata_path|is_ignored|rejects_external_source_path)"
     for path in paths:
@@ -1008,7 +940,6 @@ def check_source_watch_boundaries(paths: list[Path]) -> list[str]:
 
 
 def check_git_inspection_boundaries(paths: list[Path]) -> list[str]:
-    """Prevent migrated inspection policy copies and obvious sync authority leaks."""
     violations = []
     pure = r"(?:git_text_content|normalize_git_hub_remote|parse_git_status_line|repo_sort_key|build_repo_status|collect_non_empty_repo_status)"
     for path in paths:
@@ -1022,7 +953,6 @@ def check_git_inspection_boundaries(paths: list[Path]) -> list[str]:
 
 
 def check_git_sync_boundaries(paths: list[Path]) -> list[str]:
-    """Sync sequencing stays inward; native composition/adapters retain effects."""
     migrated = r"(?:push_with_rebase_retry|resolve_generated_summary_rebase_conflicts|resolve_generated_summary_conflict_set|classify_generated_conflicts|build_generated_sync_targets|align_primary_main_to_origin_preserving_worktree|sync_operational_state_paths_from_primary_main|classify_local_ahead_commits|is_operational_local_ahead_path|is_harness_path)"
     violations = []
     for path in paths:
@@ -1033,7 +963,6 @@ def check_git_sync_boundaries(paths: list[Path]) -> list[str]:
 
 
 def check_readiness_boundaries(paths: list[Path]) -> list[str]:
-    """Readiness policy stays inward; native transport is not a command domain API."""
     migrated = r"(?:python_version_is_supported|node_version_satisfies_minimum|pi_readiness_outcome|resolve_pi_auth_target|build_pi_readiness_report|check_github_access|classify_github_ssh|evaluate_managed_python|evaluate_node)"
     violations = []
     for path in paths:
@@ -1046,7 +975,6 @@ def check_readiness_boundaries(paths: list[Path]) -> list[str]:
 
 
 def check_pi_history_boundaries(paths: list[Path]) -> list[str]:
-    """Persisted reads cannot regain live authority; normalized policy has one owner."""
     violations = []
     migrated = r"(?:frontend_to_settings_key|parse_settings_response|hydrated_entry_matches|bounded_session_activity_entries|supported_prompt_image_mime_type|prompt_image_extension|compute_edit_hunks|compute_write_hunks|diff_payload_from_lines)"
     for path in paths:
@@ -1060,7 +988,6 @@ def check_pi_history_boundaries(paths: list[Path]) -> list[str]:
 
 
 def check_pi_live_boundaries(paths: list[Path]) -> list[str]:
-    """Normalized facts have one owner; wire adapters cannot regain UI authority."""
     violations = []
     for path in paths:
         text = "\n".join(line for _, line in production_lines(path))
@@ -1079,7 +1006,6 @@ def check_pi_live_boundaries(paths: list[Path]) -> list[str]:
 
 
 def check_pi_auth_boundaries(paths: list[Path]) -> list[str]:
-    """Auth result/correlation policy has one owner; do not couple auth to chat authority."""
     violations = []
     for path in paths:
         text = "\n".join(line for _, line in production_lines(path))
@@ -1092,7 +1018,6 @@ def check_pi_auth_boundaries(paths: list[Path]) -> list[str]:
 
 
 def check_task_authority_boundaries(paths: list[Path]) -> list[str]:
-    """Task evidence policy stays inward; native adapters never navigate the UI."""
     violations = []
     owners = {"task_created", "task_start", "task_successor"}
     for path in paths:
@@ -1110,7 +1035,6 @@ def check_task_authority_boundaries(paths: list[Path]) -> list[str]:
 
 
 def check_ci_maintenance_boundaries(paths: list[Path]) -> list[str]:
-    """Classifiers have one inner owner; CI adapters cannot acquire launch authority."""
     violations = []
     owners = {"ci_monitor_ops", "remote_ci_ops", "local_ci_history", "task_retention_ops"}
     for path in paths:
@@ -1124,7 +1048,6 @@ def check_ci_maintenance_boundaries(paths: list[Path]) -> list[str]:
 
 
 def check_native_diagnostics_boundaries(paths: list[Path]) -> list[str]:
-    """Diagnostic classification stays inward; native handles/effects stay outer."""
     violations = []
     for path in paths:
         text = "\n".join(line for _, line in production_lines(path))
@@ -1154,8 +1077,6 @@ def main() -> int:
     violations.extend(check_workspace_policy_copies(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_source_watch_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
     violations.extend(check_git_inspection_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))
-    # Apply the existing production-only sync policy check to the same source
-    # contexts after its formerly inline test bindings move to a child file.
     violations.extend(check_git_sync_boundaries(
         sorted(p for p in TAURI_SRC.rglob('*.rs') if p not in test_modules)))
     violations.extend(check_readiness_boundaries(sorted(TAURI_SRC.rglob("*.rs"))))

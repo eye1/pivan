@@ -1,4 +1,3 @@
-"""PR feedback is descriptive; the disposition writer preserves independent facts."""
 from copy import deepcopy
 import fcntl
 import json
@@ -44,7 +43,6 @@ def test_rule_matrix_is_read_only_and_repeats(status, lane, state, accepted, cou
         assert "recorded open" in messages[0]
         assert ("completion does not imply merge" if status == "✅ Done" else "lane remains QA") in messages[0]
         if status == "✅ Done":
-            # The advisory names the exact command that records an intentional disposition.
             assert "pivan-harness kanban-pr-disposition <task> --repo " in messages[0]
             assert "--pr-number 42 --reason" in messages[0]
         assert "Reconcile checklist work and lifecycle; keep operational lane and next action in Kanban" in messages[-1]
@@ -159,7 +157,6 @@ def test_public_package_writer_and_successful_sync_advisory(completion_task, cop
     result = command("kanban-pr-disposition", str(task), "--repo", "pivan", "--pr-number", "42", "--reason", "Separate review")
     assert result.returncode == 0, result.stdout + result.stderr
     assert snapshot(task)["checklist.md"] == before["checklist.md"]
-    # Other repo remains unresolved; no blanket suppression.
     result = command("sync-progress", task.parent.name, task.name[:5])
     assert result.returncode == 0
     assert "WARN: PR pivan/#42" not in result.stdout and "WARN: PR other/#42" in result.stdout

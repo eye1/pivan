@@ -1,4 +1,3 @@
-"""Private, bounded monitoring metadata; never a finite/Repair/merge evidence reader."""
 from __future__ import annotations
 
 import copy
@@ -28,7 +27,6 @@ def fingerprint(run):
 
 
 class DefinitionMetadata:
-    """Current definition/ref bindings; schema1 job-proof metadata is only a miss."""
     def __init__(self, value):
         self.value = value
 
@@ -85,9 +83,6 @@ class DefinitionMetadata:
         require(len(json.dumps(self.value).encode()) <= MAX_BYTES, 'definition metadata over capacity')
         return copy.deepcopy(self.value)
 
-
-# Retained schema1 detail-cache implementation, not current definition metadata.
-# Normal polling uses DefinitionMetadata and treats schema1 as a miss.
 class MonitoringMetadata:
     def __init__(self, value, now):
         self.value = value
@@ -96,7 +91,6 @@ class MonitoringMetadata:
 
     @classmethod
     def load(cls, repo, now):
-        """Malformed optional metadata is a miss, never corrupt durable-fact recovery."""
         value = repo.get('monitorMetadata')
         try:
             require(isinstance(value, dict) and len(json.dumps(value).encode()) <= MAX_BYTES,
@@ -137,7 +131,7 @@ class MonitoringMetadata:
     def create(cls, repo, names, now):
         from datetime import datetime, timezone
         if len(names) > MAX_REFS:
-            return None  # Cache capacity never narrows actual monitored protection/fairness.
+            return None
         return cls({'schemaVersion': 1, 'repository': repo['repository'], 'providerId': repo['providerId'],
                     'aliases': copy.deepcopy(repo.get('aliases', [])), 'validatedAt': now,
                     'expiresAt': datetime.fromtimestamp(instant(now) + TTL_SECONDS, timezone.utc).isoformat(),
@@ -174,7 +168,7 @@ class MonitoringMetadata:
     def remember_workflow(self, run):
         self.value['workflows'][str(run['workflow_id'])] = run['path']
         if len(self.value['workflows']) > MAX_WORKFLOWS:
-            self.invalid = True  # Keep full fresh evidence; decline cache publication, not coverage.
+            self.invalid = True
 
     def reusable(self, run, previous):
         if not previous or not self.workflow(run):
@@ -188,21 +182,17 @@ class MonitoringMetadata:
                     and previous.get('name') == (run.get('name') or run['path']))
 
     def historical_outcome(self, run, previous):
-        """Locate original detail proof; reducer annotations are not provider facts."""
         candidates = [*previous.get('outcomes', {}).values(), *previous.get('failures', {}).values(),
                       *previous.get('settled', {}).values(), *reversed(previous.get('history', []))]
         for candidate in candidates:
             if candidate.get('runId') != run['id']:
                 continue
             original = {key: value for key, value in candidate.items() if key != 'disposition'}
-            # Never trust the disposition, aggregate state, or identity alone.
-            # Only the complete payload originally verified by remember can match.
             if self.reusable(run, original):
                 return copy.deepcopy(original)
         return None
 
     def remember(self, run, outcome):
-        # Missing/invalid chronology and nonterminal/unknown results are always fresh detail work.
         try:
             chronology = instant(run['created_at']) <= instant(run['updated_at']) <= self.now
         except (ValueError, KeyError, TypeError):

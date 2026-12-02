@@ -18,7 +18,6 @@ export type GitComparison = {
     sha: string;
     mergeBase: string;
   } | null;
-  /** Exact admitted Git metadata paths; directory entries have a trailing slash. */
   metadataPaths: string[];
   branchError: string | null;
   branchEntries: GitComparisonEntry[];
@@ -38,10 +37,8 @@ export function comparisonSelectionKey(selection: GitComparisonSelection): strin
   const { root, entry } = selection;
   return JSON.stringify([root, entry.path, entry.oldPath, entry.scope]);
 }
-/** null means every root/path; a root's null means all its local bytes. */
 export type GitComparisonInvalidation = Record<string, string[] | null> | null;
 export type GitComparisonContext = {
-  /** Stable review identity; request IDs are retired on each detach/reopen. */
   taskPath: string;
   active: boolean;
   review: {
@@ -50,7 +47,6 @@ export type GitComparisonContext = {
     viewport: { listTop: number; viewerTop: number; viewerLeft: number };
   };
   invalidationRevision: number;
-  /** Pending facts only, consumed at read start so during-IO hints survive. */
   dirtyRoots: GitComparisonInvalidation;
   refreshTarget: boolean;
   rootErrors: Record<string, string>;
@@ -58,19 +54,16 @@ export type GitComparisonContext = {
   contentObservation: GitComparison | null;
   selected: GitComparisonSelection | null;
   selectionRevision: number;
-  /** Accepted native facts; retained branch data keeps its own old time. */
   observations: (GitComparison & { retainedBranchObservedAt?: number })[];
   revision: number;
   error: string | null;
   requestId: string | null;
-  /** Independent provider/branch validation; never gates local selected bytes. */
   targetRequestId?: string | null;
   contentRequestId: string | null;
   contentKey: string | null;
   content: GitComparisonContent | null;
 };
 
-/** Native Git status wire records shared by Git and task projections. */
 export type GitChangedFile = {
   path: string;
   repoRelativePath: string;
@@ -95,7 +88,6 @@ export interface GitOperationReference {
   store: string;
   operationId: string;
 }
-/** Instant read-only observation, not Git success, ownership or cleanup authority. */
 export interface GitIndexLockObservation {
   observationId: string;
   startedAt: number;
@@ -119,7 +111,6 @@ export interface GitIndexLockObservation {
 }
 export interface GitSyncDiagnostic {
   kind?: "index-lock";
-  /** Reported index path; absence cannot reconcile an unbound/alias index. */
   indexPath?: string;
   operationReferences?: GitOperationReference[];
   source: "pi-start" | "pi-turn-done" | "harness-cleanup";
@@ -143,6 +134,5 @@ export type HarnessDivergenceIndicatorView =
       label: string;
       tooltip: string;
       ariaLabel: string;
-      /** Count-only convergence may wait locally; explicit diagnostics never wait. */
       persistenceKey: string | null;
     };

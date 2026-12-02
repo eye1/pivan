@@ -1,6 +1,4 @@
 #!/bin/bash
-# Actual helper + native receipt + consent-gated dispatcher; provider transport only is synthetic.
-# Prepare task-ready fixture, launch --source-harness --rpc-fixture task-ready, sync Off.
 set -euo pipefail
 ROOT="${1:?absolute disposable task-ready smoke root required}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -8,8 +6,6 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 bridge() { "$REPO/scripts/dev_bridge.sh" "$@"; }
 bridge get-about-info
 bridge wait-for-text E9999 15000
-# WebKit may retain the prior disposable origin's remembered checkbox choice.
-# Establish an explicit opt-out preference, then use the real dialog gesture below.
 bridge dispatch '{"type":"uiPrefs/guidedCreateAutostartChosen","payload":false}'
 bridge click-selector '[aria-label="New AI Session"]'
 bridge click-selector 'input[value="create-task"]'

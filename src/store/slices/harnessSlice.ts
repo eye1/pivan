@@ -2,8 +2,6 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { AgentStatus } from "../../types";
 import type { PiSessionLaunchIdentity } from "../../shared/piSessionIdentity";
 
-// Harness slice — owns agent session statuses and the active/live Pi cockpit session IDs.
-
 interface PiRpcSessionContext {
   cockpitSessionId: number;
   rpcSessionId: string;
@@ -20,15 +18,10 @@ type PiRpcSessionContextInput = Omit<PiRpcSessionContext, "cockpitSessionId" | "
 interface HarnessState {
   sessionStatuses: Record<number, AgentStatus>;
   liveCockpitSessionId: number | null;
-  /** Numeric cockpit session IDs assigned to native Pi RPC tabs. */
   piRpcSessionIds: number[];
-  /** Pi RPC UUID keyed by numeric cockpit session ID. */
   piRpcSessionIdByCockpitId: Record<number, string>;
-  /** Optional display labels for Pi RPC tabs keyed by numeric cockpit session ID. */
   piRpcSessionLabelByCockpitId: Record<number, string>;
-  /** Transient launch intent for registered sessions; never inferred from compact names. */
   piRpcSessionLaunchIdentityByCockpitId: Record<number, PiSessionLaunchIdentity>;
-  /** Explicit Kanban task context keyed by numeric cockpit session ID. */
   piRpcSessionContextByCockpitId: Record<number, PiRpcSessionContext>;
 }
 
@@ -146,13 +139,11 @@ export const {
   piRpcSessionUnregistered,
 } = harnessSlice.actions;
 
-/** Log digest: what changed in harness state after an action. */
 const harnessLogDigest = (state: HarnessState): Record<string, unknown> => ({
   "harness.activeSessions": Object.keys(state.sessionStatuses).length,
   "harness.liveSessionId": state.liveCockpitSessionId,
   "harness.piRpcSessions": state.piRpcSessionIds.length,
 });
 
-// Register digest with the action log middleware so harness state appears in log entries.
 import { registerSliceLogDigest } from "../middleware/actionLog";
 registerSliceLogDigest("harness", harnessLogDigest as (state: unknown) => Record<string, unknown>);

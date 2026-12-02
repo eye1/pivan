@@ -1,4 +1,3 @@
-"""Actual-child policy and finite observed-result recovery (T1479)."""
 from contextlib import contextmanager
 import errno
 import fcntl
@@ -25,7 +24,6 @@ def test_diagnostic_context_ingestion_and_stored_projection(tmp_path, value):
     valid = value in ("call_123|fc_456", "session:abc-123")
     for field in ("sessionId", "toolCallId"):
         assert writer.record["context"].get(field) == (value if valid else None)
-    # Direct producers pass the same projection, not just ingestion.
     assert tools._context_projection({"sessionId": value}).get("sessionId") == (value if valid else None)
     writer.close(); store.close()
 
@@ -46,7 +44,6 @@ def test_actual_git_optional_refresh_and_required_writes(tmp_path, optional, opt
     index = repo / ".git/index"
     before = index.read_bytes(), index.stat().st_ino, index.stat().st_mtime_ns
     metadata = authored.stat()
-    # Same bytes and size, different stat data: status would optionally refresh.
     os.utime(authored, ns=(metadata.st_atime_ns, metadata.st_mtime_ns - 2_000_000_000))
     options = [option] if option else []
     result = git(env, "-C", str(repo), *options, "status", "--porcelain")
@@ -57,7 +54,6 @@ def test_actual_git_optional_refresh_and_required_writes(tmp_path, optional, opt
     assert git(env, "-C", str(repo), "rev-parse", "HEAD").stdout.strip() == head.strip()
     assert git(env, "-C", str(repo), "ls-files", "--stage").stdout.count(b"file") == 1
     authored.write_bytes(b"new authored bytes\n")
-    # Required writes still run even when optional locks are disabled.
     assert git(env, "-C", str(repo), "add", "file").returncode == 0
     lock = repo / ".git/index.lock"
     lock.write_bytes(b"foreign lock")
@@ -77,7 +73,6 @@ def test_actual_diff_refresh_hole_and_scoped_suppression(tmp_path, suppress):
     authored.write_bytes(b"authored bytes\n")
     assert git(env, "-C", str(repo), "add", "file").returncode == 0
     assert git(env, "-C", str(repo), "commit", "-m", "fixture").returncode == 0
-    # Persisted opt-in must lose to the scoped command, but remain unchanged.
     assert git(env, "-C", str(repo), "config", "diff.autoRefreshIndex", "true").returncode == 0
     index, config = repo / ".git/index", repo / ".git/config"
     before = index.read_bytes(), index.stat().st_ino, index.stat().st_mtime_ns
@@ -95,11 +90,10 @@ def test_actual_diff_refresh_hole_and_scoped_suppression(tmp_path, suppress):
               if json.loads(line).get("label") == "do_write_index"]
     after = index.read_bytes(), index.stat().st_ino, index.stat().st_mtime_ns
     assert (after == before) is suppress
-    assert bool(writes) is not suppress  # actual Git's lock-held write region
+    assert bool(writes) is not suppress
     assert config.read_bytes() == config_before and authored.read_bytes() == b"authored bytes\n"
     assert git(env, "-C", str(repo), "rev-parse", "HEAD").stdout == head
     assert git(env, "-C", str(repo), "ls-files", "--stage").stdout == staged
-    # Suppression of this diff never weakens an intentional writer's lock.
     lock = repo / ".git/index.lock"
     lock.write_bytes(b"held required lock")
     refused = git(env, "-C", str(repo), "add", "file")
@@ -347,8 +341,6 @@ m['run_git']('/bin/sh',['-c',command])
                              env=environment(tmp_path), start_new_session=True,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     assert child.stdout.read(9 if observed else 7) == (b"observed\n" if observed else b"running")
-    # Only fixture-owned group. Before observation, both supervisor and Git die;
-    # after observation, Git was reaped and only supervisor remains.
     os.killpg(child.pid, signal.SIGKILL)
     child.communicate(timeout=10)
     assert child.returncode == -signal.SIGKILL

@@ -1,9 +1,3 @@
-/**
- * Smoke tests for TaskCockpitPane surface.
- *
- * Covers: render without crash in empty state, with checklist/trace data,
- * and basic UI structure.
- */
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { listTaskScreenshots, readTaskScreenshot } from "../services/workspace";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -32,10 +26,6 @@ import {
   activityLoaded,
   type PiRpcActivityEntry,
 } from "../features/session-interaction/state/piRpcSlice";
-
-// ---------------------------------------------------------------------------
-// Mocks — hoist before imports that consume them
-// ---------------------------------------------------------------------------
 
 const workspace = await vi.hoisted(async () => {
   const { createWorkspaceMocks } = await import("./factories/workspaceMocks");
@@ -99,7 +89,6 @@ const gitServiceMocks = vi.hoisted(() => ({
   syncWorkspaceHarnessChanges: vi.fn(async () => "synced"),
 }));
 
-// Mock Tauri shell opener
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(() => Promise.resolve()),
 }));
@@ -136,7 +125,6 @@ vi.mock("../services/git", () => ({
   syncWorkspaceHarnessChanges: () => gitServiceMocks.syncWorkspaceHarnessChanges(),
 }));
 
-// Mock shared components
 vi.mock("../sharedComponents", () => ({
   EmptyState: vi.fn(({ title }: { title: string }) => <div data-testid="empty-state">{title}</div>),
   TaskStatusBadge: vi.fn(({ task }: { task: { statusText?: string | null } }) => (
@@ -162,7 +150,6 @@ vi.mock("../sharedComponents", () => ({
   ),
 }));
 
-// Mock sub-components
 vi.mock("../shared/ui/StructuredChecklistPane", () => ({
   ChecklistStructuredPane: vi.fn(() => <div data-testid="checklist-pane" />),
   ChecklistSummaryInfoBar: vi.fn(() => <div data-testid="checklist-infobar" />),
@@ -196,10 +183,6 @@ vi.mock("../features/session-launch/hooks/usePiSessionShell", async (importOrigi
 vi.mock("../surfaces/PiSessionPanel", () => ({
   PiSessionHarnessDock: vi.fn(() => <div data-testid="pi-session-harness-dock" />),
 }));
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 function renderCockpit(overrides: Record<string, unknown> = {}) {
   const defaults = createTestStore().getState();
@@ -275,7 +258,6 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
 it("projects confirmed tool-union timing without the removed live-status row", async () => {
   const { toolUseStarted, toolUseEnded, turnRunning, sessionConnected, userInputSent } =
     await import("../features/session-interaction/state/piRpcSlice");
-  // Keep event boundaries and the presentation clock independent of render/coverage latency.
   vi.useFakeTimers();
   vi.setSystemTime(1000);
   try {
@@ -291,9 +273,9 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     expect(screen.queryByLabelText("Live AI session status")).toBeNull();
     expect(
       statistics.querySelectorAll(".cockpit-call-statistics-metrics dt, .cockpit-timing dt"),
-    ).toHaveLength(7); // Metrics and the original Total.
+    ).toHaveLength(7);
     expect(within(statistics).queryByLabelText("Activity timing")).toBeNull();
-    expect(statistics.textContent).not.toContain("Tool execute"); // Exact-zero row is absent.
+    expect(statistics.textContent).not.toContain("Tool execute");
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
 
     act(() => vi.advanceTimersByTime(1250));
@@ -443,10 +425,6 @@ function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata
   });
 }
 
-// ---------------------------------------------------------------------------
-// Smoke — renders without crash
-// ---------------------------------------------------------------------------
-
 beforeEach(() => {
   vi.clearAllMocks();
   workspace.reset();
@@ -472,7 +450,6 @@ afterEach(() => {
 describe("TaskCockpitPane — smoke", () => {
   it("renders without crash in empty state (no task selected, no session)", () => {
     renderCockpit();
-    // Should render something — at least the outer container
     const cockpit = document.querySelector(".task-cockpit-pane");
     expect(cockpit).toBeDefined();
     expect(cockpitTabLabels()).toEqual(["Session", "Indicators", "Debug"]);
@@ -605,7 +582,6 @@ describe("TaskCockpitPane — smoke", () => {
     expect(screen.getByRole("button", { name: "Trace" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Plan/i })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Diff/i })).toBeNull();
-    // No repository feature branch is recorded, so Git is not offered.
     expect(screen.queryByRole("button", { name: /Git/i })).toBeNull();
     const debugTab = screen.getByRole("button", { name: "Debug" });
     expect(debugTab.querySelector('[aria-hidden="true"]')).toHaveTextContent("🔍");
@@ -734,7 +710,6 @@ describe("TaskCockpitPane — smoke", () => {
       expect(navigator.querySelectorAll(".task-cockpit-comparison-repo")).toHaveLength(rootCount);
       expect(within(navigator).getAllByText(/Conflicts: Unknown/)).toHaveLength(rootCount);
       expect(screen.queryByText(/git changed files across/)).toBeNull();
-      // T1839: opening Git defaults to the first displayed row without a click.
       await waitFor(() =>
         expect(Object.values(store.getState().git.comparisonContexts)[0].selected?.root).toBe(
           repos[0].repoRoot,
@@ -763,7 +738,6 @@ describe("TaskCockpitPane — smoke", () => {
       retainedViewer.scrollTop = 120;
       retainedViewer.scrollLeft = 45;
       fireEvent.click(screen.getByRole("button", { name: /^Plan/i }));
-      // Badge metadata stays live; the hidden panel must not acquire selected bytes.
       expect(Object.values(store.getState().git.comparisonContexts)[0].active).toBe(true);
       fireEvent.click(gitTab);
       expect(screen.getByTestId("cockpit-git-read-only-diff-viewer")).toBe(retainedViewer);
@@ -834,8 +808,6 @@ describe("TaskCockpitPane — smoke", () => {
     });
 
     expect(screen.getByText("Comparison pending")).toBeTruthy();
-    // T1839: the unrelated global path is never adopted; the first displayed
-    // comparison row is the only default.
     const active = await waitFor(() => {
       const row = document.querySelector(".diff-file-row.active");
       expect(row).not.toBeNull();
@@ -847,15 +819,10 @@ describe("TaskCockpitPane — smoke", () => {
 
   it("renders the sidebar section labels", () => {
     renderCockpit();
-    // Labels like "Task", "Summary", "Review" etc.
     const labels = document.querySelectorAll(".cockpit-section-label");
-    expect(labels.length).toBeGreaterThanOrEqual(0); // may be empty with mocks
+    expect(labels.length).toBeGreaterThanOrEqual(0);
   });
 });
-
-// ---------------------------------------------------------------------------
-// With data
-// ---------------------------------------------------------------------------
 
 describe("TaskCockpitPane — with data", () => {
   it("renders with a task path in selection state", () => {
@@ -1088,8 +1055,6 @@ describe("TaskCockpitPane — with data", () => {
     const piSessionField = field("AI session");
     expect(executionModelField.parentElement).toHaveClass("kanban-detail-summary-group");
     expect(within(executionModelField.parentElement!).getByText("Planner model")).toBeDefined();
-    // Task brief owns the cost/time group; remaining General info metadata
-    // keeps its independent medium-span layout.
     const indicatorGroup = planningCostField.closest(
       ".kanban-detail-summary-group",
     ) as HTMLElement | null;
@@ -1263,7 +1228,6 @@ describe("TaskCockpitPane — with data", () => {
     expect(detail.textContent).toContain("Live task detail should win.");
     expect(detail.textContent).not.toContain("Sidebar task detail should not render.");
     expect(screen.getByText("T0347 — live-cockpit-task")).toBeTruthy();
-    // Other tasks may appear as successor suggestions, never as the active task detail.
     expect(
       screen.queryByText("T0999 — sidebar-selected-task", { selector: ":not(option)" }),
     ).toBeNull();
@@ -1460,7 +1424,6 @@ describe("TaskCockpitPane — with data", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: /Friction/i }));
-    // Friction has an entry, so its tab is present with the existing badge and renders its panel.
     expect(screen.getByRole("button", { name: /Friction/i })).toHaveTextContent("1");
     expect(document.querySelector(".tab-friction")).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Open raw friction.md" })).toBeNull();
@@ -1468,7 +1431,6 @@ describe("TaskCockpitPane — with data", () => {
 
   it("renders below-threshold hints in widgets when completed activity falls under thresholds", () => {
     renderCockpitWithAiActivity([
-      // Below-threshold tool call (4999 ms)
       { type: "tool-use", id: "short", name: "bash", input: { command: "echo ok" }, ts: 1 },
       {
         type: "tool-result",
@@ -1479,7 +1441,6 @@ describe("TaskCockpitPane — with data", () => {
         durationMs: 4999,
         ts: 100,
       },
-      // Below-threshold tool result (1 byte)
       {
         type: "tool-result",
         toolUseId: "tiny",
@@ -1488,7 +1449,6 @@ describe("TaskCockpitPane — with data", () => {
         isError: false,
         ts: 200,
       },
-      // Below-threshold file read (10 bytes)
       {
         type: "tool-result",
         toolUseId: "small-read",
@@ -1503,19 +1463,16 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
-    // Longest tool calls: below-threshold hint
     const longestWidget = document.querySelector(".task-cockpit-longest-tools-widget");
     expect(longestWidget?.textContent).toContain(
       "Tool calls completed, but none lasted 5s or longer.",
     );
 
-    // Largest tool results: below-threshold hint
     const toolResultsWidget = document.querySelector(".task-cockpit-largest-results-widget");
     expect(toolResultsWidget?.textContent).toContain(
       "Tool results exist, but none are 2 KB or larger with exact result-size data.",
     );
 
-    // Largest files read: below-threshold hint
     const filesReadWidget = document.querySelector(".task-cockpit-largest-files-widget");
     expect(filesReadWidget?.textContent).toContain(
       "File reads exist, but none are 5 KB or larger with exact size data.",
@@ -1535,7 +1492,6 @@ describe("TaskCockpitPane — with data", () => {
     expect(toolResultsWidget?.querySelector(".task-cockpit-tool-call")).toBeNull();
     expect(filesReadWidget?.querySelector(".cockpit-read-file-row")).toBeNull();
 
-    // Context files read and Failed tool calls should still render
     expect(screen.getByText("Context files read")).toBeTruthy();
     expect(screen.getByText("Failed tool calls")).toBeTruthy();
   });
@@ -1774,7 +1730,6 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it("projects all six durations while preserving cost and activity elapsed in the connected Indicators row", async () => {
-    // Timing shares include live projected durations; use the fixture's boundary, not today's clock.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(126_000);
     const { measurementFixture, callStatisticsFixture } =
@@ -1866,7 +1821,6 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByLabelText("Session call statistics").textContent).toContain("Model stream");
     act(() => store.dispatch(turnIdle("rpc-1")));
     expect(screen.getByLabelText("Session call statistics").textContent).toContain("Operator wait");
-    // Settlement retains the completed Idle seeded by T1304, never charging the new open wait.
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.idle).toBe(78_000);
     expect(
       within(within(row).getByLabelText("Timing breakdown")).getByText("Operator wait")

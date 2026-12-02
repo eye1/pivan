@@ -1,7 +1,3 @@
-// Committed fictional base mock for demo mode (T1896). Every name, path, person,
-// repository and cost here is invented. Typed against the frontend service types
-// so `tsc` catches drift; dates are relative to the compose time so analytics stay
-// populated. scripts/demo_mock_compose.mjs validates the composed result.
 import type { DemoMock, DemoCommandMock, DemoEventStep } from "../../src/demo/mockFormat";
 import type { EpicSummary, TaskSummary, WorkspaceSummary } from "../../src/types";
 import type { KanbanMetadata } from "../../src/shared/kanban";
@@ -39,7 +35,6 @@ type Fictional = {
   lane: Lane;
   status: string;
   progress: number;
-  /** Days ago the task was created / finished (finished only for Done). */
   createdDaysAgo: number;
   doneDaysAgo?: number;
   hoursOfWork?: number;
@@ -355,8 +350,6 @@ function workspace(now: number): WorkspaceSummary {
   };
 }
 
-// ---- Task documents shown in the Cockpit -----------------------------------
-
 const MAPS = taskPath(EPICS[0], EPICS[0].tasks[0]);
 const MAPS_DOCS: Record<string, string> = {
   "checklist.md": `# Task T0141 — Offline trail maps
@@ -440,8 +433,6 @@ function documents(): DemoCommandMock {
     default: { error: "No such file in the demo workspace" },
   };
 }
-
-// ---- Recovered AI sessions --------------------------------------------------
 
 type DemoSession = {
   rpc: string;
@@ -548,7 +539,6 @@ function mapsEntries(now: number): PiRpcActivityEntry[] {
   ];
 }
 
-/** Reads with exact sizes: two large source files and the skill files a session loads. */
 function readEntries(now: number): PiRpcActivityEntry[] {
   const reads: Array<[string, number]> = [
     [`${ROOT}/.agents/skills/mobile-release/SKILL.md`, 41_200],
@@ -840,9 +830,6 @@ function attachment(session: DemoSession): RecoveryAttachment {
   };
 }
 
-// ---- Smoke evidence ---------------------------------------------------------
-
-/** A small dark PNG drawn as an SVG data URL keeps the mock text-only. */
 function screenshotDataUrl(label: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="920"><rect width="100%" height="100%" fill="#1d2126"/><rect x="60" y="60" width="1320" height="120" rx="14" fill="#2b3a4a"/><text x="100" y="135" font-family="Helvetica" font-size="44" fill="#e8eef5">${label}</text><path d="M120 760 L420 520 L640 640 L900 360 L1300 300" stroke="#6fb36f" stroke-width="10" fill="none"/><circle cx="420" cy="520" r="18" fill="#e5b84b"/><circle cx="900" cy="360" r="18" fill="#e5b84b"/></svg>`;
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
@@ -856,8 +843,6 @@ function screenshots(now: number): TaskScreenshot[] {
     size: 412_000 - i * 31_000,
   }));
 }
-
-// ---- Startup facts ----------------------------------------------------------
 
 function storage(now: number): StorageUsageSnapshot {
   const category = (gb: number) => ({
@@ -953,7 +938,6 @@ export function OfflineBadge({ map, downloadedAt }: { map: MapView; downloadedAt
 }
 `;
 
-/** Diff content of one changed file in the demo worktree. */
 function comparisonContent(path: string): GitComparisonContent {
   const added = (modified: string): GitComparisonContent => ({
     original: "",
@@ -1061,8 +1045,6 @@ const drift: WorkspaceTemplateDriftReport = {
   changedRequiredFiles: [],
 };
 
-// ---- The mock ---------------------------------------------------------------
-
 const PI_CHANNELS = [
   "status",
   "text",
@@ -1144,7 +1126,6 @@ export default function baseMock(now: number): DemoMock {
   return {
     schema: "pivan.demo-mock.v1",
     commands: {
-      // Workspace and board
       scan_current_workspace: value(workspace(now)),
       select_workspace_root: value(workspace(now)),
       get_workspace_setup_state: value(setupState),
@@ -1152,7 +1133,6 @@ export default function baseMock(now: number): DemoMock {
       read_workspace_directory: value([]),
       read_workspace_file: documents(),
       set_file_watcher_interests: value({ previewOnlyFiles: [], rejectedWorkspaceFiles: [] }),
-      // Sessions via the existing frontend-recovery path
       frontend_recovery_begin: value(bootstrap),
       frontend_recovery_inventory: value(inventory),
       frontend_recovery_attach: {
@@ -1178,11 +1158,8 @@ export default function baseMock(now: number): DemoMock {
       get_tool_boundary_guard_enabled: value(true),
       write_session_timing: value(1),
       pi_rpc_update_session_shell_context: value(null),
-      // Accepts the app's session-state probes and context reads (no replies, so the app never
-      // shows its "state could not be confirmed" diagnostic for a running demo session).
       pi_rpc_send_raw: value(null),
       pi_rpc_resolve_session_path: value(null),
-      // Smoke evidence
       list_task_screenshots: {
         cases: [{ match: { taskPath: MAPS }, value: shots }],
         default: { value: [] },
@@ -1193,7 +1170,6 @@ export default function baseMock(now: number): DemoMock {
           value: screenshotDataUrl(shot.name.replace(".png", "").split("-").join(" ")),
         })),
       },
-      // Quiet background facts
       append_state_log_line: value(null),
       get_memory_snapshot: { error: "Memory sampling is not shown in demo mode" },
       get_storage_usage: value(storage(now)),
@@ -1202,7 +1178,6 @@ export default function baseMock(now: number): DemoMock {
       list_all_git_changes: value(gitStatus()),
       observe_git_comparison: value(comparison(now)),
       read_git_comparison_file: {
-        // The app sends the whole entry; match it exactly so each file shows its own diff.
         cases: [...BRANCH_ENTRIES, ...LOCAL_ENTRIES].map((entry) => ({
           match: { entry },
           value: comparisonContent(entry.path),

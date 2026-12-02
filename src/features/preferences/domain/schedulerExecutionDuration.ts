@@ -1,4 +1,3 @@
-/** Stable completion display from owner timestamps, never a live elapsed timer. */
 export function schedulerExecutionDuration(
   startedAt: number | null | undefined,
   finishedAt: number | null | undefined,

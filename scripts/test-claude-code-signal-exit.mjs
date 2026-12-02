@@ -1,4 +1,3 @@
-// Behavior regression: a signal-killed Claude Code child must be retryable by Pi.
 import assert from "node:assert/strict";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -16,7 +15,6 @@ const { isRetryableAssistantError } = await import(
 );
 const assistantError = (errorMessage) => ({ stopReason: "error", errorMessage });
 
-// A real child killed by a signal takes the same childExit path as a worker.
 const killed = await captureProcess(
   process.execPath,
   ["-e", "process.kill(process.pid, 'SIGTRAP')"],
@@ -27,17 +25,14 @@ const killed = await captureProcess(
 );
 assert.match(killed.message, /SIGTRAP/, "the error must still name the signal");
 assert.equal(isRetryableAssistantError(assistantError(killed.message)), true);
-// Node reports an unrecognized signal as null, which the wording renders as "unknown".
 assert.equal(
   isRetryableAssistantError(assistantError("Claude Code process terminated by signal unknown")),
   true,
 );
-// The old upstream wording is the reason for the correction: Pi did not retry it.
 assert.equal(
   isRetryableAssistantError(assistantError("Claude Code exited from signal SIGTRAP")),
   false,
 );
-// A non-zero exit code can be an auth or configuration failure and stays terminal.
 assert.equal(
   isRetryableAssistantError(
     assistantError("Claude Code exited before completing its response (exit 1)"),

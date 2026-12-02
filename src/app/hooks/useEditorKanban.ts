@@ -11,8 +11,6 @@ import type { KanbanFilterToolbarState } from "../../features/kanban/ui/KanbanBo
 const KANBAN_EMPTY_ANCHOR = "__kanban-empty-anchor__";
 type KanbanAnchor = { tabId: string; activationRequestId: number };
 
-// Called unconditionally at the EditorArea lifetime, not at the board lifetime.
-// Explicit repeated tab activation must leave the board; background facts must not.
 export function useEditorKanban() {
   const activeTabId = useAppSelector(selectActiveTabId);
   const activationRequestId = useAppSelector(selectTabActivationRequestId);

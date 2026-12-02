@@ -10,7 +10,6 @@ type Provenance = Pick<
   | "plannerModel"
 >;
 
-/** Optional descriptive fields: no backfill, inference or execution authority. */
 export function parseKanbanProvenance(item: Record<string, unknown>): Provenance {
   const result: Provenance = {};
   for (const key of [

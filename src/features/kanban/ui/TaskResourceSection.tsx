@@ -28,8 +28,6 @@ import {
   type TaskResource,
 } from "../model/taskResources";
 
-// Local presentation only: disabled controls keep their native semantics. A focusable
-// explanation wrapper is used only when the control itself cannot receive focus.
 function ResourceHint({
   id,
   text,
@@ -72,8 +70,6 @@ function ResourceHint({
       }
     };
     document.addEventListener("keydown", escape, true);
-    // Focus may scroll a disabled-action explanation into view. Follow its
-    // anchor rather than immediately dismissing the keyboard-opened hint.
     window.addEventListener("resize", show);
     window.addEventListener("scroll", show, true);
     return () => {
@@ -128,7 +124,6 @@ function ResourceHint({
   );
 }
 
-/** Keep useful bounded diagnostics without presenting exception wrappers or dumps. */
 function calmDiagnostic(error: unknown): string {
   const detail = error instanceof Error ? error.message : typeof error === "string" ? error : "";
   if (detail.trimStart().startsWith("{") || detail.trimStart().startsWith("[")) return "";
@@ -140,7 +135,6 @@ function calmDiagnostic(error: unknown): string {
 }
 
 const SOURCES_ROOT = "pivan:sources";
-// Only in-flight reads are shared; no permanent inventory, polling or recursive enumeration.
 type DirectoryObservation = { missing: boolean; reason: string | null };
 const pendingReads = new Map<string, Promise<DirectoryObservation>>();
 function inspectDirectory(
@@ -151,8 +145,6 @@ function inspectDirectory(
   const pending = pendingReads.get(key);
   if (pending) return pending;
   const read = (async () => {
-    // Parent membership rejects aliases/non-directories before enabling the new local shortcuts.
-    // Native reads canonicalize ancestors, so an aliased parent cannot advertise this exact path.
     if (row.role === "Artifacts" || row.role === "Legacy content") {
       const entries = await readWorkspaceDirectory(row.path!.slice(0, row.path!.lastIndexOf("/")));
       if (!entries.some((entry) => entry.path === row.path && entry.isDirectory))
@@ -165,8 +157,6 @@ function inspectDirectory(
     .then(
       () => ({ missing: false, reason: null }),
       async (error: unknown) => {
-        // A failed read is not absence. The bounded native observation rejects
-        // aliases/files/denial and cannot confer browsing or navigation authority.
         const missing = await (
           row.source
             ? sourceDirectoryMissing(row.source.path)
@@ -187,9 +177,6 @@ function inspectDirectory(
   return read;
 }
 
-/** Presentation remembers only a completed failure, never a second catalog/inventory.
- * Canonical owners clear errors at request start; pending alone must not imply recovery.
- */
 function useCompletedFailure(key: string, pending: boolean, error: string | null) {
   const [completed, setCompleted] = useState({ key, error: pending ? null : error });
   if (completed.key !== key || (!pending && completed.error !== error))
@@ -197,9 +184,6 @@ function useCompletedFailure(key: string, pending: boolean, error: string | null
   return pending ? (completed.key === key ? completed.error : null) : error;
 }
 
-/** A shallow check belongs to one exact target, not the section's request phase.
- * Unmount/identity change rejects late results; explicit refresh rechecks even failures.
- */
 function InspectedTaskResource({
   root,
   row,
@@ -235,11 +219,7 @@ function InspectedTaskResource({
       active = false;
     };
   }, [target, targetKey, refreshVersion]);
-  // Keep this inspector mounted even with no card so refresh/recreation can recover.
-  // Association failures are not physical absence and keep their diagnostics.
   if (!row.reason && observation?.key === targetKey && observation.missing) return null;
-  // Legacy content is a read-only transition shortcut, never a new destination.
-  // Do not advertise it until an existing safe directory has been observed.
   if (row.role === "Legacy content" && (!observation || observation.key !== targetKey)) return null;
   return children(
     row.reason ??
@@ -270,7 +250,6 @@ export function TaskResourceSection({
     () => JSON.parse(localFoldersKey) as TaskResource[],
     [localFoldersKey],
   );
-  // PR/CI/base bookkeeping does not affect checkout association.
   const repositoryKey = JSON.stringify(
     repositories.map(({ name, featureBranch }) => ({ name, featureBranch })),
   );
@@ -278,7 +257,6 @@ export function TaskResourceSection({
     () => JSON.parse(repositoryKey) as KanbanRepository[],
     [repositoryKey],
   );
-  // Dirty-file/upstream updates do not invalidate resource identity or trigger directory reads.
   const inventoryKey = JSON.stringify({
     phase: inventory.phase,
     error: inventory.error,
@@ -325,7 +303,6 @@ export function TaskResourceSection({
     ],
     [repositoryRecords, source.catalog, resourceInventory, catalogReason, localFolders],
   );
-  // Repeated repositories need a visible branch, not only a hover/accessible hint.
   const repeatedWorktreeRepositories = useMemo(() => {
     const branches = new Map<string | null, Set<string | null>>();
     for (const row of rows)
@@ -333,7 +310,6 @@ export function TaskResourceSection({
         branches.set(row.repository, (branches.get(row.repository) ?? new Set()).add(row.branch));
     return new Set([...branches].filter(([, set]) => set.size > 1).map(([name]) => name));
   }, [rows]);
-  // Navigation lifetime follows association, not freshness/availability-only churn.
   const identity = JSON.stringify([
     root,
     task.path,
@@ -366,7 +342,6 @@ export function TaskResourceSection({
 
   const openGitView = (row: TaskResource) => {
     const state = store.getState();
-    // Gesture-time checks use current admitted facts, not a previously rendered enabled button.
     if (
       !root ||
       state.workspace.summary?.root !== root ||

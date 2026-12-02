@@ -73,7 +73,6 @@ describe("app-owned harness skill packaging", () => {
       resolve(bundleRoot, ".agents/skills/pragmatic-engineering/SKILL.md"),
       "utf8",
     );
-    // Structural portability only; scenario review judges the advice, not keyword counts.
     expect(text).not.toMatch(/\/Users\/|epics\/E\d{4}/);
     for (const match of text.matchAll(/\]\((\.\.\/[^)#]+)(?:#([^)]*))?\)/g)) {
       const target = readFileSync(
@@ -133,7 +132,6 @@ describe("app-owned harness skill packaging", () => {
     }
     const text = read("documentation/SKILL.md");
     expect(text).not.toMatch(/\/Users\/|epics\/E\d{4}/);
-    // One owner: the moved packet rules are not restated in the lifecycle helper.
     expect(read("task/task-lifecycle.md")).not.toContain("Execution outcome and guardrails");
     for (const match of text.matchAll(/\]\((\.\.\/[^)#]+)(?:#([^)]*))?\)/g)) {
       const target = readFileSync(
@@ -185,7 +183,6 @@ describe("app-owned harness skill packaging", () => {
     const assessmentAt = create.indexOf("(#intent-first-engineering-formation)");
     expect(assessmentAt).toBeGreaterThan(0);
     expect(assessmentAt).toBeLessThan(create.indexOf("pivan-harness create-task-stub"));
-    // Ordering contract: reconciliation precedes the finalized marker.
     const reconcileAt = create.indexOf("(#whole-packet-reconciliation)");
     expect(reconcileAt).toBeGreaterThan(0);
     expect(reconcileAt).toBeLessThan(create.indexOf("**Task creation state:** finalized"));
@@ -198,7 +195,6 @@ describe("app-owned harness skill packaging", () => {
       readFileSync(resolve(bundleRoot, `.agents/skills/task/${name}`), "utf8");
     const sweep = skill("task-state.md");
     const capture = sweep.slice(sweep.indexOf("## 0."), sweep.indexOf("## 1."));
-    // Behavioral boundary: a sweep never creates tickets.
     expect(capture).toContain("must not publish a ticket, reserve an ID, modify epic policy");
     expect(skill("task-lifecycle.md")).not.toContain("--status proposed");
     expect(existsSync(resolve(bundleRoot, ".agents/skills/task/e0001-proposals.md"))).toBe(false);

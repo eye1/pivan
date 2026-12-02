@@ -480,7 +480,7 @@ describe("storage footer facts", () => {
         issues: 0,
         observedAt: 1000,
       };
-      value.categories[1] = { allocatedBytes: 0, status: "partial", issues: 1 }; // unobserved legacy zero
+      value.categories[1] = { allocatedBytes: 0, status: "partial", issues: 1 };
       value.categories[2] = { allocatedBytes: 0, status: "partial", issues: 1, observedAt: 1000 };
       value.categories[3] = {
         allocatedBytes: 4096,
@@ -655,7 +655,7 @@ describe("storage footer facts", () => {
       attemptStatus: "unvisited",
     };
     value.categories[3] = { allocatedBytes: 0, status: "complete", issues: 0, observedAt: 2000 };
-    value.categories[4] = { allocatedBytes: 0, status: "partial", issues: 1 }; // legacy initialized zero is unknown
+    value.categories[4] = { allocatedBytes: 0, status: "partial", issues: 1 };
     value.categories[5] = { allocatedBytes: 1, status: "complete", issues: 0, observedAt: 2000 };
     receive(store, value);
     const view = renderWithProviders(<StorageUsageFooter />, { store });

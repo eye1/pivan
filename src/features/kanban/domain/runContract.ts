@@ -1,5 +1,4 @@
 import type { KanbanMetadata } from "../../../shared/kanban";
-/** Only task facts read by Start/Resume; no workspace/store/service DTO ownership. */
 export type KanbanTask = {
   id: string;
   slug: string;

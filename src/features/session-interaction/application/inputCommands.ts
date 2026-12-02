@@ -2,7 +2,6 @@ import type { PiCommandAction } from "../../../shared/pi";
 
 type ImageRef = { tempPath: string; mimeType: string };
 
-/** Publish input facts before transport; sending is not an acknowledgment or settlement. */
 export function submitSessionPrompt(
   input: {
     sessionId: string;
@@ -42,7 +41,6 @@ type CommandPorts = {
   requestAuth?: (command: { mode: "login" | "logout"; providerRef?: string }) => void;
 };
 
-/** User-command orchestration independent of React, Redux, and native transport. */
 export function executeSessionCommand(action: PiCommandAction | null, ports: CommandPorts) {
   if (!action) return;
   switch (action.type) {

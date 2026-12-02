@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""One checked foreground PR merge, followed by conservative primary synchronization."""
 from __future__ import annotations
 
 import argparse
@@ -26,7 +25,6 @@ class Refusal(RuntimeError):
 
 
 def command_environment():
-    # Explicit Git roots and gh routing must not inherit another caller's target.
     env = {k: v for k, v in os.environ.items()
            if not k.startswith("GIT_") and k not in {"GH_REPO", "GH_HOST"}}
     env["GIT_TERMINAL_PROMPT"] = "0"
@@ -108,8 +106,6 @@ def merge_gates(pr, *, discovering_checks=False):
         raise Refusal("PR review is required, adverse or unknown")
     allowed = {"CLEAN", "UNSTABLE", "HAS_HOOKS"}
     if discovering_checks:
-        # BLOCKED may be only pending required checks. Classify that refusal
-        # before rejecting independent protection; never mutate in this mode.
         allowed.add("BLOCKED")
     if pr.get("mergeStateStatus") not in allowed:
         raise Refusal("PR conflict/protection/unknown mergeability gate")
@@ -143,8 +139,6 @@ def hosted_gate(repo, repository, pr, setup=None):
 def primary_for(repo):
     common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
     primary = common.parent
-    # Linked worktrees retain the original checkout's .git directory. Bare/common
-    # metadata without that evidence cannot identify an updateable primary.
     if common.name != ".git" or not common.is_dir() or not primary.is_dir():
         raise Refusal("missing identifiable primary checkout; reconcile repository topology")
     if Path(git(primary, "rev-parse", "--show-toplevel")).resolve() != primary:
@@ -169,7 +163,6 @@ def safe_state(primary, common, repository, base):
 
 @contextmanager
 def sync_lock(common):
-    # Cooperative serialization only: external Git/editor processes need not honor it.
     path = common / "pivan-primary-sync.lock"
     fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     try:
@@ -196,9 +189,6 @@ def sync(repo, repository, base, merge_commit, result):
             fetched_output = run(["git", "-C", str(primary), "fetch", "--porcelain", "--refmap=",
                                   "--no-prune", "--no-prune-tags", "--no-tags", "--no-recurse-submodules",
                                   "origin", f"refs/heads/{base}"], primary, timeout=120).stdout.splitlines()
-            # Pin the actual fetch receipt, not shared FETCH_HEAD/origin refs which
-            # an unrelated fetch can replace. Empty refmap prevents configured
-            # force-updates of tracking refs; only objects/FETCH_HEAD are fetched.
             receipt = fetched_output[0].split() if len(fetched_output) == 1 else []
             if len(receipt) != 4 or receipt[3] != "FETCH_HEAD" or not SHA.fullmatch(receipt[2]):
                 raise Refusal("fetch receipt is ambiguous; inspect before updating primary")
@@ -269,7 +259,6 @@ def main(argv=None):
         already = pr["state"] == "MERGED"
         if not already:
             merge_gates(pr, discovering_checks=True)
-            # Fresh identity/gate check directly before the sole head-bound mutation.
             pr = view(repo, repository, number, args.head, args.base)
             if pr["state"] == "MERGED":
                 already = True
@@ -280,8 +269,6 @@ def main(argv=None):
                 result["merge"]["hostedChecks"] = evidence
                 if evidence["state"] != "success":
                     raise Refusal(evidence["reason"])
-                # Requirements were read after the fresh PR observation. Rebind
-                # identity immediately before mutation; head is also atomic below.
                 latest = view(repo, repository, number, args.head, args.base)
                 merge_gates(latest)
                 if not setup.record["hostedCi"] and latest["statusCheckRollup"]:

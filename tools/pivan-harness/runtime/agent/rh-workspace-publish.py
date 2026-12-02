@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Explicit, exact-path workspace maintenance publication; never automatic sync.
-
-Approval and maintenance suitability belong to the operator/LLM conversation.
-This command enforces effect boundaries, not a semantic authorization classifier.
-"""
 from __future__ import annotations
 
 import argparse
@@ -45,7 +40,6 @@ class Publisher:
         self.remote = None
         self.identity = None
         self.env = dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_LITERAL_PATHSPECS="1")
-        # Context is diagnostic only. Never require or infer task/worker authority.
 
     def git(self, *args, index=None, check=True, input=None):
         operation = uuid.uuid4().hex
@@ -62,7 +56,6 @@ class Publisher:
         try:
             stdout, stderr = child.communicate(input, timeout=120)
         except subprocess.TimeoutExpired as error:
-            # Settle the owned process group, not just its recorder supervisor.
             self.uncertain = args[0] in {"commit", "push"}
             os.killpg(child.pid, signal.SIGTERM)
             try:
@@ -146,7 +139,6 @@ class Publisher:
         return directory, head
 
     def remote_head(self):
-        # Pin the admitted URL instead of re-resolving a mutable remote name.
         rows = self.text("ls-remote", "--refs", "--", self.remote, "refs/heads/main").splitlines()
         if len(rows) != 1 or rows[0].split()[1:] != ["refs/heads/main"]:
             raise Refusal("Remote main is missing or ambiguous.")
@@ -181,7 +173,6 @@ class Publisher:
                 selected.append(value)
         if not selected:
             raise Refusal("An explicit nonempty file selection is required.")
-        # Global rename evidence, including staged endpoints, must not be path-filtered.
         status = self.git("status", "--porcelain=v1", "-z", "--untracked-files=all").split(b"\x00")
         i = 0
         deleted, untracked = set(), set()
@@ -201,9 +192,6 @@ class Publisher:
             i += 1
         if (deleted - set(selected) and untracked.intersection(selected)
                 or deleted.intersection(selected) and untracked - set(selected)):
-            # Git normally omits unstaged renames to untracked destinations.
-            # Intent-to-add in a throwaway index exposes those pairs to Git's
-            # ordinary rename detector without staging foreign bytes for commit.
             with tempfile.TemporaryDirectory(prefix="pivan-rename-probe-", dir=self.root / ".git") as temporary:
                 probe = Path(temporary) / "index"
                 self.git("read-tree", "HEAD", index=probe)
@@ -226,8 +214,6 @@ class Publisher:
     def snapshot(self, selected):
         result = []
         for value in selected:
-            # Descriptor-relative no-follow traversal also rejects a parent swapped
-            # after path validation; never read through an unsafe alias.
             descriptors = []
             try:
                 parent = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -302,7 +288,6 @@ class Publisher:
 
     def publish(self, selected, message, resume=None, observe=None):
         directory, head = self.state()
-        # Acquire the same kernel flock as native/manual/task publication.
         with mutation(self.root, directory, wait=False):
             directory, head = self.state()
             if observe:
@@ -349,7 +334,6 @@ class Publisher:
                         self.recheck(head, index, original_index, selected, inputs)
                         if self.remote_head() != remote:
                             raise Refusal("Remote changed before commit; no commit admitted.")
-                        # Whole working file semantics. Real index remains locked and unmodified.
                         try:
                             self.git("commit", "-m", message + "\n\n" + MARKER + uuid.uuid4().hex, index=private)
                         finally:
@@ -367,7 +351,6 @@ class Publisher:
                         reconciled.write_bytes(original_index)
                         self.git("reset", "--quiet", self.commit, "--", *selected, index=reconciled)
                         self.recheck(self.commit, index, original_index, selected, inputs)
-                        # Replace only our real index lock; never discard foreign staging.
                         held, named = os.fstat(fd), lock.lstat()
                         if (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino):
                             raise Refusal("Real index lock identity changed; reconciliation refused.")
@@ -375,8 +358,6 @@ class Publisher:
                             os.fsync(stream.fileno())
                         os.replace(reconciled, index)
                         self.index_reconciled = True
-                # Keep the real index lock through push and readback, including after
-                # selected-entry reconciliation. A foreign index replacement refuses.
                 expected_index = self.index_bytes(index) if self.index_reconciled else original_index
                 self.recheck(self.commit, index, expected_index, selected, inputs)
                 if self.remote_head() != remote:
@@ -392,8 +373,6 @@ class Publisher:
                 return self.observe_remote(self.remote_head())
 
     def noop_provenance(self, selected, head):
-        # Admission proved this exact HEAD is remote main; history at that HEAD
-        # therefore needs no fetch or second network observation.
         provenance = []
         for path in selected:
             item = {"path": path, "commit": None, "subject": None, "remoteConfirmed": None}
@@ -405,7 +384,7 @@ class Publisher:
                     if SHA.fullmatch(commit):
                         item.update(commit=commit, subject=subject.decode("utf-8", "replace"), remoteConfirmed=True)
             except (Refusal, OSError, ValueError, UnicodeError):
-                pass  # Diagnostic failure must not alter the admitted no-op.
+                pass
             provenance.append(item)
         return provenance
 
@@ -467,8 +446,6 @@ def main(argv=None):
     try:
         result = publisher.publish(args.path, args.message, args.resume, args.observe)
     except (ValueError, OSError) as error:
-        # A refused child may nevertheless have committed, e.g. a failing post-commit hook.
-        # Never claim rollback/no effect merely because the caller did not receive success.
         result = publisher.result("unknown" if publisher.push_attempted or publisher.uncertain else "local" if publisher.commit else "refused", "Inspect HEAD, original operation records and selected index/files before any retry; never blindly recommit.")
         result["failure"] = ((publisher.failure + "\n" if publisher.failure else "") + str(error))[:2400]
     result["paths"] = args.path

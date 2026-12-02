@@ -172,7 +172,6 @@ describe("ProjectTreePanel", () => {
     expect(tree).toHaveAttribute("data-height", "320");
     resize([{ contentRect: { width: 281.9, height: 100.5 } } as ResizeObserverEntry]);
     expect(tree).toHaveAttribute("data-width", "281");
-    // T1512: the tree must fit the space above the pinned footer, not force 180px.
     expect(tree).toHaveAttribute("data-height", "100");
     resize([{ contentRect: { width: 281.9, height: 0 } } as ResizeObserverEntry]);
     expect(tree).toHaveAttribute("data-height", "1");

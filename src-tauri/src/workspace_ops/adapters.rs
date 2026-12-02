@@ -1,4 +1,3 @@
-//! Native filesystem/process/persistence implementations for workspace use cases.
 use base64::Engine;
 use pivan_application::workspace::files::{
     FileMutation, FileRead, PathAccess, SearchCatalog, SearchEntry, WriteAdmission,
@@ -154,8 +153,6 @@ impl FileRead for NativeWorkspace {
     }
 }
 
-/// Reread persisted schema at every native mutation; a display snapshot is not
-/// write authority. Canonicalized paths also cover aliases and nested receipts.
 fn refuse_newer_task_write(root: &Path, path: &Path) -> Result<(), String> {
     let Ok(relative) = path.strip_prefix(root) else {
         return Ok(());

@@ -9,7 +9,6 @@ import { claudeCodeRequested, claudeCodeReceived, claudeCodeFailed } from "../sl
 
 type Operation = { kind: "read" } | { kind: "recheck" } | { kind: "save"; enabled: boolean };
 
-/** Reopening Settings reads the saved choice and cached startup observation only. */
 export const applyClaudeCodeSubscription = createAsyncThunk<void, Operation>(
   "uiPrefs/applyClaudeCodeSubscription",
   async (operation, { dispatch, getState, requestId }) => {
@@ -33,8 +32,6 @@ export const applyClaudeCodeSubscription = createAsyncThunk<void, Operation>(
   {
     condition: (operation, { getState }) => {
       const current = (getState() as RootState).uiPrefs.claudeCode;
-      // A reopen cannot retire an in-flight save/recheck acknowledgment. Passive
-      // reads may supersede older reads; request IDs discard their late replies.
       if (current.applying && (current.operation !== "read" || operation.kind !== "read"))
         return false;
       return operation.kind !== "recheck" || current.value?.presence !== "present";

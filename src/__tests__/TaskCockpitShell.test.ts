@@ -141,7 +141,6 @@ describe("Friction and Smoke availability", () => {
   ])("shows only tabs with content (friction=%s, smoke=%s)", (friction, smoke, shown) => {
     const rail = labels({ techSpec: false, friction, smoke, git: true });
     expect(rail.filter((label) => label === "Friction" || label === "Smoke")).toEqual(shown);
-    // Every other tab and the order stay as they were.
     expect(rail.filter((label) => label !== "Friction" && label !== "Smoke")).toEqual([
       "Session",
       "Indicators",
@@ -163,7 +162,6 @@ describe("Friction and Smoke availability", () => {
     (stored) => {
       const hidden = { techSpec: true, friction: false, smoke: false, git: true };
       expect(resolveActiveCockpitTab(stored, hidden, true)).toBe("session");
-      // The stored selection is an input, never rewritten: the same value resolves again.
       expect(resolveActiveCockpitTab(stored, everything(true), true)).toBe(stored);
     },
   );

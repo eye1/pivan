@@ -1,7 +1,3 @@
-//! Git synchronization use cases. Native composition holds the sync mutex and
-//! workspace admission lease across the complete call. Ports expose fresh
-//! observations and fixed effects; returned facts are never durable permission.
-//! Failures preserve the historical partial effects, not an atomic transaction.
 use super::{evaluate_divergence, evaluate_pull};
 use pivan_domain::git_sync::{
     epic_index_conflict_slug, epic_status_path_slug, is_operational_state_path, local_ahead_path,
@@ -84,10 +80,6 @@ pub trait SummaryWorkspace {
     ) -> Result<(), String>;
 }
 
-/// The statically wired native adapter implements these three focused roles.
-/// Only orchestration needing all three uses this bundle; helpers name their
-/// required existing roles. Narrower bounds do not imply read-only authority.
-/// This bound conveys no admission authority; callers retain their outer lease.
 pub trait SyncEffects: GitMutation + SummaryWorkspace + WorkspacePaths {}
 impl<T: GitMutation + SummaryWorkspace + WorkspacePaths> SyncEffects for T {}
 
@@ -138,7 +130,6 @@ impl GeneratedConflictResolution {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct AheadPath {
     pub path: String,
-    /// Canonical path-derived observation from the native adapter, never a subject guess.
     pub owner: Option<String>,
 }
 
@@ -149,7 +140,6 @@ pub struct AheadCommit {
     pub paths: Vec<AheadPath>,
 }
 
-/// Diagnostic-only, escaped and bounded; never used to admit a Git mutation.
 pub fn ahead_blocker_context(effects: &impl GitMutation, root: &Path) -> String {
     let Ok(commits) = effects.local_ahead_details(root) else {
         return "Local-ahead commit details unavailable; inspect Git history before publication."

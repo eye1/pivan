@@ -58,7 +58,6 @@ export function reportRecoverySurface(value: RecoveryCheckpoint["surface"]) {
 }
 export const sessionRecovery = (id: string) => pending.get(id);
 
-/** App lifetime only. Feature owners consume explicit prior intent or native facts. */
 export function startFrontendRecovery(store: Store) {
   let generation = 0;
   let root: string | null = null;
@@ -106,8 +105,6 @@ export function startFrontendRecovery(store: Store) {
         }),
       recents: state.recents.entries,
     };
-    // Native validation is authoritative; trim optional numeric coverage before
-    // submission rather than disabling navigation capture for many long paths.
     while (
       checkpoint.timings?.length &&
       new TextEncoder().encode(JSON.stringify(checkpoint)).length > 262_144
@@ -121,7 +118,6 @@ export function startFrontendRecovery(store: Store) {
     timer = setTimeout(() => {
       timer = undefined;
       if (!ready || !lease || scope !== generation || disposed) return;
-      // Bounded leading-window coalescing: continuous changes still capture every 250 ms.
       void saveFrontendRecovery(lease, ++revision, snapshot()).catch(() => {
         if (scope !== generation || disposed) return;
         ready = false;
@@ -163,7 +159,6 @@ export function startFrontendRecovery(store: Store) {
             return;
           }
           markRecoveredSession(sessionId);
-          // Remounts remain fail-closed even when the first attachment fails.
           retainRecoveryEffectsFence(sessionId, { publications: [], ready: [], unavailable: true });
           let resolve!: () => void;
           let reject!: (error: unknown) => void;
@@ -223,8 +218,6 @@ export function startFrontendRecovery(store: Store) {
                 })
               )
                 throw new Error("Obsolete frontend history identity");
-              // Native current facts are sampled at the original-entry fence. The
-              // preceding runtime metadata read may predate a completed settlement.
               const compacting = attachment.compacting;
               const running =
                 attachment.running ||
@@ -276,8 +269,6 @@ export function startFrontendRecovery(store: Store) {
                   if (released || expired || !current() || !mounted())
                     throw new Error("Obsolete frontend attachment");
                   released = true;
-                  // Complete path restoration before publishing matching snapshot facts.
-                  // Seed before releasing newer buffered events; their sequence wins.
                   store.dispatch(piRpcSlice.actions.sessionRestorationCompleted(sessionId));
                   const path = store.getState().piRpc.sessions[sessionId]?.activeSessionPath;
                   if (path === runtime.sessionFile) {
@@ -465,7 +456,6 @@ export function startFrontendRecovery(store: Store) {
           ].includes(checkpoint.cockpitPanel)
             ? checkpoint.cockpitPanel
             : undefined;
-        // Apply after selection restoration; do not replay click/toggle actions.
         store.dispatch(
           uiPrefsSlice.actions.recoveryTabsApplied({
             ...(filesUntouched ? { sidebarView, filesSubtab } : {}),
@@ -540,8 +530,6 @@ export function startFrontendRecovery(store: Store) {
         forgetRecoveredSession(id);
     }
   };
-  // Capture known open observations independently of rendering or token arrival.
-  // This is a bounded local checkpoint cadence, never provider polling or a fact clock.
   const coverageTimer = setInterval(() => {
     if (!ready) return;
     if (

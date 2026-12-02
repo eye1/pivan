@@ -1,4 +1,3 @@
-/** Existing controlled expansion/visibility is the only browsing-interest owner. */
 export interface DirectoryVisibilityState {
   workspace: { summary: { root: string } | null; expandedPaths: string[] };
   uiPrefs?: { sidebarView?: string; filesSubtab?: string; sidebarHidden?: boolean };

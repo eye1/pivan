@@ -1,4 +1,3 @@
-"""Retained handoff preconditions and no partial-body replay after lock retirement."""
 import importlib.util
 from pathlib import Path
 

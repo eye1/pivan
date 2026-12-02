@@ -311,7 +311,6 @@ function deriveCardSummary(task: TaskSummary, metadata: KanbanMetadata | null) {
   );
 }
 
-/** Details shares the board's source selection and normalization, not its length limit. */
 export function deriveTaskBrief(task: TaskSummary, metadata: KanbanMetadata | null) {
   const selected = deriveCardSummary(task, metadata);
   return tidyCardText("fullText" in selected ? selected.fullText : selected.text, Infinity);
@@ -384,7 +383,6 @@ function parseTaskCreatedTime(value: string | null | undefined) {
 function parseTerminalAgeTime(value: string | null | undefined): number | null {
   const explicit = parseImplementationTimestamp(value);
   if (explicit !== null) return explicit;
-  // Historical canonical trace headings are local wall time, not UTC instants.
   if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00$/.test(value)) return null;
   if (parseImplementationTimestamp(`${value}Z`) === null) return null;
   const at = Date.parse(value);
@@ -398,7 +396,6 @@ export function isKanbanCardVisibleForTaskAge(
 ) {
   if (taskAgeFilter === "all" || !isDoneTask(card.task)) return true;
   const cutoff = nowMs - KANBAN_TASK_AGE_FILTER_DAYS[taskAgeFilter] * MS_PER_DAY;
-  // Also support legacy summaries without the additive native projection.
   const explicit = (card.task.kanban?.transitions ?? []).reduce<number | null>((latest, entry) => {
     if (entry.toLane?.trim() !== "Done" && entry.toLane?.trim() !== "Cancelled") return latest;
     const at = parseImplementationTimestamp(entry.at);
@@ -534,8 +531,6 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
         epicTag,
         summary: summary.text,
         summarySource: summary.source,
-        // Task text is untrusted and may contain internal paths or whole packet paragraphs.
-        // Keep its complete sources in Details, not in an incidental native hover.
         tooltip: "Open task details.",
         showNextAction:
           !isLowSignalCardText(nextAction) &&

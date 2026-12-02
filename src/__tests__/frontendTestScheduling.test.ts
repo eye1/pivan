@@ -69,11 +69,8 @@ function fixture() {
     resolve(tests, "setup.ts"),
     `import ${JSON.stringify(pathToFileURL(resolve(sourceRoot, "src/__tests__/setup.ts")).href)};`,
   );
-  // Reuse a node-enrolled name plus a previously unknown DOM filename. This
-  // exercises the actual shipped config, not a copied distribution/setup rule.
   const nodeFile = resolve(tests, "path-helpers.test.ts");
   const domFile = resolve(tests, "new-component.test.tsx");
-  // A nested Vitest is a separate coordinator, not a member of this worker pool.
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (key.startsWith("VITEST")) delete env[key];
   const run = (...args: string[]) =>
@@ -113,7 +110,6 @@ it("actual CLI keeps default-full/new-file enrollment, isolation, cleanup and fa
        });
        test('DOM cleanup between tests', () => { expect(document.querySelector('button')).toBeNull(); });`,
     );
-    // A separate file must not inherit another file's mutable global.
     writeFileSync(
       resolve(f.tests, "new-isolation.test.ts"),
       `import { test, expect } from 'vitest';
@@ -129,7 +125,6 @@ it("actual CLI keeps default-full/new-file enrollment, isolation, cleanup and fa
     const full = JSON.parse(listed.stdout) as { file: string; projectName: string }[];
     expect(full).toHaveLength(4);
     expect(full.filter((spec) => spec.projectName === "node")).toHaveLength(1);
-    // --filesOnly only globs in Vitest4; actual execution applies sharding.
     const execute = (...args: string[]) => {
       const report = resolve(f.root, "result.json");
       const result = f.run("run", "--reporter=json", `--outputFile=${report}`, ...args);

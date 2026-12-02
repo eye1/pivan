@@ -16,10 +16,6 @@ export interface StatusFacts {
   request(arg: StatusRequest): void;
 }
 
-/** One app-session runtime, shared across thunk calls, just like the original
- * module lifetime. Workspace generation rejects stale scans, not native work.
- * Coalesced callers return immediately; only the admitted caller awaits reruns.
- */
 export function createGitStatusRuntime(capabilities: {
   clock: GitClock;
   trace: GitTrace;

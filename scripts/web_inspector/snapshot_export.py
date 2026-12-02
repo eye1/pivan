@@ -1,8 +1,3 @@
-"""Bounded snapshot archive metadata, NOT heap/reference/full-source validation.
-
-Stream the native envelope; never decode/materialize the embedded heap tables.
-The graph header is inspected, not the graph body. Full validators keep their caps.
-"""
 from __future__ import annotations
 
 from collections import Counter
@@ -29,7 +24,6 @@ ENVELOPE = {"version": True, "recording": {"startTime": True, "endTime": True,
 
 
 class Reader:
-    """Strict outer JSON syntax, bounded metadata, fixed-size text buffers."""
     def __init__(self, stream, maximum, guard, clock=time.monotonic):
         self.stream, self.maximum, self.guard, self.clock = stream, maximum, guard, clock
         self.deadline = clock() + 20
@@ -73,8 +67,6 @@ class Reader:
             raise CaptureError("invalid-snapshot-envelope")
 
     def charge(self, amount):
-        # Conservative allocation estimate including keys, containers and scalars;
-        # cumulative (even discarded fields), not a claimed OS hard memory cap.
         self.budget += amount
         if self.budget > 8 * 1024**2:
             raise CaptureError("snapshot-metadata-budget", "resource")

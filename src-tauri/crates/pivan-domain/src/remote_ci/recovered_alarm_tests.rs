@@ -141,7 +141,7 @@ fn explicit_no_ci_is_neutral_but_never_hides_actual_failure() {
 fn initial_selection_gap_is_not_empty_or_complete_healthy_evidence() {
     let mut raw = current_health();
     raw.as_object_mut().unwrap().remove("selectionIncomplete");
-    assert!(!valid_branch_health(&raw)); // An old producer cannot imply complete coverage.
+    assert!(!valid_branch_health(&raw));
     raw["selectionIncomplete"] = Value::from(true);
     raw["summary"]["unavailable"] = Value::from(1);
     assert!(valid_branch_health(&raw));

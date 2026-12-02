@@ -400,7 +400,7 @@ fn successor_registration_is_not_release_and_legacy_consent_is_not_reinterpreted
         serde_json::json!([])
     );
     assert_eq!(l.runs[0].status, "registered");
-    assert_eq!(*e.calls.borrow(), ["request"]); // no current-declaration check for retained v1 consent
+    assert_eq!(*e.calls.borrow(), ["request"]);
 }
 impl ChainRead for Evidence {
     fn observe_node(&self, task: &str) -> Result<ChainNode, String> {

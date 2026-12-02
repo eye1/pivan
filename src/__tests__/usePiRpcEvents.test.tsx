@@ -229,7 +229,7 @@ describe("usePiRpcEvents", () => {
     for (const total of [0, 1, 2, 3]) {
       stats(total);
       stats(total);
-      expect(count()).toBe(total); // Raw U stays raw through event/state/selector.
+      expect(count()).toBe(total);
     }
     respond("get_session_stats", {
       sessionId: "foreign",
@@ -256,7 +256,7 @@ describe("usePiRpcEvents", () => {
       },
       false,
     );
-    expect(count()).toBe(3); // A known foreign failure cannot clear the current snapshot.
+    expect(count()).toBe(3);
     respond("get_session_stats", null, false);
     expect(count()).toBeNull();
     stats(3);
@@ -314,10 +314,10 @@ describe("usePiRpcEvents", () => {
       );
     const count = () => store.getState().piRpc.sessions["sid-1"].sessionCompactionCount;
     respond("get_session_stats", { ...identity, sessionCompactionCount: 12 });
-    expect(count()).toBeNull(); // Stats cannot establish identity.
+    expect(count()).toBeNull();
     respond("get_state", identity);
     respond("get_session_stats", { ...identity, tokens: "invalid", sessionCompactionCount: 1 });
-    expect(count()).toBe(1); // Count validity is independent of token validity.
+    expect(count()).toBe(1);
     act(() => handlers.agentStart?.({ sessionId: "sid-1" }));
     for (const reason of ["manual", "overflow"]) {
       vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
@@ -358,7 +358,7 @@ describe("usePiRpcEvents", () => {
       expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
       expect(count()).toBe(2);
     }
-    respond("get_session_stats", { ...identity }); // Legacy response clears availability.
+    respond("get_session_stats", { ...identity });
     expect(count()).toBeNull();
     respond("get_session_stats", { ...identity, sessionCompactionCount: 2 });
     act(() =>
@@ -457,7 +457,6 @@ describe("usePiRpcEvents", () => {
     store.dispatch(sessionConnecting("sid-1"));
     store.dispatch(sessionConnected("sid-1"));
     const setters = makeSetters();
-    // Same data-only production panel callbacks; no usage facts injected by the story.
     setters.setSessionUsage = (sessionUsage, sessionPath) =>
       void store.dispatch(sessionUsageReceived({ sessionId: "sid-1", sessionUsage, sessionPath }));
     setters.setSessionCost = (sessionCost) =>
@@ -493,7 +492,6 @@ describe("usePiRpcEvents", () => {
         tokens: { input: 100, cacheRead, cacheWrite: 100, output: 99999, total: 99999 },
       });
     const before = store.getState();
-    // Stats arriving before the initial state cannot establish a foreign identity.
     stats("pi-A", null, 300, 0.01);
     expect(value("Cache hit")).toBe("—");
     state("pi-A", null);
@@ -516,7 +514,7 @@ describe("usePiRpcEvents", () => {
       stats("pi-A", null, cacheRead, cost);
       expect(store.getState().piRpc.sessions["sid-1"].sessionUsage?.cacheRead).toBe(cacheRead);
     }
-    state("pi-A", "/A.jsonl"); // First saved path clears prior ephemeral availability.
+    state("pi-A", "/A.jsonl");
     expect(value("Cache hit")).toBe("—");
     stats("pi-A", "/A.jsonl", 800, 0.06);
     expect(value("Cache hit")).toBe("80.0%");
@@ -538,7 +536,7 @@ describe("usePiRpcEvents", () => {
     stats("pi-A", "/A.jsonl", 0, 0);
     state("pi-B", "/B.jsonl");
     stats("pi-B", "/B.jsonl", 300, 0.03);
-    expect(value("Cache hit")).toBe("—"); // Restoration barrier is not weakened.
+    expect(value("Cache hit")).toBe("—");
     act(() => store.dispatch(sessionRestorationCompleted("sid-1")));
     stats("pi-B", "/B.jsonl", 0, 0.02);
     expect(value("Cache hit")).toBe("0.0%");
@@ -641,7 +639,6 @@ describe("usePiRpcEvents", () => {
           handlers.toolUse?.({ sessionId: "sid-1", toolId: "tool", name: "bash", input: {} }),
         );
       if (phase === "idle") act(() => handlers.done?.({ sessionId: "sid-1" }));
-      // Valid stats then unavailable state; valid state then unavailable stats.
       respond("get_session_stats", { ...identity, contextUsage: { percent: 42 } });
       respond("get_state", { ...identity, model });
       check(42);
@@ -712,7 +709,6 @@ describe("usePiRpcEvents", () => {
       "context-usage-1",
     );
     unknown();
-    // Existing A/B selection and memoized status projection must not leak validity.
     view.rerender(
       <Provider stabilityCheck="always" store={store}>
         <Indicators sessionId="sid-2" />
@@ -741,8 +737,6 @@ describe("usePiRpcEvents", () => {
       "context-usage-2",
     );
     check(17);
-    // Stats may arrive before the same refresh's state: retain the newer usage,
-    // but still accept independently fresh model/capacity/identity metadata.
     respond(
       "get_state",
       {
@@ -857,7 +851,7 @@ describe("usePiRpcEvents", () => {
     });
     expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
     expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(1);
-    await flush(); // Pi 0.87 defers work until all settled handlers finish.
+    await flush();
     act(() => {
       handlers.agentStart?.({ sessionId: "sid-1" });
       handlers.text?.({ sessionId: "sid-1", delta: "Follow-up" });
@@ -2396,8 +2390,6 @@ describe("usePiRpcEvents", () => {
     );
   });
 
-  // T0991 pre-extraction contract probe: real subscription/router and Redux facts;
-  // only the native Git promise and existing transport/foreign effects are replaced.
   it.each([
     ["success", "unmount"],
     ["failure", "unmount"],
@@ -2429,8 +2421,6 @@ describe("usePiRpcEvents", () => {
       rerender({ workspaceRoot: "/new-workspace" });
       await flush();
     }
-    // A later owner has published a current diagnostic. The disposed session
-    // must neither clear it on success nor replace it on failure.
     store.dispatch(
       gitSyncDiagnosticSet({
         source: "pi-start",

@@ -14,7 +14,6 @@ vi.mock("../services/piRpc", async (original) => ({
   piRpcHydrateActivityEntry: vi.fn(),
 }));
 
-/** Renders the real cockpit Debug browser so keyboard and button paths share one hook. */
 function renderDebugWithActivity(activityLog: unknown[]) {
   const defaults = createTestStore().getState();
   const store = createTestStore({
@@ -79,7 +78,6 @@ describe("Debug AI Trace Left/Right browsing", () => {
     fireEvent.keyDown(document.body, { key: "ArrowLeft" });
     expect(screen.getByText(/Oldest assistant answer/)).toBeTruthy();
     expect(screen.getByText("Message 3 of 3")).toBeTruthy();
-    // Oldest boundary: Left is a no-op, like the disabled Previous button.
     fireEvent.keyDown(document.body, { key: "ArrowLeft" });
     expect(screen.getByText(/Oldest assistant answer/)).toBeTruthy();
     expect(
@@ -91,7 +89,6 @@ describe("Debug AI Trace Left/Right browsing", () => {
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
     expect(screen.getByText(/Newest assistant answer/)).toBeTruthy();
     expect(screen.getByText("Pinned to latest")).toBeTruthy();
-    // Newest boundary: Right is a no-op, and Latest stays disabled when pinned.
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
     expect(screen.getByText(/Newest assistant answer/)).toBeTruthy();
     expect(

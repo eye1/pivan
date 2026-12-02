@@ -1,5 +1,3 @@
-// File-watcher startup on mount.
-// Extracted from useAppLifecycle.
 import { useEffect } from "react";
 import { listenForNotificationSessions } from "../app/events/remoteCiNotifications";
 import { store, type RootState } from "../store/store";
@@ -23,7 +21,6 @@ export function useAppListeners() {
 
   useEffect(() => startFileWatcherScope(store.getState, store.subscribe, store.dispatch), []);
 
-  // Start file watcher listener on mount
   useEffect(() => {
     let cancelled = false;
     let cleanup: (() => void) | undefined;

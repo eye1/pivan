@@ -3,22 +3,17 @@ import type { KanbanMetadata, KanbanPullRequest, KanbanRepository } from "../../
 
 import type { GitStatusInventory } from "../../git/domain/gitInventory";
 
-/** One allocation's independently matched Git observation, never borrowed from a sibling. */
 type KanbanObservedState = {
   stateLabel: string;
   rootLabel: string | null;
-  /** Upstream comparison for an observed root. */
   syncLabel: string | null;
-  /** Qualifier when the match is weaker than a recorded feature branch. */
   noteLabel: string | null;
   tone: "clean" | "dirty" | "unknown";
 };
 
 type KanbanBranchPrRecord = {
-  /** Derived, presentation-only allocation identity; never persisted. */
   key: string;
   allocationKey: string;
-  /** Repository name, qualified by feature branch only when the name repeats. */
   allocationLabel: string;
   repoLabel: string;
   baseBranch: string;
@@ -42,7 +37,6 @@ type KanbanAllocationObservation = KanbanObservedState & {
 
 export type KanbanBranchPrSnapshot = {
   repositoryRecords: KanbanBranchPrRecord[];
-  /** Present only for several recorded allocations; one per unique allocation. */
   allocationObservations: KanbanAllocationObservation[];
   allocationSummaryLabel: string | null;
   repoLabel: string;
@@ -78,7 +72,6 @@ function pullRequestLabel(pr: KanbanPullRequest) {
   return pr.url ?? (pr.number ? `#${pr.number}` : "PR recorded");
 }
 
-/** Unambiguous derived identity: serialized literal name and feature branch. */
 function allocationKey(repo: Pick<KanbanRepository, "name" | "featureBranch">) {
   return JSON.stringify([repo.name, repo.featureBranch]);
 }
@@ -96,7 +89,6 @@ function allocationLabeler(repositories: KanbanRepository[]) {
       : repo.name;
 }
 
-/** Coalesce only exactly identical records; differing duplicates stay visible. */
 function uniqueRecords(repositories: KanbanRepository[]) {
   const seen = new Set<string>();
   return repositories.filter((repo) => {
@@ -134,22 +126,16 @@ function repositoryRecord(
 }
 
 function repoMatches(status: GitRepoStatus, repo: KanbanRepository) {
-  // Discovery supplies local identity, not a verified remote owner. Never strip an
-  // owner qualifier or use a worktree display label to override repository facts.
   const identity = comparable(status.repoName ?? status.displayName);
   return Boolean(identity) && identity === comparable(repo.name);
 }
 
 type ObservationScan = {
-  /** Statuses may be read: ready, or retained from an earlier accepted observation. */
   available: boolean;
-  /** A retained observation whose latest refresh failed: last known, never current. */
   failedObservation: boolean;
-  /** Task-wide reason shown when this allocation has no observation to report. */
   uncertainty: string;
 };
 
-/** Match one allocation by literal name and feature branch, never by position. */
 function observeAllocation(
   repo: KanbanRepository,
   statuses: MultiRepoGitStatus,
@@ -182,7 +168,6 @@ function observeAllocation(
   };
 }
 
-/** Records keyed by allocation; differing duplicate rows get an occurrence suffix. */
 function allocationRecords(
   repositories: KanbanRepository[],
   statuses: MultiRepoGitStatus,
@@ -399,11 +384,6 @@ export function buildKanbanBranchPrSnapshot(
   };
 }
 
-/**
- * Several recorded allocations: report each one independently and only claim a
- * task-wide state from a complete set within one logical repository. Multiple
- * logical repositories keep their existing no-single-working-tree meaning.
- */
 function summarizeAllocations(
   repositories: KanbanRepository[],
   statuses: MultiRepoGitStatus,
@@ -452,7 +432,6 @@ function summarizeAllocations(
           : ("clean" as const)
         : ("unknown" as const),
     fileCount: sameRepository && complete ? fileCount : null,
-    // Several logical repositories keep their existing no-single-tree meaning.
     stateLabel:
       !available || !sameRepository
         ? uncertainty

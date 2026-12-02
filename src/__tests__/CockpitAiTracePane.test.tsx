@@ -27,7 +27,6 @@ function renderAiTracePane({
 }: {
   activityLog: PiRpcActivityEntry[];
   selectedIndex?: number;
-  /** `tool` is shorthand for turning every tool type on or off. */
   enabledCategories?: Record<AiActivityCategory, boolean>;
   toolGroups?: CockpitAiToolGroups;
   overrides?: Partial<ComponentProps<typeof CockpitAiTracePane>>;
@@ -249,7 +248,6 @@ describe("CockpitAiTracePane", () => {
         expect.stringContaining(hydrated ? "native tool execution" : "observed tool"),
       );
       expect(props.onHydrateCompactEntry).not.toHaveBeenCalled();
-      // Automatic opening belongs to the connected hook; the pane offers no initial action.
       expect(screen.queryByRole("button", { name: "Expand original" })).not.toBeInTheDocument();
       if (!hydrated)
         expect(screen.getAllByRole("status")[0]).toHaveTextContent("Loading original…");
@@ -497,7 +495,6 @@ describe("CockpitAiTracePane", () => {
         expect(output).toBeNull();
         expect(toolBrowser?.textContent).toContain("Waiting for Pi RPC result…");
       } else {
-        // Compact Result is the existing summary projection; hydration restores full bytes.
         expect(output?.textContent).toBe(
           path === "compact" ? browser.toolCalls[0].resultPreview : content,
         );

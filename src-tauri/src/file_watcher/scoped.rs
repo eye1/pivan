@@ -1,5 +1,3 @@
-//! Explicit path ownership. On macOS directory interest is a vnode, never an
-//! FSEvents ancestor or notify's implicit recursive kqueue discovery.
 #[cfg(target_os = "macos")]
 mod descriptor_capacity;
 
@@ -121,8 +119,6 @@ fn collect_plan(
             plan.insert(root.path.clone(), value);
         }
     }
-    // Explicit tabs and shallow browsing share descriptors, never discovery.
-    // Only exact paths and directory inodes on their lexical ancestor chain.
     for file in live_files {
         let mut chain = Vec::new();
         let mut path = file.as_path();
@@ -144,9 +140,6 @@ fn collect_plan(
     Ok(plan)
 }
 
-/// Portable non-recursive backends name changed children; vnode backends name
-/// directory inodes. Normalize only topology under an already planned physical
-/// scratch parent, without inspecting or admitting the child (including aliases).
 fn add_shallow_topology_hints(
     paths: &mut BTreeSet<PathBuf>,
     plan: &Plan,
@@ -293,8 +286,6 @@ impl ScopedWatch {
                                 .filter(|(path, _)| if scratch_only { !path.starts_with(&scratch_root) } else { workspace_path_allowed(&scope, path) })
                                 .map(|(path, value)| (path.clone(), value.clone()))
                                 .collect();
-                            // Reconcile only touched Workspace subtrees. External
-                            // Git locks/topology never rescan all task artifacts.
                             let mut workspace_changes = BTreeSet::new();
                             for path in &paths {
                                 if !workspace_path_allowed(&scope, path) {
@@ -350,9 +341,6 @@ impl ScopedWatch {
                             if !running.load(Ordering::Acquire) {
                                 break;
                             }
-                            // Backend queues can retain external metadata from
-                            // before a completed interest update. Recheck the
-                            // current owner before any event-time observation.
                             if !interests.git_live
                                 && scope.is_external_path(&path)
                                 && is_git_metadata_path(&path)
@@ -360,23 +348,17 @@ impl ScopedWatch {
                                 continue;
                             }
                             if let Some(present) = scratch_hints.get(&path) {
-                                // Inode topology facts only: no event-time stat through a
-                                // removed/replaced alias, no recursive Workspace admission.
                                 sink("directory-changed", FileWatchEvent {
                                     path: path.display().to_string(),
                                     kind: if *present { "modified" } else { "deleted" }.into(),
                                 })?;
                             } else if !path.starts_with(&scratch_root) || interests.live_workspace_files.contains(&path) {
-                                // Never stat an unadmitted scratch child just because a
-                                // portable directory subscription named it in a hint.
                                 emit_event_for_path(&path, &sink, &scope);
                             }
                         }
                         Ok::<_, String>(())
                     })();
                     if let Err(error) = result {
-                        // Partial dynamic setup is not a successful watcher. Retire
-                        // its resources and retain the actionable native failure.
                         eprintln!("[file_watcher] Scoped observation stopped: {error}");
                         if running.load(Ordering::Acquire) {
                             let _ = sink(
@@ -425,9 +407,6 @@ mod macos {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 
-    /// Reading admitted files or Git metadata is observation, not mutation.
-    /// Exclude access time but keep permissions/ownership and mutation stamps,
-    /// so real attribute changes and unknown reads remain honest hints.
     #[derive(Clone, Debug, PartialEq, Eq)]
     struct MutationStamp {
         size: u64,
@@ -468,11 +447,7 @@ mod macos {
     }
     impl Native {
         pub(super) fn new() -> Result<Self, String> {
-            // Choose from unchanged hard/kernel ceilings, not the inherited
-            // soft limit (Finder commonly supplies only 256). Reconciliation
-            // admits the full plan budget before opening any vnode descriptors.
             let vnode_floor = descriptor_capacity::vnode_floor()?;
-            // SAFETY: kqueue returns a fresh descriptor, owned exactly once.
             let fd = unsafe { libc::kqueue() };
             if fd < 0 {
                 return Err(format!(
@@ -511,9 +486,6 @@ mod macos {
                     Err(error)
                         if !old.is_empty() && error.kind() == std::io::ErrorKind::NotFound =>
                     {
-                        // A producer may rename/remove its temporary file after
-                        // discovery. Parent vnode interest remains registered;
-                        // its queued topology event reconciles the final state.
                         self.vanished += 1;
                         continue;
                     }
@@ -541,8 +513,6 @@ mod macos {
                     self.vanished += 1;
                     continue;
                 }
-                // SAFETY: duplicate the live file with close-on-exec; ownership
-                // transfers once, and dropping the original releases its low fd.
                 let fd = unsafe {
                     libc::fcntl(file.as_raw_fd(), libc::F_DUPFD_CLOEXEC, self.vnode_floor)
                 };
@@ -554,7 +524,6 @@ mod macos {
                     ));
                 }
                 let file = unsafe { fs::File::from_raw_fd(fd) };
-                // SAFETY: kevent is a C value; all fields are initialized below.
                 let mut change: libc::kevent = unsafe { std::mem::zeroed() };
                 change.ident = file.as_raw_fd() as libc::uintptr_t;
                 change.filter = libc::EVFILT_VNODE;
@@ -587,8 +556,6 @@ mod macos {
                 tv_sec: 0,
                 tv_nsec: 0,
             };
-            // SAFETY: live descriptors and initialized arrays with exact lengths;
-            // EV_RECEIPT returns an individual registration result, not events.
             let count = unsafe {
                 libc::kevent(
                     self.queue.as_raw_fd(),
@@ -636,7 +603,6 @@ mod macos {
                 tv_sec: window.as_secs() as _,
                 tv_nsec: window.subsec_nanos() as _,
             };
-            // SAFETY: initialized output array, valid kqueue descriptor and timeout.
             let mut events: [libc::kevent; 256] = unsafe { std::mem::zeroed() };
             let count = unsafe {
                 libc::kevent(
@@ -715,9 +681,6 @@ mod portable {
     fn retire_result(path: &Path, result: notify::Result<()>) -> Result<(), String> {
         match result {
             Ok(()) => Ok(()),
-            // inotify automatically removes watches when Git deletes its last
-            // worktrees directory. This path belongs to the old plan and is
-            // intentionally being retired; an already-retired watch is success.
             Err(error) if matches!(&error.kind, notify::ErrorKind::WatchNotFound) => Ok(()),
             Err(error) => Err(format!(
                 "Failed to retire watch path {}: {error}",
@@ -785,9 +748,6 @@ mod portable {
             let mut topology = false;
             for event in std::iter::once(first).chain(self.events.try_iter()) {
                 let event = event.map_err(|error| error.to_string())?;
-                // Discovery opens watched directories. Access is observation,
-                // not mutation; feeding it back into discovery self-triggers
-                // indefinitely on inotify and publishes false change hints.
                 if matches!(event.kind, EventKind::Access(_)) {
                     continue;
                 }

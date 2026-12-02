@@ -1,4 +1,3 @@
-"""Source-native short-deadline smoke: only owned disposable fixture roots."""
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
@@ -62,8 +61,6 @@ def run(completed):
     def pause(self, name, resource=None):
         original(self, name, resource)
         if name == "scratch-planning" and f"T{completed + 1:04d}" in str(resource):
-            # Test-only blocking stage after the real durable checkpoint. Native
-            # deadline SIGKILL must preserve it without helper finally handlers.
             while True:
                 time.sleep(1)
     Progress.stage = pause
@@ -75,7 +72,6 @@ def run(completed):
                 remove = module.remove_scratch
                 def interrupted(*args, **kwargs):
                     remove(*args, **kwargs)
-                    # Irreversible effect occurred, but no confirmed return.
                     while True:
                         time.sleep(1)
                 module.remove_scratch = interrupted

@@ -8,7 +8,6 @@ import {
   sessionPathUpdated,
 } from "../../features/session-interaction/state/piRpcSlice";
 
-/** Native resume facts only: no task refresh, scheduler writes or UI intent. */
 export function listenForNotificationSessions(dispatch: AppDispatch, getState: () => RootState) {
   let disposed = false;
   const registration = onRemoteCiNotificationSession((session) => {

@@ -25,7 +25,6 @@ const TAB_IDS = [
 ];
 const TAB_LABELS = { session: "Session", general: "Indicators", ai: "Debug" };
 
-// Tech Spec, Friction and Smoke appear in the rail only when the task has that content.
 const OPTIONAL_TABS = {
   "tech-spec": "techSpec",
   friction: "friction",
@@ -160,7 +159,6 @@ export async function runRetentionSmoke(options) {
         !current.tabs.some((tab) => tab?.id === ownedDiff.id && tab.kind === "git-diff")
       )
         throw new Error("diff active tab changed; no close attempted");
-      // These readbacks require exclusive fixture control; they are not an atomic UI lock.
       const closed = await bridge.command({ type: "close-active-tab", responseTimeoutMs: 10_000 });
       if (closed.closed !== 1 || closed.tabId !== ownedDiff.id)
         throw new Error("diff close acknowledgement did not match owned tab; target state unknown");

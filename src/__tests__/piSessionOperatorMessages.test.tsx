@@ -107,7 +107,7 @@ it("keeps saved snapshots independent of display/compaction and resets only acro
       question: null,
     }),
   );
-  expect(value().sessionUserMessageCount).toBeNull(); // Same-native reset needs a new saved snapshot.
+  expect(value().sessionUserMessageCount).toBeNull();
   receive(4, "/reopen");
   expect(value().sessionUserMessageCount).toBe(4);
   receive(null, "/reopen");

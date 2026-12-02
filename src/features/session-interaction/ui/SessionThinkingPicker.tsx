@@ -5,7 +5,6 @@ import { sessionDiagnostic } from "../state/piRpcSlice";
 import { selectPiThinkingCapabilitiesForSession } from "../state/piRpcSelectors";
 import { ThinkingLevelPickerModal } from "./ThinkingLevelPickerModal";
 
-/** User intent gates visibility; runtime facts constrain choices, never open the picker. */
 export function SessionThinkingPicker({
   sessionId,
   target,

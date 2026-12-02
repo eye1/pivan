@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Audit and repair epic INDEX.md task rows against checklist state.
-
-The INDEX.md task table is generated state. This script compares each epic's
-canonical task table with the actual root checklist.md files under task folders
-and reports deterministic inconsistencies. With --repair it rewrites the table
-body using the canonical row format used by rh-sync-progress.py.
-"""
 
 from __future__ import annotations
 
@@ -41,7 +34,7 @@ class ExpectedTask:
     slug: str
     slug_link: str
     progress_bar: str
-    status: str  # Canonical lifecycle value for severity decisions.
+    status: str
     display_status: str
 
     @property
@@ -89,7 +82,6 @@ def make_progress_bar(pct: int) -> str:
 
 
 def clean_status(status: str) -> str:
-    """Strip extra description noise, keeping the canonical emoji + keyword."""
     normalize = {"Closed": "Done", "Code complete": "In progress"}
     separators = [" — ", "— ", " —", ";", "(", ":"]
     match = re.match(rf"^([{STATUS_EMOJIS}]\S*)\s+(.+)$", status)
@@ -106,7 +98,6 @@ def clean_status(status: str) -> str:
 
 
 def read_checklist_state(checklist: Path) -> tuple[str, str, int]:
-    """Return canonical lifecycle status, dependency-aware display and progress."""
     content = checklist.read_text()
     status = task_status(content)
     pct = derived_progress_percent(content)

@@ -94,7 +94,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   piRpcStartSessionMock.mockResolvedValue(42);
   pendingCreatorMock.mockResolvedValue([]);
-  // Mirrors native: claim yields claimed; settlements echo their native terminal status.
   creatorOperationMock.mockImplementation(async (_claim, operation) => ({
     status: operation === "claim" ? "claimed" : operation,
     creatorSessionId: "guided-create-task-request-abc",
@@ -364,7 +363,6 @@ describe("startGuidedCreateTaskSession", () => {
     );
     expect(store.getState().uiPrefs.notifications).toEqual([]);
 
-    // A launch failure whose native settlement is the revoked-origin rejection says so.
     const revokedMessage =
       "Creator origin revoked by a conversation identity change (fork/new/switch) before any claim; no creator was launched for this request.";
     pendingCreatorMock.mockResolvedValue([delegatedRequest]);
@@ -380,7 +378,6 @@ describe("startGuidedCreateTaskSession", () => {
     expect(warning.message).toContain("no creator was launched for this request");
     expect(warning.message).not.toContain("/path");
 
-    // An unrecordable settlement is not reported as a rejection.
     creatorOperationMock.mockImplementation(async (_claim, operation) => {
       if (operation === "claim") return { status: "claimed", creatorSessionId: "s" };
       throw new Error("settlement unavailable");
@@ -887,7 +884,6 @@ describe("startGuidedCreateTaskSession", () => {
     expect(rawPayloads).toContain(
       JSON.stringify({ type: "set_model", provider: "anthropic", modelId: "claude-opus" }),
     );
-    // Explicit override path does not also apply the saved default.
     expect(piRpcGetAvailableModelsSnapshotMock).not.toHaveBeenCalled();
     const modelOrder =
       piRpcSendRawMock.mock.invocationCallOrder[

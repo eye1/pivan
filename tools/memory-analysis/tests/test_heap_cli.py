@@ -1,4 +1,3 @@
-"""Fresh offline smoke against the compiled binary, never a historical capture."""
 import hashlib
 import json
 import os

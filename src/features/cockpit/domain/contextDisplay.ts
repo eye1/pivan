@@ -8,7 +8,6 @@ type ContextDisplaySegment = {
   members: readonly Segment[];
 };
 
-/** Keep capacity shares unchanged; reserve negligible omitted area without rendering it. */
 export function groupContextDisplay(segments: readonly Segment[]) {
   const ranked = segments
     .map((segment, index) => ({ ...segment, index }))

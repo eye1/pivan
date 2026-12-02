@@ -1,4 +1,3 @@
-//! Pure diff projection over already-decoded edit inputs and hunk lines.
 use serde::{Deserialize, Serialize};
 pub const MAX_RPC_DIFF_PAYLOAD_BYTES: usize = 200 * 1024;
 
@@ -285,8 +284,6 @@ pub fn diff_payload_from_lines(
     })
 }
 
-/// Construct full-content write or legacy replacement-fallback payloads.
-/// `current_text` is the adapter's post-edit read; `None` preserves computed fallback.
 pub fn file_edit_payload(
     tool_call_id: &str,
     tool_name: &str,

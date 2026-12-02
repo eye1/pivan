@@ -197,7 +197,6 @@ describe("Session tool inspection", () => {
       expect(button).toHaveAttribute("type", "button");
       button.focus();
       expect(button).toHaveFocus();
-      // Native buttons provide Enter/Space activation; no custom key handler can double-dispatch.
       for (const key of ["Enter", " "]) {
         fireEvent.keyDown(button, { key });
         fireEvent.keyUp(button, { key });
@@ -330,7 +329,6 @@ describe("Session tool inspection", () => {
     seedLog(store, log);
     const view = renderWithProviders(<Browser log={log} />, { store });
     const pinned = () => view.container.querySelector("[data-ai-item-id]");
-    // Default: Assistant only; tool types are off, there is no Tool Calls checkbox.
     expect(screen.queryByRole("checkbox", { name: /Tool Calls/ })).not.toBeInTheDocument();
     for (const name of ["Read 1", "Write/Edit 1", "Other tools 1"]) {
       expect(screen.getByRole("checkbox", { name })).not.toBeChecked();
@@ -344,13 +342,11 @@ describe("Session tool inspection", () => {
     expect(pinned()).toHaveAttribute("data-ai-item-id", "tool:b");
     fireEvent.click(screen.getByRole("checkbox", { name: "Read 1" }));
     expect(screen.getByText("Activity 1 of 3")).toBeInTheDocument();
-    // Turn them off again: the last filter cannot be removed, the view stays usable.
     fireEvent.click(screen.getByRole("checkbox", { name: "Read 1" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Other tools 1" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Write/Edit 1" }));
     expect(screen.getByRole("checkbox", { name: "Write/Edit 1" })).not.toBeChecked();
     expect(screen.getByText(/No activity captured/)).toBeInTheDocument();
-    // Explicit Session inspection enables only the inspected call's type.
     inspect(store, "b");
     expect(screen.getByRole("checkbox", { name: "Other tools 1" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Read 1" })).not.toBeChecked();

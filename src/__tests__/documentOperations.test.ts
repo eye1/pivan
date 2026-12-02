@@ -193,8 +193,6 @@ describe("framework-independent document operations", () => {
   });
 });
 
-// Same IO contract against a capability double and the production adapter with
-// only Tauri invoke replaced. Proves serialization compatibility, not native disk IO.
 describe.each(["capability double", "production adapter"])("DocumentIO contract: %s", (driver) => {
   beforeEach(() => {
     transport.mockReset();

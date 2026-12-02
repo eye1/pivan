@@ -1,4 +1,3 @@
-"""Narrow release proof plus executable Git-range/hosted-dispatch smoke fixtures."""
 import hashlib
 import json
 import os
@@ -127,7 +126,6 @@ class TestReleaseGitDispatch(unittest.TestCase):
         self.git("config", "user.email", "fixture@example.test")
         self.write(metadata("0.3.2"))
         self.before = self.commit()
-        # A local origin makes the workflow's real fetch/merge-base path execute.
         self.git("remote", "add", "origin", str(self.root))
         self.git("checkout", "-q", "-b", "feature")
 

@@ -23,11 +23,6 @@ from checklist_dependencies import blocker_refs, status_with_blockers
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = WORKSPACE / "README.md"
 
-# INDEX.md column layout: | # | Slug | Progress | Status |
-# The Slug cell links to the root checklist.md; no separate Checklist/Versions
-# marker column is emitted. Older five-column tables are accepted as migration
-# input and rewritten to this four-column shape.
-#                              1    2       3          4
 COL_PROGRESS = 3
 COL_STATUS = 4
 TASK_TABLE_HEADER = "| # | Slug | Progress | Status |"
@@ -40,8 +35,7 @@ TASK_ROW_RE = re.compile(r"^\|\s*(T(?!0000)[0-9]{4})\s*\|")
 
 
 class DuplicateTaskIdError(ValueError):
-    """Raised when task IDs are not unique within an epic."""
-
+    pass
 
 def make_progress_bar(pct: int) -> str:
     filled = round(pct / 10)
@@ -49,7 +43,6 @@ def make_progress_bar(pct: int) -> str:
 
 
 def repair_index_table(lines: list[str]) -> tuple[list[str], bool]:
-    """Strip blank lines that split a markdown table."""
     n = len(lines)
     blank_between_rows = set()
     for i in range(1, n - 1):
@@ -65,7 +58,6 @@ def repair_index_table(lines: list[str]) -> tuple[list[str], bool]:
 
 
 def find_duplicate_task_dirs(epic_dir: Path) -> dict[str, list[Path]]:
-    """Return duplicate TNNNN task folder IDs under an epic directory."""
     task_dirs: dict[str, list[Path]] = {}
     for path in sorted(epic_dir.iterdir() if epic_dir.is_dir() else []):
         if not path.is_dir():
@@ -77,7 +69,6 @@ def find_duplicate_task_dirs(epic_dir: Path) -> dict[str, list[Path]]:
 
 
 def find_duplicate_index_rows(index_lines: list[str]) -> dict[str, list[int]]:
-    """Return duplicate TNNNN task IDs from the first column of INDEX.md rows."""
     row_numbers: dict[str, list[int]] = {}
     for line_no, line in enumerate(index_lines, 1):
         match = TASK_ROW_RE.match(line.strip())
@@ -106,7 +97,6 @@ def format_duplicate_task_id_error(
 
 
 def validate_unique_task_ids(epic_dir: Path, index_path: Path) -> None:
-    """Fail before writes when filesystem folders or INDEX.md rows reuse a TNNNN."""
     validate_epic_ids(epic_dir)
     folder_duplicates = find_duplicate_task_dirs(epic_dir)
     index_duplicates = {}
@@ -131,7 +121,6 @@ def find_task_dir(epic_dir: Path, task_id: str) -> Path:
 
 
 def clean_status(status: str) -> str:
-    """Strip description noise, keep only emoji + canonical keyword."""
     NORMALIZE = {"Closed": "Done", "Code complete": "In progress"}
     SEPS = [" — ", "— ", " —", ";", "(", ":"]
     m = re.match(r'^([\u2600-\u27BF\U0001F300-\U0001FFFF✅🟡🔴🔵⛔❌❓]\S*) (.+)$', status)
@@ -148,7 +137,6 @@ def clean_status(status: str) -> str:
 
 
 def parse_checklist(checklist: Path) -> tuple[str, str, int]:
-    """Returns (status_line, progress_bar, pct_int) from a checklist.md."""
     content = checklist.read_text()
     lines = content.splitlines()
     status = task_status(content)
@@ -161,7 +149,6 @@ def parse_checklist(checklist: Path) -> tuple[str, str, int]:
 
 
 def task_aggregate(task_dir: Path) -> Optional[tuple[str, int, str]]:
-    """Return (status, pct, checklist_display) from root checklist.md, or None."""
     checklist = task_dir / "checklist.md"
     if not checklist.is_file():
         return None
@@ -181,7 +168,6 @@ def status_emoji(status_line: str) -> str:
 
 
 def update_row(lines: list[str], row_key: str, col_updates: dict[int, str]) -> tuple[list[str], bool]:
-    """Find line containing row_key and update specified 1-based columns."""
     result = []
     changed = False
     for line in lines:
@@ -202,7 +188,6 @@ def format_task_index_row(
     progress_bar: str,
     status_line: str,
 ) -> str:
-    """Build the canonical INDEX.md row for a task with at least one checklist."""
     checklist = task_dir / "checklist.md"
     if not checklist.is_file():
         raise ValueError(f"No checklist.md found for {task_id}")
@@ -216,7 +201,6 @@ def split_table_cells(line: str) -> list[str]:
 
 
 def normalize_task_index_row_shape(line: str) -> tuple[str, bool]:
-    """Return a four-column task row, dropping legacy Checklist/Versions cells."""
     cells = split_table_cells(line)
     if len(cells) == 5 and re.fullmatch(r"T(?!0000)[0-9]{4}", cells[0]):
         return f"| {cells[0]} | {cells[1]} | {cells[3]} | {cells[4]} |", True
@@ -224,7 +208,6 @@ def normalize_task_index_row_shape(line: str) -> tuple[str, bool]:
 
 
 def canonicalize_task_table_shape(lines: list[str]) -> tuple[list[str], bool]:
-    """Rewrite the task table header/separator and old rows to four columns."""
     header_idx, table_end_idx = find_task_table_bounds(lines)
     result = list(lines)
     changed = False
@@ -243,7 +226,6 @@ def canonicalize_task_table_shape(lines: list[str]) -> tuple[list[str], bool]:
 
 
 def replace_task_row(lines: list[str], task_id: str, row: str) -> tuple[list[str], bool]:
-    """Replace an existing task row with the canonical row string."""
     result = []
     changed = False
     row_key = f"| {task_id} |"
@@ -258,7 +240,6 @@ def replace_task_row(lines: list[str], task_id: str, row: str) -> tuple[list[str
 
 
 def find_task_table_bounds(lines: list[str]) -> tuple[int, int]:
-    """Return (header_idx, table_end_idx) for the canonical task table."""
     for header_idx, line in enumerate(lines):
         if TASK_TABLE_HEADER_RE.match(line.strip()):
             separator_idx = header_idx + 1
@@ -272,7 +253,6 @@ def find_task_table_bounds(lines: list[str]) -> tuple[int, int]:
 
 
 def insert_task_row(lines: list[str], task_id: str, row: str) -> tuple[list[str], bool]:
-    """Insert a missing task row into the canonical task table in task-ID order."""
     header_idx, table_end_idx = find_task_table_bounds(lines)
     insert_at = table_end_idx
     new_num = int(task_id[1:])
@@ -310,14 +290,11 @@ def status_category(status_line: str) -> str:
 
 
 def build_task_list(epic_dir: Path) -> tuple[list[tuple[str, str, str, int]], str]:
-    """Scan all root checklist.md files, compute aggregates."""
     tasks = []
     for task_dir in sorted(epic_dir.glob("T*/")):
         task_id = task_dir.name.split("-")[0]
         agg = task_aggregate(task_dir)
         if agg is None:
-            # Tasks with no checklist.md (cancelled with no files)
-            # Look for status in INDEX.md for the emoji
             continue
         status, avg_pct, _ = agg
         emoji = status_emoji(status)
@@ -341,7 +318,6 @@ def readme_has_epic(readme_lines: list[str], epic_slug: str) -> bool:
 
 
 def insert_readme_row(readme_lines: list[str], section_heading: str, row: str) -> tuple[list[str], bool]:
-    """Insert a README table row in the requested section if the section table exists."""
     section_idx = None
     for i, line in enumerate(readme_lines):
         if line.strip() == section_heading:
@@ -375,13 +351,11 @@ def insert_readme_row(readme_lines: list[str], section_heading: str, row: str) -
 
 
 def remove_status_lines(lines: list[str]) -> tuple[list[str], bool]:
-    """Remove top-level markdown metadata status lines from a file."""
     result = [line for line in lines if not line.startswith("**Status:**")]
     return result, len(result) != len(lines)
 
 
 def sync_status_line(path: Path, status: str, *, insert_if_missing: bool = False) -> bool:
-    """Update a markdown **Status:** line. Optionally insert after H1 if absent."""
     if not path.is_file():
         return False
     text = path.read_text()
@@ -439,7 +413,6 @@ def build_counter(done: int, active: int, not_started: int, proposed: int) -> st
 
 
 def sync_progress(epic_slug: str, task_id: str, *, handoff_digest=None) -> None:
-    """Verify guided preconditions, then derive/write once; never replay partial effects."""
     if handoff_digest is not None:
         task = find_task_dir(WORKSPACE / "epics" / epic_slug, task_id)
         spec = importlib.util.spec_from_file_location("sync_ready", Path(__file__).with_name("rh-task-ready.py"))
@@ -451,13 +424,11 @@ def sync_progress(epic_slug: str, task_id: str, *, handoff_digest=None) -> None:
 
 
 def _sync_progress(epic_slug: str, task_id: str) -> None:
-    """Shared domain operation; CLI and app adapters own input decoding."""
     epic_dir = WORKSPACE / "epics" / epic_slug
     if not epic_dir.is_dir():
         print(f"Error: epic dir not found: {epic_dir}", file=sys.stderr)
         sys.exit(1)
 
-    # --- Guard uniqueness before any sync writes ---
     index_path = epic_dir / "INDEX.md"
     try:
         task_id = normalize_selector(task_id)
@@ -467,7 +438,6 @@ def _sync_progress(epic_slug: str, task_id: str) -> None:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
-    # --- Read task aggregate from checklist.md ---
     agg = task_aggregate(task_dir)
     if agg is None:
         print(f"  warning: no root checklist.md found for {task_id}", file=sys.stderr)
@@ -476,7 +446,6 @@ def _sync_progress(epic_slug: str, task_id: str) -> None:
     task_progress_bar = make_progress_bar(task_pct)
     print(f"  task: {task_id} → {task_progress_bar} ({versions_display}) | {task_status}")
 
-    # --- Update INDEX.md ---
     index_lines = index_path.read_text().splitlines()
     index_lines, table_repaired = repair_index_table(index_lines)
     if table_repaired:
@@ -505,10 +474,8 @@ def _sync_progress(epic_slug: str, task_id: str) -> None:
             print(f"  INDEX.md: inserted row for {task_id}")
         print("  INDEX.md ✅")
 
-    # --- Scan all tasks for epic-level update ---
     all_tasks, task_list_str = build_task_list(epic_dir)
 
-    # --- Update README.md ---
     readme_lines = README.read_text().splitlines()
     etype = epic_type_in_readme(readme_lines, epic_slug)
 
@@ -559,7 +526,6 @@ def _sync_progress(epic_slug: str, task_id: str) -> None:
 
     print("README.md ✅")
 
-    # --- Update canonical epic status ---
     new_status = "🔵 Active — ongoing" if etype == "perpetual" else epic_status
     epic_md_path = epic_dir / "epic.md"
     if sync_status_line(epic_md_path, new_status, insert_if_missing=True):
@@ -571,7 +537,6 @@ def _sync_progress(epic_slug: str, task_id: str) -> None:
 
 
 def resolve_epic_slug(value: str) -> str:
-    """Accept the full epic folder name, or a bare E000N ID matching exactly one folder."""
     if not re.fullmatch(r"E[0-9]{4}", value):
         return value
     matches = sorted(path.name for path in (WORKSPACE / "epics").glob(value + "-*") if path.is_dir())

@@ -100,7 +100,7 @@ describe("inert task deadline compatibility", () => {
     expect(
       buildMissingSessionReconciliationRequest({ task, timestamp: "2026-09-20T09:20:00Z" }),
     ).toBeNull();
-    expect(metadata.scheduler?.runState).toBe("timeout"); // Reading never restarts a historical run.
+    expect(metadata.scheduler?.runState).toBe("timeout");
     metadata.scheduler!.runState = "running";
     for (const now of ["2026-09-20T09:20:00Z", "2026-09-20T10:31:00Z", "2099-01-01T00:00:00Z"]) {
       vi.setSystemTime(new Date(now));

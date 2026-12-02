@@ -1,7 +1,5 @@
 import type { ParsedTraceDocument, ParsedTraceEntry } from "../taskArtifacts";
 
-// Trace parsing
-
 export function parseTraceDocument(content: string): ParsedTraceDocument {
   const lines = content.replace(/\r\n/g, "\n").split("\n");
   const entries: ParsedTraceEntry[] = [];
@@ -21,7 +19,6 @@ export function parseTraceDocument(content: string): ParsedTraceDocument {
   };
 
   for (const line of lines) {
-    // Fenced markdown is body/intro content, even when examples contain trace headings.
     const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
     const wasInFence = fence !== null;
     if (fenceMatch) {

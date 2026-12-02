@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { readTaskScreenshot } from "../../../services/workspace";
 import type { TaskScreenshot } from "../../../services/workspace";
 
-// Mounted only for active Smoke detail; the Cockpit owns metadata across all tabs.
 export function useSmokeScreenshots(
   workspaceRoot: string,
   taskPath: string,
@@ -20,7 +19,6 @@ export function useSmokeScreenshots(
   const pendingRead = useRef<{ request: string; promise: Promise<string> } | null>(null);
   const context = `${workspaceRoot}\n${taskPath}`;
 
-  // Fallback is a projection, not a gesture: hidden/loading/error lists never erase intent.
   if (image && !files.some((file) => image.request === `${context}\n${file.name}\n${file.version}`))
     setImage(null);
   const current = files.find((file) => file.name === selectedName) ?? files[0] ?? null;

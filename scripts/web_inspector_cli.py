@@ -112,7 +112,7 @@ def tool_identity():
                                     text=True, capture_output=True, timeout=5)
             result["sourceDirty"] = bool(status.stdout) if status.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired):
-        pass  # File fingerprints still identify an unpacked/non-Git CLI.
+        pass
     return result
 
 

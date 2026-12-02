@@ -6,16 +6,13 @@ import {
 type Reload = { sequence: number; atMs: number };
 
 export type MemoryHistoryChartModel = {
-  /** Domain start/end in epoch ms; `end` is the explicit clock the labels count back from. */
   start: number;
   end: number;
-  /** `[collectedAtMs, MB]`, oldest first. */
   points: [number, number][];
   backend: [number, number | null][];
   frontend: [number, number | null][];
   legacy: [number, number | null][];
   latest: [number, number];
-  /** Y scale in MB, with round bounds in the display unit. */
   yMin: number;
   yMax: number;
   yInterval: number;
@@ -26,7 +23,6 @@ export type MemoryHistoryChartModel = {
 
 const MB_PER_GB = 1024;
 const MINUTE_MS = 60_000;
-/** Time-ago label steps; the smallest one that yields at most six intervals wins. */
 const X_STEPS_MS = [
   10_000,
   30_000,
@@ -51,7 +47,6 @@ export function timeLabel(ageMs: number): string {
   return minutes % 60 ? `${hours}h ${minutes % 60}m ago` : `${hours}h ago`;
 }
 
-/** MB value in its display unit: GB (at most two decimals) when the scale is GB, else MB. */
 export function formatMemoryMb(mb: number, unit: "MB" | "GB"): string {
   return unit === "GB"
     ? `${Number((mb / MB_PER_GB).toFixed(2))} GB`
@@ -60,10 +55,6 @@ export function formatMemoryMb(mb: number, unit: "MB" | "GB"): string {
 
 type YScale = { min: number; max: number; interval: number };
 
-/**
- * Round 1/2/5 x 10^n bounds that contain `[low, high]` with 2-4 intervals (3-5 ticks).
- * `minInterval` keeps every tick label within the display unit's decimals.
- */
 function niceScale(low: number, high: number, minRange: number, minInterval: number): YScale {
   const range = Math.max(high - low, minRange, high * 0.1);
   const midpoint = low + (high - low) / 2;
@@ -77,7 +68,6 @@ function niceScale(low: number, high: number, minRange: number, minInterval: num
       const last = Math.ceil(upperBound / interval - 1e-9);
       if (last - first <= MAX_Y_INTERVALS) {
         const steps = Math.max(2, last - first);
-        // Round away binary noise so bounds stay exact multiples of the step.
         const exact = (count: number) => Number((count * interval).toPrecision(12));
         return { min: exact(first), max: exact(first + steps), interval };
       }
@@ -93,7 +83,6 @@ function timeTicks(start: number, end: number): { at: number; label: string }[] 
   return ticks;
 }
 
-/** One explicit-clock scale for both labelled axes and actual collection-time points. */
 export function memoryHistoryChartModel(
   samples: Readonly<MemoryTrendState["samples"]>,
   now: number,
@@ -131,7 +120,6 @@ export function memoryHistoryChartModel(
     collectedAtMs,
     backendKb === undefined ? valueKb / 1024 : null,
   ]);
-  // Quiet tiny fluctuations: at least 32 MB (or 10%) of visible range, with round bounds.
   let unit: "MB" | "GB" = "MB";
   let scale = niceScale(0, high, 32, 1);
   if (scale.max >= MB_PER_GB) {

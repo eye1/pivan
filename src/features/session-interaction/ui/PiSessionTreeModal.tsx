@@ -3,9 +3,6 @@ import type { TreeEntry } from "../../../types/piRpc";
 import { buildTree } from "../../../shared/pi";
 import { SelectPickerModal } from "./PiSelectPickerModal";
 
-/**
- * Session tree modal — hierarchical session entry picker for forking.
- */
 export function SessionTreeModal({
   entries,
   onBranch,

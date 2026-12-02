@@ -30,13 +30,10 @@ function toPolicy(draft: Draft): CleanupPolicy | null {
     CLEANUP_FIELDS.map(({ key }) => [key, Number(draft[key]) * 3600]),
   ) as unknown as CleanupPolicy;
 }
-/** Draft is local to the form; native acknowledged policy stays in Redux. */
 function CleanupForm({ policy }: { policy: CleanupPolicy }) {
   const dispatch = useAppDispatch();
   const projection = useAppSelector(selectCleanupPreferences);
   const [draft, setDraft] = useState(() => toDraft(policy));
-  // A reopened form cannot safely edit an old acknowledgment while a prior
-  // dialog's complete-policy write is still in flight.
   const [reopenedDuringSave] = useState(
     () => projection.applying && projection.operation === "save",
   );

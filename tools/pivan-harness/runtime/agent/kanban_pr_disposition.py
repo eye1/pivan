@@ -33,7 +33,6 @@ def main(selected_workspace=None):
         workspace = transition.find_harness_workspace(path.parent)
         if selected_workspace and workspace != Path(selected_workspace).resolve():
             raise ValueError("target is outside the selected workspace; pass the matching --workspace")
-        # Canonicalize workspace aliases only; redirected task components refuse.
         for root in path.parents:
             if root.resolve() == workspace:
                 path = workspace / path.relative_to(root)

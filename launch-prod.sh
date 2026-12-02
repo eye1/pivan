@@ -1,5 +1,4 @@
 #!/bin/bash
-# Launch Pivan production build from a stable macOS app bundle path.
 cd "$(dirname "$0")"
 
 APP_NAME="Pivan.app"
@@ -58,10 +57,6 @@ launch_app() {
     echo "🧪 Dry run: PIVAN_WORKSPACE_ROOT=$PIVAN_WORKSPACE_ROOT nohup $app_binary > $LOG_FILE 2>&1 &"
     return
   fi
-  # Launch the binary inside the stable .app directly instead of using `open`.
-  # The direct child process inherits PIVAN_WORKSPACE_ROOT and the production
-  # capture endpoint environment, and app-owned screencapture keeps the stable
-  # bundle path/signing identity that macOS TCC grants Screen Recording to.
   nohup "$app_binary" > "$LOG_FILE" 2>&1 &
   pid=$!
   echo "📦 App: $app_path"

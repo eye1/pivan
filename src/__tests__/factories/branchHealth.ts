@@ -46,8 +46,6 @@ export function protectedBranch(overrides: Partial<ProtectedBranchCi> = {}): Pro
     row.commitUrl = row.revision
       ? `https://github.com/${row.repository}/commit/${row.revision}`
       : undefined;
-  // UI-only positive fixtures still carry an explicit synthetic current result;
-  // a bare passing state/empty observations must not become a real green badge.
   if (row.state === "passed" && overrides.outcomes === undefined)
     row.outcomes = {
       "workflow:1": {

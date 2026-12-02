@@ -1,5 +1,3 @@
-"""Commit-boundary proofs: real Git/hook behavior plus deterministic recovery timing."""
-
 import json
 import os
 import subprocess
@@ -95,7 +93,7 @@ class TestCommitRecovery(unittest.TestCase):
             self.assertFalse((self.ws / "hook-count").exists())
             self.assertEqual(git(self.ws, "rev-parse", "HEAD").stdout.strip(), self.base)
             self.clock.sleep(delay)
-            self.lock.unlink()  # Only the fixture removes its own lock.
+            self.lock.unlink()
         self.recovery.sleep = clear
         with mock.patch.object(self.stub, "run", side_effect=self.inject_lock):
             head = self.commit()
@@ -193,7 +191,6 @@ class TestCommitRecovery(unittest.TestCase):
     def test_concurrent_inputs_refused_and_preserved(self):
         for mode in ("index", "helper", "HEAD", "ref"):
             with self.subTest(mode=mode):
-                # Each mutation is permanent: rebuild the snapshot for each case.
                 self.attempts = 0
                 def mutate(delay):
                     self.clock.sleep(delay)
@@ -222,7 +219,6 @@ class TestCommitRecovery(unittest.TestCase):
     def test_hook_lock_looking_error_and_late_native_failure_are_never_replayed(self):
         for body in (
             "echo \"fatal: Unable to create '.git/index.lock': File exists\" >&2\nexit 128\n",
-            # Git later fails its HEAD update after hooks have run.
             'printf fixture > .git/refs/heads/main.lock\n',
         ):
             with self.subTest(body=body):
@@ -261,15 +257,6 @@ class TestCommitRecovery(unittest.TestCase):
 
 
 def cli_commit_fixture(root: Path, mode: str):
-    """Supported source CLI with test-only subprocess-boundary fault injection.
-
-    A test-only Popen seam redirects only this workspace's direct Git commit
-    payload after retiring overlap supervision. The real CLI, runtime, hooks,
-    publication and receipts run intact with real compatible
-    Git selected once for this fixture invocation. Normal CLI/adapter suites
-    retain per-command managed-tool policy coverage.
-    No production retry/test flag or managed-tool configuration is changed.
-    """
     ws, remote = init_repo_with_remote(root)
     (ws / "AGENTS.md").write_text("# Isolated CLI fixture\n")
     (ws / "unrelated-untracked").write_text("preserve untracked\n")

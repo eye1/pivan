@@ -20,8 +20,6 @@ export function formatCheckedTime(
   }).format(date);
 }
 
-// Projection only: raw IDs, requirements, observations and repair authority stay
-// with their original records. Unknown identity never groups by display name.
 function stable(value: unknown): string {
   if (Array.isArray(value)) return JSON.stringify(value.map(stable));
   if (value && typeof value === "object")
@@ -97,7 +95,6 @@ function equivalent(
 export function remoteCiRequestGroups(remote: KanbanRemoteCi): KanbanRemoteCiRequest[][] {
   const groups: KanbanRemoteCiRequest[][] = [];
   for (const request of remote.activeRequests) {
-    // Pairwise matching avoids transitive coalescing through a sparse descriptor.
     const group = groups.find((items) =>
       items.every((item) => equivalent(item, request, remote.runHistory)),
     );

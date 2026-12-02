@@ -1,4 +1,3 @@
-//! Exact pending publications are distinct from publication-v1 receipts and Start.
 #[cfg(test)]
 mod tests;
 use super::Channel;
@@ -58,10 +57,8 @@ impl Channel {
         if !descriptor
             .is_some_and(|value| value["schemaVersion"] == 1 && value["pendingPublication"] == 1)
         {
-            return Ok(()); // Explicitly unsupported; never reinterpret an old success protocol.
+            return Ok(());
         }
-        // Capability is live-channel-owned; old helpers/apps never reinterpret a
-        // pending request as a legacy publication receipt.
         let capability = self.directory.join("pending-capability.json");
         if !capability.exists() {
             let mut temporary =
@@ -170,9 +167,6 @@ impl Channel {
                         .chars()
                         .take(2000)
                         .collect();
-                    // The child takes cross-process exclusion nonblocking: a busy
-                    // creation interval cannot carry stale native admission across
-                    // a wait. No claim/effect exists, so a normal snapshot may retry.
                     let unclaimed_busy = fact.handoff == "not-admitted"
                         && !self
                             .directory
@@ -185,11 +179,9 @@ impl Channel {
                         fact.handoff = "unknown".into();
                     }
                     self.pending_publications.insert(path, fact);
-                    break; // At most one admitted subprocess/effect per snapshot.
+                    break;
                 }
                 Err(error) if error.starts_with("publication owner") => {
-                    // No admission/effect: a later normal snapshot may see On or
-                    // a released Git mutex. No private claim is reset or forged.
                     fact.message = error;
                     self.pending_publications.insert(path, fact);
                 }

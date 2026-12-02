@@ -26,8 +26,6 @@ vi.mock("../services/piRpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/piRpc")>()),
   piRpcUpdateSessionShellContext: (...args: unknown[]) => services.context(...args),
 }));
-// The native session portal is outside this artifact/inspection story. Its DOM
-// identity remains real and kept mounted; no Cockpit policy/parser/selector is doubled.
 vi.mock("../surfaces/PiSessionPanel", () => ({
   PiSessionHarnessDock: () => (
     <details data-testid="session-dock">

@@ -1,4 +1,3 @@
-"""Observational helper provenance must not become Git or lifecycle authority."""
 from contextlib import nullcontext
 import json
 import os
@@ -252,7 +251,6 @@ def test_attachment_retirement_and_finalizer_outcomes_are_independent(workspace,
     root, task = workspace
     (task / "content").mkdir()
     (task / "content/input.md").write_text("secret content never diagnostic payload")
-    # Legacy attachment dirt no longer creates a commit or content-lock interval.
     before = content.git(root, "rev-parse", "HEAD")
     dry = finish(task, dry_run=True)
     assert content.git(root, "rev-parse", "HEAD") == before
@@ -264,5 +262,5 @@ def test_attachment_retirement_and_finalizer_outcomes_are_independent(workspace,
     assert partial.outcome == "finalized-partial" and partial.lifecycle_persisted
     final = max(helpers(root), key=lambda r: r["intentAt"])
     assert final["helper"]["purpose"] == "task-finalize" and final["helper"]["release"] == "unlinked"
-    assert final["helper"]["outcome"] == "returned"  # Not a lifecycle success claim.
+    assert final["helper"]["outcome"] == "returned"
     assert not (root / ".git/index.lock").exists() and (task / ".lock").exists()

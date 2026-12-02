@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Create or verify a Pivan task-scoped source worktree from the harness root.
 set -eu
 original_args=("$@")
 
@@ -322,8 +321,6 @@ if [ -z "$HARNESS_ROOT" ]; then
     fail "harness root could not be inferred; pass --harness-root /path/to/workspace or set PIVAN_WORKSPACE_ROOT"
   fi
 fi
-# Direct compatibility-wrapper calls participate too, not only CLI dispatch.
-# The inherited descriptor is checked against the stable inode, not a bool flag.
 if [ "$DRY_RUN" -eq 0 ] && [ "$CHECK_ONLY" -eq 0 ]; then
   if ! python3 "$SCRIPT_DIR/task_resource_fence.py" check "$HARNESS_ROOT"; then
     exec python3 "$SCRIPT_DIR/task_resource_fence.py" run "$HARNESS_ROOT" /bin/bash "$0" "${original_args[@]}"
@@ -438,8 +435,6 @@ preflight_args+=(--write-root "$APP_WORKTREES_ROOT" --write-root "$WORKTREE_ROOT
 if [ "$ALLOW_DIRTY_PRIMARY" -eq 1 ]; then
   preflight_args+=(--allow-dirty-primary)
 fi
-# Python owns NUL-safe status parsing and canonical write-set checks; never put
-# porcelain -z in a Bash variable. Optional locks are disabled to preserve index bytes.
 primary_status=$(python3 "$SCRIPT_DIR/task_worktree_preflight.py" "${preflight_args[@]}") || exit 1
 
 if [ "$CHECK_ONLY" -eq 0 ] && [ "$NO_FETCH" -eq 0 ]; then

@@ -20,7 +20,6 @@ const { mockRequestHarnessGitCleanup } = vi.hoisted(() => ({
   mockRequestHarnessGitCleanup: vi.fn(),
 }));
 
-// Stub out child components and hooks that depend on Tauri
 vi.mock("../features/workspace/ui/ProjectTreePanel", () => ({
   FileSearchResults: () => null,
   ProjectTreePanel: () => null,
@@ -94,10 +93,6 @@ vi.mock("../surfaces/PiSessionPanel", () => ({
   PiSessionsSidebarPane: () => "Pi Sessions Pane",
 }));
 
-// ---------------------------------------------------------------------------
-// Store — minimal store creation without preloadedState (type-safe approach)
-// ---------------------------------------------------------------------------
-
 function createStore() {
   return configureStore({
     reducer: {
@@ -117,10 +112,6 @@ function defaultStore() {
   return createStore();
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 function renderSidebar(store = defaultStore(), overrides: Record<string, unknown> = {}) {
   const props = {
     isFileSearchVisible: false,
@@ -135,10 +126,6 @@ function renderSidebar(store = defaultStore(), overrides: Record<string, unknown
   };
   return renderWithProviders(React.createElement(Sidebar, props), { store });
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 describe("Sidebar", () => {
   beforeEach(() => {

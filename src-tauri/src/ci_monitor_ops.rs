@@ -1,4 +1,3 @@
-//! Native Check/GitHub adapters; query policy lives in the CI application capability.
 mod delivery;
 pub(crate) use delivery::deliver_snapshot;
 mod github;

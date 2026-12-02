@@ -1,4 +1,3 @@
-"""Retention policy tests use injected UTC time, never filesystem age."""
 import importlib.util
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -38,7 +37,6 @@ def test_unknown_history_grace_survives_restart(text):
     assert first["eligibleAt"] == policy.iso(NOW + timedelta(days=7))
     second, _ = policy.plan_clock(text, None, "a", dict(record), NOW + timedelta(days=7))
     assert second["state"] == "eligible"
-    # A new admission revision must not inherit the old unknown terminal period.
     changed, _ = policy.plan_clock(text, None, "b", record, NOW + timedelta(days=7))
     assert changed["state"] == "retained"
 

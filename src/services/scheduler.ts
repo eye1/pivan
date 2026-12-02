@@ -111,7 +111,6 @@ function attempt(value: unknown, completed: boolean, jobId: unknown): boolean {
       : value.finishedAt === null && value.outcome === null)
   );
 }
-/** Snapshot only: never queries helpers or starts/reconciles a scheduler. */
 export async function getSchedulerObservations(): Promise<JobObservation[]> {
   const result = await invoke<unknown>("get_scheduler_observations");
   if (

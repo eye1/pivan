@@ -20,7 +20,6 @@ export interface AiActivityMessageTarget {
   category: "assistant" | "thinking";
 }
 
-/** Both surfaces use the ingestion identity, never text, timestamp or visible index. */
 export function aiActivityMessageTarget(entry: PiRpcActivityEntry): AiActivityMessageTarget | null {
   if (entry.type !== "text" && entry.type !== "thinking" && entry.type !== "compact") return null;
   const type = entry.type === "compact" ? entry.originalType : entry.type;

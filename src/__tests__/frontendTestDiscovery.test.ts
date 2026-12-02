@@ -14,8 +14,6 @@ it.each([false, true])(
     );
     expect(parsed.errors).toEqual([]);
 
-    // TypeScript prioritizes .ts over .tsx for equal stems. Case-folded names
-    // can therefore hide a component suite locally while Linux still checks it.
     const testFiles = ts.sys.readDirectory(resolve("src"), [".ts", ".tsx"], undefined, [
       "**/*.test.ts",
       "**/*.test.tsx",

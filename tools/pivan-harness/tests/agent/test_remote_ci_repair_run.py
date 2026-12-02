@@ -1,4 +1,3 @@
-"""Complete whole-run inventory, fresh evidence, immutable keys and legacy isolation."""
 import json
 from pathlib import Path
 

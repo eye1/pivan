@@ -1,4 +1,3 @@
-"""Gate decision and selection contract for nightly macOS evidence (portable, no network)."""
 import subprocess
 import sys
 import unittest
@@ -46,7 +45,6 @@ class GateDecisionTests(unittest.TestCase):
             return run_id == 1
         decide(runs=runs, mac_ok=mac_ok, paths=lambda b, h: [] if b == "a" * 40 else ["src/x.ts"])
         self.assertEqual(seen, [2, 1])
-        # With the older validated baseline, relevant changes between it and now still run.
         self.assertTrue(decide(runs=runs, mac_ok=lambda i: i == 1, paths=lambda b, h: ["src/x.ts"] if b == "a" * 40 else [])[0])
 
     def test_non_ancestor_and_uncertainty_fail_open(self):

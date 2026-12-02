@@ -19,12 +19,10 @@ export interface ContextEstimate {
 }
 export interface ContextComposition {
   state: "known" | "updating" | "stale" | "unavailable";
-  /** Last validated aggregate; transient state/reason changes never resample it. */
   estimate?: ContextEstimate;
   capacity?: number;
   occupied?: number;
   sampledAt?: number;
-  /** Compact observation provenance, never message content. */
   identity?: {
     logicalSessionId: string;
     sessionPath: string | null;
@@ -43,7 +41,6 @@ export function finiteNonnegative(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
-// Length-based heuristic avoids copying large Unicode text or serializing image data.
 const text = (value: unknown) => (typeof value === "string" ? value.length / 4 : 0);
 
 function bashWeight(message: Record<string, unknown>): number {
@@ -61,7 +58,6 @@ function bashWeight(message: Record<string, unknown>): number {
   return size;
 }
 
-/** Current Pi message projection only. Never pass raw history/entries or filesystem inventories. */
 export function estimateContext(messages: unknown): ContextEstimate {
   const weights = Object.fromEntries(CONTEXT_CATEGORIES.map((id) => [id, 0])) as ContextWeights;
   const reasons = new Set<string>();
@@ -123,7 +119,6 @@ export function estimateContext(messages: unknown): ContextEstimate {
     switch (m.role) {
       case "system": {
         systemSeen = true;
-        // Verified 0.87.1/1.5.0 replay has no reset contract. Do not guess a reset.
         if ("replace" in m || "reset" in m) {
           reasons.add("unsupported-system-reset");
           weights.instructions = 0;
@@ -188,7 +183,6 @@ export function estimateContext(messages: unknown): ContextEstimate {
   weights.tools = [...tools.values()].reduce((a, b) => a + b, 0);
   if (!systemSeen) reasons.add("missing-system");
   if (!declarationsSeen) reasons.add("missing-tool-declarations");
-  // A reset makes all effective loadout attribution uncertain, including later patches.
   if (reasons.has("unsupported-system-reset")) {
     weights.instructions = 0;
     weights.tools = 0;
@@ -203,7 +197,6 @@ export interface ContextProjection {
   scaled: boolean;
   overflow: boolean;
 }
-/** Tenths, largest remainder, stable category ties. The chart is capacity-based, never used-total-based. */
 export function projectContext(
   sample: ContextComposition | null | undefined,
 ): ContextProjection | null {
@@ -223,7 +216,7 @@ export function projectContext(
   const scaled = sum > occupied;
   const overflow = occupied > capacity;
   const scale = sum > occupied ? occupied / sum : 1;
-  const denominator = Math.max(capacity, occupied); // overflow chart explicitly clamped; true usage retained below
+  const denominator = Math.max(capacity, occupied);
   const values = [
     ...weights.map((weight) => weight * scale),
     Math.max(0, occupied - sum),

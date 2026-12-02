@@ -5,7 +5,6 @@ export interface FrictionEntry {
   routedTo: string | null;
 }
 
-/** Extract canonical findings and retain the text before them as overview content. */
 export function parseFrictionDocument(content: string | null): {
   intro: string;
   entries: FrictionEntry[];
@@ -55,12 +54,10 @@ export function parseFrictionDocument(content: string | null): {
   return { intro: intro.join("\n").trim(), entries };
 }
 
-/** Extract canonical findings, not body bullets or fenced example headings. */
 export function parseFrictionEntries(content: string | null): FrictionEntry[] {
   return parseFrictionDocument(content).entries;
 }
 
-/** Count all canonical findings, including routed entries. */
 export function countFrictionEntries(content: string | null): number {
   return parseFrictionEntries(content).length;
 }

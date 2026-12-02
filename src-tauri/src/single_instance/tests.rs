@@ -47,8 +47,6 @@ fn child(path: &Path, action: &str) -> OwnedChild {
 const FRAME: &str = "PIVAN_SINGLETON_FIXTURE:";
 
 pub(super) fn report(message: &str) {
-    // Serial libtest writes its banner without a newline before invoking us.
-    // Start a fresh line rather than letting that banner swallow START.
     println!("\n{FRAME}{message}");
     std::io::stdout().flush().unwrap();
 }
@@ -94,8 +92,6 @@ fn read_decision<R: Read + AsRawFd>(
                 ));
             }
         }
-        // Read only one buffered byte after readiness: read_line could block
-        // forever on a partial frame, defeating the handshake deadline.
         let mut byte = [0];
         if reader.read(&mut byte).map_err(|error| error.to_string())? == 0 {
             return Err(failure("fixture exited before decision", &transcript));
@@ -182,11 +178,10 @@ fn fixture_protocol_rejects_malformed_eof_partial_and_unbounded_output() {
         assert!(error.contains("fixture transcript:"), "{error}");
     }
     let (mut writer, socket) = UnixStream::pair().unwrap();
-    // Write concurrently: macOS socket capacity can be smaller than this frame.
     let flood = std::thread::spawn(move || writer.write_all(&[b'x'; 8193]));
     let error = read_decision(&mut BufReader::new(socket), Duration::from_secs(1)).unwrap_err();
     assert!(error.contains("fixture output bound"), "{error}");
-    let _ = flood.join().unwrap(); // Early reader closure may refuse the final byte.
+    let _ = flood.join().unwrap();
     let (mut writer, socket) = UnixStream::pair().unwrap();
     writeln!(writer, "{FRAME}REFUSED: unsafe inode").unwrap();
     assert_eq!(
@@ -312,7 +307,7 @@ fn race_has_one_winner_survives_rejection_and_releases_on_exit_and_crash() {
     let mut next = child(&path, "hold");
     let (_next_reader, result) = admitted(&mut next);
     assert_eq!(result, "ADMITTED");
-    next.kill().unwrap(); // Only the exact task-owned child, never a PID from disk.
+    next.kill().unwrap();
     wait(&mut next);
     let mut after_crash = child(&path, "try");
     let (_after_reader, result) = admitted(&mut after_crash);
@@ -356,7 +351,7 @@ fn unsafe_namespace_and_inode_fail_closed_without_deletion_or_truncation() {
     symlink(root.path().join("absent"), &lock).unwrap();
     assert!(acquire(&actual).is_err());
     assert!(lock.symlink_metadata().unwrap().is_symlink());
-    std::fs::remove_file(&lock).unwrap(); // Fixture construction only.
+    std::fs::remove_file(&lock).unwrap();
     std::fs::write(&lock, b"stale PID bytes are not authority").unwrap();
     std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o600)).unwrap();
     drop(acquire(&actual).unwrap());

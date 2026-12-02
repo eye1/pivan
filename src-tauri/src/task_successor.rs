@@ -1,4 +1,3 @@
-//! Explicit single-edge consent and durable run-bound continuation. Never a second scheduler.
 mod chain;
 pub(crate) use chain::{approve_chain, chain_snapshot, complete_session};
 
@@ -61,8 +60,6 @@ fn read_binding(path: &Path) -> Result<Binding, String> {
     let raw = bytes_limited(path, BINDING_LIMIT)?;
     serde_json::from_slice(&raw).map_err(|_| "Invalid successor binding schema".into())
 }
-/// Saved `device:inode` bindings compare by inode only: the device number is an OS mount
-/// observation that is renumbered by reboot/remount. Both sides must be well-formed.
 pub(crate) fn same_identity(saved: &str, current: &str) -> bool {
     match (saved.split_once(':'), current.split_once(':')) {
         (Some((sd, si)), Some((cd, ci))) => {
@@ -273,7 +270,6 @@ fn records(run: &Run) -> Result<(), String> {
     completed(&run.binding)
 }
 fn identity(root: &Path) -> Result<String, String> {
-    // OS-random tempfile name, independent of worker-supplied run/target strings.
     let file = tempfile::Builder::new()
         .prefix("revision-")
         .rand_bytes(16)
@@ -287,8 +283,6 @@ fn identity(root: &Path) -> Result<String, String> {
         .into_owned())
 }
 
-/// Shared by task-only Start and natively verified chat revocation.
-/// Retains declarations and run history; already committed workers are not stopped.
 pub(crate) fn revoke(workspace: &Path, predecessor: &str) -> Result<Value, String> {
     task(workspace, predecessor)?;
     transaction(workspace, |_, ledger| {
@@ -339,7 +333,6 @@ pub(crate) fn provision(
             || scheduler["piSession"] != rpc
             || scheduler["runState"] != "preflight"
         {
-            // Normal Resume remains available, but never acquires/rearms automatic authority.
             return Ok(None);
         }
         let run = scheduler["runId"]
@@ -401,7 +394,6 @@ pub(crate) fn provision(
     })
 }
 
-/// Authoritative Pi settlement is additional proof, never inferred from checklist Done.
 pub(crate) fn settle(channel: &Path, rpc: Option<&str>, cancelled: bool) -> Result<(), String> {
     let binding = read_binding(&channel.join("context.json"))?;
     transaction(Path::new(&binding.workspace_root), |_, ledger| {
@@ -457,8 +449,6 @@ pub(crate) fn operation(
     })
 }
 
-/// Commit the attempt and spawn under the same native lock as consent revocation.
-/// This is the final launch boundary; an earlier frontend check is not authority.
 pub(crate) fn launch<T>(
     workspace: &Path,
     id: &str,

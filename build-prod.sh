@@ -1,14 +1,4 @@
 #!/bin/bash
-# Build Pivan for production.
-# Default output: src-tauri/target/release/Pivan (binary)
-#                 src-tauri/target/release/bundle/ (raw Tauri bundles)
-#
-# For CI-like local validation, pass --bundles app to build the release binary
-# and macOS app bundle without generating the raw Tauri DMG/Finder flow.
-#
-# For release/local-beta DMG handoff, use the default bundle set and then run
-# ./package-release-dmg.sh so the artifact is rebuilt from the installed/signed
-# app and verified.
 set -euo pipefail
 
 cd "$(dirname "$0")"

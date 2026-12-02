@@ -44,8 +44,7 @@ ALLOCATION_CAVEATS = [
 
 
 class AnalysisError(ValueError):
-    """A bounded format/resource error, without raw capture contents."""
-
+    pass
 
 def require(condition, message):
     if not condition:

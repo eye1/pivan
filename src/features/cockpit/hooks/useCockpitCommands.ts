@@ -22,7 +22,6 @@ export function useCockpitCommands({
   const handleInspectTool = useCallback(
     (toolId: string) => {
       if (!livePiRpcSessionId) return;
-      // Reject a gesture from an obsolete render, including a reused RPC session.
       dispatch((dispatch, getState) => {
         const state = getState();
         if (selectLivePiRpcSessionId(state) !== livePiRpcSessionId) return;
@@ -50,8 +49,6 @@ export function useCockpitCommands({
         const workspaceRoot = getState().workspace.summary?.root;
         const root = workspaceRoot ? normalizePath(workspaceRoot) : null;
         const candidate = normalizePath(path.startsWith("/") ? path : `${root ?? ""}/${path}`);
-        // Lexical routing expresses inspection intent only. Native preview admission
-        // still resolves the target and configured roots canonically on every read.
         const inWorkspace = root && (candidate === root || candidate.startsWith(`${root}/`));
         void dispatch(openFile({ path, source: inWorkspace ? "project" : "task-cockpit" }));
       });

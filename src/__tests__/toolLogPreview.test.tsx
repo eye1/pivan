@@ -433,7 +433,6 @@ describe("production tool event → shared rendering → editor command", () => 
           });
       }
       rerender(view());
-      // Session deliberately detaches older completed tool bodies until opened.
       for (const details of container.querySelectorAll<HTMLDetailsElement>(
         "details.pi-tool-entry",
       )) {
@@ -1275,7 +1274,6 @@ describe("read-only preview lifecycle", () => {
     await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
     renderWithProviders(<PreviewHost />, { store: result });
     let viewport = screen.getByRole("region", { name: "Log text" });
-    // Unequal logical-line heights: the first line wraps to six visual rows.
     const rect = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
       .mockImplementation(function (this: HTMLElement) {
@@ -1369,10 +1367,9 @@ describe("read-only preview lifecycle", () => {
     const rendered = renderWithProviders(<PreviewHost />, { store: result });
     const viewport = screen.getByRole("region", { name: "Log text" });
     expect(viewport.textContent).toBe(text);
-    fireEvent.scroll(viewport, { target: { scrollTop: 95 } }); // second logical line, 35px inside
+    fireEvent.scroll(viewport, { target: { scrollTop: 95 } });
     heights = [120, 140, 20, 20];
     width = 150;
-    // A browser-clamped scroll may arrive before its resize callback.
     fireEvent.scroll(viewport, { target: { scrollTop: 260 } });
     expect(viewport.scrollTop).toBe(155);
     act(() => resizeObservers.at(-1)!.notify());
@@ -1399,14 +1396,14 @@ describe("read-only preview lifecycle", () => {
     heights = [20, 20, 20, 20];
     width = 800;
     act(() => resizeObservers.at(-1)!.notify());
-    expect(revisited.scrollTop).toBe(39); // intra-line offset bounded to the now-short line
+    expect(revisited.scrollTop).toBe(39);
     act(() => result.dispatch(userTabActivated(null)));
     expect(result.getState().tabs.byId[id]).toMatchObject({
       view: { follow: false, withinLine: 19 },
     });
     act(() => result.dispatch(userTabActivated(id)));
     const restored = screen.getByRole("region", { name: "Log text" });
-    fireEvent.scroll(restored, { target: { scrollTop: 40 } }); // genuine later user bottom
+    fireEvent.scroll(restored, { target: { scrollTop: 40 } });
     heights = [100, 100, 20, 20];
     width = 200;
     act(() => resizeObservers.at(-1)!.notify());

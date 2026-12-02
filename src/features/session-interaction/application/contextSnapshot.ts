@@ -55,11 +55,9 @@ export interface ContextSnapshotPorts {
   clearTimeout(handle: unknown): void;
 }
 
-/** Full-context reads start at most once per two seconds, including sustained boundaries. */
 const CONTEXT_MIN_REFRESH_INTERVAL_MS = 2000;
 const CONTEXT_BOUNDARY_DEBOUNCE_MS = 150;
 
-/** One visible consumer, one in-flight read batch, one coalesced boundary, no automatic retry. */
 export function createContextSnapshot(ports: ContextSnapshotPorts) {
   let disposed = false;
   let epoch = 0;
@@ -139,15 +137,12 @@ export function createContextSnapshot(ports: ContextSnapshotPorts) {
     if (disposed) return;
     epoch++;
     publish({ state: "stale", reason: "context-changed" });
-    // No raw payload is retained. Obsolete requests drain or hit their finite deadline.
     if (batch) {
       batch.estimate = undefined;
       batch.usage = undefined;
     }
     if (batch) queued ||= refresh;
     else if (refresh) schedule();
-    // Keep an already scheduled boundary's deadline: bursts/deltas cannot postpone
-    // trailing demand forever. Deltas alone never schedule a read.
   }
   function response(payload: PiRpcResponsePayload) {
     const current = batch;
@@ -155,7 +150,6 @@ export function createContextSnapshot(ports: ContextSnapshotPorts) {
     const key =
       current && Object.keys(current.ids).find((key) => current.ids[key] === payload.responseId);
     if (!current || !key) {
-      // Ordinary state acknowledgments are observations too, never settlement authority.
       const observed =
         payload.command === "get_state" && payload.success !== false
           ? identity(payload.data)
@@ -164,8 +158,6 @@ export function createContextSnapshot(ports: ContextSnapshotPorts) {
       if (observed && expected && !sameIdentity(expected, observed)) {
         if (!sameTarget(expected, observed))
           publish({ state: "unavailable", reason: "identity-changed" });
-        // Remember the observation, not just successful reads, to avoid repeatedly
-        // rereading the same changed count when a snapshot is unavailable.
         lastIdentity = observed;
         invalidate(true);
       }

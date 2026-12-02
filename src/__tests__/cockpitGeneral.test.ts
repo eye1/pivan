@@ -352,7 +352,6 @@ describe("deriveLargestExactToolResults", () => {
     expect(result.totalExactBytes).toBe(2);
     expect(result.totalExactSizeLabel).toBe("2 B");
     expect(result.rows.map((row) => row.name)).toEqual([]);
-    // bash result is 2 bytes — below 2048 threshold, excluded from rows
     expect(result.rows).toHaveLength(0);
   });
 
@@ -380,7 +379,6 @@ describe("deriveLargestExactToolResults", () => {
 
     const result = deriveLargestExactToolResults(log);
 
-    // bash boundary error content is >89 bytes — well below 2048 threshold, excluded
     expect(result.rows).toHaveLength(0);
     expect(result.exactResultCount).toBe(1);
     expect(result.belowThresholdExactResultCount).toBe(1);
@@ -672,7 +670,6 @@ describe("deriveLargestExactToolResults", () => {
 
     const result = deriveLargestExactToolResults(log);
 
-    // Only the bash result should appear; read is excluded
     expect(result.rows.map((row) => row.name)).toEqual(["bash"]);
     expect(result.completedResultCount).toBe(1);
     expect(result.exactResultCount).toBe(1);
@@ -781,7 +778,6 @@ describe("deriveLargestExactToolResults", () => {
 
     const result = deriveLargestExactToolResults(log);
 
-    // custom_shell and custom_grep should appear; read excluded
     expect(result.rows.some((row) => row.name === "custom_shell")).toBe(true);
     expect(result.rows.some((row) => row.name === "custom_grep")).toBe(true);
     expect(result.rows.some((row) => row.name === "read")).toBe(false);
@@ -1056,7 +1052,6 @@ describe("deriveLargestExactFileReads", () => {
     const result = deriveLargestExactFileReads(log);
 
     expect(result.completedReadCount).toBe(4);
-    // App.tsx aggregates to 5300 >= 5120; Other.tsx at 1200 < 5120 excluded from rows only
     expect(result.exactReadCount).toBe(2);
     expect(result.belowThresholdExactReadCount).toBe(1);
     expect(result.totalExactBytes).toBe(6500);
@@ -1130,7 +1125,6 @@ describe("deriveLargestExactFileReads", () => {
     const result = deriveLargestExactFileReads(log);
 
     expect(result.completedReadCount).toBe(2);
-    // known.txt has 100 bytes — below 5120 threshold and still counted in exact totals
     expect(result.exactReadCount).toBe(1);
     expect(result.belowThresholdExactReadCount).toBe(1);
     expect(result.unavailableReadCount).toBe(1);
@@ -1191,7 +1185,6 @@ describe("deriveLargestExactFileReads", () => {
         readSize: { lines: 5, chars: 8192, bytes: 8192, label: "5 lines" },
         ts: 1,
       },
-      // Two small reads of the same file that aggregate above threshold
       {
         type: "tool-result",
         toolUseId: "small-a",
@@ -1212,7 +1205,6 @@ describe("deriveLargestExactFileReads", () => {
         readSize: { lines: 2, chars: 2560, bytes: 2560, label: "2 lines" },
         ts: 3,
       },
-      // Below threshold after aggregation
       {
         type: "tool-result",
         toolUseId: "tiny",

@@ -1,10 +1,7 @@
 #!/bin/bash
-# Run change-aware local CI profiles for Pivan task branches.
-# This script is intentionally compatible with macOS /bin/bash 3.2.
 set -e
 set -o pipefail
 
-# Shell-native coarse wall time: no extra interpreter/process for each stage.
 ci_started=$SECONDS
 stage_started=$SECONDS
 current_stage="Initialization"
@@ -12,13 +9,8 @@ timing_outcome=""
 
 cd "$(dirname "$0")/.."
 
-# Capture the managed identity before scrubbing session routing. Keep it private;
-# nested tests receive a Python-only adapter, never the session runtime overrides.
 local_ci_python="${PIVAN_HARNESS_PYTHON:-}"
 
-# Resolve checkout identity above before removing inherited Pi routing. A hook
-# may already have run at Bash startup; prevent onward reinjection, not arbitrary
-# pre-entry side effects. Keep PATH, compiler/cache and unrelated build controls.
 clear_pivan_session_context() {
   unset BASH_ENV PIVAN_WORKSPACE_ROOT PIVAN_WORKTREE_ROOT PIVAN_REPOSITORIES_ROOT
   unset PIVAN_MANAGED_GIT_TOOLS_ROOT
@@ -26,14 +18,12 @@ clear_pivan_session_context() {
   unset PIVAN_GUI_PATH PIVAN_TASK_CREATED_CHANNEL PIVAN_TASK_SUCCESSOR_CHANNEL PIVAN_TASK_START_CHANNEL
   unset PIVAN_HARNESS_PYTHON PIVAN_HARNESS_RUNTIME_ROOT PIVAN_HARNESS_PACKAGE_ROOT
   local key
-  # Bash 3.2 prefix expansion covers default, indexed and future source routing.
   for key in "${!PIVAN_SOURCE_@}"; do
     unset "$key"
   done
 }
 clear_pivan_session_context
 
-# Classification and later Python children must not create changed-path inputs.
 export PYTHONDONTWRITEBYTECODE=1
 
 UDEPS_TOOLCHAIN="${UDEPS_TOOLCHAIN:-nightly-2026-06-06}"
@@ -117,8 +107,6 @@ require_command() {
 }
 
 require_python_module() {
-  # Exercise the same interpreter/module entry point as the selected suite;
-  # find_spec alone accepts broken imports and unusable pytest installations.
   if ! python3 -m "$1" --version; then
     echo "Missing or unusable Python module: $1" >&2
     printf 'Selected Python: %s\n' "$(command -v python3)" >&2
@@ -224,9 +212,6 @@ run_tool_availability() {
   esac
 }
 
-# Resolve once, then use this same child environment for probes and udeps.
-# Explicit compiler selection also defeats Homebrew-first PATH and Cargo config
-# compiler overrides, without changing the stable stages or the caller's shell.
 run_udeps_toolchain() {
   env RUSTUP_AUTO_INSTALL=0 RUSTUP_TOOLCHAIN="$UDEPS_TOOLCHAIN" \
     RUSTC="$UDEPS_RUSTC" RUSTDOC="$UDEPS_RUSTDOC" \
@@ -294,10 +279,6 @@ run_rust_final_preflight() {
       "Inspect the diagnostic above; verify: rustup run $UDEPS_TOOLCHAIN cargo udeps --version"
   fi
 
-  # A version-only udeps probe cannot detect a stable compiler selected by a
-  # wrapper. Compile a dependency-free crate offline with the nightly flag used
-  # by udeps. Cargo retains configured compiler-cache wrappers; incompatible
-  # wrappers/configuration fail here rather than after the project test suite.
   printf '[package]\nname = "pivan-udeps-preflight"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n[lib]\npath = "lib.rs"\n' >"$udeps_probe_dir/Cargo.toml"
   printf 'pub fn preflight() {}\n' >"$udeps_probe_dir/lib.rs"
   if ! run_udeps_toolchain rustc --offline --manifest-path "$udeps_probe_dir/Cargo.toml" \
@@ -354,8 +335,6 @@ run_harness_fast_checks() {
 
 run_harness_final_checks() {
   step "Portable harness tests"
-  # CLI ini override wins over PYTEST_ADDOPTS without modifying/evaluating it.
-  # A stack dump is diagnostic only: pytest still owns the test result.
   local stack_seconds="${PIVAN_LOCAL_CI_STACK_SECONDS:-120}"
   if ! python3 - "$stack_seconds" <<'PY'
 import math
@@ -392,8 +371,6 @@ run_rust_fast_checks() {
   python3 -m unittest scripts.tests.test_rust_backend_guardrails
 }
 
-# Compose with run_rust_fast_checks at dispatch so full:final can fail early
-# without repeating guardrails when it reaches native builds/tests.
 run_rust_final_only_checks() {
   step "Rust clippy"
   (
@@ -446,12 +423,10 @@ cleanup_scratch() {
   exit "$status"
 }
 trap cleanup_scratch EXIT
-# Signals must terminate, not clean scratch and then resume a successful profile.
 trap 'timing_outcome=interrupted; exit 129' HUP
 trap 'timing_outcome=interrupted; exit 130' INT
 trap 'timing_outcome=interrupted; exit 143' TERM
 
-# BSD mktemp requires trailing Xs; no JSON suffix or caller TMPDIR workaround.
 if [ "$focused" = false ] && ! decision_file="$(mktemp "${TMPDIR:-/tmp}/pivan-local-ci-decision.XXXXXX")"; then
   decision_file=""
   printf 'Unable to allocate local CI classification scratch under %s; check that the temporary directory exists and is writable.\n' "${TMPDIR:-/tmp}" >&2
@@ -472,8 +447,6 @@ if [ -n "$local_ci_python" ]; then
     exit 1
   fi
   python_adapter_dir="$(mktemp -d "${TMPDIR:-/tmp}/pivan-local-ci-python.XXXXXX")" || exit 1
-  # A wrapper preserves the venv prefix. POSIX sh must not reload fixture-owned
-  # BASH_ENV hooks: those hooks may themselves invoke Python (recursive in Bash).
   local_ci_python_quoted="$(printf '%s' "$local_ci_python" | sed "s/'/'\\\\''/g")"
   printf '%s\n' '#!/bin/sh' "exec '$local_ci_python_quoted' \"\$@\"" >"$python_adapter_dir/python3"
   chmod 0755 "$python_adapter_dir/python3"
@@ -501,7 +474,6 @@ applicable="$(json_value applicable)"
 scaffold_changed="$(json_value scaffold_changed)"
 app_build_required="$(json_value app_build_required)"
 
-# Even neutral prose additions/deletions must preserve manifest enrollment.
 if [ "$scaffold_changed" = "true" ]; then
   step "Scaffold ownership"
   python3 scripts/check_workspace_scaffold_drift.py --check-manifest
@@ -515,17 +487,14 @@ if [ "$applicable" != "true" ]; then
   exit 0
 fi
 
-# Cheap shared production scan for every source-impacting final profile, even
-# exact Rust-owned Python paths. Fast/focused and docs-only keep their meaning.
-# The scanner owns actionable dev-venv setup; never use installer repair guidance
-# or install packages here for this separate development-only dependency.
 if [ "$TIER" = "final" ]; then
   step "Python dead code"
   python3 scripts/check_python_dead_code.py
 fi
 
-# Only profiles selecting portable pytest acquire its prerequisite. Fail before
-# npm installation, project checks and even the more expensive nightly probe.
+step "No code comments"
+python3 scripts/check_no_comments.py
+
 case "$profile:$TIER" in
   harness:final|full:final)
     step "Portable harness prerequisites"
@@ -535,16 +504,12 @@ case "$profile:$TIER" in
     ;;
 esac
 
-# Only selected final stages acquire nightly/udeps requirements. Run these
-# checks before npm ci, frontend/harness suites, or project Rust builds.
 case "$profile:$TIER" in
   rust:final|full:final)
     run_rust_final_preflight
     ;;
 esac
 
-# Read-only classification/exempt checks remain concurrent. Admit before any
-# selected profile installs dependencies, writes compiler state or assembles.
 . "$(pwd -P)/scripts/cargo_worktree.sh"
 pivan_cargo_admit "$(command -v python3)" "$(pwd -P)" || exit $?
 
@@ -606,7 +571,6 @@ case "$profile:$TIER" in
     ;;
 esac
 
-# Assembly is orthogonal to test domains; exactly one final app-only invocation.
 if [ "$TIER" = "final" ] && { [ "$profile" = "full" ] || [ "$app_build_required" = "true" ]; }; then
   run_app_build
 fi

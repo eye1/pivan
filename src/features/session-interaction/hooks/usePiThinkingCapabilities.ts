@@ -8,7 +8,6 @@ import {
   thinkingCapabilitiesUnavailable,
 } from "../state/piRpcSlice";
 
-/** Correlated capability loading; Redux also rejects model/connection/ABA changes. */
 export function usePiThinkingCapabilities(sessionId: string) {
   const dispatch = useAppDispatch();
   const generation = useRef(0);

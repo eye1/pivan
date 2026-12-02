@@ -111,7 +111,6 @@ export const openFile = command<void, OpenDocumentRequest>(
     await documents.open(request, documentState(dispatch, getState, signal));
   },
 );
-/** Explicit immutable open: never calls filesystem, recents, Sources or OS fallback. */
 export const openBuiltInAsset = command<void, string>(
   "tabs/openBuiltInAsset",
   async (key, { dispatch, getState, signal }) => {

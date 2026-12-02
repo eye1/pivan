@@ -8,8 +8,6 @@ import { TracePreviewPane } from "../../../shared/ui/StructuredTracePane";
 import { MarkdownContent } from "../../../sharedComponents";
 import { MarkdownSearchBar } from "../../../shared/ui/MarkdownSearchBar";
 
-// MarkdownPreviewPane — used by EditorArea for normal .md file preview
-
 export function MarkdownPreviewPane({
   tab,
   onOpenMarkdownLink,
@@ -28,7 +26,6 @@ export function MarkdownPreviewPane({
     [tab.path, tab.content],
   );
 
-  // Skill metadata is YAML, not a Markdown setext heading. Source remains exact.
   const previewContent = useMemo(
     () =>
       tab.kind === "built-in" && tab.name.endsWith("/SKILL.md")

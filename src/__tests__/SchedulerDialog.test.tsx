@@ -53,7 +53,7 @@ it("renders visible jobs and actual facts collected with the modal closed; reope
   expect(
     within(screen.getByRole("article", { name: "Task launch queue" })).getByText("failure"),
   ).toBeInTheDocument();
-  expect(screen.getAllByRole("article")).toHaveLength(9); // Quiet-turn checks stay background-only.
+  expect(screen.getAllByRole("article")).toHaveLength(9);
   expect(screen.getByRole("article", { name: "Storage usage estimates" })).toHaveTextContent(
     "Opening Files or Scheduler never requests a scan",
   );
@@ -415,7 +415,6 @@ it("keeps the cleanup summaries compact", () => {
     ).getByText(/removes eligible closed-task/i),
   ];
   for (const summary of summaries) {
-    // A short summary, not the previous policy paragraphs (49–89 words).
     expect(summary.textContent!.trim().split(/\s+/).length).toBeLessThan(40);
   }
 });
@@ -495,13 +494,12 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     assertOrder();
   };
   const observer = observeJob("process-cleanup", "/scheduler-fixture", "[fixture] failure");
-  // Legacy retained observations cannot resurrect a retired logical definition.
   const retired = observeJob("network-recovery", "/scheduler-fixture", "[fixture] legacy");
   retired.finish(retired.start(), "failure");
   const queue = observeJob("task-reconcile", "/scheduler-fixture", "[fixture] order");
   try {
     const view = renderDialog();
-    assertOrder(); // Initial loading/unavailable projection.
+    assertOrder();
     await act(async () => {
       await Promise.resolve();
     });
@@ -673,7 +671,7 @@ it.each(["success", "failure", "cancelled", "unavailable"] as const)(
       assertResult();
       reopened.unmount();
       owner.active(true);
-      owner.finish(running, "success"); // No new history/last-success archive is introduced.
+      owner.finish(running, "success");
       expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
         true,
       );
@@ -687,7 +685,6 @@ it.each(["success", "failure", "cancelled", "unavailable"] as const)(
 it.each(["failure", "unavailable", "cancelled"] as const)(
   "keeps retained queue %s attributable despite a newer peer success, without foreign scope",
   async (outcome) => {
-    // Snapshot fixtures supply only the existing DTO; no queue transport is added.
     const base = { ...native[0], workspaceRoot: "/queue-peers" };
     invoke.mockResolvedValue([
       {

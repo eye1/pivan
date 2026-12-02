@@ -13,7 +13,6 @@ fn native_auth_story_preserves_correlation_credentials_and_unrelated_configurati
         .prefix("auth # story ")
         .tempdir()
         .unwrap();
-    // Keep app-wide integration preferences out of this synthetic SDK fixture.
     let _home = EnvVarGuard::set("HOME", root.path());
     let package = root
         .path()
@@ -91,8 +90,6 @@ fn native_auth_story_preserves_correlation_credentials_and_unrelated_configurati
         let prompt_id = format!("prompt-{index}");
         assert_eq!(event["event"]["prompt"]["id"], prompt_id);
         respond("story", "wrong-id", "must-not-be-used").unwrap();
-        // A subsequent correct response succeeds only if the helper ignores the stale one.
-        // Give its single-line readline listener time to re-arm (existing wire semantics).
         thread::sleep(Duration::from_millis(30));
         respond("story", &prompt_id, answer).unwrap();
     }
@@ -160,8 +157,6 @@ fn native_auth_story_preserves_correlation_credentials_and_unrelated_configurati
     }
     assert_eq!(fs::read(core.join("models.json")).unwrap(), config);
     assert!(!list().providers[0].stored_credential);
-    // Cancellation removes immediately; worker failures arrive only after child wait.
-    // Retain this legacy duplicate-terminal behavior, and wait before dropping the fixture.
     let mut cancelled = 0;
     let mut failed = 0;
     for _ in 0..5 {

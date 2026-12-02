@@ -127,8 +127,6 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendAbort: vi.fn(async () => undefined),
 }));
 
-// Thunk sequencing tests simulate acknowledged input through the existing input
-// mock. Exact prompt/session/id acceptance has real-service coverage separately.
 vi.mock("../features/kanban/adapters/sessionOperations", async (importOriginal) => {
   const real =
     await importOriginal<typeof import("../features/kanban/adapters/sessionOperations")>();
@@ -270,7 +268,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     const store = createTestStore();
     const snapshot = await scanCurrentWorkspace();
     vi.mocked(scanCurrentWorkspace).mockImplementationOnce(async () => {
-      // Simulate a file-watch refresh completing during transactional eligibility.
       await store.dispatch(refreshWorkspaceSummary()).unwrap();
       return snapshot;
     });
@@ -847,7 +844,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     ).unwrap();
 
     const rawPayloads = vi.mocked(piRpcSendRaw).mock.calls.map(([, payload]) => payload);
-    // Explicit override is applied; saved default is not also sent.
     expect(rawPayloads).toContain(JSON.stringify({ type: "set_thinking_level", level: "low" }));
     expect(rawPayloads).not.toContain(
       JSON.stringify({ type: "set_thinking_level", level: "high" }),
@@ -976,7 +972,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
           levels: ["off"],
         },
       });
-      // Resume requires the recorded metadata on disk, not only a stale scan projection.
       vi.mocked(readWorkspaceFile).mockImplementation(async (path) =>
         path.endsWith("kanban.json") ? JSON.stringify(metadata()) : "# Trace\n",
       );

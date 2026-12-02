@@ -10,7 +10,6 @@ export type QuestionnaireQuestion = {
   prompt: string;
   options: QuestionnaireOption[];
   allowOther: boolean;
-  /** Present only when the producer explicitly opted in with `multiSelect: true`. */
   multiSelect?: true;
 };
 
@@ -23,11 +22,6 @@ export type QuestionnaireAnswer = {
 
 export type QuestionnaireDraft = {
   answersByQuestionId: Record<string, QuestionnaireAnswer>;
-  /**
-   * Active selections of explicit multi-select questions. Listed choices keep
-   * `wasCustom: false`; at most one custom entry represents an active Other.
-   * A question with no active selection has no key.
-   */
   multiAnswersByQuestionId: Record<string, QuestionnaireAnswer[]>;
   otherTextByQuestionId: Record<string, string>;
   confirmationComment: string;
@@ -227,7 +221,6 @@ function parsePivanQuestionnaireBlocks(text: string) {
       const payload = parsePivanQuestionnaireObject(parsed);
       return payload ? [{ ...candidate, payload }] : [];
     } catch {
-      // Ignore non-JSON fenced blocks and keep scanning.
       return [];
     }
   });
@@ -236,8 +229,6 @@ function parsePivanQuestionnaireBlocks(text: string) {
 export function parsePivanQuestionnaireMessageParts(
   text: string,
 ): PivanQuestionnaireMessagePart[] | null {
-  // Without a literal protocol type or an escaped string, no block can match.
-  // Keep the original decoder for escaped JSON keys and values.
   if (
     !text.includes(PIVAN_QUESTIONNAIRE_TYPE) &&
     !text.includes(LEGACY_QUESTIONNAIRE_TYPE) &&
@@ -266,7 +257,6 @@ export function isConfirmationQuestionnaire(
   return Boolean(payload.confirmation);
 }
 
-/** True when a question's answer is complete enough to send. */
 export function isQuestionnaireQuestionAnswered(
   question: QuestionnaireQuestion,
   draft: Pick<QuestionnaireDraft, "answersByQuestionId" | "multiAnswersByQuestionId">,
@@ -282,7 +272,6 @@ export function isQuestionnaireQuestionAnswered(
   return Boolean(answer && (!answer.wasCustom || answer.label.trim()));
 }
 
-/** Every submitted answer in a draft; multi-select questions contribute several entries. */
 export function collectQuestionnaireAnswers(draft: QuestionnaireDraft): QuestionnaireAnswer[] {
   return [
     ...Object.values(draft.answersByQuestionId),
@@ -300,7 +289,6 @@ function formatMultiSelectLines(
   question: QuestionnaireQuestion,
   selections: QuestionnaireAnswer[],
 ): string[] {
-  // Payload order for listed choices, then the active Other; never click order.
   const listed = question.options.flatMap((option) =>
     selections.filter((selection) => !selection.wasCustom && selection.value === option.value),
   );
@@ -309,7 +297,6 @@ function formatMultiSelectLines(
   if (entries.length === 0) return [`- ${question.label} (${question.id}): unanswered`];
   return [
     `- ${question.label} (${question.id}):`,
-    // Indent continuation lines so multi-line custom text stays inside its bullet.
     ...entries.map((entry) => `  - ${formatAnswerText(entry).replace(/\r?\n/g, "\n      ")}`),
   ];
 }

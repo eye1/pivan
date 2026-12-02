@@ -10,7 +10,6 @@ interface ContextTile<Id extends string> {
   height: number;
 }
 
-/** Squarify the already-rounded capacity projection; never invent minimum tile areas. */
 export function layoutContextTreemap<Id extends string>(
   segments: readonly Share<Id>[],
   width: number,
@@ -31,7 +30,6 @@ export function layoutContextTreemap<Id extends string>(
   let remainingWidth = width;
   let remainingHeight = height;
 
-  // Worst aspect ratio of a row laid against the remaining rectangle's short side.
   const worst = (row: typeof pending, side: number) => {
     const sum = row.reduce((area, item) => area + item.area, 0);
     return Math.max(

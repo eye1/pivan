@@ -63,7 +63,6 @@ impl WatchInterests {
     }
 }
 
-/// Honest partial admission: preview-only candidates are not watch targets.
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WatchScopeOutcome {
@@ -80,13 +79,11 @@ fn admit_live_files(
     let mut outcome = WatchScopeOutcome::default();
     interests.live_workspace_files.sort();
     interests.live_workspace_files.dedup();
-    interests.live_workspace_files.retain(|file| {
-        match validate_live_file(workspace_root, file) {
+    interests
+        .live_workspace_files
+        .retain(|file| match validate_live_file(workspace_root, file) {
             Ok(()) => true,
             Err(error) => {
-                // This is a separate bounded read check, never watch admission.
-                // Require an existing regular target outside the workspace;
-                // names/catalog records alone cannot classify an alias as safe.
                 let preview_only = file.starts_with(workspace_root.join("tmp"))
                     && !file.components().any(|part| {
                         matches!(
@@ -110,12 +107,10 @@ fn admit_live_files(
                 }
                 false
             }
-        }
-    });
+        });
     outcome
 }
 
-/// Dropping invalidates publication and joins the native owner thread.
 pub(crate) struct FileWatcher {
     workspace_root: PathBuf,
     interests: WatchInterests,
@@ -172,7 +167,6 @@ impl FileWatcher {
     }
 }
 
-/// Replaceable watcher ownership for workspace selection changes.
 #[derive(Default)]
 pub(crate) struct FileWatcherState {
     watcher: Mutex<Option<FileWatcher>>,
@@ -184,8 +178,6 @@ fn watcher_root_needs_replacement(current_root: Option<&Path>, requested_root: &
 }
 
 impl FileWatcherState {
-    /// Keep off-thread selection/clear and interest admission atomic with respect
-    /// to each other; the selected root and its observer cannot diverge.
     pub(crate) fn with_lifecycle<T>(
         &self,
         action: impl FnOnce() -> Result<T, String>,
@@ -229,8 +221,6 @@ impl FileWatcherState {
             return Ok(());
         }
 
-        // Drop the obsolete root before registering the replacement so there is
-        // never a duplicate selected-workspace watcher.
         let interests = watcher
             .as_ref()
             .filter(|current| current.workspace_root == workspace_root)
@@ -302,8 +292,6 @@ impl FileWatcherState {
     }
 }
 
-/// No-follow, parent-first physical tmp admission. Missing components retain
-/// only surviving lexical parent inodes, allowing recreation without discovery.
 fn validate_shallow_directory(workspace_root: &Path, directory: &Path) -> Result<(), String> {
     if !directory.is_absolute()
         || !directory.starts_with(workspace_root.join("tmp"))
@@ -357,7 +345,6 @@ fn validate_live_file(workspace_root: &Path, file: &Path) -> Result<(), String> 
             .parent()
             .ok_or("Live file has no workspace ancestor")?;
     }
-    // Parent proof precedes child observation: do not even stat through aliases.
     for ancestor in chain.into_iter().rev() {
         match fs::symlink_metadata(ancestor) {
             Ok(metadata) if metadata.file_type().is_symlink() => {
@@ -394,8 +381,6 @@ fn collect_watch_roots(
         WatchRoot::recursive(workspace_root.clone(), true),
     );
 
-    // Selected-workspace metadata also supplies native maintenance hints; that
-    // authority is independent of transient external Git/Diff consumers.
     collect_checkout_git_watch_roots(&mut roots, &workspace_root, &allowed_roots);
 
     if let Some(root) = repositories_root {
@@ -545,8 +530,6 @@ fn collect_checkout_git_watch_roots(
 }
 
 fn configured_git_directory(path: &Path, allowed_roots: &[PathBuf]) -> Option<PathBuf> {
-    // Admit the normalized lexical target before any foreign-path observation.
-    // Git pointer text is not permission to stat arbitrary locations or aliases.
     let mut normalized = PathBuf::new();
     for component in path.components() {
         match component {
@@ -605,7 +588,6 @@ fn emit_event_for_path(
     sink: &impl Fn(&str, FileWatchEvent) -> Result<(), String>,
     scope: &WatchScope,
 ) {
-    // Stat at event time only after admission: the debouncer loses EventKind.
     let Some(route) = route(scope, path, || match path.try_exists() {
         Ok(true) if path.is_dir() => PathState::Directory,
         Ok(true) => PathState::File,

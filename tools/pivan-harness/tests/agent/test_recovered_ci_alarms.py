@@ -1,8 +1,3 @@
-"""Retained exact-attempt PR association; historical alarm orchestration retired.
-
-The original attempt/jobs shape remains a legacy proof oracle. Branch failure,
-recovery, unavailable and unrelated-workflow negatives live at branch-health owners.
-"""
 import copy
 import json
 

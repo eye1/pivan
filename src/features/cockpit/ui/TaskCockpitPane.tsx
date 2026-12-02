@@ -79,7 +79,6 @@ import {
   taskHasRecordedFeatureBranch,
 } from "../../git/domain/taskGitState";
 
-// This stable gesture needs dispatch, not the Pane's catalog/activity render scope.
 function useAiActivityCategoryChange() {
   const dispatch = useAppDispatch();
   return useCallback(
@@ -100,10 +99,6 @@ function useAiToolGroupChange() {
   );
 }
 
-// TaskCockpitPane — main live cockpit surface.
-// T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
-// friction, plan, tech spec and general session context live inside cockpit tabs.
-
 const NO_COMPARISON_ROOTS: ReturnType<typeof taskComparisonRoots> = [];
 
 function RetainedGitPanel({
@@ -111,10 +106,8 @@ function RetainedGitPanel({
   ...props
 }: ComponentProps<typeof TaskCockpitGitStateTab> & { associationKey: string }) {
   const active = props.active ?? true;
-  // Preserve the one-shot opening across association-driven panel remounts.
   const openingFocus = useRef<GitOpeningFocus>({ active: false, pending: false });
   const [opened, setOpened] = useState(active);
-  // A one-way lazy mount per task; association changes remount the inner panel.
   if (active && !opened) setOpened(true);
   if (!active && !opened) return null;
   return (
@@ -300,7 +293,6 @@ export function TaskCockpitPane() {
       ),
     [allReposGitStatus, cockpitKanbanCard?.task.kanban, isLoadingAllReposGitStatus],
   );
-  // Without a recorded feature branch Git is not offered, so no comparison work is activated.
   const comparisonRoots = useMemo(
     () =>
       hasTaskFeatureBranch
@@ -586,7 +578,7 @@ export function TaskCockpitPane() {
           />
         );
       case "git":
-        return null; // Lazily mounted stable panel below retains same-context review mechanics.
+        return null;
       case "ai":
         return renderAiTraceTab();
       case "details":
@@ -637,8 +629,6 @@ export function TaskCockpitPane() {
         onSelectTab={(tabId) => dispatch(cockpitRailPanelSet(tabId))}
       />
 
-      {/* Keep the portal destination stable: tab navigation must not remount
-          native disclosures, lazy bodies or questionnaire drafts in Session. */}
       <section
         className="task-cockpit-tab-panel tab-session"
         hidden={activeCockpitTab !== "session"}

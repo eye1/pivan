@@ -114,7 +114,6 @@ describe("Cockpit Friction counter integration", () => {
     expect(buttons[0].getAttribute("aria-label")).toContain("entry 2");
     buttons[0].focus();
     expect(document.activeElement).toBe(buttons[0]);
-    // Native buttons synthesize click for Enter/Space; do not add double-dispatch key handlers.
     for (const key of ["Enter", " "]) {
       fireEvent.keyDown(buttons[0], { key });
       fireEvent.keyUp(buttons[0], { key });
@@ -202,14 +201,11 @@ describe("Cockpit Friction counter integration", () => {
     await act(async () => {
       await refresh();
     });
-    // Zero entries: the tab leaves the rail, the open Friction view falls back to Session
-    // and the stored selection is untouched.
     expect(frictionTab()).toBeNull();
     expect(screen.getByRole("button", { name: "Session" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("friction");
-    // A new entry brings the tab back, selected again because it is still the stored choice.
     readWorkspaceFileMock.mockResolvedValueOnce(finding);
     await act(async () => {
       await refresh();

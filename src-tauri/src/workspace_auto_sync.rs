@@ -1,4 +1,3 @@
-//! Local preference IO and automatic-sync admission. Manual Git is deliberately separate.
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -61,7 +60,6 @@ fn initialize_at(path: &Path, legacy_root: Option<PathBuf>) -> Result<(), String
         let root = root.canonicalize().map_err(|e| e.to_string())?;
         workspaces.insert(root.to_string_lossy().into_owned(), true);
     }
-    // Persist even for fresh installs, BEFORE onboarding can save workspace.json.
     write(
         path,
         &Preferences {
@@ -126,8 +124,6 @@ pub(crate) fn set(workspace_root: String, enabled: bool) -> Result<Preference, S
     })
 }
 
-/// Called after waiting for the Git lock. A stale root/revision or unreadable
-/// preference never authorizes mutation. Existing operations finish normally.
 pub(crate) fn admitted(request: &Preference) -> Result<bool, String> {
     if !request.enabled {
         return Ok(false);

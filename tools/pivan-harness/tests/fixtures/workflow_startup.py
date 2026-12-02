@@ -1,4 +1,3 @@
-"""Minimal renamed T1378 provider capture; no live state or provider effects."""
 import json
 from pathlib import Path
 import sys

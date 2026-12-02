@@ -1,4 +1,3 @@
-//! Persisted Pi activity values and policy, independent of live sessions.
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 pub mod activity_range;
@@ -9,7 +8,6 @@ pub mod inferred_reads;
 pub mod origin;
 pub mod settings;
 
-/// Saved display classification only; never a launch role or execution claim.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PiSessionDisplayType {
@@ -68,7 +66,6 @@ pub fn bounded_session_activity_entries(
     entries.into_iter().skip(start).collect::<Vec<_>>()
 }
 
-/// Minimal read-only setting facts; never retain transcript bodies for restoration.
 pub fn resume_settings_entry(entry: &JsonValue) -> JsonValue {
     serde_json::json!({
         "id": entry["id"], "parentId": entry["parentId"], "type": entry["type"],
@@ -79,8 +76,6 @@ pub fn resume_settings_entry(entry: &JsonValue) -> JsonValue {
     })
 }
 
-/// Reopened Pi uses the last entry as leaf, then follows parent IDs, not file order.
-/// Legacy unbranched records without IDs retain their sequential interpretation.
 pub fn saved_session_settings(entries: &[JsonValue]) -> JsonValue {
     use std::collections::{HashMap, HashSet};
     let index: HashMap<_, _> = entries

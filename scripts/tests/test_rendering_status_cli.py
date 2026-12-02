@@ -1,4 +1,3 @@
-"""Exercise the real Bash wrapper without a GUI or network listener."""
 import json
 import os
 from pathlib import Path

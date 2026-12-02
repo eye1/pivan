@@ -52,7 +52,6 @@ async function count(code: string, filePath: string, ruleId: string) {
   return result.messages.filter((message) => message.ruleId === ruleId).length;
 }
 
-// Live horizontal roots plus retained feature-layer pure boundaries.
 for (const root of [
   "lib",
   "parsers",
@@ -125,7 +124,6 @@ for (const root of ["components", "surfaces", "hooks"]) {
         ["function invoke() {} invoke('cmd'); client.invoke('cmd');", 0],
         ["import { invoke } from './service'; invoke('cmd');", 0],
         ["import * as core from './service'; core.invoke('cmd');", 0],
-        // Deliberate limits: local alias/dataflow and dynamic members are not analyzed.
         ["import { invoke } from '@tauri-apps/api/core'; const call = invoke; call('cmd');", 0],
         [
           "import * as core from '@tauri-apps/api/core'; const key = 'invoke'; core[key]('cmd');",

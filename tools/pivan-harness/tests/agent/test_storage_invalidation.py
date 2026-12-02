@@ -1,4 +1,3 @@
-"""T1645: metadata hint is physically bound, protected and pre-effect only."""
 from unittest.mock import patch
 
 import pytest

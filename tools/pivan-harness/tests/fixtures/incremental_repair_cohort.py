@@ -1,4 +1,3 @@
-"""T1297 four immutable base contracts and exact provider responses."""
 import gzip
 import json
 from pathlib import Path
@@ -18,7 +17,6 @@ def load():
 def setup(root):
     from agent.test_rh_kanban_remote_ci import mod
     dataset = load()
-    # Independent synthetic unavailable sentinel, not the operator's fifth request.
     args = ["run", "list", "--repo", "eye1/pivan", "--workflow", ".github/workflows/ci.yaml",
             "--branch", "unavailable-sentinel", "--limit", "20", "--json",
             "databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle,createdAt,updatedAt"]

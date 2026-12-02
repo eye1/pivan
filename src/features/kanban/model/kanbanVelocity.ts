@@ -32,10 +32,6 @@ export type KanbanVelocityBucket = {
   total: number;
   segments: KanbanVelocitySegment[];
   executionTime: KanbanExecutionTimeStats;
-  /**
-   * Daily only: pooled median over completions on this local date and the six
-   * preceding local dates (including dates before the visible period).
-   */
   rollingExecutionTime?: KanbanExecutionTimeStats;
 };
 
@@ -339,7 +335,6 @@ function buildRollingExecutionTimeStats(
   return buildExecutionTimeStats(durations, excluded);
 }
 
-/** Rolling stats have no sample floor: any nonempty valid population plots. */
 export function getRollingExecutionTimeMedianMs(stats: KanbanExecutionTimeStats): number | null {
   return formatExecutionTimeDuration(stats.medianMs) ? stats.medianMs : null;
 }
@@ -366,7 +361,6 @@ function parseCompletionDate(value: string | null | undefined): Date | null {
 }
 
 function deriveExecutionTimeDurationMs(task: TaskSummary, completedAt: Date): number | null {
-  // Recovery belongs to approved backfill/start writers, never rendering.
   const start = parseImplementationTimestamp(task.kanban?.implementationStartedAt);
   if (start === null) return null;
   const durationMs = completedAt.getTime() - start;
@@ -468,7 +462,6 @@ function buildMonthlyBuckets(now: Date): BucketSeed[] {
   });
 }
 
-/** Anchor at local month start before shifting, including for month-end dates. */
 function addMonths(value: Date, months: number): Date {
   const month = startOfDay(value);
   month.setDate(1);

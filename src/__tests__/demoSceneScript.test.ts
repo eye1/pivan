@@ -1,5 +1,3 @@
-// The scene CLI's refusals happen before any app launches: these run the real script with --check
-// or an unwritable target, so no development app is started.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

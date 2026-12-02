@@ -1,4 +1,3 @@
-"""Trainer uses the same provider contract, never an installed topology decoder."""
 import json
 
 import pytest
@@ -26,10 +25,8 @@ def test_trainer_uses_saved_setup_with_fresh_actual_results():
     assert result["state"] == "success" and result["checks"] == ["Validate"], result
     assert result["run"] == 20 and result["attempt"] == 2
     provider.requirements = []
-    # Normal observation keeps explicit saved setup, never rediscovers remote settings.
     assert provider.observe()['state'] == 'success'
     assert not any('/branches/' in call for call in provider.calls)
-    # Explicit acquisition cannot infer CI=no from empty configuration.
     with pytest.raises(RuntimeError, match='operator must supply CI yes/no'):
         setup.discover(provider.query, REPOSITORY, 'main')
 

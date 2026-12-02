@@ -1,4 +1,3 @@
-"""Additional public-command race, ancestry, hook and observation regressions."""
 import json
 import os
 from pathlib import Path
@@ -32,7 +31,6 @@ def test_hook_changes_refuse_publication_and_preserve_partial_commit(repository,
         body = f"printf 'hook changed bytes\\n' > {REF}\n"
     elif mutation == "head":
         tree = git(root, "rev-parse", "HEAD^{tree}").decode()
-        # A hook-created sibling commit demonstrates a real HEAD race.
         body = f"new=$(printf 'other writer\\n' | git commit-tree {tree} -p HEAD)\ngit update-ref refs/heads/main $new\n"
     else:
         body = "git add -- unrelated.md\n"
@@ -66,9 +64,6 @@ def test_pre_push_rejection_is_real_failure_and_managed_records_are_readable(rep
 
 def test_remote_accepted_but_client_unknown_is_observed_without_repush(repository, tmp_path):
     root, remote = repository
-    # post-receive commits remote effects; a post-push readback refusal leaves
-    # publication unknown to this caller, not rolled back. A real git wrapper
-    # preserves all actual effects and declines only the first remote readback.
     bin_dir = root / "fixture-bin"
     bin_dir.mkdir()
     real_git = subprocess.check_output(["which", "git"], text=True).strip()
@@ -88,8 +83,6 @@ if "push" in args and result.returncode == 0:
 sys.exit(result.returncode)
 ''')
     wrapper.chmod(0o700)
-    # Select the fixture wrapper through the normal fallback route, independent
-    # of an installed managed entrypoint taking precedence on this test host.
     package = tmp_path / "fixture package"
     shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
     module = package / "managed_tools.py"

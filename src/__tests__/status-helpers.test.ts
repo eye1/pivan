@@ -11,10 +11,6 @@ import {
 import { makeTaskSummary } from "./factories/index";
 import type { EpicSummary, TaskSummary } from "../types";
 
-// ═══════════════════════════════════════════════════════════════════
-// isDoneTask / isActiveTask — regression for T0024 false-positive
-// ═══════════════════════════════════════════════════════════════════
-
 describe("isDoneTask", () => {
   it("✅ prefix → done", () => {
     expect(isDoneTask(makeTaskSummary({ statusText: "✅ Done — accepted" }))).toBe(true);
@@ -54,10 +50,6 @@ describe("isActiveTask", () => {
     expect(isActiveTask(makeTaskSummary({ statusText: "🔴 Blocked" }))).toBe(true);
   });
 });
-
-// ═══════════════════════════════════════════════════════════════════
-// computeEpicProgressPercent — exercises normalizeTaskProgressPercent
-// ═══════════════════════════════════════════════════════════════════
 
 describe("computeEpicProgressPercent", () => {
   it("returns 0 for empty task list", () => {
@@ -117,10 +109,6 @@ describe("computeEpicProgressPercent", () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════
-// compactStatus / statusToneClass
-// ═══════════════════════════════════════════════════════════════════
-
 describe("compactStatus", () => {
   it("strips verbose descriptions", () => {
     expect(compactStatus("🟡 In progress — working on feature")).toBe("Active");
@@ -141,10 +129,6 @@ describe("statusToneClass", () => {
     expect(statusToneClass("🔴 Blocked")).toBe("todo");
   });
 });
-
-// ═══════════════════════════════════════════════════════════════════
-// Epic helpers
-// ═══════════════════════════════════════════════════════════════════
 
 describe("isOngoingEpic", () => {
   it("returns false for null statusText", () => {

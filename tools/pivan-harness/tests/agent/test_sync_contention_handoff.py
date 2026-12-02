@@ -1,7 +1,3 @@
-"""Actual publisher/summary/producer preservation after overlap lock retirement.
-
-Only native outcome transport is substituted; this is not native startup proof.
-"""
 import importlib.util
 import json
 import os

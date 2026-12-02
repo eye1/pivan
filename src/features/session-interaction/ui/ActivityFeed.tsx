@@ -1,9 +1,3 @@
-/**
- * ActivityFeed — renders the Pi session activity log.
- * Extracted from PiHarnessPanel's inline IIFE (T098).
- * Handles tool-use/tool-result pairing, collapse logic,
- * streaming indicators, and special-case rendering for edit/write tools.
- */
 import React, { useEffect, useMemo, useRef } from "react";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import { MessageTraceControl } from "../../../components/MessageTraceControl";
@@ -238,7 +232,6 @@ export function ActivityFeed({
       continue;
     }
 
-    // ── Tool-use + tool-result pairing ──
     if (entry.type === "tool-use" && "id" in entry) {
       const tu = entry;
       const resultIdx = renderPlan.pairedResultIndexByToolUseIndex.get(i);
@@ -337,8 +330,6 @@ export function ActivityFeed({
           !isReadTool && resultIdx === completedActivityIndex && recentVisibleNonUserIndexes.has(i);
         rendered.push(
           <LazyActivityDetails
-            // Like thinking's open-to-lazy transition, aging remounts closed and detaches
-            // the old body. Ordinary rerenders preserve native manual disclosure choices.
             key={`${i}:${expandCompletedResult}`}
             className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}${tr.isError ? " pi-tool-error" : ""}`}
             summaryClassName="pi-entry-summary pi-tool-summary pi-tool-summary-has-route"
@@ -501,18 +492,14 @@ export function ActivityFeed({
       }
     }
 
-    // ── Hide thinking if setting enabled ──
     if (entry.type === "thinking" && hideThinking) continue;
 
     const isUser = entry.type === "user-input";
     const isInitialPrompt = entry.type === "initial-prompt";
     const isInLatestTurn = i >= currentTurnStartIdx;
 
-    // Keep current-turn text/thinking in raw <pre> mode for the whole turn.
     const isStreaming = streamingIndexes.has(i);
 
-    // Completed activity shares one slot, independently of the ten-answer budget.
-    // Aged rows switch to lazy details, detaching bodies without losing manual access.
     const isCompletedTextOrThinking =
       (entry.type === "text" || entry.type === "thinking") && !isStreaming;
     const collapse = isCompletedTextOrThinking
@@ -523,7 +510,6 @@ export function ActivityFeed({
         ? !recentVisibleNonUserIndexes.has(i)
         : !isUser && !isInLatestTurn && !recentVisibleNonUserIndexes.has(i) && !isStreaming;
 
-    // ── Pending tool detection (only when session is running) ──
     const isPendingTool =
       isRunning &&
       entry.type === "tool-use" &&

@@ -78,7 +78,6 @@ fn session_range_precedes_tail_and_respects_selected_branch_and_cutoff() {
         let parent = (i > 0).then(|| format!("m{}", i - 1));
         raw.push_str(&format!("{}\n", serde_json::json!({"type":"message","id":format!("m{i}"),"parentId":parent,"message":{"role":"user","content":"authored activity","timestamp":ts}})));
     }
-    // Later physical branch is not the selected last leaf's ancestry.
     raw.push_str(&format!("{}\n", serde_json::json!({"type":"message","id":"foreign","parentId":"m0","message":{"role":"user","content":"other branch","timestamp":last + 90_000_000}})));
     raw.push_str(&format!(
         "{}\n",
@@ -307,7 +306,6 @@ fn search_snapshot_covers_older_cross_workspace_labels_paths_and_changing_files(
         existing_session_file_path(older.to_str().unwrap()).unwrap(),
         None
     );
-    // A file lost between enumeration and metadata reading retains the established fallback.
     assert_eq!(read_session_meta(&older).label, "older-path");
 }
 
@@ -538,7 +536,6 @@ fn persisted_read_sizes_require_authoritative_successful_text() {
             "content": content, "isError": is_error
         }}));
     }
-    // Uncorrelated/pathless results cannot claim a file payload size.
     lines.push(serde_json::json!({"type": "message", "message": {
         "role": "toolResult", "toolCallId": "missing", "toolName": "read", "content": "body"
     }}));

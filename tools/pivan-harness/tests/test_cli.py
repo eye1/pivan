@@ -70,7 +70,6 @@ def test_foreground_pr_merge_named_dispatch_and_strict_arguments(tmp_path: Path,
     result = invoke("--help")
     assert result.returncode == 0, result.stderr
     assert "--skip-main-sync" in result.stdout and "--head" in result.stdout
-    # Do not admit passthrough bypass/cleanup/delegation flags, even in copied packages.
     result = invoke("--repo", str(ws), "--pr", "42", "--head", "a" * 40, "--squash", "--admin")
     assert result.returncode == 2 and "unrecognized arguments" in result.stderr
     result = invoke("--repo", str(ws), "--pr", "42", "--head", "a" * 40)
@@ -123,7 +122,6 @@ def test_version_and_doctor_report_runtime(tmp_path: Path):
     result = run("--workspace", str(ws), "doctor", "--json")
 
     report = json.loads(result.stdout)
-    # Host git/gh/recording state varies; the exit status must match the reported problems.
     assert result.returncode == (1 if load_cli().doctor_problems(report) else 0), result.stderr
     assert report["runtimeAvailable"] is True
     assert report["workspace"] == str(ws)
@@ -227,7 +225,6 @@ def test_session_workspace_wins_then_app_selection(tmp_path: Path):
     env.pop("PIVAN_WORKSPACE_ROOT")
     report = json.loads(run("doctor", "--json", cwd=tmp_path, env=env).stdout)
     assert report["workspace"] == str(selected.resolve())
-    # A dispatched command runs against the selection and receives it explicitly.
     result = run("checklist", "verify", "missing.md", cwd=tmp_path, env=env)
     assert result.returncode == 1 and "missing.md" in result.stderr
 
@@ -279,7 +276,6 @@ def test_every_named_command_help_works_anywhere_and_names_the_public_command(tm
 def test_workspace_optional_commands_run_without_workspace(tmp_path: Path):
     env = dict(os.environ, HOME=str(tmp_path / "home"))
     env.pop("PIVAN_WORKSPACE_ROOT", None)
-    # Reaches the command's own argument validation instead of the workspace refusal.
     result = subprocess.run([sys.executable, str(CLI), "task-ci-wait", "--repository", "a/b", "--base", "main",
                              "--discover-setup", "--pr", "1"], cwd=tmp_path, env=env, capture_output=True, text=True)
     assert result.returncode == 2 and "setup discovery accepts" in result.stderr, result.stderr
@@ -311,7 +307,6 @@ def test_checklist_item_operations_route_through_source_and_copied_package(tmp_p
         invalid = invoke("check", str(checklist), "A/1", "A/3")
         assert invalid.returncode == 1 and invalid.stdout == ""
         assert checklist.read_text() == content.replace("- [ ] Second", "- [x] Second")
-        # Ordinary dispatcher identity guard stays ahead of the new writer.
         (ws / "epics" / "E0005-test" / "T10000-unsafe").mkdir()
         rejected = invoke("check", str(checklist), "A/1")
         assert rejected.returncode == 1 and rejected.stdout == ""
@@ -363,8 +358,6 @@ def test_bookkeeping_policy_and_representative_public_dispatch(tmp_path: Path, c
                              "evidence": "Original failure", "reason": "Needs diagnosis", "command": "fixture smoke"}]
     record["pushback"] = {key: "Retained" for key in ("failedCheck", "observed", "expected", "repro", "evidence", "returnCriteria")}
 
-    # The matrix tests the actual policy/parser/writer in process. Only the
-    # representative dispatch and cross-process lease cases need CLI children.
     spec = importlib.util.spec_from_file_location(
         "bookkeeping_policy_" + str(copied_package), package / "runtime/agent/kanban_transition.py")
     policy = importlib.util.module_from_spec(spec)
@@ -387,8 +380,6 @@ def test_bookkeeping_policy_and_representative_public_dispatch(tmp_path: Path, c
                 if isinstance(error.code, str):
                     print(error.code, file=sys.stderr)
             except Exception:
-                # Preserve the same observable uncaught-error result as Python's
-                # process boundary, including diagnostics, rather than hiding it.
                 traceback.print_exc()
                 code = 1
         return subprocess.CompletedProcess(argv, code or 0, stdout.getvalue(), stderr.getvalue())
@@ -397,11 +388,10 @@ def test_bookkeeping_policy_and_representative_public_dispatch(tmp_path: Path, c
         return {str(p.relative_to(ws)): (p.read_bytes(), p.stat().st_ino, p.stat().st_mtime_ns)
                 for p in ws.rglob("*") if p.is_file()}
 
-    # Only four descriptive fields may change, including with live independent controls.
     for populated in (False, True):
         if populated:
             (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-            record["hitlGates"]["customApproval"] = True  # Canonical active-profile compatibility, not local-check relaxation.
+            record["hitlGates"]["customApproval"] = True
             record["scheduler"] = json.loads((PACKAGE.parents[1] / "src/__tests__/fixtures/task-run-legacy.json").read_text())["scheduler"]
             record["scheduler"].update(pauseRequested=True, stopRequested=True, sessionCostUsd=0.3)
             record["ownerSession"] = "independent-owner"
@@ -513,7 +503,6 @@ def test_bookkeeping_policy_and_representative_public_dispatch(tmp_path: Path, c
         after = snapshot()
         assert {key for key in after if after[key] != before[key]} == {
             str(path.relative_to(ws)), "tmp/.pivan-maintenance/E9999-T0999-generation.json"}
-    # The same task-directory writer lease as finalization; no .lock is created.
     import fcntl
     fd = os.open(task, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -536,7 +525,7 @@ def test_bookkeeping_policy_and_representative_public_dispatch(tmp_path: Path, c
     assert invoke("--phase", "qa").returncode == 0
     saved = json.loads(path.read_text())
     assert (saved["currentLane"], saved["substate"], saved["scheduler"]["runState"]) == ("QA", "Running", "running")
-    assert "deadline" not in saved["scheduler"]  # Normal execution retains existing inert-field cutover.
+    assert "deadline" not in saved["scheduler"]
     path.write_text(json.dumps({**record, "scheduler": None, "currentLane": "Intake", "substate": "Ready"}))
     result = invoke("--lane", "Intake", "--substate", "Ready", "--run-state", "idle")
     assert result.returncode == 0, result.stderr
@@ -556,9 +545,6 @@ def test_explicit_workspace_wins_over_environment(tmp_path: Path):
 
     assert json.loads(result.stdout)["workspace"] == str(explicit)
 
-
-# The copied layout is the stricter end-to-end boundary; source dispatch and
-# source/copied checklist primitives already have separate focused coverage.
 @pytest.mark.parametrize("copied_package", [True])
 def test_dependency_index_round_trip(tmp_path: Path, copied_package: bool):
     package = PACKAGE
@@ -588,7 +574,6 @@ def test_dependency_index_round_trip(tmp_path: Path, copied_package: bool):
 
     def invoke(*args):
         if args[0] == "index-audit":
-            # Internal to validate-harness since T1743; exercise the same script directly.
             env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(ws),
                        PIVAN_HARNESS_RUNTIME_ROOT=str(package / "runtime"))
             return subprocess.run(
@@ -628,10 +613,9 @@ def test_dependency_index_round_trip(tmp_path: Path, copied_package: bool):
         assert invoke("index-audit", "--repair").returncode == 0
         for task_id in refs:
             assert invoke("sync-progress", epic.name, task_id).returncode == 0
-        assert snapshot() == stable  # No repair/sync oscillation.
+        assert snapshot() == stable
     assert {path: path.read_bytes() for path in inputs} == inputs
 
-    # Admission refusal stays ahead of either writer, preserving all existing bytes.
     (epic / "T10000-invalid").mkdir()
     before_refusal = snapshot()
     for args in (("sync-progress", epic.name, "T1205"),):
@@ -641,7 +625,6 @@ def test_dependency_index_round_trip(tmp_path: Path, copied_package: bool):
 
 
 def help_catalog():
-    # Read only static literals: the catalog must not need runtime imports or probes.
     values = {
         node.targets[0].id: ast.literal_eval(node.value)
         for node in ast.parse(CLI.read_text()).body
@@ -689,7 +672,6 @@ def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path
     if copied_package:
         package = tmp_path / "copied package"
         shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
-        # Catalog inspection must not depend on a runnable operational helper tree.
         shutil.rmtree(package / "runtime")
     outside = tmp_path / "not a workspace"
     outside.mkdir()
@@ -708,7 +690,6 @@ def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path
     assert len(set(outputs)) == 1
     output = outputs[0]
     assert "Usage:" in output
-    # Inspect the rendered structure without pinning the page's editorial prose.
     headings = re.findall(r"^([^ \n].*):$", output, re.MULTILINE)
     assert [label for label, _ in groups] == [h for h in headings if h in dict(groups)]
     rows = [re.split(r"\s{2,}", line.strip(), maxsplit=1)
@@ -728,11 +709,9 @@ def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path
     assert unknown.returncode == 1
     assert unknown.stdout == ""
     assert "unknown command: not-a-command" in unknown.stderr
-    # A typo gets a short pointer, not the whole catalog again.
     assert "pivan-harness --help" in unknown.stderr
     assert "Task and epic lifecycle:" not in unknown.stderr
     assert not list(outside.iterdir())
-    # Built-in and catalog label columns line up.
     starts = {line.index(summary) for line in output.splitlines()
               for summary in ("Show this catalog", "Print the harness version", "Report harness, runtime")
               if summary in line}
@@ -749,7 +728,6 @@ def test_unknown_command_suggests_close_matches_without_catalog(tmp_path: Path):
     assert len(lines) == 3
     unrelated = run("zzzz", cwd=tmp_path, env=env)
     assert unrelated.returncode == 1 and "Did you mean" not in unrelated.stderr
-    # The machine JSON interface is never offered as an operator typo fix.
     assert not re.search(r"Did you mean:.*\bapp\b", run("ap", cwd=tmp_path, env=env).stderr)
 
 
@@ -861,10 +839,8 @@ def test_validator_help_source_and_copied_package_are_informational(tmp_path, co
     if copied_package:
         package = tmp_path / "copied package"
         shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
-        # Poison operational aggregate dependencies, not the owning entry points.
         for name in ("rh-index-audit.py", "rh-kanban-json-validate.py"):
             (package / "runtime/agent" / name).write_text('raise AssertionError("validation called")\n')
-    # Deliberately invalid validation content: successful help cannot be a validation pass.
     ws = workspace(tmp_path / "workspace with spaces")
     (ws / "epics/E9999-broken").mkdir()
     (ws / "epics/E9999-broken/.lock").write_text("retained lock\n")
@@ -961,14 +937,12 @@ def test_task_worktree_command_is_retired_and_creates_nothing(tmp_path: Path):
 
 
 def register_fixture_command(package: Path, name: str, relative: str) -> None:
-    """Expose a disposable helper as a named command in a copied package only."""
     cli = package / "cli.py"
     text = cli.read_text()
     cli.write_text(text.replace("COMMANDS = {\n", f"COMMANDS = {{\n    {name!r}: {relative!r},\n", 1))
 
 
 def test_dispatch_exports_selected_python_to_helpers(tmp_path: Path):
-    # Never mutate PACKAGE: other workers copy it while exercising installed layouts.
     package = tmp_path / "disposable harness with spaces"
     shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
     helper = package / "runtime" / "agent" / "print-selected-python.py"
@@ -994,7 +968,6 @@ def test_dispatch_exports_selected_python_to_helpers(tmp_path: Path):
 
 @pytest.mark.parametrize("layout", ["source", "installed"])
 def test_shell_dispatch_pins_selected_python_under_hostile_path(tmp_path: Path, layout):
-    # Disposable layouts avoid writing helpers into the checkout or installed app.
     package = tmp_path / layout / "harness package"
     shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__"))
     if layout == "installed":

@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 export type ErrorDetailsRequest = (message: string, trigger: HTMLButtonElement) => void;
 
-/** Presentation measurement only; the complete diagnostic remains owned by its source. */
 export function ErrorMessagePreview({
   message,
   className,
@@ -34,7 +33,6 @@ export function ErrorMessagePreview({
       <span ref={messageRef} className={`${className} error-message-clamped`}>
         {message}
       </span>
-      {/* Reserve the action's width even when absent so disclosure cannot cause reflow loops. */}
       <span className="error-details-action">
         {overflowing && (
           <button type="button" onClick={(event) => onViewDetails(message, event.currentTarget)}>

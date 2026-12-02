@@ -50,9 +50,6 @@ fn sync_guard(interactive: bool) -> Result<Option<std::sync::MutexGuard<'static,
     }
 }
 
-/// Cross-process exclusion shared only with canonical creation/publication.
-/// The kernel releases descriptors on cancellation/crash. Never unlink the file
-/// or hold it across a helper that takes this same exclusion.
 struct CreationMutationGuard(fs::File);
 impl Drop for CreationMutationGuard {
     fn drop(&mut self) {
@@ -475,8 +472,6 @@ pub(crate) fn sync_workspace_background_observed(
     Ok(vec![cleanup, pull])
 }
 
-/// Explicit repair formation shares the native Git mutex and canonical helper
-/// exclusion. It neither enables automatic sync nor performs implementation Start.
 pub(crate) fn create_remote_ci_repair(
     workspace: &Path,
     payload: &serde_json::Value,
@@ -729,11 +724,6 @@ fn git_add_paths(repo_root: &Path, paths: &[String]) -> Result<(), String> {
     }
 
     if !missing_paths.is_empty() {
-        // Missing paths from `git status --porcelain` represent tracked deletes
-        // or already-staged deletes. `git add -- <missing-file>` can fail with
-        // "pathspec ... did not match any files", so stage/keep the deletion via
-        // `git rm --cached --ignore-unmatch` instead. This also treats stale
-        // removed hook sentinel files as non-fatal during native Pi git sync.
         let mut args = vec![
             "rm".to_string(),
             "--cached".to_string(),
@@ -1101,9 +1091,6 @@ fn run_git_output<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<O
         .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))
 }
 
-/// Thread pool for parallel repo scanning. Created once, reused across all scans.
-/// 8 threads: benchmarked as the sweet spot for 30 repos — beyond 8 the gain
-/// plateaus because OS process-spawn overhead becomes the bottleneck.
 fn git_scan_pool() -> Result<&'static rayon::ThreadPool, String> {
     static POOL: OnceLock<Result<rayon::ThreadPool, String>> = OnceLock::new();
     POOL.get_or_init(|| {
@@ -1172,8 +1159,6 @@ fn discover_git_repo_candidates(
         }
     }
 
-    // Legacy task worktrees remain migration-discoverable, but primary clones
-    // under <workspace>/repos are intentionally not scanned.
     let legacy_worktrees_root = workspace_root.join("repos/_worktrees");
     if legacy_worktrees_root.is_dir() {
         discover_worktree_candidates(&legacy_worktrees_root, &mut candidates, &mut seen_roots)?;
@@ -1331,7 +1316,6 @@ fn upstream_ahead_behind(repo_root: &Path) -> Result<(Option<u32>, Option<u32>),
     Ok((ahead, behind))
 }
 
-// Retained for commit preflight until the T0982 execution migration.
 fn collect_git_changes(
     repo_root: &Path,
     display_prefix: Option<&str>,

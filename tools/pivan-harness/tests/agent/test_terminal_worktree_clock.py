@@ -1,4 +1,3 @@
-"""Six-hour current closed-at policy; legacy observations never supply age."""
 from datetime import timedelta
 
 import pytest
@@ -27,7 +26,6 @@ def test_legacy_clock_cannot_authorize_missing_date_or_renew_current_date():
         policy.plan_worktree(DONE, None, "new", previous, NOW + timedelta(days=90))
     decision, record = policy.plan_worktree(text, None, "new", previous, NOW + timedelta(hours=6))
     assert decision["state"] == "eligible" and record["clockAt"] == policy.iso(NOW)
-    # Observation rollback is not a second clock; compare actual current date.
     decision, _ = policy.plan_worktree(text, None, "new", record, NOW + timedelta(hours=5))
     assert decision["state"] == "retained"
 

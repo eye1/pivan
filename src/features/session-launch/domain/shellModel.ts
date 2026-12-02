@@ -9,11 +9,8 @@ export interface PiSessionTabInfo {
   sessionId: string;
   cockpitSessionId: number | null;
   label: string;
-  /** Selected history known before startup publishes activeSessionPath; current RPC identity wins. */
   resumeSessionPath?: string;
-  /** Transient launch intent, not a persisted assignment or a display-name fact. */
   launchIdentity?: PiSessionLaunchIdentity;
-  /** Validated native display fact for this exact selected history, not launch authority. */
   savedGrouping?: {
     workspaceRoot: string;
     path: string;
@@ -43,7 +40,6 @@ function taskProgressForTab(
   if (!facts || tab.cockpitSessionId === null || facts.creationSessionIds.has(tab.sessionId)) {
     return null;
   }
-  // Match Cockpit's current-association precedence, independently for every row.
   const taskPath =
     facts.sessionsById[tab.cockpitSessionId]?.taskPath ??
     facts.contextByCockpitId[tab.cockpitSessionId]?.taskPath;
@@ -77,8 +73,6 @@ export function shouldAutoFocusRegisteredPiSession(
   context?: { taskPath?: string | null } | null,
 ): boolean {
   if (sessionId.startsWith("guided-create-task-")) return true;
-  // Explicit Kanban Start and Resume both land on the new session; recovered
-  // sessions are excluded by the caller.
   return sessionId.startsWith("kanban-task-") && Boolean(context?.taskPath);
 }
 
@@ -103,7 +97,6 @@ export function mergePiSessionTabs(
         ...next[existingIndex],
         ...localTab,
         cockpitSessionId: next[existingIndex].cockpitSessionId,
-        // Registered labels project confirmed Pi facts, including background renames.
         label: next[existingIndex].label,
       };
       continue;
@@ -113,7 +106,6 @@ export function mergePiSessionTabs(
   return next;
 }
 
-/** Keep surviving positions, prune removed IDs, and append new arrivals once. */
 function reconcilePiSessionOrder(order: string[], currentIds: string[]): string[] {
   const remaining = new Set(currentIds);
   const next = order.filter((id) => remaining.delete(id));
@@ -155,16 +147,13 @@ export interface PiSessionIdentityFacts {
   >;
 }
 
-/** Recognize only the two app-generated epic assistant forms, at an identity boundary. */
 export function epicAssistantLaunchIdentity(label: string): PiSessionLaunchIdentity | undefined {
   const match = label.match(/^Epic assistant(?: · (E\d{4}) · | (E\d{4}) )(?!·)\S.*$/);
   return match ? { role: "epic", epicId: match[1] ?? match[2] } : undefined;
 }
 
-/** Bounded legacy launch names only; never extract task assignment from a title. */
 function initialSessionIdentity(tab: PiSessionTabInfo): PiSessionLaunchIdentity {
   if (tab.launchIdentity) return tab.launchIdentity;
-  // Selected Resume resolves durable facts before admitting legacy name evidence.
   if (tab.resumeSessionPath) return { role: "other" };
   if (tab.sessionId.startsWith("guided-create-task-")) {
     return { role: "creator", epicId: tab.label.match(/^Create task · [^·]+ · (E\d{4})$/)?.[1] };
@@ -185,7 +174,6 @@ function semanticIdentity(
     (tab.cockpitSessionId === null ? null : facts.sessionsById[tab.cockpitSessionId]?.taskPath) ??
     context?.taskPath;
   const task = taskPath ? facts.tasks.get(taskPath) : null;
-  // A present but stale/malformed assignment must not resurrect an old launch epic.
   const saved = tab.savedGrouping;
   const currentPath = facts.rpcSessionPaths?.[tab.sessionId];
   const validSaved =
@@ -194,8 +182,6 @@ function semanticIdentity(
     (!currentPath || currentPath === saved.path) &&
     (saved.epicId === null || facts.epicIds.has(saved.epicId));
   const fallbackEpic = saved ? (validSaved ? saved.epicId : undefined) : launch.epicId;
-  // Resume's default ordinary launch is not fresh role intent. A real non-Resume
-  // launch keeps precedence; recovered display facts never become launch authority.
   const savedType =
     validSaved && tab.resumeSessionPath === saved.path && isPiSessionDisplayType(saved.displayType)
       ? saved.displayType
@@ -219,7 +205,6 @@ function sameIdentity(a: SessionSemanticIdentity, b: SessionSemanticIdentity) {
 
 const roleRank = { epic: 0, creator: 1, task: 2, other: 3 };
 
-/** Stable display projection: live facts are separate; removal never flushes a sort. */
 export function reconcilePiSessionPlacement(
   previous: PiSessionPlacementState,
   tabs: PiSessionTabInfo[],

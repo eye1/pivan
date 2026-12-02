@@ -1,8 +1,3 @@
-"""Finite explicit legacy proof budgets and exact-attempt manifest identity.
-
-The historical disposable task-observer detail store is retired. Branch health
-owns durable facts; explicit hosted coverage/repair keep independent proof reads.
-"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -14,7 +9,6 @@ TASK_SECONDS = 45
 
 
 class ObservationBudgetExceeded(Exception):
-    """Separate from provider failures so domain fallback cannot consume exhaustion."""
     def __init__(self, message, *, cacheable=False):
         super().__init__(message)
         self.cacheable = cacheable
@@ -36,7 +30,6 @@ class Budget:
 
 
 def identity(repository, run, required_checks):
-    """A complete provider manifest permits a pinned exact-attempt CLI read."""
     if (run.get("status") != "completed" or not isinstance(run.get("conclusion"), str)
         or not run["conclusion"] or run.get("event") != "push"
         or type(run.get("attempt")) is not int or run["attempt"] < 1

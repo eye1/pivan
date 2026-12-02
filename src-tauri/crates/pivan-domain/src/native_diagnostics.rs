@@ -1,4 +1,3 @@
-//! Observed process facts and diagnostic classification, never signal authority.
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,8 +33,6 @@ pub struct Usage {
 
 pub type Measurements = BTreeMap<u32, Result<Usage, String>>;
 
-/// Keep the first measurements only when both observations prove the same cohort.
-/// This validates display provenance; it grants no process termination capability.
 pub fn stable_values(
     processes: &[Process],
     after_processes: &[Process],
@@ -78,12 +75,9 @@ pub fn looks_like_pi_command(row: &Row) -> bool {
     if matches!(basename, "pi" | "[pi]") {
         return true;
     }
-    // Only the node script position identifies Pi; an arbitrary tool argument does not.
     if basename != "node" {
         return false;
     }
-    // ps does not quote paths with spaces. The app launches node + script + flags;
-    // stop at the first flag boundary instead of accepting later argument matches.
     let script = row
         .command
         .trim()
@@ -101,7 +95,6 @@ pub fn looks_like_pi_command(row: &Row) -> bool {
                 && (script.ends_with("/cli.js") || script.ends_with("/pi.mjs"))))
 }
 
-/// Bound both process-table work and direct native probes, independently of primary sampling.
 pub const PI_TREE_MAX_ROWS: usize = 8_192;
 pub const PI_TREE_MAX_PROCESSES: usize = 128;
 
@@ -114,8 +107,6 @@ pub enum PiMemoryUnavailable {
     Overflow,
 }
 
-/// Current-app direct Pi roots plus their live attached descendants, sorted/deduplicated.
-/// Parent edges are retained for comparison across cuts; no detached-process recovery.
 pub fn pi_tree(rows: &[Row], app_pid: u32) -> Result<Vec<(u32, u32)>, PiMemoryUnavailable> {
     if rows.len() > PI_TREE_MAX_ROWS {
         return Err(PiMemoryUnavailable::ProcessLimit);
@@ -149,7 +140,6 @@ pub fn pi_tree(rows: &[Row], app_pid: u32) -> Result<Vec<(u32, u32)>, PiMemoryUn
             return Err(PiMemoryUnavailable::ProcessLimit);
         }
         if let Some(descendants) = children.get(&row.pid) {
-            // Zombies are not live memory members; do not cross their unprovable edges.
             pending.extend(
                 descendants
                     .iter()
@@ -161,7 +151,6 @@ pub fn pi_tree(rows: &[Row], app_pid: u32) -> Result<Vec<(u32, u32)>, PiMemoryUn
     Ok(members.into_iter().collect())
 }
 
-/// Edge comparison of two validated, bounded `pi_tree` cuts.
 pub struct PiTreeComparison {
     stable_pids: Vec<u32>,
     skipped_edges: usize,
@@ -189,7 +178,6 @@ impl PiTreeComparison {
         self.stable_pids.iter().copied()
     }
 
-    /// The app's birth gates the sum but its footprint is never included.
     pub fn footprint(
         &self,
         app_pid: u32,

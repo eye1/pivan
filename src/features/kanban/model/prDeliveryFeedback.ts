@@ -1,6 +1,5 @@
 import type { KanbanRepository } from "../../../shared/kanban";
 
-/** Recorded facts only; acknowledgement never hides unfinished delivery. */
 export function recordedOpenPullRequests(repositories: KanbanRepository[]): string[] {
   const identities = new Map<string, string>();
   for (const repository of repositories) {

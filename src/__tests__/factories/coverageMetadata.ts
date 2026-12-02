@@ -5,7 +5,6 @@ import { makeKanbanMetadata } from "./index";
 export const coverageVariants = ["omitted", "plain", "merge"] as const;
 export type CoverageVariant = (typeof coverageVariants)[number];
 
-/** Decode actual wire JSON instead of bypassing the repaired codec with a DTO. */
 export function decodedCoverageMetadata(
   overrides: Parameters<typeof makeKanbanMetadata>[0],
   variant: CoverageVariant,

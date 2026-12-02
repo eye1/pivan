@@ -1,4 +1,3 @@
-"""T1459 accepts post-observation task/catalog races, not target replacement."""
 from copy import deepcopy
 import json
 

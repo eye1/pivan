@@ -1,4 +1,3 @@
-/** Saved preference contract shared by launch and app settings. */
 export type DefaultPiThinkingLevel = string | null;
 
 export function formatPiThinkingLevelLabel(level: DefaultPiThinkingLevel): string {

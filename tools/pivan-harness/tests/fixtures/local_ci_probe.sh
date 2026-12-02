@@ -1,6 +1,4 @@
 #!/bin/bash
-# Native-tool-shaped recording stubs: no Python startup for each npm/Cargo/probe.
-# The real local CI shell still owns dispatch, environment, ordering and failures.
 invocation=$1
 shift
 name=${invocation##*/}

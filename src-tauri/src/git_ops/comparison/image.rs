@@ -1,4 +1,3 @@
-//! Scope-specific bounded raster reads; admission and revision checks stay in comparison.
 use super::{
     git, output_bounded, text, ComparisonContent, ComparisonEntry, GitComparison, NativeDiff,
 };
@@ -34,8 +33,6 @@ pub(super) fn relative(
     {
         return Err("Invalid repo-relative comparison path".into());
     }
-    // Admit the parent, not the leaf: a dangling/escaping leaf symlink must become
-    // an unreadable preview, never be followed or substituted with another side.
     let parent = reader.admit(
         &root
             .join(path.parent().unwrap_or(Path::new("")))
@@ -102,8 +99,6 @@ fn working(file: &Path) -> GitImagePreview {
 fn blob(root: &Path, revision: &str, path: &str, source: &'static str) -> GitImagePreview {
     let read = || -> Result<Vec<u8>, GitImagePreview> {
         let spec = format!("{revision}:{path}");
-        // Verify mode as well as size: a symlink blob containing image bytes is
-        // still a symlink, not a raster file. Literal pathspecs preserve punctuation.
         let mode = if revision.is_empty() {
             git(
                 root,

@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { EpicTaskTemplate } from "../../features/session-launch/domain/epicTaskTemplates";
 
-// Exact workspace pilot retained as a source regression fixture, not a scaffold default.
 const pilot = readFileSync("src/__tests__/fixtures/full-release.md", "utf8");
 export function makeReleaseTemplate(
   workspaceRoot = "/workspace",

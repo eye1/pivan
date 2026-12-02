@@ -85,7 +85,6 @@ export function PiSessionHarnessStack({
   );
 }
 
-/** Local input lifetime only; provider owns the deferred display projection. */
 function useSessionListInteraction(
   tabs: PiSessionTabView[],
   setInteraction: (held: boolean, safeRelease?: boolean) => void,
@@ -111,8 +110,6 @@ function useSessionListInteraction(
   }, [tabs]);
 
   useEffect(() => {
-    // Fresh outside input is a safe boundary after close-induced blur/window loss.
-    // Blur, removal, unmount and async close settlement themselves never release.
     const outside = (event: Event) => {
       if (event.target instanceof Node && list.current?.contains(event.target)) return;
       const focus = !!list.current?.contains(document.activeElement);
@@ -135,7 +132,6 @@ function useSessionListInteraction(
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("keydown", outside, true);
       window.removeEventListener("blur", windowBlur);
-      // Retain any pending placement while the list is hidden/unmounted.
       setInteraction(true);
     };
   }, [setInteraction, list]);
@@ -199,8 +195,6 @@ function useSessionListInteraction(
         publish();
       },
       onContextMenu(event: React.MouseEvent<HTMLDivElement>) {
-        // Preserve useAppLifecycle's existing no-default-menu contract locally.
-        // There is no custom session menu; DOM leave/blur is NOT menu dismissal.
         event.preventDefault();
       },
     },

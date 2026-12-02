@@ -1,4 +1,3 @@
-//! Settings read/modify/write preserves unrelated keys and historical fallback/partial effects.
 use pivan_domain::pi_history::settings::frontend_to_settings_key;
 use serde_json::Value;
 
@@ -7,7 +6,6 @@ pub trait SettingsStore {
     fn write(&self, content: &str) -> Result<(), String>;
 }
 
-/// Caller holds the storage lock for the complete narrow read/modify/write.
 pub fn write_control_key(
     store: &impl SettingsStore,
     key: &str,

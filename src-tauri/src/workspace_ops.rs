@@ -35,9 +35,6 @@ use std::sync::{Mutex, OnceLock};
 use pivan_domain::workspace::files::{FileSearchResult, FileTreeEntry};
 use pivan_domain::workspace::{WorkspaceCurrentUser, WorkspaceSummary};
 
-// Durable persistence for the operator-selected workspace root. Stored under the
-// macOS app-support directory so a Finder/Spotlight launch (no env var, no
-// nested cwd) still remembers the workspace across relaunches.
 const LEGACY_REPOHUB_APP_SUPPORT_RELATIVE_DIR: &str = "Library/Application Support/com.repohub.gui";
 const WORKSPACE_STATE_FILE_NAME: &str = "workspace.json";
 const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize Pivan workspace scaffold";
@@ -194,9 +191,6 @@ pub(crate) fn read_task_screenshot(
     )
 }
 
-/// Read-only absence observation, not a directory admission/navigation permit.
-/// Walk from a canonical authorized root without following aliases. Only an OS
-/// NotFound at a safe component proves absence; files, aliases and IO errors do not.
 pub(crate) fn directory_missing_beneath(root: &Path, requested: &Path) -> Result<bool, String> {
     let root = root.canonicalize().map_err(|e| e.to_string())?;
     if !requested.is_absolute()
@@ -235,8 +229,6 @@ pub(crate) fn workspace_directory_missing(
     directory_missing_beneath(&root, Path::new(&path))
 }
 
-/// Fresh physical-only browsing admission; legacy explicit alias previews stay separate.
-/// Parent-first checks do not promise atomicity against adversarial filesystem races.
 pub(crate) fn read_physical_workspace_directory(
     path: String,
 ) -> Result<Vec<FileTreeEntry>, String> {
@@ -526,8 +518,6 @@ fn runtime_workspace_slot() -> &'static Mutex<Option<PathBuf>> {
     SLOT.get_or_init(|| Mutex::new(None))
 }
 
-/// Read-only selected-root fact. Diagnostics must not use current_workspace_root:
-/// its persisted-root recovery can publish a selection during an unrelated probe.
 pub(crate) fn runtime_workspace_root() -> Option<PathBuf> {
     runtime_workspace_slot()
         .lock()
@@ -570,9 +560,6 @@ fn persisted_workspace_state_path_for(relative_dir: &str) -> Option<PathBuf> {
     pivan_app_support_home_dir().map(|home| home.join(relative_dir).join(WORKSPACE_STATE_FILE_NAME))
 }
 
-/// Persist a validated workspace root so it survives app relaunch. Selection is
-/// an acknowledged durable transaction: callers must not report success or set
-/// the runtime slot when the state file cannot be written.
 fn persist_workspace_selection(path: &Path) -> Result<(), String> {
     let state_path = persisted_workspace_state_path()
         .ok_or_else(|| "Failed to persist workspace selection: HOME is not set".to_string())?;
@@ -600,11 +587,6 @@ fn persist_workspace_selection(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Read the persisted workspace root, if any. Returns `None` when the current
-/// file is unreadable or malformed so startup setup can recover truthfully. If
-/// the current Pivan state file is absent, recover one selected-workspace value
-/// from the legacy RepoHub app-support path, validate it as a workspace, and
-/// backfill only the current Pivan `workspace.json` file.
 fn load_persisted_workspace_root() -> Option<PathBuf> {
     use crate::workspace_selection_diagnostics::{self as diagnostics, SelectionReadOutcome};
     let Some(state_path) = persisted_workspace_state_path() else {
@@ -640,8 +622,6 @@ fn load_persisted_workspace_root() -> Option<PathBuf> {
     selected
 }
 
-/// Read-only upgrade signal, captured before onboarding writes any selection.
-/// A malformed current selection must not fall through to a legacy selection.
 pub(crate) fn legacy_auto_sync_workspace() -> Option<PathBuf> {
     let current = persisted_workspace_state_path()?;
     let root = match fs::metadata(&current) {
@@ -674,15 +654,10 @@ fn read_workspace_root_from_state_file(state_path: &Path) -> Option<PathBuf> {
     Some(expand_home_path(root))
 }
 
-/// Forget the persisted and in-memory workspace selection so the next launch
-/// returns to first-run setup. Used by the "change/reset workspace" action.
 pub(crate) fn clear_workspace_selection() -> Result<(), String> {
     lifecycle::clear(&NativeWorkspace)
 }
 
-/// Minimal JSON string encoder for the persisted state payload (escapes the
-/// characters that matter for filesystem paths without pulling serde into the
-/// write path).
 fn json_string(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
@@ -873,7 +848,6 @@ pub(crate) struct WorkspaceOwnedTemplateDriftReport {
     changed_required_files: Vec<String>,
 }
 
-/// Read-only observation: no extras enumeration, selection, setup or auth effects.
 pub(crate) fn run_workspace_template_check(
     workspace_path: &str,
 ) -> Result<WorkspaceOwnedTemplateDriftReport, String> {
@@ -912,7 +886,6 @@ fn check_owned_workspace_template(
             && is_template_required_file(file.path)
     }) {
         report.checked_required_file_count += 1;
-        // Inspect each fixed component without following symlinks (including broken ones).
         let mut candidate = root.clone();
         let mut missing = false;
         for component in Path::new(file.path).components() {
@@ -949,7 +922,6 @@ fn check_owned_workspace_template(
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
-            // Do not block on a swapped-in FIFO or follow a swapped-in final symlink.
             options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
         }
         let input = options
@@ -1033,8 +1005,6 @@ fn copy_workspace_scaffold(target: &Path) -> Result<(), String> {
         .map_err(|err| format!("Failed to create {}: {}", target.display(), err))?;
 
     for relative in WORKSPACE_SCAFFOLD_DIRS {
-        // Scratch is allocated by the descriptor-relative marker helper below.
-        // create_dir_all would follow an existing tmp symlink.
         if *relative == "tmp" {
             continue;
         }
@@ -1076,8 +1046,6 @@ fn copy_workspace_scaffold(target: &Path) -> Result<(), String> {
     materialize_scaffold_artifacts(target)
 }
 
-// Retained output storage is not a scratch seed or a tracked embedded marker.
-// Exclusive descriptor-relative creation refuses collisions without following them.
 fn materialize_scaffold_artifacts(target: &Path) -> Result<(), String> {
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::OpenOptionsExt;
@@ -1099,8 +1067,6 @@ fn materialize_scaffold_artifacts(target: &Path) -> Result<(), String> {
     Ok(())
 }
 
-// Scratch-only Spotlight hint, not a mutable embedded asset. Keep both the
-// existing seed and new marker descriptor-relative so tmp cannot redirect writes.
 fn materialize_scaffold_scratch(target: &Path, gitkeep_bytes: &[u8]) -> Result<(), String> {
     use std::fs::File;
     use std::os::fd::{AsRawFd, FromRawFd};
@@ -1119,7 +1085,6 @@ fn materialize_scaffold_scratch(target: &Path, gitkeep_bytes: &[u8]) -> Result<(
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
         .open(target)
         .map_err(|error| fail(target, error))?;
-    // Pin both directories. A replaced tmp path cannot redirect the marker write.
     let made = unsafe { libc::mkdirat(root.as_raw_fd(), c"tmp".as_ptr(), 0o777) };
     if made < 0 {
         let error = std::io::Error::last_os_error();
@@ -1137,7 +1102,6 @@ fn materialize_scaffold_scratch(target: &Path, gitkeep_bytes: &[u8]) -> Result<(
     if fd < 0 {
         return Err(fail(&scratch_path, std::io::Error::last_os_error()));
     }
-    // Each successful descriptor is owned exactly once by File.
     let scratch = unsafe { File::from_raw_fd(fd) };
     for (name, relative, bytes) in [
         (c".gitkeep", ".gitkeep", gitkeep_bytes),

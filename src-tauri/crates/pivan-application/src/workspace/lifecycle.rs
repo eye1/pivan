@@ -1,14 +1,9 @@
-//! Selected-root ownership and setup sequencing. Successful persistence precedes
-//! scanning and runtime publication; failures do not roll back earlier effects.
-//! Watcher/maintenance replacement is transport composition, not this capability.
 use pivan_domain::workspace::lifecycle::{
     WorkspaceClonePlan, WorkspaceCloneResult, WorkspaceScaffoldPlan, WorkspaceValidationResult,
 };
 use pivan_domain::workspace::WorkspaceSummary;
 use std::path::{Path, PathBuf};
 
-/// Selection storage includes native format/legacy-read diagnostics. Reads may
-/// restore a validated legacy selection, exactly as the existing adapter does.
 pub trait Selection {
     fn runtime_root(&self) -> Option<PathBuf>;
     fn compatible_root(&self, root: &Path) -> bool;
@@ -71,9 +66,6 @@ pub fn clear(io: &impl Selection) -> Result<(), String> {
     Ok(())
 }
 
-/// Concrete clone process and generated scaffold resources stay outer. Plans are
-/// freshly observed at execution, never reusable authorization tokens. Partial
-/// artifacts survive every failure; this interface provides no rollback action.
 pub trait Setup: Selection {
     fn expand_target(&self, raw: &str) -> PathBuf;
     fn clone_plan(&self, target: PathBuf, remote: String) -> WorkspaceClonePlan;
@@ -152,7 +144,6 @@ pub fn finalize_clone(
     })
 }
 
-/// Fresh filesystem facts and bounded manifest preview, not a generic repository.
 pub trait SetupFacts {
     fn target_exists(&self, path: &Path) -> bool;
     fn target_is_directory(&self, path: &Path) -> bool;

@@ -1,4 +1,3 @@
-"""Real helper/Git interference fixture, only in the marked disposable app workspace."""
 import json
 import os
 from pathlib import Path
@@ -14,8 +13,6 @@ def recover_attempt(command, workspace, root, env):
     shim = root / "attempt-git"
     shim.mkdir()
     wrapper = shim / "git"
-    # Steal exactly the helper's stage->commit boundary. Real Git performs every
-    # mutation; the hook/index guards and publisher are not mocked or disabled.
     wrapper.write_text("#!" + sys.executable + "\n" +
         "import os,subprocess,sys\nfrom pathlib import Path\n" +
         f"real={real_git!r}\nmarker=Path({str(root / 'attempt-interference')!r})\n" +
@@ -47,8 +44,6 @@ def recover_attempt(command, workspace, root, env):
     known = json.loads(pending.stdout)
     assert known["task_id"] == retained["task_id"]
     assert not list(channel.glob("receipt-*.json"))
-    # Simulate independently completed operational sync while automatic sync is
-    # Off. Reconciliation itself must never enable it or push unknown ancestry.
     subprocess.run([real_git, "push", "origin", known["commit"] + ":main"],
                    cwd=workspace, check=True, capture_output=True)
     published = subprocess.run(reconcile, cwd=workspace, env=env, capture_output=True, text=True, timeout=30)

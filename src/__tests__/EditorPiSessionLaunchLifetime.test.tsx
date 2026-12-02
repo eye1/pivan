@@ -95,8 +95,6 @@ function mountActions() {
       return { actions: current, open };
     },
     mountedCleanups() {
-      // React 19 effect storage: inspect the actual installed cleanup, not a new
-      // effect factory that React can replace without rerunning an empty-deps effect.
       const internal = root as unknown as { _internalRoot: { current: Fiber } };
       const pending = [internal._internalRoot.current];
       let probe: Fiber | undefined;

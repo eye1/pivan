@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Observe exact-current-head required CI for a bounded interval. Never mutate."""
 from __future__ import annotations
 
 import argparse
@@ -38,7 +37,6 @@ def cancel(_signum, _frame):
 
 
 class Provider:
-    """All requests, including pagination and identity reads, share one deadline."""
     def __init__(self, deadline, clock=time.monotonic):
         self.deadline, self.clock, self.error = deadline, clock, None
 
@@ -52,8 +50,6 @@ class Provider:
         env["GIT_TERMINAL_PROMPT"] = "0"
         process = None
         try:
-            # Disk-backed capture avoids unbounded memory consumption. API pages
-            # are bounded by the evaluator; reject oversized/truncated evidence.
             with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
                 process = subprocess.Popen(["gh", *args], env=env, stdout=out, stderr=err,
                                            start_new_session=True)
@@ -72,7 +68,6 @@ class Provider:
             raise ProviderError(self.error) from exc
         finally:
             if process is not None and process.poll() is None:
-                # gh owns this new process group. Never signal unrelated holders.
                 try:
                     os.killpg(process.pid, signal.SIGKILL)
                 except ProcessLookupError:
@@ -114,7 +109,6 @@ def wait(repository, number, head, base, *, max_seconds=300, interval=30,
                     setup.recheck()
                 observed = required_hosted_checks.evaluate(provider.query, repository, pr,
                                                            setup.record if setup is not None else None)
-                # Always rebind after scope/job reads; old-head green cannot pass.
                 evidence = observed
                 identity(provider.query, repository, number, head, base)
                 if setup is not None:
@@ -123,8 +117,6 @@ def wait(repository, number, head, base, *, max_seconds=300, interval=30,
                 if final or (evidence and evidence["state"] == "failed"):
                     raise
                 result["incompleteObservation"] = str(exc)
-                # The normal observation used its budget, not the reserved final
-                # one. Do not misclassify this as permission to skip the final read.
                 pause(max(0, final_at - clock()))
                 continue
             result["observations"] += 1
@@ -171,7 +163,6 @@ def wait(repository, number, head, base, *, max_seconds=300, interval=30,
     except ChangedTarget as exc:
         result.update(outcome="changed-target", reason=str(exc))
     except ProviderError as exc:
-        # Never downgrade a known terminal failure to a harmless timeout.
         result.update(outcome="failed" if evidence and evidence["state"] == "failed" else "provider-error",
                       reason=str(exc), incompleteObservation=True)
     except RuntimeError as exc:

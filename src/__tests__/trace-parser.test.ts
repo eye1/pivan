@@ -6,10 +6,6 @@ import {
 } from "../shared/documents/trace-parser";
 import { mixedTraceContent, traceBodyMarkers } from "./factories/trace";
 
-// ---------------------------------------------------------------------------
-// parseTraceDocument
-// ---------------------------------------------------------------------------
-
 describe("parseTraceDocument", () => {
   const traceContent = `← [checklist](../checklist.md)
 
@@ -81,8 +77,8 @@ More work.
         fence,
         "### 2026-10-06 15:00 — example",
         "### 2026-10-07 15:00",
-        marker[0] === "`" ? "~~~" : "```", // other fence cannot close this block
-        marker.slice(1), // shorter fence cannot close this block
+        marker[0] === "`" ? "~~~" : "```",
+        marker.slice(1),
         marker + " not a closing fence",
         marker,
         "- body after fence",

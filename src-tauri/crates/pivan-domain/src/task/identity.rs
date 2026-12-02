@@ -1,4 +1,3 @@
-//! Canonical selectors and historical evidence aliases (never selectors).
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -60,8 +59,6 @@ pub fn valid_task_reference(value: &str) -> bool {
     path_parts(value).is_some_and(|(_, task)| task_parts(task).is_some())
 }
 
-/// Ordered lexical outcomes let adapters interleave canonical target checks,
-/// preserving the first error without giving domain code an I/O callback.
 pub type HistoricalPathOutcome = Result<(String, String), String>;
 
 pub fn parse_historical_paths(content: &[u8]) -> Result<Vec<HistoricalPathOutcome>, String> {

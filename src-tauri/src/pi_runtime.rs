@@ -309,8 +309,6 @@ fn command_first_line(program: &str, args: &[&str]) -> Option<String> {
     .map(str::to_string)
 }
 
-/// About reports only the selected Pi, retaining the CLI artifact path rather
-/// than confusing the bundled Node launcher with Pi itself.
 pub(crate) fn selected_diagnostic(
     resource_dir: Option<&Path>,
     node: &ExecResolution,

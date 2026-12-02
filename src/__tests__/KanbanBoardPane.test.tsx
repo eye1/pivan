@@ -120,7 +120,6 @@ function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata
   });
 }
 
-// Keep historical board fixtures as legacy input; production metadata has no task clock.
 type LegacySchedulerFixture = NonNullable<KanbanMetadata["scheduler"]> & { deadline?: unknown };
 
 function schedulerMetadata(
@@ -281,7 +280,6 @@ describe("KanbanBoardPane", () => {
       expect(loadKanbanFilterPrefs().filtersCollapsed).toBe(revision % 2 === 1);
       expect(readToolbar().toggleFilters).toBe(toggleFilters);
     }
-    // A batch still uses functional updates, rather than captured display state.
     act(() => {
       toggleFilters();
       toggleFilters();
@@ -1653,9 +1651,6 @@ describe("KanbanBoardPane", () => {
   });
 
   it("protects the connected eligibility → confirmation → cancel story and rejected cards without state mutation", async () => {
-    // Real board/card policy, confirmation wiring, selectors and Redux reducers.
-    // External model/settings services are replaced above. Confirmed launch is outside
-    // this story: cancellation/rejection must never reach its callback.
     const eligible = makeTaskSummary({
       slug: "eligibility-anchor",
       taskCreationState: "finalized",
@@ -1703,7 +1698,6 @@ describe("KanbanBoardPane", () => {
     await waitFor(() =>
       expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull(),
     );
-    // Creating stubs are intentionally filtered by the production board projection.
     expect(screen.queryByText("creating-anchor")).toBeNull();
     const rejected = screen.getByText("blocked-anchor").closest("article")!;
     expect(within(rejected).getByRole("button", { name: "Start task" })).toBeEnabled();

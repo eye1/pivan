@@ -8,7 +8,6 @@ from pathlib import Path
 import re
 import sys
 
-# Direct shell invocation also needs the runtime path utilities.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from task_scratch import task_workspace, task_scratch_path, no_symlink_components
 from task_worktree_owner import git, git_path, owner, registration_paths
@@ -31,7 +30,6 @@ def canonical_task(workspace: Path, selector: str, context: str = "") -> Path | 
         elif contextual and selector in (contextual.name, contextual.name[:5]):
             task = contextual
         else:
-            # No glob metacharacters or selected-epic inference in owner resolution.
             if not re.fullmatch(r"[A-Za-z0-9._-]+", selector):
                 raise ValueError("invalid task selector; supply a full task path")
             pattern = selector + "-*" if re.fullmatch(r"T[0-9]{4}", selector) else selector
@@ -46,7 +44,6 @@ def canonical_task(workspace: Path, selector: str, context: str = "") -> Path | 
 
 
 def source_alias_segment(repo: str) -> str:
-    # Preserve the established alias grammar (distinct from worktree segments).
     import hashlib
     name = repo.strip().removesuffix(".git")
     lower = name.lower()
@@ -82,15 +79,12 @@ def established_branch(task: Path, workspace: Path, repo: str, primary: Path,
         elif record.get("pullRequests"):
             raise ValueError("existing PR association has no source branch; reconcile the exact task/repository")
     scratch = task_scratch_path(task, workspace)
-    # Use the same collision-safe alias spelling as source setup.
     alias_segment = source_alias_segment(repo)
     aliases = [scratch / "source-worktrees" / alias_segment]
     default_alias = scratch / "source-worktree"
     aliases.append(default_alias)
     targets = {}
     default_branch = None
-    # Direct task-worktree callers may have no setup metadata or aliases yet.
-    # Read only this primary's bounded current registrations, not other roots/history.
     if (primary / ".git").exists():
         inventory = git(primary, "worktree", "list", "--porcelain")
         if len(inventory) > 1024 * 1024 or inventory.count("worktree ") > 4096:
@@ -131,8 +125,6 @@ def established_branch(task: Path, workspace: Path, repo: str, primary: Path,
             raise ValueError("relative source alias identity is uncertain")
         target = raw_target
         if not os.path.lexists(target):
-            # A dead link is not owner proof. Only exact current recorded branch
-            # identity in the configured namespace may be recreated, never pruned.
             expected = {worktree_path(repo, branch): branch for branch in branches}
             if target not in expected:
                 other = any(record.get("name") != repo and isinstance(record.get("name"), str)
@@ -157,7 +149,7 @@ def established_branch(task: Path, workspace: Path, repo: str, primary: Path,
         _, common = registration_paths(target)
         if common != Path(git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir")):
             if alias == default_alias:
-                continue  # A default alias may belong to another source repository.
+                continue
             raise ValueError("source alias repository identity conflicts with selected primary")
         receipt = owner(target)
         if (not receipt.get("exclusive") or receipt.get("workspace") != str(workspace)

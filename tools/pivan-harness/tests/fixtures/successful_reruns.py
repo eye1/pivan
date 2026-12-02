@@ -1,4 +1,3 @@
-"""Sanitized T1373 same-run attempt replay, never a live incident mutation."""
 import gzip
 import json
 from pathlib import Path

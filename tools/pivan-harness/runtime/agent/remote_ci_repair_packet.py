@@ -1,14 +1,10 @@
-"""Maintained normal-task packet for a verified whole-run failure inventory."""
 import json
 from pathlib import Path
 
 
 def literal(value):
-    # JSON escapes embedded newlines/control text; indent the whole external value.
     return "    " + json.dumps(value, ensure_ascii=True, sort_keys=True) + "\n"
 
-
-# Explicit operator grant (T1757): only the conditional post-fix verification below may rerun a workflow.
 SCHEDULE_RULE = ("Scheduled-workflow post-fix verification applies when the verified event is `schedule`, or when the workflow "
                  "definition has a schedule trigger even though the selected run used another event. In that case the authorized "
                  "repair worker is explicitly permitted, after the correction is present on the affected branch, to start one fresh "
@@ -77,7 +73,6 @@ Use normal task Start and the epic repos.json/router; no implementation is autho
 ## Verified provenance
 
 {literal(facts)}""")
-        # Metadata comes from canonical publication, never provider-supplied prose.
         initial = (task / "checklist.md").read_text().splitlines()
         creator_metadata = next(line for line in initial if line.startswith("**Created by:**"))
         timestamp_metadata = next(line for line in initial if line.startswith("**Created at:**"))
@@ -181,6 +176,4 @@ Provider unavailable/recovered/stale/ambiguous input cannot imply verified curre
         config["repositories"] = [{"name": facts["catalogRepo"], "baseBranch": facts["baseBranch"],
                                    "featureBranch": None, "deployTarget": None, "pullRequests": []}]
         config["handoffNextAction"] = "Explicit normal Start; diagnose all verified failures of this run attempt in this owning task."
-        # Preserve canonical new-task controls. A receipt-less run has no original
-        # actor/gates to inherit; normal Start rechecks this owner's actual controls.
         path.write_text(json.dumps(config, indent=2) + "\n")

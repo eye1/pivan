@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Provider-free Pi 1.5.0 wire-shape fixture; no real execution/timing claims."""
 import json
 from datetime import datetime, timezone
 import os
@@ -115,10 +114,8 @@ def main():
                 emit({"type": "message_update", "message": message,
                       "assistantMessageEvent": {"type": kind, "delta": delta, "contentIndex": 0, **extra}})
 
-            time.sleep(1)  # known pre-output wait
+            time.sleep(1)
             update("thinking_start")
-            # Real supported queue facts provide semantic flushes even in a hidden
-            # WebView; assertions here prove event-driven DOM, not animation clocks.
             for _ in range(20 if text == "timing-long" else 10):
                 update("thinking_delta", "Synthetic thinking. ")
                 emit({"type": "queue_update", "steering": [], "followUp": []})
@@ -141,7 +138,7 @@ def main():
                                       {"type": "text", "text": "A measured answer burst. " * 10}, call]
             else:
                 message["content"] = [{"type": "thinking", "thinking": "Synthetic visible thinking."}]
-            message["usage"] = {"output": 999, "input": 0}  # deliberately not the answer numerator
+            message["usage"] = {"output": 999, "input": 0}
             emit({"type": "message_end", "message": message})
             emit({"type": "turn_end", "message": message})
             persist(message)
@@ -158,7 +155,6 @@ def main():
             emit({"type": "agent_settled", "aborted": False})
             continue
         if text in ("widget-evidence", "widget-evidence-live"):
-            # Targeted Indicators fixture: real raw wire/native projection, no tools/providers.
             for index in range(12):
                 for tool_name, args, failed in (
                     ("read", {"path": str(workspace / f"generated-evidence-{index}.txt"), "offset": index, "limit": 80}, False),
@@ -179,8 +175,6 @@ def main():
                 emit({"type": "agent_settled", "aborted": False})
             continue
         if text == "inline-diffs":
-            # Real edit/write wire shapes against fixture files: an edit, a write over
-            # an existing file and a write that creates a file (empty previous content).
             (workspace / "smoke-edit.txt").write_text("alpha\nline two\n")
             (workspace / "smoke-over.txt").write_text("old content\n")
             (workspace / "smoke-new.txt").unlink(missing_ok=True)
@@ -207,7 +201,6 @@ def main():
             emit({"type": "agent_settled", "aborted": False})
             continue
         if text.startswith("You are a dedicated Pivan widget-analysis session"):
-            # The normal prompt was persisted above; capture only, never publish tickets.
             active = False
             emit({"type": "agent_settled", "aborted": False})
             continue
@@ -216,12 +209,12 @@ def main():
         emit({"type": "message_update", "assistantMessageEvent": {"type": "toolcall_start", "contentIndex": 0, "id": call_id, "toolName": "bash"}})
         emit({"type": "message_update", "assistantMessageEvent": {"type": "toolcall_delta", "contentIndex": 0, "delta": json.dumps(call["arguments"])}})
         if text == "stream":
-            continue  # Allows inspection of early identity/arguments before Stop.
+            continue
         emit({"type": "message_update", "assistantMessageEvent": {"type": "toolcall_end", "contentIndex": 0, "toolCall": call}})
         persist({"role": "assistant", "content": [call], "timestamp": int(time.time() * 1000)})
         emit({"type": "tool_execution_start", "toolCallId": call_id, "toolName": "bash", "args": call["arguments"]})
         if text == "hold":
-            continue  # Allows live execution timer and cancellation inspection.
+            continue
         content = [{"type": "text", "text": "Offline fixture result; duration is synthetic."}]
         emit({"type": "tool_execution_end", "toolCallId": call_id, "toolName": "bash", "result": {"content": content}, "isError": False, "durationMs": 6000})
         persist({"role": "toolResult", "toolCallId": call_id, "toolName": "bash", "content": content, "isError": False, "durationMs": 6000, "timestamp": int(time.time() * 1000)})

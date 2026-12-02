@@ -1,5 +1,3 @@
-//! Fixed-state, resumable immediate-entry observations. Never recurse or retain
-//! per-file membership; equality is only against the committed sample interval.
 use super::{io_reason, pin, Directory, Node, Record};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -27,8 +25,6 @@ pub(in super::super) fn add(digest: &mut [u8; 32], name: &[u8], node: Node) {
     for n in node.birth.unwrap_or_default() {
         hash.update(n.to_le_bytes());
     }
-    // Each raw directory name occurs once. XOR makes enumeration order irrelevant;
-    // SHA-256 collision resistance is a best-effort change hint, not containment.
     for (out, byte) in digest.iter_mut().zip(hash.finalize()) {
         *out ^= byte;
     }
@@ -48,8 +44,6 @@ pub(super) struct Observer {
     pub(super) changed: bool,
 }
 impl Observer {
-    /// One charged start/entry/EOF. At most one additional DIR, fixed digest, and
-    /// bounded root key/path are retained. Incomplete passes never prove stability.
     pub(super) fn step(
         &mut self,
         records: &mut BTreeMap<String, Record>,

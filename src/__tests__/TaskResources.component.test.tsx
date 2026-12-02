@@ -173,7 +173,6 @@ describe.each(["kanban", "cockpit"] as const)(
       missing = false;
       await act(async () => finish());
       await waitFor(() => expect(view.resources().getAllByRole("listitem")).toHaveLength(5));
-      // Positive readable empty folders restore actions, not just the card shell.
       vi.mocked(sourceService.readSourceDirectory).mockResolvedValue([]);
       vi.mocked(workspaceService.readWorkspaceDirectory).mockImplementation(async (path) => {
         if (path === task.path || path === "/ws/artifacts/E0001") return listings[path];
@@ -216,7 +215,6 @@ describe.each(["kanban", "cockpit"] as const)(
           view.resources().queryByRole("button", { name: /^Reveal Legacy content/ }),
         ).not.toBeInTheDocument(),
       );
-      // A second hidden-target recheck must not hide the replacement task.
       vi.mocked(workspaceService.workspaceDirectoryMissing).mockReturnValueOnce(
         new Promise((resolve) => {
           finish = resolve;
@@ -1452,7 +1450,6 @@ describe.each(["kanban", "cockpit"] as const)("%s same-repository allocations (T
     const cardB = revealB().closest("li")!;
     expect(within(cardA).getByText(allocA.path)).toBeVisible();
     expect(within(cardB).getByText(allocB.path)).toBeVisible();
-    // Visible (not hover-only) branch distinction on each card.
     expect(within(cardA).getByText("task/allocation-a")).toBeVisible();
     expect(within(cardB).getByText("task/allocation-b")).toBeVisible();
     const gitButtons = view.resources().getAllByRole("button", { name: /^Open .*in Git view/ });
@@ -1524,7 +1521,6 @@ describe.each(["kanban", "cockpit"] as const)("%s same-repository allocations (T
         kanban: makeKanbanMetadata({ repositories: [...withPrs].reverse() }),
       }),
     );
-    // Reordered metadata keeps each DOM record bound to its own allocation.
     expect(records()[1]).toBe(first);
     expect(records()[1]).toHaveTextContent("task/allocation-a");
     expect(errors.mock.calls.some((call) => String(call[0]).includes("same key"))).toBe(false);

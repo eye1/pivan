@@ -1,5 +1,3 @@
-//! Shared session requests. The model interprets operator intent; native owns provenance,
-//! target/snapshot binding, durable attempt evidence and the final launch boundary.
 use pivan_application::task_authority::start;
 use pivan_domain::task_authority::{
     valid_request_id as valid_id, StartAttempt as Attempt, StartRequest as Request,
@@ -20,7 +18,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// A reference to a live native claim, never a cached authorization token.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct StartClaim {
@@ -32,7 +29,6 @@ pub(crate) struct StartClaim {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Context {
     schema_version: u8,
-    // Read old contexts without advertising a new handoff capability.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     merge_handoff: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -54,8 +50,6 @@ pub(crate) struct Channel {
     lease: retention::Lease,
     creation: creation::Requests,
     models_enabled: bool,
-    /// Fresh post-identity-change capability: guided-creator delegation only.
-    /// It carries no Start, operator-message, completion or merge authority.
     delegation_only: bool,
 }
 impl Drop for Channel {
@@ -63,8 +57,6 @@ impl Drop for Channel {
         if self.models_enabled {
             models::mark_closed(&self.directory);
         }
-        // A failed marker write preserves the channel as unknown. The lease is still
-        // held here and may also be inherited by a not-yet-reaped worker.
         if (!self.worker_started || !self.completion_enabled)
             && self.creation.safe_to_close()
             && self.attempts.values().all(|attempt| {
@@ -183,8 +175,6 @@ impl Channel {
                 "Task-start store root is an alias; preserve it for reviewed recovery".into(),
             );
         }
-        // The native-selected parent can include macOS /var -> /private/var.
-        // Normalize that known root once; retention never follows channel aliases.
         let canonical_root = root.canonicalize().map_err(|e| e.to_string())?;
         let root = canonical_root.as_path();
         let _transaction = retention::prepare(root)?;
@@ -216,7 +206,6 @@ impl Channel {
         Ok(Some(channel))
     }
 
-    /// Creates one private channel directory under an already prepared store.
     fn open(root: &Path, context: Context, runtime: &Path) -> Result<Self, String> {
         let temporary = tempfile::Builder::new()
             .prefix("session-")
@@ -249,10 +238,6 @@ impl Channel {
         })
     }
 
-    /// After native confirmation of the resulting conversation, provision a fresh
-    /// delegation-only capability. Nothing is copied: no messages, attempts,
-    /// requests, consent, run or transcript identity. Only the caller task path is
-    /// kept so its current Stop/Pause still binds creator launches.
     pub(crate) fn renew_delegation(
         &self,
         workspace: &Path,
@@ -284,15 +269,11 @@ impl Channel {
         Ok(fresh)
     }
 
-    /// Publish the child-visible link from this revoked origin to its fresh successor.
     pub(crate) fn link_successor(&self, successor: &Path) -> Result<(), String> {
         creation::revoke(&self.directory, Some(successor))
     }
 
-    /// Called only by the explicit operator-input command, never generated prompts/tool output.
-    /// No semantic inference: the trusted coding model cites this message in its request.
     pub(crate) fn operator_input(&mut self, message: &str) -> Result<(), String> {
-        // A session switch disables this authority, not ordinary operator chat.
         if self.invalidated || self.delegation_only {
             return Ok(());
         }
@@ -300,8 +281,6 @@ impl Channel {
             return Ok(());
         }
         if self.messages.len() >= 64 {
-            // Bound live consent references without making long sessions unsendable.
-            // Retained records remain evidence; expired IDs cannot authorize requests.
             self.messages.remove(0);
         }
         let token = tempfile::Builder::new()
@@ -321,7 +300,6 @@ impl Channel {
             &self.directory.join(format!("operator-{id}.json")),
             &json!({"id":id,"message":message}),
         )?;
-        // Native memory, not editable evidence files, proves this message's provenance.
         self.messages.push(id.clone());
         write(
             &self.directory.join("operator-message.json"),
@@ -520,8 +498,6 @@ impl Channel {
     }
     pub(crate) fn invalidate(&mut self) {
         if !self.invalidated && (self.creation.enabled() || self.models_enabled) {
-            // Best effort: a missing marker only degrades the helper to the old
-            // timeout. Native admission below still refuses this origin.
             let _ = creation::revoke(&self.directory, None);
         }
         self.invalidated = true;
@@ -531,7 +507,6 @@ impl Channel {
         self.invalidated
     }
 
-    /// Same-worker continuation only; this grants no Start or operator-message consent.
     pub(crate) fn check_connection_recovery(&self, task: &str, rpc: &str) -> Result<(), String> {
         if self.invalidated
             || self.delegation_only
@@ -627,8 +602,6 @@ mod repair_tests;
 #[path = "task_start_tests.rs"]
 mod tests;
 
-// Live native UI intent only. Disk records never restore consent on app restart.
-// This is a bounded pending gesture map, not a worker registry, queue or lifecycle.
 static REPAIR_INTENTS: std::sync::Mutex<BTreeMap<String, (PathBuf, String)>> =
     std::sync::Mutex::new(BTreeMap::new());
 
@@ -658,8 +631,6 @@ pub(crate) fn capture_repair(workspace: &Path, result: &Value) -> Result<(), Str
     Ok(())
 }
 
-/// Repair is a deterministic publication origin, never a guided/message origin.
-/// Existing native startup ownership surrounds this one exact commitment and spawn.
 pub(crate) fn begin_repair(
     workspace: &Path,
     key: &str,
@@ -704,8 +675,6 @@ pub(crate) fn check_worker_controls(target: &str) -> Result<(), String> {
 fn verify_target(workspace: &Path, target: &str) -> Result<(), String> {
     canonical_target(workspace, target)?;
     check_worker_controls(target)?;
-    // An explicit operator request is not an automatic successor retry. Prior
-    // failed attempts are observations; current execution controls still bind.
     let path = Path::new(target).join("kanban.json");
     if path.exists() {
         let metadata = read_metadata(&path)?;

@@ -49,8 +49,6 @@ export function FileContextMenu({
     const placeMenu = () => {
       const bounds = menuRef.current?.getBoundingClientRect();
       if (!bounds) return;
-      // Sources rows can sit near the window bottom. Keep every action reachable,
-      // including Delete at the end, without changing the selected entry.
       setPosition({
         left: Math.max(8, Math.min(menu.x, window.innerWidth - bounds.width - 8)),
         top: Math.max(8, Math.min(menu.y, window.innerHeight - bounds.height - 8)),

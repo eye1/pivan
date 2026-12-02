@@ -49,7 +49,6 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
   };
 }
 
-// Mock localStorage since the slice reads/writes from it
 const storage: Record<string, string> = {};
 
 beforeEach(() => {
@@ -336,10 +335,6 @@ describe("guided Create autostart persistence", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Initial state
-// ---------------------------------------------------------------------------
-
 describe("uiPrefsSlice — initial state", () => {
   it("has sensible defaults", () => {
     const state = reducer(undefined, { type: "@@INIT" });
@@ -363,20 +358,12 @@ describe("uiPrefsSlice — initial state", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// sidebarViewChanged
-// ---------------------------------------------------------------------------
-
 describe("uiPrefsSlice — sidebarViewChanged", () => {
   it("changes sidebar view", () => {
     const state = reducer(undefined, actions.sidebarViewChanged("project"));
     expect(state.sidebarView).toBe("project");
   });
 });
-
-// ---------------------------------------------------------------------------
-// sidebarWidthChanged
-// ---------------------------------------------------------------------------
 
 describe("uiPrefsSlice — sidebarWidthChanged", () => {
   it("updates sidebar width and persists", () => {
@@ -385,10 +372,6 @@ describe("uiPrefsSlice — sidebarWidthChanged", () => {
     expect(localStorage.setItem).toHaveBeenCalledWith("pivan.sidebar-width", "400");
   });
 });
-
-// ---------------------------------------------------------------------------
-// hideDoneToggled
-// ---------------------------------------------------------------------------
 
 describe("uiPrefsSlice — hideDoneToggled", () => {
   it("toggles from false to true", () => {
@@ -403,10 +386,6 @@ describe("uiPrefsSlice — hideDoneToggled", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// cockpitRailPanelSet
-// ---------------------------------------------------------------------------
-
 describe("uiPrefsSlice — cockpitRailPanelSet", () => {
   it("switches active cockpit tab", () => {
     const state = reducer(undefined, actions.cockpitRailPanelSet("git"));
@@ -419,10 +398,6 @@ describe("uiPrefsSlice — cockpitRailPanelSet", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// sidebarHiddenSet
-// ---------------------------------------------------------------------------
-
 describe("uiPrefsSlice — sidebarHiddenSet", () => {
   it("hides sidebar and persists", () => {
     const state = reducer(undefined, actions.sidebarHiddenSet(true));
@@ -430,10 +405,6 @@ describe("uiPrefsSlice — sidebarHiddenSet", () => {
     expect(localStorage.setItem).toHaveBeenCalledWith("pivan.sidebar-hidden", "true");
   });
 });
-
-// ---------------------------------------------------------------------------
-// defaultPiModelSet / defaultPiModelCleared
-// ---------------------------------------------------------------------------
 
 describe("uiPrefsSlice — default Pi model", () => {
   it("sets and persists the GUI-local default model", () => {
@@ -457,10 +428,6 @@ describe("uiPrefsSlice — default Pi model", () => {
     expect(localStorage.setItem).toHaveBeenCalledWith("pivan.default-pi-model", "null");
   });
 });
-
-// ---------------------------------------------------------------------------
-// defaultPiThinkingLevelSet / defaultPiThinkingLevelCleared
-// ---------------------------------------------------------------------------
 
 describe("uiPrefsSlice — default Pi thinking level", () => {
   it("initial state is null (Use Pi default)", () => {
@@ -487,11 +454,6 @@ describe("uiPrefsSlice — default Pi thinking level", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
-// cockpitShown / cockpitHidden
-// ---------------------------------------------------------------------------
-
 describe("uiPrefsSlice — cockpit visibility", () => {
   it("cockpitShown sets visible to true", () => {
     const state = reducer(undefined, userCockpitShown());
@@ -504,10 +466,6 @@ describe("uiPrefsSlice — cockpit visibility", () => {
     expect(state.cockpitVisible).toBe(false);
   });
 });
-
-// ---------------------------------------------------------------------------
-// AI messages picker
-// ---------------------------------------------------------------------------
 
 describe("uiPrefsSlice — Latest AI category filters", () => {
   it("remembers user-selected categories for the app session without persisting", () => {
@@ -655,10 +613,6 @@ describe("uiPrefsSlice — Debug tool types", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// notifications
-// ---------------------------------------------------------------------------
-
 describe("uiPrefsSlice — notifications", () => {
   it("stores low-severity auto-dismissing info notifications", () => {
     const state = reducer(
@@ -720,10 +674,6 @@ describe("uiPrefsSlice — notifications", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// defaultKanbanQaSmokeGateSet / defaultKanbanReviewPrGateSet / defaultKanbanDeployReleaseGateSet
-// ---------------------------------------------------------------------------
-
 describe("uiPrefsSlice — Kanban Start HITL gate defaults", () => {
   it("initializes all gate defaults to false (autonomous by default)", () => {
     const state = reducer(undefined, { type: "@@INIT" });
@@ -778,10 +728,6 @@ describe("uiPrefsSlice — Kanban Start HITL gate defaults", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// workspaceErrorSet
-// ---------------------------------------------------------------------------
-
 describe("uiPrefsSlice — workspaceErrorSet", () => {
   it("sets an error message", () => {
     const state = reducer(undefined, actions.workspaceErrorSet("404: Not Found"));
@@ -794,10 +740,6 @@ describe("uiPrefsSlice — workspaceErrorSet", () => {
     expect(state.workspaceError).toBeNull();
   });
 });
-
-// ---------------------------------------------------------------------------
-// extraReducers
-// ---------------------------------------------------------------------------
 
 describe("uiPrefsSlice — extraReducers", () => {
   it("selection/taskOpened resets sidebarView to tasks", () => {

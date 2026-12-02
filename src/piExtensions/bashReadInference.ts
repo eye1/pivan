@@ -1,21 +1,14 @@
-// Pure recognition of plain Bash file reads for Cockpit's inferred read widgets.
-// Display metadata only: never authorization, never evaluation or execution, and
-// independent of the tool boundary guard's decisions.
 import type { ShellNode } from "./toolBoundaryParser.ts";
 
 type BashReadRange =
   | { kind: "whole" }
   | { kind: "tail"; count: number }
-  // Inclusive 1-based line ranges; "$" is the file's last line.
   | { kind: "lines"; ranges: Array<[number, number | "$"]> };
 export type BashReadCommand = "cat" | "nl" | "head" | "tail" | "sed" | "awk";
 export type BashReadOperand = { path: string; command: BashReadCommand; range: BashReadRange };
 export type BashReadContext = {
-  /** Absolute physical starting cwd bound for this invocation. */
   cwd: string;
-  /** Bound literal values (for example origin PIVAN_* values). */
   literals: Record<string, string>;
-  /** Proven alias → physical path prefixes, applied like the log-origin path. */
   pathAliases?: Record<string, string>;
 };
 
@@ -36,7 +29,6 @@ const WORD_TYPES = new Set([
   "variable_name",
 ]);
 
-/** Same rule as the log-reference path: absolute, no control characters, no `..`. */
 function normalizeReadPath(path: string): string | undefined {
   if (!path.startsWith("/") || Array.from(path).some((char) => char.charCodeAt(0) < 32))
     return undefined;
@@ -62,11 +54,6 @@ function resolvePath(
   return alias ? normalizeReadPath(aliases[alias] + target.slice(alias.length)) : target;
 }
 
-/**
- * Static word value or undefined. Unlike the guard's decoder, an unquoted bound
- * literal is accepted when its value cannot split or glob; that is equivalent to
- * the quoted form for reading purposes. Unbound names are unresolved.
- */
 function readWord(node: ShellNode, literals: Record<string, string>): string | undefined {
   const allowed = (n: ShellNode): boolean =>
     !n.named || (WORD_TYPES.has(n.type) && n.children.every(allowed));
@@ -113,7 +100,6 @@ function readWord(node: ShellNode, literals: Record<string, string>): string | u
   return quote ? undefined : result;
 }
 
-/** True when a word has an unquoted glob or brace character (bash would expand it). */
 function unquotedPattern(text: string): boolean {
   let quote = "";
   for (let i = 0; i < text.length; i++) {
@@ -136,11 +122,6 @@ function wordsOnly(node: ShellNode): boolean {
   );
 }
 
-/**
- * Whole-call structural gate: only `;`/newline and `&&` chains of simple commands,
- * assignments and declarations made of plain words. Pipelines, `||`, `&`,
- * redirections, subshells, substitutions, loops, heredocs and globs reject all.
- */
 function structurallySupported(node: ShellNode): boolean {
   if (node.type === "program" || node.type === "list") {
     const allowedToken = node.type === "list" ? "&&" : ";";
@@ -197,7 +178,6 @@ function awkRange(program: string): [number, number] | undefined {
 
 type Recognized = { command: BashReadCommand; files: string[]; range: BashReadRange };
 
-/** One simple command's read operands, or undefined for anything unsupported. */
 function recognizeCommand(name: string, args: string[]): Recognized | undefined {
   const files = (values: string[]) => values.filter((value) => value !== "-");
   if (name === "cat") {
@@ -231,7 +211,6 @@ function recognizeCommand(name: string, args: string[]): Recognized | undefined 
     };
   }
   if (name === "sed") {
-    // sed numbers lines across all its inputs, so only one file keeps ranges exact.
     if (args[0] !== "-n") return undefined;
     const scripts: string[] = [];
     let i = 1;
@@ -254,10 +233,6 @@ function recognizeCommand(name: string, args: string[]): Recognized | undefined 
   return undefined;
 }
 
-/**
- * Ordered read operands for a parsed Bash command. Any unsupported structure
- * anywhere yields nothing; unsupported individual commands contribute nothing.
- */
 export function recognizeBashReads(root: ShellNode, context: BashReadContext): BashReadOperand[] {
   if (root.type !== "program" || !structurallySupported(root)) return [];
   if (!context.cwd.startsWith("/")) return [];
@@ -275,8 +250,6 @@ export function recognizeBashReads(root: ShellNode, context: BashReadContext): B
     else literals[name] = value;
   };
   const declare = (node: ShellNode) => {
-    // `export NAME=value` binds like an assignment; other declarations and unset
-    // make the named literals unknown rather than modeling their semantics.
     const exporting = node.children.some((child) => !child.named && child.type === "export");
     for (const child of node.children) {
       if (exporting && child.type === "variable_assignment") assign(child);
@@ -310,7 +283,6 @@ export function recognizeBashReads(root: ShellNode, context: BashReadContext): B
           : undefined;
       return;
     }
-    // Per-command environment prefixes are not modeled as reads.
     if (typeof name !== "string" || prefixed) return;
     const args = node.children
       .filter((child) => child.named && child !== commandName)

@@ -1,4 +1,3 @@
-"""Read-only bounded task-reference selection; eligibility grants no task effects."""
 from __future__ import annotations
 
 import json
@@ -46,7 +45,6 @@ def names(directory, pattern):
 
 
 def catalog_names(text):
-    """Catalog names are identity hints only; N/A uses the independent trusted reader."""
     records = parse_catalog(text).get("ciExpectations", {}).get("repositories", [])
     result = {}
     for record in records:
@@ -84,10 +82,9 @@ def references(metadata, logical):
 
 
 def monitoring_status(text):
-    """Read canonical lifecycle without lending historical metadata close authority."""
     canonical = re.findall(r"^## Status:[ \t]*(.+)$", text, re.M)
     if not canonical:
-        return status(text)  # Preserve standalone legacy admission and ambiguity checks.
+        return status(text)
     require(len(canonical) == 1, "ambiguous canonical task lifecycle")
     sections = []
     for line in text.splitlines():
@@ -110,14 +107,13 @@ def lifecycle(text, now):
         dates = re.findall(r"^\*\*Closed at:\*\*[ \t]*(.*?)[ \t]*$", text, re.M)
         require(len(dates) <= 1, "closed reference has no unique canonical Closed at")
         if not dates:
-            return state, None  # Authoritative legacy exclusion, not failed input.
+            return state, None
         closed = dates[0]
         require(instant(closed) <= instant(now), "closed reference has future Closed at")
     return state, closed
 
 
 def reconcile(workspace, value, now, enroll, *, deadline=None):
-    """Rotate finite local reads; failed reads retain last-good facts, not empty health."""
     deadline = min(time.monotonic() + 20, deadline if deadline is not None else float("inf"))
     cache = value.setdefault("taskReferences", {})
     errors = value.setdefault("taskReferenceErrors", {})
@@ -162,7 +158,7 @@ def reconcile(workspace, value, now, enroll, *, deadline=None):
     if complete:
         for decisions in (cache, errors):
             for path in set(decisions) - {str(path) for path in paths}:
-                del decisions[path]  # Authoritative removal, not a failed read.
+                del decisions[path]
     cursor = value.get("referenceCursor", 0) % max(1, len(paths))
     ordered = paths[cursor:] + paths[:cursor]
     processed = 0
@@ -181,7 +177,7 @@ def reconcile(workspace, value, now, enroll, *, deadline=None):
             state, closed = lifecycle(text, now)
             excluded = state in TERMINAL and closed is None
             if excluded:
-                refs = set()  # No repository metadata is needed to prove non-candidacy.
+                refs = set()
             else:
                 try:
                     metadata = json.loads(read_file(fd, "kanban.json"))
@@ -192,7 +188,6 @@ def reconcile(workspace, value, now, enroll, *, deadline=None):
             for task in value["tasks"].values():
                 if not excluded and task["taskPath"] in {str(relative), absolute}:
                     refs.add((task["repository"], task.get("base")))
-            # Pin the directory path too: replacement cannot lend an old fd eligibility.
             current = os.stat(workspace / relative, follow_symlinks=False)
             require((current.st_dev, current.st_ino) == (os.fstat(fd).st_dev, os.fstat(fd).st_ino),
                     "task reference directory replaced")
@@ -231,7 +226,6 @@ def reconcile(workspace, value, now, enroll, *, deadline=None):
 
 
 class MonitorCatalog:
-    """One observation's equivalent primary/main proof, never merge admission."""
     def __init__(self, workspace, repositories, deadline):
         self.workspace, self.deadline = workspace, deadline
         candidates = set()
@@ -251,7 +245,7 @@ class MonitorCatalog:
                     if hint['hostedCi'] is False:
                         candidates.add(str((task.parent / 'repos.json').relative_to(workspace)))
                 except (OSError, ValueError, RuntimeError, KeyError, TypeError):
-                    pass  # Hints can only decline omission, never establish trust.
+                    pass
         self.paths = sorted(candidates)
         self.initial = None
         self.failure = None
@@ -261,8 +255,6 @@ class MonitorCatalog:
         root = self.workspace
         require((root / '.git').is_dir() and not (root / '.git').is_symlink()
                 and root.resolve(strict=True) == root, 'monitor catalog needs exact primary workspace')
-        # rev-parse applies output options in argument order: root, full commit,
-        # then full symbolic ref. Keep this fresh on both initial and final reads.
         identity = git(root, 'rev-parse', '--show-toplevel', 'HEAD', '--symbolic-full-name', 'HEAD',
                        deadline=self.deadline).splitlines()
         require(len(identity) == 3 and Path(identity[0]).resolve() == root
@@ -328,17 +320,14 @@ class MonitorCatalogScope:
 
 
 def no_ci(workspace, repo, *, deadline=None, verified=None, catalog_view=None):
-    """Reuse exact trusted catalog/scope reads within this observation only."""
     records, errors, snapshots = {}, set(), {}
     for ref in repo["eligibility"]["references"]:
         if deadline is not None and time.monotonic() >= deadline:
-            return {}  # Unvisited/conflicting inputs cannot establish omission.
+            return {}
         if not ref.get("base"):
             continue
         try:
             task = Path(ref["taskPath"])
-            # Each association still binds a canonical, nonsymlink task. Only the
-            # shared catalog read is reused; no feature-controlled or dirty input.
             relative = task.relative_to(workspace)
             require(len(relative.parts) == 3 and relative.parts[0] == "epics"
                     and re.fullmatch(r"E[0-9]{4,}-.+", relative.parts[1])
@@ -347,11 +336,7 @@ def no_ci(workspace, repo, *, deadline=None, verified=None, catalog_view=None):
                     and (task / "checklist.md").is_file(), "canonical task context required")
             key = (task.parent, repo["repository"], ref["base"])
             if key not in snapshots:
-                snapshots[key] = None  # A failed scoped read is not retried per reference.
-                # An untrusted local hint can only decline omission. Do not spend
-                # five Git processes proving catalogs that cannot even nominate
-                # this exact scope as CI=no. Every actual omission still requires
-                # the unchanged committed-clean-main Snapshot and final rechecks.
+                snapshots[key] = None
                 directory = os.open(task.parent, FLAGS)
                 try:
                     hint = parse(read_file(directory, "repos.json"), repo["repository"], ref["base"])

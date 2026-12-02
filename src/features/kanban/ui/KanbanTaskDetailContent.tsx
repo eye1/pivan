@@ -71,7 +71,6 @@ function DetailField({
   );
 }
 
-/** Display-only rows: recorded evidence joins notes with line breaks or `; `. */
 function evidenceItems(evidence: string | null | undefined): string[] {
   return (evidence ?? "")
     .split(/\r?\n|;\s+/)

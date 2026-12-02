@@ -89,7 +89,6 @@ function renderPane() {
         thinking: false,
         operator: false,
       },
-      // bash is classified into the "other" tool group (T1830 replaced the single tool category).
       cockpitAiToolGroups: { read: false, write: false, other: true },
     },
     piRpc: {
@@ -142,7 +141,6 @@ describe("Cockpit Debug automatic selected originals (actual pane)", () => {
     expect(piRpcHydrateActivityEntry).toHaveBeenCalledTimes(2);
     expect(piRpcHydrateActivityEntry).toHaveBeenCalledWith(useRef, "tool-use");
     expect(piRpcHydrateActivityEntry).toHaveBeenCalledWith(resultRef, "tool-result");
-    // No neighbouring-entry prefetch and no history reads for entries that already carry refs.
     expect(piRpcLoadSessionActivity).not.toHaveBeenCalled();
     const state = () => store.getState().piRpc.sessions["rpc-1"].activityLog;
     const unselected = state().find(
@@ -150,7 +148,6 @@ describe("Cockpit Debug automatic selected originals (actual pane)", () => {
     );
     expect(unselected).toBeDefined();
     expect(unselected).not.toHaveProperty("hydratedEntry");
-    // Leaving Debug releases the only consumer's bodies.
     act(() => {
       store.dispatch(cockpitRailPanelSet("session"));
     });

@@ -5,11 +5,6 @@ import { join, extname, resolve, dirname } from "node:path";
 const SRC_DIR = resolve(__dirname, "..");
 const APP_CSS_PATH = join(SRC_DIR, "App.css");
 
-/**
- * Extract all distinct class names from a CSS string.
- * Handles: .class, .class:hover, .class::after, .parent .child
- * Strips pseudo-classes/elements and bracket attribute selectors.
- */
 function readCssWithImports(path: string, seen = new Set<string>()): string {
   const resolvedPath = resolve(path);
   if (seen.has(resolvedPath)) return "";
@@ -28,7 +23,6 @@ function readCssWithImports(path: string, seen = new Set<string>()): string {
 
 function extractClassNames(css: string): string[] {
   const seen = new Set<string>();
-  // Match `.` followed by a CSS identifier
   const classRegex = /\.([a-zA-Z_][\w-]*)/g;
   let match;
   while ((match = classRegex.exec(css)) !== null) {
@@ -37,7 +31,6 @@ function extractClassNames(css: string): string[] {
   return [...seen].sort();
 }
 
-/** Find all .tsx and .ts files under a directory (recursive). */
 function collectTsFiles(dir: string): string[] {
   const results: string[] = [];
   for (const entry of readdirSync(dir)) {
@@ -57,20 +50,10 @@ function collectTsFiles(dir: string): string[] {
   return results;
 }
 
-/**
- * Returns true if `className` appears as a word in the content.
- * Uses a regex with start/end boundaries to avoid matching substrings.
- *
- * Only matches literal class names. Template literals like
- * `prefix-${variable}` are NOT detected — classes built this way
- * should be refactored to explicit literals so static analysis works.
- */
 function classUsedInFiles(className: string, contents: readonly string[]): boolean {
   const regex = new RegExp(
     `(?:className|class|(?:["'\\\`]))[^"'\`]*\\b${escapeRegex(className)}\\b`,
   );
-  // A literal match is necessary for this unchanged regex to match. Avoid expensive
-  // scans of large source/test files that cannot contain the requested class.
   return contents.some((content) => content.includes(className) && regex.test(content));
 }
 
@@ -78,18 +61,14 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Find all compound-selector parent classes in CSS: .parentA .childB, .parentA > .childB */
 function findCompoundParents(css: string): Map<string, Set<string>> {
-  // Maps parent class → set of child classes it scopes
   const parents = new Map<string, Set<string>>();
-  // For each rule block, find compound class selectors
   const blockRegex = /([^{]+)\{/g;
   let blockMatch;
   while ((blockMatch = blockRegex.exec(css)) !== null) {
     const selector = blockMatch[1].trim();
     const classNames = [...selector.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]);
     if (classNames.length >= 2) {
-      // The first class(es) up to the last are parents, the last is the child
       const child = classNames[classNames.length - 1];
       for (let i = 0; i < classNames.length - 1; i++) {
         const parent = classNames[i];
@@ -119,11 +98,8 @@ describe("App.css dead-class detection", () => {
     const css = readCssWithImports(APP_CSS_PATH);
 
     const allClasses = extractClassNames(css);
-    // Keep file boundaries: joining content could create a match across two files.
     const fileContents = collectTsFiles(SRC_DIR).map((file) => readFileSync(file, "utf-8"));
     const compoundParents = findCompoundParents(css);
-    // Every compound child is also in allClasses. Evaluate its unchanged matcher once,
-    // not again for each parent; only directly used children qualify, not transitive ones.
     const directlyUsed = new Set(allClasses.filter((cls) => classUsedInFiles(cls, fileContents)));
     const unused = allClasses.filter((cls) => {
       if (cls.startsWith("--") || directlyUsed.has(cls)) return false;
@@ -140,7 +116,7 @@ describe("App.css dead-class detection", () => {
       expect.fail(report);
     } else {
       expect(unused).toHaveLength(0);
-      expect(allClasses.length).toBeGreaterThan(150); // sanity: there are many used classes
+      expect(allClasses.length).toBeGreaterThan(150);
     }
   }, 15000);
 });

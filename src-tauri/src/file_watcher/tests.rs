@@ -204,7 +204,6 @@ fn source_alias_candidates_are_preview_only_with_fresh_bounded_admission() {
         wire["rejectedWorkspaceFiles"].as_array().unwrap().len(),
         rejected.len()
     );
-    // Repointing an observed alias cannot reuse the prior read admission.
     fs::remove_file(scratch.join("source-worktree")).unwrap();
     symlink(&foreign, scratch.join("source-worktree")).unwrap();
     assert!(preview(&scratch.join("source-worktree/outside.md")).is_err());

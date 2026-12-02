@@ -1,8 +1,6 @@
 import type { FileTreeEntry, ProjectTreeNode, WorkspaceSummary } from "../../../types";
 import { joinPath } from "../../../parsers/path-helpers";
 
-// Project tree helpers
-
 export function buildProjectTree(
   entries: FileTreeEntry[],
   directoryEntries: Record<string, FileTreeEntry[]>,

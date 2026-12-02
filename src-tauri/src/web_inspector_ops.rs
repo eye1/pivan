@@ -1,5 +1,3 @@
-//! Public WebKit inspection gate. Native readback, not persisted frontend state,
-//! owns inspectability. Access lasts until explicitly disabled or process exit.
 use serde::Serialize;
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -41,8 +39,6 @@ pub(crate) async fn inspect<R: tauri::Runtime>(
                 unsafe extern "C" {
                     fn pivan_web_inspector(view: *mut std::ffi::c_void, requested: i32) -> i32;
                 }
-                // The callback runs on the UI thread. Runtime-wry 2.12.3 keeps
-                // the native handles alive; the ARC helper only borrows the view.
                 let result = unsafe {
                     pivan_web_inspector(webview.inner(), enabled.map(i32::from).unwrap_or(-1))
                 };

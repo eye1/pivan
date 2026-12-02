@@ -83,7 +83,5 @@ fn vanished_descendant_at_eof_keeps_the_valid_parent_and_replacement_is_not_foll
     let failed = f.cycle(&mut session, 1000);
     assert_eq!(failed.outcome, "failure");
     assert_eq!(failed.rows[0].status, "complete");
-    // A later, freshly opened edge from the valid parent may sample the new
-    // directory. It cannot erase the unsafe-edge fact or reuse the old frame.
     assert!(failed.rows[2].reasons.contains(&"unsafe-descendant"));
 }

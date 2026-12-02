@@ -1,4 +1,3 @@
-//! Native source effects only. No watcher registration or workspace-sync effects.
 #[cfg(test)]
 mod tests;
 use std::fs::{self, OpenOptions};
@@ -8,7 +7,6 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-// Serialize native source IO with explicit removal, including already queued saves.
 static SOURCE_ACCESS: Mutex<()> = Mutex::new(());
 static LIFECYCLE: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 

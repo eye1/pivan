@@ -40,7 +40,7 @@ fn storage_detail_is_exact_attempt_bound_and_does_not_reclassify_other_jobs() {
         "failure",
         50,
         Some(StorageAttempt {
-            sampling: None, // Historical strict-sweep detail remains readable.
+            sampling: None,
             churn_observed: None,
             stage: "verifying",
             cause: "unsafe-or-unreadable",

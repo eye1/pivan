@@ -12,13 +12,9 @@ export type PromptTemplateId =
   | "cockpit-friction-proposal"
   | "cockpit-widget-analysis";
 
-// Compatibility names/IPC are retained. These are app-owned compiled templates,
-// never selected-workspace files or editable overrides.
 export type WorkspacePromptTemplate = {
   id: PromptTemplateId;
-  /** App asset identity, e.g. harness-prompts/epic-assistant.md. */
   relativePath: string;
-  /** Logical pivan-bundled:// identity, not a canonical filesystem path. */
   path: string;
   content: string;
 };

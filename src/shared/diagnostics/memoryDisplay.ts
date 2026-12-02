@@ -20,7 +20,6 @@ interface MemoryDisplay {
   totalKb: number;
 }
 
-/** A total is valid only for a complete, verified backend + WebContent cohort. */
 export function selectMemoryDisplay(snapshot: MemorySnapshot): MemoryDisplay | null {
   const backendKb = snapshot.appFootprintKb;
   const frontendKb = snapshot.webContentFootprint.totalKb;
@@ -139,9 +138,6 @@ export function pruneMemoryDisplay(state: MemoryDisplayState, now: number): Memo
     : { ...state, trend, reloads };
 }
 
-/** Native cut arrives with the existing single-flight poll: no separate hydration race.
- * Retained numbers only seed chart geometry, never last-good values or sample publication.
- */
 function hydrateHistory(
   state: MemoryDisplayState,
   snapshot: MemorySnapshot | null,
@@ -212,7 +208,6 @@ export function acceptMemoryAttempt(
     snapshot?.appIdentity && snapshot.appIdentity !== previous.appIdentity
       ? { ...emptyMemoryDisplayState(), appIdentity: snapshot.appIdentity }
       : pruneMemoryDisplay(previous, now);
-  // Secondary admission is independent of primary cache replay, freshness and failure.
   const state = {
     ...hydrateHistory(base, snapshot, now),
     piMemory: selectPiMemory(snapshot, base.piMemory, now),
@@ -237,7 +232,6 @@ export function acceptMemoryAttempt(
         "Verified physical footprint unavailable",
     };
   }
-  // Replayed or out-of-order cached successes do not change provenance/history.
   if (
     state.lastGood &&
     (snapshot.sampleId === state.lastGood.sampleId || measuredAtMs <= state.lastGood.measuredAtMs)

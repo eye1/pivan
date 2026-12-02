@@ -80,7 +80,7 @@ fn confirmed_outgoing_worker_inherits_origin_lease_and_only_real_exit_allows_ret
     confirmed_fixture(&mut origin);
     let mut command = Command::new("/bin/cat");
     command.stdin(Stdio::piped()).stdout(Stdio::null());
-    origin.lease.inherit(&mut command); // Same lease supplied to the native launch callback.
+    origin.lease.inherit(&mut command);
     let mut child = command.spawn().unwrap();
     drop(origin);
     let other = f.channel("other").unwrap();
@@ -202,7 +202,7 @@ fn worker_lease_survives_native_handle_loss_and_marker_cannot_prove_worker_exit(
     channel.inherit(&mut command);
     let mut worker = command.spawn().unwrap();
     channel.worker_started();
-    drop(channel); // Writes closed evidence, but the worker still owns the kernel lease.
+    drop(channel);
     let other = f.channel("other").unwrap();
     assert!(original.exists());
     assert_eq!(inventory(&f.root).unwrap().protected, 2);
@@ -277,7 +277,6 @@ fn unsafe_inputs_and_interrupted_archives_preserve_bytes_and_refuse_cleanup() {
     let alias = f.tmp.path().canonicalize().unwrap().join("alias");
     std::os::unix::fs::symlink(&f.root, &alias).unwrap();
     assert!(prepare(&alias).is_err());
-    // A partial move/write is unknown, not age-based permission to discard it.
     let partial = f.root.join(ARCHIVE).join("session-interrupted");
     fs::create_dir(&partial).unwrap();
     fs::write(partial.join("retired.json"), "{partial").unwrap();
@@ -334,8 +333,6 @@ fn native_terminal_count_byte_and_age_bounds_apply_only_to_closed_evidence() {
     write(&path.join(CLOSED), &marker).unwrap();
     let _current = f.channel("new").unwrap();
     assert_eq!(inventory(&f.root).unwrap().archived, 0);
-    // Copy one genuinely closed, validated disposable channel into independent
-    // archive directories. These are byte-budget fixtures, not historical starts.
     let mut template = f.channel("large-template").unwrap();
     for _ in 0..3 {
         template.operator_input(&"x".repeat(240000)).unwrap();

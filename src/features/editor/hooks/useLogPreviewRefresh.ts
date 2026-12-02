@@ -6,7 +6,6 @@ import { startLogRefresh } from "../application/logRefresh";
 import { logSnapshot, publishLogSnapshot } from "../state/logPreviewThunks";
 import { logRefreshCancelled } from "../state/tabsSlice";
 
-/** Mounted only for the displayed viewer. Visibility is a fact, not tab intent. */
 export function useLogPreviewRefresh(tab: LogPreviewTab) {
   const dispatch = useAppDispatch();
   const owner = useAppSelector((state) => state.workspace.summary);
@@ -33,7 +32,6 @@ export function useLogPreviewRefresh(tab: LogPreviewTab) {
     const stop = () => {
       dispose?.();
       dispose = undefined;
-      // Consume one-shot requests even if hidden before their first read.
       cancelled = true;
       dispatch(logRefreshCancelled({ tabId: id, lifetime, request: refreshRequest }));
     };
@@ -49,8 +47,6 @@ export function useLogPreviewRefresh(tab: LogPreviewTab) {
         key: lifetime,
         automatic: autoRefresh,
         read: async () => {
-          // WebKit visibilitychange can lag native minimization. Never admit log
-          // IO on unknown/hidden native state, including delayed readback/remount.
           if (!(await nativeVisible()) || stopped || !visible()) return null;
           const snapshot = await logSnapshot(workspace, path);
           if (stopped || !visible()) return null;

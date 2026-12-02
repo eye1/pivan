@@ -20,11 +20,6 @@ const ALREADY_QUEUED_HINT = "One message is already queued — edit or press Esc
 
 export type QueuedInputControls = ReturnType<typeof useQueuedInput>;
 
-/**
- * Queue one operator message while a turn runs, and take it back again.
- * Pi's queue is the source of truth; this hook only sends commands and hands
- * returned text back to the composer.
- */
 export function useQueuedInput({
   sessionId,
   session,
@@ -34,7 +29,6 @@ export function useQueuedInput({
   inputRef,
 }: {
   sessionId: string;
-  /** The session's Redux facts; the panel owns the selector. */
   session?: { queuedInput?: QueuedInput; queuedInputReturn?: QueuedInputReturn } | null;
   dispatch: AppDispatch;
   inputText: string;
@@ -45,9 +39,7 @@ export function useQueuedInput({
   const [notice, setNotice] = useState<string | null>(null);
   const appliedReturnRef = useRef(0);
 
-  // A cancel, refusal or already-handled reply hands text back once. Never drop a draft.
   useEffect(() => {
-    // Each hand-back applies once, even if its consumption is still in flight.
     if (!queuedInputReturn || queuedInputReturn.id <= appliedReturnRef.current) return;
     appliedReturnRef.current = queuedInputReturn.id;
     dispatch(queuedInputReturnConsumed({ sessionId, id: queuedInputReturn.id }));
@@ -63,7 +55,6 @@ export function useQueuedInput({
     [dispatch, sessionId],
   );
 
-  /** Returns true when the composer text was taken (queued or refused with a hint). */
   const queueMessage = useCallback(
     (text: string, mode: QueuedInputMode): boolean => {
       if (queuedInput) {
@@ -85,10 +76,8 @@ export function useQueuedInput({
     [diagnose, dispatch, queuedInput, sessionId, setInputText],
   );
 
-  /** Esc and Edit share this: the message leaves Pi's queue and returns to the composer. */
   const cancelQueued = useCallback((): boolean => {
     if (!queuedInput) return false;
-    // Pending or already cancelling: swallow the key so it cannot abort the run by accident.
     if (queuedInput.status !== "queued") return true;
     const cancelRequestId = crypto.randomUUID();
     setNotice(null);

@@ -29,14 +29,13 @@ def fail(message: str) -> None:
 
 
 def process_identity(pid: int) -> dict:
-    """Capture a PID together with its birth identity, owner and exact command."""
     if pid <= 0:
         fail("invalid process identity")
     proc = Path(f"/proc/{pid}")
     if proc.is_dir():
         raw = (proc / "stat").read_text()
         tail = raw[raw.rfind(")") + 2 :].split()
-        start = tail[19]  # Linux proc field 22 (starttime), after comm.
+        start = tail[19]
         uid_line = next(line for line in (proc / "status").read_text().splitlines()
                         if line.startswith("Uid:"))
         uid = uid_line.split()[1]
@@ -211,8 +210,6 @@ def wait_for_result(directory: Path, token: str, invocation: dict, deadline: flo
             if verify_identity(invocation.get("manager", {})):
                 time.sleep(0.1)
                 continue
-            # Identity observation (notably macOS ps) may overlap publication
-            # and supervisor exit. Recheck the atomic result before refusing.
             try:
                 result = read_json(directory, "result.json")
             except FileNotFoundError:
@@ -293,7 +290,6 @@ def start() -> None:
                                            stderr=subprocess.STDOUT, start_new_session=True, env=child_env)
     finally:
         manager_log.close()
-    # The manager must positively establish that the dependency process was launched.
     try:
         limit = time.monotonic() + 5
         while time.monotonic() <= limit:

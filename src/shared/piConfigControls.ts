@@ -1,4 +1,3 @@
-/** Existing non-thinking Pi global configuration controls; no session/default writes. */
 export const PI_CONFIG_CONTROLS = {
   compactionEnabled: "Automatic compaction",
   retryEnabled: "Automatic retry",

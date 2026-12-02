@@ -6,7 +6,6 @@ import {
   type PiConfigControls,
 } from "../../../shared/piConfigControls";
 
-/** One modal-lifetime configuration owner; serialize writes and display confirmed snapshots only. */
 export function PiConfigSettingsSection({ focusOnOpen }: { focusOnOpen: boolean }) {
   const sectionRef = useRef<HTMLElement>(null);
   const generation = useRef(0);

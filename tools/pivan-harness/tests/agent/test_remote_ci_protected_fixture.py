@@ -1,4 +1,3 @@
-"""Existing marked source fixture crosses real helper/store/catalog/Git boundaries."""
 import json
 import os
 from pathlib import Path

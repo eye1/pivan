@@ -1,4 +1,3 @@
-//! Readable, immutable native Pi resource packages. Never edits workspace copies.
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fs;
@@ -87,7 +86,6 @@ const ASSETS: &[(&str, &[u8])] = &[
     ),
 ];
 
-/// Current compiled Markdown corpus only; no materialization or filesystem access.
 pub(crate) fn browser_assets() -> impl Iterator<Item = (&'static str, &'static [u8])> {
     ASSETS
         .iter()
@@ -98,7 +96,6 @@ pub(crate) fn browser_assets() -> impl Iterator<Item = (&'static str, &'static [
 fn generation() -> String {
     let mut digest = Sha256::new();
     digest.update(b"pivan-skill-generation-v1\0");
-    // Context changes must not invalidate an existing generation used by sessions.
     digest.update(context(Path::new("<generation-root>")).as_bytes());
     for (path, bytes) in ASSETS {
         digest.update(path.as_bytes());
@@ -243,8 +240,6 @@ fn validate(root: &Path) -> Result<(), String> {
 
 mod retention;
 
-/// Immutable generations use strict oldest-first retention, including on reuse.
-/// Eviction deliberately does not pin paths referenced by older sessions.
 pub(crate) fn materialize(app_support: &Path) -> Result<PathBuf, String> {
     let result = (|| {
         real_directory(app_support)?;
@@ -255,7 +250,6 @@ pub(crate) fn materialize(app_support: &Path) -> Result<PathBuf, String> {
         let root = cache.join(generation());
         match fs::symlink_metadata(&root) {
             Ok(_) => {
-                // A short-name collision must preserve the existing bytes.
                 validate(&root)?;
                 retention::prune(&cache, &coordination, &root, false)?;
                 return Ok(root);
@@ -279,8 +273,6 @@ pub(crate) fn materialize(app_support: &Path) -> Result<PathBuf, String> {
         )
         .map_err(|e| e.to_string())?;
         retention::prune(&cache, &coordination, &root, true)?;
-        // Cooperating writers hold the same cache-directory lock through publication.
-        // Never overwrite a target introduced by an unmodified older writer.
         if fs::symlink_metadata(&root).is_ok() {
             return Err(format!(
                 "skill generation appeared during publication: {}",
@@ -294,8 +286,6 @@ pub(crate) fn materialize(app_support: &Path) -> Result<PathBuf, String> {
     result.map_err(|e: String| format!("Pivan bundled skills unavailable: {e}. Preserve damaged or ambiguous entries for reviewed repair; earlier pruning may already have removed old generations and cannot be rolled back automatically. See bundled-harness-skills migration guidance; do not fall back to legacy workspace skills."))
 }
 
-/// Finite read-only editor grant for historical/current materialized Markdown.
-/// Never grants package/context files, directory reads, mutations or symlinks.
 pub(crate) fn preview_path(app_support: &Path, requested: &Path) -> Option<PathBuf> {
     let cache = app_support.join("harness-skills");
     let relative = requested.strip_prefix(&cache).ok()?;

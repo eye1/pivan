@@ -2,8 +2,6 @@
 #import <ImageIO/ImageIO.h>
 #import <WebKit/WebKit.h>
 
-// SnapshotRect matches the Rust repr(C) struct. Coordinates are CSS pixels /
-// view points relative to the upper-left corner of the viewport.
 typedef struct { double x, y, width, height; } SnapshotRect;
 typedef void (*SnapshotCompletion)(void *, const void *, size_t, size_t, size_t, const char *);
 typedef void (*SnapshotDispose)(void *);
@@ -25,8 +23,6 @@ static void refuse(PivanSnapshotReply *reply, NSString *reason) {
     reply->complete(reply->context, NULL, 0, 0, 0, reason.UTF8String);
 }
 
-// Convert the native raster's colour space, not its geometry. All drawing and
-// PNG compression happens away from AppKit's main thread.
 static void encodePNG(PivanSnapshotReply *reply, CGImageRef raster, size_t width, size_t height) {
     CGColorSpaceRef sRGB = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef bitmap = sRGB ? CGBitmapContextCreate(NULL, width, height, 8, 0, sRGB,
@@ -77,8 +73,6 @@ void pivan_webkit_snapshot(void *handle, const SnapshotRect *crop, double scale,
                 refuse(reply, @"native-snapshot: capture rect is outside the viewport");
                 return;
             }
-            // WebKit's snapshot rect is quantized to view points. Enclose the
-            // selector without clipping any edge; never capture outside bounds.
             rect = CGRectOffset(CGRectIntegral(requested), bounds.origin.x, bounds.origin.y);
             if (!CGRectContainsRect(bounds, rect)) {
                 refuse(reply, @"native-snapshot: aligned capture rect is outside the viewport");
@@ -98,7 +92,6 @@ void pivan_webkit_snapshot(void *handle, const SnapshotRect *crop, double scale,
         config.afterScreenUpdates = YES;
 
         reply.view = view;
-        // A missing callback must not create an unbounded view/closure cycle.
         __weak PivanSnapshotReply *pending = reply;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeoutSeconds * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{ pending.view = nil; });

@@ -215,7 +215,6 @@ fn source_story_revalidates_identity_and_preserves_unrelated_bytes() {
         .unwrap(),
         "edited"
     );
-    // Every invocation re-observes identity; a former catalog entry grants no lease.
     fs::remove_dir(f.checkout.join(".git")).unwrap();
     assert_eq!(
         f.run(SourceRequest::Write {
@@ -298,7 +297,6 @@ fn primary_catalog_and_browsing_do_not_depend_on_worktree_presence() {
         name: "primary-only".into(),
         kind: "primary",
     };
-    // Absent, empty, unrelated-only and mixed worktree roots all retain the primary.
     for state in [
         "absent",
         "empty",
@@ -311,7 +309,6 @@ fn primary_catalog_and_browsing_do_not_depend_on_worktree_presence() {
             "unrelated" => init(&trees.join("other/task")),
             "mixed" => init(&trees.join("primary-only/task")),
             "final-worktree-gone" => {
-                // Only this disposable fixture's identity disappears; no managed removal.
                 fs::remove_dir_all(trees.join("primary-only/task/.git")).unwrap();
             }
             _ => {}

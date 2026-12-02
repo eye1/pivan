@@ -7,7 +7,6 @@ export interface OrdinaryLaunchRequest {
   resume: "selected" | "picker" | null;
 }
 
-/** Capabilities carry semantic outcomes, never React setters or a Redux store. */
 export interface OrdinaryLaunchCapabilities {
   start(): Promise<number>;
   name(name: string): Promise<void>;
@@ -22,7 +21,6 @@ export interface OrdinaryLaunchCapabilities {
   failed(error: unknown, context: string): void;
 }
 
-/** The shell creates/selects its pending tab synchronously before calling this. */
 export async function launchOrdinarySession(
   request: OrdinaryLaunchRequest,
   lifetime: LaunchLifetime,
@@ -38,8 +36,6 @@ export async function launchOrdinarySession(
     return;
   }
   if (!lifetime.isCurrent()) return;
-  // Selected startup already opened the saved file. Its confirmed state owns
-  // both the existing name and the unnamed fallback; never initialize over it.
   if (request.resume !== "selected") {
     try {
       await ports.name(request.sessionName);

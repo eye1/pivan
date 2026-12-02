@@ -22,8 +22,7 @@ TEST_DIRECTORIES = {"tests", "__tests__", "test-fixtures", "fixtures"}
 
 
 class CheckError(Exception):
-    """An incomplete scan or invalid acceptance configuration."""
-
+    pass
 
 def scanner():
     pins = [line for line in PIN_FILE.read_text().splitlines()
@@ -86,7 +85,6 @@ def inventory(root):
 
 
 def owner_nodes(tree):
-    """Index source statements and their lexical owners, not a reachability graph."""
     nodes = []
 
     def visit(node, scope):
@@ -141,8 +139,6 @@ def analyze(root, tool, paths):
             source = stream.read()
         tree = ast.parse(source, filename=relative, type_comments=True)
         indexed[relative] = owner_nodes(tree)
-        # scan(), unlike scavenge(), does not inject package-provided synthetic
-        # usage whitelists. Only the selected production ASTs supply usage names.
         tool.scan(source, filename=str(path))
         if tool.exit_code:
             raise CheckError(f"Vulture could not parse {relative}; see scanner diagnostic")
@@ -196,8 +192,6 @@ def run(root, candidates=False):
     paths, excluded = inventory(root)
     findings = analyze(root, tool, paths)
     if candidates:
-        # Review aid only. Output is deliberately invalid until a human reviews
-        # each finding and supplies one of the two dispositions plus evidence.
         entries = [{**{key: entry[key] for key in sorted(IDENTITY)},
                     "disposition": "REVIEW", "reason": ""} for entry in findings]
         print(json.dumps({"schemaVersion": 1, "entries": entries}, indent=2))

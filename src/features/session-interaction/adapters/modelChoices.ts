@@ -80,14 +80,6 @@ function prepare(entry: Entry) {
   }
 }
 
-/** One imperative resource home for non-persisted catalog facts and native IO
- * interests. React reads it directly, never mirrors it into component/Redux state.
- * One context retained for this frontend app session; no expiry, persistence,
- * timers/polling/startup discovery. Rows never certify current access.
- * Reopen retries only incomplete/failed sources. Refresh retains compatible rows;
- * auth invalidation discards all, integration changes retain only same-workspace
- * general results. External CLI changes without an event require Refresh.
- */
 export const modelChoices = {
   read(key: string): PreparedModelChoices {
     return current?.key === key ? current.snapshot : EMPTY;
@@ -96,8 +88,6 @@ export const modelChoices = {
     if (current?.key !== key) {
       const previous = current;
       if (previous) cancel(previous);
-      // Integration revisions do not change general discovery. Never transfer
-      // account-derived data across a workspace or auth invalidation boundary.
       const keepGeneral = previous?.workspace === workspace;
       current = {
         key,
@@ -114,7 +104,6 @@ export const modelChoices = {
     }
     const entry = current;
     entry.listeners.add(listener);
-    // Concurrent consumers do not trigger retries of a failed source.
     if (entry.listeners.size === 1) prepare(entry);
     return () => {
       entry.listeners.delete(listener);
@@ -146,7 +135,6 @@ export const modelChoices = {
         signal.removeEventListener("abort", abort);
         resolve(value);
       };
-      // A fully reused subscription may publish synchronously.
       const release = modelChoices.subscribe(key, enabled, check, workspace);
       const abort = () => {
         release();
@@ -165,7 +153,6 @@ export const modelChoices = {
     current.retained.clear();
     current.successful.clear();
     const entry = current;
-    // Discard immediately; coalesce same-turn uncertainty signals before IO.
     entry.snapshot = EMPTY;
     for (const listener of entry.listeners) listener();
     queueMicrotask(() => {

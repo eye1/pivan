@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Linux admission gate for nightly macOS validation.
-
-Skips only with positive proof: the newest ancestor revision whose macOS job
-actually *succeeded* is compared with the current revision and every changed
-path (both sides of renames) is documentation prose. Anything unknown runs.
-"""
 from __future__ import annotations
 
 import fnmatch
@@ -18,8 +12,6 @@ WORKFLOW_FILE = "nightly-macos-validation.yaml"
 HISTORY_LIMIT = 50
 MAC_JOB_PREFIX = "macOS"
 
-# Prose that no production, embedded-resource or test input reads. Everything
-# else (including Markdown under src-tauri/, which is embedded) is relevant.
 IRRELEVANT_PATTERNS = (
     "docs/*.md",
     "docs/**/*.md",
@@ -32,8 +24,7 @@ IRRELEVANT_PATTERNS = (
 
 
 class GateUncertain(Exception):
-    """Evidence could not be assembled; the caller fails open to validation."""
-
+    pass
 
 def is_irrelevant(path: str) -> bool:
     return any(fnmatch.fnmatchcase(path, pattern) for pattern in IRRELEVANT_PATTERNS)
@@ -51,7 +42,6 @@ def decide(
     is_ancestor: Callable[[str, str], bool],
     changed_paths: Callable[[str, str], list[str]],
 ) -> tuple[bool, str]:
-    """Return (should_run, reason). Callables may raise; any error runs validation."""
     if event == "workflow_dispatch":
         return True, "manual dispatch always validates the requested revision"
     try:

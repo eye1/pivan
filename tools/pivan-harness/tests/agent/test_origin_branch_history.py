@@ -1,4 +1,3 @@
-"""Empty/current claims and no historical permission or provider PR probes."""
 from copy import deepcopy
 import json
 

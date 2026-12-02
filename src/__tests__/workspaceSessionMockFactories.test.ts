@@ -148,7 +148,6 @@ describe("Pi session shell mock factory", () => {
   });
 });
 
-// Same lifetime as a module-registered factory: beforeEach must discard unused once queues.
 describe("reused factory lifecycle", () => {
   const workspace = createWorkspaceMocks({ readWorkspaceFile: async () => "baseline" });
   const shell = createPiSessionShellMock();

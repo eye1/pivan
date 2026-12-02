@@ -68,7 +68,7 @@ fn actual_sources_and_workspace_delete_success_partial_refusal_and_lost_reply() 
                 "refused" if category < 2 => remove(&f, category, &root),
                 "refused" => remove(&f, category, &f.workspace),
                 "lost" => {
-                    let _ = remove(&f, category, &target); // transport result intentionally discarded
+                    let _ = remove(&f, category, &target);
                     Ok(())
                 }
                 _ => remove(&f, category, &target),
@@ -84,7 +84,7 @@ fn actual_sources_and_workspace_delete_success_partial_refusal_and_lost_reply() 
                     before.identity.stamp
                 );
             } else if action == "lost" {
-                assert!(!target.exists()); // physical proof without the operation reply
+                assert!(!target.exists());
             } else {
                 assert!(result.is_ok());
             }
@@ -164,7 +164,7 @@ fn workspace_container_partial_deletes_must_invalidate_surviving_recursive_roots
         assert!(error.contains("Input/output error"));
         let notified = Node::file(&pin(&root).unwrap()).unwrap();
         assert!(notified.same_directory(before.identity));
-        assert_ne!(notified.stamp, before.identity.stamp); // approved durable pre-effect hint
+        assert_ne!(notified.stamp, before.identity.stamp);
         assert_eq!(Node::file(&pin(&child).unwrap()).unwrap(), child_before);
         let current = f.cycle(&mut s, 3_400_000, 10000);
         let after = record(&s, &root)
@@ -205,7 +205,7 @@ fn ancestor_transaction_excludes_samples_and_descendant_owners_but_reuses_other_
     let guards =
         crate::workspace_ops::storage_change::begin_workspace_delete(&f.workspace, &target)
             .unwrap();
-    assert_eq!(guards.len(), 2); // SH epics, EX epic; never one retained lock per task
+    assert_eq!(guards.len(), 2);
     assert!(s.start(&key, 3_200_000).is_err());
     assert!(s
         .commit(&key, before.clone(), 3_200_000, Instant::now())
@@ -215,7 +215,7 @@ fn ancestor_transaction_excludes_samples_and_descendant_owners_but_reuses_other_
         .contains("ancestor busy"));
     assert!(root.join("content/nested/deep/gone").exists());
     assert!(s.start(&record(&s, &peer).desc.key(), 3_200_000).is_ok());
-    partial_container(&target).unwrap_err(); // actual deep effect while original guard is held
+    partial_container(&target).unwrap_err();
     drop(guards);
     let current = f.cycle(&mut s, 3_400_000, 10000);
     assert_eq!(current.outcome, "success");
@@ -252,8 +252,6 @@ fn deleting_task_metadata_is_not_disappearance_of_its_surviving_scratch_root() {
     let before = s.records[&key].sample.clone().unwrap();
     crate::workspace_ops::delete_storage_fixture(&f.workspace, &root(&f, 2)).unwrap();
     assert!(scratch.join("disposable/payload").exists());
-    // Represent an already-due root while the last complete owner inventory is
-    // still cached. The actual Workspace owner above removed only task metadata.
     s.records.get_mut(&key).unwrap().policy.dirty = true;
     let current = f.cycle(&mut s, 3_200_000, 10000);
     assert!(s.records.contains_key(&key));
@@ -389,7 +387,7 @@ fn native_notifications_refuse_contention_protection_and_aliases_before_effects(
             protected_stamp
         );
         assert_eq!(fs::read(&target).unwrap(), vec![9; 8192]);
-        fs::set_permissions(&root, permissions).unwrap(); // restore fixture's exact original mode
+        fs::set_permissions(&root, permissions).unwrap();
         let alias = f.workspace.join("alias");
         symlink(&root, &alias).unwrap();
         assert!(
@@ -484,8 +482,6 @@ fn persisted_child_fingerprint_rejects_old_slot_freshness_without_root_stamp_cha
         .as_ref()
         .unwrap()
         .end;
-    // Explicitly create a second valid generation: stable warm reuse correctly
-    // does not write another slot merely to populate this recovery fixture.
     let checkpoint = s.cache.as_mut().unwrap();
     checkpoint.changed();
     checkpoint
@@ -497,7 +493,6 @@ fn persisted_child_fingerprint_rejects_old_slot_freshness_without_root_stamp_cha
         .filter(|p| p.extension().is_some_and(|x| x == "cache"))
         .collect();
     assert_eq!(old_slots.len(), 2);
-    // An unchanged observation must not serialize a whole new checkpoint.
     let old_bytes: Vec<_> = old_slots.iter().map(|p| fs::read(p).unwrap()).collect();
     run(&mut s, 3_400_000);
     assert_eq!(
@@ -510,8 +505,6 @@ fn persisted_child_fingerprint_rejects_old_slot_freshness_without_root_stamp_cha
     fs::remove_file(root.join("T0001/output")).unwrap();
     assert_eq!(Node::file(&pin(&root).unwrap()).unwrap().stamp, old_stamp);
     drop(s);
-    // Lose one valid slot as well as all worker-local knowledge. The remaining
-    // older committed fingerprint, not the last descriptor, must detect deletion.
     fs::write(&old_slots[0], b"corrupted checkpoint").unwrap();
     let mut reloaded = RootSession::default();
     assert_eq!(run(&mut reloaded, 3_700_000).outcome, "success");
@@ -554,11 +547,11 @@ fn root_transaction_is_short_nonblocking_and_inflight_old_interval_remains_dirty
         .is_err());
     assert_eq!(s.records[&key].sample.as_ref().unwrap().end, sample.end);
     drop(lease);
-    drop(walk); // a live walk did not lease the root across traversal
+    drop(walk);
     s.commit(&key, sample.clone(), 3_200_003, Instant::now())
         .unwrap();
     assert!(s.records[&key].policy.dirty);
-    remove(&f, 0, &root.join("content/nested/b")).unwrap(); // repeated change while dirty
+    remove(&f, 0, &root.join("content/nested/b")).unwrap();
     let after = f.cycle(&mut s, 3_400_000, 10000);
     assert_eq!(after.outcome, "success");
     assert_eq!(
@@ -583,7 +576,6 @@ fn wide_shallow_pass_continues_under_tiny_budget_without_refreshing_stable_peer(
     fs::write(root.join("content/payload"), vec![1; 65536]).unwrap();
     let mut s = RootSession::default();
     warm(&f, &mut s);
-    // Finish any observation begun by warming, without changing observations.
     f.cycle(&mut s, 3_100_000, 10000);
     let prior = record(&s, &root).sample.as_ref().unwrap().clone();
     let peer = record(&s, &f.trees.join("repo/task"))
@@ -658,8 +650,6 @@ fn lost_git_marker_retains_inadmissible_residual_until_physical_disappearance() 
     let gone = f.cycle(&mut s, 3_700_000, 10000);
     assert_eq!(gone.outcome, "success");
     assert!(!s.records.values().any(|r| r.desc.path == root));
-    // Physical removal releases the checkout sample, not surviving catalog
-    // directory blocks (e.g. Linux allocates blocks where APFS may use zero).
     assert_eq!(gone.rows[1].allocated_bytes, Some(allocated(&f.trees)));
 }
 

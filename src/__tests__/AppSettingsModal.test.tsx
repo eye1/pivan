@@ -395,7 +395,6 @@ describe("AppSettingsModal", () => {
     expect(screen.getByText("Default Pi thinking level")).toBeTruthy();
     expect(screen.queryByText("Experimental safe tools mode")).toBeNull();
     expect(screen.getByText("Task worktree root")).toBeTruthy();
-    // Two rows render a "Use Pi default" clear button (model + thinking).
     expect(screen.getAllByRole("button", { name: "Use Pi default" }).length).toBe(2);
     expect(screen.queryByLabelText("Pi readiness status")).toBeNull();
     expect(mockRunPiReadinessCheck).not.toHaveBeenCalled();
@@ -566,7 +565,6 @@ describe("AppSettingsModal", () => {
       uiPrefs: { defaultPiModel: { provider: "openai", id: "gpt-5" } },
     });
 
-    // The thinking row is the second Choose button.
     fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
     const picker = await screen.findByRole("dialog", {
       name: "Choose Default Pi Thinking Level",
@@ -576,7 +574,6 @@ describe("AppSettingsModal", () => {
     await waitFor(() => expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBe("high"));
     expect(localStorage.getItem("pivan.default-pi-thinking-level")).toBe(JSON.stringify("high"));
 
-    // Clear via the thinking row's Use Pi default button (second one).
     fireEvent.click(screen.getAllByRole("button", { name: "Use Pi default" })[1]);
     expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
   });

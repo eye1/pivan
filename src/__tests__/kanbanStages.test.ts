@@ -44,7 +44,6 @@ function makeKanbanScheduler(
   };
 }
 
-// Persisted tokens intentionally differ from the five projected stage labels.
 describe("five compatible Kanban stages", () => {
   it("routes every direct Resume compatibility helper to the same stage guide", () => {
     for (const prompt of [

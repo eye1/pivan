@@ -1,4 +1,3 @@
-"""Contract, architecture and installed-package tests for the independent app API."""
 import importlib.util
 import json
 import os
@@ -229,7 +228,6 @@ def test_native_callers_cannot_bypass_app_contract():
             continue
         production = path.read_text().split("#[cfg(test)]\nmod tests", 1)[0]
         assert not re.search(r'\.arg\s*\([^\n]*rh-[a-z-]+\.py', production), path
-        # Operator-facing diagnostic text is allowed, command arguments are not.
         if path.name != "app_operations.rs":
             assert not re.search(r'(?:resolve_executable|resolved_path|Command::new)\("pivan-harness"\)', production), path
         for command in commands:
@@ -332,15 +330,12 @@ def remote_fixture(tmp_path):
     metadata["handoffEvidence"] = "Local validation passed; final smoke passed; Release notes: fragment added."
     path.write_text(json.dumps(metadata))
     pr = dict(number=1, url=req["pullRequest"]["url"], state="OPEN", headRefName="feature", headRefOid="abc123", baseRefName="main", statusCheckRollup=[])
-    # Seed genuine old-wire compatibility data; new grant production is retired.
     wire = json.loads((PACKAGE / "tests/fixtures/exact-merge-control-v1.json").read_text())
     wire.update(headSha="abc123", baseBranch="main")
     req["mergeDelegation"] = wire
     path.write_text(json.dumps(metadata))
     metadata = json.loads(path.read_text())
     req = metadata["remoteCi"]["activeRequests"][0]
-    # Explicit disposable provider requirements/evidence, not ambient credentials.
-    # The real evaluator remains active for pending/failure/unknown decisions.
     provider = fixture_module("agent/hosted_check_fixtures.py")
     remote._gh_json = lambda args: provider.no_workflows(pr)(args)
     return remote, path, req, metadata, pr
@@ -385,10 +380,10 @@ def test_public_observation_is_versioned_preserves_legacy_and_isolates_bad_seed(
             assert response['ok'] and response['effects'] == ['local-ci-evidence']
             result = response['result']
             assert result['schemaVersion'] == 2 and result['summary']['enrolledRepositories'] == 1
-            assert result['repositories'][0]['eligibility']['state'] == 'active'  # Permission is distinct from actual monitored scope.
-            assert result['summary']['activeRepositories'] == 0  # No protected refs were discovered.
+            assert result['repositories'][0]['eligibility']['state'] == 'active'
+            assert result['summary']['activeRepositories'] == 0
             assert result['selectionIncomplete'] is True and result['summary']['unavailable'] > 0
-            assert result['summary']['branches'] == 0 and len(result['diagnostics']) == 2  # Seed and recurring reference read.
+            assert result['summary']['branches'] == 0 and len(result['diagnostics']) == 2
             assert 'delegations' not in result
     assert path.read_bytes() == before and bad.read_text() == '{'
 
@@ -490,7 +485,6 @@ def test_check_pins_nested_python_for_pr_bearing_terminal_verifier(tmp_path, mon
     assert "generated progress repair completed" in result["stdout"]
     assert not marker.exists()
     assert all(path.read_bytes() == content for path, content in before.items())
-    # Correct interpreter selection must not turn malformed records green.
     task = root / "epics/E9999-test-epic/T0001-one"
     (task / "kanban.json").write_text('{"schemaVersion":1}')
     rejected = check()

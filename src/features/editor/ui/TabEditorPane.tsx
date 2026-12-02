@@ -83,8 +83,6 @@ export function TabEditorPane({
   const recentPosition = useAppSelector(
     (state) => state.recents.entries.find((entry) => entry.path === path)?.position ?? null,
   );
-  // The document host keys this pane by tab identity. Consume a recent only on
-  // that explicit mount; subsequent position capture must never drive restore.
   const [initialRecentView] = useState(() => ({
     path,
     view: recentPosition
@@ -99,16 +97,11 @@ export function TabEditorPane({
   const viewState =
     currentViewState ?? (initialRecentView.path === path ? initialRecentView.view : null);
 
-  // Local content — managed by Monaco in uncontrolled mode.
-  // The autosave reads from mountedEditor.getValue() directly.
-
-  // Stable onMount — captures the active singleton editor instance.
   const [mountedEditor, setMountedEditor] = useState<MonacoEditor | null>(null);
   const mountedEditorRef = useRef<MonacoEditor | null>(null);
   const latestTabRef = useRef(tab);
   const latestMarkdownModeRef = useRef(markdownMode);
   const latestViewStateRef = useRef<TabEditorViewState | null>(viewState ?? null);
-  // Markdown preview scroll ref for sync-scrolling and preview-only restore.
   const markdownPreviewRef = useRef<HTMLDivElement | null>(null);
   const latestPreviewScrollRef = useRef<{ scrollTop: number; scrollLeft: number } | null>(null);
   const cancelPendingPreviewRestoreRef = useRef<() => void>(() => {});
@@ -122,10 +115,8 @@ export function TabEditorPane({
 
   const editorPaneRendered = !tab.isMarkdown || shouldRenderMarkdownEditorPane(markdownMode);
 
-  // One dirty notification per edit burst; reset before each save begins.
   const dirtyRef = useRef(false);
 
-  // Autosave timer — fires 750ms after last change.
   const autosaveTimerRef = useRef<number | null>(null);
   const scheduleAutosave = useCallback(() => {
     if (tab.isReadOnly || tab.kind === "live-cockpit" || !editorPaneRendered) return;
@@ -134,15 +125,12 @@ export function TabEditorPane({
       const editor = mountedEditorRef.current;
       if (editor) {
         const content = editor.getValue();
-        // The first subsequent edit must advance the dirty revision even while
-        // this save is pending; the text itself remains local to Monaco.
         dirtyRef.current = false;
         dispatch(saveTabContent({ tabId: tab.id, path: tab.path, content }));
       }
     }, 750);
   }, [tab.id, tab.path, tab.isReadOnly, tab.kind, dispatch, editorPaneRendered]);
 
-  // Initial autosave schedule on mount
   useEffect(() => {
     scheduleAutosave();
     return () => {
@@ -150,24 +138,17 @@ export function TabEditorPane({
     };
   }, [scheduleAutosave]);
 
-  // Keep a fast local ref of the editor content so the content-sync effect
-  // doesn't need to call the slow synchronous editor.getValue() on every cycle.
   const editorContentRef = useRef(tab.content);
 
-  // Editor change handler — resets autosave timer, marks dirty once per edit session
-  // Reset dirtyRef when Redux resets isDirty (after save)
   useEffect(() => {
     if (!tab.isDirty) dirtyRef.current = false;
   }, [tab.isDirty]);
 
-  // Only update Monaco when content changes (file watcher detected an external
-  // edit). isDirty transitions are noise — they never trigger setValue.
   const prevContentRef = useRef(tab.content);
   useEffect(() => {
     if (prevContentRef.current === tab.content) return;
     prevContentRef.current = tab.content;
     if (!tab.isDirty && !tab.isReadOnly) {
-      // Safety: only setValue if content differs from live editor content
       if (editorContentRef.current !== tab.content) {
         mountedEditor?.setValue(tab.content);
         editorContentRef.current = tab.content;
@@ -177,8 +158,6 @@ export function TabEditorPane({
 
   const handleEditorChange = useCallback(
     (_value: string | undefined) => {
-      // Track editor content locally so the content-sync effect can compare
-      // without calling slow synchronous getValue().
       editorContentRef.current = _value ?? "";
       scheduleAutosave();
       if (!tab.isReadOnly && !dirtyRef.current) {
@@ -203,8 +182,6 @@ export function TabEditorPane({
     });
   }, [mountedEditor, editorPaneRendered]);
 
-  // Stable editor options — must be memoized so React.memo on Editor works
-  // (inline objects break memo comparison on every parent re-render).
   const editorOptions = useMemo(
     () => ({
       minimap: { enabled: false },
@@ -379,12 +356,6 @@ export function TabEditorPane({
     }
   }, [captureEditorSnapshot, dispatch]);
 
-  // Before releasing the active editor, snapshot text + view state and flush a
-  // pending dirty buffer to disk so inactive tabs do not depend on mounted Monaco.
-  // This must also run when markdown source/split switches to preview-only mode:
-  // @monaco-editor/react unmounts the child editor while TabEditorPane remains
-  // mounted, and later autosave/preview snapshots must not read from the stale
-  // disposed Monaco handle as though it were an empty file.
   useLayoutEffect(() => {
     if (!editorPaneRendered) return undefined;
     return flushMountedEditorForRelease;
@@ -393,8 +364,6 @@ export function TabEditorPane({
   const previewOnlyPaneRendered =
     tab.isMarkdown && !editorPaneRendered && shouldRenderMarkdownPreviewPane(markdownMode);
 
-  // Preview-only mode has no Monaco instance. Preserve preview scroll state on
-  // release, but never turn an absent editor into a content save.
   useLayoutEffect(() => {
     if (!previewOnlyPaneRendered) return undefined;
     return () => {
@@ -402,15 +371,11 @@ export function TabEditorPane({
     };
   }, [captureEditorSnapshot, previewOnlyPaneRendered]);
 
-  // Reconcile dimensions after Monaco mounts in the replacement active file's
-  // container, then restore any saved view. A short tick avoids model/layout races.
   useEffect(() => {
     if (!mountedEditor) return;
     const timeouts: number[] = [];
     const frames: number[] = [];
     const restore = (remainingFrames: number) => {
-      // A remounted editor can retain Monaco's minimum dimensions even after its
-      // flex/grid container is laid out. Reconcile size before restoring the view.
       mountedEditor.layout?.();
       if (viewState) restoreEditorViewState(mountedEditor, viewState);
       if (remainingFrames <= 0) return;
@@ -425,10 +390,6 @@ export function TabEditorPane({
     };
   }, [mountedEditor, tab.id, viewState]);
 
-  // Restore markdown preview scroll independently from Monaco. This covers
-  // preview-only mode, where no editor is mounted to carry view state. Restore
-  // only once per tab/mode mount; live preview scroll snapshots update Redux and
-  // must not cause repeated restore effects that fight the user's scrolling.
   useEffect(() => {
     if (!shouldRenderMarkdownPreviewPane(markdownMode)) return;
     const stateToRestore = latestViewStateRef.current;
@@ -465,10 +426,8 @@ export function TabEditorPane({
     return cancelRestore;
   }, [markdownMode, tab.id]);
 
-  // Markdown link click handler
   const handleMarkdownLinkClick = useCallback(
     async (href: string | undefined) => {
-      // Built-in links are text references, not filesystem or OS-open authority.
       if (tab.kind === "built-in") return;
       const target = resolveMarkdownLinkTarget(tab.path, href);
 
@@ -503,7 +462,6 @@ export function TabEditorPane({
     [dispatch, tab.kind, tab.path],
   );
 
-  // Built-ins share normal Markdown preview/source presentation, never write authority.
   if (tab.isMarkdown) {
     const markdown = (
       <div className="markdown-layout">
@@ -544,7 +502,6 @@ export function TabEditorPane({
     );
   }
 
-  // Plain-text / code editor
   return (
     <div className="editor-pane">
       <Editor

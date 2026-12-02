@@ -7,8 +7,6 @@ import {
 import { createGitSyncRuntime, type SyncFacts } from "../features/git/application/syncRuntime";
 import type { GitSyncDiagnostic, MultiRepoGitStatus } from "../shared/git";
 
-// Real runtime + real failure policy. Only native IO, time and outward fact
-// publication are replaced. No React, Redux, service mock or module reset needed.
 const clock: GitClock = {
   now: () => Date.now(),
   elapsed: () => Date.now(),
@@ -237,6 +235,3 @@ describe("Git sync capabilities with real failure episodes", () => {
     expect(s.state.pendingPaths).toEqual(["/fixture/README.md"]);
   });
 });
-
-// Automatic timer/cooldown characterization moved to git_background::tests;
-// these runtimes retain only explicit command and status behavior.

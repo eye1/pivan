@@ -1,4 +1,3 @@
-"""Canonical selected workspace/epic/provider binding; no receipt or clone-only routing."""
 import json
 from pathlib import Path
 

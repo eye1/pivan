@@ -61,8 +61,6 @@ export async function restorePiResumePreferences({
         if (!isCurrent()) return false;
         if (current.model?.provider === model.provider && current.model.id === model.id)
           return true;
-        // A catalog is not authentication evidence. Use the non-refreshing native
-        // provider observation independently; no login, credential refresh or prompt.
         const auth = await piAuthListProviders();
         if (!isCurrent()) return false;
         if (
@@ -73,7 +71,6 @@ export async function restorePiResumePreferences({
           )
         )
           return false;
-        // File-only discovery does not emit the live picker-opening RPC response.
         const { models } = await piRpcGetAvailableModelsSnapshot();
         if (!isCurrent()) return false;
         if (

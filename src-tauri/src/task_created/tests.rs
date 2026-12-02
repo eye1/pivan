@@ -72,7 +72,6 @@ fn retained_receipt_projects_identity_without_rewriting_publication() {
     assert_eq!(projected.commit, receipt.commit);
     assert_eq!(receipt.task_id, "T001");
     assert_eq!(receipt.task_path, old);
-    // The new path is deliberately absent from the immutable publication commit.
     let output = Command::new("git")
         .arg("-C")
         .arg(&workspace)

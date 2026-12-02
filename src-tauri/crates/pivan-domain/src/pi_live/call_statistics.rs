@@ -1,4 +1,3 @@
-//! Numeric receipt facts only. Lifetime selection is scalar; retained detail is bounded.
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 
@@ -15,7 +14,6 @@ pub enum Outcome {
     Unavailable,
 }
 
-/// Legacy combined rates and independent corrected First; never used for text throughput.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AnswerSummary {
@@ -149,7 +147,7 @@ impl Summary {
         self.failures += other.failures;
         self.cancelled += other.cancelled;
         self.interrupted += other.interrupted;
-        self.incomplete += other.incomplete + other.pending; // process loss never invents duration
+        self.incomplete += other.incomplete + other.pending;
         self.first_ms_sum += other.first_ms_sum;
         self.first_measured_count += other.first_measured_count;
         self.duration_ms_sum += other.duration_ms_sum;
@@ -377,7 +375,6 @@ impl Statistics {
             records: self.order.iter().map(|k| self.records[k].clone()).collect(),
         }
     }
-    /// Called once for an identity epoch. Runtime observations remain disjoint from the saved generation.
     pub fn restore(&mut self, saved: SavedStatistics) -> bool {
         if !saved.valid()
             || saved

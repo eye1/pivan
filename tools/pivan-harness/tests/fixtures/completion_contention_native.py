@@ -1,4 +1,3 @@
-"""Socket-coordinated native/public close smoke; provider/data only are substituted."""
 from pathlib import Path
 import subprocess
 import sys
@@ -16,8 +15,6 @@ def main():
             from terminal_gate_facts import owner
             owner("rh-task-finalize").set_checklist_done(task / "checklist.md", actor="original", judgment="Original accepted lifecycle.")
             (task / ".lock").unlink()
-        # One provider query pauses after the production observer read its task
-        # snapshot. Bounded socket handshakes prove ordering, without sleep races.
         script = root / ".test-bin/fixture-gh.py"
         script.write_text('''import pathlib, socket, sys
 if sys.argv[1:3] == ['run', 'list'] and not pathlib.Path('gate-used').exists():

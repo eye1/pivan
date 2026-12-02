@@ -1,5 +1,3 @@
-//! Fixed Git/filesystem/app-operation adapters for synchronization.
-//! Command construction and native partial-effect semantics stay here.
 use super::{
     checkout_head, checkout_ours, collect_git_changes, current_branch,
     ensure_generated_summary_paths_marker_free, epic_status_commit_diff_is_status_only,
@@ -21,8 +19,6 @@ use std::path::{Path, PathBuf};
 
 pub(super) struct NativeSync;
 
-/// Manual mutation ownership ends before potentially slow response reads. Pin
-/// the completed HEAD first so another writer cannot change report identity.
 pub(super) struct NativeManual {
     mutation: std::cell::RefCell<Option<std::sync::MutexGuard<'static, ()>>>,
     creation: std::cell::RefCell<Option<super::CreationMutationGuard>>,
@@ -30,7 +26,6 @@ pub(super) struct NativeManual {
 }
 impl NativeManual {
     pub(super) fn new(root: &Path) -> Result<Self, String> {
-        // Native mutex first, then the helper's Git-local mutation interval.
         let guard = super::sync_guard(true)?.ok_or_else(|| {
             "Native Git busy; retry after the current operation finishes".to_string()
         })?;
@@ -266,8 +261,6 @@ impl GitMutation for NativeSync {
 
 fn canonical_task_owner(path: &str) -> Option<String> {
     let parts = path.split('/').collect::<Vec<_>>();
-    // Diagnostic lexical identity only, not task admission or lifecycle ownership.
-    // Keep Git independent of the task capability.
     fn canonical_directory(value: &str, prefix: char) -> Option<&str> {
         let (id, slug) = value.split_once('-')?;
         let bytes = id.as_bytes();

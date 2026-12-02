@@ -1,11 +1,8 @@
-//! Complete applicable activity bounds, independent of display tail and phase accounting.
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 const MAX_SAFE_MS: u64 = 9_007_199_254_740_991;
 
-/// Preserve provenance before the native display projection substitutes physical line numbers.
-/// This companion retains no message bodies and requires no second storage pass.
 pub fn record(entry: &Value, has_activity: bool) -> Value {
     let timestamp = entry["message"]["timestamp"]
         .as_u64()
@@ -28,8 +25,6 @@ pub fn record(entry: &Value, has_activity: bool) -> Value {
     fact
 }
 
-/// Follow the selected last leaf (or inclusive cut), not unrelated physical branches.
-/// Legacy linear histories are supported; ambiguous/broken ancestry fails closed.
 pub fn derive(records: &[Value], stop: Option<&str>, reached_cut: bool) -> Value {
     let session_id = records
         .iter()

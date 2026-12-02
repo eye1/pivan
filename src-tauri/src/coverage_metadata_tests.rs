@@ -1,4 +1,3 @@
-//! Shared wire fixture I/O belongs in the outer native test adapter, not the pure core.
 use crate::workspace_scan::FsWorkspaceCatalog;
 use pivan_application::workspace::{metadata::read_task_kanban_metadata, scan_workspace};
 use pivan_domain::task::metadata::{latest_kanban_done_transition_at, parse_kanban_metadata};

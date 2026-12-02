@@ -31,7 +31,6 @@ function executionBoundary(entry: PiRpcActivityEntry): boolean {
 }
 
 function finalized(entry: AssistantEntry): boolean {
-  // Legacy compact/durable rows are history, never anonymous live fragments.
   return entry.assistantMessage?.finalized ?? Boolean(entry.hydrateRef || entry.type === "compact");
 }
 
@@ -43,7 +42,6 @@ function messageId(entry: AssistantEntry): string | undefined {
   );
 }
 
-/** Reconcile one unfinished message, not the whole user turn or text-equal history. */
 export function finalizeAssistantMessage(
   log: PiRpcActivityEntry[],
   message: FinalMessage,
@@ -58,7 +56,6 @@ export function finalizeAssistantMessage(
     current.add(i);
   }
 
-  // A replay of an already finalized identity must not seal a newer live message.
   if (current.size > 0 && message.messageId) {
     for (let i = log.length - 1; i >= 0; i--) {
       const entry = log[i];
@@ -76,7 +73,6 @@ export function finalizeAssistantMessage(
     const indices = [...current].filter((i) => originalType(log[i]) === type).sort((a, b) => a - b);
     if (content === undefined) continue;
 
-    // Identity takes precedence over an unrelated raw row (T790 durable overlap).
     let alreadyPresent = false;
     for (let i = log.length - 1; i >= 0; i--) {
       const entry = log[i];
@@ -85,7 +81,6 @@ export function finalizeAssistantMessage(
       if (message.messageId) {
         if (messageId(entry) === message.messageId) alreadyPresent = true;
       } else if (current.size === 0) {
-        // Only immediate anonymous replay, with no intervening stream/execution boundary.
         const intervening = log.slice(i + 1);
         alreadyPresent =
           !messageId(entry) &&

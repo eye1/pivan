@@ -1,8 +1,3 @@
-"""Finite, positively allocated scratch categories; never classify existing data.
-
-Registration is outside expiring roots. Like worktree ownership receipts this is
-same-user filesystem provenance, not authentication against a malicious owner.
-"""
 from contextlib import contextmanager
 import fcntl
 import json
@@ -24,12 +19,6 @@ CONTENTION_INTERVAL = 0.05
 
 @contextmanager
 def scratch_lease(task, workspace, *, operation, wait=True):
-    """Short task-root transaction, not a runtime-use or retention-age veto.
-
-    Lock order is shared workspace then exclusive task inode. Cleanup may already
-    own maintenance single-flight; allocators never acquire it. Both categories
-    share this domain because cleanup can remove their whole canonical root.
-    """
     task = Path(task)
     task_workspace(task, workspace)
     resource = task_scratch_path(task, workspace)
@@ -109,17 +98,11 @@ def check_receipt(data, selected, category, *, target=True):
 
 
 def check_marker_content(category, content):
-    # Only genuine disposable allocations ever supported this historical token.
-    # Content is metadata, not allocation proof or a retention override.
     if content != b"" and not (category == "disposable" and content == b"preserve-recovery-v1\n"):
         raise ValueError("category marker content changed; preserve unclassified data")
 
 
 def verify(task, category, workspace=None, *, allow_preserved=False):
-    """Read-only proof; allow_preserved is an inert legacy keyword.
-
-    A name, mtime or historical marker alone never shortens retention.
-    """
     selected = paths(task, category, workspace)
     root, target = selected["root"], selected["target"]
     no_symlink_components(target, selected["workspace"])
@@ -151,9 +134,6 @@ def resolve(task, category, workspace=None, *, create=False):
         if os.path.lexists(target):
             verify(task, category, selected["workspace"])
         return target
-    # Never upgrade an old named directory, including crashed partial publication.
-    # Acquire before root creation/proof so cleanup cannot remove a transaction's
-    # ancestors. No maintenance lock is needed for independent receipt names.
     with scratch_lease(selected["task"], selected["workspace"], operation="allocation/reuse"):
         task_scratch_path(selected["task"], selected["workspace"], create=True)
         private_directory(root, container=True)
@@ -161,7 +141,6 @@ def resolve(task, category, workspace=None, *, create=False):
 
 
 def _allocate(selected, category):
-    """Allocate or verify under the caller's task lease, after root validation."""
     task, target = selected["task"], selected["target"]
     with state_directory(selected["workspace"], create=True) as fd:
         no_symlink_components(target, selected["workspace"])
@@ -174,13 +153,9 @@ def _allocate(selected, category):
         except FileNotFoundError:
             old = None
         if old is not None:
-            # Reallocation after disposal needs a genuine new exclusive mkdir;
-            # stale/foreign scope cannot be silently overwritten.
             check_receipt(old, selected, category, target=False)
         with pinned_root(selected) as root_fd:
             os.mkdir(category, 0o700, dir_fd=root_fd)
-            # Any later failure leaves unclassified data: never rollback-delete
-            # or acquire shorter permission for a race-winning replacement.
             category_fd = os.open(category, DIRECTORY_FLAGS, dir_fd=root_fd)
             try:
                 marker = uuid.uuid4().hex + uuid.uuid4().hex

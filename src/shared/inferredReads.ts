@@ -1,6 +1,3 @@
-// Estimated file reads recognised in a successful Bash call by Pivan's Bash
-// delegate. Display evidence only: sizes come from the file and line range at
-// execution time, never from returned output, and are kept apart from exact reads.
 type InferredReadCommand = "cat" | "nl" | "head" | "tail" | "sed" | "awk";
 export interface InferredRead {
   path: string;
@@ -21,7 +18,6 @@ function count(value: unknown, positive = false): number | null | undefined {
     : undefined;
 }
 
-/** Strict parse of a native-validated wire value; anything malformed yields none. */
 export function parseInferredReads(value: unknown): InferredRead[] | undefined {
   if (!Array.isArray(value) || !value.length || value.length > MAX_READS) return undefined;
   const reads: InferredRead[] = [];

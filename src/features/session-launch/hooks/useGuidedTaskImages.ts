@@ -14,7 +14,6 @@ export type GuidedImageDraft = {
   error?: string;
 };
 
-// One imperative owner for async resources; React only requests a fresh projection.
 class ImageDraftOwner {
   entries: GuidedImageDraft[] = [];
   private sequence = 0;
@@ -31,7 +30,6 @@ class ImageDraftOwner {
   private dispose(attachment: PendingPiImageAttachment) {
     URL.revokeObjectURL(attachment.previewUrl);
     void piRpcDeleteTempImageAttachment(attachment.tempPath).catch(() => {
-      // Never expose service diagnostics (which may contain image data).
       if (this.active) {
         this.entries.push({
           id: ++this.sequence,
@@ -104,8 +102,6 @@ class ImageDraftOwner {
 
 export function useGuidedTaskImages(workspaceRoot: string | undefined) {
   const [, redraw] = useReducer((value: number) => value + 1, 0);
-  // Replacing the owner prevents even the first render in a different workspace
-  // from exposing the previous workspace's attachments.
   const owner = useMemo(() => new ImageDraftOwner(redraw, workspaceRoot), [workspaceRoot]);
   useEffect(() => {
     owner.activate();
@@ -135,7 +131,6 @@ export function useGuidedTaskImages(workspaceRoot: string | undefined) {
       if (!owner.workspaceRoot) return;
       const files = imageFilesFromClipboardPaste(event);
       if (files.length) {
-        // Suppress clipboard prose/paths before asynchronous preparation; keep the draft.
         event.preventDefault();
         owner.add(files);
       }

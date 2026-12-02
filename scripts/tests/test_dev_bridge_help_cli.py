@@ -1,4 +1,3 @@
-"""Bridge wrapper help is local, complete and leaves operational dispatch unchanged."""
 import json
 import os
 from pathlib import Path
@@ -11,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/dev_bridge.sh"
 SOURCE = SCRIPT.read_text()
 RECORDING_FAILURE = '#!/bin/bash\nprintf \'%s\\n\' "$0 $*" >> "$CALL_LOG"\nexit 97\n'
-# Echo the posted payload as the response body, like test_rendering_status_cli.
 ECHO_CURL = ('#!/bin/bash\nprintf \'%s\\n\' "$*" >> "$CALL_LOG"\nwhile [ $# -gt 0 ]; do\ncase "$1" in\n'
              '-o) out=$2; shift 2;;\n--data-binary) payload=$2; shift 2;;\n*) shift;;\nesac\ndone\n'
              'printf \'%s\' "$payload" > "$out"\nprintf \'%s\' "${TEST_HTTP_STATUS:-200}"\n')
@@ -53,7 +51,6 @@ class BridgeCli(unittest.TestCase):
 class BridgeHelp(BridgeCli):
     def setUp(self):
         super().setUp()
-        # Help must need neither a bridge nor an interpreter: both fail loudly if touched.
         for name in ("curl", "python3"):
             self.fake(name, RECORDING_FAILURE)
 
@@ -68,7 +65,6 @@ class BridgeHelp(BridgeCli):
         for alias in ((), ("-h",), ("--help",)):
             result = self.help(*alias)
             self.assertEqual((0, listed.stdout, ""), (result.returncode, result.stdout, result.stderr), alias)
-        # An unusable explicit interpreter selection must not break discovery either.
         self.assertEqual(listed.stdout, self.help("help", PIVAN_HARNESS_PYTHON="/nonexistent/python3").stdout)
 
     def test_every_dispatched_command_is_listed_and_has_its_own_help(self):
@@ -149,14 +145,12 @@ class BridgeDispatch(BridgeCli):
         self.assertIn("30000", self.run_cli("help", "capture-self").stdout)
 
     def test_demo_capture_sends_an_explicit_scale_and_an_optional_selector(self):
-        # Ordinary capture-self sends no scale; only the demo command pins one (T1897).
         self.assertNotIn("scale", self.payload("capture-self", "a.png"))
         default = self.payload("demo-capture", "a.png")
         self.assertEqual(("demo-capture", 2, True, False), (default["type"], default["scale"],
                          os.path.isabs(default["out"]), "selector" in default))
         self.assertEqual((".card", 3), (lambda p: (p["selector"], p["scale"]))(
             self.payload("demo-capture", "a.png", ".card", "3")))
-        # An empty selector keeps the whole document while still setting a scale.
         self.assertNotIn("selector", self.payload("demo-capture", "a.png", "", "1"))
         for args in (("demo-capture",), ("demo-capture", "a.png", "", "x"), ("demo-capture", "a.png", "", "2", "9")):
             with self.subTest(args=args):

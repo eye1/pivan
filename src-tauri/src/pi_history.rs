@@ -1,4 +1,3 @@
-//! Native persisted-session/catalog/settings adapters. No live lifecycle authority.
 use crate::pi_protocol::{
     assistant_failure, block_text, error_message_from_value, input_path, is_tool_call_block,
     is_tool_call_type, message_content_text, tool_call_block_id, tool_call_block_input,
@@ -27,8 +26,6 @@ pub(crate) fn pi_agent_dir() -> Result<std::path::PathBuf, String> {
     Ok(Path::new(&home).join(".pi/agent"))
 }
 
-/// App-owned global controls use Pi's proper-lockfile directory convention.
-/// Never steal a lock: a busy/stale lock is a surfaced error, not overwrite authority.
 struct ControlSettingsLock(PathBuf);
 impl Drop for ControlSettingsLock {
     fn drop(&mut self) {
@@ -90,7 +87,6 @@ pub(crate) fn control_settings_snapshot() -> Result<JsonValue, String> {
     pivan_domain::pi_history::settings::parse_control_settings(&content)
 }
 pub(crate) fn write_control_setting(key: &str, value: &JsonValue) -> Result<JsonValue, String> {
-    // Validate before creating storage or taking a lock.
     pivan_domain::pi_history::settings::control_path(key)?;
     if !value.is_boolean() {
         return Err("Pi configuration controls must be boolean".into());
@@ -113,10 +109,6 @@ pub(crate) fn write_control_setting(key: &str, value: &JsonValue) -> Result<Json
     )
 }
 
-/// Extract a human-readable label, session-start timestamp, and last-activity
-/// timestamp and optional session-header ID from a pi session `.jsonl` file.
-/// The label is the first user message (truncated to 120 chars).
-/// `last_ts` comes from the last line's timestamp (most recent activity).
 fn read_session_meta(path: &Path) -> SessionCatalogMeta {
     let mut meta = SessionMeta::new(path);
 
@@ -254,9 +246,6 @@ struct SessionFileCandidate {
     modified: SystemTime,
 }
 
-/// Recursively collect session file paths without opening their JSONL contents.
-/// Filesystem modification time tracks Pi's append-only session activity and lets
-/// the picker bound expensive metadata parsing before reading large transcripts.
 fn collect_session_file_candidates(dir: &Path, candidates: &mut Vec<SessionFileCandidate>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -307,8 +296,6 @@ fn collect_sessions_with_meta_reader<F: FnMut(&Path) -> SessionCatalogMeta>(
     pivan_application::pi_history::collect_sessions(&mut NativeCatalog { dir, read_meta }, limit)
 }
 
-/// Recursively find recent `.jsonl` files under `dir` and parse metadata only
-/// for the bounded picker candidate set.
 fn collect_sessions(dir: &Path) -> Vec<JsonValue> {
     collect_sessions_with_meta_reader(dir, MAX_RESUME_SESSIONS, read_session_meta)
 }
@@ -535,7 +522,6 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
             &self.path,
             self.line_number,
         );
-        // Read summaries must not resolve old relative paths against today's workspace.
         for entry in &mut entries {
             if entry["type"] == "tool-result"
                 && entry["toolName"]
@@ -555,8 +541,6 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
             }
         }
         if self.snapshot {
-            // SessionManager IDs are authoritative; array offsets are not physical
-            // JSONL line numbers (unflushed and imported histories included).
             for entry in &mut entries {
                 if let Some(reference) = entry
                     .get_mut("hydrateRef")
@@ -599,8 +583,6 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
         None
     }
 }
-/// Project the transient original-entry snapshot with the ordinary history owner.
-/// No session file write, retained transcript cache, model-context substitution or live effects.
 pub(crate) fn load_recovery_activity(
     path: &Path,
     original: Vec<JsonValue>,
@@ -673,9 +655,6 @@ fn index_session_activity_tool_calls(
 fn parse_session_activity_line(line: std::io::Result<String>) -> Option<JsonValue> {
     let raw = line.ok()?;
     let val: JsonValue = serde_json::from_str(&raw).ok()?;
-    // Structural entries carry the current-branch parent chain and settings.
-    // Retain their minimal facts for Resume; activity projection still emits only
-    // the existing supported message/error/origin surfaces, never these records.
     val.is_object().then_some(val)
 }
 
@@ -951,8 +930,6 @@ fn append_tool_result_activity(
             && message["isError"] != true
             && has_authoritative_read_text(&message["content"])
         {
-            // Measure the returned projection before any frontend body compaction.
-            // Empty text is exact zero; missing or multimodal content is not.
             entry["exactResultBytes"] = serde_json::json!(content.len());
         }
     }
@@ -960,7 +937,6 @@ fn append_tool_result_activity(
         entry["diffPayload"] = serde_json::to_value(payload).unwrap_or(JsonValue::Null);
     }
     if message["isError"] != true {
-        // The saved tool result keeps Pivan's additive Bash details; no custom entry.
         if let Some(reads) =
             pivan_domain::pi_history::inferred_reads::validated_inferred_reads(&message["details"])
         {
@@ -1013,8 +989,6 @@ pub(crate) fn session_activity_diff_payload(
     diff_payload_from_pi_tool_diff(tool_call_id, tool_name, &path.to_string_lossy(), diff).ok()
 }
 
-/// Scan .agents/commands/ for workspace slash commands (rh-* prefixed .md files).
-/// Parses the first H1 heading as the command description.
 pub(crate) fn scan_agent_commands(workspace_root: &Path) -> Vec<serde_json::Value> {
     let dir = workspace_root.join(".agents/commands");
     if !dir.exists() {
@@ -1035,7 +1009,6 @@ pub(crate) fn scan_agent_commands(workspace_root: &Path) -> Vec<serde_json::Valu
             if name.is_empty() {
                 continue;
             }
-            // Parse first H1 line as description
             let description = if let Ok(content) = fs::read_to_string(&path) {
                 content
                     .lines()

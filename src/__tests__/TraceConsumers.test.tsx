@@ -7,7 +7,6 @@ import { parseTraceDocument } from "../shared/documents/trace-parser";
 import { makeTaskArtifactTab, makeTaskSummary } from "./factories/index";
 import { mixedTraceContent, traceBodyMarkers } from "./factories/trace";
 
-// Only native asset IO is stubbed; path routing, parser, renderer and markdown are real.
 vi.mock("../services/workspace", () => ({
   readWorkspaceAssetDataUrl: vi.fn(async () => "data:image/png;base64,abc"),
 }));

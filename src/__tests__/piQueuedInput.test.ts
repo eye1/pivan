@@ -86,7 +86,6 @@ describe("queued operator input", () => {
   it("records the message once when Pi delivers it and the queue count drops", () => {
     const { session, router, queue, confirmQueued, userInputs } = setup();
     queue();
-    // Pi announces the queue before it answers the prompt.
     router.handleQueueUpdate({ sessionId: SID, steeringCount: 0, followUpCount: 1 });
     confirmQueued();
     expect(session().queuedInput).toBeDefined();
@@ -101,7 +100,6 @@ describe("queued operator input", () => {
     queue("steer");
     router.handleQueueUpdate({ sessionId: SID, steeringCount: 1, followUpCount: 0 });
     confirmQueued();
-    // Another client's follow-ups change; our steering message is still waiting.
     router.handleQueueUpdate({ sessionId: SID, steeringCount: 1, followUpCount: 2 });
     router.handleQueueUpdate({ sessionId: SID, steeringCount: 1, followUpCount: 0 });
     expect(session().queuedInput?.status).toBe("queued");
@@ -142,7 +140,6 @@ describe("queued operator input", () => {
     queue();
     confirmQueued();
     store.dispatch(queuedInputCancelRequested({ sessionId: SID, cancelRequestId: "c1" }));
-    // The emptied queue snapshot arrives while the cancel is in flight.
     router.handleQueueUpdate({ sessionId: SID, steeringCount: 0, followUpCount: 0 });
     expect(session().queuedInput?.status).toBe("cancelling");
     respond({

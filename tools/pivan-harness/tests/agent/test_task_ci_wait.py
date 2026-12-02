@@ -1,4 +1,3 @@
-"""Bounded observation logic and actual supported CLI process smoke; no live provider."""
 import importlib.util
 import json
 import os
@@ -233,7 +232,6 @@ def test_known_failure_survives_later_detail_refusal():
 def test_optional_failed_job_is_not_promoted_to_required(status, conclusion, expected):
     provider = Provider(workflow=True)
     provider.run.update(status=status, conclusion=conclusion)
-    # Workflow aggregate and optional failures cannot replace the required verdict.
     provider.jobs.append(dict(id=90, name="Optional", status="completed", conclusion="failure",
                               run_id=20, run_attempt=2, head_sha=HEAD))
     assert provider.observe()["state"] == expected
@@ -291,8 +289,6 @@ exec /bin/cat "$PROVIDER_FIXTURES/$response.json"
 ''')
     gh.chmod(0o755)
     root = Path(__file__).resolve().parents[4]
-    # Inject only the executable-selection boundary to prevent a host-managed gh
-    # taking precedence over the fixture. Actual public CLI dispatch/child remains.
     driver = tmp_path / "public_cli.py"
     driver.write_text("import contextlib, os, sys\nsys.path.insert(0, " + repr(str(root / "tools/pivan-harness")) + ")\nimport cli\ncli.execution_environment=lambda *_: contextlib.nullcontext(os.environ.copy())\nraise SystemExit(cli.main())\n")
     command = [sys.executable, str(driver), "--workspace", str(workspace),
@@ -300,7 +296,6 @@ exec /bin/cat "$PROVIDER_FIXTURES/$response.json"
     env = {**os.environ, "PATH": str(binary) + os.pathsep + os.environ["PATH"],
            "CALLS": str(tmp_path / "calls"), "PROVIDER_FIXTURES": str(responses),
            "PIVAN_WORKSPACE_ROOT": str(workspace), "PIVAN_TASK_PATH": str(task)}
-    # Direct runtime isolates provider fixture from managed executable selection.
     direct = [sys.executable, str(Path(waiter.__file__)), *command[5:]]
     return command, direct, env, tmp_path
 
@@ -349,8 +344,6 @@ def test_public_cli_actions_transition_recovers_without_mutation(cli, shape, cas
     provider.set_required("completed", "success")
     snapshot("ready")
     gh = root / "bin/gh"
-    # A shell transport avoids repeated Python startup consuming the scaled
-    # final-observation reserve under concurrent hosted test load.
     gh.write_text('''#!/bin/sh
 printf '%s\\n' "$*" >> "$CALLS"
 if [ "$1 $2" = 'pr view' ]; then exec /bin/cat "$PROVIDER_FIXTURES/pr.json"; fi
@@ -394,10 +387,6 @@ exec /bin/cat "$ACTIONS_FIXTURES/$response-$suffix.json"
 
 def test_actual_process_pending_deadline_final_observation_and_useful_reinvocation(cli):
     command, _, env, root = cli
-    # This scenario measures wait orchestration, not repeated Python interpreter
-    # startup under hosted suite contention. Keep actual provider child processes,
-    # but use a lightweight finite transport fixture inside the scaled 1s reserve.
-    # Slow/expired provider children and cancellation keep their separate real tests.
     result = subprocess.run([*command, "--max-seconds", "5", "--interval-seconds", "1"],
                             env={**env, "PENDING": "1"}, capture_output=True, text=True, timeout=8)
     report = json.loads(result.stdout)
@@ -423,7 +412,7 @@ def test_actual_process_deadline_and_cancellation(cli):
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             if entered.exists() and entered.stat().st_size:
-                break  # Provider child entry proves the wait's handlers are installed.
+                break
             assert process.poll() is None, "observer exited before provider entry"
             time.sleep(0.01)
         assert entered.exists() and entered.stat().st_size, "provider did not enter within fixture startup bound"

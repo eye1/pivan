@@ -18,12 +18,10 @@ import urllib.request
 REPO = Path(__file__).resolve().parent.parent
 OPERATOR = "Synthetic operator `{{operator}}`\nsecond operator line $literal"
 TEMPLATE = "Synthetic template `{{literal}}`\nsecond template line"
-# Synthetic blue rectangle on pale background, shared with native source-retention smoke.
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAKAAAABkCAIAAACO1KzYAAABDElEQVR4nO3RsQmAMAAAwYzjYI7oYDY2VhlCQuQ5uAEeftzPS9jYXsBSBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdw3NfBx3mxmsFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBsftHMzPGRxncJzBcQbHGRxncJzBcQbHGRxncJzBcQbHGRxncJzBcQbHGRxncJzBcRPK1gO3teNi9QAAAABJRU5ErkJggg=="
 
 
 def assert_no_operational_effects(home, workspace):
-    # Native autostart provisioning adds ready-capability.json, not a ready request.
     forbidden = ("receipt-*.json", "ready-*.json", "request-*.json", "outcome-*.json", "kanban__*.jsonl")
     found = [str(path) for pattern in forbidden for path in home.rglob(pattern)
              if path.name != "ready-capability.json"]
@@ -32,7 +30,6 @@ def assert_no_operational_effects(home, workspace):
 
 
 def assert_component_safe(path):
-    """Inspect literal native output, never normalize a supplied path into admission."""
     assert path.is_absolute() and ".." not in path.parts, path
     assert path == path.resolve(strict=True), path
     for component in [*reversed(path.parents), path]:
@@ -139,8 +136,6 @@ def main():
         click('[role="listbox"] [role="option"]')
         set_value("#guided-task-idea", OPERATOR)
         checkbox = '.new-pi-session-mode-dialog .kanban-start-stay-choice input'
-        # The disposable fixture seeds opt-out before the first dialog; assert it
-        # remains unchanged across the two text-only launches.
         wait_selector(checkbox + ":not(:checked)")
         if attachment:
             click(checkbox)
@@ -148,8 +143,6 @@ def main():
             assert result["defaultPrevented"] is True
             wait_selector('.guided-task-images img')
         wait_selector('.new-pi-session-mode-dialog .primary-button:not(:disabled)')
-        # Production guided IDs have second precision (createGuidedTaskSessionId).
-        # Rapid automation must cross that boundary, not relaunch the same actor.
         deadline = time.monotonic() + 2
         while int(time.time()) == previous_launch_second:
             assert time.monotonic() < deadline, "clock did not advance for unique guided actor"
@@ -158,9 +151,6 @@ def main():
         click('.new-pi-session-mode-dialog .primary-button')
 
     bridge("get-about-info")
-    # WebView preferences may survive a fresh process HOME for the same dev origin.
-    # Explicit fixture setup, as in smoke_task_creation_attempt.sh; never claim this
-    # establishes a production fresh-install default or alter the operator app.
     bridge("dispatch", action={"type": "uiPrefs/guidedCreateAutostartChosen", "payload": False})
     bridge("wait-for-text", text="E9999", timeoutMs=15000, responseTimeoutMs=16000)
     bridge("open-pi-session")
@@ -231,10 +221,7 @@ def main():
     assert "../../../artifacts/" not in third["request"]["message"]
     image, = third["request"]["images"]
     assert image["mimeType"] == "image/png" and image["data"] == PNG
-    # Subsequent command-like input is just another captured prompt, never fixture control.
     settled(3)
-    # Drive the actual active composer rather than depending on the shell bridge
-    # listener. Capture still proves the inert follow-up payload.
     composer = ".pi-session.active .pi-input-textarea:not(:disabled)"
     wait_selector(composer)
     set_value(composer, "complete")
@@ -246,8 +233,6 @@ def main():
     assert subsequent["request"]["message"] == "complete"
     assert subsequent["sessionPath"] == third["sessionPath"]
     settled(3)
-    # A later composer image takes the ordinary native PromptImages path, not the
-    # initial guided-manifest fast path. Preserve inline bytes and readable sources.
     set_value(composer, "ordinary image follow-up")
     pasted = bridge("paste-test-image", selector=composer, name="ordinary.png", mimeType="image/png", dataBase64=PNG)
     assert pasted["defaultPrevented"] is True
@@ -269,13 +254,10 @@ def main():
     bridge("get-dom-stats")
     bridge("get-memory")
     settled(3)
-    # Keep all three independent capture actors inspectable until owned supervisor shutdown.
-    # This dispatch scenario does not certify the separate per-session Close UI.
     assert git("rev-parse", "HEAD") == baseline["head"]
     assert git("ls-remote", "origin", "refs/heads/main") == baseline["remote"]
     assert not git("status", "--porcelain")
     assert sorted(str(path.relative_to(workspace)) for path in workspace.glob("epics/*/T*")) == baseline["tasks"] == []
-    # Native may provision empty channels. Nothing may emit publication/Start/delegation/worker evidence.
     assert_no_operational_effects(run / "home", workspace)
     log({"result": "passed", "captures": 5, "sessions": 3, "head": baseline["head"],
          "zeroEffects": True, "screenshot": "not applicable — exact RPC payload and Git/channel/process evidence prove transport; no UI behavior changed"})

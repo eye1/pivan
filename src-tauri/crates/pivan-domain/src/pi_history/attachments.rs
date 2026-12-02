@@ -46,7 +46,6 @@ fn source_context(manifest: &[PromptImageSource]) -> Result<String, String> {
     ))
 }
 
-/// Model-only context. Native ownership must be established before calling this.
 pub fn prompt_with_image_sources(
     message: &str,
     images: &[PiRpcTempImageAttachment],
@@ -66,8 +65,6 @@ pub fn prompt_with_image_sources(
     Ok(format!("{message}{}", source_context(&manifest)?))
 }
 
-/// Read-only UI/history projection, never a transcript rewrite or consent parser.
-/// Strip only a complete, round-tripping generated suffix, not arbitrary prose.
 pub fn image_prompt_display_text(message: &str) -> Option<String> {
     let (human, context) = message.rsplit_once(SOURCE_CONTEXT_HEADER)?;
     let (json, _) = context.split_once('\n')?;

@@ -34,8 +34,6 @@ export function RemoteCiIndicator({
   const needsClock = view.visible || view.timeDependent;
   useLayoutEffect(() => {
     if (!needsClock) return;
-    // Synchronize the external wall clock before painting newly visible facts;
-    // the last hidden clock value must not hide a fresh valid check timestamp.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Refresh the external clock before newly visible facts paint; waiting for the interval would misclassify freshness.
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 30_000);

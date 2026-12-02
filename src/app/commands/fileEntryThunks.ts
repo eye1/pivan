@@ -38,7 +38,6 @@ import {
 import { openFile } from "../../features/editor/commands";
 import { selectOpenTabs } from "../../features/editor/state/tabsSelectors";
 
-/** Explicit user gesture only; no background retention event can close tabs. */
 export const worktreeRemoval = createAsyncThunk<
   void,
   "inspect" | "remove",
@@ -54,7 +53,6 @@ export const worktreeRemoval = createAsyncThunk<
   const matches = (path: string) => path === checkout.path || path.startsWith(`${checkout.path}/`);
   const update = (error: string | null) => {
     const result = getState().modal.removeWorktreeRequest?.result;
-    // Failed/refused checks must never retain old destructive eligibility.
     dispatch(
       worktreeRequestUpdated({
         id,
@@ -89,7 +87,6 @@ export const worktreeRemoval = createAsyncThunk<
       id,
       operation: operation === "inspect" ? "checking" : "removing",
       error: null,
-      // Retain verified identity for display during removal, never during a fresh check.
       result: operation === "remove" ? request.result : null,
     }),
   );
@@ -119,9 +116,7 @@ export const worktreeRemoval = createAsyncThunk<
     if (result.state !== "removed") return;
     dispatch(sourceBrowserSlice.actions.worktreeRemoved(checkout.path));
     const latest = getState();
-    // Preserve every matching buffer, including saves that settled while Git ran.
     dispatch(worktreeBuffersRetained(checkout.path));
-    // Do not activate another workspace/task/session or an unrelated tab.
     if (latest.git.selectedDiffPath && matches(latest.git.selectedDiffPath))
       dispatch(gitDiffPathSelected(""));
     await dispatch(refreshSources());
@@ -133,13 +128,6 @@ export const worktreeRemoval = createAsyncThunk<
   }
 });
 
-/**
- * Create a file or directory entry in the workspace.
- *
- * Reads the create request from `state.modal.createEntryRequest`.
- * Tree selection after creation is dispatched to Redux (projectSelectedPathSet)
- * — the ProjectTreePanel useEffect syncs it to react-arborist.
- */
 export const createEntry = createAsyncThunk<void, void, { state: RootState }>(
   "modal/createEntry",
   async (_unused, { dispatch, getState }) => {
@@ -214,12 +202,6 @@ export const createEntry = createAsyncThunk<void, void, { state: RootState }>(
   },
 );
 
-/**
- * Delete a file or directory entry from the workspace.
- *
- * Reads the delete request from `state.modal.deleteEntryRequest`.
- * No non-serializable arguments required — everything comes from Redux state.
- */
 export const deleteEntry = createAsyncThunk<void, void, { state: RootState }>(
   "modal/deleteEntry",
   async (_, { dispatch, getState }) => {

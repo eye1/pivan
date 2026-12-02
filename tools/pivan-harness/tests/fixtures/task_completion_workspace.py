@@ -1,4 +1,3 @@
-"""Standard-library-only completion fixtures shared by Python and native tests."""
 import json
 from pathlib import Path
 import shutil
@@ -15,7 +14,6 @@ def copy_script(workspace, name):
 
 
 def add_metadata_history(task, *, minimum_bytes=22000):
-    """Synthetic producer-shaped transitions, never copied from live channels."""
     path = task / "kanban.json"
     metadata = json.loads(path.read_text())
     while len(json.dumps(metadata, ensure_ascii=False).encode("utf-8")) < minimum_bytes:
@@ -63,14 +61,10 @@ def make_workspace(root, *, kanban=True, status="ðŸŸ¡ In progress", progress="â–
     (task / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-06-19T12:00:00Z"}))
     for script in ["rh-checklist.py", "rh-kanban-terminal-state.py", "rh-sync-progress.py"]:
         copy_script(root, script)
-    # Content durability now requires a real local HEAD, even with no content.
-    # Existing lifecycle/provider assertions remain unchanged; no remote needed.
     def git(*args):
         return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
     seeded = False
     if not (root / ".git").exists():
-        # Pytest explicitly enables test-only seeds. Native/stdlib consumers
-        # import no pytest/support module and retain ordinary Git initialization.
         fixture = sys.modules.get("fixture_git")
         seeded = bool(fixture and fixture.copy_repository_seed(
             root, name="tester", email="tester@example.invalid"))

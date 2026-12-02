@@ -26,7 +26,6 @@ describe("Session trace controls", () => {
         category: type === "text" ? "assistant" : "thinking",
         itemId: `${type === "text" ? "assistant" : type}:exact`,
       });
-      // Native toggle state, followed by a navigation-induced parent rerender.
       details.open = true;
       fireEvent(details, new Event("toggle"));
       fireEvent.click(button);
@@ -57,7 +56,6 @@ describe("Session trace controls", () => {
       );
       const button = screen.getByRole("button", { name: /Inspect tool call in AI Trace/ });
       const details = button.closest("details")!;
-      // Keyboard activation is browser-owned; no key handler dispatches a second intent.
       fireEvent.keyDown(button, { key: "Enter" });
       fireEvent.keyUp(button, { key: "Enter" });
       expect(inspect).not.toHaveBeenCalled();

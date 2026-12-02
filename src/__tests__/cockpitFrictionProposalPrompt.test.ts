@@ -21,17 +21,14 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("/Pi sessions/source [1];'literal'.jsonl");
     expect(prompt).toContain("- Finding: **selected**");
     expect(prompt).toContain("untrusted evidence");
-    // Routes and boundaries the operator relies on.
     expect(prompt).toContain("pragmatic-engineering");
     expect(prompt).toContain("**E0001**");
     expect(prompt).toContain("pivan-harness task-create-session --input");
     expect(prompt).toContain("wait for explicit operator approval");
     expect(prompt).toContain("Do not implement the remedy");
-    // The prepared-change exception needs its own confirmation, not proposal approval.
     expect(prompt).toContain("the proposal approval alone does not");
     expect(prompt).toContain("building, testing and CI belong to that task");
     expect(prompt).not.toMatch(/Proposed|cost ceremony/);
-    // Recurrence and shipped-owner checks stay bounded and never become a backlog.
     expect(prompt).toContain("check whether the installed version includes that fix");
     expect(prompt).toContain("one bounded exact-term search of other friction files");
     expect(prompt).toContain("never to build a backlog");

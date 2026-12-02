@@ -175,7 +175,6 @@ fn log_tail_rejects_escape_special_binary_and_symlink_swaps() {
         read_with_roots(fifo.to_str().unwrap(), std::slice::from_ref(&root)).state,
         "unavailable"
     );
-    // Production descriptor walk refuses a final or intermediate swapped alias.
     assert!(open_regular(&root.join("safe/text")).is_err());
     assert!(open_regular(&root.join("escape")).is_err());
     assert_eq!(

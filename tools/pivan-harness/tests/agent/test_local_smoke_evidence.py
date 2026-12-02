@@ -1,4 +1,3 @@
-"""Optional local-report validation survives expiration without lifecycle authority."""
 import json
 
 import pytest

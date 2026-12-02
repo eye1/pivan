@@ -7,11 +7,6 @@ import {
   type EpicColourAssignments,
 } from "../../../shared/epicColours";
 
-/**
- * Cheap equality check for a directory listing.
- * Compares entry count → paths → names → isDirectory flags.
- * Editing a file changes nothing in the listing; only add/delete/rename does.
- */
 function areDirectoryEntriesEqual(a: FileTreeEntry[] | undefined, b: FileTreeEntry[]): boolean {
   if (!a) return false;
   if (a.length !== b.length) return false;
@@ -24,7 +19,6 @@ function areDirectoryEntriesEqual(a: FileTreeEntry[] | undefined, b: FileTreeEnt
 interface WorkspaceState {
   summary: WsSummary | null;
   storageUsage: { snapshot: StorageUsageSnapshot | null; error: string | null };
-  /** App-session presentation assignments; never persisted or reset on summary replacement. */
   epicColourAssignments: EpicColourAssignments;
   directoryEntries: Record<string, FileTreeEntry[]>;
   expandedPaths: string[];
@@ -111,8 +105,6 @@ export const workspaceSlice = createSlice({
           (expanded) => expanded !== entry.path && !expanded.startsWith(`${entry.path}/`),
         );
       }
-      // Skip reference replacement when the listing is structurally identical.
-      // A pure file edit does not change the directory listing; only add/delete/rename does.
       if (!areDirectoryEntriesEqual(state.directoryEntries[path], entries)) {
         state.directoryEntries[path] = entries;
       }

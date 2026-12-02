@@ -1,4 +1,3 @@
-"""Actual local publication/commitment/resource boundaries; never live workers or disposal."""
 import json
 import multiprocessing
 import os
@@ -57,7 +56,7 @@ def test_pending_push_reconciles_same_identity_without_push_or_start_replay(repa
         again = create(repair, ws, task, selected, "create-and-start")
     assert first["publication"]["state"] == "pending", first
     assert again["taskPath"] == first["taskPath"] and len(pushes) == 1
-    git(ws, "push", "origin", "HEAD:main")  # Independent disposable publication, not producer retry.
+    git(ws, "push", "origin", "HEAD:main")
     recovered = create(repair, ws, task, selected, "create-and-start")
     assert recovered["taskPath"] == first["taskPath"] and recovered["publication"]["state"] == "published"
     assert recovered["start"]["state"] != "authorized" and len(list(task.parent.glob("T*"))) == 2
@@ -92,7 +91,7 @@ def test_exact_native_start_once_with_fresh_failure_destination_and_controls(rep
     else:
         assert begin()["status"] == "committed"
     with pytest.raises(ValueError, match="consumed|unbound"): begin()
-    assert not (ws / "worker.jsonl").exists()  # Commitment is not spawn/ACK.
+    assert not (ws / "worker.jsonl").exists()
 
 
 def test_recovery_after_publication_retains_task_without_live_start(repair, incident):
@@ -129,10 +128,10 @@ def test_explicit_new_owner_resources_and_own_closure_without_adoption(repair, i
     import task_retention as retention
     ws, original, remote = incident
     task = Path(create(repair, ws, original, inspect(repair, ws, original)["selection"])["taskPath"])
-    monkeypatch.setenv("PIVAN_TASK_PATH", str(original))  # Stale caller cannot become resource owner.
+    monkeypatch.setenv("PIVAN_TASK_PATH", str(original))
     monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(tmp_path / "worktrees"))
     primary = Path(os.environ["PIVAN_REPOSITORIES_ROOT"]) / "source"
-    git(primary, "remote", "set-url", "origin", str(remote))  # Resource-only fixture, never GitHub.
+    git(primary, "remote", "set-url", "origin", str(remote))
     import sys
     command = [sys.executable, str(AGENT / "rh-task-source-setup.py"), str(task), "--repo-path", str(primary), "--repo", "source", "--branch", "repair-owned", "--base", "origin/main"]
     created = subprocess.run(command, cwd=ws, text=True, capture_output=True, timeout=30)
@@ -151,7 +150,7 @@ def test_explicit_new_owner_resources_and_own_closure_without_adoption(repair, i
     (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** 2026-11-02T00:00:00Z\n")
     closed = retention.sweep(ws, apply=False, now=now)
     assert any(row.get("target") == str(path) and row["task"] == str(task.relative_to(ws)) and row["state"] == "eligible" for row in closed["items"])
-    assert path.exists() and Path(disposable).exists()  # No disposal.
+    assert path.exists() and Path(disposable).exists()
     legacy = tmp_path / "worktrees/source/legacy"
     git(primary, "worktree", "add", "-b", "legacy", str(legacy), "origin/main")
     ownership.bind(legacy, ws, None, created=True)

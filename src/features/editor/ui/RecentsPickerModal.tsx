@@ -5,13 +5,6 @@ import { userRecentsPickerHidden } from "../../../store/slices/uiPrefsSlice";
 import { openFile } from "../state/tabsThunks";
 import type { RecentsEntry } from "../state/recentsSlice";
 
-/**
- * RecentsPickerModal — floating picker for recently-viewed files.
- *
- * Opened via Cmd+E. Shows MRU-ordered file list (most recent first).
- * Type to filter the list. Keyboard: ↑↓ arrows to navigate, Enter to
- * open, Escape to dismiss. Click outside to dismiss.
- */
 export function RecentsPickerModal() {
   const dispatch = useAppDispatch();
   const visible = useAppSelector(selectRecentsPickerVisible);
@@ -22,7 +15,6 @@ export function RecentsPickerModal() {
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Filter entries by search text
   const entries = useMemo(() => {
     if (!filterText.trim()) return allEntries;
     const q = filterText.toLowerCase();
@@ -33,7 +25,6 @@ export function RecentsPickerModal() {
     });
   }, [allEntries, filterText]);
 
-  // Reset state when opening — intentional effect, not derived state
   useEffect(() => {
     if (visible) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- Each open starts a fresh filter/selection before focusing the input; this is modal-lifetime state, not a hidden projection.
@@ -43,13 +34,11 @@ export function RecentsPickerModal() {
     }
   }, [visible]);
 
-  // Reset selected index when filter changes — intentional effect, not derived state
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- A changed filter must reset keyboard selection rather than reuse an index from different results.
     setSelectedIndex(0);
   }, [filterText]);
 
-  // Scroll selected item into view when index changes
   useEffect(() => {
     if (!visible) return;
     const list = listRef.current;
@@ -58,12 +47,10 @@ export function RecentsPickerModal() {
     selected?.scrollIntoView({ block: "nearest" });
   }, [selectedIndex, visible]);
 
-  // Window-level keyboard listener (active only when picker is visible)
   useEffect(() => {
     if (!visible) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // If user is typing in the filter input, don't intercept printable keys
       const isInputFocused = document.activeElement === inputRef.current;
 
       if (e.key === "Escape") {
@@ -74,8 +61,6 @@ export function RecentsPickerModal() {
       }
 
       if (isInputFocused) {
-        // In the filter input: let normal typing through, but handle
-        // ArrowDown to move focus to the list
         if (e.key === "ArrowDown") {
           e.preventDefault();
           e.stopPropagation();
@@ -106,10 +91,8 @@ export function RecentsPickerModal() {
         }
         return;
       }
-      // Type-to-filter: printable characters refocus the filter input
       if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
         inputRef.current?.focus();
-        // Don't prevent default — let the character land in the input
       }
     };
 
@@ -117,7 +100,6 @@ export function RecentsPickerModal() {
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
   }, [visible, dispatch, entries, selectedIndex]);
 
-  // Click outside to dismiss
   const handleBackdropClick = useCallback(
     (e: React.MouseEvent) => {
       if (e.target === e.currentTarget) {
@@ -129,11 +111,9 @@ export function RecentsPickerModal() {
 
   if (!visible) return null;
 
-  // Derive display name from path (filename + nested parent path)
   const formatEntry = (entry: RecentsEntry) => {
     const parts = entry.path.split("/");
     const filename = parts[parts.length - 1] ?? entry.path;
-    // Show last 3 path segments for context (filename is one of them)
     const start = Math.max(0, parts.length - 4);
     const trail = parts.slice(start, parts.length - 1).join("/");
     return { filename, parent: trail };
@@ -156,11 +136,9 @@ export function RecentsPickerModal() {
           spellCheck={false}
           onChange={(e) => setFilterText(e.target.value)}
           onKeyDown={(e) => {
-            // Don't let the input capture ArrowUp/Enter/Escape from the window handler
             if (e.key === "ArrowUp" || e.key === "Enter" || e.key === "Escape") {
               e.preventDefault();
               e.stopPropagation();
-              // Re-dispatch as if it came from the window handler
               if (e.key === "Escape") dispatch(userRecentsPickerHidden());
               if (e.key === "ArrowUp") listRef.current?.focus();
               if (e.key === "Enter") {

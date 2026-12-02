@@ -11,7 +11,6 @@ type WorkspaceOperations = Pick<
   | "openWorkspacePathInDefaultApp"
 >;
 
-/** Only the repeated service subset; unconfigured operations reject instead of doing IPC. */
 export function createWorkspaceMocks(overrides: Partial<WorkspaceOperations> = {}) {
   const unconfigured = (operation: keyof WorkspaceOperations) => async () => {
     throw new Error(`Unconfigured workspace mock: ${operation}`);
@@ -39,7 +38,6 @@ export function createWorkspaceMocks(overrides: Partial<WorkspaceOperations> = {
 
   return {
     mocks,
-    // Vitest restores each vi.fn(initialImplementation), including clearing once queues.
     reset() {
       Object.values(mocks).forEach((mock) => mock.mockReset());
     },

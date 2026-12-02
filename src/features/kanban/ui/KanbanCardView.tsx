@@ -85,7 +85,6 @@ function DispatcherSessionButton({
       aria-label={actionLabel}
       onClick={(event) => {
         event.stopPropagation();
-        // A queued click must not navigate after registration/status disappears.
         const session = selectKanbanDispatcherSession(store.getState(), piSession, piSessionPath);
         if (session) selectPiSession?.(session.rpcSessionId, { showSession: true });
       }}

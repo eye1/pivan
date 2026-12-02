@@ -1,4 +1,3 @@
-"""Implementation reuse must never reuse record truth or validation outcomes."""
 import importlib.machinery
 import json
 from contextlib import contextmanager
@@ -96,10 +95,9 @@ def test_runtime_identity_is_canonical_bounded_and_resets_dependent_state(tmp_pa
     assert second.terminal_state_module().identity == "b"
     monkeypatch.setenv("PIVAN_HARNESS_RUNTIME_ROOT", str(roots[0]))
     again = mod.load_validator()
-    assert again is not first  # Single entry, not an unbounded root registry.
+    assert again is not first
     assert again._terminal_state_module is None
     assert again.terminal_state_module().identity == "a"
-    # Sharing just the validator file does not mean sharing its dependent runtime.
     linked = tmp_path / "linked/agent"
     linked.mkdir(parents=True)
     (linked / "rh-kanban-json-validate.py").symlink_to(roots[0] / "agent/rh-kanban-json-validate.py")

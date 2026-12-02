@@ -1,8 +1,5 @@
 import type { TaskSummary } from "../../types";
 
-/**
- * Canonical task summary factory. Neutral defaults — call sites should override.
- */
 export function makeTaskSummary(overrides: Partial<TaskSummary> = {}): TaskSummary {
   return {
     id: "T0001",

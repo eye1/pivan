@@ -1,5 +1,3 @@
-// Committed demo scenes (T1897): every scene validates, uses only allowlisted scene actions and
-// bridge gestures, names its captures uniquely, and contains no real identities or paths.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -24,7 +22,6 @@ const BLOG_SHOTS = [
   "08-kanban-analytics",
 ];
 
-/** Real identities and paths that must never appear in a committed scene. */
 const DENYLIST =
   /\/Users\/|\/home\/[a-z]|Library\/Application Support|\beye1\b|codexa|github\.com|pivan-workspace|@[a-z0-9-]+\.[a-z]{2,}/i;
 

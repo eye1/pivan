@@ -24,7 +24,6 @@ import {
 } from "../store/slices/sessionsSlice";
 import { createTestStore } from "./factories/store";
 
-// Real production reducers, selector graph and middleware registration; no native effects.
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 
 function seedSession(sessionId: number) {
@@ -62,7 +61,6 @@ function closeSession(sessionId: number) {
 }
 
 function expectEmptyCachedResults() {
-  // Deliberately do not invoke selectors with the new state: no mounted reader may rescue cleanup.
   expect(selectCockpitChecklist.lastResult()).toEqual({ path: null, content: "" });
   for (const selector of [
     selectCockpitTrace,
@@ -145,7 +143,7 @@ describe("Cockpit bulk read-model lifetime", () => {
     seedSession(1);
     const second = seedSession(2);
     readCockpit(1);
-    store.dispatch(userLiveSessionChanged(2)); // No subsequent selector consumer.
+    store.dispatch(userLiveSessionChanged(2));
     const active = store.getState();
     closeSession(1);
     const after = store.getState();

@@ -1,4 +1,3 @@
-/** Native admission/preparation rejection, not a timeout or provider diagnostic. */
 export class PiRpcPreSpawnRejection extends Error {
   constructor(
     readonly sessionId: string,
@@ -9,7 +8,6 @@ export class PiRpcPreSpawnRejection extends Error {
   }
 }
 
-/** Decode only the exact native envelope bound to this invocation's RPC identity. */
 export function decodePiRpcPreSpawnRejection(
   error: unknown,
   sessionId: string,

@@ -1,10 +1,3 @@
-/**
- * Tests for the shared session indicator set (SessionIndicatorSet) and its
- * clampContextPct helper.
- *
- * Session retains its status-bar behavior and styling after Indicators removes
- * its former wrapper. The legacy read-only general-row variant stays compatible.
- */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SessionIndicatorSet } from "../features/session-interaction/ui/SessionIndicatorSet";
@@ -114,7 +107,6 @@ describe("SessionIndicatorSet", () => {
 
     rerender(<SessionIndicatorSet {...FULL_SET} variant="general-row" />);
 
-    // General-row indicators are plain spans: no click handlers, no buttons.
     expect(screen.queryByRole("button", { name: "deepseek/deepseek-v4-flash" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Think: medium" })).toBeNull();
     expect(screen.getByText("deepseek/deepseek-v4-flash").getAttribute("title")).toBe(

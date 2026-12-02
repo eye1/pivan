@@ -10,7 +10,6 @@ import {
 
 import { coverageVariants, decodedCoverageMetadata } from "./factories/coverageMetadata";
 
-// Materialize the canonical field in historical display fixtures; the UI never resolves it.
 function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) {
   return makeMetadata({ implementationStartedAt: overrides.transitions?.[0]?.at, ...overrides });
 }
@@ -212,7 +211,6 @@ describe("KanbanVelocityDialog", () => {
         count === 5
           ? /median execution time 60 min \(5 tickets, 1 ticket excluded\)/
           : /fewer than 5 tickets \(4 tickets, 1 ticket excluded\)/;
-      // Daily has no floor: the rolling description reports the pooled population.
       expect(
         screen.getByRole("button", {
           name: new RegExp(

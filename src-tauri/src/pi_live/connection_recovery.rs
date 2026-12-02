@@ -1,4 +1,3 @@
-//! Native wake/network hints and same-handle continuation. No subprocess launch.
 use super::{recovery, RpcGlobalState};
 use pivan_domain::pi_live::connection_recovery::{transient_connection_error, Recovery};
 use serde_json::{json, Value};
@@ -116,8 +115,6 @@ impl SessionRecovery {
     }
     fn assistant(&mut self, message: &Value) {
         if message["stopReason"] == "error" {
-            // The existing text questionnaire surface may already be waiting even
-            // when Pi reports no extension UI request. Conservatively preserve it.
             if message["content"].as_array().is_some_and(|blocks| {
                 blocks.iter().any(|block| {
                     block["text"]
@@ -128,8 +125,6 @@ impl SessionRecovery {
                 self.policy.exclude();
                 return;
             }
-            // A prior-run envelope cannot authorize newer input. Missing/uncertain
-            // timestamps fail closed; duplicate message/turn/agent envelopes are no-ops.
             let Some(at) = message["timestamp"].as_u64() else {
                 self.policy.invalidate();
                 return;
@@ -197,7 +192,6 @@ fn sweep_session<R: Runtime>(app: &AppHandle<R>, sid: &str) {
     let Some((identity, generation, history, workspace)) = reserved else {
         return;
     };
-    // Correlated native/Pi cut; never block while holding the registry mutex.
     let inactive = recovery::connection_inactive(&state, sid, &workspace, &identity, &history);
     match inactive {
         Ok(true) => {}
@@ -207,7 +201,7 @@ fn sweep_session<R: Runtime>(app: &AppHandle<R>, sid: &str) {
                     return;
                 }
                 if result.is_ok() {
-                    live.connection.policy.progress(); // Existing Pi work always takes precedence.
+                    live.connection.policy.progress();
                 } else if live.connection.policy.exhausted(now()) {
                     notice(app, sid, &mut live.connection, FALLBACK);
                     live.connection.policy.invalidate();
@@ -250,7 +244,6 @@ fn sweep_session<R: Runtime>(app: &AppHandle<R>, sid: &str) {
             live.connection.pending = Some(id.clone());
             live.connection.acknowledgment = None;
         }
-        // Consume before IO. A failed/partial write is uncertain, never permission to resend.
         handle.send_prompt_with_id(AUTOMATIC_MESSAGE, &[], Some(&id), None)
     })();
     let attempted = identity
@@ -258,7 +251,6 @@ fn sweep_session<R: Runtime>(app: &AppHandle<R>, sid: &str) {
         .ok()
         .is_some_and(|live| live.connection.pending.as_deref() == Some(&id));
     if attempted {
-        // A state read also drains any earlier prompt response on the same JSONL stream.
         let reconciled =
             recovery::connection_inactive(&state, sid, &workspace, &identity, &history);
         if let Ok(mut live) = identity.lock() {
@@ -331,8 +323,6 @@ fn start_sweep<R: Runtime>(app: &AppHandle<R>) {
             }
         }
         SWEEPING.store(false, Ordering::Release);
-        // Only a genuinely new interruption window can require another finite sweep.
-        // Duplicate hints cannot replenish a run's deadline or keep this worker alive.
         if NEW_WINDOW.swap(false, Ordering::AcqRel) {
             start_sweep(&app);
         }
@@ -361,7 +351,6 @@ pub(super) fn fixture_hint<R: Runtime>(
                 extern "C" {
                     fn pivan_connection_fixture_wake();
                 }
-                // Exercise the real notification observer, never host sleep.
                 unsafe { pivan_connection_fixture_wake() };
             })
             .map_err(|error| error.to_string());
@@ -387,7 +376,6 @@ fn observe_platform() {
                 handler(code);
             }
         }
-        // App setup is on the main thread; callbacks are thin availability hints only.
         unsafe { pivan_connection_observe(callback) };
     }
 }

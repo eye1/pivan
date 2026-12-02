@@ -1,4 +1,3 @@
-"""Retiring package references must not weaken unrelated scaffold drift checks."""
 from __future__ import annotations
 
 import shutil

@@ -13,7 +13,6 @@ export type WorkspaceSummary = {
   epics: EpicSummary[];
   repos: RepoSummary[];
   currentUser?: WorkspaceCurrentUser | null;
-  /** Explicit migration evidence aliases; never canonical task selectors. */
   historicalTaskPaths?: Record<string, string>;
 };
 
@@ -58,14 +57,12 @@ export type TaskSummary = {
   createdBy?: string | null;
   createdDate?: string | null;
   completedAt?: string | null;
-  /** Read-only Done/Cancelled age evidence; not a successful-completion metric. */
   terminalAt?: string | null;
   goalText?: string | null;
   whatsLeftText?: string | null;
   notesText?: string | null;
   planGoalText?: string | null;
   planSummaryText?: string | null;
-  /** Full Details candidates alongside unchanged compact excerpts; absent in older summaries. */
   briefSources?: {
     goalText: string | null;
     notesText: string | null;
@@ -94,9 +91,6 @@ export type FileSearchResult = {
   path: string;
   relativePath: string;
 };
-
-// Each tab variant has a `kind` field that is the reliable discriminant for
-// render branches.
 
 export type ProjectTreeNode = {
   id: string;

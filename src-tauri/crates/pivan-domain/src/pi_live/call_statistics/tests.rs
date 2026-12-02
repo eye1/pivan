@@ -69,7 +69,6 @@ fn text_rate_weights_matching_intervals_and_survives_restore() {
         (5, Outcome::Completed, 0, Some(900.0)),
         (6, Outcome::Completed, 1000, None),
     ] {
-        // Native finalization deliberately withholds tokens for unsuccessful attempts.
         let output = (outcome == Outcome::Completed).then_some(9999.0);
         let mut r = record(attempt, outcome, Some(ms + 2000), None, output);
         r.text = Some(TextOutput {
@@ -78,7 +77,7 @@ fn text_rate_weights_matching_intervals_and_survives_restore() {
         });
         s.start();
         s.finish(r.clone());
-        s.finish(r); // duplicate finals do not contribute twice
+        s.finish(r);
     }
     assert_eq!(s.summary.text.rate_measured_count, 2);
     assert_eq!(s.summary.text.output_tokens_sum, 200.0);

@@ -16,7 +16,6 @@ export interface TimingPresentationInput {
   measurement?: PiResponseMeasurement | null;
 }
 
-/** Sequence and token receipts are deliberately not presentation boundaries. */
 export function timingPresentationKey(input: TimingPresentationInput): string {
   const m = input.measurement;
   const s = m?.callStatistics?.summary;
@@ -46,14 +45,12 @@ export function timingPresentationKey(input: TimingPresentationInput): string {
   ]);
 }
 
-/** A sampled read model, never a measurement accumulator or a historical reconstruction. */
 export function sampleTimingPresentation(input: TimingPresentationInput, now: number) {
   const timing = input.timing?.observed === false ? null : input.timing;
   const totals = projectSessionTiming(timing, now);
   const output = input.measurement?.modelOutput;
   const decode = output?.decode;
   const valid = Boolean(input.measurement && validResponseMeasurement(input.measurement));
-  // Both scalars share a validated source basis, independent of donut/history clocks.
   const outputRate =
     valid &&
     (output?.rateBasis === "nativeDelivery" || output?.rateBasis === "upstreamStream") &&
@@ -61,8 +58,6 @@ export function sampleTimingPresentation(input: TimingPresentationInput, now: nu
       ? decode.tokens / (decode.elapsedMs / 1000)
       : null;
   const range = input.activityRange;
-  // Older direct consumers without range provenance can compare frozen totals only.
-  // An open phase cannot be compared to an unknown activity cutoff.
   const comparable = range
     ? validActivityRange(range) &&
       Boolean(

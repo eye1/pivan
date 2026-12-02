@@ -1,4 +1,3 @@
-// Fixture-only Pi runtime. Copied into a disposable bundled layout by native tests/smoke.
 import { readFileSync, writeFileSync } from "node:fs";
 const store = new URL("./credentials.json", import.meta.url);
 const config = new URL("./models.json", import.meta.url);

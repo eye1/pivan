@@ -1,7 +1,3 @@
-"""Portable coverage for the internal task-worktree helper (file name kept: pinned CI cost-hint input), independent of Node/Vitest.
-
-All allocation/deletion targets are fixture-owned; never resolve operator roots.
-"""
 import json
 import os
 from pathlib import Path
@@ -41,8 +37,6 @@ def fixture(tmp_path):
     def initial_repository(layout):
         primary = layout / "pivan"
         primary.mkdir()
-        # This builder scrubs inherited GIT_* command config. Establish its
-        # own synchronous policy before commits can spawn automatic writers.
         for args in (("init", "-b", "main"), ("config", "gc.autoDetach", "false"),
                      ("config", "maintenance.autoDetach", "false"),
                      ("config", "user.name", "Fixture"),
@@ -98,7 +92,6 @@ def test_allocation_creates_markers_before_worktree_content(fixture):
 
 
 def fixture_cli(workspace):
-    """Copy the package and register the internal helper as a named command (test only)."""
     import shutil
     package = workspace.parent / "fixture harness package"
     if not package.exists():
@@ -118,8 +111,6 @@ def test_supported_cli_worktree_records_real_git_without_mutating_primary(fixtur
     (workspace / "epics").mkdir()
     before = (git("rev-parse", "HEAD").stdout, (repo / ".git/index").read_bytes())
     result = subprocess.run(
-        # task-worktree is internal since T1743; run it through the managed CLI environment
-        # the same way task-source-setup does, via a disposable named fixture command.
         [sys.executable, str(fixture_cli(workspace)), "--workspace", str(workspace),
          "fixture-task-worktree", "--harness-root", str(workspace), "--repo-path", str(repo),
          "--root", str(root), "--base", "main", "--no-fetch", "--task", "T1406-recording"],
@@ -312,7 +303,6 @@ def operational_workspace(repo, git):
 def test_mixed_operational_fixture_smoke(fixture):
     repo, root, git, _, env = fixture
     files = operational_workspace(repo, git)
-    # Stage one generated/task boundary, then alter the other boundary too.
     for name in files:
         if name == "AGENTS.md":
             continue
@@ -488,7 +478,7 @@ def test_diagnostics_are_bounded_and_check_does_not_allocate(fixture):
         (repo / (str(index) + "x" * 220)).write_text("synthetic\n")
     before = primary_snapshot(repo, git)
     result = run("--branch", "t1354-check", "--check")
-    assert result.returncode != 0  # missing feature worktree, not unrelated dirt
+    assert result.returncode != 0
     assert "worktree does not exist" in result.stderr
     assert "untracked=20" in result.stderr
     assert "10 additional entries omitted" in result.stderr

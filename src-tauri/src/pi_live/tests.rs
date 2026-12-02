@@ -122,7 +122,7 @@ fn pi150_reused_content_index_never_inherits_interrupted_call_arguments() {
         let delta = serde_json::json!({"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","contentIndex":0,"delta":argument}}).to_string();
         handle_stdout_line(&delta, &emitter, &mut tools, &mut edits);
         handle_stdout_line(&start, &emitter, &mut tools, &mut edits);
-        assert_eq!(tools[&0].args_json, argument); // exact duplicate is non-destructive
+        assert_eq!(tools[&0].args_json, argument);
         handle_stdout_line(
             r#"{"type":"agent_settled","aborted":true}"#,
             &emitter,
@@ -303,8 +303,6 @@ fn prepared_driver_uses_preparation_interpreter_instead_of_child_python_path() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("scenario with 'quotes'");
     prepare_raw_driver(&root);
-    // The real session prepends an app-managed Python shim. Linux CI does not
-    // have that installation; the substitute Pi endpoint must not depend on it.
     let shim = root.join("bin/python3");
     fs::write(
         &shim,
@@ -326,10 +324,6 @@ fn prepared_driver_uses_preparation_interpreter_instead_of_child_python_path() {
 }
 
 fn assert_session_settlements(facts: &[(&str, JsonValue)], session_id: &str, expected: usize) {
-    // Separate native stdout workers may interleave events from other sessions.
-    // The measurement storage worker also publishes out-of-band telemetry for
-    // the same session. It has no lifecycle authority. Every done must still be
-    // immediately followed by idle among the remaining session events.
     let facts: Vec<_> = facts
         .iter()
         .filter(|(_, value)| value["sessionId"] == session_id)
@@ -384,8 +378,6 @@ fn session_settlement_assertions_preserve_order_across_interleaved_workers() {
         idle.clone(),
     ];
     assert_session_settlements(&facts, "story", 2);
-    // Filtering unrelated workers/telemetry must not hide missing, reordered,
-    // duplicate or interrupted settlement within the selected session.
     for invalid in [
         vec![done.clone()],
         vec![idle.clone(), done.clone()],
@@ -519,8 +511,6 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
     });
     assert_eq!(state.tool_boundary_guard("story", Some(false)), Ok(false));
     assert!(state.tool_boundary_guard("foreign", Some(false)).is_err());
-    // Actual Resume preparation is the same protected-before-spawn boundary, not
-    // same-native document attachment. Use an isolated retained transcript.
     let resumed_path = root.join("resumed.jsonl");
     fs::write(&resumed_path, format!("{}\n", serde_json::json!({"type":"session", "version":3,"id":"resumed-fixture","cwd":workspace}))).unwrap();
     crate::transport::pi_rpc_start_session_inner(
@@ -558,7 +548,6 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         serde_json::to_value(attached).unwrap()["toolBoundaryGuardEnabled"],
         false
     );
-    // A read-only attachment never publishes a default or launches another worker.
     assert_eq!(state.tool_boundary_guard("story", None), Ok(false));
     crate::transport::pi_rpc_send_raw_inner(
         "resumed".into(),
@@ -876,7 +865,6 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
     let before = fs::read(&session).unwrap();
     let alias = root.join("alias.jsonl");
     std::os::unix::fs::symlink(&session, &alias).unwrap();
-    // A fresh frontend/RPC identity cannot make native ownership disappear.
     assert!(start("resumed", &alias, None)
         .unwrap_err()
         .contains("already has"));
@@ -929,7 +917,6 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
         app.state(),
     )
     .unwrap();
-    // A real close/EOF/reap releases the OS lease; silence/UI reset never did.
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     loop {
         let attempt = start("replacement", &session, None);
@@ -1146,15 +1133,12 @@ fn confirmed_identity_change_renews_creator_delegation_once_per_generation() {
     };
     let response = |command: &str, success: bool| serde_json::json!({"type":"response","command":command,"success":success,"data":{"cancelled":false}});
 
-    // Revocation precedes transport; no renewal until Pi confirms.
     send(r#"{"type":"session_branch","entryId":"e1"}"#);
     assert!(original.lock().unwrap().is_invalidated());
     assert!(Arc::ptr_eq(&current(), &original));
     assert!(original_dir.join("create-revoked.json").is_file());
-    // A failed identity change never restores or renews authority.
     feed(&[response("fork", false)]);
     assert!(Arc::ptr_eq(&current(), &original));
-    // A newer command fences the older generation's late success.
     send(r#"{"type":"fork","entryId":"e2"}"#);
     send(r#"{"type":"new_session"}"#);
     feed(&[response("fork", true)]);
@@ -1168,11 +1152,9 @@ fn confirmed_identity_change_renews_creator_delegation_once_per_generation() {
         serde_json::from_slice(&fs::read(original_dir.join("create-revoked.json")).unwrap())
             .unwrap();
     assert_eq!(marker["successor"], serde_json::json!(fresh_dir));
-    // Duplicate confirmation cannot renew again.
     feed(&[response("new_session", true)]);
     assert!(Arc::ptr_eq(&current(), &fresh));
 
-    // Exact-request routing stays in the origin that holds the request.
     let old = "a".repeat(32);
     let new = "b".repeat(32);
     let request = |id: &str| {
@@ -1214,7 +1196,6 @@ fn confirmed_identity_change_renews_creator_delegation_once_per_generation() {
     }
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0]["id"], serde_json::json!(new));
-    // The old origin's request was settled truthfully in place, not moved or replayed.
     let outcome: serde_json::Value = serde_json::from_slice(
         &fs::read(original_dir.join(format!("create-outcome-{old}.json"))).unwrap(),
     )

@@ -175,10 +175,6 @@ fn test_inspection_story_preserves_refs_index_and_authored_bytes() {
     assert_eq!(list_all_git_changes(false).unwrap().len(), 2);
 }
 
-// -----------------------------------------------------------------------
-// Sidebar diff content authorization
-// -----------------------------------------------------------------------
-
 #[test]
 fn test_git_diff_reads_modified_new_and_deleted_app_support_files() {
     let home = tempfile::tempdir().unwrap();
@@ -356,10 +352,6 @@ fn test_git_diff_rejects_symlink_escapes_for_existing_and_missing_files() {
     }
 }
 
-// -----------------------------------------------------------------------
-// normalize_git_hub_remote
-// -----------------------------------------------------------------------
-
 #[test]
 fn test_normalize_git_hub_remote_ssh() {
     let result = normalize_git_hub_remote("git@github.com:user/repo.git");
@@ -401,10 +393,6 @@ fn test_normalize_git_hub_remote_empty() {
     let result = normalize_git_hub_remote("");
     assert_eq!(result, None);
 }
-
-// -----------------------------------------------------------------------
-// parse_git_status_line
-// -----------------------------------------------------------------------
 
 #[test]
 fn test_parse_git_status_modified() {
@@ -1121,7 +1109,6 @@ fn test_local_ahead_epic_policy_requires_observed_status_only_diff() {
     );
 }
 
-// Characterization: these connected tests also run before policy extraction.
 #[test]
 fn test_sync_pull_noop_precedes_branch_and_local_ahead_checks() {
     let workspace = init_workspace(false);
@@ -1404,8 +1391,6 @@ fn test_native_mutation_failure_releases_mutex_and_admission_without_rollback() 
     )
     .unwrap();
     let head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
-    // Real Git failure after stage, before commit: original partial index
-    // changes remain, but both native lifetime guards must be released.
     fs::write(
         workspace.path().join(".git/hooks/pre-commit"),
         "#!/bin/sh\nexit 1\n",
@@ -1559,8 +1544,6 @@ fn test_native_sync_story_preserves_staged_state_and_refuses_unsafe_ahead() {
     let index = run_git(workspace.path(), ["ls-files", "--stage"]).unwrap();
     let remote_before = run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap();
     let message = sync_workspace_on_pi_start(enabled_auto_sync_request()).unwrap();
-    // Classification compares the two tips, so remote-only authored changes
-    // also appear in the existing conservative refusal, not just local commits.
     assert!(
         message.contains("non-operational or ambiguous path(s): \"remote-only.md\", \"staged.rs\""),
         "{message}"
@@ -2319,10 +2302,6 @@ fn test_feature_branch_sync_skips_hidden_worktree_push() {
     assert!(active_status.iter().any(|line| line.ends_with("App.tsx")));
 }
 
-// -----------------------------------------------------------------------
-// list_all_git_changes_from_root
-// -----------------------------------------------------------------------
-
 #[test]
 fn test_list_all_git_changes_from_root_all_clean() {
     let _env_guard = crate::test_support::env_guard();
@@ -2764,8 +2743,6 @@ fn init_workspace(with_repos_dir: bool) -> TempDir {
     }
     fs::write(dir.path().join("AGENTS.md"), "").unwrap();
     fs::write(dir.path().join("README.md"), "workspace\n").unwrap();
-    // Match shipped diagnostic namespace isolation: recording must not
-    // become an authored status/commit input in these synthetic workspaces.
     fs::write(dir.path().join(".gitignore"), "repos/\n.pivan-state-log/\n").unwrap();
 
     init_git_repo(dir.path());

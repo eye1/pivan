@@ -27,7 +27,6 @@ fn legacy_namespace(version: u8) {
     bytes.extend_from_slice(&payload);
     let old = path.join(format!("{legacy}.0.cache"));
     std::fs::write(&old, &bytes).unwrap();
-    // Two unrelated warm scopes force the actual eviction path on replacement.
     for i in 0..2 {
         std::fs::write(path.join(format!("{:064x}.0.cache", i + 1)), &bytes).unwrap();
     }
@@ -52,5 +51,5 @@ fn legacy_namespace(version: u8) {
     assert!(cache.load().unwrap().is_empty());
     assert_eq!(cache.state, "loaded");
     assert_eq!(std::fs::read(&old).unwrap(), bytes);
-    assert!(std::fs::read_dir(path).unwrap().count() <= MAX_FILES + 1); // includes writer lease
+    assert!(std::fs::read_dir(path).unwrap().count() <= MAX_FILES + 1);
 }

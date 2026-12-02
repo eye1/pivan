@@ -55,7 +55,6 @@ async function captureProtectedReport(expectedInstance: string): Promise<DevBrid
   const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
   let clipboard: string | null = null;
   try {
-    // One explicit synthetic Copy; no native clipboard reads/writes or private history.
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: {
@@ -244,11 +243,6 @@ async function getWindowBounds() {
   };
 }
 
-/**
- * Effective layout measured in CSS pixels. `layoutWidth` is the rendered width of `.app-shell`,
- * the app root whose minimum width comes from `body { min-width }`; `viewportWidth` is the
- * window's inner width. The two are kept separate so a layout held wider than the viewport stays visible.
- */
 function measureLayout() {
   const shell = document.querySelector<HTMLElement>(".app-shell");
   return {
@@ -466,7 +460,6 @@ export function useDevBridge() {
     ((command: DevBridgeCommand) => Promise<DevBridgeResult | null>) | null
   >(null);
 
-  // Keep committed snapshot reads current without leaving a native-listener gap on each fact update.
   useLayoutEffect(() => {
     const handleCommand = async (command: DevBridgeCommand): Promise<DevBridgeResult | null> => {
       switch (command.type) {
@@ -486,7 +479,6 @@ export function useDevBridge() {
         case "open-pi-session":
         case "close-pi-session":
         case "send-pi-input":
-          // PiSessionShellProvider owns Pi session shell state, so these commands report there.
           return null;
         case "open-pi-auth-dialog": {
           window.dispatchEvent(
@@ -659,7 +651,6 @@ export function useDevBridge() {
         case "get-rendering-status":
           return handleRenderingObservation(command, renderingObservation);
         case "get-bundled-prompt":
-          // Full bridge only; fixed-ID native validation, no context or launch effects.
           return {
             ok: true,
             template: await readWorkspacePromptTemplate(command.id as PromptTemplateId),
@@ -807,7 +798,6 @@ export function useDevBridge() {
               });
         }
         default:
-          // T1896: demo commands exist only in development builds; production drops this branch.
           if (
             import.meta.env.DEV &&
             String((command as { type: unknown }).type).startsWith("demo-")

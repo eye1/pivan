@@ -1,4 +1,3 @@
-//! Selected-workspace Git background ownership. Hints are bounded, never permits.
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -35,7 +34,6 @@ impl Schedule {
     fn due(&mut self, now: u64, running: bool) -> Option<String> {
         let periodic = self.periodic.is_some_and(|deadline| now >= deadline);
         if periodic {
-            // Suspend/resume never replays missed ticks.
             self.periodic = Some(now + MINUTE);
         }
         if running {
@@ -165,7 +163,6 @@ fn epoch_ms() -> u64 {
         .as_millis() as u64
 }
 
-/// Same explicit development opt-in as Vite; saved On alone never admits a dev job.
 pub(crate) fn environment_allowed() -> bool {
     !cfg!(debug_assertions)
         || opt_in(
@@ -224,8 +221,6 @@ impl Runtime {
         &self,
         observe: impl FnOnce(&Path) -> Option<serde_json::Value>,
     ) -> Snapshot {
-        // Reserve order before IO. Concurrent completion/root/preference changes
-        // invalidate this observation, including a delayed absence.
         let captured = {
             let mut state = self.lock_state();
             state.snapshot.sequence += 1;
@@ -242,9 +237,6 @@ impl Runtime {
             state.snapshot.lock_observation = observation;
             state.snapshot.clone()
         } else {
-            // Do not borrow a newer request's sequence while its observation is
-            // still pending: the renderer would reject its real completion as
-            // a duplicate. This obsolete response keeps its own reserved order.
             captured
         }
     }
@@ -305,8 +297,6 @@ impl Runtime {
         self.reconcile(None, Err("No selected workspace".into()));
     }
     pub(crate) fn hint(&self, root: &Path, path: &Path) {
-        // Watcher already filters noise/external roots. Exact live scratch file
-        // interest may arrive here, but never follows aliases or grants staging.
         let Ok(relative) = path.strip_prefix(root) else {
             return;
         };
@@ -350,8 +340,6 @@ impl Runtime {
             && state.snapshot.workspace_root.as_deref() == Some(&request.workspace_root)
             && state.snapshot.revision == Some(request.revision)
     }
-    /// A live creator may submit one exact publication to this existing owner.
-    /// This is not a watcher hint and never invokes broad cleanup/rebase/push.
     pub(crate) fn reconcile_publication(
         self: &Arc<Self>,
         root: &Path,

@@ -1,7 +1,3 @@
-// Browser-free test/runtime-import closures, reviewed in T1374. This is an
-// environment choice, not a discovery allowlist: every other/new test stays in
-// the DOM project. Type-only imports and comments do not require a browser.
-// Keep storage, hooks, rendered UI and browser-lifetime integration in jsdom.
 export const nodeTestFiles = [
   "CockpitTabLayout",
   "KanbanVelocityDialogCss",

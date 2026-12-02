@@ -141,7 +141,7 @@ def test_creation_check_refuses_customized_invalid_configuration(creation_task, 
     path = creation_task / "kanban.json"
     data = json.loads(path.read_text())
     data[field] = invalid
-    mod.validate(data, profile="not-started")  # Historical representation remains supported.
+    mod.validate(data, profile="not-started")
     path.write_text(json.dumps(data))
     before = {p.name: p.read_bytes() for p in creation_task.iterdir()}
     with pytest.raises(mod.ValidationError, match=field) as error:
@@ -308,7 +308,7 @@ class ValidationTests(unittest.TestCase):
                 before = copy.deepcopy(data)
                 for profile in ("active", "terminal"):
                     mod.validate(data, profile=profile)
-                self.assertEqual(data, before)  # Validation itself never migrates or restarts.
+                self.assertEqual(data, before)
                 del data["scheduler"]["deadline"]
                 mod.validate(data, profile="terminal")
                 data["scheduler"]["lastHeartbeat"] = "bad"
@@ -792,7 +792,6 @@ def task_bytes(task):
 @pytest.mark.parametrize("status", ["🟡 In progress", "🔴 Blocked"])
 @pytest.mark.parametrize("run_state", sorted(mod.SCHEDULER_STATES, key=lambda state: state or ""))
 def test_normal_retained_lock_matrix_is_read_only(tmp_path, noise_policy, lane, status, run_state):
-    # Change only runState: the exact reported failed/Blocked shape is included.
     value = canonical(currentLane=lane, substate="Blocked")
     value["scheduler"]["runState"] = run_state
     task = locked_task(tmp_path, value, status=status)
@@ -968,7 +967,6 @@ def test_cli_quiet_concurrent_ownership_is_read_only(tmp_path, noise_policy, sco
     assert result.stderr == ""
     assert {p: p.read_bytes() for task in tasks for p in task.iterdir()} == before
     if with_locks:
-        # Explicit inspection retains ownership facts; validation neither hides nor rewrites them.
         assert mod.lock_details(tasks[1] / ".lock") == ("owner-4", "2020-01-01T00:00:00Z")
 
 
@@ -1021,7 +1019,6 @@ def warning_task(root, relative):
 def test_cli_scoped_warning_presentation_is_read_only(tmp_path, noise_policy, scope_kind, expand):
     unrelated = warning_task(tmp_path, "epics/E0001-unrelated/T0001-history")
     selected = warning_task(tmp_path, "epics/E0002-selected/T0002-history")
-    # A second warning on one task proves the summary counts warnings, not tasks.
     (unrelated / ".lock").write_text('{"owner":"tester","started":"time"}\n')
     before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
     args = [sys.executable, str(VALIDATOR), str(tmp_path)]

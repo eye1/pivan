@@ -1,5 +1,3 @@
-"""Integration tests for rh-create-epic.py."""
-
 from __future__ import annotations
 
 import json

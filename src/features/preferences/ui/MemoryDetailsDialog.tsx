@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { createPortal } from "react-dom";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 
-/** Presentation only: the parent indicator retains its one collector and derived values. */
 export function MemoryDetailsDialog({
   children,
   id,

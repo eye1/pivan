@@ -4,10 +4,6 @@ import type { PiResumeEpicFilter, PiResumeSessionSummary } from "../../../types/
 
 const ALL_EPICS: PiResumeEpicFilter = { kind: "all" };
 
-/** Dialog-local mechanics; no persisted state or live-session event subscription.
- * One admitted request + one replaceable pending closure. Cancellation is sent
- * immediately, not deferred until the native scan's promise resolves.
- */
 export function useResumePicker(
   active: boolean,
   workspaceRoot?: string,
@@ -44,10 +40,7 @@ export function useResumePicker(
       scope: state.scope,
       generation: state.generation,
       cancel: true,
-    }).catch(() => {
-      // Actual requests retain/report transport failures. Late cancellation has
-      // no UI publication and is not permission to reuse an unverified result.
-    });
+    }).catch(() => {});
   }
 
   const currentCursor = pageView === viewKey ? cursor : undefined;

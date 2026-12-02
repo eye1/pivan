@@ -1,4 +1,3 @@
-"""Serial output attribution and real subprocess failure/cancellation contracts."""
 import json
 from pathlib import Path
 import signal
@@ -85,7 +84,6 @@ class RustTimingTests(unittest.TestCase):
             self.assertEqual(json.loads(report.read_text())['suites'][0]['FAILED'], 1)
             self.assertEqual(self.invoke('import sys; sys.exit(42)').returncode, 42)
             self.assertEqual(self.invoke(f'print({output!r})', report=Path(temp) / 'missing' / 'report').returncode, 2)
-            # A diagnostic output failure cannot hide a primary test failure.
             self.assertEqual(self.invoke(f'import sys; print({failed!r}); sys.exit(101)', report=Path(temp)).returncode, 101)
         missing = subprocess.run([sys.executable, str(HELPER), '--', '/nonexistent-rust-timing-command'], capture_output=True)
         self.assertEqual(missing.returncode, 127)

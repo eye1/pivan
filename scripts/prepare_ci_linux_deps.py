@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Bounded signed Ubuntu acquisition for disposable Linux GitHub runners only."""
 from __future__ import annotations
 
 import fcntl
@@ -46,7 +45,6 @@ class SetupError(Exception):
 
 
 def ubuntu_host(host: str | None) -> bool:
-    """Recognize the official namespace, not a registry of live AWS regions."""
     if host in HOSTS:
         return True
     if not host or len(host) > 253 or not host.endswith(EC2_ARCHIVE_SUFFIX):
@@ -59,13 +57,9 @@ def ubuntu_uri(uri: str) -> bool:
     parsed = urlsplit(uri)
     if not ubuntu_host(parsed.hostname):
         if parsed.hostname and parsed.hostname.endswith(".ubuntu.com"):
-            # Only a bounded official-domain host token, never a raw URI,
-            # credentials, query, path or arbitrary third-party input.
             host = parsed.hostname if re.fullmatch(r"[a-z0-9.-]{1,253}", parsed.hostname) else "invalid"
             raise SetupError("unsupported-source", "ubuntu-host-" + host)
         return False
-    # urlsplit lowercases Unicode Kelvin sign to ASCII k in hostname; validate
-    # the raw authority too so normalization cannot admit non-ASCII DNS labels.
     if (not parsed.netloc.isascii() or parsed.scheme not in ("http", "https")
             or parsed.username is not None or parsed.password is not None
             or parsed.port is not None or parsed.path.rstrip("/") != "/ubuntu"
@@ -86,11 +80,6 @@ def alternate_uri(uri: str, suite: str) -> str:
 
 
 def runner_uri(uri: str, mirror_file: Path | None) -> str:
-    """Resolve only the runner image's fixed local mirror manifest.
-
-    Select its highest-priority official host explicitly so APT's mirror method
-    cannot add invisible attempts beyond our one controlled fallback.
-    """
     if not uri.startswith("mirror"):
         return uri
     if uri != "mirror+file:/etc/apt/apt-mirrors.txt" or mirror_file is None:
@@ -113,7 +102,6 @@ def runner_uri(uri: str, mirror_file: Path | None) -> str:
 
 
 def source_copies(path: Path, codename: str, fallback: bool, mirror_file: Path | None = None) -> str:
-    """Copy exact Ubuntu hosts only; preserve raw signing fields and originals."""
     text = path.read_text()
     result = []
     if path.suffix == ".sources":
@@ -192,11 +180,8 @@ class Installer:
         if self.process is None:
             return
         process = self.process
-        # Kill the owned session even if its leader exited before a child.
         try:
             os.killpg(process.pid, signal.SIGTERM)
-            # Reap the leader before signalling remaining children. A poll can
-            # race with TERM delivery; macOS reports EPERM for zombie-only groups.
             try:
                 process.wait(timeout=2)
             except subprocess.TimeoutExpired:
@@ -229,8 +214,6 @@ class Installer:
             log.seek(0)
             output = log.read().decode(errors="replace")
         if timed_out or status:
-            # Fixed tokens only: retain useful failure provenance without raw
-            # APT URLs/credentials/paths or changing the acceptance classifier.
             operation = next((name for flag, name in (
                 ('--no-download', 'transaction'), ('--download-only', 'download'),
                 ('update', 'update'), ('--audit', 'audit'), ('-W', 'verify'))
@@ -241,8 +224,6 @@ class Installer:
                                       or (fatal.end() < len(output) and output[fatal.end()].isalnum())))
             detail = f'{operation}-marker-{marker}' + ('-embedded' if embedded else '')
             if marker == 'permission-denied':
-                # Identify the failing layer, never echo the potentially secret
-                # line itself. A network EACCES is not a scratch-mode diagnosis.
                 line = output[output.rfind('\n', 0, fatal.start()) + 1:].split('\n', 1)[0]
                 context = ('network' if re.search(r'\bconnect|\bsocket|\bnetwork', line, re.I) else
                            'file' if re.search(r'\bopen|\bwrite|\bcreate|\brename|\bmkdir', line, re.I) else 'unknown')
@@ -250,7 +231,6 @@ class Installer:
                             if arg.startswith('Dir::') and '=' in arg and arg.split('=', 1)[1] != '/dev/null')
                 detail += f'-{context}-' + ('owned-scratch' if owned else 'unattributed')
             if timed_out:
-                # A later stall must not turn an earlier trust/config error into fallback.
                 if fatal:
                     raise SetupError('fatal-metadata-or-configuration', detail)
                 raise SetupError('aggregate-deadline' if self.remaining() <= 0 else 'transport-timeout', detail)
@@ -262,7 +242,6 @@ class Installer:
         return output
 
     def safe_package_state(self) -> None:
-        # Probe POSIX locks used by APT/dpkg; never delete lock files.
         for relative in ("dpkg/lock-frontend", "dpkg/lock", "apt/lists/lock"):
             with (self.state_root / relative).open("a+") as lock:
                 try:
@@ -315,8 +294,6 @@ class Installer:
         self.safe_package_state()
         with tempfile.TemporaryDirectory(prefix="pivan-ci-deps-") as temporary:
             root = Path(temporary)
-            # Only copied public Ubuntu metadata/archives live here. Keep the
-            # owner and no public write, but let APT's _apt sandbox traverse it.
             root.chmod(0o755)
             options = None
             for attempt in (1, 2):
@@ -332,7 +309,6 @@ class Installer:
                         raise
                     self.safe_package_state()
             self.safe_package_state()
-            # Mutation is never retried; all required archives must already exist.
             try:
                 self.run([self.apt, *options, "install", "-y", "--no-install-recommends", "--no-download", *PACKAGES])
             except SetupError as error:

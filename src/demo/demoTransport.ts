@@ -1,6 +1,3 @@
-// Scripted demo transport (T1896). Serves native invoke/listen/emit from a
-// validated demo mock. Calls without a mock reject and are recorded; only the
-// named passthrough allowlist below ever reaches the real backend.
 import {
   DEMO_LOAD_SCRIPT,
   selectDemoResponse,
@@ -16,12 +13,7 @@ import type {
   UnlistenFn,
 } from "../services/nativeTransport";
 
-/**
- * Non-data commands needed to run and capture a demo. Everything else must be
- * mocked. Window and plugin (opener/dialog) calls use Tauri directly and are
- * outside this seam by design.
- */
-/** @public Named passthrough allowlist; reported by demo-status and asserted by tests. */
+/** @public */
 export const DEMO_PASSTHROUGH_COMMANDS: Readonly<Record<string, string>> = {
   complete_dev_bridge_command: "returns bridge command results to the local bridge client",
   write_self_screenshot: "writes capture-self PNGs into the run's screenshot folder",
@@ -29,13 +21,12 @@ export const DEMO_PASSTHROUGH_COMMANDS: Readonly<Record<string, string>> = {
   get_about_info: "launcher readiness checks the isolated instance identity",
 };
 
-/** @public Named passthrough allowlist; reported by demo-status and asserted by tests. */
+/** @public */
 export const DEMO_PASSTHROUGH_CHANNELS: Readonly<Record<string, string>> = {
   "pivan-dev-bridge": "receives bridge commands that drive the demo",
   "native-edit-menu-action": "native Edit menu Select All routing; carries no data",
 };
 
-/** Emits are UI-to-native notifications; only this non-data one passes through. */
 const DEMO_PASSTHROUGH_EMITS: ReadonlySet<string> = new Set(["native-edit-menu-state"]);
 
 const MAX_UNMOCKED_RECORDS = 200;
@@ -91,7 +82,6 @@ export function createDemoTransport(
       if ("value" in response) return structuredClone(response.value);
       const index = sequenceIndex.get(cmd) ?? 0;
       sequenceIndex.set(cmd, index + 1);
-      // The last response repeats once the sequence is exhausted.
       return structuredClone(response.sequence[Math.min(index, response.sequence.length - 1)]);
     });
   }
@@ -99,7 +89,6 @@ export function createDemoTransport(
   function deliver(channel: string, payload: unknown) {
     const listeners = handlers.get(channel);
     if (!listeners || listeners.size === 0) {
-      // Buffer until the app subscribes, so load-time facts are never lost.
       pending.set(channel, [...(pending.get(channel) ?? []), payload]);
       return;
     }
@@ -172,7 +161,6 @@ export function createDemoTransport(
   return transport;
 }
 
-/** A transport that rejects every data call when the composed mock is unavailable. */
 export function createUnavailableDemoTransport(real: NativeTransport, reason: string) {
   const transport = createDemoTransport(
     real,

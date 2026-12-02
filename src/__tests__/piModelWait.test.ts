@@ -109,7 +109,7 @@ describe("live model-wait projection", () => {
     expect(f.wait()).toBe(false);
     f.result("b", true);
     expect(f.wait()).toBe(true);
-    f.tool("a"); // duplicate completed start must not revive execution
+    f.tool("a");
     expect(f.wait()).toBe(true);
     f.store.dispatch(textReceived({ sessionId: "s1", delta: "next" }));
     f.result("b");

@@ -1,4 +1,3 @@
-//! Temporary attachment admission precedes concrete decoding/storage effects.
 use pivan_domain::pi_history::attachments::{
     supported_prompt_image_mime_type, PiRpcTempImageAttachment, MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES,
 };
@@ -13,7 +12,6 @@ pub trait AttachmentStorage {
         mime_type: String,
         image: &Self::Decoded,
     ) -> Result<PiRpcTempImageAttachment, String>;
-    /// Revalidate canonical temporary-root containment on every deletion; stale files return false.
     fn delete(&self, path: &str) -> Result<bool, String>;
 }
 

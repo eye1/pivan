@@ -10,7 +10,6 @@ function nativeReference(target: object): Reference {
   return new WeakRef(target);
 }
 
-/** Fixed weak windows, no reverse index, finalizer, timer or target payload. */
 function createSessionShellLifetimeTracker() {
   const makeReference = typeof WeakRef === "function" ? nativeReference : null;
   const trackingStartedAtMs = Date.now();
@@ -24,8 +23,6 @@ function createSessionShellLifetimeTracker() {
   function observe(role: SessionShellLifetimeRole, target: object | null) {
     if (!makeReference || !target) return;
     const row = windows[role];
-    // Only the latest cell is read for idempotence. Do not resurrect every old
-    // target for a job on each render; history is sampled only on explicit export.
     if (row.references[row.references.length - 1]?.deref() === target) return;
     if (row.observations === Number.MAX_SAFE_INTEGER) return;
     row.references.push(makeReference(target));
@@ -63,5 +60,4 @@ function createSessionShellLifetimeTracker() {
   return { observe, sample };
 }
 
-// Document/module lifetime only. No persistence and no strong reference index.
 export const sessionShellLifetime = createSessionShellLifetimeTracker();

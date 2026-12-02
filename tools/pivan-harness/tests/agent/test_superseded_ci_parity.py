@@ -1,4 +1,3 @@
-"""T1207-shaped story through canonical public consumers; only GitHub is fake."""
 import copy
 import importlib.util
 import json
@@ -30,7 +29,7 @@ def test_native_matrix_fixture_needs_no_site_packages(tmp_path):
     assert response["result"]["schemaVersion"] == 2
     assert response["result"]["summary"]["enrolledRepositories"] == 1
     assert response["result"]["summary"]["attention"] == 0
-    assert response["result"]["summary"]["unavailable"] > 0  # Legacy-only provider cannot prove branch health.
+    assert response["result"]["summary"]["unavailable"] > 0
     task = tmp_path / "epics/E9999-fixture/T0999-fixture"
     raw = json.loads((task / "kanban.json").read_text())
     request = raw["remoteCi"]["activeRequests"][0]
@@ -49,7 +48,6 @@ def story(root):
     feature = raw["remoteCi"]["activeRequests"][0]
     base = copy.deepcopy(feature)
     base.update(kind="base", requiredSha="merge123", targetBranch="main", targetRef="refs/heads/main", state="pending", lastObservation=None)
-    # Canonical finalization may know the workflow name but no checkout path/label.
     base["repository"]["label"] = None
     base["workflow"]["path"] = None
     base["requestId"] = remote.mod.deterministic_request_id(base)
@@ -135,8 +133,6 @@ def test_historical_matrix_story_stays_inert_after_finalizer_and_restart(tmp_pat
     correction_path = tmp_path / "correction.json"
     correction_path.write_text(json.dumps(correction))
     (tmp_path / "prs.json").write_text(json.dumps([original, correction]))
-    # New activity creates finite attribution, never borrowed from the original
-    # PR's history. This legacy-only fake cannot provide new branch proof.
     registered = public(tmp_path, "kanban-remote-ci", "register-pr-json", "--task", task,
                         "--kind", "base", "--pr-json", correction_path)
     assert registered.returncode == 0, registered.stdout + registered.stderr
@@ -147,7 +143,7 @@ def test_historical_matrix_story_stays_inert_after_finalizer_and_restart(tmp_pat
     raw = json.loads((task / "kanban.json").read_text())
     history = raw["remoteCi"]["runHistory"]
     assert any(run["runId"] == 100 and run["conclusion"] == "failure" for run in history)
-    assert raw['remoteCi'] == original_remote  # No fabricated retrospective recovery receipts.
+    assert raw['remoteCi'] == original_remote
     before = snapshot(task)
     for supplied in (False, True):
         args = ["kanban-terminal-state", task]
@@ -162,8 +158,6 @@ def test_historical_matrix_story_stays_inert_after_finalizer_and_restart(tmp_pat
     assert finalized.returncode == 0 and "RESULT: finalized" in finalized.stdout, finalized.stdout + finalized.stderr
     remote_after = json.loads((task / "kanban.json").read_text())["remoteCi"]
     assert remote_after == original_remote
-    # Fresh subprocesses provide the restart boundary. Re-registration and
-    # later observation must preserve raw failure/skip history without alarms.
     before = snapshot(task)
     reregister = public(tmp_path, "kanban-remote-ci", "register-pr-json", "--task", task,
                         "--kind", "base", "--pr-json", tmp_path / "prs.json")
@@ -242,11 +236,6 @@ def test_lifecycle_inspection_does_not_adjudicate_supplied_or_missing_provider_f
                 [terminal.mod.parse_pr_item(pr)] if supplied and fault != "unavailable" else None)
         assert result.outcome == "close-eligible", (fault, supplied, result.findings)
         assert snapshot(task) == before
-
-
-# Provider acquisition for lifecycle certification is retired. Action-specific
-# provider identity/head/coverage refusals remain above and in the remote suite.
-
 
 def test_active_scan_never_acquires_provider_and_late_failure_cannot_borrow_success(tmp_path):
     task, feature, _, _, _ = story(tmp_path)

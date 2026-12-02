@@ -1,4 +1,3 @@
-"""Exact immutable history reuse never replaces fresh exclusion/effect fences."""
 from datetime import timedelta
 import subprocess
 
@@ -29,7 +28,6 @@ def test_repeated_snapshot_reuses_only_history_not_status_or_head(workspace, mon
     assert sum('log' in c for c in calls) == 1
     assert sum('status' in c for c in calls) == 2
     assert sum('rev-parse' in c for c in calls) == 4
-    # An uncommitted reopen is an exclusion, never old cached permission.
     (task / 'checklist.md').write_text('## Status: 🟡 In progress\n')
     assert str(task.relative_to(root)) in provenance.snapshot(root, [task], scratch=True)['dirty']
     assert sum('log' in c for c in calls) == 1
@@ -66,7 +64,6 @@ def test_same_bytes_reopen_reclose_changes_cached_history(workspace):
     git(root, 'commit', '-m', 'same bytes stale reclose')
     second = provenance.snapshot(root, [task], scratch=True)
     assert first['head'] != second['head']
-    # Scheduled policy intentionally consumes only the current owner-written date.
     assert retention.plan_scratch(original, None, None, NOW)['state'] == 'eligible'
 
 

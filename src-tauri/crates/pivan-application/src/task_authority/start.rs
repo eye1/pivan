@@ -1,7 +1,6 @@
 use pivan_domain::task_authority::{ChainNode, StartAttempt, StartRequest};
 use serde_json::Value;
 
-/// Fresh observations and fixed actions of one native, mutex-held channel.
 pub trait StartEvidence {
     fn canonical_target(&self, target: &str) -> Result<(), String>;
     fn directory_identity(&self, target: &str) -> Result<String, String>;
@@ -84,12 +83,10 @@ pub fn apply_request(evidence: &impl StartEvidence, request: &StartRequest) -> R
             evidence.approve_chain(&request.snapshot)
         }
         "revoke" => evidence.revoke(&request.target),
-        _ => unreachable!(), // validate_request owns the supported-action boundary
+        _ => unreachable!(),
     }
 }
 
-/// Borrowed live attempt, not a deserialized authorization token. The native
-/// caller retains the channel mutex and re-reads/validates the request first.
 pub fn launch<T>(
     evidence: &impl StartEvidence,
     attempt: &mut StartAttempt,

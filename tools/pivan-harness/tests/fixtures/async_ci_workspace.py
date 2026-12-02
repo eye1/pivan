@@ -1,4 +1,3 @@
-"""Dependency-free hosted-observation fixture for native and Python consumers."""
 import json
 import subprocess
 

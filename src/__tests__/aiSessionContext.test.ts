@@ -991,15 +991,10 @@ describe("deriveAiSessionContext", () => {
       },
     ]);
 
-    // Failed read should not count as a markdown read
     expect(context.markdownReads).toHaveLength(0);
-    // Non-read custom tools should not populate context loads
     expect(context.contextLoads).toEqual([
       expect.objectContaining({ kind: "skill", name: "rh-gh-git", readCount: 1 }),
     ]);
-    // custom_shell and custom_grep should appear as failed tool calls
-    // (they aren't failed, so they shouldn't be in failedToolCalls either)
-    // Failed read should appear in failed tool calls
     expect(context.failedToolCalls).toEqual([
       expect.objectContaining({ name: "read", filePath: "/ws/tasks/T0001/trace.md" }),
     ]);

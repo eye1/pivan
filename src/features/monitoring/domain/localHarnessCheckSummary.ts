@@ -1,6 +1,5 @@
 import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
 
-/** Display/Copy only. Classification, history and repair must keep the raw snapshot. */
 function localHarnessCheckDisplayDiagnostic(error: string | null): string {
   return (error ?? "")
     .split(/\r?\n/)
@@ -8,11 +7,9 @@ function localHarnessCheckDisplayDiagnostic(error: string | null): string {
     .join("\n");
 }
 
-/** Presentation only: never use this conservative prose to classify or repair a failure. */
 export function localHarnessCheckSummary(record: WorkspaceCiMonitorRecord): string {
   const diagnostic = localHarnessCheckDisplayDiagnostic(record.error);
   const lines = diagnostic.split(/\r?\n/).map((line) => line.trim());
-  // Explicit diagnostic lines outrank wrapper exit messages and successful repair preambles.
   const failures = lines.filter((line) => /^ERROR:|^FAILED:|^FAILURE:/i.test(line));
   const primary = failures[0] ?? lines.find((line) => /unsafe active task lock at /i.test(line));
   const tasks = new Set(
@@ -47,7 +44,6 @@ export function localHarnessCheckSummary(record: WorkspaceCiMonitorRecord): stri
       : "No diagnostic captured in the Check snapshot.";
   }
 
-  // Count diagnostic lines, not presumed independent incidents or tasks.
   const additional =
     failures.length > 1
       ? ` ${failures.length - 1} additional failing diagnostic${failures.length > 2 ? "s" : ""}.`

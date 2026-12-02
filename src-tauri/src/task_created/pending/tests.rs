@@ -80,7 +80,6 @@ fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
         .directory
         .join(format!("pending-claim-{commit}.json"))
         .exists());
-    // Normal existing sync preference admission, not a new enablement path.
     let enabled = crate::workspace_auto_sync::set(root.clone(), true).unwrap();
     owner.reconcile(Some(root.clone()), Ok(enabled));
     fs::remove_file(&hook).unwrap();
@@ -104,9 +103,6 @@ fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
         fs::read_to_string(&trace).unwrap()
     );
     fs::write(&trace, &prepared_trace).unwrap();
-    // The native parent must not hold this flock across its child. If another
-    // creator owns it, child admission is nonblocking and cannot freeze this
-    // exact unclaimed request as an unknown effect or retain stale preference.
     let competing = fs::OpenOptions::new()
         .write(true)
         .create(true)
@@ -165,7 +161,6 @@ fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
     );
     channel.reconcile_pending(&workspace, &execute).unwrap();
     assert_eq!(channel.snapshot(&workspace).receipts.len(), 1);
-    // A reopened origin reconciles the same fsynced claim and receipt, not a push.
     let session = channel.session_path.clone();
     drop(channel);
     let mut resumed = Channel::provision(

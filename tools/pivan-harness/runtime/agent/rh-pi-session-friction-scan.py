@@ -1,25 +1,4 @@
 #!/usr/bin/env python3
-"""Bounded Pi-session and task-friction scanner.
-
-This helper is read-only and deterministic. It scans recent Pi JSONL session
-logs plus task-local ``friction.md`` files, computes bounded summaries (tool
-counts, read hotspots, failure categories, operator-correction snippets,
-friction-file categories, candidate routing hints), and prints text/json/markdown
-output suitable for task evidence. Snippets are length-bounded and
-secret-redacted.
-
-It never creates tasks, reserves task IDs, writes proposal stubs, or mutates
-task state. Removed task-creation flags are intentionally unsupported.
-
-Usage:
-    pivan-harness pi-session-friction-scan
-    pivan-harness pi-session-friction-scan --limit 30 --format markdown
-    pivan-harness pi-session-friction-scan --include-thinking-signals
-    pivan-harness pi-session-friction-scan --session-dir <path>
-    pivan-harness pi-session-friction-scan --session-file "$PI_SESSION_FILE" --no-friction-files --min-tools 0
-    pivan-harness pi-session-friction-scan --limit 10 --recent-entries 50 --format markdown
-    pivan-harness pi-session-friction-scan --friction-glob 'epics/*/T*/v*/friction.md'
-"""
 
 from __future__ import annotations
 
@@ -43,10 +22,6 @@ DEFAULT_MAX_SNIPPETS = 5
 DEFAULT_TOP_READS = 10
 DEFAULT_FRICTION_GLOB = "epics/*/T*/friction.md"
 
-# Thinking-summary signal categories. These are explicit opt-in because even
-# summaries can contain private task context. Counts are per thinking record per
-# category rather than raw regex-hit totals, so a long deliberation cannot
-# dominate by repeating one word.
 THINKING_SIGNAL_PATTERNS: dict[str, re.Pattern[str]] = {
     "research_planning": re.compile(
         r"\b(read|search|research|inspect|examin(?:e|ing)|scan|grep|rg|find|locat(?:e|ing)|"
@@ -71,9 +46,6 @@ THINKING_SIGNAL_PATTERNS: dict[str, re.Pattern[str]] = {
 }
 THINKING_SIGNAL_CATEGORIES = tuple(THINKING_SIGNAL_PATTERNS.keys())
 
-# Operator-correction signal keywords (bounded; matched on user text only).
-# Targeted to directive forms to avoid matching boilerplate nouns like
-# "stop condition" / "no matches".
 CORRECTION_RE = re.compile(
     r"\b("
     r"no[,!]|no,?\s+(?:stop|don't|do not|wrong|wait|that|not that|halt)"
@@ -84,19 +56,12 @@ CORRECTION_RE = re.compile(
     r")",
     re.IGNORECASE,
 )
-# User messages that are boilerplate task briefs / templates, not operator
-# interjections. Used to suppress false-positive correction matches.
 BOILERPLATE_RE = re.compile(
     r"^(You are (a|the) Pivan|Questionnaire answers|You are the single Pivan)",
     re.IGNORECASE,
 )
-# Real operator corrections are short directives, not long prompts.
 CORRECTION_MAX_CHARS = 400
 
-# Failure signals. Used as a *secondary* signal only when the toolResult is not
-# already flagged via `isError`, and only against a bounded prefix of the result
-# text so full file contents (which often contain words like "failed") don't
-# create false positives.
 FAILURE_PREFIX_CHARS = 600
 BASH_FAIL_RE = re.compile(
     r"(command exited with code [1-9]|exit status [1-9]|fatal:|error:|traceback|"
@@ -116,7 +81,6 @@ EDIT_FAIL_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Secret patterns to redact from snippets.
 SECRET_PATTERNS = [
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
@@ -125,46 +89,29 @@ SECRET_PATTERNS = [
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\bBearer\s+[A-Za-z0-9._\-]{16,}\b", re.IGNORECASE),
     re.compile(r"\b[A-Za-z0-9._%+\-]{1,}@[A-Za-z0-9.\-]{3,}\.[A-Za-z]{2,}\b"),
-    re.compile(r"\b[0-9a-fA-F]{40,}\b"),  # long hex blobs (sha/token-like)
-    re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}\b"),  # long base64 blobs
+    re.compile(r"\b[0-9a-fA-F]{40,}\b"),
+    re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}\b"),
 ]
 REDACT_REPLACEMENT = "[redacted]"
 
-# Immutable transcript diagnostics may retain historical identifiers.
 TASK_RE = re.compile(r"\bT[0-9]{3,4}\b", re.IGNORECASE)
-# Prefer the "Task: TNNNN <slug>" prompt form, then hyphenated "TNNNN-slug".
 TASK_PROMPT_RE = re.compile(r"\bTask:\s*(T[0-9]{3,4})\s+([a-z0-9][a-z0-9-]+)", re.IGNORECASE)
 TASK_HYPHEN_RE = re.compile(r"\b(T[0-9]{3,4})-([a-z0-9][a-z0-9-]+)", re.IGNORECASE)
 EPIC_RE = re.compile(r"\bE\d{4}\b", re.IGNORECASE)
 EPIC_PATH_RE = re.compile(r"epics/(E\d{4})-[a-z0-9-]+", re.IGNORECASE)
 
-
-# ============================================================================
-# Discovery
-# ============================================================================
-
 def encode_workspace_root(workspace_root: Path) -> str:
-    """Encode a workspace cwd into the Pi session-log directory name.
-
-    Pi encodes `/Users/eyeone/IdeaProjects/pivan-workspace` as
-    `--Users-eyeone-IdeaProjects-pivan-workspace--` (slashes -> `-`, wrapped in
-    double dashes). Uses `os.path.abspath` (no symlink resolution) so the
-    encoded name matches the cwd string Pi was launched with.
-    """
     abs_path = os.path.abspath(str(workspace_root))
     return "--" + abs_path.lstrip("/").replace("/", "-") + "--"
 
 
 def discover_session_dir(workspace_root: Path, pi_root: Path = DEFAULT_PI_ROOT) -> Path | None:
-    """Find the Pi session-log dir for a workspace root."""
     if not pi_root.is_dir():
         return None
     encoded = encode_workspace_root(workspace_root)
     direct = pi_root / encoded
     if direct.is_dir():
         return direct
-    # Fallback: match any session dir whose decoded form (dashes -> slashes)
-    # equals the workspace path. Tolerates minor encoding drift.
     abspath = os.path.abspath(str(workspace_root))
     decoded_target = abspath.lstrip("/")
     for entry in sorted(pi_root.iterdir()):
@@ -177,18 +124,11 @@ def discover_session_dir(workspace_root: Path, pi_root: Path = DEFAULT_PI_ROOT) 
 
 
 def iter_session_files(session_dir: Path, limit: int) -> list[Path]:
-    """Return the `limit` most-recently-modified *.jsonl files (deterministic)."""
     files = [p for p in session_dir.glob("*.jsonl") if p.is_file()]
     files.sort(key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
     return files[:limit]
 
-
-# ============================================================================
-# Parsing
-# ============================================================================
-
 def load_rows(path: Path) -> list[dict[str, Any]]:
-    """Load JSONL rows tolerantly; skip malformed lines and non-objects."""
     rows: list[dict[str, Any]] = []
     with path.open("r", encoding="utf-8", errors="replace") as fh:
         for line in fh:
@@ -205,12 +145,6 @@ def load_rows(path: Path) -> list[dict[str, Any]]:
 
 
 def text_of_content(content: Any) -> str:
-    """Flatten a message `content` (str or list of parts) to plain text.
-
-    Thinking parts stay excluded from normal text extraction. The opt-in
-    thinking-signal path below reads only bounded summary/plaintext fields and
-    never feeds thinking into user/tool/correction parsing.
-    """
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -231,11 +165,6 @@ def text_of_content(content: Any) -> str:
 
 
 def _signature_dict(value: Any) -> dict[str, Any]:
-    """Parse a thinkingSignature object/string tolerantly.
-
-    Encrypted payloads are intentionally ignored by callers; this helper only
-    exposes the structured metadata so summary strings can be read when present.
-    """
     if isinstance(value, dict):
         return value
     if isinstance(value, str):
@@ -249,12 +178,6 @@ def _signature_dict(value: Any) -> dict[str, Any]:
 
 
 def extract_thinking_texts(part: Any) -> list[str]:
-    """Return bounded-source thinking text fields from a single thinking part.
-
-    Supported sources are direct plaintext `thinking`/`text`/`summary` fields and
-    structured `thinkingSignature.summary`. The scanner never decrypts or emits
-    `encrypted_content`.
-    """
     if not isinstance(part, dict) or part.get("type") != "thinking":
         return []
     texts: list[str] = []
@@ -266,7 +189,6 @@ def extract_thinking_texts(part: Any) -> list[str]:
     value = signature.get("summary")
     if isinstance(value, str) and value.strip():
         texts.append(value)
-    # Keep output deterministic and avoid double-counting identical fields.
     unique: list[str] = []
     seen: set[str] = set()
     for text in texts:
@@ -277,13 +199,11 @@ def extract_thinking_texts(part: Any) -> list[str]:
 
 
 def thinking_categories(text: str) -> list[str]:
-    """Return stable signal categories found in one thinking-summary text."""
     return [name for name, pattern in THINKING_SIGNAL_PATTERNS.items() if pattern.search(text)]
 
 
 def summarize_thinking_parts(parts: list[Any], max_snippets: int = DEFAULT_MAX_SNIPPETS,
                              snippet_chars: int = DEFAULT_SNIPPET_CHARS) -> dict[str, Any]:
-    """Summarize thinking parts into bounded counters/snippets."""
     signals: Counter = Counter({name: 0 for name in THINKING_SIGNAL_CATEGORIES})
     snippets: list[dict[str, str]] = []
     record_count = 0
@@ -311,28 +231,16 @@ def summarize_thinking_parts(parts: list[Any], max_snippets: int = DEFAULT_MAX_S
 
 
 def redact(text: str, max_chars: int = DEFAULT_SNIPPET_CHARS) -> str:
-    """Bound length and mask secret-like substrings."""
     if not text:
         return ""
     snippet = text[:max_chars]
     for pattern in SECRET_PATTERNS:
         snippet = pattern.sub(REDACT_REPLACEMENT, snippet)
-    # Collapse whitespace for compactness.
     snippet = re.sub(r"\s+", " ", snippet).strip()
     return snippet
 
 
 def categorize_failure(tool_name: str | None, is_error: bool | None, text: str) -> str | None:
-    """Classify a toolResult into a failure category, or None if not a failure.
-
-    Uses `isError` as the primary signal. Falls back to bounded-prefix regex
-    matching only against short result prefixes to avoid scanning full file
-    contents (which overcount).
-
-    For `bash`, a non-zero exit with no strong failure-word signal (e.g. a
-    `grep` that simply matched nothing) is separated into `bash_nonzero_exit`
-    so it doesn't inflate the real `bash_failure` count.
-    """
     is_error_flag = bool(is_error)
     prefix = (text or "")[:FAILURE_PREFIX_CHARS]
     name = (tool_name or "").lower()
@@ -357,7 +265,6 @@ def categorize_failure(tool_name: str | None, is_error: bool | None, text: str) 
 
 
 def detect_task_ref(name: str, first_user: str) -> dict[str, str]:
-    """Detect epic / task-id / slug from session name and first user message."""
     blob = f"{name}\n{first_user}"
     task_id = ""
     slug = ""
@@ -381,13 +288,6 @@ def detect_task_ref(name: str, first_user: str) -> dict[str, str]:
 
 
 def is_correction_message(text: str, is_first_user: bool) -> bool:
-    """Decide whether a user message is an operator correction.
-
-    Suppresses false positives from boilerplate task briefs (long Kanban
-    run-contract prompts, questionnaire templates) and from the initial task
-    brief. Real operator corrections are short directives that prominently
-    contain a correction keyword.
-    """
     if not text or not text.strip():
         return False
     if is_first_user:
@@ -470,7 +370,6 @@ FRICTION_PATH_RE = re.compile(
 
 
 def discover_friction_files(workspace_root: Path, glob_pattern: str = DEFAULT_FRICTION_GLOB) -> list[Path]:
-    """Find task-local friction files under the workspace (deterministic)."""
     if not glob_pattern:
         return []
     files = [p for p in workspace_root.glob(glob_pattern) if p.is_file()]
@@ -478,7 +377,6 @@ def discover_friction_files(workspace_root: Path, glob_pattern: str = DEFAULT_FR
 
 
 def friction_ref_from_path(path: Path, workspace_root: Path) -> dict[str, str]:
-    """Extract epic/task/version metadata from a task-local friction.md path."""
     try:
         rel = path.relative_to(workspace_root).as_posix()
     except ValueError:
@@ -517,7 +415,6 @@ def _blank_friction_fields() -> dict[str, str]:
 
 def parse_friction_entries(path: Path, workspace_root: Path,
                            snippet_chars: int = DEFAULT_SNIPPET_CHARS) -> list[FrictionEntry]:
-    """Parse every entry of one task-local friction.md file (redacted, bounded fields)."""
     ref = friction_ref_from_path(path, workspace_root)
     entries: list[FrictionEntry] = []
     timestamp = ""
@@ -571,7 +468,6 @@ def parse_friction_entries(path: Path, workspace_root: Path,
 
 def parse_friction_file(path: Path, workspace_root: Path, max_snippets: int = DEFAULT_MAX_SNIPPETS,
                         snippet_chars: int = DEFAULT_SNIPPET_CHARS) -> FrictionFileSummary:
-    """Parse one task-local friction.md file into bounded structured entries."""
     ref = friction_ref_from_path(path, workspace_root)
     entries = parse_friction_entries(path, workspace_root, snippet_chars=snippet_chars)
     categories: Counter = Counter(e.category or "uncategorized" for e in entries)
@@ -595,7 +491,6 @@ def parse_friction_file(path: Path, workspace_root: Path, max_snippets: int = DE
 
 def recent_friction_entries(paths: list[Path], workspace_root: Path, count: int,
                             snippet_chars: int = DEFAULT_SNIPPET_CHARS) -> list[dict[str, str]]:
-    """Return the `count` newest entries across friction files (newest first, deterministic)."""
     if count <= 0:
         return []
     entries: list[FrictionEntry] = []
@@ -609,7 +504,6 @@ def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAU
                   max_snippets: int = DEFAULT_MAX_SNIPPETS,
                   snippet_chars: int = DEFAULT_SNIPPET_CHARS,
                   include_thinking_signals: bool = False) -> SessionSummary:
-    """Parse one session's rows into a bounded summary."""
     name = ""
     cwd = ""
     first_user = ""
@@ -713,11 +607,6 @@ def parse_session(path: Path, rows: list[dict[str, Any]], top_reads: int = DEFAU
         thinking_signals=thinking_summary,
     )
 
-
-# ============================================================================
-# Aggregation + routing hints
-# ============================================================================
-
 @dataclass
 class AggregateSummary:
     session_dir: str
@@ -745,7 +634,6 @@ class AggregateSummary:
 
 
 def _normalize_read_path(path_str: str, workspace_root: Path) -> str:
-    """Make a read path relative to the workspace when possible, else basename."""
     if not path_str:
         return "(unknown)"
     try:
@@ -816,7 +704,6 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
         for path_str, count in s.top_reads:
             reads_total[_normalize_read_path(path_str, workspace_root)] += count
 
-    # Routing hints: group by epic/task; flag harness-scope candidates.
     by_epic: Counter = Counter()
     by_task: Counter = Counter()
     candidates: list[dict[str, Any]] = []
@@ -896,17 +783,11 @@ def summarize(sessions: list[SessionSummary], session_dir: Path, workspace_root:
         friction_layers=dict(friction_layers_total),
     )
 
-
-# ============================================================================
-# Rendering
-# ============================================================================
-
 def _summary_public_dict(summary: AggregateSummary) -> dict[str, Any]:
     data = asdict(summary)
     for optional in ("thinking_signals", "friction_types", "friction_layers", "recent_friction_entries"):
         if not data.get(optional):
             data.pop(optional, None)
-    # Keep legacy-format output byte-compatible: omit empty optional keys inside nested friction data too.
     for friction_file in data.get("friction_files", []):
         for optional in ("types", "layers"):
             if not friction_file.get(optional):
@@ -1187,11 +1068,6 @@ def render_markdown(summary: AggregateSummary) -> str:
 
 
 RENDERERS = {"text": render_text, "json": render_json, "markdown": render_markdown}
-
-
-# ============================================================================
-# CLI
-# ============================================================================
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pivan-harness pi-session-friction-scan",

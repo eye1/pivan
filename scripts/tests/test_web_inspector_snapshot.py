@@ -1,4 +1,3 @@
-"""Snapshot-only contracts; portable results are not native GUI qualification."""
 import copy
 import hashlib
 import io
@@ -20,7 +19,7 @@ from scripts.tests.test_web_inspector_cli import FakeSafari, export_data
 
 def snapshot_data():
     data = export_data()
-    data["recording"]["records"].pop(0)  # Inactive camera needs no Memory samples.
+    data["recording"]["records"].pop(0)
     data["recording"]["startTime"] = data["recording"]["endTime"] = 11
     return data
 
@@ -152,7 +151,7 @@ class SnapshotMetadata(unittest.TestCase):
         baseline["private"] = "small"
         small = Reader(io.BytesIO(json.dumps(baseline).encode()), len(raw), lambda: None)
         small.value(ENVELOPE)
-        self.assertEqual(small.budget, reader.budget)  # Discarded payload size adds no state.
+        self.assertEqual(small.budget, reader.budget)
         self.assertLess(reader.budget, 8 * 1024**2)
 
     def test_deadline_depth_and_metadata_state_budget(self):

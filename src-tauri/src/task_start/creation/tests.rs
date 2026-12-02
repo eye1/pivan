@@ -249,7 +249,6 @@ fn changed_payload_foreign_workspace_and_invalidated_caller_cannot_launch() {
         .as_array()
         .unwrap()
         .is_empty());
-    // The claimed attempt never reached launching; revocation proves no creator.
     let outcome = read(&channel.directory.join(format!("create-outcome-{id}.json"))).unwrap();
     assert_eq!(outcome["status"], "rejected");
     assert!(outcome["message"]
@@ -278,7 +277,6 @@ fn revoked_origin_settles_unclaimed_and_claimed_but_preserves_launch_uncertainty
     channel.invalidate();
     let marker = read(&channel.directory.join("create-revoked.json")).unwrap();
     assert_eq!(marker, json!({"taskCreateSession":1,"revoked":true}));
-    // A late producer publication after revocation is also settled, never launched.
     let late = "4".repeat(32);
     submit(&channel, &late);
     assert_eq!(channel.creator_pending(&workspace).unwrap(), json!([]));
@@ -296,7 +294,6 @@ fn revoked_origin_settles_unclaimed_and_claimed_but_preserves_launch_uncertainty
     assert!(channel
         .creator_operation(&workspace, &"5".repeat(32), "claim")
         .is_err());
-    // Settlement of the pre-revocation launch remains observable and truthful.
     assert_eq!(
         channel
             .creator_operation(&workspace, &launching, "started")
@@ -353,7 +350,6 @@ fn fresh_delegation_is_creator_only_and_never_inherits_origin_records() {
         .directory
         .join(format!("create-request-{old}.json"))
         .exists());
-    // Independent Start/consent authority stays unavailable in the fresh channel.
     fresh.operator_input("new consent?").unwrap();
     assert!(fresh.messages.is_empty());
     assert_eq!(
@@ -366,7 +362,6 @@ fn fresh_delegation_is_creator_only_and_never_inherits_origin_records() {
     assert!(fresh
         .launch::<()>("7".repeat(32).as_str(), "t", "r", "s", |_| panic!("start"))
         .is_err());
-    // Delegation works exactly once in the fresh origin; the old ID is not there.
     let new = "8".repeat(32);
     submit(&fresh, &new);
     let pending = fresh.creator_pending(&workspace).unwrap();
@@ -395,7 +390,6 @@ fn fresh_delegation_is_creator_only_and_never_inherits_origin_records() {
         )
         .is_err());
     assert_eq!(launches.load(Ordering::SeqCst), 1);
-    // The caller's current Stop/Pause still binds the fresh capability.
     write(
         &caller.join("kanban.json"),
         &json!({"scheduler":{"pauseRequested":true}}),
@@ -406,7 +400,6 @@ fn fresh_delegation_is_creator_only_and_never_inherits_origin_records() {
     assert!(fresh
         .creator_operation(&workspace, &paused, "claim")
         .is_err());
-    // Original request remains settled in its own origin, not moved.
     channel.creator_pending(&workspace).unwrap();
     assert_eq!(
         read(&channel.directory.join(format!("create-outcome-{old}.json"))).unwrap()["status"],

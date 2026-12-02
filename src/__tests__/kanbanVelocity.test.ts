@@ -13,8 +13,6 @@ import {
 } from "./factories/index";
 import { resolveLegacyImplementationStart } from "../features/kanban/model/kanbanImplementationTimestamp";
 
-// These historical chart fixtures now carry an explicitly materialized start.
-// Raw legacy-only metadata is tested separately below using makeMetadata.
 function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) {
   return makeMetadata({ implementationStartedAt: overrides.transitions?.[0]?.at, ...overrides });
 }
@@ -32,8 +30,6 @@ import { updateKanbanPlanningSessionCostContent } from "../features/kanban/model
 const HOUR_MS = 60 * 60 * 1000;
 
 describe("backend completion-evidence fixture reaches Daily/Weekly analytics", () => {
-  // The same nullable outputs are asserted through the real Rust scanner. The
-  // frontend consumes that projection only; it has no trace/history parser.
   it.each(["daily", "weekly"] as const)("keeps %s accounting stable after maintenance", (mode) => {
     const tasks = completionFixture.cases.map((row) =>
       makeTaskSummary({
@@ -332,7 +328,6 @@ describe("decoded coverage preserves Velocity eligibility and accounting", () =>
         expect(deriveTaskExecutionTimeDurationMs(tasks[0], now)).toBe(HOUR_MS);
         expect(deriveTaskExecutionTimeDurationMs(tasks[1], now)).toBe(HOUR_MS);
         expect(JSON.stringify(workspace)).toBe(before);
-        // Invalid model-only timing remains excluded; only valid decoded records are writable.
         for (const task of tasks.slice(0, 5)) {
           const original = task.kanban!;
           const updated = updateKanbanPlanningSessionCostContent({
@@ -365,7 +360,7 @@ function executionStats(
       Date.parse(completedAt),
     );
   } catch {
-    // Rejected recovery evidence is never persisted as a start.
+    void 0;
   }
   const model = deriveKanbanVelocity(
     makeWorkspaceSummary({
@@ -450,7 +445,7 @@ describe("individual task execution time", () => {
     const task = completedTask();
     task.completedAt = completedAt;
     task.kanban!.implementationStartedAt = start;
-    task.kanban!.transitions = [entry(completedAt)]; // Later resume must not replace first start.
+    task.kanban!.transitions = [entry(completedAt)];
     const before = JSON.stringify(task);
     const reference = new Date(completedAt);
     const duration = deriveTaskExecutionTimeDurationMs(task, reference);
@@ -479,7 +474,6 @@ describe("migrated ordinary-v1 execution timing", () => {
   it("matches shared native projections and v1 per-task durations without mutation", () => {
     const before = JSON.stringify(tasks);
     tasks.forEach((task, index) => {
-      // The trace-fallback fixture is local wall time, as in the native v1 contract.
       const expected = migratedFixtures[index].transitions.length
         ? migratedFixtures[index].durationMs
         : Date.parse(task.completedAt!) - Date.parse(task.kanban!.implementationStartedAt!);
@@ -1206,7 +1200,6 @@ describe("deriveKanbanVelocity", () => {
       excludedCount: 1,
     });
     expect(model.executionTime).toEqual(bucket.executionTime);
-    // Daily plots/describes the pooled rolling median without a sample floor.
     expect(bucket.rollingExecutionTime).toEqual(bucket.executionTime);
     expect(describeVelocityBucket(bucket)).toContain(
       "7-day rolling median execution time (this day and the six before) 1800 min (3 tickets, 1 excluded)",
@@ -1382,7 +1375,6 @@ describe("Daily 7-day rolling execution-time median", () => {
   const MIN = 60 * 1000;
   const now = new Date(2026, 6, 21, 18, 0);
 
-  // Local-time completion on the given July 2026 day, started `minutes` earlier.
   function done(day: number, minutes: number, hour = 12) {
     const completed = new Date(2026, 6, day, hour, 0);
     return makeTaskSummary({
@@ -1424,7 +1416,6 @@ describe("Daily 7-day rolling execution-time median", () => {
 
   it("includes D-6 and drops D-7, and never borrows future completions", () => {
     const model = derive([makeEpicSummary({ tasks: [done(14, 50), done(15, 70), done(21, 90)] })]);
-    // 07-21 window = 07-15..07-21 (D-7 = 07-14 excluded)
     expect(rolling(model, "2026-07-21")).toMatchObject({ includedCount: 2, medianMs: 80 * MIN });
     expect(rolling(model, "2026-07-20")).toMatchObject({ includedCount: 2, medianMs: 60 * MIN });
     expect(rolling(model, "2026-07-14")).toMatchObject({ includedCount: 1, medianMs: 50 * MIN });
@@ -1454,7 +1445,6 @@ describe("Daily 7-day rolling execution-time median", () => {
 
   it("looks back before the visible period without changing bars, totals or range stats", () => {
     const base = [done(21, 60)];
-    // Visible period is 06-22..07-21; 06-20 and 06-21 are lookback only for 06-22/06-23.
     const lookback = [
       done(21, 60),
       makeTaskSummary({
@@ -1510,13 +1500,13 @@ describe("Daily 7-day rolling execution-time median", () => {
       "daily",
       at,
     );
-    expect(rolling(model, "2027-01-03").includedCount).toBe(1); // D-6
+    expect(rolling(model, "2027-01-03").includedCount).toBe(1);
     expect(rolling(model, "2026-12-27").includedCount).toBe(0);
     const later = deriveKanbanVelocity(
       makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] }),
       "daily",
       new Date(2027, 0, 4, 12),
     );
-    expect(rolling(later, "2027-01-04").includedCount).toBe(0); // D-7
+    expect(rolling(later, "2027-01-04").includedCount).toBe(0);
   });
 });

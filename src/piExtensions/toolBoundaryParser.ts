@@ -41,7 +41,6 @@ async function load(root: string) {
         if (manifest.length > 65536 || JSON.parse(manifest).version !== version)
           throw new Error("parser version");
       }
-      // Absolute asset paths only: never source-tree/global package resolution.
       const runtime: Runtime = await import(
         pathToFileURL(join(root, "web-tree-sitter/web-tree-sitter.js")).href
       );
@@ -100,7 +99,6 @@ export async function parseShell(
 }
 
 export const UNRESOLVED_LITERAL = Symbol("unresolved-literal");
-/** Static shell word decoding AFTER structural parsing. No evaluation/expansion. */
 export function staticWord(
   node: ShellNode,
   literals: Record<string, string>,
@@ -151,7 +149,6 @@ export function staticWord(
         .match(/^\$(?:\{([A-Za-z_][A-Za-z_0-9]*)\}|([A-Za-z_][A-Za-z_0-9]*))/);
       if (!match) return undefined;
       const value = literals[match[1] || match[2]];
-      // Unquoted expansion can split/glob: deliberately do not model it.
       if (quote !== '"') return undefined;
       if (value === undefined) unresolved = true;
       else result += value;

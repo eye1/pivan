@@ -106,7 +106,6 @@ describe("complete targeted widget analysis", () => {
       expect(data.targetCount).toBe(14);
       expect(prompt).toContain(WIDGET_ANALYSES[widget].question);
       expect(Object.keys(data.otherWidgetCounts)).toHaveLength(4);
-      // Key routes and boundaries, not exact prose.
       expect(prompt).toContain("**E0001**");
       expect(prompt).toContain("task-create-session --input <JSON-file>");
       expect(prompt).toContain(

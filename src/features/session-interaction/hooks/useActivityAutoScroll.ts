@@ -81,8 +81,6 @@ export function useActivityAutoScroll({
     });
   }, []);
 
-  // Follow latest or restore a replaced/hidden feed once usable geometry returns.
-  // Reading position belongs to this panel, not to the disposable transcript DOM.
   const reconcileActivityFeed = useCallback(() => {
     if (!enabledRef.current || !documentAllowsAutoFollow()) return;
     if (!autoScrollRef.current && !restoreReadingPositionRef.current) return;
@@ -148,8 +146,6 @@ export function useActivityAutoScroll({
 
   const attachActivityFeed = useCallback(
     (node: HTMLDivElement | null) => {
-      // Scroll events retain the reading offset. During ref detach, removed
-      // children may already have clamped this disposable DOM node to zero.
       cancelPendingFollow();
       programmaticActivityScrollRef.current = false;
       transientUserScrollIntentRef.current = null;
@@ -279,7 +275,6 @@ export function useActivityAutoScroll({
       touchScrollActiveRef.current,
     );
 
-    // Restoration/clamping is not a deliberate return to bottom.
     if (
       !hasUserScrollGesture &&
       !autoScrollRef.current &&

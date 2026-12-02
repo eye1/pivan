@@ -1,4 +1,3 @@
-//! Fixed cadence is based on completion, not queued missed ticks or eligibility.
 use std::time::{Duration, SystemTime};
 
 pub fn delay(last: Option<SystemTime>, observed: SystemTime, interval: Duration) -> Duration {

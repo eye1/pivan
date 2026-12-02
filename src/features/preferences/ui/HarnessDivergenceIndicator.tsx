@@ -4,8 +4,6 @@ import { useAppSelector } from "../../../store/hooks";
 import { selectHarnessDivergenceIndicator } from "../../git/state/gitSelectors";
 import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
 
-// Operational cleanup/push/pull can briefly publish divergent counts. Admit only
-// sustained counts; real diagnostics bypass this presentation-only grace period.
 const DIVERGENCE_PERSISTENCE_DELAY_MS = 5_000;
 
 const DIVERGENCE_STATUS_CLASS = {

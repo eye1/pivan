@@ -1,4 +1,3 @@
-//! Wire evidence is an observation, never an executable permission or lease.
 pub mod creation;
 pub mod successor;
 use serde::{Deserialize, Serialize};
@@ -30,7 +29,6 @@ pub struct Receipt {
     pub published_at: u64,
 }
 
-/// Pending creation evidence is distinct from the publication-v1 receipt and consent.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PendingPublicationRequest {
@@ -121,7 +119,6 @@ pub struct StartRequest {
     pub selection: Option<StartSelection>,
 }
 
-/// Exact merge-control request; only a live native origin can submit it.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MergeControlRequest {
@@ -137,7 +134,6 @@ pub struct MergeControlRequest {
     pub generation: String,
 }
 
-/// Deliberate exact delayed-merge handoff; native supplies session provenance.
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MergeHandoffRequest {
@@ -154,8 +150,6 @@ pub struct MergeHandoffRequest {
     pub pending_refusal: String,
 }
 
-// Deliberately not Clone or serializable. Native Channel owns this live attempt;
-// retained outcome JSON is evidence, not a way to reconstruct launch authority.
 pub struct StartAttempt {
     pub request: StartRequest,
     pub status: String,

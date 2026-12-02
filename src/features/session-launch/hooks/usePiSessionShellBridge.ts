@@ -3,9 +3,6 @@ import { onDevBridgeCommand, reportDevBridgeResult } from "../../../services/dev
 import { formatError } from "../../../lib/format";
 import type { PiSessionShellContextValue } from "./usePiSessionShell";
 
-// The subscription needs current command ports. Creating it in the provider's
-// render scope also makes those catalog-bearing ports reachable from unrelated,
-// persistent presentation callbacks through their shared lexical environment.
 export function usePiSessionShellBridge({
   closePiSession,
   effectiveActivePiSessionId,

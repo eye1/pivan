@@ -1,4 +1,3 @@
-//! Ordered observations/effects supplement the real native Git fixtures.
 use super::*;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -315,8 +314,6 @@ impl SummaryWorkspace for Script {
     }
 }
 
-// Deliberately implements neither GitMutation nor WorkspacePaths. If any of
-// these consumers regains the composite bound, these tests fail to compile.
 #[derive(Default)]
 struct SummariesOnly {
     regenerated: RefCell<Vec<(String, String)>>,
@@ -422,8 +419,6 @@ fn summary_regeneration_needs_no_git_or_workspace_paths() {
 
 #[test]
 fn git_only_consumers_do_not_require_summary_or_path_roles() {
-    // This generic body is checked with only GitMutation, regardless of the
-    // concrete script's additional implementations at the call site.
     fn exercise(effects: &impl GitMutation) {
         assert!(is_dirty_regenerable_generated_summary_path(
             effects,
@@ -469,7 +464,6 @@ fn fetch_failure_stops_before_observation_and_post_fetch_branch_is_authoritative
     );
     script.finish();
 
-    // A branch observed only after fetch must refuse before any mutation.
     let script = Script::new(vec![
         ok("resolve_git_root", Reply::Root(Some(root().into()))),
         ok("fetch_main", Reply::Unit),
@@ -611,7 +605,6 @@ fn operational_alignment_reobserves_requested_status_before_staging() {
         ok("unpushed_commit_count", Reply::Count(0)),
         ok("head_revision", text("same")),
         ok("main_revision", text("same")),
-        // Requested README changed back to HEAD before execution. Never stage it.
         ok("workspace_status_lines", paths(&[" M authored.md"])),
         ok("filter_task_locks_without_root_checklist", paths(&[])),
         ok("unpushed_commit_count", Reply::Count(0)),

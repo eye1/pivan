@@ -1,4 +1,3 @@
-"""Keep capture-smoke absence assertions distinct from native provisioning."""
 import base64
 import importlib.util
 import struct

@@ -1,6 +1,5 @@
 import type { KanbanMergeSession } from "../../../shared/kanban";
 
-/** Only v2 handoff events interpret this field; legacy extensions stay opaque. */
 export function parseMergeHandoffSession(value: unknown, path: string): KanbanMergeSession {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${path}: native handoff session must be an object.`);

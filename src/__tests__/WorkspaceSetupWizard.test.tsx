@@ -358,7 +358,6 @@ describe("WorkspaceSetupWizard", () => {
 
     expect(await screen.findByLabelText("Startup blockers")).toBeTruthy();
     expect(screen.getByText("Startup blocker: Workspace")).toBeTruthy();
-    // The workspace blocker renders before asynchronous prerequisite checks unlock the picker.
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Choose folder…" })).toBeEnabled(),
     );
@@ -568,17 +567,14 @@ describe("WorkspaceSetupWizard", () => {
 
     render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
 
-    // Friendly explanation leads on the card.
     expect(
       await screen.findAllByText(/your SSH key is not authorized for GitHub yet/),
     ).toHaveLength(2);
-    // Raw command output stays behind a collapsed disclosure (not open by default).
     const sshOutput = screen.getByText("git@github.com: Permission denied (publickey).");
     const details = sshOutput.closest("details");
     expect(details).not.toBeNull();
     expect((details as HTMLDetailsElement).open).toBe(false);
     expect(screen.getByText("Raw command output")).toBeTruthy();
-    // Keychain guidance card is present with its docs route.
     expect(screen.getByText("GitHub keychain access")).toBeTruthy();
     expect(screen.getByText(/git-credential-osxkeychain wants to use/)).toBeTruthy();
   });
@@ -846,7 +842,6 @@ describe("WorkspaceSetupWizard", () => {
     expect(mockGetSetupState).toHaveBeenCalledTimes(1);
   });
 
-  // T1000 operator-approved corrections to the reproduced pre-extraction outcomes.
   it("rejects a late initial scaffold review after a newer destination plan", async () => {
     const initialPlan = {
       targetPath: setupState.recommendedPath,
@@ -888,7 +883,6 @@ describe("WorkspaceSetupWizard", () => {
     expect(mockCreateWorkspaceScaffold).not.toHaveBeenCalled();
 
     await act(async () => finishInitialReview(initialPlan));
-    // Both the displayed destination and confirmed plan retain the newer review.
     expect(screen.getByLabelText("Scaffold target folder")).toHaveTextContent(
       "/new-parent/pivan-workspace",
     );

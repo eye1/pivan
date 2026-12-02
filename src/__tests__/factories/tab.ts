@@ -2,9 +2,6 @@ import type { OpenTab, LiveCockpitTab } from "../../shared/editorTabs";
 
 type GitDiffTab = Extract<OpenTab, { kind: "git-diff" }>;
 
-/**
- * Project file tab factory. Editable workspace file from the project browser.
- */
 export function makeProjectFileTab(overrides: Partial<OpenTab> = {}): OpenTab {
   return {
     id: "project-file:/ws/readme.md",
@@ -23,9 +20,6 @@ export function makeProjectFileTab(overrides: Partial<OpenTab> = {}): OpenTab {
   } as OpenTab;
 }
 
-/**
- * Task artifact tab factory. Read-only markdown from the task explorer.
- */
 export function makeTaskArtifactTab(overrides: Partial<OpenTab> = {}): OpenTab {
   return {
     id: "task-artifact:checklist",
@@ -44,7 +38,6 @@ export function makeTaskArtifactTab(overrides: Partial<OpenTab> = {}): OpenTab {
   } as OpenTab;
 }
 
-/** Singleton live cockpit tab factory. */
 export function makeLiveCockpitTab(overrides: Partial<LiveCockpitTab> = {}): LiveCockpitTab {
   return {
     id: "live-cockpit",
@@ -63,7 +56,6 @@ export function makeLiveCockpitTab(overrides: Partial<LiveCockpitTab> = {}): Liv
   };
 }
 
-/** Git diff tab factory — HEAD vs working-tree diff for a specific file. */
 export function makeGitDiffTab(overrides: Partial<GitDiffTab> = {}): GitDiffTab {
   return {
     id: "git-diff:/src/file.ts",

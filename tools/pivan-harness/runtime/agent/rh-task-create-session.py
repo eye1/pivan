@@ -78,8 +78,7 @@ def protocol():
 
 
 class LocalError(ValueError):
-    """Only fixed, secret-safe helper diagnostics may cross the CLI boundary."""
-
+    pass
 
 RECORD_ERRORS = (OSError, ValueError, KeyError, TypeError, RecursionError)
 RECONCILE = "Reconcile this exact request ID and unchanged input; inspect its retained outcome/session before any new request. Never blindly retry with a new ID."
@@ -91,7 +90,6 @@ UNAVAILABLE = ("Delegation unavailable: this conversation's identity changed (fo
 
 
 def origins(channel, records):
-    """The live conversation's creator origins, oldest first: inherited channel plus native successor links."""
     chain = [channel]
     while True:
         try:
@@ -124,7 +122,6 @@ def request(value, request_id, wait=15, observe=False):
     except UnicodeError:
         raise LocalError("Local input validation failed: text must be valid UTF-8") from None
     except ValueError as error:
-        # validate owns these fixed messages; never forward arbitrary record errors.
         raise LocalError("Local input validation failed: " + str(error)) from None
     if not re.fullmatch(r"[a-f0-9]{32}", request_id):
         raise LocalError("Local input validation failed: request-id must be 32 lowercase hex characters")
@@ -148,7 +145,6 @@ def request(value, request_id, wait=15, observe=False):
     if context.get("taskCreateSession") != 1:
         raise LocalError("Unsupported creator capability; upgrade app/runtime together or use manual Create")
     chain, revoked = origins(channel, records)
-    # An existing ID is observed only where it was published; never moved or resubmitted.
     existing = [origin for origin in chain if (origin / f"create-request-{request_id}.json").exists()]
     if existing:
         channel = existing[0]
@@ -186,7 +182,6 @@ def request(value, request_id, wait=15, observe=False):
                 raise LocalError("Creator request capacity exhausted (64 per origin); inspect retained sessions and use manual Create")
     except OSError:
         raise LocalError("Local creator channel request inspection failed; inspect channel availability and retained requests") from None
-    # publish can link the immutable request BEFORE failing on fsync/cleanup or replay.
     try:
         if not observe:
             records.publish(path, payload, limit=LIMIT)
@@ -211,8 +206,6 @@ def request(value, request_id, wait=15, observe=False):
         if time.monotonic() >= deadline:
             message = "Request retained, not proof of startup. Reconcile this exact request ID; inspect its creator session before any new request. Manual recovery: New AI Session → Create task."
             if (channel / "create-revoked.json").exists():
-                # Native settles unclaimed/unlaunched requests in a revoked origin; until it
-                # does (app busy/closed/older), the effect is unresolved, not rejected.
                 message = ("Request retained in a revoked origin (conversation identity changed); no outcome yet. Startup is "
                            "unconfirmed, not refused. Observe with --observe and this exact ID; do not resubmit it from another "
                            "conversation.")
@@ -238,7 +231,6 @@ def read_input(source):
     try:
         return json.loads(text)
     except json.JSONDecodeError as error:
-        # Exact fixed labels only: decoder messages can contain arbitrary token text.
         reasons = {
             "Expecting value", "Extra data", "Expecting property name enclosed in double quotes",
             "Expecting ':' delimiter", "Expecting ',' delimiter", "Invalid \\uXXXX escape",
@@ -272,7 +264,6 @@ def main():
         print(json.dumps(result))
         return 1 if result.get("status") in {"rejected", "unavailable", "not-found"} else 0
     except LocalError as error:
-        # This is a helper-local diagnostic, not an app-issued native rejection.
         print(json.dumps({"status": "rejected", "requestId": request_id, "message": str(error)}))
         return 1
 

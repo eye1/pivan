@@ -54,34 +54,28 @@ def main() -> int:
             existing_owner = existing.get("owner", "")
             existing_started = existing.get("started", "")
         except (json.JSONDecodeError, OSError):
-            # Corrupt lock — treat as absent and overwrite
             existing_owner = ""
             existing_started = ""
 
         if existing_owner == owner:
-            # Same owner — update timestamp
             _write_lock(lock_path, owner, started)
             print(f"🔒 Lock updated: {os.path.basename(os.path.dirname(lock_path))}")
             return 0
 
         if existing_owner == "":
-            # Corrupt or ownerless lock — overwrite
             _write_lock(lock_path, owner, started)
             task_slug = os.path.basename(os.path.dirname(lock_path))
             print(f"🔒 Locked {task_slug}")
             return 0
 
         if force:
-            # Different owner, force claim
             _write_lock(lock_path, owner, started)
             print(f"⚡ Force-claimed from {existing_owner}")
             return 0
 
-        # Different owner, no force — reject
         print(f"⚠️  Locked by {existing_owner} since {existing_started}", file=sys.stderr)
         return 1
 
-    # No lock exists — create
     os.makedirs(os.path.dirname(lock_path), exist_ok=True)
     _write_lock(lock_path, owner, started)
     task_slug = os.path.basename(os.path.dirname(lock_path))
@@ -90,7 +84,6 @@ def main() -> int:
 
 
 def _get_owner() -> str:
-    """Resolve owner from git config, fall back to $USER."""
     try:
         result = subprocess.run(
             ["git", "config", "user.name"],
@@ -105,7 +98,6 @@ def _get_owner() -> str:
 
 
 def _write_lock(lock_path: str, owner: str, started: str) -> None:
-    """Record canonical admission before the atomic execution-lock write."""
     path = Path(lock_path).absolute()
     if len(path.parents) >= 4 and path.parents[2].name == "epics":
         sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -119,7 +111,6 @@ def _write_lock(lock_path: str, owner: str, started: str) -> None:
 
 
 def _atomic_write_lock(lock_path: str, owner: str, started: str) -> None:
-    """Atomically write lock file via temp + os.replace."""
     payload = {"owner": owner, "started": started}
     dir_name = os.path.dirname(lock_path)
     fd, tmp_path = tempfile.mkstemp(dir=dir_name, prefix=".lock-tmp-")

@@ -4,7 +4,6 @@ import { useAppDispatch } from "../../../store/hooks";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import type { WorkspaceTemplateDriftReport } from "../../../shared/onboarding";
 
-// The first selected root and its request belong to this App mount, not About.
 export function useStartupWorkspaceDrift(root: string | undefined) {
   const dispatch = useAppDispatch();
   const currentRoot = useRef(root);
@@ -56,9 +55,7 @@ export function useStartupWorkspaceDrift(root: string | undefined) {
           }),
         );
       },
-      () => {
-        // About retains the bounded error and explicit Recheck independently.
-      },
+      () => {},
     );
     return () => {
       active = false;

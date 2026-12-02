@@ -14,14 +14,12 @@ const isNameChar = (ch: string) => /[\p{L}\p{N}_-]/u.test(ch);
 const isHorizontalSpace = (ch: string) => ch === " " || ch === "\t";
 const isValueEnd = (ch: string) => /[\s,;{}()[\]"']/.test(ch);
 
-/** Quoted values support backslash escapes; an unclosed quote is uncertain to LF/end. */
 function maskValue(text: string, start: number, header: boolean): [number, string] {
   if (
     text.startsWith("[redacted]", start) &&
     (start + 10 === text.length || isValueEnd(text[start + 10]))
   )
     return [start + 10, "[redacted]"];
-  // Non-string structured values are uncertain; never expose their inner fragments.
   if (["[", "(", "{"].includes(text[start])) {
     const newline = text.indexOf("\n", start);
     return [newline < 0 ? text.length : newline, "[redacted]"];
@@ -43,9 +41,7 @@ function maskValue(text: string, start: number, header: boolean): [number, strin
   return [end, end > start ? "[redacted]" : ""];
 }
 
-/** Local bounded scanner: complete lexical markers, never substring-to-suffix deletion. */
 function redactCredentialValues(text: string): string {
-  // ASCII folding keeps offsets stable even for Unicode case expansions.
   const lower = text.replace(/[A-Z]/g, (ch) => ch.toLowerCase());
   let result = "";
   for (let index = 0; index < text.length;) {
@@ -104,7 +100,6 @@ function redactCredentialValues(text: string): string {
   return result;
 }
 
-/** Bounded display text, not a serialization of arbitrary provider payloads. */
 export function sanitizePiDiagnostic(message: string): string {
   let printable = "";
   let escape = false;
@@ -138,7 +133,6 @@ export function assistantOutcome(
             : "Pi reported a failure without details",
         )
       : null;
-  // Pi timestamps identify attempts; repeated message/turn/agent envelopes share this identity.
   const hasIdentity =
     typeof message.timestamp === "number" ||
     typeof message.id === "string" ||

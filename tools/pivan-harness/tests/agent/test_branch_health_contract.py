@@ -1,4 +1,3 @@
-"""Replacement input boundaries, bounded provider IO and no archival task work."""
 import copy
 import json
 
@@ -23,7 +22,7 @@ def test_archival_seed_enrolls_only_repositories_and_isolates_bad_packets(worksp
     value = Store(workspace).load()
     health.seed(workspace, value)
     assert list(value["repositories"]) == [REPO]
-    assert value["tasks"] == {}  # No retroactive provider work for historical PRs.
+    assert value["tasks"] == {}
     assert len(value["seedDiagnostics"]) == 1 and "not an object" in value["seedDiagnostics"][0]["reason"]
     assert path.read_text() == original and bad.read_text() == "[]"
 
@@ -102,7 +101,7 @@ def test_unknown_update_time_never_reuses_immutable_job_details(workspace):
     github = Github()
     github.runs[0]["updated_at"] = "unknown"
     observe(workspace, github)
-    observe(workspace, github)  # Still recent: read full facts.
+    observe(workspace, github)
     github.calls.clear()
     result = health.observe(workspace, provider=Provider(github), now="2026-11-13T20:05:00Z")
     assert row(result)['state'] == 'unavailable' and result['summary']['unavailable'] > 0
@@ -139,7 +138,7 @@ def test_past_passing_optional_scope_is_not_a_perpetual_expected_inventory(works
     github.branches["main"] = "b" * 40
     github.runs = [run(sha="b" * 40, workflow=3, number=11, created="2026-11-05T19:10:00Z")]
     result = observe(workspace, github)
-    assert result['summary']['branches'] == 0  # Complete no-match is omitted, not a new obligation.
+    assert result['summary']['branches'] == 0
     refreshed = observe(workspace,github,refresh_metadata=True)
     current = list(refreshed['repositories'][0]['contexts'].values())
     assert len(current) == 1 and current[0]['state'] == 'passed'
@@ -211,7 +210,7 @@ def test_device_only_renumbering_keeps_state_usable_and_history(workspace):
     before = store.load()
     path = state_path(store)
     raw = json.loads(path.read_bytes())
-    raw["workspaceIdentity"][0] += 1  # same inode, renumbered device, fresh Store below
+    raw["workspaceIdentity"][0] += 1
     path.write_text(json.dumps(raw))
     fresh = Store(workspace)
     loaded = fresh.load()

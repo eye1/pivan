@@ -1,4 +1,3 @@
-"""Pure, recorded-state PR feedback; no provider calls, mutations or authority."""
 import json
 import re
 import sys
@@ -25,7 +24,6 @@ def advisories(status, metadata):
             identity = (f"{repo['name']}/#{number}" if number else pr["url"]
                         or f"{repo['name']}/PR record {index + 1} (identifier unavailable)")
             key = (repo["name"], str(number) if number else pr["url"] or f"record:{index}")
-            # A duplicate acknowledgement cannot hide an unresolved duplicate.
             targets[key] = (identity, targets.get(key, (None, True))[1] and accepted_unmerged(pr))
     messages = []
     for key in sorted(targets):
@@ -48,7 +46,6 @@ def advisories(status, metadata):
 
 
 def emit_task_advisories(task, status):
-    """Optional diagnostics cannot change an otherwise successful synchronization."""
     path = task / "kanban.json"
     if not path.exists():
         return

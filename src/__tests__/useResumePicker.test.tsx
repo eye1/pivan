@@ -50,7 +50,7 @@ it("retains exactly one active scan and only the latest pending query, including
   await waitFor(() => expect(result.current.sessions).toEqual([row("THIRD")]));
   expect(admitted).toEqual([undefined, "THIRD"]);
   const count = admitted.length;
-  act(() => result.current.changeFilter("third")); // normalized duplicate, literal value updates
+  act(() => result.current.changeFilter("third"));
   await new Promise((resolve) => setTimeout(resolve, 220));
   expect(admitted).toHaveLength(count);
   rerender({ active: false });

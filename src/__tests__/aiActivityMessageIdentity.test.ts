@@ -35,7 +35,6 @@ describe("exact message identity", () => {
     const items = deriveAiActivityBrowser(original).items;
     expect(new Set(items.map((item) => item.id)).size).toBe(2);
     expect(items.every((item) => item.category === "operator")).toBe(true);
-    // Adding facts must not enable Debug or change the default filters.
     expect(store.getState().uiPrefs.cockpitAiActivityEnabledCategories.operator).toBe(false);
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
     store.dispatch(cockpitAiActivityCategoryEnabledSet({ category: "operator", enabled: true }));
@@ -71,7 +70,6 @@ describe("exact message identity", () => {
     expect(inspect().selectedAiMessage).toBeNull();
     store.dispatch(activityLoaded({ sessionId: "s", entries: original }));
     expect(inspect().selectedAiMessage).toBeNull();
-    // The shared Session inspection contract deliberately remains Assistant/Thinking-only.
     expect(aiActivityMessageTarget(original[0])).toBeNull();
   });
 

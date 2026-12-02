@@ -142,8 +142,6 @@ describe("conservative task resources", () => {
   it("rejects conflicting branch/catalog/Git evidence rather than choosing first", () => {
     const checkout = resourceCheckout();
     const status = resourceGit(checkout);
-    // T1793: distinct literal branches are independent allocations, not conflicts.
-    // The recorded allocation without an exact checkout stays unavailable.
     expect(
       project([resourceRepo(), resourceRepo("app", "other")], [checkout], [status])
         .filter((row) => row.role === "Worktree")
@@ -238,7 +236,6 @@ describe("same-repository allocations (T1793)", () => {
       ["task/allocation-b", b.path, null],
     ]);
     expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
-    // Reorder of metadata, catalog and inventory keeps the same identities.
     expect(project([...repos].reverse(), [b, primary, a], [...statuses].reverse())).toEqual(rows);
   });
 
@@ -261,8 +258,6 @@ describe("same-repository allocations (T1793)", () => {
       [primary, a, b, duplicate],
       [...statuses, resourceGit(duplicate, { branch: "task/allocation-a" })],
     );
-    // Identical metadata rows do not create a second allocation; each exact root is
-    // shown with its own path rather than choosing a first match.
     expect(worktrees(rows).map((row) => [row.branch, row.path])).toEqual([
       ["task/allocation-a", a.path],
       ["task/allocation-a", duplicate.path],

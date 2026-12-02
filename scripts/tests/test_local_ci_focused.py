@@ -1,4 +1,3 @@
-"""Executable focused-command boundary and portable diagnostic probes."""
 import json
 import os
 from pathlib import Path
@@ -133,10 +132,6 @@ class TestPortableDiagnostics(unittest.TestCase):
             self.assertEqual(list(self.root.glob("pivan-local-ci-*")), [])
 
     def test_slow_pass_and_failure_keep_real_pytest_status_and_caller_options(self):
-        # Run the production final-stage argv against a disposable real pytest fixture.
-        # Exit 37 after a passing suite avoids unrelated platform-specific later stages.
-        # This scenario exercises real Python/pytest, unlike ordinary native-
-        # tool-shaped probes; explicitly select the extensible Python driver.
         self.executable(self.bin / "python3", '#!/bin/bash\nexec "$PROBE_PYTHON" "$0.py" python3 "$@"\n')
         driver = self.bin / "python3.py"
         driver.write_text(fixtures.DRIVER + '''
@@ -167,7 +162,7 @@ class TestStageTimings(unittest.TestCase):
 
     def test_success_and_exempt_timings_preserve_stage_enrollment(self):
         expected = [
-            "Initialization", "Classification", "Python dead code", "Rust final prerequisites",
+            "Initialization", "Classification", "Python dead code", "No code comments", "Rust final prerequisites",
             "Tool availability", "Rust format", "Rust backend guardrails",
             "Rust clippy", "Rust build", "Rust tests", "cargo-udeps",
             "Release-note fragments",

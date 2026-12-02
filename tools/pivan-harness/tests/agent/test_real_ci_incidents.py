@@ -1,4 +1,3 @@
-"""Frozen incident proof readers; routine observation no longer settles tasks."""
 import copy
 import json
 import subprocess
@@ -28,9 +27,6 @@ def test_captured_incident_proof_and_retained_registration_without_packet_writes
         action, _, proof = prove(before)
         assert path.read_bytes() == original
         if request['kind'] == 'feature':
-            # These three captures formerly depended on retrospective base-to-
-            # feature alarm orchestration. The surviving feature reader must
-            # not borrow base green or mutate an old packet to settle it.
             assert action != 'success-cleared'
             assert path.read_bytes() == original
             return
@@ -40,14 +36,13 @@ def test_captured_incident_proof_and_retained_registration_without_packet_writes
         after['remoteCi']['runHistory'].extend(proof if isinstance(proof, list) else [proof])
         assert all(old in after['remoteCi']['runHistory'] for old in before['remoteCi']['runHistory'])
         assert mod.retained_contract_passed(after, request)
-        path.write_text(json.dumps(after))  # Explicit retained-reader fixture.
+        path.write_text(json.dumps(after))
         settled = path.read_bytes()
         assert not mod.upsert_request(path, request)['changed']
         light = copy.deepcopy(request)
         light['repository']['label'] = None
         light['workflow']['path'] = None
         light['requestId'] = mod.deterministic_request_id(light)
-        # Reconstructed inventory only; no changed frozen provider receipts.
         binding = {'total_count': 1, 'workflows': [{'id': 7, 'name': request['workflow']['name'],
                                                    'path': request['workflow']['path']}]}
         endpoint = f"repos/{request['repository']['owner']}/{request['repository']['name']}/actions/workflows?per_page=100&page=1"
@@ -95,7 +90,6 @@ def test_real_data_perturbations_remain_at_their_actual_proof_owner(tmp_path, fa
         elif fault == 'foreign-inclusion' and args[0] == 'api' and '/compare/' in args[1]: data['status'] = 'diverged'
     with patch.object(mod, 'gh_json', side_effect=lambda args: incidents.query(args, responses)):
         action, _, _ = prove(before)
-    # Legacy outcome-only proof is not the independent per-job/input gate.
     assert (action == 'success-cleared') == (fault in {'unsupported-inputs', 'truncated-inputs', 'failed-job'})
     assert path.read_bytes() == original
 

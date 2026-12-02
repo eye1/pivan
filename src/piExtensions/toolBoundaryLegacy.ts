@@ -1,6 +1,3 @@
-// Offline replay comparator only, not embedded or imported by runtime guard modes.
-// Retains the pre-protected-only behavior for historical decision matrices.
-// Explicit reconstructed roots only; no filesystem observations.
 import { findTraceDurationSpans, findTraceStdinBodySpans } from "./toolBoundaryTraceData.ts";
 
 export type AllowedRoots = {
@@ -8,7 +5,6 @@ export type AllowedRoots = {
   repositoriesRoot?: string;
   worktreeRoot?: string;
   bundledSkillsRoot?: string;
-  // Only the runtime's verified native startup context may supply this binding.
   taskPath?: string;
   home?: string;
 };
@@ -333,8 +329,6 @@ function extractPatternSpans(
   return spans;
 }
 
-// This is deliberately not a shell parser: uncertain quoting, evaluation, compound
-// syntax and redirections disable recognition, leaving the original text visible.
 export function findSimpleShellSegments(
   command: string,
   allowAdjacentEffects = false,
@@ -350,7 +344,6 @@ export function findSimpleShellSegments(
       if (char === quote) quote = undefined;
       else if (quote === '"') {
         if (char === "`" || (char === "$" && command[index + 1] === "(")) return [];
-        // Do not reinterpret escaped quotes, delimiters or line continuations.
         if (char === "\\" && !/[nrt]/.test(command[index + 1] ?? "")) return [];
       }
       continue;
@@ -359,14 +352,11 @@ export function findSimpleShellSegments(
       quote = char;
       continue;
     }
-    // The two data recognizers can isolate direct commands beside ordinary
-    // redirects/&&. They never exempt a redirected member, heredoc or nested code.
     if (allowAdjacentEffects && (char === "<" || char === ">")) {
       if (char === "<" && command[index + 1] === "<") return [];
       redirected = true;
       continue;
     }
-    // File-descriptor duplication (`2>&1`) is an ordinary redirect, not a background `&`.
     if (
       allowAdjacentEffects &&
       char === "&" &&
@@ -392,7 +382,6 @@ export function findSimpleShellSegments(
     }
   }
   if (quote) return [];
-  // Do not interpret commands nested inside shell compound syntax.
   if (
     segments.some((segment) =>
       /^\s*(?:if|then|else|elif|fi|for|while|until|do|done|case|esac|function|select|coproc|time)(?:\s|$)/.test(
@@ -412,8 +401,6 @@ function findPrintfDisplaySpans(command: string): Array<{ start: number; end: nu
     const prefix = /^[ \t]*printf[ \t]+/.exec(text);
     if (!prefix) return [];
     const argsText = text.slice(prefix[0].length);
-    // Whole, non-concatenated words only. No options, dynamic formats, or escapes
-    // outside quotes; unsupported shapes receive no display exemption.
     const words = parseWholeShellWords(argsText);
     if (!words) return [];
     const values = words.map((word) => word.text);
@@ -462,11 +449,8 @@ function findAwkMatchOperatorSpans(command: string): Array<{ start: number; end:
   return findSimpleShellSegments(command).flatMap((segment) => {
     const words = parseWholeShellWords(command.slice(segment.start, segment.end));
     if (!words || words[0]?.raw !== "awk") return [];
-    // Only the direct, single-quoted program (optionally after -F separator).
     const program = words[words[1]?.raw === "-F" ? 3 : 1];
     if (!program?.raw.startsWith("'")) return [];
-    // Recognize one initial predicate, never arbitrary program text. In particular,
-    // a tilde in an awk string, regex literal, system() call or file operand stays.
     const predicate =
       /^\s*(?:\$\d+|(?:tolower|toupper)\(\s*\$\d+\s*\)|[A-Za-z_]\w*)\s*(!?~)\s*\//.exec(
         program.text,
@@ -477,9 +461,6 @@ function findAwkMatchOperatorSpans(command: string): Array<{ start: number; end:
   });
 }
 
-// Only the new root-precheck exemption needs this stronger proof. Keep the older
-// path-pattern recognizer's supported dynamic examples unchanged. Both use the
-// same option/argument span selection, but no nested program can gain root masking.
 function findStaticSearchPatternSpans(command: string): Array<{ start: number; end: number }> {
   return findSimpleShellSegments(command).flatMap((segment) => {
     const text = command.slice(segment.start, segment.end);
@@ -497,9 +478,6 @@ function findStaticSearchPatternSpans(command: string): Array<{ start: number; e
   });
 }
 
-// Mask only proven file operands, never a matching path in a different command.
-// This legacy convenience is not canonical/executable confinement; strict retains
-// its independent path, executable, option and context checks.
 function findBundledReaderSpans(command: string, roots: AllowedRoots) {
   const root = roots.bundledSkillsRoot;
   if (!root?.startsWith("/") || /(?:^|\/)\.\.?(?:\/|$)/.test(root)) return [];
@@ -515,7 +493,7 @@ function findBundledReaderSpans(command: string, roots: AllowedRoots) {
     const afterOptions = words[index]?.raw === "--";
     if (afterOptions) index += 1;
     if (!words[index] || (!afterOptions && words[index].raw.startsWith("-"))) return [];
-    index += 1; // Exactly one positional pattern, never pattern/config files.
+    index += 1;
     const files = words.slice(index);
     if (
       !files.length ||
@@ -547,9 +525,6 @@ function hasClosingAwkRegex(program: string, start: number): boolean {
   return false;
 }
 
-// A bounded convenience idiom, not general shell dataflow. Only the standard
-// root declaration followed by concrete aliases and known non-evaluating command
-// shapes qualifies. Any uncertainty retains the original blocked declaration.
 function normalizeScopedRepositoryRootBinding(command: string): string {
   const segments = findSimpleShellSegments(command);
   const first = segments[0];
@@ -564,8 +539,6 @@ function normalizeScopedRepositoryRootBinding(command: string): string {
   let scopedReferences = 0;
   for (const segment of segments.slice(1)) {
     const text = command.slice(segment.start, segment.end);
-    // Limit aliases to ordinary lower-case local names, not PATH, BASH_ENV,
-    // GIT_CONFIG_* or other executable/configuration environment bindings.
     const assignment = /^[ \t]*([a-z][a-z0-9_]*)="([^"\n]+)"[ \t]*$/.exec(text);
     if (assignment) {
       if (segment.piped || bindings.has(assignment[1])) return command;
@@ -589,7 +562,6 @@ function normalizeScopedRepositoryRootBinding(command: string): string {
         values.push(value);
         scopedReferences += 1;
       } else {
-        // Bare variable names can expose the exported root through env/interpreters.
         if (word.text.includes("PIVAN_REPOSITORIES_ROOT") || word.text.includes("`"))
           return command;
         normalized.push(word.raw);
@@ -633,8 +605,6 @@ function resolveConcreteRootReference(
 }
 
 function isRootBindingReadCommand(words: string[], root: string): boolean {
-  // Do not let removal of the declaration expose literal slash/traversal gaps
-  // in the older heuristic extractor (which is not a canonical-path resolver).
   if (words.some((word) => word === "/" || /(?:^|\/)\.\.?(?:\/|$)/.test(word))) return false;
   switch (words[0]) {
     case "printf":
@@ -733,7 +703,6 @@ function findGrepLikeSearchPatternSpans(
         hasExplicitPattern = true;
       }
     }
-    // Static callers proved a direct command; never scan rg-looking argument data.
     if (staticRootCheck) break;
   }
   return spans;

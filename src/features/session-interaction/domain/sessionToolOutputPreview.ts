@@ -1,6 +1,5 @@
 const SESSION_OUTPUT_LINE_LIMIT = 1000;
 
-/** Count logical LF/CRLF lines, retaining blank lines but not a final terminator's empty segment. */
 export function sessionToolOutputPreview(content: string): {
   preview: string;
   omittedLineCount: number;

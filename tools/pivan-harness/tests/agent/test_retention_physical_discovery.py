@@ -1,4 +1,3 @@
-"""Physical targets, not mutable branch names, lead scheduled discovery (T1445)."""
 from datetime import timedelta
 import json
 from pathlib import Path
@@ -29,7 +28,6 @@ def test_six_reported_receipt_owned_patterns(resources, audit, epic, number, dri
     task.mkdir(parents=True)
     target = original_target.parent / f"{number.lower()}-original-review-handoff"
     git(primary, "worktree", "move", str(original_target), str(target))
-    # Fixture creates a new, honest exclusive receipt for this exact task/inode.
     (ownership.registration(target) / ownership.NAME).unlink()
     (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
     ownership.bind(target, root, task, created=True)
@@ -37,20 +35,16 @@ def test_six_reported_receipt_owned_patterns(resources, audit, epic, number, dri
     if drift == "checkout-drift":
         git(target, "switch", "-c", "different-checked-out-branch")
     if drift == "repository-alias":
-        # The selected workspace is an independently verified primary; its logical
-        # repository name need not equal its physical namespace or clone catalog.
         git(root, "worktree", "add", "-b", "workspace-original", str(target.parent / "workspace-temp"))
         workspace_target = target.parent / "workspace-temp"
         new_target = target.parents[1] / "pivan-workspace" / target.name
         new_target.parent.mkdir()
         git(root, "worktree", "move", str(workspace_target), str(new_target))
         ownership.bind(new_target, root, task, created=True)
-        # Keep the source-repo target independently owned by the original task.
         (ownership.registration(target) / ownership.NAME).unlink()
         ownership.bind(target, root, original_task, created=True)
         target = new_target
         metadata["repositories"][0]["name"] = "workspace"
-    # Remove stale original-task aliases, which are deliberately competing claims.
     for alias in (scratch / "source-worktree", scratch / "source-worktrees/demo"):
         alias.unlink()
     close(root, task, metadata, NOW - timedelta(hours=7))
@@ -68,7 +62,7 @@ def test_drifted_absent_registration_is_discovered(resources):
     import shutil
     root, task, _, _, target, metadata = resources
     admin = ownership.registration(target)
-    shutil.rmtree(target)  # disposable crash fixture, not a production cleanup path
+    shutil.rmtree(target)
     metadata["repositories"][0]["featureBranch"] = "t0001-follow-up"
     close(root, task, metadata, NOW - timedelta(hours=7))
     result = retention.sweep(root, apply=True, now=NOW)
@@ -146,7 +140,6 @@ def test_unsafe_drifted_targets_are_read_only_and_never_adopted(resources, chang
         parent.rename(saved)
         parent.symlink_to(saved)
     else:
-        # Redirecting .git to a different verified repository is not ownership.
         (target / ".git").write_text("gitdir: " + str(root / ".git") + "\n")
     before = {str(path): path.read_bytes() for parent in (root / "epics", primary / ".git")
               for path in parent.rglob("*") if path.is_file() and not path.is_symlink()}
@@ -194,7 +187,6 @@ def test_alias_namespace_does_not_hide_competing_claims(resources, monkeypatch, 
     aliased = target.parents[1] / "physical-alias" / target.name
     aliased.parent.mkdir()
     git(primary, "worktree", "move", str(target), str(aliased))
-    # Worktree moves preserve the exact receipt identity; no adoption/receipt rewrite.
     metadata["repositories"][0]["name"] = "logical-alias"
     metadata["repositories"][0]["featureBranch"] = "t0001-follow-up"
     close(root, task, metadata, NOW - timedelta(hours=7))
@@ -225,7 +217,7 @@ def test_alias_namespace_does_not_hide_competing_claims(resources, monkeypatch, 
         assert aliased.exists(), result
         assert any("another task" in row.get("reason", "") for row in result["items"]), result
     else:
-        assert not aliased.exists(), result  # No historical/final claimant rescan.
+        assert not aliased.exists(), result
 
 
 @pytest.mark.parametrize("change", ["receipt", "inode", "registration"])

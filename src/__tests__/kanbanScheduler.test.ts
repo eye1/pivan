@@ -498,7 +498,6 @@ describe("kanbanScheduler", () => {
         bundledPrompt("kanban-dispatcher"),
         input,
       );
-      // Protect delivery/parity and placement, not an editorial sentence snapshot.
       const stopGuidance = (prompt: string) =>
         prompt.split("## 5. Stopping and reporting")[1]?.split("## 6.")[0];
       expect(stopGuidance(bundled)).toBeTruthy();

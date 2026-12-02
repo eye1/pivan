@@ -251,7 +251,6 @@ describe("board footer composition", () => {
     (hasSession) => {
       const store = registeredStore();
       const card = dispatcherCard();
-      // An unlocked idle task is start-eligible independently of its recorded live session.
       card.task.lock = null;
       card.task.kanban!.scheduler!.runState = "idle";
       if (!hasSession) store.dispatch(piRpcSessionUnregistered(9));

@@ -8,10 +8,7 @@ import { Provider } from "react-redux";
 import { store } from "../store/store";
 import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import App from "../App";
-// Resolve the mocked recovery dependency before the scenario's five-second timer.
-// main still starts the real app lifetime inside the assertion boundary below.
 import "../app/frontendRecovery";
-// Preload the new bootstrap dependency too; main still starts the real adapter.
 import "../features/session-interaction/state/piTimingPersistence";
 
 const ports = vi.hoisted(() => ({
@@ -38,7 +35,6 @@ vi.mock("react-dom/client", async (original) => {
     },
   };
 });
-// Observe app-lifetime disposal, without replacing recovery or collector behavior.
 vi.mock("../app/frontendRecovery", async (original) => {
   const actual = await original<typeof import("../app/frontendRecovery")>();
   return {
@@ -88,17 +84,14 @@ it("bootstrap treats repeated threshold, invalid and hidden collector responses 
         lease: { document: 1, workspaceEpoch: 1 },
         checkpoint: null,
       };
-    // A retired admission call must be observable even in an original-source control.
     if (command === "frontend_recovery_memory_attempt") return true;
     return [];
   });
-  // Load fixture dependencies before entering the fake-clock exercise; cold module
-  // transformation must not consume the collector scenario's five-second deadline.
   store.dispatch(
     workspaceSlice.actions.workspaceLoaded({ root: "/fixture", repos: [], epics: [] }),
   );
   const initial = store.getState();
-  ports.invoke.mockClear(); // exclude fixture workspace setup, not collector effects
+  ports.invoke.mockClear();
   let sessions: Record<string, PiRpcSessionState> = {};
   const state = vi.spyOn(store, "getState").mockImplementation(() => ({
     ...initial,
@@ -113,7 +106,6 @@ it("bootstrap treats repeated threshold, invalid and hidden collector responses 
     const scenarios = ["none", "idle", "running", "tool", "compacting", "question", "unknown"];
     for (const visible of [true, false]) {
       ports.visible = visible;
-      // Re-render the existing tree, without restarting the app lifetime/collector.
       await act(async () => {
         ports.roots[0].render(
           <StrictMode>

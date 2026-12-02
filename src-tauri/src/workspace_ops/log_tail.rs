@@ -1,4 +1,3 @@
-//! Narrow native admission and descriptor-safe bounded tail IO. No watcher or mutations.
 use super::current_workspace_root;
 use crate::app_paths::{pivan_repositories_root, pivan_worktrees_root};
 use pivan_domain::workspace::log_tail::{LogTailRequest, LogTailSnapshot, MAX_LOG_TAIL_BYTES};
@@ -47,8 +46,6 @@ pub(super) fn bounded_text(path: &Path) -> Option<String> {
 
 pub(super) fn authorized_roots(workspace: &Path) -> Result<Vec<PathBuf>, String> {
     let mut roots = vec![workspace.canonicalize().map_err(|e| e.to_string())?];
-    // The configured direct-clone catalog is the same catalog used by workspace
-    // scanning. Admit concrete Git checkouts, never its parent or arbitrary children.
     if let Some(catalog) = pivan_repositories_root().and_then(|root| root.canonicalize().ok()) {
         if let Ok(entries) = fs::read_dir(&catalog) {
             for entry in entries.flatten().take(256) {
@@ -66,8 +63,6 @@ pub(super) fn authorized_roots(workspace: &Path) -> Result<Vec<PathBuf>, String>
                     continue;
                 }
                 roots.push(checkout.clone());
-                // Git's registration, not every directory below the app's worktree
-                // parent, establishes task-worktree membership in this catalog.
                 let registry = checkout.join(".git/worktrees");
                 if registry.is_symlink() {
                     continue;
@@ -114,9 +109,6 @@ pub(super) fn authorized_roots(workspace: &Path) -> Result<Vec<PathBuf>, String>
     }
     for root in [std::env::temp_dir(), PathBuf::from("/tmp")] {
         if let Ok(root) = root.canonicalize() {
-            // TMPDIR is configurable: never allow it to authorize home, Library
-            // or an arbitrary parent. Admit the concrete Darwin per-user T leaf
-            // and the platform's /tmp alias, not the folders hierarchy.
             let darwin_temp =
                 root.strip_prefix("/private/var/folders")
                     .ok()
@@ -177,9 +169,6 @@ fn open_regular(path: &Path) -> Result<File, String> {
             | libc::O_NONBLOCK
             | libc::O_CLOEXEC
             | if last { 0 } else { libc::O_DIRECTORY };
-        // Each component is opened relative to a held directory descriptor.
-        // Canonical admission may follow aliases; this walk never follows a
-        // subsequently swapped symlink, including an intermediate component.
         let fd = unsafe { libc::openat(directory.as_raw_fd(), name.as_ptr(), flags) };
         if fd < 0 {
             return Err(std::io::Error::last_os_error().to_string());
@@ -240,8 +229,6 @@ fn read_with_roots(path: &str, roots: &[PathBuf]) -> LogTailSnapshot {
         Ok(v) => v,
         Err(e) => return unavailable("unavailable", &e.to_string()),
     };
-    // Tail-only text cannot certify an obvious binary header. Peek a separately
-    // bounded sample; never scan the intervening file or count all its lines.
     let mut header = [0; MAX_LOG_HEADER_BYTES];
     let count = match file.read(&mut header) {
         Ok(count) => count,
@@ -266,7 +253,6 @@ fn read_with_roots(path: &str, roots: &[PathBuf]) -> LogTailSnapshot {
     if let Err(e) = file.take(MAX_LOG_TAIL_BYTES).read_to_end(&mut bytes) {
         return unavailable("unavailable", &e.to_string());
     }
-    // A seek into a UTF-8 sequence may omit at most its three continuation bytes.
     if start > 0 {
         let skip = bytes
             .iter()

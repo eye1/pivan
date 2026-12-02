@@ -1,5 +1,3 @@
-"""Portable navigation/interface contracts, not editorial policy snapshots."""
-
 import re
 import shlex
 import subprocess
@@ -11,7 +9,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
 BRIDGE_RUNBOOK = "docs/dev-bridge.md"
-# Every page in the directory is enrolled; a new scenario page needs no edit here.
 BRIDGE_PAGES = tuple(sorted(path.relative_to(ROOT).as_posix()
                             for path in (ROOT / "docs/dev-bridge").glob("*.md")))
 DOCS = (
@@ -21,8 +18,6 @@ DOCS = (
     "docs/components-overview.md", "docs/task-scratch.md",
     "docs/frontend-reset-recovery.md", "docs/release-notes.md",
 )
-# The read tool returns at most 51,200 bytes per call. The runbook is read before every
-# app smoke, so it keeps wide headroom; a scenario page only has to fit one read.
 RUNBOOK_BYTE_LIMIT = 30_000
 SCENARIO_PAGE_BYTE_LIMIT = 48_000
 
@@ -32,7 +27,6 @@ def prose(text):
 
 
 def anchors(text):
-    """GitHub-style ATX heading IDs and explicit compatibility anchor aliases."""
     counts = {}
     result = set(re.findall(r'''<a\s+id=["']([^"']+)["']\s*></a>''', prose(text)))
     for heading in re.findall(r"^#{1,6}\s+(.+?)\s*#*\s*$", prose(text), re.M):
@@ -45,11 +39,10 @@ def anchors(text):
 
 
 def local_links(path):
-    """Yield (href, resolved target, fragment) for each repository-local link in prose."""
     for href in re.findall(r"\[[^]\n]*\]\(([^)\s]+)\)", prose(path.read_text())):
         url = urlsplit(href)
         if url.scheme or url.netloc:
-            continue  # Portable test: no personal workspace, installed app or network.
+            continue
         target = (path.parent / unquote(url.path)).resolve() if url.path else path
         yield href, target, unquote(url.fragment)
 
@@ -62,7 +55,6 @@ def assert_resolves(relative, href, target, fragment):
 
 
 def oversize(relative, size, limit):
-    """Return the failure message for a guide over its byte limit, else None."""
     if size <= limit:
         return None
     return (f"{relative} is {size:,} bytes; the limit is {limit:,}. Keep the common smoke path in "
@@ -102,7 +94,6 @@ def test_every_scenario_page_is_routed_from_the_runbook_and_links_back():
 
 
 def test_every_maintained_link_into_the_bridge_guide_resolves():
-    # Sections moved between the runbook and its pages must not strand a consumer.
     guide = {ROOT / relative for relative in (BRIDGE_RUNBOOK, *BRIDGE_PAGES)}
     consumers = 0
     for path in [ROOT / "README.md", ROOT / "SETUP.md", *(ROOT / "docs").rglob("*.md")]:
@@ -121,7 +112,6 @@ def test_retired_workflow_has_no_active_document_consumers():
 
 
 def test_documented_smoke_helper_options_match_source_interface(tmp_path):
-    # Preserve the old handoff test's useful interface check without freezing prose/order.
     text = (ROOT / "docs/pivan-harness-cli.md").read_text()
     example = next(line for line in text.splitlines()
                    if line.startswith('`pivan-harness smoke-evidence --source-worktree '))

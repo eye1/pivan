@@ -1,4 +1,3 @@
-//! Pure comparison parsing and provider binding. Native effects remain in the adapter.
 use pivan_domain::git_comparison::{ComparisonEntry, PullLookup};
 
 pub const FILE_LIMIT: usize = 500;
@@ -36,8 +35,6 @@ pub enum ProviderTarget {
     Published(Option<(String, String, String)>),
 }
 
-/// Parse the successful GraphQL envelope before interpreting absence. Missing
-/// repositories/fields, partial errors and non-Commit targets are not absence.
 pub fn bind_provider(
     json: &[u8],
     repository: &str,
@@ -101,8 +98,6 @@ pub fn bind_provider(
     .map(ProviderTarget::Published)
 }
 
-/// Empty is the only confirmed no-PR result. Old heads and contradictory records
-/// must not silently become the task's recorded-base fallback.
 pub fn bind_pull(
     json: &[u8],
     repository: &str,

@@ -1,4 +1,3 @@
-"""Real matrix omissions, semantic IDs and post-retirement enrollment (T1238)."""
 import copy
 import json
 from unittest.mock import patch
@@ -76,7 +75,7 @@ def test_input_queries_are_cached_only_within_one_decision(tmp_path):
         assert mod.effective_checks_passed(request, success, repair, [failed])[0]
         assert provider.call_count == 2
         assert mod.effective_checks_passed(request, success, repair, [failed])[0]
-        assert provider.call_count == 4  # No cross-observation freshness assumption.
+        assert provider.call_count == 4
 
 
 @pytest.mark.parametrize("change", ["revision", "checks", "workflow", "pr", "repository"])
@@ -93,8 +92,6 @@ def test_changed_or_conflicting_contract_never_aliases_active_identity(tmp_path,
     mod.upsert_request(task / "kanban.json", different)
     active = json.loads((task / "kanban.json").read_text())["remoteCi"]["activeRequests"]
     if change == "checks":
-        # T1609 deliberately changes base enrollment: cumulative inventory is
-        # one obligation while the original digest and adverse facts stay fixed.
         assert len(active) == 1
         assert active[0]["requiredChecks"] == sorted(set(different["requiredChecks"]))
         assert active[0]["requestId"] == request["requestId"]

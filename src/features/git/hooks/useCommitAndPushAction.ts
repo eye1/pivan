@@ -4,12 +4,6 @@ import { formatError } from "../../../lib/format";
 
 export type CommitNotice = { tone: "success" | "error" | "info"; message: string };
 
-/**
- * Owns the commit-and-push lifecycle: busy state, transient notice display,
- * and the async action wrapper.  Previously inlined in Sidebar.tsx.
- *
- * @param onCommitAndPushAll  async handler that returns a success message string on success.
- */
 export function useCommitAndPushAction(onCommitAndPushAll: () => Promise<string>) {
   const [isCommittingAll, setIsCommittingAll] = useState(false);
   const [commitNotice, setCommitNotice] = useState<CommitNotice | null>(null);

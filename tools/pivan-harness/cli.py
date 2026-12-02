@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Installed dispatcher for Pivan-owned harness tooling."""
 
 from __future__ import annotations
 
@@ -11,7 +10,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Source and installed package both carry this narrow execution policy.
 import managed_tools
 from runtime_context import execution_environment
 
@@ -51,8 +49,6 @@ COMMANDS = {
     "worktree-audit": "hygiene/rh-worktree-audit.py",
 }
 
-
-# Presentation only: COMMANDS remains the dispatch map. Tests require exact coverage.
 HELP_GROUPS = (
     ("Task and epic lifecycle", (
         ("create-epic", "Create and publish a canonical epic."),
@@ -96,8 +92,6 @@ HELP_GROUPS = (
     )),
 )
 
-
-# `help <name>` for built-ins without their own --help parser: (synopsis, summary).
 BUILTIN_HELP = {
     "help": ("help [<command>]", "Show the command catalog, or one command's help."),
     "version": ("--version", "Print the harness version (aliases: version, -V)."),
@@ -123,18 +117,12 @@ BUILTIN_HELP = {
     "app": ("app", "Machine-facing JSON interface; see docs/app-operations.md in the source repository."),
     "docs": ("docs", "Retired: reference schemas now live in the bundled task skill directory."),
 }
-# Old command names that still run under their new name (not listed or suggested).
 ALIASES = {"pr-smoke-assets": "smoke-evidence"}
-# Reachable for explanation, never offered as a typo fix.
 NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-successor", "index-audit",
                  "validate-harness-core", "task-worktree", "task-merge", "kanban-remote-ci",
                  "kanban-terminal-state", "terminal-evidence", "scan-open-kanban",
                  "task-content", "script-tests", "calc-proposal-cost"}
-# Named commands that work without a workspace; they still receive one when available.
-# `bootstrap` checks a fresh machine before the app has a selection: without one it
-# checks the clone it is run from (its own documented setup-time fallback).
 WORKSPACE_OPTIONAL = frozenset({"bootstrap", "task-ci-wait", "task-create-session"})
-# Built-ins whose own --help is the authoritative command help.
 BUILTINS_WITH_HELP = ("git-record", "git-index-lock")
 
 
@@ -149,7 +137,6 @@ hint when missing, expired or unreadable. JSON is indented on a terminal or with
 
 
 def retired_docs() -> str:
-    # The schemas ship with the bundled task skill so models read them directly.
     skills = os.environ.get("PIVAN_BUILTIN_SKILLS_ROOT")
     location = (str(Path(skills) / "task") if skills
                 else "the directory of the advertised task/SKILL.md")
@@ -161,7 +148,6 @@ def retired_docs() -> str:
 
 
 def retired_task_content(args: list[str], explicit_workspace: str | None) -> int:
-    """Former `task-content status|commit` (retired by T1717): explain, never act (exit 3)."""
     if len(args) != 2 or args[0] not in {"status", "commit"}:
         print(f"{CLI_NAME}: task-content is retired; use artifacts/<epic>/<task>/ for retained task files.",
               file=sys.stderr)
@@ -213,8 +199,6 @@ def is_workspace(path: Path) -> bool:
         and (path / "epics").is_dir()
     )
 
-
-# The app persists the operator-selected workspace here (see workspace_ops.rs).
 APP_SELECTION = Path("Library/Application Support/com.pivan.app/workspace.json")
 WORKSPACE_UNAVAILABLE = (
     "no Pivan workspace: run from a Pivan session (PIVAN_WORKSPACE_ROOT) "
@@ -236,11 +220,6 @@ def app_selected_workspace() -> Path | None:
 
 
 def resolve_workspace(explicit: str | None) -> Path:
-    """Exactly one workspace per session: the session's, else the app's selection.
-
-    `--workspace` is an undocumented override for tests, scripts and nested helper
-    calls. The current directory is never searched.
-    """
     sources = (
         ("--workspace", explicit),
         ("PIVAN_WORKSPACE_ROOT", os.environ.get("PIVAN_WORKSPACE_ROOT")),
@@ -365,7 +344,6 @@ def diagnostics(workspace: Path | None) -> dict[str, object]:
 
 
 def doctor_problems(report: dict[str, object]) -> list[str]:
-    """Actionable readiness problems; informational facts stay out of this list."""
     problems = []
     if not report["runtimeAvailable"]:
         problems.append(f"runtime missing at {report['runtimeRoot']}: reinstall Pivan")
@@ -379,7 +357,6 @@ def doctor_problems(report: dict[str, object]) -> list[str]:
         if "error" in tool:
             problems.append(f"{name}: {tool['error']}")
     records = report["gitOperationRecords"]
-    # A workspace that has not run a managed Git command yet simply has no store.
     benign = records.get("availability") == "available" or records.get("category") == "storage-missing"
     if report["workspaceValid"] and not benign:
         problems.append(f"git operation records {records.get('availability')} ({records.get('reason')}): {records.get('recovery', '')}".rstrip(": "))
@@ -439,7 +416,6 @@ def main(argv: list[str] | None = None) -> int:
         print(retired_docs(), file=sys.stderr)
         return 1
     if command == "app":
-        # A separate public adapter, not a route through COMMANDS.
         import app_interface
         return app_interface.main(args, version())
     if command == "git-index-lock":
@@ -455,7 +431,6 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"{CLI_NAME}: git-record requires one 32-hex operation ID (see: {CLI_NAME} help git-record)")
         workspace = resolve_workspace(explicit_workspace)
         result = managed_tools.read_operation(args[0], dict(os.environ, PIVAN_WORKSPACE_ROOT=str(workspace)))
-        # Scripts keep one compact line; people at a terminal get indented JSON.
         indent = 2 if pretty or sys.stdout.isatty() else None
         print(json.dumps(result, sort_keys=True, indent=indent))
         return 0 if result["availability"] == "available" else 1
@@ -511,7 +486,6 @@ def main(argv: list[str] | None = None) -> int:
               f"historical merge controls are inert; merge with {CLI_NAME} task-pr-merge.", file=sys.stderr)
         return 1
     if command == "task-worktree":
-        # Worktree allocation stays internal to task-source-setup, which also records Kanban/aliases.
         print(f"{CLI_NAME}: task-worktree is retired; nothing was created. Use {CLI_NAME} task-source-setup <task> "
               f"(for workspace changes: --repo pivan-workspace --repo-path <absolute workspace>).", file=sys.stderr)
         return 1
@@ -520,24 +494,19 @@ def main(argv: list[str] | None = None) -> int:
               f"validate-harness, which includes the core checks.", file=sys.stderr)
         return 1
     if command == "index-audit":
-        # The INDEX audit/repair now runs only inside validate-harness.
         print(f"{CLI_NAME}: index-audit is retired; nothing was checked. Use {CLI_NAME} validate-harness "
               f"[--scope <epic>] (add --repair-generated-progress to repair) or "
               f"{CLI_NAME} sync-progress <epic> <task> for one task.", file=sys.stderr)
         return 1
     if command == "task-successor":
-        # The app provisions the registration with the channel; task-finalize acknowledges it.
         print(f"{CLI_NAME}: task-successor is retired; nothing was registered. Successor registration "
               f"is automatic; finish the task with {CLI_NAME} task-finalize.", file=sys.stderr)
         return 1
     if command == "task-ready":
-        # Readiness logic stays internal to task-start and the app interface.
         print(f"{CLI_NAME}: task-ready is retired; nothing was started or checked. Creators use "
               f"{CLI_NAME} task-start <task>; already-started workers never reauthorize themselves.", file=sys.stderr)
         return 1
     if command == "reserve-task-id":
-        # The reservation logic stays internal to create-task-stub; a bare reserved
-        # folder outside that flow is never a valid task.
         print(f"{CLI_NAME}: reserve-task-id is retired; nothing was reserved. Use "
               f"{CLI_NAME} create-task-stub, which reserves the ID and publishes the task.", file=sys.stderr)
         return 1
@@ -549,11 +518,9 @@ def main(argv: list[str] | None = None) -> int:
 
     path = runtime_path(relative)
     if command == "models":
-        # The live channel alone scopes this read, independent of workspace packets.
         with execution_environment(None, version()) as env:
             return subprocess.run(command_argv(path, args), env=env, check=False).returncode
     if args in (["--help"], ["-h"]):
-        # Help is read-only presentation: no workspace, identity or admission needed.
         workspace = optional_workspace(explicit_workspace)
         with execution_environment(workspace, version()) as env:
             return subprocess.run(command_argv(path, args), env=env, check=False).returncode
@@ -564,8 +531,6 @@ def main(argv: list[str] | None = None) -> int:
                 return subprocess.run(command_argv(path, args), env=env, check=False).returncode
     else:
         workspace = resolve_workspace(explicit_workspace)
-    # Task operations must not silently process a subset of an unmigrated workspace.
-    # Identity-independent diagnostics remain available for incompatible workspaces.
     identity_independent = {
         "agent/rh-pi-session-friction-scan.py",
         "agent/rh-workspace-publish.py",
@@ -577,8 +542,6 @@ def main(argv: list[str] | None = None) -> int:
         sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
         from task_ids import require_task_id, validate_task_path_argument, validate_workspace_ids
         try:
-            # Targeted launch/inspection validates its consumed target, not generated
-            # INDEX or unrelated packets. Other workspace mutations stay strict.
             if relative != "agent/rh-task-start.py":
                 validate_workspace_ids(workspace)
             for index, value in enumerate(args):
@@ -590,9 +553,6 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
     from task_resource_fence import admission
-    # Retention owns maintenance single-flight and exact effect leases internally;
-    # other command lifetimes hold shared admission, including nested setup.
-    # Directory-inode admission is itself read-only, including help/probes.
     lease = nullcontext() if relative == "agent/rh-task-retention.py" else admission(workspace)
     with lease, execution_environment(workspace, version()) as env:
         completed = subprocess.run(command_argv(path, args), cwd=workspace, env=env, check=False)

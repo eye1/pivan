@@ -164,7 +164,6 @@ describe("meaningful current report links", () => {
     row.outcomes!["required:CPF 0:15368"].attempt = 2;
     row.outcomes!["required:CPF 1:15368"].runId = undefined;
     row.outcomes!["required:CPF 2:15368"].url = `${url}/job/999`;
-    // A required outcome already carries provider-bound membership; no job-name guessing.
     expect(report(row).rows[0].runLinks).toHaveLength(3);
   });
   it("rejects unsafe, wrong-repository and wrong-run destinations and uses honest missing-name fallback", () => {

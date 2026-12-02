@@ -115,7 +115,7 @@ describe("cleanup Settings acknowledgment", () => {
       revision: 2,
       policy: { ...DEFAULT_CLEANUP_POLICY, worktreeSeconds: 43200 },
     });
-    renderSection(createTestStore()); // fresh projection: restart cannot use old Redux/localStorage values
+    renderSection(createTestStore());
     await waitFor(() =>
       expect(screen.getByRole("spinbutton", { name: "Task worktrees (hours)" })).toHaveValue(12),
     );

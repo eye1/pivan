@@ -5,7 +5,6 @@ import { useRecordedSessionResume } from "../../session-launch/hooks/useRecorded
 const NO_TABS: never[] = [];
 const NO_OPEN = () => null;
 
-/** Shell-bound Resume beside the recorded AI session; absent outside a session shell. */
 export function AiSessionResume({
   sessionPath,
   sessionName,

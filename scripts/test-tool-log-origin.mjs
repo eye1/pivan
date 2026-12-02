@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Offline production-extension compatibility test. No provider/session/settings mutation.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -125,7 +124,6 @@ assert.equal(entries.length, 1);
 assert.equal(entries[0].type, "pivan-tool-origin");
 assert.ok(updates.some((update) => update.details?.pivanOrigin?.toolCallId === "call-1"));
 assert.equal(result.details.pivanInferredReads, undefined, "printf reads no file");
-// Inferred Bash reads: production delegate attaches estimated display metadata only.
 process.env.PIVAN_TOOL_BOUNDARY_PARSER_ROOT = join(repo, "node_modules");
 const readDir = join(cwd, "read dir");
 mkdirSync(join(readDir, ".agents/skills/demo"), { recursive: true });
@@ -223,7 +221,6 @@ assert.equal(
   "<unset>",
   "Private correlation is removed before the user command",
 );
-// Real production delegate -> exact native capture -> adapter -> canonical reader.
 const managedModule = join(repo, "tools/pivan-harness/managed_tools.py");
 const adapterDir = join(fixture, "adapters");
 mkdirSync(adapterDir);
@@ -363,7 +360,6 @@ assert.equal(changed.details.pivanOrigin.values.PIVAN_SOURCE_WORKTREE, realpathS
 assert.equal(changed.details.pivanOrigin.values.PIVAN_SOURCE_REPO_2_WORKTREE, realpathSync(cwd));
 assert.equal(JSON.stringify(entries).includes("do-not-capture"), false);
 assert.equal(entries[0].data.values.PIVAN_SOURCE_WORKTREE, realpathSync(cwd));
-// A running tool publishes invocation facts before completion, not only in its result.
 let runningOrigin;
 const running = tool.execute(
   "running",

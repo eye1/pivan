@@ -1,4 +1,3 @@
-"""Unit tests for rh-sync-progress.py — all pure functions and string-based I/O."""
 import importlib.util
 import tempfile
 import unittest
@@ -13,7 +12,6 @@ spec = importlib.util.spec_from_file_location(
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
-# Unbind for convenience
 make_progress_bar = mod.make_progress_bar
 repair_index_table = mod.repair_index_table
 parse_checklist = mod.parse_checklist
@@ -35,11 +33,6 @@ validate_unique_task_ids = mod.validate_unique_task_ids
 find_task_dir = mod.find_task_dir
 DuplicateTaskIdError = mod.DuplicateTaskIdError
 
-
-# ============================================================================
-# make_progress_bar
-# ============================================================================
-
 class TestMakeProgressBar(unittest.TestCase):
     def test_zero(self):
         self.assertEqual(make_progress_bar(0), "□□□□□□□□□□   0%")
@@ -51,11 +44,9 @@ class TestMakeProgressBar(unittest.TestCase):
         self.assertEqual(make_progress_bar(100), "■■■■■■■■■■ 100%")
 
     def test_rounding_up(self):
-        # round(9.5) = 10 in Python 3 (banker's rounding: ties to even)
         self.assertEqual(make_progress_bar(95), "■■■■■■■■■■  95%")
 
     def test_rounding_85(self):
-        # round(8.5) = 8 (banker's: 8 is even)
         self.assertEqual(make_progress_bar(85), "■■■■■■■■□□  85%")
 
     def test_rounding_down(self):
@@ -65,11 +56,6 @@ class TestMakeProgressBar(unittest.TestCase):
         for pct in (0, 1, 12, 50, 99, 100):
             bar = make_progress_bar(pct).split()[0]
             self.assertEqual(len(bar), 10)
-
-
-# ============================================================================
-# repair_index_table (existing + edge cases)
-# ============================================================================
 
 class TestRepairIndexTable(unittest.TestCase):
     def test_removes_blank_between_rows(self):
@@ -147,11 +133,6 @@ class TestRepairIndexTable(unittest.TestCase):
         self.assertFalse(repaired)
         self.assertEqual(fixed, lines)
 
-
-# ============================================================================
-# duplicate task ID guards
-# ============================================================================
-
 class TestDuplicateTaskIdGuards(unittest.TestCase):
     def test_find_duplicate_task_dirs_reports_duplicate_folder_ids(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -226,11 +207,6 @@ class TestDuplicateTaskIdGuards(unittest.TestCase):
             validate_unique_task_ids(epic, index)
             self.assertEqual(find_task_dir(epic, "T0123"), task)
 
-
-# ============================================================================
-# parse_checklist
-# ============================================================================
-
 CHECKLIST_CURRENT = """## Status: 🟡 In progress
 **Epic:** harness-improvements
 **Progress:** ■■■■■□□□□□  50%
@@ -297,7 +273,6 @@ class TestParseChecklist(unittest.TestCase):
         self.assertEqual(bar, "□□□□□□□□□□   0%")
 
     def test_current_format_priority_over_legacy(self):
-        """## Status: takes priority over **Status:** if both present."""
         content = """## Status: 🟡 In progress
 **Status:** ✅ Done
 **Progress:** ■■■■■■■■■■ 100%
@@ -341,7 +316,6 @@ Blocked by: E0007/T0733 — Duplicate mention
             self.assertIn("No Status", str(ctx.exception))
 
     def test_missing_progress_done_falls_back_to_100(self):
-        """Missing Progress line with ✅ Done → 100% fallback, no error."""
         with tempfile.NamedTemporaryFile(mode="w", suffix=".md", delete=False) as f:
             f.write(CHECKLIST_NO_PROGRESS_DONE)
             f.flush()
@@ -356,7 +330,6 @@ Blocked by: E0007/T0733 — Duplicate mention
             path.unlink(missing_ok=True)
 
     def test_missing_progress_in_progress_falls_back_to_0(self):
-        """Missing Progress line with 🟡 In progress → 0% fallback."""
         with tempfile.NamedTemporaryFile(mode="w", suffix=".md", delete=False) as f:
             f.write(CHECKLIST_NO_PROGRESS_IN_PROGRESS)
             f.flush()
@@ -371,7 +344,6 @@ Blocked by: E0007/T0733 — Duplicate mention
             path.unlink(missing_ok=True)
 
     def test_missing_progress_legacy_done_falls_back_to_100(self):
-        """Legacy format **Status:** ✅ Done with no progress → 100%."""
         with tempfile.NamedTemporaryFile(mode="w", suffix=".md", delete=False) as f:
             f.write(CHECKLIST_NO_PROGRESS_LEGACY_DONE)
             f.flush()
@@ -385,18 +357,11 @@ Blocked by: E0007/T0733 — Duplicate mention
             path.unlink(missing_ok=True)
 
     def test_missing_progress_does_not_raise(self):
-        """No Progress line → fallback, not error."""
         with tempfile.NamedTemporaryFile(mode="w", suffix=".md") as f:
             f.write(CHECKLIST_NO_PROGRESS_IN_PROGRESS)
             f.flush()
-            # Should not raise
             status, bar, pct = parse_checklist(Path(f.name))
             self.assertEqual(status, "🟡 In progress")
-
-
-# ============================================================================
-# status_emoji
-# ============================================================================
 
 class TestStatusEmoji(unittest.TestCase):
     def test_done(self):
@@ -421,11 +386,6 @@ class TestStatusEmoji(unittest.TestCase):
     def test_unknown_fallback(self):
         self.assertEqual(status_emoji("weird status"), "❓")
 
-
-# ============================================================================
-# update_row
-# ============================================================================
-
 class TestUpdateRow(unittest.TestCase):
     def test_updates_single_column(self):
         lines = [
@@ -436,7 +396,7 @@ class TestUpdateRow(unittest.TestCase):
         self.assertTrue(changed)
         self.assertIn("■■■■■□□□  50%", result[0])
         self.assertIn("🟡 In progress", result[0])
-        self.assertEqual(result[1], lines[1])  # T0002 untouched
+        self.assertEqual(result[1], lines[1])
 
     def test_row_key_not_found(self):
         lines = ["| T0001 | ... |"]
@@ -455,21 +415,13 @@ class TestUpdateRow(unittest.TestCase):
         self.assertTrue(changed)
         self.assertIn(" NEW3 ", result[0])
         self.assertIn(" NEW5 ", result[0])
-        # col4 untouched
         self.assertIn(" col4 ", result[0])
 
     def test_column_index_beyond_length_ignored(self):
-        """Row key matched, but no column was in range. Function reports changed
-        because the row was found (even if text is identical)."""
         lines = ["| T0001 | link | col3 |"]
         result, changed = update_row(lines, "| T0001 |", {99: "x"})
-        self.assertTrue(changed)  # row matched, though no columns updated
-        self.assertEqual(result[0], lines[0])  # text unchanged
-
-
-# ============================================================================
-# task INDEX row insertion
-# ============================================================================
+        self.assertTrue(changed)
+        self.assertEqual(result[0], lines[0])
 
 class TestTaskIndexRowInsertion(unittest.TestCase):
     def test_format_task_index_row_links_root_checklist(self):
@@ -547,11 +499,6 @@ class TestTaskIndexRowInsertion(unittest.TestCase):
             find_task_table_bounds(lines)
 
         self.assertIn("header is not followed by a separator", str(ctx.exception))
-
-
-# ============================================================================
-# epic_type_in_readme
-# ============================================================================
 
 class TestEpicTypeInReadme(unittest.TestCase):
     def test_perpetual_under_ongoing(self):
@@ -654,11 +601,6 @@ class TestSyncStatusLine(unittest.TestCase):
         finally:
             path.unlink(missing_ok=True)
 
-
-# ============================================================================
-# count_tasks_by_status
-# ============================================================================
-
 class TestCountTasksByStatus(unittest.TestCase):
     def test_mixed(self):
         tasks = [
@@ -671,7 +613,7 @@ class TestCountTasksByStatus(unittest.TestCase):
         ]
         done, active, new, proposed = count_tasks_by_status(tasks)
         self.assertEqual(done, 2)
-        self.assertEqual(active, 3)  # 🟡 + 🔴 + ⛔
+        self.assertEqual(active, 3)
         self.assertEqual(proposed, 1)
 
     def test_all_done(self):
@@ -687,11 +629,6 @@ class TestCountTasksByStatus(unittest.TestCase):
         tasks = [("T0001", "v1", "🤔", 50)]
         done, active, new, proposed = count_tasks_by_status(tasks)
         self.assertEqual((done, active, new, proposed), (0, 0, 0, 0))
-
-
-# ============================================================================
-# build_counter
-# ============================================================================
 
 class TestBuildCounter(unittest.TestCase):
     def test_all_present(self):

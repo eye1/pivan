@@ -229,7 +229,6 @@ describe("Debug compact disclosure connected command/Redux", () => {
       pending.resolve({ sessionPath: path, entries: [] });
     });
     expect(screen.getByRole("alert")).toHaveTextContent("No durable AI session reference");
-    // A failed automatic attempt settles; ordinary rerenders never retry it.
     view.rerender(<Connected />);
     expect(piRpcLoadSessionActivity).toHaveBeenCalledTimes(1);
     expect(screen.getByText(full.content)).toBeInTheDocument();
@@ -267,7 +266,6 @@ describe("Debug compact disclosure connected command/Redux", () => {
         pending.resolve({ sessionPath: path, entries: [{ ...full, hydrateRef: ref }] });
       });
       if (change === "reload" || change === "reconnect") {
-        // The stale history read is rejected; only the fresh scope's own attempt may hydrate.
         await waitFor(() => expect(current(view.store)?.hydrateStatus).toBe("loaded"));
         expect(piRpcLoadSessionActivity).toHaveBeenCalledTimes(2);
         expect(piRpcHydrateActivityEntry).toHaveBeenCalledTimes(1);

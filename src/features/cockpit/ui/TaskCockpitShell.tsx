@@ -50,7 +50,6 @@ export function TaskCockpitHeader({
   );
 }
 
-// Operator-approved help text for the screenshot-shown controls; Friction and Smoke intentionally have none.
 const COCKPIT_TAB_TOOLTIPS: Partial<Record<CockpitTabId, string>> = {
   session: "AI conversation feed.",
   general:
@@ -64,7 +63,6 @@ const COCKPIT_TAB_TOOLTIPS: Partial<Record<CockpitTabId, string>> = {
   trace: "Task’s work history. In most cases not intended for operator.",
 };
 
-// Resize callbacks need geometry, not the component's catalog-bearing handlers.
 function observeCockpitTabLayout(nav: HTMLElement) {
   const rail = nav.firstElementChild;
   if (!(rail instanceof HTMLElement)) return;
@@ -101,7 +99,6 @@ function observeCockpitTabLayout(nav: HTMLElement) {
   return () => observer.disconnect();
 }
 
-// Project only the Git producer's known numeric variants; uncertainty details stay in the pane.
 function compactGitCount(value: number | string | null): string | null {
   if (typeof value === "number") {
     return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
@@ -132,8 +129,6 @@ export function TaskCockpitTabs({
   onSelectTab: (tabId: CockpitTabId) => void;
 }) {
   const navRef = useRef<HTMLElement>(null);
-  // Keep buttons under one stable parent: moving them between row wrappers
-  // would remount them and discard keyboard focus on resize.
   useLayoutEffect(() => {
     const nav = navRef.current;
     if (nav) return observeCockpitTabLayout(nav);

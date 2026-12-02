@@ -1,4 +1,3 @@
-"""Scheduled-only participant applicability; scratch/manual fences stay separate."""
 import os
 from datetime import timedelta
 
@@ -28,7 +27,7 @@ def snapshot(command, files="", *, include_participant=True):
 def test_complete_unrelated_participant_is_not_a_scheduled_veto(tmp_path, command):
     probe = snapshot(command, f"n{tmp_path}-other/cwd\nn/old/program\n")
     assert processes.conflict(tmp_path, probe, None, paths=[tmp_path]) is None
-    assert "uncoordinated" in processes.conflict(tmp_path, probe, None)  # scratch unchanged
+    assert "uncoordinated" in processes.conflict(tmp_path, probe, None)
 
 
 @pytest.mark.parametrize("use", ["cwd", "handle", "argument"])
@@ -102,4 +101,4 @@ def test_scheduler_integrates_scoped_proof_without_relaxing_scratch(resources, m
     assert git(primary, "show-ref") == refs
     ledger = root / "tmp/.pivan-maintenance/retention-v1.json"
     import json
-    assert json.loads(ledger.read_text())["tasks"] == {}  # no scratch clock advancement
+    assert json.loads(ledger.read_text())["tasks"] == {}

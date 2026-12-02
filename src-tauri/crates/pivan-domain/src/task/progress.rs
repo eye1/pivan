@@ -1,6 +1,3 @@
-//! Derived checklist facts, in parity with tooling/fixtures/checklist-progress.json.
-//! No filesystem access, lifecycle authority, or persisted percentage state.
-
 pub fn visible_lines(content: &str) -> Vec<&str> {
     let mut fence: Option<(char, usize)> = None;
     content

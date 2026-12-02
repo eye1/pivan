@@ -1,4 +1,3 @@
-"""Cross-process scratch coordination on owned fixtures, never live resources."""
 from contextlib import ExitStack, contextmanager
 from datetime import timedelta
 import os
@@ -181,7 +180,6 @@ def test_allocation_excludes_cleanup_of_same_root_not_peer(workspace):
     root, task, scratch, _, disposable = categories(workspace)
     other = peer(task)
     resolve(other, "evidence", create=True)
-    # A fresh category creator owns the same task/root domain as existing reuse.
     with admission(task, exclusive=True):
         result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
         assert scratch.exists() and disposable.exists(), result
@@ -237,8 +235,6 @@ def test_waiting_task_replacement_refuses_without_publication(workspace):
             task.mkdir()
             (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
             before = snapshot(root)
-        # Release the original inode so the waiter can acquire it and detect
-        # replacement, rather than correctly exhausting its contention budget.
         _, error = process.communicate("continue\n", timeout=10)
         assert process.returncode != 0 and "identity changed" in error
         assert snapshot(root) == before
@@ -302,7 +298,6 @@ def test_real_cli_and_git_setup_and_direct_wrapper_progress(tmp_path, holder):
                                 cwd=root, env=env, text=True, capture_output=True, timeout=30)
         assert result.returncode == 0, result.stderr
         assert "Worktree:" in result.stdout
-        # A genuine same-branch/foreign-task collision still refuses.
         collision = subprocess.run(cli + ["task-source-setup", str(task), "--branch", "e0005-t0002-peer"],
                                    cwd=root, env=env, text=True, capture_output=True, timeout=30)
         assert collision.returncode != 0

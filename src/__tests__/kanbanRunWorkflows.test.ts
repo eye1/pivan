@@ -30,8 +30,6 @@ vi.mock("../services/promptTemplates", () => ({
   })),
 }));
 
-// No React, Redux or whole-store setup. Codecs and session preference collaborators are real.
-// IO/facts below are simulated capabilities, never native persistence/atomicity evidence.
 function fixture(failure?: string) {
   const task = makeTaskSummary({
     id: "T0995",
@@ -624,7 +622,7 @@ describe("Kanban Start/Resume application contracts", () => {
       "skipped",
     );
     expect(f.events).not.toContain("input");
-    expect(launch).toHaveBeenCalledTimes(1); // Never auto-retry a failed start.
+    expect(launch).toHaveBeenCalledTimes(1);
     f.task.kanban = f.metadata();
     await workflow.start({ task: f.task });
     expect(launch).toHaveBeenCalledTimes(2);

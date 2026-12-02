@@ -1,10 +1,5 @@
-// Demo scene runner core (T1897). Orchestration only: every effect (HTTP to the
-// bridge, files, launching, stopping) is injected, so the steps, the window fit,
-// size checks and the manifest are tested without an app. The Node entry
-// `scripts/demo_scene.mjs` supplies the real effects.
 import type { DemoScene, SceneStep } from "./sceneFormat.ts";
 
-/** One bridge answer: the HTTP status and the frontend's result envelope. */
 export interface BridgeReply {
   status: number;
   result?: { ok?: boolean; error?: string; [key: string]: unknown };
@@ -12,7 +7,6 @@ export interface BridgeReply {
 
 export type BridgeCall = (command: Record<string, unknown>) => Promise<BridgeReply>;
 
-/** A failed run step, with the zero-based step index (null for setup before the steps). */
 export class SceneRunError extends Error {
   readonly stepIndex: number | null;
   constructor(stepIndex: number | null, message: string) {
@@ -22,7 +16,6 @@ export class SceneRunError extends Error {
   }
 }
 
-/** Selector present once the app shell has rendered; the runner waits for it before step 0. */
 const APP_READY_SELECTOR = ".app-shell";
 const APP_READY_TIMEOUT_MS = 30_000;
 const CAPTURE_RESPONSE_TIMEOUT_MS = 60_000;
@@ -31,13 +24,11 @@ type CaptureLabel = "native-webkit" | "self-dom";
 
 export interface CaptureTarget {
   name: string;
-  /** Absolute staging path the app writes to. */
   path: string;
   fullPage: boolean;
   captureMethod: CaptureLabel;
 }
 
-/** Bridge command for one step; the capture's output path comes from `stage`. */
 export function stepCommand(
   step: SceneStep,
   scene: DemoScene,
@@ -70,7 +61,6 @@ export function stepCommand(
       method: step.method ?? scene.window.method ?? "native",
       responseTimeoutMs: CAPTURE_RESPONSE_TIMEOUT_MS,
     };
-  // Allowlisted bridge gestures; the scene parser admits no other command.
   const gesture: Record<string, unknown> = {
     type: step.bridge,
     selector: step.selector,
@@ -104,11 +94,6 @@ async function expectOk(
   return reply;
 }
 
-/**
- * Resize the app window to the scene's logical size. `set-window-bounds` takes physical
- * pixels, so the display's pixel ratio comes from `get-window-bounds`; the result is verified
- * because the OS may clamp a window that does not fit the screen.
- */
 export async function fitWindow(call: BridgeCall, window: DemoScene["window"]): Promise<void> {
   const before = await expectOk(call, { type: "get-window-bounds" }, null);
   const ratio = Number((before.result?.layout as { devicePixelRatio?: number })?.devicePixelRatio);
@@ -136,18 +121,11 @@ export async function fitWindow(call: BridgeCall, window: DemoScene["window"]): 
 }
 
 export interface RunOptions {
-  /** Stage path for a capture name (inside a run-owned staging folder). */
   stage: (captureName: string) => string;
-  /** Waits before a capture (Node timer; an in-app timer can stall in an unpresented window). */
   sleep: (ms: number) => Promise<void>;
-  /** Called before each step, for progress output. */
   onStep?: (index: number, step: SceneStep) => void;
 }
 
-/**
- * Run a validated scene against a launched demo app. Refuses unless the app reports demo mode,
- * fits the window, then runs the steps in order; the first failing step stops the run.
- */
 export async function runScene(
   scene: DemoScene,
   call: BridgeCall,
@@ -194,7 +172,6 @@ export async function runScene(
   return captures;
 }
 
-/** Pixel size from a PNG header (IHDR); null when the bytes are not a PNG. */
 export function pngSize(bytes: Uint8Array): { width: number; height: number } | null {
   const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   if (bytes.length < 24 || signature.some((value, index) => bytes[index] !== value)) return null;
@@ -202,7 +179,6 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } | 
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }
 
-/** A full-page capture must measure the window times the scale; element captures are free. */
 export function expectedFullPageSize(window: DemoScene["window"]): {
   width: number;
   height: number;
@@ -234,7 +210,6 @@ export interface SceneManifest {
   captures: ManifestCapture[];
 }
 
-/** Manifest content: file names and hashes only, no absolute paths or run identities. */
 export function buildManifest(input: Omit<SceneManifest, "schema">): SceneManifest {
   return { schema: "pivan.demo-scene-manifest.v1", ...input };
 }

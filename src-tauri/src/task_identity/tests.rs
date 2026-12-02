@@ -52,7 +52,6 @@ fn association_adapter_preserves_first_error_and_rejects_unsafe_inputs_without_w
     let root = temporary.path().canonicalize().unwrap();
     fs::create_dir_all(root.join(".pivan")).unwrap();
     let file = root.join(ASSOCIATIONS_FILE);
-    // The first target is missing; a later lexical error must not replace it.
     let text = r#"{"schemaVersion":1,"paths":{"epics/E0001-example/T001-example":"epics/E0001-example/T0001-example","epics/E0001-example/T002-example":"epics/E0001-example/T0003-example"}}"#;
     fs::write(&file, text).unwrap();
     assert_eq!(read_historical_paths(&root).unwrap_err(), "Invalid historical task association: epics/E0001-example/T001-example -> epics/E0001-example/T0001-example");

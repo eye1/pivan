@@ -24,7 +24,6 @@ describe("useCommitAndPushAction", () => {
 
     await act(async () => {
       const promise = result.current.handleCommitAndPushAll();
-      // Advance past the 60ms delay inside handleCommitAndPushAll
       await vi.advanceTimersByTimeAsync(70);
       await promise;
     });
@@ -55,15 +54,12 @@ describe("useCommitAndPushAction", () => {
   });
 
   it("prevents concurrent commits while busy", async () => {
-    // A commit that never resolves
     const onCommit = vi.fn(() => new Promise<string>(() => {}));
     const { result } = renderHook(() => useCommitAndPushAction(onCommit));
 
-    // Start first commit
     act(() => {
       result.current.handleCommitAndPushAll();
     });
-    // Advance past the internal 60ms but not enough for promise to resolve
     await act(async () => {
       await vi.advanceTimersByTimeAsync(70);
     });
@@ -71,7 +67,6 @@ describe("useCommitAndPushAction", () => {
     expect(result.current.isCommittingAll).toBe(true);
     expect(onCommit).toHaveBeenCalledTimes(1);
 
-    // Second call should be a no-op
     act(() => {
       result.current.handleCommitAndPushAll();
     });
@@ -102,7 +97,6 @@ describe("useCommitAndPushAction", () => {
 
     const { result } = renderHook(() => useCommitAndPushAction(onCommit));
 
-    // First commit
     await act(async () => {
       const promise = result.current.handleCommitAndPushAll();
       await vi.advanceTimersByTimeAsync(70);
@@ -110,13 +104,11 @@ describe("useCommitAndPushAction", () => {
     });
     expect(result.current.commitNotice?.message).toBe("First");
 
-    // Advance only 2s — notice should still be visible
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
     expect(result.current.commitNotice).not.toBeNull();
 
-    // Trigger second commit — replaces the pending timeout
     await act(async () => {
       const promise = result.current.handleCommitAndPushAll();
       await vi.advanceTimersByTimeAsync(70);
@@ -124,13 +116,11 @@ describe("useCommitAndPushAction", () => {
     });
     expect(result.current.commitNotice?.message).toBe("Second");
 
-    // Advance past original 4s timeout — notice should still be there (timer was replaced)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
     expect(result.current.commitNotice).not.toBeNull();
 
-    // Advance past new 4s timeout
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });

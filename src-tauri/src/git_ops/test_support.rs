@@ -1,7 +1,5 @@
 use super::*;
 
-/// Each background effect rechecks generation and preference AFTER waiting for
-/// the existing Git mutex. Cleanup completion is not a permit for the pull.
 pub(crate) fn sync_workspace_background(
     request: crate::workspace_auto_sync::Preference,
     current: impl Fn() -> bool,

@@ -1,4 +1,3 @@
-"""Incident regressions through the real reconciler/provider/store."""
 import copy
 import pytest
 
@@ -11,7 +10,6 @@ from test_branch_health_selection import event
 def test_undated_terminal_batches_converge_and_reopen(workspace):
     enroll(workspace)
     task = reference(workspace, state="✅ Done")
-    # Malformed metadata is unnecessary once lifecycle conclusively excludes it.
     (task / "kanban.json").write_text("not json")
     for number in range(2, 270):
         reference(workspace, number=number, state="❌ Cancelled")
@@ -22,7 +20,7 @@ def test_undated_terminal_batches_converge_and_reopen(workspace):
     assert not any("Closed at" in item["reason"] for item in result["diagnostics"])
     assert len(Store(workspace).load()["taskReferences"]) == 269
     assert not github.calls
-    reference(workspace)  # Reopening invalidates the exclusion on a fair sweep.
+    reference(workspace)
     for _ in range(2):
         result = observe(workspace, github)
     assert result["summary"]["activeRepositories"] == 1
@@ -34,7 +32,7 @@ def test_initial_incomplete_selection_keeps_observed_success_without_claiming_co
         reference(workspace, number=number, state="✅ Done")
     first = observe(workspace, Github())
     assert row(first)['state'] == 'passed'
-    assert first["summary"]["unavailable"] > 0  # Other repositories may still be unread.
+    assert first["summary"]["unavailable"] > 0
     second = observe(workspace, Github())
     assert second["summary"]["unavailable"] == 0
 
@@ -111,12 +109,11 @@ def test_catalog_validation_scales_with_distinct_trusted_scope_not_reference_cou
     repo = {"repository": REPO, "eligibility": {"references": [
         {"taskPath": str(task), "base": "main"} for task in tasks]}}
     assert no_ci(workspace, repo)["main"]["hostedCi"] is False
-    assert len(calls) == 10  # One initial read and final recheck, not 135 chains.
+    assert len(calls) == 10
     calls.clear()
     (task.parent / "repos.json").write_text("dirty catalog")
     assert no_ci(workspace, repo) == {}
-    assert len(calls) == 0  # Malformed local hints cannot nominate omission or spend trusted Git reads.
-    # The actual incident shape: 135 distinct tasks sharing two trusted catalogs.
+    assert len(calls) == 0
     import subprocess
     second = workspace / "epics/E0002-other"
     second.mkdir()
@@ -154,7 +151,7 @@ def test_slow_local_catalog_and_provider_yield_before_native_cap(workspace, monk
         clock[0] += 9
         return github(endpoint)
     result = health.observe(workspace, provider=Provider(provider_read), now="2026-11-05T20:00:00Z")
-    assert clock[0] < 160 < 180  # Includes final trust recheck; native return headroom.
+    assert clock[0] < 160 < 180
     assert result["summary"]["unavailable"] > 0
     assert result["summary"]["attention"] == 0
     assert Store(workspace).load()["generation"] > 0
@@ -190,7 +187,7 @@ def test_catalog_changed_during_provider_work_cannot_establish_omission(workspac
             (task.parent / 'repos.json').write_text('unreviewed replacement')
         return github(endpoint)
     result = health.observe(workspace, provider=Provider(changed), now="2026-11-05T20:00:00Z")
-    assert len(mutations) == 1  # Fault injection actually crossed the current read.
+    assert len(mutations) == 1
     assert result["summary"]["notConfigured"] == 0
     assert result["summary"]["unavailable"] > 0
     assert "checkedAt" not in result["repositories"][0]["branches"]["main"]

@@ -120,7 +120,6 @@ export function NewPiSessionModeDialog({
     () => openResumeSessionPaths(openTabs ?? NO_OPEN_TABS, rpcSessions),
     [openTabs, rpcSessions],
   );
-  // Only membership is retained across the resolver await, never the workspace catalog.
   const currentOpenTabs = useRef(openTabs);
   useLayoutEffect(() => {
     currentOpenTabs.current = openTabs;
@@ -482,7 +481,6 @@ export function NewPiSessionModeDialog({
             epicFilter={resumeEpicFilter}
             onEpicFilterChange={(filter) => {
               invalidateResumeResults();
-              // A real epic is remembered as the shared New AI Session epic; All stays dialog-local.
               if (filter.kind === "epic") chooseExistingEpic(filter.epicId);
               setResumeScope({ workspaceRoot, filter });
             }}

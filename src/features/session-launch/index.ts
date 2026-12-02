@@ -7,7 +7,6 @@ import {
 import { formatError } from "../../lib/format";
 import type { PreferenceCapabilities } from "./application/index";
 
-/** Outer composition only. Guard the actual send, including after capability reads. */
 export function launchPreferenceCapabilities(
   isCurrent: () => boolean = () => true,
 ): PreferenceCapabilities {

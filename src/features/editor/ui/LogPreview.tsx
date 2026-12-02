@@ -6,7 +6,6 @@ import { logAutoRefreshChanged, logRefreshRequested, logViewCaptured } from "../
 import { useLogPreviewRefresh } from "../hooks/useLogPreviewRefresh";
 
 const MAX_LOG_DISPLAY_LINES = 1000;
-/** Coordinates are scroll-content pixels, bounded to the rendered tail only. */
 function lineGeometry(element: HTMLDivElement) {
   const origin = element.getBoundingClientRect().top + element.clientTop - element.scrollTop;
   return Array.from(element.querySelectorAll<HTMLElement>("[data-log-offset]"), (line) => {
@@ -115,8 +114,6 @@ export function LogPreview({ tab }: { tab: LogPreviewTab }) {
         content: element.scrollHeight,
       };
       restoredScroll.current = { top: element.scrollTop, left: 0 };
-      // Retain logical intent even when widening clamps the physical scrollbar.
-      // A real subsequent user scroll replaces it with the visible anchor.
       reading.current = current.follow
         ? captureReading(element, true, display.start)
         : { ...current, withinLine, scrollTop: element.scrollTop, scrollLeft: 0 };
@@ -146,7 +143,6 @@ export function LogPreview({ tab }: { tab: LogPreviewTab }) {
   const onScroll = () => {
     const element = viewport.current;
     if (!element) return;
-    // WebKit can deliver the clamped scroll before ResizeObserver's callback.
     if (
       layout.current.width !== element.clientWidth ||
       layout.current.height !== element.clientHeight ||

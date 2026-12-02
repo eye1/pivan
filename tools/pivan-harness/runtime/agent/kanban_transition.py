@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Update schemaVersion 1 Pivan Kanban state and append a typed transition."""
 from __future__ import annotations
 
 import argparse
@@ -29,9 +28,7 @@ PHASE_DEFAULTS = {
     "blocked": ("Review/PR", "Blocked", "blocked"),
     "done": ("Review/PR", "Done evidence pending", "succeeded"),
 }
-# Advisory checklist reminders after a stage move into readiness/delivery or pre-close done.
 REMINDER_EVENTS = {phase: "delivery" for phase in ("qa", "validation", "review-pr", "delivery")} | {"done": "close"}
-# These presets change operational state, never the model-selected work stage.
 OPERATIONAL_PHASES = {"needs-operator", "runner-merge-pending", "ci-failed", "validation-failed", "blocked", "done"}
 TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
 PR_URL_RE = re.compile(r"^https://github\.com/[^/\s?#]+/[^/\s?#]+/pull/([0-9]+)$")
@@ -140,8 +137,6 @@ def parse_json_option(raw: str, flag: str) -> Any:
 
 
 def repository_machine_value(value: Any, field: str) -> Any:
-    # Match frontend writer preflight; never reinterpret a supplied sentinel as
-    # permission to clear historical metadata. JSON null is explicit absence.
     sentinels = {"", "none", "n/a", "na", "pending", "not applicable", "unknown"}
     if value is not None and (not isinstance(value, str) or value.strip().lower() in sentinels):
         raise SystemExit(f"repository {field} must be an identifier or JSON null, not a prose sentinel")
@@ -169,7 +164,6 @@ def normalize_repository(raw: Any, *, new_values: bool = False) -> dict[str, Any
 
 @lru_cache(maxsize=1)
 def schema_validator():
-    """Load the sibling canonical validator in source and copied runtime packages."""
     path = Path(__file__).with_name("rh-kanban-json-validate.py")
     spec = importlib.util.spec_from_file_location("kanban_transition_schema", path)
     if spec is None or spec.loader is None:
@@ -193,7 +187,7 @@ def normalize_metadata(raw: Any, *, profile: str = "strict", bookkeeping: bool =
     metadata = dict(raw)
     if metadata["scheduler"] is not None and not bookkeeping:
         metadata["scheduler"] = dict(metadata["scheduler"])
-        metadata["scheduler"].pop("deadline", None)  # Inert legacy input; omit on execution writes.
+        metadata["scheduler"].pop("deadline", None)
     return metadata
 
 
@@ -356,7 +350,6 @@ def ensure_repository(metadata: dict[str, Any], name: str, branch: str | None = 
 
 
 def pull_request_identity(pull_request: dict[str, Any]) -> tuple[int, str | None]:
-    """Validate an incoming identity, without normalizing retained history."""
     number, url = pull_request.get("number"), pull_request.get("url")
     if number is not None and (type(number) is not int or number < 1):
         raise SystemExit("pull-request identity number must be a positive integer")
@@ -390,7 +383,6 @@ def upsert_pull_request(repository: dict[str, Any], pull_request: dict[str, Any]
         merged = {**repository["pullRequests"][index], **pull_request}
         repository["pullRequests"][index] = merged
         return merged
-    # Scalar patches omit untouched fields; complete JSON retains explicit nulls.
     complete = {**dict.fromkeys(("number", "url", "state", "ci", "taskLink")), **pull_request}
     repository["pullRequests"].append(complete)
     return complete
@@ -410,17 +402,15 @@ def mark_runner_merge_pending_requests(metadata: dict[str, Any]) -> None:
 
 def main(selected_workspace: str | None = None) -> int:
     args = build_parser().parse_args()
-    parse_transition(args)  # Reject malformed input before admission bookkeeping.
+    parse_transition(args)
     kanban_path = resolve_kanban_path(args.path).absolute()
     root_bookkeeping = args.bookkeeping and re.fullmatch(r"T\d{4}-.+", kanban_path.parent.name)
     if not root_bookkeeping:
-        kanban_path = kanban_path.resolve()  # Retain ordinary execution/legacy resolution.
+        kanban_path = kanban_path.resolve()
     from task_resource_fence import admission, invalidate
     workspace = find_harness_workspace(kanban_path)
     if selected_workspace and workspace != Path(selected_workspace).resolve():
         raise SystemExit("kanban-transition: target is outside the selected workspace; pass the matching --workspace")
-    # Canonicalize workspace aliases (e.g. macOS /var), not task descendants:
-    # task_writer must still see and reject redirected task/file components.
     for root in kanban_path.parents:
         if root.resolve() == workspace:
             kanban_path = workspace / kanban_path.relative_to(root)
@@ -430,8 +420,6 @@ def main(selected_workspace: str | None = None) -> int:
         invalidate(workspace, kanban_path.parent if (kanban_path.parent / "checklist.md").is_file() else None)
 
     with admission(workspace):
-        # Canonical descriptive writers cooperate with the finalizer without
-        # manufacturing an execution .lock or performing a lifecycle operation.
         if root_bookkeeping:
             from task_completion import task_writer
             try:
@@ -500,7 +488,6 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
             raise SystemExit("--bookkeeping cannot reaffirm terminalization; use the canonical terminal verifier/finalizer")
         transition = Transition(previous_lane, metadata["substate"], None)
     if args.phase in {"implementation", "coding"}:
-        # New execution facts may not reinterpret wall-clock input as UTC.
         implementation_instant(args.timestamp)
         metadata["implementationStartedAt"] = first_implementation_start(metadata, at)
     outcome = normalize_single_line(args.last_outcome or args.evidence)
@@ -530,8 +517,6 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
                 and sum(row["name"] == repository["name"] for row in metadata["repositories"]) > 1):
             raise SystemExit("multiple repository allocations; repository JSON requires featureBranch")
         current = ensure_repository(metadata, repository["name"], repository.get("featureBranch"))
-        # The supplied list explicitly replaces PR membership, but retained
-        # identities keep their opaque fields, independent of list order.
         retained = {"pullRequests": list(current["pullRequests"])}
         replacement = []
         seen = set()
@@ -570,7 +555,7 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
                 ("ci", args.pr_ci), ("taskLink", args.pr_task_link),
             ) if value is not None}
             number, _ = pull_request_identity(patch)
-            patch.setdefault("number", number)  # Preserve supported URL-only derivation.
+            patch.setdefault("number", number)
             upsert_pull_request(target, patch)
 
     for raw in args.pull_request_json:
@@ -600,7 +585,6 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
         "toLane": transition.lane,
         "reason": note,
     })
-    # Validate completely before either admission invalidation or durable mutation.
     normalize_metadata(metadata, profile=schema_validator().lifecycle_profile(kanban_path), bookkeeping=args.bookkeeping)
     expected = None
     if writer_state is not None:

@@ -26,7 +26,6 @@ export interface SessionShellLifetimeStats {
   counts: Record<SessionShellLifetimeRole, LifetimeObservationCounts> | null;
 }
 
-/** Fixed roles/numbers only; never export targets, weak cells or caller extras. */
 function lifetimeForExport(stats: SessionShellLifetimeStats | null | undefined) {
   if (!stats || !Number.isSafeInteger(stats.trackingStartedAtMs) || stats.trackingStartedAtMs < 0)
     return null;
@@ -140,8 +139,6 @@ export function getMemoryDiagnosticLifecycleStats(input: MemoryDiagnosticLifecyc
   };
 }
 
-// Defense at the export boundary: older/native test payloads must not leak
-// removed fields, including nested process records, into the v2 contract.
 function footprintOnly(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(footprintOnly);
   if (value && typeof value === "object") {

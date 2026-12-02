@@ -1,4 +1,3 @@
-"""Original-attempt model observations: native-bound exact history, real Git recovery."""
 import fcntl
 import json
 import os
@@ -134,7 +133,7 @@ def test_publication_delayed_delivery_replay_and_independent_tickets(tmp_path):
     session.write_text("".join(json.dumps(entry) + "\n" for entry in history(ws, "p/later")))
     stub = load_stub_module()
     with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.dict(os.environ, env):
-        stub.notify_task_created(first)  # delivery after a switch cannot replace the committed observation
+        stub.notify_task_created(first)
     second = run([os.sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "second-task", "--title", "Second", "--json"], cwd=ws, env=env)
     assert second.returncode == 0, second.stderr
     second = json.loads(second.stdout)
@@ -154,9 +153,9 @@ def test_pending_original_object_survives_new_session_model_and_reconciliation(t
     process = run([os.sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "new-task", "--title", "Pending", "--json", "--allow-pending", "--max-retries", "1"], cwd=ws, env=env)
     assert process.returncode == 2, process.stderr
     result = json.loads(process.stdout)
-    assert not list(channel.glob("receipt-*.json"))  # pending preparation is not published evidence
+    assert not list(channel.glob("receipt-*.json"))
     session.write_text("".join(json.dumps(entry) + "\n" for entry in history(ws, "p/later")))
-    hook.unlink()  # exact fixture-owned rejection hook only
+    hook.unlink()
     stub = load_stub_module()
     with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"), mock.patch.dict(os.environ, env), mock.patch.object(stub, "publication_planner_model", side_effect=AssertionError("must not resample")):
         for _ in range(2):

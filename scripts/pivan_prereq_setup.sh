@@ -1,9 +1,4 @@
 #!/bin/bash
-# Pivan prerequisite setup helper.
-#
-# This script is intentionally explicit and auditable. It is installed into the
-# prerequisite PKG payload and run by the PKG postinstall step, but it can also
-# be run directly with --dry-run or --verify for support/debugging.
 set -euo pipefail
 
 MODE="verify"
@@ -15,7 +10,6 @@ HARNESS_PYTHON_FORMULA="${PIVAN_HARNESS_PYTHON_FORMULA:-python@3.12}"
 HARNESS_PYTHON_BIN="${PIVAN_HARNESS_PYTHON_BIN:-python3.12}"
 SETUP_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 PYTHON_REQUIREMENTS="$SETUP_DIR/pivan-python-requirements.txt"
-# Installed invocations come from the validated PKG script archive/payload.
 source "$SETUP_DIR/pivan_managed_layout.sh"
 source "$SETUP_DIR/pivan_git_tools_setup.sh"
 
@@ -285,7 +279,6 @@ managed_python_paths_safe() {
 
 managed_harness_python_summary() {
   local version
-  # Do not execute an unsafe installed entrypoint even for a version probe.
   managed_python_paths_safe || return 1
   if harness_python_healthy "$HARNESS_PYTHON_PATH"; then
     version="$("$HARNESS_PYTHON_PATH" -I -B --version 2>/dev/null | head -n 1 || echo version unavailable)"
@@ -302,13 +295,11 @@ managed_harness_python_summary() {
 }
 
 provision_harness_python() (
-  # Subshell keeps permissions and signal cleanup local to this transaction.
   set -e
   umask 077
   local source="$1" root candidate="" wrapper="" ready_candidate=""
   root="$(dirname "$(dirname "$HARNESS_PYTHON_PATH")")"
   cleanup_python_candidate() {
-    # Recheck before deletion too; a substituted destination is left untouched.
     pivan_directory_chain "$root/environments" >/dev/null 2>&1 || return 0
     pivan_directory_chain "$root/bin" >/dev/null 2>&1 || return 0
     [ -z "$wrapper" ] || rm -f -- "$wrapper"
@@ -341,7 +332,6 @@ provision_harness_python() (
   }
   rm -f "$candidate/provision.log"
   managed_python_paths_safe || exit 1
-  # Read/execute for other users, never group/world write. Do not follow base symlinks.
   chmod -R u+rwX,go+rX,go-w "$candidate" || exit 1
   chmod 0755 "$root" "$root/bin" "$root/environments" || exit 1
   wrapper="$(mktemp "$root/bin/.python3.XXXXXX")" || exit 1
@@ -349,10 +339,6 @@ provision_harness_python() (
   chmod 0755 "$wrapper" || exit 1
   harness_python_healthy "$wrapper" || exit 1
   managed_python_paths_safe || exit 1
-  # Never relocate a venv: its scripts contain absolute paths. Retain old generations
-  # for in-flight callers; interrupted orphan generations are never reused.
-  # Disarm generation deletion before publication so a signal immediately after
-  # rename cannot delete the now-active runtime. An interrupted orphan is harmless.
   ready_candidate="$candidate"
   candidate=""
   if ! mv -f "$wrapper" "$HARNESS_PYTHON_PATH"; then

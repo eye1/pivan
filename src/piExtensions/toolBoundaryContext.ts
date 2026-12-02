@@ -39,7 +39,6 @@ const LITERAL_NAMES = new Set([
 ]);
 const unknown = (reasonCode: string): ContextBinding => ({ outcome: "unknown", reasonCode });
 
-/** Fixed platform utility identities, never authority by basename or PATH shadows. */
 export function trustedSystemExecutable(
   name: string,
   cwd: string,
@@ -69,7 +68,7 @@ export function trustedSystemExecutable(
           selected = candidate;
           break;
         } catch {
-          /* absent entry */
+          void 0;
         }
       }
     if (!selected || realpathSync.native(selected) !== realpathSync.native(expected[family]))
@@ -100,20 +99,12 @@ function boundedRegularFile(path: string, max: number): Buffer {
   }
 }
 
-/**
- * This runs at the existing delegate's spawn boundary, without executing any
- * candidate/prefix/startup. The native generator is the trust owner of startup
- * semantics, not a user-supplied hash or a later origin receipt. Version 1 only
- * changes PATH and allowlisted Pivan exports, and uses isolated Python imports.
- * Dynamic aliases are intentionally absent. Check-time facts have a TOCTOU race.
- */
 export function bindBashContext(
   spawn: SpawnContext,
   options: {
     shellPath?: string;
     configuredPrefix?: string;
     userCommand: string;
-    // Only the compiled Pivan observer may supply its exact authored preamble.
     internalPrefix?: string;
     manifestPath?: string;
   },
@@ -133,8 +124,6 @@ export function bindBashContext(
     : options.userCommand;
   if (spawn.command !== expected) return unknown("command-mismatch");
   if (!isAbsolute(spawn.cwd)) return unknown("cwd-missing");
-  // These can change startup/command interpretation or load foreign code. Python
-  // module-path variables are ignored by the generator's -I helpers, not sourced.
   for (const [name, value] of Object.entries(spawn.env)) {
     if (
       value &&

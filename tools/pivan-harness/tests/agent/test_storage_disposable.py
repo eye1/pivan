@@ -1,4 +1,3 @@
-"""Synthetic allocated-category observations, never live retention effects."""
 import json
 import os
 

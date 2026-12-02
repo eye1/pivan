@@ -1,4 +1,3 @@
-//! Remote evidence projection, not merge authorization.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 const CONCURRENT_KANBAN_OVERWRITE_MARKER: &str =
@@ -123,7 +122,6 @@ fn current_context_row(row: &Value, branches: &serde_json::Map<String, Value>) -
             })
 }
 
-/// Versioned observation DTO validation, never a merge or lifecycle gate.
 pub fn valid_branch_health(raw: &Value) -> bool {
     let (Some(repositories), Some(tasks)) =
         (raw["repositories"].as_array(), raw["tasks"].as_array())
@@ -434,8 +432,6 @@ pub fn snapshot_from_raw(
         workspace_root: request.workspace_root,
         state: state.to_string(),
         summary: format!("Remote CI: {repositories} repositories, {branches} contexts, {attention} need attention, {pending} pending, {unavailable} unavailable"),
-        // Deprecated wire slots stay zero for old readers. Branch counts live
-        // only in the explicit versioned payload, never masquerade as tasks.
         active: 0,
         resolved: 0,
         failed: 0,

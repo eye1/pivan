@@ -5,8 +5,6 @@ use pivan_domain::task_authority::{
 };
 use serde_json::Value;
 
-/// Implemented only by the native ledger transaction. Its kernel lock spans all
-/// observations, durable commitment and spawn, serializing launch with revocation.
 pub trait SuccessorEvidence {
     fn declaration_matches(&self, edge: &Edge) -> bool;
     fn request_exists(&self, run: &Run) -> bool;
@@ -150,8 +148,6 @@ pub fn operation(
     )
 }
 
-/// Nested result is intentional: a spawn failure must still commit uncertain
-/// state through the native transaction, while a failed precondition must not.
 pub fn launch<T>(
     evidence: &impl SuccessorEvidence,
     ledger: &mut Ledger,
@@ -200,7 +196,6 @@ pub trait ChainRead {
     fn observe_node(&self, task: &str) -> Result<ChainNode, String>;
 }
 
-/// Read-only traversal has no approval, ledger, claim or spawn capability.
 pub fn chain_snapshot(source: &impl ChainRead, start: &str) -> Result<Vec<ChainNode>, String> {
     let mut cursor = start.to_string();
     let mut nodes: Vec<ChainNode> = Vec::new();

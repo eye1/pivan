@@ -24,8 +24,6 @@ export interface SyncFacts {
   refreshWorkspace(): Promise<unknown>;
 }
 
-/** Independent cleanup/turn-done failure histories; native operations own all
- * repository mutation, admission and recovery. No new frontend retry loop. */
 export function createGitSyncRuntime(capabilities: {
   enabled(): boolean;
   clock: Pick<GitClock, "now" | "elapsed">;

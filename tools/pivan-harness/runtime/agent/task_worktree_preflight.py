@@ -30,7 +30,6 @@ def git(repo: Path, *args: str) -> bytes:
 
 
 def status_entries(raw: bytes):
-    """Porcelain v1 -z: destination first, then a separate rename/copy source."""
     records = iter(raw.split(b"\0"))
     for record in records:
         if not record:
@@ -63,7 +62,6 @@ def check_write_paths(repo: Path, target: Path, roots: list[Path]) -> None:
         if marker.is_symlink() or (marker.exists() and not marker.is_file()):
             raise ValueError("unsafe Spotlight marker at " + json.dumps(str(marker)))
     if target.exists():
-        # A branch spelling alone cannot establish repository/registration identity.
         from task_worktree_owner import registration
         admin = registration(target)
         common = Path(os.fsdecode(git(repo, "rev-parse", "--git-common-dir")).strip())
@@ -86,7 +84,6 @@ def existing_packet(repo: Path, directory: str) -> bool:
 
 
 def generated_only(repo: Path, name: str) -> bool:
-    """Check both boundaries; staged human prose cannot hide behind an inverse edit."""
     if not git(repo, "ls-tree", "HEAD", "--", name).startswith(b"100644 "):
         return False
     head = git(repo, "show", "HEAD:" + name)
@@ -102,7 +99,6 @@ def generated_only(repo: Path, name: str) -> bool:
         return b"".join(line for line in data.splitlines(keepends=True) if re.fullmatch(pattern, line))
     def remainder(data: bytes) -> bytes:
         return b"".join(line for line in data.splitlines(keepends=True) if not re.fullmatch(pattern, line))
-    # Require generated lines to exist, not just an empty/no-diff non-text file.
     return bool(generated_bytes(head)) and remainder(head) == remainder(index) == remainder(working)
 
 
@@ -142,8 +138,6 @@ def preflight(args) -> str:
         return "clean"
     counts = Counter(category for category, _, _ in entries)
     print("WARN: primary dirt classification: " + ", ".join(f"{key}={value}" for key, value in sorted(counts.items())), file=sys.stderr)
-    # Show refusals before tolerated paths so a large operational batch cannot
-    # hide the actionable blocking category within the row budget.
     priority = {"unmerged": 0, "unsafe-path": 1, "tracked-unclassified": 2}
     entries.sort(key=lambda entry: priority.get(entry[0], 3))
     for category, status, paths in entries[:10]:

@@ -128,7 +128,6 @@ it("samples timing without throttling accepted facts and wires call/tool complet
   expect(screen.queryByRole("tooltip")).toBeNull();
 });
 
-// Moved intact from TaskCockpitPane's size-bounded suite; only the native portal is replaced.
 it("forwards session-owned response measurements through the connected General wrappers", () => {
   const baseline = createTestStore().getState();
   const store = createTestStore({
@@ -179,7 +178,6 @@ it("forwards session-owned response measurements through the connected General w
   );
   expect(screen.getByLabelText("Session call statistics").textContent).not.toContain("Retrying");
   const statistics = screen.getByLabelText("Session call statistics");
-  // Restored text-only summary has no matching runtime token/time population.
   expect(statistics.textContent).toMatch(/Avg first1s.*Output—/);
   expect(statistics.querySelector(".cockpit-call-statistics-storage")).toBeNull();
   expect(statistics.querySelector(".cockpit-call-statistics-metrics")?.textContent).not.toMatch(

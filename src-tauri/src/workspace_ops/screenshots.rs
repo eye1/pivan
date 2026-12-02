@@ -1,4 +1,3 @@
-//! Descriptor-relative task evidence reads. Never follow source aliases or symlinks.
 use base64::Engine;
 use pivan_domain::workspace::files::{
     screenshot_mime, screenshot_task_parts, TaskScreenshot, MAX_SCREENSHOT_BYTES,
@@ -18,7 +17,6 @@ fn child(parent: &File, name: &str, directory: bool) -> std::io::Result<File> {
         | libc::O_CLOEXEC
         | libc::O_NONBLOCK
         | if directory { libc::O_DIRECTORY } else { 0 };
-    // Parent remains open; each single component is no-follow and owned by File.
     let fd = unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags) };
     if fd < 0 {
         return Err(std::io::Error::last_os_error());
@@ -106,7 +104,6 @@ fn names(folder: &File) -> Result<Vec<String>, String> {
         return Err(std::io::Error::last_os_error().to_string());
     }
     let mut names = Vec::new();
-    // Only enumerate the pinned directory; never recurse. Close even at the cap.
     loop {
         let item = unsafe { libc::readdir(dir) };
         if item.is_null() {
@@ -154,8 +151,6 @@ pub(super) fn list(
             match child(&folder, &name, false) {
                 Ok(file) => {
                     if file.metadata().map_err(|e| e.to_string())?.is_file() {
-                        // Finite namespacing preserves legacy bookmarks and two
-                        // same-named captures without adding a transport field.
                         let name = if evidence {
                             format!("evidence/screenshots/{name}")
                         } else {
@@ -202,7 +197,6 @@ pub(super) fn read(
     if bytes.len() as u64 > MAX_SCREENSHOT_BYTES || entry(&file, name.into())?.version != version {
         return Err("Screenshot changed during read".into());
     }
-    // Decode once at the native trust boundary to reject corrupt/partial/compressed bombs.
     let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
@@ -227,7 +221,6 @@ pub(super) fn read(
         return Err("Screenshot exceeds 40-million-pixel limit".into());
     }
     drop(image);
-    // Fresh identity check also detects unlink/replacement while decoding.
     let fresh = child(&folder, name, false).map_err(|e| e.to_string())?;
     if entry(&fresh, name.into())?.version != version {
         return Err("Screenshot replaced during read".into());

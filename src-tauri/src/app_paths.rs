@@ -1,4 +1,3 @@
-//! Shared app-owned path resolution; capability policy stays with callers.
 use std::env;
 #[cfg(all(unix, not(test)))]
 use std::ffi::CStr;
@@ -10,8 +9,6 @@ pub(crate) const PIVAN_APP_SUPPORT_RELATIVE_DIR: &str = "Library/Application Sup
 const PIVAN_REPOSITORIES_DIR_NAME: &str = "repositories";
 pub(crate) const PIVAN_WORKTREES_DIR_NAME: &str = "worktrees";
 
-/// App-owned support directory, or `None` when the current user's home cannot
-/// be resolved.
 pub(crate) fn pivan_app_support_dir() -> Option<PathBuf> {
     pivan_app_support_home_dir().map(|home| home.join(PIVAN_APP_SUPPORT_RELATIVE_DIR))
 }

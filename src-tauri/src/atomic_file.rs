@@ -1,4 +1,3 @@
-//! Durable whole-file replacement for small app-owned state files.
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
@@ -6,11 +5,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-/// Replace `path` with `bytes` so a reader sees either the old or the new complete
-/// content. Writes a private, uniquely named temporary file in the same directory,
-/// flushes it to disk, then renames it over `path`. On failure the temporary file is
-/// removed and `path` is unchanged. The parent directory must already exist. Takes no
-/// lock: callers that need compare-and-save keep their own revision check.
 pub(crate) fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let parent = path
         .parent()

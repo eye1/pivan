@@ -103,7 +103,6 @@ function mount(value = observation()) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
-  // Preserve existing atomic-observation fixtures across both new transport parts.
   vi.mocked(observeLocalGitComparison).mockImplementation(async () => {
     const value: GitComparison = await vi.mocked(observeGitComparison).mock.results.at(-1)!.value;
     return { ...value, target: null, branchEntries: [], branchError: "Branch validation pending" };
@@ -291,7 +290,6 @@ describe("task comparison acquisition and presentation", () => {
     const rows = screen.getAllByRole("button", { name: /^same\.txt ·/ });
     const refresh = screen.getByRole("button", { name: "Refresh Git" });
     refresh.focus();
-    // Model pointer activation without the focus default missing in macOS WebKit.
     fireEvent.click(rows[0].querySelector(".diff-file-filename")!);
     expect(document.activeElement).toBe(rows[0]);
     await waitFor(() =>
@@ -471,10 +469,8 @@ describe("task comparison acquisition and presentation", () => {
     expect(screen.queryByText("Read-only")).toBeNull();
     expect(screen.getByText(/origin\/release…feature/)).toBeTruthy();
     expect(screen.getByText(/Conflicts: Unknown/)).toBeTruthy();
-    // T1839: only the first displayed row (Uncommitted, staged) is read initially.
     await screen.findByTestId("comparison-content");
     expect(readGitComparisonFile).toHaveBeenCalledTimes(1);
-    // Local rows are usable before provider results, so the default read is local-only.
     expect(readGitComparisonFile).toHaveBeenLastCalledWith(
       expect.objectContaining({ root: "/repo" }),
       { ...entry, scope: "staged" },
@@ -533,7 +529,6 @@ describe("task comparison acquisition and presentation", () => {
       </Provider>,
     );
     await screen.findByRole("heading", { name: "Committed (1)" });
-    // A missing different repository does not make this observed root's count unknown.
     expect(screen.getByText(/1 recorded repository has no unique matching checkout/)).toBeTruthy();
   });
 
@@ -712,8 +707,6 @@ describe("task comparison acquisition and presentation", () => {
   });
 
   it("Show more windows over sorted names, so the first page holds the earliest A–Z paths", async () => {
-    // 120 unique paths named z000..z119 in reverse, plus one early name: the first 100 rows are the
-    // earliest sorted names, not the first 100 in Git output order.
     const paths = Array.from({ length: 120 }, (_, i) => `z${String(119 - i).padStart(3, "0")}.ts`);
     mount(
       observation({
@@ -859,10 +852,8 @@ describe("same-repository allocations (T1793)", () => {
     expect(b.getByRole("button", { name: "Collapse pivan · task/allocation-b" })).toBeTruthy();
     expect(a.getByText("task/allocation-a")).toBeTruthy();
     expect(b.getByText("task/allocation-b")).toBeTruthy();
-    // Two same-name allocations are not a missing repository.
     expect(screen.queryByText(/no unique matching checkout/)).toBeNull();
     const content = () => screen.getByTestId("comparison-content").textContent;
-    // T1839: the first displayed row (alloc-a, Uncommitted) is the initial default.
     await waitFor(() =>
       expect(content()).toBe("alloc-a staged original → alloc-a staged modified"),
     );
@@ -932,8 +923,6 @@ describe("same-repository allocations (T1793)", () => {
     expect(taskComparisonRoots(allocations, [statuses[1]])).toEqual([
       { root: "/wt/pivan/alloc-b", base: "release", feature: "task/allocation-b" },
     ]);
-    // Detached checkouts are not confirmed as the recorded feature unless the native
-    // worktree name nominates exactly one candidate; admission still decides.
     const detached = { ...statuses[0], branch: null };
     expect(taskComparisonRoots(allocations, [detached, statuses[1]]).map((r) => r.root)).toEqual([
       "/wt/pivan/alloc-b",
@@ -978,7 +967,6 @@ describe("targeted comparison acquisition", () => {
       vi.useFakeTimers();
       try {
         const baseline = vi.mocked(observeGitComparison).mock.calls.length;
-        // The initial default (T1839) read precedes the chosen row's read.
         const reads = vi.mocked(readGitComparisonFile).mock.calls.length;
         act(() => store.dispatch(comparisonInvalidated("/second/other.txt")));
         await act(async () => vi.advanceTimersByTimeAsync(100));
@@ -1348,7 +1336,6 @@ describe("initial file default (T1839)", () => {
       entry,
     );
     expect(screen.queryByText("Pick a changed file")).toBeNull();
-    // Opening focus is not navigation and must not reveal the file.
     expect(defaultReveal).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(screen.getByRole("button", { pressed: true }));
   });
@@ -1682,7 +1669,6 @@ describe("initial file default (T1839)", () => {
       { root: "/second", base: "main" },
     ];
     render(props(true, roots));
-    // Collapse the first repository in the retained review before data arrives.
     const contextId = Object.keys(defaultStore.getState().git.comparisonContexts)[0];
     act(() => {
       defaultStore.dispatch(comparisonReviewChanged({ contextId, collapsedRoots: ["/repo"] }));
@@ -1690,7 +1676,6 @@ describe("initial file default (T1839)", () => {
     await waitFor(() => expect(readGitComparisonFile).toHaveBeenCalledTimes(1));
     expect(vi.mocked(readGitComparisonFile).mock.calls[0][0].root).toBe("/second");
     expect(pressed()).toEqual(["same.txt · Merge-base → HEAD"]);
-    // All roots collapsed: the existing selection stays; nothing is defaulted elsewhere.
   });
 
   it("leaves an empty comparison on its prompt without reading", async () => {

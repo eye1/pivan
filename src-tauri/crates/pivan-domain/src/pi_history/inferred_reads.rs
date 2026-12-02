@@ -1,5 +1,3 @@
-//! Estimated Bash file reads attached by Pivan's Bash delegate as display metadata.
-//! Not provider context, not authority; malformed values are dropped, never repaired.
 use serde_json::{Map, Value};
 
 const MAX_READS: usize = 256;
@@ -43,8 +41,6 @@ fn read(value: &Value) -> Option<Value> {
     Some(Value::Object(read))
 }
 
-/// Projects `details.pivanInferredReads` into the activity field `inferredReads`.
-/// Only schema version 1 with a non-empty list of valid reads is accepted.
 pub fn validated_inferred_reads(details: &Value) -> Option<Value> {
     let value = &details["pivanInferredReads"];
     if value["schemaVersion"] != 1 || serde_json::to_vec(value).ok()?.len() > MAX_DETAILS_BYTES {

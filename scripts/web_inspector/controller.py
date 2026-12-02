@@ -1,4 +1,3 @@
-"""A bounded checkpoint lifecycle; no platform-specific UI knowledge."""
 from __future__ import annotations
 
 from dataclasses import asdict
@@ -134,7 +133,7 @@ class Capture:
             current = {n["snapshotId"]: n["sha256"] for n in meta["snapshots"]}
             if any(current.get(n["snapshotId"]) != n["sha256"] for n in prior.metadata["snapshots"]):
                 raise CaptureError("prior-snapshots-replaced", "identity")
-            compare(prior.latest, export.latest)  # Reject native node-ID reuse across resumes.
+            compare(prior.latest, export.latest)
         self.artifacts.append(meta)
         self.manifest["artifacts"] = self.artifacts
         self.observe(label + "-after")
@@ -225,7 +224,6 @@ class Capture:
             self.manifest["admission"] = preflight
             self.persist()
             with capture_lock(self.backend.state_root, preflight["nativeSafari"]["pid"]):
-                # Compilation/permission checks have a separate bounded native timeout.
                 self.started = self.clock()
                 self.capture_started = self.started
                 self.guard()
@@ -260,7 +258,6 @@ class Capture:
         except (KeyboardInterrupt, SystemExit):
             self.manifest.update(outcome="cancelled", error="capture-interrupted")
         except Exception:
-            # Never print native graph strings, bridge payloads or arbitrary exception messages.
             self.manifest.update(outcome="partial", error="unexpected-controller-failure")
         finally:
             cleanup = self.manifest["cleanup"]

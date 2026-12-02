@@ -29,7 +29,6 @@ function clockTime(atMs: number): string {
   return new Date(atMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-/** Labeled values for the hovered sample; reload lines follow when near. */
 function memoryTooltipText(model: MemoryHistoryChartModel, atMs: number): string {
   const index = model.points.findIndex(([at]) => at === atMs);
   if (index < 0) return "";
@@ -62,7 +61,6 @@ export function memoryHistoryAriaLabel(model: MemoryHistoryChartModel | null): s
   return `${base}. ${model.reloads.length} UI reload${model.reloads.length === 1 ? "" : "s"}, latest: ${reloadDescription(latest)}`;
 }
 
-/** Pure ECharts option for the Memory details history; the colours arrive resolved. */
 export function buildMemoryHistoryChartOption(
   model: MemoryHistoryChartModel | null,
   theme: MemoryChartTheme = DEFAULT_MEMORY_CHART_THEME,
@@ -167,7 +165,6 @@ export function buildMemoryHistoryChartOption(
   };
 }
 
-/** `#rrggbb` to `rgba(...)`; other colour spellings pass through unchanged. */
 function withAlpha(color: string, alpha: number): string {
   const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color.trim());
   if (!match) return color;

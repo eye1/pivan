@@ -17,7 +17,7 @@ fn absent_read_atomic_save_restart_unknown_fields_and_stale_save() {
         origin_branch_seconds: MAX_SECONDS,
     };
     let acknowledged = save_at(&path, policy.clone(), 0).unwrap();
-    assert_eq!(snapshot(read(&path).unwrap()), acknowledged); // fresh disk read, no process cache
+    assert_eq!(snapshot(read(&path).unwrap()), acknowledged);
     assert_eq!(read(&path).unwrap().unrelated["other"]["keep"], true);
     assert!(save_at(&path, Policy::default(), 0).is_err());
     assert_eq!(read(&path).unwrap().policy, policy);

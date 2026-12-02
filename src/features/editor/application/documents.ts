@@ -8,7 +8,6 @@ import {
   type RefreshRequest,
 } from "../domain/documents";
 
-/** Native transport and echo suppression are outer capabilities, not editor policy. */
 export interface DocumentIO {
   readText(path: string, checkout?: string): Promise<string>;
   readImage(path: string, checkout?: string): Promise<string>;
@@ -34,7 +33,6 @@ export interface DocumentState {
 }
 export type SaveDocumentRequest = { tabId: string; path: string; content: string };
 
-/** One refresh generation owner per editor command composition, never per React render. */
 export function createDocumentOperations(io: DocumentIO) {
   const generations = new Map<string, number>();
 

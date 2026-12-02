@@ -192,7 +192,6 @@ describe("Session recent completed results", () => {
       view.update(streaming);
       expect(view.rows()[0].open).toBe(true);
       view.update(streaming, false);
-      // Settled legacy thinking is now completed activity, even without complete metadata.
       expect(view.rows()[0].open).toBe(false);
       view.update([...streaming, result("b", true, name)]);
       expect(view.rows().map((row) => row.open)).toEqual([false, true]);

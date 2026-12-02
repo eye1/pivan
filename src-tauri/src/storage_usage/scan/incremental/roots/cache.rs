@@ -1,5 +1,3 @@
-//! Scope-bound derived data only. Two atomic slots retain a valid previous
-//! generation even if the final directory sync fails. No cached path is authority.
 #[cfg(test)]
 mod tests;
 use super::{
@@ -20,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 mod codec;
 use codec::MAX_PAYLOAD;
-const MAX_FILES: usize = 4; // two slots per scope, two warm scopes
+const MAX_FILES: usize = 4;
 const HEADER: usize = 48;
 const MAGIC: &[u8; 8] = b"PIVST003";
 
@@ -113,8 +111,6 @@ impl Cache {
         {
             return Err("cache-scope-overlap");
         }
-        // Compare physical measured-root identities with cache ancestors as well
-        // as spellings. Symlinked ancestors fail pin rather than being followed.
         let identity = |p: &Path| {
             pin(p)
                 .and_then(|f| Node::file(&f))
@@ -325,7 +321,6 @@ impl Cache {
             }
         }
         candidates.sort_by_key(|(generation, _)| std::cmp::Reverse(*generation));
-        // Only one payload and one decoded candidate are resident at a time.
         for (_, slot) in candidates {
             if cancelled.load(Ordering::Acquire) {
                 return Err("cancelled");
@@ -429,8 +424,6 @@ impl Cache {
                 "cache-serialization"
             }
         })?;
-        // The global nonblocking lease excludes every other conforming writer.
-        // Strongly named regular orphan temps can therefore be evicted safely.
         self.evict().map_err(|error| {
             if error == "cache-directory-bound" {
                 error
@@ -486,14 +479,9 @@ impl Cache {
         result
     }
     fn evict(&self) -> Result<(), &'static str> {
-        // dup shares a directory offset: obtain a fresh description before every
-        // census so later writes cannot accidentally inspect an exhausted DIR.
         let fresh = open_at(self.directory.as_raw_fd(), &c".".to_owned())
             .map_err(|_| "cache-write-error")?;
         let stream = Directory::new(&fresh).map_err(|_| "cache-write-error")?;
-        // Protect the newest present prior-format namespace through failed
-        // replacement. Older superseded derived scopes retain normal eviction;
-        // protecting every historical format would exceed the fixed slot cap.
         let mut legacy = None;
         for version in (1..self.scope.version).rev() {
             let mut scope = self.scope.clone();
@@ -552,9 +540,6 @@ impl Cache {
                 file_at(&self.directory, &c, libc::O_RDONLY).map_err(|_| "cache-write-error")?;
             let m = file.metadata().map_err(|_| "cache-write-error")?;
             if m.len() > MAX_PAYLOAD as u64 + HEADER as u64 {
-                // This regular, single-link file has a reserved derived-cache
-                // name. Under the writer lease it is safe to discard corruption
-                // without reading it or making observation permanently memory-only.
                 if unsafe { libc::unlinkat(self.directory.as_raw_fd(), c.as_ptr(), 0) } != 0 {
                     return Err("cache-write-error");
                 }

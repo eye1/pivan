@@ -6,7 +6,6 @@ import { inferLanguage } from "../../../parsers/path-helpers";
 import { EmptyState } from "../../../sharedComponents";
 import { ReadOnlyDiffViewer } from "../../../shared/ui/ReadOnlyDiffViewer";
 
-// Freshness/selection chrome changes must not recompute an unchanged wide diff.
 const ComparisonDiffViewer = memo(ReadOnlyDiffViewer);
 
 export function TaskCockpitGitDiffPreviewPane({

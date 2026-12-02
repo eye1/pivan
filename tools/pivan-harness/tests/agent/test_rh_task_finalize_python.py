@@ -1,5 +1,3 @@
-"""Subprocess regressions for the finalizer's selected-interpreter boundary."""
-
 from __future__ import annotations
 
 import importlib.util
@@ -39,13 +37,10 @@ def dispatch_fixture(tmp_path, request):
         "PATH": str(poison) + os.pathsep + os.environ.get("PATH", ""),
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHON_POISON_LOG": str(tmp_path / "poison.log"),
-        # Deliberately stale: the running interpreter, not an override, owns identity.
         "PIVAN_HARNESS_PYTHON": str(shim),
         "HOME": str(tmp_path),
         "GIT_CONFIG_NOSYSTEM": "1",
     })
-    # Test the same direct/wrapped Git paths locally and on hosted Linux. Do
-    # not let an older installed GUI adapter stand in for this branch's source.
     policy = HARNESS_ROOT / "managed_tools.py"
     spec = importlib.util.spec_from_file_location("fixture_managed_tools", policy)
     tools = importlib.util.module_from_spec(spec)
@@ -60,9 +55,6 @@ def dispatch_fixture(tmp_path, request):
     subprocess.run(["git", "init", str(root)], env=env, check=True, capture_output=True)
     subprocess.run(["git", "-C", str(root), "config", "user.name", "tester"],
                    env=env, check=True, capture_output=True)
-    # Audit the finalizer process tree, not fixture setup. Local Git may be an
-    # installed Python-backed adapter; hosted Git is typically a direct binary.
-    # Keep every audit entry/identity assertion once the subject is invoked.
     env.update(PYTHONPATH=str(audit), PYTHON_IDENTITY_LOG=str(tmp_path / "identity.jsonl"))
     return root, selected, env
 
@@ -103,9 +95,6 @@ def assert_identity(fixture):
             assert remaining == env["PATH"], "unrelated PATH ordering must remain intact"
     return [Path(entry["argv"][0]).name for entry in entries]
 
-
-# Interpreter selection is orthogonal to layout/entrypoint/metadata. Keep both
-# real Git routes with each boundary represented, not their full cross-product.
 @pytest.mark.parametrize("layout,entrypoint,kanban", [
     ("source", "direct", False), ("package", "cli", True),
 ])
@@ -125,7 +114,6 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
                    "sessionPath": metadata["scheduler"]["piSessionPath"]}
         (channel / "start-context.json").write_text(json.dumps(binding))
         dispatch_fixture[2]["PIVAN_TASK_START_CHANNEL"] = str(channel)
-    # Package/source runtime routing must not rely on legacy workspace scripts.
     shutil.rmtree(root / "scripts")
     dependent = add_dependent_task(root, blockers=["E9999/T0999 — prerequisite"])
     (dependent / ".lock").write_text('{"owner": "another-worker"}\n')
@@ -159,18 +147,14 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
         metadata = json.loads((task / "kanban.json").read_text())
         assert metadata["currentLane"] == "Done"
         assert metadata["substate"] == "Complete"
-        assert "remoteCi" not in metadata  # Ordinary completion creates no task alarm.
+        assert "remoteCi" not in metadata
         state = json.loads((root / '.git/pivan-branch-health/state.json').read_text())
         assert list(state['repositories']) == ['example-org/fixture']
         contexts = list(state['tasks'].values())
         assert len(contexts) == 1 and contexts[0]['pr'] == 12
         assert contexts[0]['kind'] == 'delivery' and contexts[0]['revision'] == 'a' * 40
-        assert contexts[0]['result'] is None  # Enrollment is not provider proof.
+        assert contexts[0]['result'] is None
 
-
-# Each refusal keeps the actual selected interpreter/child/partial-effect proof.
-# Repeating all six with a Git adapter adds no distinct failure-dispatch behavior;
-# both real Git routes remain in the successful boundary cases above.
 @pytest.mark.parametrize("dispatch_fixture", ["direct-git"], indirect=True)
 @pytest.mark.parametrize("failure,expected", [
     ("authorization", "needs-operator"), ("foreign-lock", "blocked"),
@@ -204,9 +188,6 @@ def test_selected_python_preserves_close_refusals(tmp_path, dispatch_fixture, fa
         assert (task / "checklist.md").read_bytes() == before_checklist
     assert_identity(dispatch_fixture)
 
-
-# The checklist reminder is read before lifecycle is written and printed after
-# the unchanged RESULT block; it never changes the outcome or exit code.
 @pytest.mark.parametrize("dispatch_fixture", ["direct-git"], indirect=True)
 @pytest.mark.parametrize("status,phase_box,expected", [
     ("🟡 In progress", " ", ["CHECKLIST: 0/1 ticked; next 1/1", "WARN: 1 checklist item(s) remain unchecked"]),

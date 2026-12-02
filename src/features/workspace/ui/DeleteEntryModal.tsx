@@ -20,7 +20,6 @@ function WorktreeRemovalModal() {
   const id = request?.id;
   useEffect(() => {
     if (!id) return;
-    // Keep the editor inert while this operation's loss confirmation is visible.
     dialog.current?.showModal();
     void dispatch(worktreeRemoval("inspect"));
   }, [dispatch, id]);

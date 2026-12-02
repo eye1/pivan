@@ -3,15 +3,12 @@ import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { applyClaudeCodeSubscription } from "../../../store/thunks/claudeCodeSubscriptionThunks";
 import { modelChoices } from "../adapters/modelChoices";
 
-/** Future-process choices only; current workers keep their own RPC catalog. */
 export function useModelChoices() {
   const root = useAppSelector((state) => state.workspace.summary?.root ?? "");
   const integrationState = useAppSelector((state) => state.uiPrefs.claudeCode);
   const integration = integrationState.value;
   const dispatch = useAppDispatch();
   useEffect(() => {
-    // Read the saved native choice/cached presence, not the CLI. The real-state
-    // check coalesces independent fieldsets without superseding another owner.
     dispatch((dispatch, getState) => {
       const context = getState().uiPrefs.claudeCode;
       if (!context.value && !context.applying && !context.error)

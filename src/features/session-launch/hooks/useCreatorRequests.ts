@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { reconcileCreatorRequests } from "../state/creatorRequestThunks";
 
-/** App lifetime reconciliation publishes session facts, never navigation intent. */
 export function useCreatorRequests(enabled = true) {
   const dispatch = useAppDispatch();
   const workspaceRoot = useAppSelector((state) => state.workspace.summary?.root);
@@ -16,8 +15,7 @@ export function useCreatorRequests(enabled = true) {
       try {
         await dispatch(reconcileCreatorRequests({ workspaceRoot })).unwrap();
       } catch {
-        // No pending input is a normal old-app state. The requesting helper owns
-        // actionable capability/unknown recovery; never invent a replacement launch.
+        void 0;
       } finally {
         inFlight = false;
       }

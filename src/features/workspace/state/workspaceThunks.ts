@@ -77,8 +77,6 @@ export const refreshWorkspaceSummary = createAsyncThunk<WorkspaceSummary | null,
   },
 );
 
-// Per store/root generation: one active read and one dirty follow-up per path.
-// No timer or persistent second expansion model. All callers share this owner.
 const directoryReads = new WeakMap<
   object,
   Map<
@@ -179,7 +177,7 @@ export const ensureDirectoryLoaded = createAsyncThunk<
               try {
                 missing = (await workspaceDirectoryMissing(root, path)) === true;
               } catch {
-                /* Alias/permission refusal is not proof of absence. */
+                void 0;
               }
             }
             if (!read.current()) break;
@@ -198,8 +196,6 @@ export const ensureDirectoryLoaded = createAsyncThunk<
           }
         } while (read.dirty && read.current());
       } finally {
-        // Retire before resolving the shared promise, so a new request cannot
-        // join a completed read and lose its dirty follow-up in a microtask gap.
         pendingReads.delete(key);
         const fresh = getState() as RootState;
         if (
@@ -213,7 +209,6 @@ export const ensureDirectoryLoaded = createAsyncThunk<
   },
 );
 
-/** Fact-only refresh: no summary scan, selection clearing, tab or search intent. */
 export const refreshWorkspaceFiles = createAsyncThunk<void, void>(
   "workspace/refreshFiles",
   async (_unused, { dispatch, getState }) => {
@@ -259,7 +254,6 @@ export const revealFileInProjectBrowser = createAsyncThunk<void, { filePath: str
       await dispatch(ensureDirectoryLoaded({ path: ancestorPath })).unwrap();
     }
 
-    // Re-read state after awaits — it may have changed.
     const freshState = getState() as RootState;
     const currentExpanded = freshState.workspace.expandedPaths;
     const newPaths = [...new Set([...currentExpanded, ...ancestorPaths.slice(1, -1)])];

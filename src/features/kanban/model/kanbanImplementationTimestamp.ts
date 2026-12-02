@@ -1,6 +1,5 @@
 import type { KanbanTransition } from "../../../shared/kanban";
 
-/** Used only by start writers to preserve a legacy first start during a new launch. */
 export function resolveLegacyImplementationStart(
   transitions: KanbanTransition[],
   notAfter = Infinity,
@@ -44,7 +43,6 @@ export function resolveLegacyImplementationStart(
   return first?.at ?? null;
 }
 
-/** A launch instant must be explicit; never reinterpret local wall time as UTC. */
 export function parseImplementationTimestamp(value: string | null | undefined): number | null {
   const trimmed = value?.trim();
   const match = trimmed?.match(
@@ -52,7 +50,6 @@ export function parseImplementationTimestamp(value: string | null | undefined): 
   );
   if (!match || !trimmed) return null;
   const [, year, month, day, hour, minute, second] = match;
-  // Date.parse normalizes some invalid calendar dates (for example February 30).
   const calendar = new Date(`${year}-${month}-${day}T00:00:00Z`);
   if (
     calendar.getUTCFullYear() !== Number(year) ||

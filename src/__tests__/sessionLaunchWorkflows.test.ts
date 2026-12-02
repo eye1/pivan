@@ -63,7 +63,6 @@ const request = {
 } as const;
 
 async function reachConnected(effects: string[], warnings = "") {
-  // Deterministic promise turns only; no timers, transport or React/store setup.
   for (
     let turn = 0;
     turn < 10 && !effects.some((effect) => effect.startsWith("connected:"));

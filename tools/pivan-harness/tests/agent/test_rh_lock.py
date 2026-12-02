@@ -1,4 +1,3 @@
-"""Unit tests for scripts/agent/rh-lock.py — deterministic lock management."""
 import importlib.util
 import json
 import os
@@ -38,7 +37,6 @@ class TestCreateLock(unittest.TestCase):
             data = json.load(f)
         self.assertIn("owner", data)
         self.assertIn("started", data)
-        # Valid ISO 8601 UTC
         self.assertTrue(data["started"].endswith("Z"))
         self.assertIn("T", data["started"])
 
@@ -51,8 +49,6 @@ class TestCreateLock(unittest.TestCase):
         with open(self.lock_path) as f:
             first = json.load(f)
 
-        # Seed an older timestamp instead of waiting for a wall-clock tick.
-        # The bounded freshness check also rejects a hardcoded replacement.
         first["started"] = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
         Path(self.lock_path).write_text(json.dumps(first))
         before = datetime.now(timezone.utc).replace(microsecond=0)
@@ -154,7 +150,6 @@ class TestArgumentErrors(unittest.TestCase):
 
 class TestOwnerDetection(unittest.TestCase):
     def test_git_user_name_used(self):
-        """Owner should match git config when available."""
         git_name = subprocess.run(
             ["git", "config", "user.name"],
             text=True, capture_output=True, check=False,
@@ -170,10 +165,8 @@ class TestOwnerDetection(unittest.TestCase):
             self.assertEqual(data["owner"], git_name)
 
     def test_fallback_to_user_env(self):
-        """When git returns no user.name, fall back to $USER."""
         with tempfile.TemporaryDirectory() as tmp:
             lock_path = os.path.join(tmp, ".lock")
-            # Empty HOME → git config returns empty string → falls back to $USER
             env = {**os.environ, "USER": "testuser", "HOME": tmp}
             result = subprocess.run(
                 ["python3", str(SCRIPT), lock_path],
@@ -194,7 +187,6 @@ class TestAtomicWrite(unittest.TestCase):
             before = set(os.listdir(tmp))
             _run(lock_path)
             after = set(os.listdir(tmp))
-            # Only .lock should exist, no temp files
             new_files = after - before
             self.assertEqual(new_files, {".lock"})
 
@@ -210,13 +202,7 @@ class TestDeriveTaskPath(unittest.TestCase):
             _run(lock_path)
             self.assertTrue(os.path.exists(lock_path))
 
-
-# ============================================================================
-# Edge cases — subprocess
-# ============================================================================
-
 class TestMissingOwnerKey(unittest.TestCase):
-    """Lock file with valid JSON but missing 'owner' key → overwritten."""
 
     def test_missing_owner_key_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:

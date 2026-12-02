@@ -12,7 +12,6 @@ export interface ResumePreferenceCapabilities {
   setThinking(level: string): Promise<boolean>;
 }
 
-/** Pi owns restoration and auth. Only replace settings it could not restore. */
 export async function restoreResumePreferences(
   saved: SavedSessionSettings | undefined,
   defaults: SavedSessionSettings,
@@ -56,8 +55,6 @@ export async function restoreResumePreferences(
       : defaults.thinkingLevel && levels.includes(defaults.thinkingLevel)
         ? defaults.thinkingLevel
         : null;
-  // Never write an unsupported level. Pi's already-clamped fallback remains when
-  // App defaults are unset/unusable; off is a real saved value, not absence.
   if (desired && desired !== state.thinkingLevel) {
     const applied = await ports.setThinking(desired);
     if (!isCurrent()) return;
@@ -67,5 +64,5 @@ export async function restoreResumePreferences(
       if (!isCurrent()) return;
     }
   }
-  await ports.state(); // confirmed effective values, not requested preferences
+  await ports.state();
 }

@@ -1,10 +1,3 @@
-"""Scheduled-only identity interpretation, never standalone deletion authority.
-
-The namespace is the independently checked canonical workspace/task and configured
-worktree root + primary/common/admin topology. Inode, type AND birth distinguish
-replacements within it. Legacy device observations are evidence, not identity.
-Manual/lifecycle callers continue to use task_scratch.path_identity unchanged.
-"""
 from __future__ import annotations
 
 import ctypes
@@ -21,11 +14,8 @@ FIELDS = ("workspaceIdentity", "taskIdentity", "identity", "registration")
 
 
 def birth_time(path, *, fd=-100):
-    """Linux statx fallback; one no-follow syscall, no subprocess or inode cache."""
     if sys.platform != "linux":
         raise ValueError("birth identity unavailable; retain and reconcile exact target")
-    # statx is a fixed 256-byte Linux ABI. Only mask and btime are read; all
-    # future/reserved fields remain opaque. AT_SYMLINK_NOFOLLOW, STATX_BTIME.
     libc = ctypes.CDLL(None, use_errno=True)
     call = getattr(libc, "statx", None)
     if call is None:
@@ -44,7 +34,6 @@ def birth_time(path, *, fd=-100):
 
 
 def normalized(value):
-    """Decode only a typed identity, not arbitrary lists/opaque journal evidence."""
     if (not isinstance(value, list) or len(value) != 4
             or not (value[0] == TAG or type(value[0]) is int)
             or type(value[1]) is not int or value[1] <= 0
@@ -57,7 +46,6 @@ def normalized(value):
 def current(path):
     value = path_identity(path)
     if value[3] is None:
-        # Verify statx observed the same no-follow inode as the surrounding stat.
         value[3] = birth_time(path)
         ending = path_identity(path)
         if value[:3] != ending[:3]:
@@ -93,7 +81,6 @@ def binding(worktree, workspace, task, admin):
 
 
 def owner_value(receipt, field, root):
-    """New supplemental evidence must agree with every available legacy field."""
     extra = receipt.get("scheduledBinding")
     if extra is None:
         return normalized(receipt.get(field))
@@ -116,7 +103,6 @@ def owner_matches(receipt, field, path, root):
 
 
 def key_owner(receipt):
-    """Keep opaque fields; remove device only from known ownership identities."""
     root = Path(receipt["workspace"])
     return {**receipt, **{field: owner_value(receipt, field, root) for field in FIELDS}}
 

@@ -1,4 +1,3 @@
-"""Original raw-Pi events for disposable frontend-reset smoke; no provider or tools."""
 import os
 import time
 
@@ -6,7 +5,6 @@ import time
 def run_recovery(message, root, emit, persist, cancelled, answered, assistant):
     question = "recovery-question" in message
     if "statistics" in message:
-        # Optional numeric prelude through real raw receipt ingress, not Redux setup.
         timestamp = time.time_ns() // 1000000
         measured = {"role": "assistant", "timestamp": timestamp,
                     "content": [{"type": "text", "text": "Measured response before UI reset."}],

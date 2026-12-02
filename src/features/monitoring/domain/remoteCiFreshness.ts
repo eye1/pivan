@@ -1,4 +1,3 @@
-/** Presentation age only: never rewrites evidence or treats future/invalid time as fresh. */
 export function remoteCiAge(instant: number | undefined, now: number): string {
   if (instant === undefined) return "never checked";
   if (!Number.isFinite(instant)) return "time unavailable";

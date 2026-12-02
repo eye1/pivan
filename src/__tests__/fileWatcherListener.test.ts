@@ -154,7 +154,6 @@ describe("fileWatcherListener pending git sync tracking", () => {
     enabled = false;
     syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, "/ws");
     await vi.advanceTimersByTimeAsync(5000);
-    // Frontend only tracks pending paths; native ownership is renderer-independent.
     expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     expect(dispatch.mock.calls.some(([action]) => action.type === gitSyncPathsMarked.type)).toBe(
       false,

@@ -7,10 +7,6 @@ import {
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 
-// ---------------------------------------------------------------------------
-// Mocks
-// ---------------------------------------------------------------------------
-
 const { mockScan, mockReadDir } = vi.hoisted(() => ({
   mockScan: vi.fn(),
   mockReadDir: vi.fn(),
@@ -20,10 +16,6 @@ vi.mock("../services/workspace", () => ({
   scanCurrentWorkspace: () => mockScan(),
   readWorkspaceDirectory: (path: string) => mockReadDir(path),
 }));
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 const WS = makeWorkspaceSummary({
   root: "/ws",
@@ -38,10 +30,6 @@ const WS = makeWorkspaceSummary({
   ],
   repos: [],
 });
-
-// ---------------------------------------------------------------------------
-// loadWorkspaceFromCurrentDirectory
-// ---------------------------------------------------------------------------
 
 describe("workspaceThunks — loadWorkspaceFromCurrentDirectory", () => {
   beforeEach(() => {
@@ -63,7 +51,6 @@ describe("workspaceThunks — loadWorkspaceFromCurrentDirectory", () => {
     expect(state.workspace.directoryEntries["/ws"]).toHaveLength(2);
     expect(state.workspace.loadingDirectories).not.toContain("/ws");
     expect(state.uiPrefs.workspaceError).toBeNull();
-    // Selection is cleared on fresh load
     expect(state.selection.taskPath).toBeNull();
   });
 
@@ -91,10 +78,6 @@ describe("workspaceThunks — loadWorkspaceFromCurrentDirectory", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// hydrateSelectedWorkspace
-// ---------------------------------------------------------------------------
-
 describe("workspaceThunks — hydrateSelectedWorkspace", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -120,10 +103,6 @@ describe("workspaceThunks — hydrateSelectedWorkspace", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// refreshWorkspaceSummary
-// ---------------------------------------------------------------------------
-
 describe("workspaceThunks — refreshWorkspaceSummary", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -132,7 +111,6 @@ describe("workspaceThunks — refreshWorkspaceSummary", () => {
   it("refreshes workspace summary in-place", async () => {
     mockScan.mockResolvedValue(WS);
     const store = createTestStore();
-    // Pre-populate with stale data
     store.dispatch({
       type: "workspace/loaded",
       payload: makeWorkspaceSummary({ root: "/ws-old" }),
@@ -171,8 +149,6 @@ describe("workspaceThunks — refreshWorkspaceSummary", () => {
 
     const result = await store.dispatch(refreshWorkspaceSummary());
 
-    // createAsyncThunk returns rejected, .unwrap() would throw, but the thunk catches
-    // and returns null via the returned value in the catch block
     expect(result.type).toBe("workspace/refreshSummary/fulfilled");
     const state = store.getState() as RootState;
     expect(state.uiPrefs.workspaceError).toBeTruthy();

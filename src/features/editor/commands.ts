@@ -1,4 +1,3 @@
-/** Editor intent and fact-refresh API. No renderer/Monaco modules are imported here. */
 export { userOpenEditor } from "./state/tabsSlice";
 export {
   openFile,

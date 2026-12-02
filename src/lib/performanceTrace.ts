@@ -48,9 +48,7 @@ export function tracePerformance(type: string, payload: Record<string, unknown> 
     workspaceRoot,
     line,
     force: true,
-  }).catch(() => {
-    // Diagnostics must never affect runtime behavior.
-  });
+  }).catch(() => {});
 }
 
 export function startMainThreadStallMonitor(): () => void {

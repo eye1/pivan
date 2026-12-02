@@ -1,4 +1,3 @@
-//! Read-only persisted activity orchestration. No live emission, settlement or sync port.
 use pivan_domain::pi_history::{
     bounded_session_activity_entries, hydrated_entry_matches, PiRpcActivityHydrateRef,
 };
@@ -7,21 +6,16 @@ use std::path::{Path, PathBuf};
 pub mod attachments;
 pub mod settings;
 
-/// Storage/protocol cursor. Invalid/partial records are skipped while preserving physical line numbers.
-/// Projection and indexing consume only the current record and prior tool metadata.
 pub trait HistoryCursor {
     fn advance(&mut self) -> Option<(usize, Option<String>)>;
     fn project(&mut self) -> Vec<Value>;
     fn index_tool_calls(&mut self);
-    /// Minimal original timestamp/ancestry facts, never display fallback timestamps.
     fn activity_range_entry(&self, _has_activity: bool) -> Option<Value> {
         None
     }
     fn resume_settings_entry(&self) -> Option<Value> {
         None
     }
-    /// Optional additive facts following a call's stored message. Legacy cursors
-    /// need no new storage/schema; native lookup consumes only the remaining file.
     fn origin_for(&mut self, _tool_call_id: &str) -> Option<Value> {
         None
     }
@@ -50,7 +44,6 @@ pub fn load_session_activity(
         let should_stop =
             stop_message_id.is_some_and(|id| id == message_id.as_deref().unwrap_or(""));
         let projected = cursor.project();
-        // Origin companions are not wall-clock activity.
         let has_activity = projected
             .iter()
             .any(|entry| entry["type"] != "tool-log-origin");
@@ -73,8 +66,6 @@ pub fn load_session_activity(
         )
     });
     let entries = pivan_domain::pi_history::origin::attach_origins(entries);
-    // Only compact user references outside the ordinary tail travel alongside it.
-    // No eager original bodies or wider output window; explicit hydration reads one original.
     let operator_entries: Vec<Value> = if max_entries == 0 {
         Vec::new()
     } else {
@@ -110,9 +101,6 @@ pub fn hydrate_session_activity_entry(
                 .as_ref()
                 .is_some_and(|id| message_id.as_ref() == Some(id))
         {
-            // Preserve legacy output lookup behavior, but operator reads require
-            // all supplied stable identity facts to agree. A stale line must not
-            // silently select another saved user's text.
             if matches!(original_type, "user-input" | "initial-prompt")
                 && (reference
                     .line_number
@@ -153,7 +141,6 @@ pub fn hydrate_session_activity_entry(
     Err("Referenced session entry was not found in the session history file".to_string())
 }
 
-/// Read-only discovery metadata; persisted identity is not the public filename-derived ID.
 #[derive(Clone, Debug, Default)]
 pub struct SessionCatalogMeta {
     pub label: String,
@@ -162,8 +149,6 @@ pub struct SessionCatalogMeta {
     pub session_id: Option<String>,
 }
 
-/// Native adapter returns candidates in descending mtime/path order. Picker metadata
-/// comes from durable records; legacy list/name callers retain their own readers.
 pub trait SessionCatalog {
     fn candidates(&self) -> Vec<PathBuf>;
     fn read_meta(&mut self, path: &Path) -> SessionCatalogMeta;
@@ -172,8 +157,6 @@ pub trait SessionCatalog {
     }
 }
 
-/// Picker-only pages. Preserve the native stat-recency/path order for both browse
-/// and whole-catalog search, so page boundaries never mix two ordering policies.
 pub fn session_page(
     catalog: &mut impl SessionCatalog,
     query: &str,
@@ -248,8 +231,6 @@ pub fn collect_sessions(catalog: &mut impl SessionCatalog, limit: usize) -> Vec<
     collect_matching_sessions(catalog, limit, "")
 }
 
-/// Blank queries retain bounded recent discovery. Search evaluates every candidate;
-/// matching labels/paths/session-header IDs are never silently truncated to the recent window.
 pub fn search_sessions(
     catalog: &mut impl SessionCatalog,
     recent_limit: usize,
@@ -274,7 +255,6 @@ fn collect_matching_sessions(
         .into_iter()
         .take(limit)
         .filter_map(|path| {
-            // Preserve lazy filename admission for legacy callers.
             path.file_stem()?.to_str()?;
             let meta = catalog.read_meta(&path);
             matching_session(&path, meta, query)

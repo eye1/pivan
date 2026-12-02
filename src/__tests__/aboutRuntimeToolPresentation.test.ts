@@ -6,7 +6,6 @@ import {
   groupRuntimeTools,
 } from "../features/preferences/domain/aboutSummary";
 
-// Classify one row through the public grouping seam the dialog and copy use.
 function presentRuntimeTool(row: RuntimeToolDiagnostic) {
   const found = groupRuntimeTools([row])
     .flatMap((group) => group.tools)
@@ -15,7 +14,6 @@ function presentRuntimeTool(row: RuntimeToolDiagnostic) {
   return found;
 }
 
-// Labels match the native collector's row() mapping.
 const ABOUT_INFO: AboutInfo = {
   appName: "Pivan",
   packageName: "pivan",
@@ -67,7 +65,6 @@ function tool(
   };
 }
 
-// Deliberately mixed input order: detected first, provided last.
 const MIXED: RuntimeToolDiagnostic[] = [
   tool("npm", { source: "app PATH", status: "available", version: "10.9.9", path: "/nvm/npm" }),
   tool("gh", {
@@ -107,7 +104,6 @@ describe("About runtime tool presentation", () => {
   it("lists Pivan-provided tools first and keeps Node then npm adjacent", () => {
     const groups = groupRuntimeTools(MIXED);
     expect(groups.map((group) => group.title)).toEqual(["Pivan-provided", "Not Pivan-provided"]);
-    // Stable within-group order follows input order; the spec requires stability, not a fixed sort.
     expect(groups[0].tools.map((item) => item.tool.id)).toEqual(["git", "python", "pi"]);
     expect(groups[1].tools.map((item) => item.tool.id)).toEqual(["node", "npm", "gh"]);
   });

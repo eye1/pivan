@@ -541,7 +541,6 @@ describe("MemoryIndicator", () => {
         expect(screen.getByRole("button", { name: "Copy values" })).toBeInTheDocument();
       }
       view.unmount();
-      // jsdom schedules zero-delay selectionchange events when modal focus moves.
       await advance(0);
       expect(vi.getTimerCount()).toBe(0);
     },
@@ -747,7 +746,7 @@ describe("MemoryIndicator", () => {
     render(<MemoryIndicator />);
     await act(async () => {});
     details();
-    expect(chartPoints()).toHaveLength(1); // only the fresh run's own sample
+    expect(chartPoints()).toHaveLength(1);
     expect(chartReloadLines()).toEqual([]);
   });
 
@@ -781,10 +780,8 @@ describe("MemoryIndicator", () => {
     expect(chartElement).toHaveClass("memory-history-chart");
     const initial = setOptionCalls();
     expect(initial).toBeGreaterThan(0);
-    // The one-second clock alone must not redraw within the same minute.
     await advance(5_000);
     expect(setOptionCalls()).toBe(initial);
-    // The next minute's sample redraws once, without a second chart or extra polls.
     await advance(60_000);
     expect(chartInstances()).toHaveLength(1);
     expect(chartPoints()).toHaveLength(2);
@@ -837,7 +834,6 @@ describe("MemoryIndicator", () => {
       })),
       reloads: [{ sequence: 1, atMs: now - 21_600_000 }],
     };
-    // An unavailable current measurement must not promote retained geometry to last-good.
     const cut = unavailable({ history });
     const hydrated = acceptMemoryAttempt(emptyMemoryDisplayState(), cut, now);
     expect(hydrated.trend.samples).toHaveLength(361);
@@ -928,7 +924,7 @@ describe("MemoryIndicator", () => {
     await act(async () => old(snapshot({ appIdentity: "old-native", appFootprintKb: 999999 })));
     expect(indicator()).toHaveTextContent(/^96M$/);
     await advance();
-    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(3); // disposed collector cannot schedule
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(3);
     expect(indicator()).toHaveTextContent(/^96M$/);
   });
 
@@ -950,7 +946,6 @@ describe("MemoryIndicator", () => {
       }),
     );
     await advance();
-    // Jump the wall clock, then tick pruning once rather than rendering 21,600 clock ticks.
     vi.setSystemTime(Date.now() + MEMORY_TREND_CONSTANTS.historyWindowMs + 1);
     await advance(1000);
     mounted.rerender(<MemoryIndicator visible />);

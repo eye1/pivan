@@ -1,4 +1,3 @@
-"""Disposable retention seeds must be quiescent before independent byte copies."""
 import shutil
 import subprocess
 
@@ -17,8 +16,6 @@ def test_all_retention_seeds_keep_real_maintenance_synchronous(workspace_seed, r
     for index, root in enumerate((workspace_seed, *repository_seed)):
         for option in ("gc.autoDetach", "maintenance.autoDetach"):
             assert git(root, "config", "--local", "--get", option) == "false"
-        # Actual automatic maintenance remains supported, not mocked or disabled.
-        # Only copies mutate, never the session seed itself.
         copied = tmp_path / f"copy-{index}"
         shutil.copytree(root, copied)
         git(copied, "maintenance", "run", "--auto")

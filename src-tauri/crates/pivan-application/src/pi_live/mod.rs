@@ -1,6 +1,3 @@
-//! Live session use cases. Adapters own processes, scheduling, locks and wire I/O.
-//! Opaque admission is held across preparation and installation, then transferred
-//! to the registered session at the existing native lifetime boundary.
 use pivan_domain::pi_live::{CommandIntent, PiRpcEvent};
 
 pub trait CommandChannel {
@@ -10,9 +7,6 @@ pub trait CommandChannel {
     fn write(&mut self) -> Result<(), String>;
 }
 
-/// Broken successor evidence cannot block cancellation/recovery. Start/creation
-/// invalidation failures still reject identity-changing commands before write.
-/// A successful write means acceptance by transport, not completion of a run.
 pub fn send(intent: CommandIntent, channel: &mut impl CommandChannel) -> Result<(), String> {
     if intent != CommandIntent::Continue {
         let _ = channel.cancel_successor();
@@ -48,8 +42,6 @@ pub fn start(runtime: &mut impl Startup) -> Result<(), String> {
     runtime.retain(lease, prepared)
 }
 
-/// Pipe capture errors preserve the existing adapter's partial effects. A failed
-/// registration explicitly kills/waits the owned process before returning.
 pub trait ProcessInstallation: Sized {
     fn capture(&mut self) -> Result<(), String>;
     fn register(&mut self) -> Result<(), String>;
@@ -67,17 +59,11 @@ pub fn install(mut process: impl ProcessInstallation) -> Result<(), String> {
     Ok(())
 }
 
-/// Publication is best effort, as before. A failed UI delivery is not a new
-/// process/authority failure and must not suppress later facts or settlement.
 pub trait EventSink {
     fn publish(&mut self, event: PiRpcEvent);
     fn status(&mut self, status: &str);
 }
 
-/// Only authoritative settlement and explicit transport errors settle native
-/// channels. Command responses (including rejected prompts), assistant failures,
-/// agent_end, retry and compaction remain nonterminal facts. Pi/frontend retain
-/// their existing acceptance and current-run reconciliation authority.
 pub fn project(event: PiRpcEvent, sink: &mut impl EventSink) -> Option<bool> {
     let status = match &event {
         PiRpcEvent::AgentStart | PiRpcEvent::TurnStart => Some("running"),
@@ -97,8 +83,6 @@ pub fn project(event: PiRpcEvent, sink: &mut impl EventSink) -> Option<bool> {
     boundary
 }
 
-/// A decoded stream observation. Framing, skipped records and I/O errors remain
-/// adapter concerns; a blank/skipped record is not EOF.
 pub enum StreamItem {
     Event(PiRpcEvent),
     Skip,
@@ -107,8 +91,6 @@ pub enum StreamItem {
 
 pub trait LiveStream: EventSink {
     fn next(&mut self) -> Result<StreamItem, String>;
-    /// None when explicitly removed or the process exited successfully; otherwise
-    /// the adapter supplies the existing unexpected-exit diagnostic.
     fn eof_failure(&mut self) -> Option<String>;
     fn settle_start(&mut self, cancelled: bool) -> Result<(), String>;
     fn settle_successor(&mut self, cancelled: bool) -> Result<(), String>;

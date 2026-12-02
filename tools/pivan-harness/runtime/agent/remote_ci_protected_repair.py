@@ -1,7 +1,3 @@
-"""Repair-local protected-run admission and repository/exact-base epic binding.
-
-No observation, catalog write, guided provenance or worker authority is produced.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -103,10 +99,10 @@ def inspect(workspace, raw, *, query):
         detail = str(exc).removeprefix("rerun CI proof unavailable: ")
         raise ValueError(f"Protected job inventory unavailable: {detail}. No partial repair admitted.") from exc
     final_run = query(["api", endpoint])
-    verify(final_run)  # Rerun/recovery while paginating invalidates the whole snapshot.
+    verify(final_run)
     require(final_run["conclusion"] == run["conclusion"], "protected run conclusion changed during inspection; refresh Remote CI")
     require(provider.repository(repo, numeric) == (numeric, repo), "provider repository changed during inspection")
-    provider.tip(repo, locator["branch"])  # Protection removal during job acquisition also refuses.
+    provider.tip(repo, locator["branch"])
     failures = [{"jobId": int(job["detailsUrl"].rsplit("/", 1)[1]), "name": job["name"],
                  "jobUrl": job["detailsUrl"], "conclusion": job["conclusion"]}
                 for job in jobs if job["conclusion"] in {"failure", "timed_out", "action_required"}]
@@ -116,8 +112,6 @@ def inspect(workspace, raw, *, query):
     facts = {**locator, "workspace": str(workspace), "workspaceIdentity": before,
              "failures": sorted(failures, key=lambda job: job["jobId"])}
     if not jobs:
-        # Empty is valid only after complete acquisition and the final identity rechecks.
-        # The run/workflow APIs expose no authoritative root-cause diagnostic here.
         facts["runFailure"] = {"kind": "no-jobs", "status": "completed", "conclusion": run["conclusion"],
                                "runUrl": run["html_url"], "cause": None}
     require(identity(workspace) == before, "selected workspace directory changed during inspection")
@@ -137,7 +131,6 @@ def eligible_epic(workspace, raw):
 
 
 def bind_epic(workspace, raw, repository, base, module):
-    """Require declared logical identity, reviewed exact-base setup and clone origin."""
     epic = eligible_epic(workspace, raw)
     catalog = epic / "repos.json"
     body = text(catalog)
@@ -158,7 +151,6 @@ def bind_epic(workspace, raw, repository, base, module):
 
 
 def declared_clones(epic, repository, module):
-    """Only catalog-declared logical clones with the exact fetch/push provider origin."""
     sys_path = str(Path(__file__).resolve().parent.parent)
     import sys
     if sys_path not in sys.path:
@@ -183,7 +175,6 @@ def declared_clones(epic, repository, module):
 
 
 def declared_repository(body, repository):
-    """Positive saved repository evidence only; this never admits invalid setup."""
     catalog = json.loads(body, object_pairs_hook=unique)
     require(isinstance(catalog, dict), "repository declarations unavailable")
     document = catalog.get("ciExpectations")
@@ -210,7 +201,6 @@ def epics(workspace, repository, base, module):
         epic = workspace / "epics" / name
         matched = False
         try:
-            # Cancelled is deliberately not made a new Repair destination.
             if text(epic / "epic.md").splitlines().count("**Status:** ❌ Cancelled") == 1:
                 continue
             eligible_epic(workspace, str(epic))
@@ -222,7 +212,6 @@ def epics(workspace, repository, base, module):
                 continue
             destination = bind_epic(workspace, str(epic), repository, base, module)
         except (ValueError, RuntimeError, OSError, KeyError, TypeError) as error:
-            # Acquisition uncertainty is not proof that no owning epic exists.
             reason = (str(error).split(";", 1)[0][:240] + ". "
                       if matched and isinstance(error, (ValueError, RuntimeError)) else "")
             diagnostics.append({"epicPath": str(epic), "label": name,

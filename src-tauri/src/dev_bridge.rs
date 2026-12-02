@@ -260,8 +260,6 @@ fn handle_request<R: Runtime>(
         ));
     }
 
-    // Native inspection admission/revocation must not depend on an open About
-    // dialog, a responsive renderer, or a frontend-reported copy of native state.
     let result = if matches!(
         command_type.as_str(),
         "web-inspector-status" | "web-inspector-revoke"
@@ -326,7 +324,6 @@ fn inspection_action(payload: &JsonValue, identity: &str) -> Result<Option<bool>
     if request.expected_app_identity != identity {
         return Err((409, "native inspection process identity changed".into()));
     }
-    // No wire value can request Some(true). Revoke is idempotent, never a toggle.
     Ok(match request.command {
         InspectionCommand::Status => None,
         InspectionCommand::Revoke => Some(false),
@@ -343,8 +340,6 @@ fn native_inspection_command<R: Runtime>(
     let window = app
         .get_webview_window("main")
         .ok_or_else(|| (503, "main native WebView unavailable".into()))?;
-    // This handler runs on the bridge thread. inspect dispatches to the UI thread
-    // and returns acknowledged native state with its existing bounded timeout.
     let status = tauri::async_runtime::block_on(crate::web_inspector_ops::inspect(window, action))
         .map_err(|_| (503, "native inspection acknowledgement unavailable".into()))?;
     Ok(serde_json::json!({

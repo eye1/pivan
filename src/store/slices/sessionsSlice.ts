@@ -29,7 +29,6 @@ export interface TaskCreationDelivery {
 
 export interface SessionsState {
   byId: Record<number, SessionState>;
-  /** Receipt acknowledgments survive artifact clearing and explicit task switches. */
   taskCreationByRpcId?: Record<string, TaskCreationDelivery>;
 }
 

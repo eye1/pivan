@@ -17,7 +17,6 @@ type Entry = {
   bytes: number;
 };
 
-/** Pure calculated rows, never observations, DOM or read authority. */
 export function createDiffRowCache({
   maxBytes = 8 * 1024 * 1024,
   maxEntries = 8,
@@ -47,8 +46,6 @@ export function createDiffRowCache({
           Object.freeze(row),
         ),
       );
-      // Conservative UTF-16 allocation estimate, including duplicated row text,
-      // row objects/array slots and entry bookkeeping; not a heap measurement.
       const bytes =
         512 +
         2 * (original.length + modified.length) +

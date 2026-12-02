@@ -17,7 +17,6 @@ import {
 import { createContextSnapshot } from "../application/contextSnapshot";
 import { contextCompositionReceived } from "../state/piRpcSlice";
 
-/** Visibility owns reads; the existing session slice owns only compact projected facts. */
 export function useContextComposition(sessionId: string | null, visible: boolean) {
   const dispatch = useAppDispatch();
   const connected = useAppSelector((s) =>

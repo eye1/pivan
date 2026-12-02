@@ -1,8 +1,5 @@
-"""Frozen T1255 incident/provider replay. No live queries or implicit green answers."""
 import sys
 
-# Every real CLI query first probes fake gh's version. This native-binary-shaped
-# response needs no fixture imports/corpus decoding; retain its exact query log.
 if __name__ == '__main__' and sys.argv[1:] == ['--version']:
     with open('queries.jsonl', 'a') as stream:
         stream.write('["--version"]\n')
@@ -25,11 +22,6 @@ def load():
     with gzip.open(DATA, "rt") as stream:
         return json.load(stream)
 
-
-# Two original complementary receipts prove all five incidents (frontend input
-# coverage and Rust input coverage). No fields/proofs are synthesized. The full
-# 20-candidate search remains in the in-process incident/negative tests; the
-# public process boundary need not pay adapter startup for that policy again.
 REPLAY_WITNESSES = {'T1223': 37607419177, 'T1239': 37688508869,
                     'T1242': 37743621292, 'T1244': 37683107546, 'T1245': 37743976454}
 REPLAY_REPLACEMENTS = {REPLAY_WITNESSES['T1242'], REPLAY_WITNESSES['T1245']}
@@ -50,11 +42,6 @@ CURRENT_MANIFEST_FIELDS = LEGACY_MANIFEST_FIELDS + ",attempt,workflowDatabaseId,
 
 
 def manifest_projection(args, *, current=False):
-    """Accept only T1307's exact additive projection; frozen facts stay absent.
-
-    Do not synthesize attempt/version fields from run IDs or successful badges.
-    These old captures therefore remain conservative persistent-cache misses.
-    """
     args = list(args)
     if args[:2] == ["run", "list"] and args[-2:] in (["--json", LEGACY_MANIFEST_FIELDS], ["--json", CURRENT_MANIFEST_FIELDS]):
         args[-1] = CURRENT_MANIFEST_FIELDS if current else LEGACY_MANIFEST_FIELDS
@@ -72,7 +59,6 @@ def query(args, responses):
 
 
 def captured_query(args, root=Path('.')):
-    """Load only this exact frozen receipt, not the entire corpus per gh process."""
     key = json.dumps(manifest_projection(args), separators=(',', ':'))
     filename = hashlib.sha256(key.encode()).hexdigest() + '.json'
     try:
@@ -113,10 +99,6 @@ def setup(root, *, dataset=None):
         (captures / filename).write_text(json.dumps({'key': key, 'receipt': receipt}))
     provider = root / ".test-bin/gh"
     provider.parent.mkdir()
-    # A frozen provider behaves like a cheap native executable, not another
-    # Python/import boundary per query AND version probe (129 of each in replay).
-    # Exact positional matching preserves argument binding; unknown queries fail
-    # closed. The public CLI's real adapter selection/version checks stay intact.
     lines = ['#!/bin/sh',
              'if [ "$#" -eq 1 ] && [ "$1" = --version ]; then',
              '  printf \'%s\\n\' \'["--version"]\' >> queries.jsonl',
@@ -138,8 +120,6 @@ def setup(root, *, dataset=None):
             lines += ['  printf \'%s\\n\' ' + shlex.quote(receipt['error']) + ' >&2',
                       '  exit 2']
         else:
-            # Keep megabytes of tree receipts out of the executable: a shell
-            # would otherwise parse the whole corpus on every version probe.
             filename = hashlib.sha256(key.encode()).hexdigest() + '.stdout'
             (captures / filename).write_text(json.dumps(receipt['data']) + '\n')
             lines += ['  exec /bin/cat ' + shlex.quote('responses/' + filename)]

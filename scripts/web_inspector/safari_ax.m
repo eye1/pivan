@@ -1,4 +1,3 @@
-// Public, opt-in AX effects only. No Apple events, Inspector transport or TCC prompts.
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <libproc.h>
@@ -54,7 +53,6 @@ static NSDictionary *nodeFields(AXUIElementRef element) {
 }
 static NSDictionary *tree(AXUIElementRef element, NSString *path, int depth, BOOL inSheet, int *count) {
     if (++*count > 3000 || depth > 18) return @{ @"truncated": @YES };
-    // Check the role before reading any values from a native file-list container.
     NSString *role = string(attribute(element, kAXRoleAttribute));
     if ([role isEqual:@"AXBrowser"] || (inSheet &&
         ([@[@"AXScrollArea", @"AXTable", @"AXOutline"] containsObject:role])))
@@ -85,7 +83,6 @@ static BOOL key(CGKeyCode code, CGEventFlags flags, const UniChar *characters, N
         if (up) CFRelease(up);
         return NO;
     }
-    // Allocate the release event before posting a press; never intentionally leave a modifier down.
     CGEventRef events[2] = {down, up};
     for (int i = 0; i < 2; i++) {
         CGEventRef event = events[i];

@@ -102,13 +102,10 @@ describe("durable Pi session catalog", () => {
     const ctx = { sessionManager: f.sm, ui: { notify } } as never;
     hooks.get("session_start")!({} as never, ctx);
     expect(f.read().name).toBeNull();
-    // A directory at the exact target deterministically refuses atomic replacement.
     const blocker = f.target();
     const renamedTarget = `${blocker}.kept`;
-    // Preserve bytes separately instead of weakening or skipping publication assertions.
     const old = readFileSync(blocker, "utf8");
     writeFileSync(renamedTarget, old);
-    // EISDIR root setup tests the failure before temp creation, without permission assumptions.
     vi.stubEnv("HOME", join(f.home, "not-a-directory"));
     writeFileSync(join(f.home, "not-a-directory"), "blocked");
     f.state.name = "missed";
@@ -224,7 +221,6 @@ describe("durable Pi session catalog", () => {
     publishSession(f.sm, "fallback", "good");
     expect(() => publishSession(f.sm, "fallback", "x".repeat(70_000))).toThrow("too large");
     expect(f.read().name).toBe("good");
-    // Unique temporary names are never shared with unrelated sessions.
     mkdirSync(join(f.home, "unrelated"));
     expect(readdirSync(join(f.home, ".pi/agent/pivan-session-catalog-v1/records"))).toHaveLength(1);
   });

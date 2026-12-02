@@ -1,4 +1,3 @@
-//! Installation-wide cleanup settings. Reads/saves never schedule maintenance.
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,

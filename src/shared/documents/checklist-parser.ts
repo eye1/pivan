@@ -4,10 +4,6 @@ import type {
   ParsedChecklistSection,
 } from "../taskArtifacts";
 
-// Checklist parsing — canonical schema v1.
-// With rh-checklist.py guaranteeing the format, we can use exact section
-// matching instead of fuzzy heuristics.
-
 function withoutFencedExamples(content: string): string {
   let fence = "";
   return content
@@ -69,7 +65,6 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
 
   flushSection();
 
-  // Legacy summaries are presentation-only exclusions. Raw input is never rewritten.
   const hasLegacySummary = sections.some((s) => isLegacyChecklistSummary(s.heading));
   const presentationSections = sections.filter((s) => !isLegacyChecklistSummary(s.heading));
   const phasesSection = sections.find((s) => s.heading === "Phases");
@@ -100,10 +95,6 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
   };
 }
 
-/**
- * @deprecated Use exact heading matching. Kept for backward compatibility
- * with external callers that may still rely on this normalization.
- */
 export function normalizeChecklistHeading(heading: string) {
   return heading
     .replace(/[👉✅🟡🔴🔵☑️☑]/g, "") // eslint-disable-line no-misleading-character-class
@@ -112,7 +103,6 @@ export function normalizeChecklistHeading(heading: string) {
     .toLowerCase();
 }
 
-/** Match all historically rendered summary headings, only at real section boundaries. */
 export function isLegacyChecklistSummary(heading: string): boolean {
   const normalized = normalizeChecklistHeading(heading);
   return normalized.includes("what's left") || normalized.includes("whats left");
@@ -261,20 +251,12 @@ export function prioritizeIncompleteItems(items: ParsedChecklistItem[]) {
   return [...incomplete, ...complete];
 }
 
-/**
- * Cockpit phase order: unfinished phases keep document order, then completed
- * phases follow in reverse document order. Presentation only; nested items and
- * the Markdown source keep their own order.
- */
 export function prioritizeIncompleteThenReverseCompleted(items: ParsedChecklistItem[]) {
   const incomplete = items.filter((item) => !isChecklistItemComplete(item));
   const complete = items.filter((item) => isChecklistItemComplete(item));
   return [...incomplete, ...complete.reverse()];
 }
 
-// Phase-heading detection for cockpit section sorting
-
-/** True for headings like "Phase 0: …", "Phase 1 — …", "Phase 2 Title". */
 export function isPhaseHeading(heading: string): boolean {
   return /^phase\s+\d/i.test(
     heading
@@ -285,26 +267,16 @@ export function isPhaseHeading(heading: string): boolean {
   );
 }
 
-/**
- * Determine whether a phase section body is fully complete.
- * With canonical format, body contains `- [ ]` / `- [x]` checklist items or
- * emoji/table format (legacy).
- */
 export function isSectionBodyComplete(body: string): boolean {
   const items = parseChecklistSectionItems(body);
   if (items.length > 0) {
     return items.every(isChecklistItemComplete);
   }
-  // Heuristic for table/emoji format (✅ / 🔴 in cells)
   const hasIncomplete = body.includes("\u{1F534}") || /[-*+]\s+\[ \]/.test(body);
   const hasWorkItems = body.includes("\u2705") || body.includes("\u{1F534}") || /\[.?\]/.test(body);
   return hasWorkItems && !hasIncomplete;
 }
 
-/**
- * In cockpit mode, sort ## Phase N sections so incomplete phases come first
- * and completed phases follow in reverse document order. Non-phase sections stay in place.
- */
 export function sortPhaseHeadingSections(
   sections: ParsedChecklistSection[],
 ): ParsedChecklistSection[] {

@@ -1,4 +1,3 @@
-"""Complete empty inventories are run failures, never missing or invented jobs."""
 import json
 from pathlib import Path
 

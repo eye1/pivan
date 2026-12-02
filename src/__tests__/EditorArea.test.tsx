@@ -84,10 +84,6 @@ const {
   };
 });
 
-// ---------------------------------------------------------------------------
-// Store
-// ---------------------------------------------------------------------------
-
 function createTestStore(initialState: Record<string, unknown> = {}) {
   return configureStore({
     reducer: {
@@ -106,10 +102,6 @@ function createTestStore(initialState: Record<string, unknown> = {}) {
     preloadedState: initialState as any,
   });
 }
-
-// ---------------------------------------------------------------------------
-// Mocks
-// ---------------------------------------------------------------------------
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: mockTauriInvoke,
@@ -351,10 +343,6 @@ vi.mock("../features/git/state/explicitCleanup", () => ({
     mockRequestHarnessGitCleanup(dispatch, reasonPath, options),
 }));
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 const WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS = 60_000;
 
 function renderEditorArea(store = createTestStore()) {
@@ -450,10 +438,6 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
     },
   };
 }
-
-// ---------------------------------------------------------------------------
-// EditorArea component tests
-// ---------------------------------------------------------------------------
 
 describe("EditorArea component", () => {
   beforeEach(() => {
@@ -771,7 +755,6 @@ describe("EditorArea component", () => {
         openEditor();
         expect(store.getState().tabs.activationRequestId).toBe(request + 1);
         expect(store.getState().tabs.activeTabId).toBe(logId);
-        // The real preview captures its view on unmount; value/lifetime must survive.
         expect(store.getState().tabs.byId[logId]).toEqual(retained);
         expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
         expect(screen.getByRole("region", { name: "Log text" })).toHaveTextContent("tool output");
@@ -1572,7 +1555,6 @@ describe("EditorArea component", () => {
     renderEditorArea(store);
 
     fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
-    // Dialog should appear instead of calling openPiSession immediately
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: "New AI Session" })).toBeTruthy(),
     );
@@ -1604,7 +1586,6 @@ describe("EditorArea component", () => {
     expect(within(dialog).getByRole("button", { name: "Proceed" })).toBeDisabled();
     expect(mockOpenPiSession).not.toHaveBeenCalled();
 
-    // Switch all modes before canceling to pin the stable frame and bottom action-row contract.
     fireEvent.click(within(modeGroup).getByLabelText(/Resume existing session/));
     expect(within(modeGroup).getByLabelText(/Resume existing session/)).toBeChecked();
     expect(dialog).toHaveAttribute("data-mode", "resume");
@@ -1630,12 +1611,10 @@ describe("EditorArea component", () => {
       expect(screen.queryByRole("dialog", { name: "New AI Session" })).toBeNull(),
     );
 
-    // ⌘⇧N opens the dialog too
     fireEvent.keyDown(window, { key: "n", metaKey: true, shiftKey: true });
     const reopenedDialog = await screen.findByRole("dialog", { name: "New AI Session" });
     expect(within(reopenedDialog).getByLabelText(/Create task/)).toBeChecked();
 
-    // Plain mode triggers the existing manual open contract: no name, label, prompt, or resume picker.
     fireEvent.click(within(reopenedDialog).getByLabelText(/Plain session/));
     fireEvent.click(within(reopenedDialog).getByText("Start plain session"));
     await waitFor(() =>
@@ -2063,7 +2042,6 @@ describe("EditorArea component", () => {
       expect(search).toHaveAttribute("placeholder", "Label, path, session ID or run ID…");
       const pasted = `  ${identifier.toUpperCase()}  `;
       fireEvent.paste(search, { clipboardData: { getData: () => pasted } });
-      // jsdom has no browser default paste insertion; supply the resulting input event.
       fireEvent.change(search, { target: { value: pasted } });
       expect(search).toHaveValue(pasted);
       const first = await within(dialog).findByRole("radio", { name: /Saved attempt 1/ });
@@ -2145,8 +2123,6 @@ describe("EditorArea component", () => {
     fireEvent.change(search, { target: { value: "first" } });
     await waitFor(() => expect(pending.has("first")).toBe(true));
     fireEvent.change(search, { target: { value: "second" } });
-    // A newer query cancels the native generation immediately but cannot admit
-    // another scan until the prior promise settles. No overlapping full scans.
     expect(pending.has("second")).toBe(false);
     expect(mockTauriInvoke).toHaveBeenCalledWith(
       "pi_rpc_list_sessions_snapshot",
@@ -2420,7 +2396,6 @@ describe("EditorArea component", () => {
         name: /harness git.*click to open repair session/i,
       });
       expect(badge).toHaveAttribute("type", "button");
-      // Native Enter/Space activation delivers a detail=0 click; jsdom does not synthesize it.
       const activate = () => fireEvent.click(badge, { detail: activation === "pointer" ? 1 : 0 });
       openIndicatorDetails(badge);
       expect(badge).toHaveFocus();
@@ -2912,9 +2887,7 @@ describe("EditorArea component", () => {
     const tab2 = makeProjectFileTab({ id: "tab-2", name: "file2.md", path: "/ws/file2.md" });
     const store = createTestStore(makeTabStoreState([tab1, tab2], tab1.id));
     const { container } = renderEditorArea(store);
-    // Breadcrumb shows active tab name only
     expect(screen.getByText("file1.ts")).toBeDefined();
-    // Only the active heavyweight panel exists in DOM.
     const panels = container.querySelectorAll(".tab-panel-inner");
     expect(panels).toHaveLength(1);
     expect(panels[0].className).toContain("is-active");

@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Audit task-scoped source worktrees under app-owned and legacy roots.
-
-The CLI is read-only; worktree disposal is owned by the Pivan scheduler. Each item's
-`commands` field records what removal would involve, for diagnosis only.
-"""
 
 from __future__ import annotations
 
@@ -259,11 +254,9 @@ def pr_state(path: Path, branch: str | None) -> tuple[str, str | None]:
 
 
 def process_cwds() -> tuple[dict[str, list[str]], str | None]:
-    """Return cwd path -> pid list. None error means process scan succeeded."""
     if not shutil.which("lsof"):
         return {}, "lsof not available"
     res = run(["lsof", "-nP", "-Fn", "-d", "cwd"], timeout=15)
-    # lsof exits 1 when no rows; that is fine if output is empty.
     if res.code not in (0, 1) or (res.code == 1 and res.stderr and not res.stdout):
         return {}, res.stderr or "lsof process scan failed"
     cwd_map: dict[str, list[str]] = {}

@@ -1,10 +1,3 @@
-"""Disposable closed-task origin refs; current associations, exact-SHA effects.
-
-One sweep-local current catalog and repository/default observation replaces
-history/delivery permission. Effects pin the observed origin and physical clone,
-compare-delete one SHA, and reconcile uncertain attempts without same-sweep replay.
-No local ref/config/history mutation or server-protection bypass is permitted.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -82,7 +75,6 @@ def git(budget, primary, *args, allowed=(0,)):
 
 
 def api(budget, primary, endpoint):
-    """Only essential repository/default identity is requested, once per binding."""
     result = run(budget, primary, "gh", "api", "--hostname", "github.com", "--include", endpoint,
                  allowed=(0, 1, 2, 4))
     header, separator, body = result.stdout.replace("\r\n", "\n").partition("\n\n")
@@ -132,7 +124,6 @@ def valid_ref(budget, primary, branch):
 
 
 def repository(budget, name, root):
-    """Bind the selected workspace explicitly; never rescue it via another clone."""
     if not isinstance(name, str) or not name:
         raise ValueError("repository resolution: missing canonical repository name")
     no_symlink_components(root, root)
@@ -183,7 +174,6 @@ def task_tokens(branch):
 
 
 def qualified_task_pairs(branch):
-    """Adjacent epic/task tokens only; never combine independent name hints."""
     return {(epic.upper(), task.upper()) for epic, task in re.findall(
         r"(?:^|[^A-Za-z0-9])([eE][0-9]{4})[^A-Za-z0-9]+([tT][0-9]{4})(?=$|[^A-Za-z0-9])", branch)}
 
@@ -253,17 +243,12 @@ def live_candidates(root, associations, retention, budget, now):
             budget.contexts.pop(name, None)
             diagnostics.append({"task": None, "resource": "origin-branch", "repository": name,
                                 "remote": "origin", "state": "skipped", "reason": str(exc)[:500]})
-    # Index current claims once after all configured bindings are known. Known
-    # same-origin aliases share conflicts; an unresolved exact claimant retains
-    # that ref without making unrelated missing metadata a wildcard owner.
     for task, repo in associations:
         name = repo.get("name")
         if name in budget.contexts:
             provider = budget.contexts[name]["provider"].lower()
             group = budget.groups.setdefault(provider, {"features": {}, "tasks": {}, "hints": {}, "pairs": {}, "bases": set()})
             feature, base = repo.get("featureBranch"), base_branch(repo.get("baseBranch"))
-            # Keep positive claims even on incomplete rows; unrelated absence
-            # is not a wildcard veto. Validate essentials on the selected owner.
             if isinstance(base, str) and base:
                 group["bases"].add(base)
             if isinstance(feature, str) and feature:
@@ -276,8 +261,6 @@ def live_candidates(root, associations, retention, budget, now):
             for value in (repo.get("featureBranch"), base_branch(repo.get("baseBranch"))):
                 if isinstance(value, str) and value:
                     budget.unresolved_claims.setdefault(value, set()).add(name)
-    # Discovery uses the complete same-origin group too: a logical alias may
-    # carry the only exact custom-name record for an already inventoried clone.
     for name, heads in inventories.items():
         group = budget.groups.get(budget.contexts[name]["provider"].lower(), {})
         for ref in sorted(heads):
@@ -309,7 +292,6 @@ def candidate_repository(root, name, ref, associations, budget):
         if len(tokens) != 1 or len(pairs) > 1 or len(raw_tokens) != len(bounded_tokens):
             raise ValueError("conflicting/missing task-name tokens; preserve")
         if re.search(r"[eE][0-9]{4}", branch):
-            # Partial, embedded or competing epic tokens cannot become legacy hints.
             epics = re.findall(r"[eE][0-9]{4}", branch)
             if len(pairs) != 1 or len(epics) != 1:
                 raise ValueError("malformed/conflicting epic-qualified association; preserve")
@@ -349,7 +331,6 @@ def proof(root, task, repo, now, retention, budget, associations=None):
 
 
 def final_fence(root, task, repo, proven, retention, budget):
-    """Only the concrete clone/origin identity, not another permission proof."""
     primary, common = proven["primary"], Path(proven["identity"][1])
     no_symlink_components(primary, root if primary == root else canonical_root())
     no_symlink_components(common, primary)

@@ -1,8 +1,4 @@
 #!/bin/bash
-# Build the one-step Pivan macOS installer PKG.
-#
-# The unified installer installs Pivan.app and then runs the same audited
-# prerequisite setup helper used by the lower-level prerequisite support PKG.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

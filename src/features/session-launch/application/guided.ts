@@ -22,8 +22,6 @@ export interface GuidedLaunchCapabilities {
   warnings(warnings: string[]): void;
 }
 
-/** Guided launch owns consent/provenance. It is deliberately not ordinary launch.
- * Prompt facts precede landing; actual prompt transport follows landing, as before. */
 export async function launchGuidedSession(
   request: GuidedLaunchRequest,
   ports: GuidedLaunchCapabilities,
@@ -51,7 +49,6 @@ export async function launchGuidedSession(
   current();
   await ports.name(request.sessionName);
   current();
-  // Provenance failure preserves the name and does not block creation.
   await ports.rememberName(request.sessionName).catch(() => {});
   current();
   warnings.push(...(await ports.configure()));

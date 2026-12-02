@@ -1,4 +1,3 @@
-"""Owned CLI failure bounds retain diagnostics and collect inherited pipes."""
 import os
 import sys
 import time

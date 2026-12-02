@@ -34,8 +34,6 @@ function ToolLogLinks({
   references: ToolLogReference[];
   origin?: ToolLogOrigin;
 }) {
-  // Pure renderer fixtures may omit Redux. Production owns navigation through
-  // the normal provider, and only this explicit user gesture invokes the editor.
   const context = useContext(ReactReduxContext);
   const selectedRoot = useSyncExternalStore(
     context?.store.subscribe ?? noSubscribe,

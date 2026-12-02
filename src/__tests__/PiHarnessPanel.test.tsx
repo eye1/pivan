@@ -1,9 +1,3 @@
-/**
- * Smoke tests for PiHarnessPanel surface.
- *
- * Covers: render without crash in connected/idle/running states,
- * status bar elements, and basic UI structure.
- */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
@@ -50,10 +44,6 @@ function trackFeedScrollTop(feed: HTMLDivElement, initialValue: number) {
     getValue: () => value,
   };
 }
-
-// ---------------------------------------------------------------------------
-// Mocks — hoist before imports that consume them
-// ---------------------------------------------------------------------------
 
 const {
   mockSendInput,
@@ -145,7 +135,6 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(() => Promise.resolve()),
 }));
 
-// Mock sub-components to avoid deep rendering
 vi.mock("../features/session-interaction/ui/PiSelectPickerModal", () => ({
   SelectPickerModal: vi.fn(
     ({
@@ -177,7 +166,6 @@ vi.mock("../features/session-interaction/ui/ActivityFeed", () => ({
   ActivityFeed: vi.fn(() => <div data-testid="activity-feed" />),
 }));
 
-// Mock the hooks
 vi.mock("../hooks/usePiRpcEvents", () => ({
   usePiRpcEvents: mockUsePiRpcEvents,
 }));
@@ -190,10 +178,6 @@ vi.mock("../features/session-interaction/hooks/usePiAutocomplete", () => ({
     handleAutocompleteKeyDown: vi.fn(() => false),
   })),
 }));
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 interface RenderOptions {
   sessionStatus?: "disconnected" | "connecting" | "connected" | "idle" | "running" | "error";
@@ -479,10 +463,6 @@ describe("tool badge navigation intent", () => {
   );
 });
 
-// ---------------------------------------------------------------------------
-// Smoke — PiHarnessPanel renders without crash
-// ---------------------------------------------------------------------------
-
 beforeEach(() => {
   mockSendInput.mockReset();
   mockSendAnswer.mockReset();
@@ -527,7 +507,6 @@ it("retains native Session-link read rejection and clears it only after a succes
 describe("PiHarnessPanel — smoke", () => {
   it("renders without crash in idle state", () => {
     renderPanel({ sessionStatus: "idle", isConnected: true, isRunning: false });
-    // Activity feed renders
     expect(screen.getByTestId("activity-feed")).toBeDefined();
   });
 
@@ -546,10 +525,6 @@ describe("PiHarnessPanel — smoke", () => {
     expect(screen.getByTestId("activity-feed")).toBeDefined();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Status bar visibility
-// ---------------------------------------------------------------------------
 
 describe("PiHarnessPanel — scroll policy", () => {
   it("skips no-op auto-follow writes when the feed is already at the bottom", async () => {
@@ -713,8 +688,6 @@ describe("PiHarnessPanel — scroll policy", () => {
       initialFeed.scrollTop = 300;
       fireEvent.scroll(initialFeed);
 
-      // WebKit can clamp the old DOM when its children disappear, before the
-      // parent ref detaches and without another deliberate user scroll.
       if (clampBeforeDetach) initialFeed.scrollTop = 0;
       rerender(<PiHarnessPanel sessionId="s1" isActive={false} />);
       rerender(<PiHarnessPanel sessionId="s1" isActive />);
@@ -829,7 +802,6 @@ describe("PiHarnessPanel — scroll policy", () => {
       await flushAnimationFrames();
     });
     expect(feed.scrollTop).toBe(1300);
-    // No new activity: a hide/show with identical final dimensions still reconciles.
     setFeedMetrics(feed, 1800, 0);
     observed.get(feed)!([], {} as ResizeObserver);
     feed.scrollTop = 0;
@@ -839,7 +811,6 @@ describe("PiHarnessPanel — scroll policy", () => {
       await flushAnimationFrames();
     });
     expect(feed.scrollTop).toBe(1300);
-    // The replacement content also owns the live mutation observer.
     setFeedMetrics(feed, 2000, 500);
     await act(async () => {
       content.appendChild(document.createElement("div"));
@@ -922,7 +893,6 @@ describe("PiHarnessPanel — scroll policy", () => {
     setFeedMetrics(feed, 600, 500);
     await triggerContentResize();
     expect(feed.scrollTop).toBe(100);
-    // Browser scroll delivery after a programmatic clamp must not enable follow.
     fireEvent.scroll(feed);
     setFeedMetrics(feed, 1800, 500);
     act(() => {
@@ -1741,7 +1711,7 @@ describe("PiHarnessPanel — status bar", () => {
       JSON.stringify({ type: "set_thinking_level", level: "off" }),
     );
     expect(mockSendRaw).not.toHaveBeenCalledWith("s1", JSON.stringify({ type: "get_settings" }));
-    expect(screen.getByRole("button", { name: "Think: high" })).toBeDefined(); // confirmation owns the new indicator
+    expect(screen.getByRole("button", { name: "Think: high" })).toBeDefined();
   });
 
   it("rejects delayed capabilities after model changes and never revives A→B→A intent", async () => {

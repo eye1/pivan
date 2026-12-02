@@ -1611,7 +1611,6 @@ describe("PiSessionPanel", () => {
     const state = store.getState() as any;
     expect(state.harness.liveCockpitSessionId).toBe(12);
     expect(state.uiPrefs.cockpitVisible).toBe(true);
-    // T0397 — the operator-selected Trace rail is preserved across the switch.
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("trace");
     expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
@@ -1672,7 +1671,6 @@ describe("PiSessionPanel", () => {
       fireEvent.click(existingTab);
       expect(existingTab.getAttribute("aria-selected")).toBe("true");
 
-      // Redux owns the registration snapshot; each row still gets a fresh store and render.
       store.dispatch(harnessSlice.actions.piRpcSessionRegistered(structuredClone(registration)));
       store.dispatch(harnessSlice.actions.liveSessionChanged(registration.cockpitSessionId));
       const newTab = await screen.findByRole("tab", {
@@ -1875,7 +1873,6 @@ describe("PiSessionPanel", () => {
         JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
       ),
     );
-    // Should NOT send the App Settings default model (gpt-4)
     const calls = mockPiRpcSendRaw.mock.calls;
     const modelCalls = calls.filter(
       ([_sid, payload]: [string, string]) =>
@@ -1911,7 +1908,6 @@ describe("PiSessionPanel", () => {
         JSON.stringify({ type: "set_thinking_level", level: "high" }),
       ),
     );
-    // Should NOT send the App Settings default thinking level (low)
     const calls = mockPiRpcSendRaw.mock.calls;
     const thinkingCalls = calls.filter(
       ([_sid, payload]: [string, string]) =>
@@ -1931,7 +1927,6 @@ describe("PiSessionPanel", () => {
       const state = store.getState() as any;
       expect(state.uiPrefs.workspaceError).toContain("Model override could not be applied");
     });
-    // Session should still register (connected)
     await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
     const state = store.getState() as any;
     expect(state.harness.piRpcSessionIds).toEqual([7]);

@@ -4,31 +4,25 @@ import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 
 export type QueuedInputMode = "followUp" | "steer";
 
-/** The single operator message waiting in Pi's queue; never persisted. */
 export interface QueuedInput {
   requestId: string;
   mode: QueuedInputMode;
   text: string;
   status: "pending" | "queued" | "cancelling";
-  /** Correlates the `clear_queue` reply while cancelling. */
   cancelRequestId?: string;
-  /** A queue fact for this entry's mode has shown it waiting in Pi. */
   seen?: boolean;
 }
 
-/** One-shot text for the composer, consumed by the input controller. */
 export interface QueuedInputReturn {
   id: number;
   text: string;
 }
 
 function giveBack(session: PiRpcSessionState, text: string) {
-  // Ids never repeat within a session, so a consumed hand-back cannot mask the next one.
   session.queuedInputReturnSeq = (session.queuedInputReturnSeq ?? 0) + 1;
   session.queuedInputReturn = { id: session.queuedInputReturnSeq, text };
 }
 
-/** Returns false when there is nothing to cancel or a cancel is already in flight. */
 function beginQueueCancel(session: PiRpcSessionState, cancelRequestId: string): boolean {
   const entry = session.queuedInput;
   if (!entry || entry.status === "cancelling") return false;
@@ -37,7 +31,6 @@ function beginQueueCancel(session: PiRpcSessionState, cancelRequestId: string): 
   return true;
 }
 
-/** Applies Pi's prompt disposition; returns the text when it became an ordinary prompt. */
 function settleQueuedDisposition(
   session: PiRpcSessionState,
   requestId: string,
@@ -57,7 +50,6 @@ function settleQueuedDisposition(
   return { started: entry.text };
 }
 
-/** The prompt was refused or never reached Pi: nothing is queued, keep the text. */
 function rejectQueuedInput(session: PiRpcSessionState, requestId: string) {
   const entry = session.queuedInput;
   if (!entry || entry.requestId !== requestId) return;
@@ -65,7 +57,6 @@ function rejectQueuedInput(session: PiRpcSessionState, requestId: string) {
   giveBack(session, entry.text);
 }
 
-/** Pi's queue snapshot; returns the text when the entry left the queue by delivery. */
 function observeQueueCounts(
   session: PiRpcSessionState,
   counts: { steeringCount: number; followUpCount: number },
@@ -77,8 +68,6 @@ function observeQueueCounts(
     entry.seen = true;
     return null;
   }
-  // A cancel also empties the queue; its own reply decides between restore and delivery.
-  // A count that never showed this entry waiting in its own mode is not delivery.
   if (entry.status === "cancelling" || !entry.seen) return null;
   session.queuedInput = undefined;
   return entry.text;
@@ -96,7 +85,6 @@ function settleQueueClear(
     giveBack(session, texts.join("\n\n"));
     return { restoredCount: texts.length };
   }
-  // Pi had nothing left to clear: our message was delivered before the cancel landed.
   return { delivered: ours ? entry?.text : undefined, restoredCount: 0 };
 }
 
@@ -111,7 +99,6 @@ function consumeQueuedInputReturn(session: PiRpcSessionState, id: number) {
   if (session.queuedInputReturn?.id === id) session.queuedInputReturn = undefined;
 }
 
-/** Local queue facts cannot outlive their connection or session identity. */
 export function resetQueuedInput(session: PiRpcSessionState) {
   session.queuedInput = undefined;
 }
@@ -119,7 +106,6 @@ export function resetQueuedInput(session: PiRpcSessionState) {
 type AddActivity = (session: PiRpcSessionState, entry: PiRpcActivityEntry) => void;
 type SessionAction<T> = PayloadAction<{ sessionId: string } & T>;
 
-/** Reducers for operator input: prompt acknowledgment and the single queued message. */
 export function createOperatorInputReducers(addActivity: AddActivity) {
   const userInput = (session: PiRpcSessionState, text: string) =>
     addActivity(session, { type: "user-input", text, ts: Date.now() });
@@ -147,7 +133,6 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
       if (!session) return;
       const queued = settleQueuedDisposition(session, requestId, disposition);
       if (queued) {
-        // The run ended first: Pi started this message as an ordinary prompt.
         if (queued.started !== undefined) userInput(session, queued.started);
         return;
       }
@@ -187,7 +172,6 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
     ) {
       const session = state.sessions[action.payload.sessionId];
       const delivered = session ? observeQueueCounts(session, action.payload) : null;
-      // Pi delivered it: this is the one moment the message joins the transcript.
       if (session && delivered !== null) userInput(session, delivered);
     },
 

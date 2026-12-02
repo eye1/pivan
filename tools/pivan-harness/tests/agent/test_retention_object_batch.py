@@ -1,4 +1,3 @@
-"""Immutable-read amplification and fail-closed framing on disposable real Git."""
 import json
 import subprocess
 from datetime import timedelta
@@ -32,7 +31,7 @@ def test_noisy_candidate_uses_one_object_child_not_one_per_revision(workspace, m
         second = provenance.snapshot(root, [task], scratch=True)
     assert first == second
     objects = [args for args in calls if 'show' in args or 'cat-file' in args]
-    assert len(objects) <= 2, objects  # One cold candidate batch; exact immutable warm reuse.
+    assert len(objects) <= 2, objects
     assert git(root, 'status', '--porcelain') == ''
 
 
@@ -46,8 +45,6 @@ def test_head_change_during_batch_or_cached_snapshot_refuses(workspace, monkeypa
     original = provenance.prefetch
     def changed(root, requests):
         original(root, requests)
-        # A same-bytes reopen/reclose can hide behind task-writer equality;
-        # exact HEAD binding must catch commits during the immutable read too.
         git(root, 'commit', '--allow-empty', '-m', 'concurrent history change')
     monkeypatch.setattr(provenance, 'prefetch', changed)
     with pytest.raises(ValueError, match='history changed during snapshot'):
@@ -109,7 +106,7 @@ def test_batch_errors_never_become_absence(workspace, monkeypatch, damage):
     with pytest.raises(ValueError):
         objects.read(root, [oid], lambda: 1)
     if damage in ('size', 'missing', 'stderr', 'header', 'type'):
-        assert len(calls) == 1  # Oversized bodies are never requested.
+        assert len(calls) == 1
 
 
 def test_batch_missing_path_requires_valid_revision_and_tree(workspace):

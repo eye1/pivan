@@ -44,7 +44,7 @@ fn concurrent_admission_has_one_owner_and_no_time_based_expiry() {
                 let owner = Ownership::acquire(&root, &index.to_string()).unwrap();
                 barrier.wait();
                 let admitted = owner.transcript(&path).is_ok();
-                barrier.wait(); // All contenders finish while the winner still owns its lease.
+                barrier.wait();
                 admitted
             })
         })

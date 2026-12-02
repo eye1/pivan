@@ -23,9 +23,7 @@ export type KanbanStartRequest = {
 };
 type AdmissionResult = { status: string; taskPath?: string; message?: string };
 type Model = { provider: string; id: string };
-/** Session values only; wire envelopes, aliases and timeouts belong to the adapter. */
 export type KanbanSessionOperations = {
-  /** Resolves only after this prompt's positive Pi preflight acceptance. */
   startInput(sessionId: string, input: string): Promise<void>;
   readCurrentModel(sessionId: string): Promise<Model | null>;
   setModel(sessionId: string, model: Model): Promise<void>;
@@ -43,7 +41,6 @@ type ShellContext = {
   taskPath?: string | null;
 };
 type PromptIdentity = { taskId: string; runId: string };
-/** Each capability exposes the existing operation, not transaction/recovery authority. */
 export type KanbanRunCapabilities = {
   files: {
     read(path: string): Promise<string>;
@@ -181,7 +178,6 @@ export type KanbanRunCapabilities = {
     userInput(rpcSessionId: string, text: string): void;
     error(message: string | null): void;
   };
-  /** Version of the running operator app, not a task source checkout. */
   runtimeVersion(): Promise<string | null>;
   clock: {
     timestamp(): string;

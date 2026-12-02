@@ -1,5 +1,3 @@
-//! Read-only allocated-block observation. Every descent is descriptor-relative,
-//! O_NOFOLLOW, identity checked and confined to the selected root's device.
 #[cfg(test)]
 use std::collections::{HashMap, HashSet};
 mod incremental;
@@ -28,8 +26,6 @@ use super::Category;
 const MAX_BYTES: u64 = (1 << 53) - 1;
 const MAX_DEPTH: usize = 128;
 
-/// Called only for an opened directory inside the already admitted tmp tree.
-/// The shape is relative to that physical root, never a suffix or alias target.
 fn physical_disposable(tmp: &Path, path: &Path) -> bool {
     let Ok(relative) = path.strip_prefix(tmp) else {
         return false;
@@ -84,7 +80,6 @@ impl Node {
     }
     fn at(fd: RawFd, name: &CStr) -> std::io::Result<Self> {
         let mut raw = std::mem::MaybeUninit::<libc::stat>::uninit();
-        // No target is followed, including FIFO/socket/symlink entries.
         if unsafe {
             libc::fstatat(
                 fd,
@@ -97,8 +92,6 @@ impl Node {
             return Err(std::io::Error::last_os_error());
         }
         let m = unsafe { raw.assume_init() };
-        // Linux dev_t is already u64; Darwin needs the existing widening cast.
-        // Keep the platform types explicit rather than suppressing Clippy.
         #[cfg(target_os = "linux")]
         let device = m.st_dev;
         #[cfg(not(target_os = "linux"))]
@@ -132,7 +125,6 @@ impl Node {
     fn identity(self) -> (u64, u64) {
         (self.device, self.inode)
     }
-    /// Mutable content metadata is not a containment invariant.
     fn same_directory(self, other: Self) -> bool {
         self.directory
             && other.directory
@@ -167,7 +159,6 @@ fn open_at(parent: RawFd, name: &CString) -> std::io::Result<File> {
     }
 }
 
-/// Pin all ancestors without resolving aliases. No ancestor is enumerated.
 fn pin(path: &Path) -> std::io::Result<File> {
     if !path.is_absolute() || path == Path::new("/") {
         return Err(std::io::Error::other("unsafe storage root"));

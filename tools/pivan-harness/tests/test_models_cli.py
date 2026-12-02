@@ -1,4 +1,3 @@
-"""Exercise discovery's public JSON boundary on disposable live-channel records."""
 import fcntl
 import json
 import os

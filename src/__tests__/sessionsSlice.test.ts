@@ -7,8 +7,6 @@ import {
 } from "../store/slices/sessionsSlice";
 import type { SessionsState } from "../store/slices/sessionsSlice";
 
-// ---------------------------------------------------------------------------
-
 const emptyState: SessionsState = { byId: {} };
 
 function reduce(
@@ -18,12 +16,9 @@ function reduce(
   return actions.reduce((s, a) => sessionsSlice.reducer(s, a) as SessionsState, state);
 }
 
-// Helper to seed a session with a task path
 function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
   return reduce(state, taskRemembered({ sessionId: sid, taskPath: "/ws/epics/E0001/T0001" }));
 }
-
-// ---------------------------------------------------------------------------
 
 describe("sessionsSlice — task remembered", () => {
   it("sets task path", () => {

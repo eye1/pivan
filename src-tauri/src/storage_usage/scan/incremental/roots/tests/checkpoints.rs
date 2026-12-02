@@ -1,6 +1,5 @@
 use super::*;
 
-// Count-derived, wide-number observations; never read an operator inventory.
 fn inventory(
     f: &Fixture,
     roots: usize,
@@ -47,7 +46,7 @@ fn inventory(
                     n
                 } else {
                     (n - identities + 1) % identities
-                }; // second observation belongs to another root
+                };
                 Membership {
                     node: Node {
                         device: u64::MAX - 3,
@@ -141,8 +140,6 @@ fn scalable_checkpoint_roundtrip() {
     }
 }
 
-// Explicit multi-process native smoke entry. The caller supplies a fresh disposable
-// root; separate seed/reload/recover invocations exercise the real filesystem owner.
 #[test]
 #[ignore = "requires an explicit isolated smoke root and phase"]
 fn native_checkpoint_process_smoke() {

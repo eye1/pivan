@@ -1,18 +1,8 @@
-"""Two CI-only pytest batches; local/standalone full-suite entry points stay full.
-
-Historical family phase sums guide scheduling, never cache results or omit new
-files. Assignment is deterministic and file-cohesive; every collected item goes
-to exactly one batch. Each CI job uses four workers, eight across both machines.
-"""
 from collections import Counter
 import math
 
 import pytest
 
-
-# Run 44432082561/1 (e19cbdfc), four workers per Linux batch. Top reported
-# family phase sums across concurrent workers (not CPU/wall seconds).
-# Unknown/new files use a bounded count estimate and are always enrolled.
 FAMILY_COSTS = {
     "agent/test_workspace_operational_publish.py": 242.63,
     "agent/test_workspace_publish_recovery.py": 215.73,
@@ -34,7 +24,6 @@ COSTS = {"tools/pivan-harness/tests/" + name: value for name, value in FAMILY_CO
 
 
 def partition(nodeids, costs=COSTS):
-    """Return two disjoint complete lists, stable even if collection is reordered."""
     if len(nodeids) != len(set(nodeids)):
         raise ValueError("duplicate collected test identity")
     counts = Counter(node.split("::", 1)[0] for node in nodeids)

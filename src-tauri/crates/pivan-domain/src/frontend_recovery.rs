@@ -1,4 +1,3 @@
-//! Same-process UI checkpoint. It carries prior intent, never execution authority.
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -197,7 +196,6 @@ impl Checkpoint {
     }
 }
 
-/// One checkpoint, not a workspace catalog or a session store. Root changes discard it.
 #[derive(Default)]
 pub struct CheckpointOwner {
     document: u64,

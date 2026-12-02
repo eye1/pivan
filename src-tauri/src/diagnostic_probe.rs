@@ -1,4 +1,3 @@
-//! Bounded, non-interactive subprocess output for read-only diagnostics.
 use std::io::Read;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
@@ -61,8 +60,6 @@ pub(crate) fn output_cancellable(
     let deadline = Instant::now() + timeout;
     let status = loop {
         if cancelled.load(std::sync::atomic::Ordering::Acquire) {
-            // Let signal-aware helpers abort their own detached child groups
-            // before our bounded hard-kill fallback. Never signal stored PIDs.
             #[cfg(unix)]
             unsafe {
                 libc::kill(-(child.id() as i32), libc::SIGTERM);
@@ -80,8 +77,6 @@ pub(crate) fn output_cancellable(
             Err(error) => break Err(error.to_string()),
         }
     };
-    // Also close inherited pipes held by descendants; never wait indefinitely
-    // for a version wrapper that leaves children running.
     #[cfg(unix)]
     unsafe {
         libc::kill(-(child.id() as i32), libc::SIGKILL);

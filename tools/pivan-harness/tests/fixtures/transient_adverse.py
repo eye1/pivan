@@ -1,4 +1,3 @@
-"""Synthetic partial snapshots over a sanitized rerun provider replay."""
 import copy
 import gzip
 import json
@@ -16,8 +15,6 @@ def dataset(*, sentinels=False):
         receipt.update(status='in_progress', conclusion=None)
         receipt['checks'] = copy.deepcopy(receipt['checks'][:2])
         receipt['checks'][1].update(status='in_progress', conclusion=None)
-    # The saved last observation is nullable while retained history explicitly
-    # identifies the old attempt, as in the reported incident shape.
     for receipt in ci['runHistory']:
         receipt['attempt'] = 1
     with gzip.open(Path(__file__).with_name('t1569_partial_adverse.json.gz'), 'rt') as stream:
@@ -35,7 +32,6 @@ def setup(root, *, sentinels=False):
 
 
 def projection():
-    """Fresh public observer output for the unchanged widget, never a green mock."""
     import subprocess
     import tempfile
     from fixtures import async_ci_native

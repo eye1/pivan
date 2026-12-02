@@ -1,4 +1,3 @@
-"""Real shell/process tests; fake only build commands and the dev app HTTP server."""
 import errno
 import importlib.util
 import json
@@ -108,7 +107,6 @@ class SmokeLaunchTests(unittest.TestCase):
         self.hook = self.root / "hostile hook"
         self.hook.write_text('export PIVAN_WORKSPACE_ROOT=/wrong-from-hook\ntouch "$HOME/hook-ran"\n')
         self.env = dict(os.environ, HOME=str(self.home), PATH=str(self.repo / "bin") + os.pathsep + os.environ['PATH'], BASH_ENV=str(self.hook), ENV=str(self.hook), TAURI_CONFIG='bad-config', PIVAN_TASK_PATH='/live/task', PIVAN_SOURCE_WORKTREE='/live/source', PIVAN_GUI_TASK_CREATED_CHANNEL='/live/channel', PIVAN_WORKSPACE_ROOT='/live/workspace', OPENAI_API_KEY='sentinel-secret', PIVAN_PI_RPC_SOURCE='system', PIVAN_RPC_FIXTURE='guided-prompt-capture')
-        # The shared selector must see the actual CI/contributor Python.
         self.env.pop("PIVAN_HARNESS_PYTHON", None)
         self.env['PIVAN_APP_OPERATIONS_CLI'] = '/hostile/override'
         self.env['PYTHONPATH'] = '/hostile/python'
@@ -158,7 +156,6 @@ class SmokeLaunchTests(unittest.TestCase):
             self.assertNotIn("PIVAN_MANAGED_GIT_TOOLS_ROOT", env)
 
     def demo_checkout(self, marker=True):
-        """Copy the real demo composer, format module and mocks; use the real Node."""
         for name in ("scripts/demo_mock_compose.mjs", "src/demo/mockFormat.ts"):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(SOURCE / name, self.repo / name)
@@ -284,11 +281,9 @@ else:
         return cli
 
     def invoke(self, *args):
-        # Prevent hooks BEFORE shell entry, as the public documentation requires.
         return subprocess.run(["/usr/bin/env", "-u", "BASH_ENV", "-u", "ENV", "/bin/bash", str(self.repo / "scripts/launch_dev_smoke.sh"), *args], env=self.env, text=True, capture_output=True, timeout=40)
 
     def diagnostics(self, run):
-        # Never dump child-env.json: only bounded launcher evidence is safe here.
         sections = []
         for name in ('receipt.json', 'launch.log', 'readiness.log', 'supervisor.log'):
             path = run / name
@@ -301,8 +296,6 @@ else:
 
     def start(self, instance="one", mode="ready", extra=()):
         (self.repo / "mode").write_text(mode)
-        # Match the launcher's dual-family preflight. An IPv4-free ephemeral
-        # port can already belong to a live IPv6 client in another dev instance.
         sockets, ports = [], []
         try:
             for _ in range(32):
@@ -328,8 +321,6 @@ else:
             for sock in sockets:
                 sock.close()
         self.runs.append(self.scratch / instance)
-        # Unready mode needs the same startup budget before proving frontend
-        # rejection; one second could expire before the fake app even bound.
         result = self.invoke("start", "--workspace", str(self.fixture), "--scratch", str(self.scratch), "--instance", instance, "--port", str(ports[0]), "--hmr-port", str(ports[1]), "--bridge-port", str(ports[2]), "--timeout", "8", *extra)
         if result.returncode:
             result.stderr += '\n' + self.diagnostics(self.scratch / instance)
@@ -402,8 +393,6 @@ else:
 
     def test_managed_repeated_runs_keep_target_and_refuse_competing_run(self):
         task, disposable = self.managed_checkout()
-        # Keep the fixture supervisor alive after it publishes stopped. The next
-        # launch must depend on cleanup/lease settlement, not interpreter exit.
         script = self.repo / 'scripts/dev_smoke_launch.py'
         script.write_text(script.read_text().replace('if __name__ == "__main__":', '''
 original_write_receipt = write_receipt
@@ -460,7 +449,6 @@ if __name__ == "__main__":'''))
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((disposable / 'alias').exists())
         target.unlink()
-        # A changed task alias and repository association cannot adopt a target.
         alias = self.scratch / 'source-worktrees/pivan'
         alias.unlink()
         alias.symlink_to(self.root / 'primary', target_is_directory=True)
@@ -532,7 +520,7 @@ if __name__ == "__main__":'''))
     def test_managed_cleanup_failure_keeps_original_errors_and_category(self):
         task, disposable = self.managed_checkout()
         marker = next(disposable.glob('.pivan-category-*'))
-        marker.write_bytes(b'preserve-recovery-v1\n')  # Genuine historical allocation.
+        marker.write_bytes(b'preserve-recovery-v1\n')
         receipt = dict(taskPath=str(task), status='starting', evidenceDir=str(self.scratch / 'evidence'))
         with patch.object(launcher, 'REPO', self.repo), \
              patch.object(launcher, 'acquire'), \
@@ -595,8 +583,6 @@ if __name__ == "__main__":'''))
         self.assertNotIn('capabilities', config)
 
     def assert_process_not_running(self, pid):
-        # kill(pid, 0) also sees Linux orphan zombies, which cannot execute or
-        # retain endpoints. Inspect the exact PID independently of cleanup code.
         observed = subprocess.run(['/bin/ps', '-p', str(pid), '-o', 'stat='], text=True, capture_output=True)
         state = observed.stdout.strip()
         if observed.returncode == 1 and not state and not observed.stderr.strip():
@@ -674,7 +660,6 @@ if __name__ == "__main__":'''))
         self.source_package()
         first = self.start('one', extra=('--source-harness',))
         self.assertEqual(first.returncode, 0, first.stderr)
-        # Independent mutable targets require independent source checkouts.
         original = self.repo
         self.repo = self.root / 'checkout2'
         shutil.copytree(original, self.repo)
@@ -988,7 +973,6 @@ if __name__ == "__main__":'''))
         self.assertNotIn('invocationMarker', selection)
 
     def test_missing_prerequisite_fails_before_run_creation(self):
-        # Unit boundary avoids depending on whether the host has Cargo installed.
         from unittest.mock import patch
         with patch.object(launcher.shutil, 'which', return_value=None):
             with self.assertRaisesRegex(ValueError, 'missing build prerequisite'):

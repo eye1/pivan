@@ -1,4 +1,3 @@
-"""Disposable subprocess contracts for development preparation input preflight."""
 import os
 from pathlib import Path
 import shlex

@@ -1,4 +1,3 @@
-"""Explicit native fixture sizing never changes existing callers or mutable isolation."""
 import importlib.util
 import json
 from pathlib import Path

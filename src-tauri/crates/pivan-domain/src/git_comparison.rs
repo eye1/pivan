@@ -1,4 +1,3 @@
-//! Additive read-only comparison wire values; never permissions or mergeability proof.
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]

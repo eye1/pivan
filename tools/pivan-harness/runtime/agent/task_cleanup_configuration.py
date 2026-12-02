@@ -1,8 +1,3 @@
-"""Installation-wide cleanup policy. Reads never write, repair, or run cleanup.
-
-The native Settings owner atomically replaces this file. Each helper sweep reads
-one immutable snapshot; standalone inspection uses the identical file/validation.
-"""
 from dataclasses import asdict, dataclass
 import json
 import os
@@ -10,7 +5,7 @@ from pathlib import Path
 import pwd
 import stat
 
-MAX_SECONDS = 87600 * 3600  # ten 365-day years; exact whole hours in every reader
+MAX_SECONDS = 87600 * 3600
 
 
 @dataclass(frozen=True)
@@ -30,7 +25,6 @@ class Policy:
 
 
 def configuration_path():
-    # Match workspace_ops::pivan_app_support_home_dir, not Path.home's root quirk.
     home = os.environ.get("HOME")
     if not home or (home == "/var/root" and os.getuid() != 0):
         home = pwd.getpwuid(os.getuid()).pw_dir
@@ -53,7 +47,6 @@ def load(path=None):
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
-        # A dangling symlink is invalid, not absent configuration.
         if os.path.lexists(path):
             raise ValueError("Invalid cleanup settings path; preserve resources") from None
         return Policy()

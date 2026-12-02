@@ -181,7 +181,6 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, KanbanStart
       ).start(input);
     } catch (error) {
       if (typeof error === "string") return rejectWithValue(error);
-      // Preserve thrown finally/release errors rather than converting them to payloads.
       throw error;
     }
   },
@@ -202,7 +201,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
             task,
             selectActivePiRpcCockpitSessionIds(state),
             {
-              localSessionPath: "candidate", // The workflow resolves the exact recorded file again.
+              localSessionPath: "candidate",
             },
             state.harness.piRpcSessionIdByCockpitId,
             selectKanbanSessionPaths(state),
@@ -221,7 +220,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       );
       const start = capabilities.sessions.start;
       capabilities.sessions.start = (...args) => {
-        assertResumable(); // Liveness can change while exact-file resolution is pending.
+        assertResumable();
         return start(...args);
       };
       await createKanbanRunWorkflows(capabilities).resume({ task });
@@ -262,7 +261,6 @@ export const persistKanbanSchedulerSessionCost = createAsyncThunk<
     });
     if (nextKanbanContent === existingKanbanContent) return;
 
-    // Cost observations must not overwrite a model's intervening link/packet edits.
     await writeWorkspaceFile(kanbanPath, nextKanbanContent, existingKanbanContent);
     await dispatch(refreshWorkspaceSummary()).unwrap();
     dispatch(workspaceErrorSet(null));

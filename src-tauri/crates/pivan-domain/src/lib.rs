@@ -1,4 +1,3 @@
-//! Framework-independent capability values and policy. No runtime effects.
 pub mod ci_monitor;
 pub mod frontend_recovery;
 pub mod git_comparison;

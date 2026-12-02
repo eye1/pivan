@@ -1,10 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { formatError } from "../lib/format";
 
-// ---------------------------------------------------------------------------
-// formatError
-// ---------------------------------------------------------------------------
-
 describe("formatError", () => {
   it("formats an Error instance with its message", () => {
     const err = new Error("something went wrong");

@@ -221,7 +221,6 @@ describe("gitThunks", () => {
       async (source) => {
         const other = source === "pi-turn-done" ? "harness-cleanup" : "pi-turn-done";
         const store = readyStore();
-        // Initialize both module-owned histories through their existing success-reset seam.
         backend(source).mockResolvedValue("Workspace already up to date.");
         await run(store, source);
         backend(other).mockResolvedValue("Workspace already up to date.");
@@ -608,7 +607,6 @@ describe("gitThunks", () => {
   it("background loadAllGitStatus does not set isLoadingAllReposGitStatus", async () => {
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
-    // Intercept intermediate state mid-thunk to confirm loading flag never toggled.
     let loadingDuringFetch = false;
     const orig = mockListAllGitChanges.getMockImplementation()!;
     mockListAllGitChanges.mockImplementation(async () => {

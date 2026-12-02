@@ -10,10 +10,6 @@ import {
   isTextPreviewPath,
 } from "../parsers/path-helpers";
 
-// ═══════════════════════════════════════════════════════════════════
-// isExternalUrl
-// ═══════════════════════════════════════════════════════════════════
-
 describe("isExternalUrl", () => {
   it("flags http URLs", () => {
     expect(isExternalUrl("http://example.com")).toBe(true);
@@ -32,20 +28,14 @@ describe("isExternalUrl", () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════
-// resolveMarkdownPath — exercises normalizePath internally
-// ═══════════════════════════════════════════════════════════════════
-
 describe("resolveMarkdownPath", () => {
   it("collapses .. segments in relative path", () => {
-    // from /ws/docs/guide.md, ../images/pic.png → /ws/images/pic.png
     expect(resolveMarkdownPath("/ws/docs/guide.md", "../images/pic.png")).toBe(
       "/ws/images/pic.png",
     );
   });
 
   it("collapses .. segments to workspace root", () => {
-    // from /ws/epics/E0007/T0001/plan.md, ../../.. goes up 3 → /ws/epics/
     expect(resolveMarkdownPath("/ws/epics/E0007/T0001/plan.md", "../../../README.md")).toBe(
       "/ws/README.md",
     );
@@ -98,19 +88,11 @@ describe("resolveMarkdownPath", () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════
-// dirnamePath
-// ═══════════════════════════════════════════════════════════════════
-
 describe("dirnamePath", () => {
   it("returns parent directory for multi-segment path", () => {
     expect(dirnamePath("/ws/docs/guide.md")).toBe("/ws/docs");
   });
 });
-
-// ═══════════════════════════════════════════════════════════════════
-// normalizeNewFileName
-// ═══════════════════════════════════════════════════════════════════
 
 describe("normalizeNewFileName", () => {
   it("appends .md when missing", () => {
@@ -130,10 +112,6 @@ describe("normalizeNewFileName", () => {
   });
 });
 
-// ═══════════════════════════════════════════════════════════════════
-// isNewGitStatus
-// ═══════════════════════════════════════════════════════════════════
-
 describe("isNewGitStatus", () => {
   it("flags untracked files (??)", () => {
     expect(isNewGitStatus("??")).toBe(true);
@@ -147,10 +125,6 @@ describe("isNewGitStatus", () => {
     expect(isNewGitStatus("M ")).toBe(false);
   });
 });
-
-// ═══════════════════════════════════════════════════════════════════
-// buildTabId / inferLanguage
-// ═══════════════════════════════════════════════════════════════════
 
 describe("buildTabId", () => {
   it("combines kind and path", () => {

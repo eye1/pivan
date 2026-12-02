@@ -1,4 +1,3 @@
-"""Ordered per-job composition under exact supported provider/input facts."""
 import copy
 import json
 from unittest.mock import patch
@@ -58,7 +57,6 @@ def test_complementary_success_is_retained_as_raw_witness_without_fictional_jobs
     request, runs, jobs, responses = scenario(tmp_path)
     action, updated, history = observe(request, runs, jobs, responses)
     assert action == "success-cleared" and updated is None
-    # T1465 settles pinned delivery at its first applicable successful outcome.
     assert [entry["runId"] for entry in history] == [100, 200]
     assert all(entry["checks"] == jobs[entry["runId"]] for entry in history)
     assert not any(check["name"] in FRONTEND for check in history[-1]["checks"])
@@ -75,8 +73,6 @@ def test_retained_composition_restart_and_equivalent_registration_are_byte_noops
     ), patch.object(mod, "gh_json", side_effect=lambda args: copy.deepcopy(responses[args[1]])):
         action, _, proof = mod.observe_request(request)
         assert action == "success-cleared"
-        # A reader fixture from the real pure proof output, not a background
-        # historical-task writer or a claim of per-job hosted coverage.
         metadata["remoteCi"] = {"activeRequests": [], "runHistory": proof}
         path.write_text(json.dumps(metadata))
         settled = path.read_bytes()
@@ -113,8 +109,6 @@ def test_no_composition_without_actual_ordered_input_bound_pass(tmp_path, fault)
         jobs[200][:] = [check for check in jobs[200] if check["name"] != "Rust Clippy"]
         responses["repos/example-org/repohub-gui/actions/runs/200/jobs?per_page=100"]["total_count"] -= 1
     if fault == "inclusion": responses["repos/example-org/repohub-gui/compare/def456...ghi789"]["status"] = "diverged"
-    # Keep these per-job composition negatives at the coverage API. Historical
-    # alarm retirement no longer consumes intermediate-job/input equivalence.
     with patch.object(mod, "gh_json", side_effect=lambda args: copy.deepcopy(responses[args[1]])):
         assert not mod.effective_checks_passed(request, {**runs[2], "checks": jobs[300]}, jobs[300],
             [{**runs[0], "checks": jobs[100]}], successes=[{**runs[1], "checks": jobs[200]}])[0]

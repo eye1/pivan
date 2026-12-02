@@ -31,7 +31,6 @@ fn provider_meaning_not_multi_read_spacing_controls_output_eligibility() {
         );
         assert_eq!(snapshot.first_ms, Some(1000));
         assert_eq!(snapshot.call_statistics.summary.calls, 1);
-        // A foreign identity cannot preserve eligibility even for another provider.
         m.observe(&json!({"type":"message_update","message":{"timestamp":99},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"foreign"}}), 2001);
         let foreign = m.measurements.current_snapshot(2001);
         assert_eq!(foreign.model_output.rate_basis, OutputRateBasis::Unknown);
@@ -91,7 +90,6 @@ fn qualified_upstream_text_and_arguments_accumulate_across_calls_not_native_read
     assert_eq!(s.model_output.rate_basis, OutputRateBasis::UpstreamStream);
     assert_eq!(s.call_statistics.summary.calls, 2);
     assert_eq!(s.call_statistics.summary.answer.first_ms_sum, 4.0);
-    // A late final cannot relabel or add its usage to the measured population.
     m.observe(&json!({"type":"message_end","message":{"role":"assistant","timestamp":42,"usage":{"output":123456}}}), 21);
     assert_eq!(
         m.measurements
@@ -132,7 +130,7 @@ fn proven_stream_bpe_refinement_keeps_prior_pairs_and_recovers_the_same_block() 
     let during = m.measurements.current_snapshot(2).model_output;
     assert!(during.complete);
     let d = during.decode.unwrap();
-    assert_eq!((d.tokens, d.elapsed_ms), (1, 1000)); // Negative current net is excluded, not zero-filled.
+    assert_eq!((d.tokens, d.elapsed_ms), (1, 1000));
     m.observe(&event("text_delta", 1, " one two three", 5000), 2);
     m.observe(&event("text_end", 1, "", 5000), 2);
     let final_output = m.measurements.current_snapshot(2).model_output;
@@ -200,8 +198,6 @@ fn upstream_tag_does_not_change_unrelated_provider_or_unknown_identity_semantics
 
 #[test]
 fn claude_code_buffered_delivery_must_not_supply_decode_speed() {
-    // All these records are already available in one native read. Local
-    // parsing/tokenizer work between lines must not invent receipt intervals.
     let mut m = ReceiptMeasurements::new(70);
     m.observe(&json!({"type":"turn_start"}), 0);
     m.observe(
@@ -266,7 +262,7 @@ fn receipt_reader_preserves_fragmented_unicode_crlf_tail_and_eof() {
         assert_eq!(line, text);
     }
     assert_eq!(reader.read_line(&mut String::new()).unwrap(), (0, 101));
-    assert_eq!(ticks.next(), None); // clocks run once per successful read, never per line/EOF
+    assert_eq!(ticks.next(), None);
 }
 
 #[test]
@@ -533,7 +529,6 @@ fn model_output_counts_raw_arguments_not_thinking_usage_or_repeated_finals() {
     assert!(active.complete);
     assert_eq!(active.active_tokens, expected);
     assert_eq!(active.finalized_tokens, 0);
-    // A failed terminal is reliable output coverage even without a trailing block end.
     let mut final_event = json!({"type":"message_end","message":{"role":"assistant","id":"a","stopReason":"error","usage":{"output":999}}});
     m.observe(&final_event, 12000);
     final_event["type"] = json!("turn_end");
@@ -672,7 +667,7 @@ fn incremental_outcomes_retries_and_chunks_do_not_recompute_aggregates() {
     m.observe(&json!({"type":"turn_start"}), 3000);
     m.observe(&retry, 3100);
     assert_eq!(m.measurements.statistics.summary.retries, 1);
-    m.observe(&json!({"type":"turn_start"}), 3200); // duplicate start leaves 3000 boundary intact
+    m.observe(&json!({"type":"turn_start"}), 3200);
     m.observe(
         &json!({"type":"extension_ui_request","method":"input"}),
         4000,

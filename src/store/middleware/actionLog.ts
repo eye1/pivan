@@ -5,22 +5,8 @@ import { appendStateLogLine } from "../../services/stateLog";
 import { getPivanStorageItem } from "../../lib/pivanStorage";
 import type { RootState } from "../store";
 
-// Action log middleware — DEV MODE ONLY.
-//
-// Builds a JSONL entry per dispatched action:
-//   { ts, appSessionId, type, payload, digest, duration_ms_since_prev }
-//
-// Writes to `<workspace>/.pivan-state-log/<date>.jsonl` via the Rust
-// `append_state_log_line` Tauri command.
-//
-// Registered only when `import.meta.env.DEV === true`. In production builds
-// this middleware is not in the dispatch chain at all.
-
-/** Stable UUID generated once at app launch so log entries can be grouped. */
 let appSessionId: string | null = null;
 
-/** Local ISO 8601 timestamp with timezone offset, e.g. "2026-05-12T10:15:04+02:00".
- *  Uses local machine time (not UTC) so log entries match the operator's clock. */
 function localISOString(now: number): string {
   const d = new Date(now);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -38,10 +24,8 @@ function getAppSessionId(): string {
   return appSessionId;
 }
 
-/** Workspace root path — set on first `workspace/loaded` action. */
 let workspaceRoot: string | null = null;
 
-/** Duration tracking: performance timestamp of the previous emitted log entry. */
 let prevPerfTs = 0;
 
 const TOOL_CALL_UPDATE_COALESCE_MS = 250;
@@ -83,10 +67,8 @@ type BufferedStreamText = {
 const bufferedToolCallUpdates = new Map<string, BufferedToolCallUpdate>();
 const bufferedStreamText = new Map<string, BufferedStreamText>();
 
-/** Per-slice digest functions, registered by slice. */
 const sliceDigests = new Map<string, (state: unknown) => Record<string, unknown>>();
 
-/** Register a slice's digest function for action log entries. */
 export function registerSliceLogDigest(
   sliceName: string,
   digest: (state: unknown) => Record<string, unknown>,
@@ -105,16 +87,6 @@ function buildDigest(state: RootState): Record<string, unknown> {
   return digest;
 }
 
-// ── EXCLUDED_PATTERNS — skip noisy internal actions from the state log ──
-//
-// • `harness/refreshTouchedFiles` — high-frequency file-watcher coalescer thunk.
-//   Dispatched on every `refreshTouchedFiles` invocation; its payload is a flat
-//   file list already visible in the preceding surface-level action. Skipping it
-//   eliminates ~70% of log entries during active agent sessions.
-//
-// • `harness/process` — internal Pi RPC cockpit thunk lifecycle actions
-//   (pending/fulfilled/rejected) that carry no debugging insight beyond the
-//   surface-level actions (taskRemembered, etc.) already provide.
 const EXCLUDED_PATTERNS: string[] = [
   "harness/refreshTouchedFiles",
   "harness/process",
@@ -144,7 +116,7 @@ function isActionLogForcedOn(): boolean {
 }
 
 async function flushLogLine(line: string) {
-  if (!workspaceRoot) return; // Buffer not yet ready — workspace/loaded hasn't fired
+  if (!workspaceRoot) return;
   try {
     await appendStateLogLine({
       workspaceRoot,
@@ -152,7 +124,7 @@ async function flushLogLine(line: string) {
       force: isActionLogForcedOn(),
     });
   } catch {
-    // Never break dispatch on log failure.
+    void 0;
   }
 }
 
@@ -341,11 +313,8 @@ export const actionLogMiddleware: Middleware<object, RootState> =
       });
     }
 
-    // After reducer runs, build and flush log entry.
     if (shouldSkip(actionObj.type)) return result;
 
-    // Resolve workspace root lazily from Redux state — available after
-    // the first workspace/loaded action.
     if (!workspaceRoot) {
       const state = storeApi.getState();
       workspaceRoot = state.workspace?.summary?.root ?? null;
@@ -380,7 +349,7 @@ export const actionLogMiddleware: Middleware<object, RootState> =
         perfNow,
       );
     } catch {
-      // Never throw from middleware.
+      void 0;
     }
 
     return result;

@@ -20,8 +20,6 @@ describe("persisted read-size lifecycle", () => {
   it("matches live returned bytes after loading, compacting, hydrating, releasing and reloading", () => {
     const sessionId = "reads";
     const text = `${"é🦀".repeat(500)}\n[Showing lines 20-40 of 900]`;
-    // Native pi_history::tests::persisted_read_sizes_survive_load_and_hydration
-    // verifies this optional wire metadata from real JSONL, including hydration.
     const results: PiRpcActivityEntry[] = [text, "", "tiny", text].flatMap((content, index) => [
       {
         type: "tool-use",
@@ -69,9 +67,6 @@ describe("persisted read-size lifecycle", () => {
     expect(expected.rows).toHaveLength(1);
     expect(expected.rows[0]).toMatchObject({ bytes: 6058, readCount: 3 });
     let loaded = piRpcSlice.reducer(initial, activityLoaded({ sessionId, entries: results }));
-    // Byte/count presentation is representation-independent; locator/timing facts are not.
-    // Live calls have execution timing but no disk refs; saved fixture records have physical
-    // result lines but no recorded duration. Assert both contracts, not identical provenance.
     const metrics = (model: ReturnType<typeof deriveLargestExactFileReads>) => ({
       ...model,
       rows: model.rows.map(({ contributions: _contributions, ...row }) => row),

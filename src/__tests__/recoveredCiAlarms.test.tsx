@@ -14,7 +14,7 @@ describe("historical task CI is not active branch health", () => {
   it("does not import receipt-less feature alarms or rewrite their evidence", () => {
     const snapshot = branchSnapshot([protectedBranch({ state: "passed", failures: {} })]);
     snapshot.raw = { ...(snapshot.raw as object), legacyHistory: legacy };
-    snapshot.failed = 40; // Deprecated transport field, not a branch alarm count.
+    snapshot.failed = 40;
     const before = structuredClone(snapshot);
     const result = describeRemoteCiIndicator({ snapshot, inFlight: false, lastError: null });
     expect(result.label).toBe("☁ CI ✓");
@@ -42,7 +42,7 @@ describe("historical task CI is not active branch health", () => {
     expect(result.label).toBe("☁ CI ! 1");
     expect(result.tooltip).toContain("Failed · Unavailable · Pending");
     expect(result.tooltip).not.toContain("Recovery pending");
-    expect(result.error).toBe("provider unavailable"); // Original diagnostic remains a fact.
+    expect(result.error).toBe("provider unavailable");
     expect(result.tooltip).toContain("Protected CI failed · Unavailable");
     expect(result.tooltip).not.toContain("provider unavailable");
   });

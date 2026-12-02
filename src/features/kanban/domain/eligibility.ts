@@ -5,7 +5,6 @@ import {
   taskProposalNotApprovedReason,
 } from "../../../shared/taskCreation";
 
-/** Explanatory policy only. Native admission/launch remains authoritative. */
 export type KanbanEligibilityInput = {
   taskCreationState?: string | null;
   statusText?: string | null;

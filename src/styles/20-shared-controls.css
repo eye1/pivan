@@ -408,7 +408,6 @@
   white-space: nowrap;
 }
 
-/* Resting template tint stays weaker than the interaction emphasis below. */
 .filterable-single-select-option.guided-create-epic-template-option {
   background: color-mix(in srgb, var(--accent) 9%, transparent);
 }

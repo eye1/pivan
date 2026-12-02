@@ -1,4 +1,3 @@
-"""Small protocol/setup checks for the provider-free rollback smoke transport."""
 import json
 import os
 from pathlib import Path

@@ -538,8 +538,6 @@ button.task-inline-link {
   flex-shrink: 0;
 }
 
-/* Measured row/offset placement caps wrapping at two rows without moving
-   keyed buttons. Intrinsic grid width retains horizontal overflow access. */
 .task-cockpit-tab-rail {
   display: grid;
   grid-template-columns: max-content;
@@ -756,7 +754,6 @@ button.task-inline-link {
   margin: 6px 0;
 }
 
-/* Explicit hiding also keeps DOM reconstruction from painting closed details. */
 .task-cockpit-comparison-repo details:not([open]) > p {
   display: none;
 }
@@ -821,7 +818,6 @@ button.task-inline-link {
   font-size: 11px;
 }
 
-/* Only the Indicators summary boundary is tighter; header-to-tabs stays 6px. */
 .task-cockpit-surface:has(> .tab-general) {
   row-gap: 4px;
 }
@@ -868,7 +864,6 @@ button.task-inline-link {
   font-size: 11px;
 }
 
-/* Six real metrics; Nohup calls completes the second three-column row. */
 .cockpit-call-statistics-values > div {
   min-width: 0;
   display: flex;
@@ -1108,7 +1103,6 @@ button.task-inline-link {
   content: "▾";
 }
 
-/* Explicit hiding also survives DOM self-snapshot reconstruction of native details. */
 .measurement-details:not([open]) > .measurement-details-content {
   display: none;
 }
@@ -1275,8 +1269,6 @@ button.task-inline-link {
 
 @container cockpit-statistics (min-width: 1000px) {
   .cockpit-call-statistics-layout {
-    /* Timing owns its measured intrinsic chart/legend width, not a fixed 250px
-       track that lets duration values spill across the context divider. */
     grid-template-columns: minmax(0, 240px) max-content minmax(0, 1fr);
   }
 
@@ -1738,7 +1730,6 @@ button.task-inline-link {
   overflow: auto;
 }
 
-/* Let pre-wrapped bodies use pane width, not the nowrap summary's grid minimum. */
 .task-cockpit-ai-tool-call-browser[data-tool-name="bash"] .task-cockpit-tool-call-input-scroll {
   min-width: 0;
 }
@@ -1878,7 +1869,6 @@ button.task-inline-link {
   }
 
   .task-cockpit-general-column {
-    /* Auto-sized grid rows must contain their stacked widgets before scrolling. */
     min-height: auto;
     overflow: visible;
   }

@@ -1,4 +1,3 @@
-"""Artifact-only verification fixtures; no app, installer or archived script executes."""
 import hashlib
 import json
 from pathlib import Path
@@ -166,7 +165,7 @@ def test_native_failure_or_identity_mismatch(package, monkeypatch, mode):
             if mode == "signed-pkg":
                 result.returncode, result.stdout = 0, "Status: signed\n"
             if mode == "pkgutil-error":
-                result.returncode = 42  # Even unsigned text must not swallow errors.
+                result.returncode = 42
             if mode == "changed-input":
                 package[3].write_bytes(b"replaced")
         return result

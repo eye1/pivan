@@ -13,10 +13,6 @@ export function makeKanbanGuardrail(overrides: Partial<KanbanGuardrail> = {}): K
   };
 }
 
-/**
- * Canonical Kanban metadata fixture. Keep task-specific intent visible by
- * overriding lane/substate/PR fields at the call site.
- */
 export function makeKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return {
     schemaVersion: 1,

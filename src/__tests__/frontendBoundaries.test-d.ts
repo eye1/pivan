@@ -1,4 +1,3 @@
-// Test-only contract for JavaScript ESLint tooling, not a browser/runtime API.
 declare module "*tooling/frontend-boundaries.mjs" {
   type Owners = Record<string, { files: string[] }>;
 

@@ -16,13 +16,11 @@ function queueFor(getState: () => RootState): CleanupQueue {
   return queue;
 }
 
-/** Cancel only an unsent snapshot when a newer draft supersedes it. */
 export const cancelQueuedCleanupPreferences =
   () => (_dispatch: AppDispatch, getState: () => RootState) => {
     queueFor(getState).pending = null;
   };
 
-/** A store-scoped queue survives dialog dismissal and serializes native revisions. */
 export const queueCleanupPreferences =
   (policy: CleanupPolicy) => async (dispatch: AppDispatch, getState: () => RootState) => {
     const queue = queueFor(getState);
@@ -54,7 +52,6 @@ export const queueCleanupPreferences =
     }
   };
 
-/** One native acknowledgment projection; no localStorage, timer or retention command. */
 export const applyCleanupPreferences = createAsyncThunk<void, CleanupPolicy | undefined>(
   "uiPrefs/applyCleanupPreferences",
   async (policy, { dispatch, getState, requestId }) => {
@@ -73,8 +70,6 @@ export const applyCleanupPreferences = createAsyncThunk<void, CleanupPolicy | un
     }
   },
   {
-    // A dialog reopen/read cannot retire a pending write acknowledgment. Reads may
-    // supersede older reads; request identities reject their late results.
     condition: (policy, { getState }) => {
       const current = (getState() as RootState).uiPrefs.cleanup;
       return (

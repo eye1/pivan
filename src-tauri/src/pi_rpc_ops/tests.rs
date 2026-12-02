@@ -137,7 +137,7 @@ fn claude_code_resource_is_explicit_future_process_only_and_keeps_guards() {
     let original = pi_rpc_command_args(Path::new("/guard.ts"), Path::new("/skills"));
     let mut off = original.clone();
     append_claude_code_extension(&mut off, false, None).unwrap();
-    assert_eq!(off, original); // Disabled does not even resolve the extension.
+    assert_eq!(off, original);
     assert!(append_claude_code_extension(&mut off, true, None).is_err());
     let root = dir
         .path()
@@ -154,7 +154,7 @@ fn claude_code_resource_is_explicit_future_process_only_and_keeps_guards() {
         root.join("src/index.ts").to_str().unwrap()
     );
     assert!(enabled.iter().any(|arg| arg == "--no-extensions"));
-    assert_eq!(off, original); // Existing process arguments are not hot-mutated.
+    assert_eq!(off, original);
 }
 
 #[test]
@@ -336,7 +336,6 @@ fn tool_boundary_context_startup_preserves_cwd_and_source_exports_with_isolated_
         &task,
         serde_json::json!([{"name":"pivan","featureBranch":"fixture","pullRequests":[]} ]),
     );
-    // A safe authored failure sentinel, not a historical command or private input.
     fs::write(
         workspace.join("json.py"),
         "raise ImportError('project module must not import')\n",
@@ -472,7 +471,6 @@ fn pi_rpc_shell_context_recovers_runtime_and_late_source_setup_without_restart()
         assert!(output.status.success());
         String::from_utf8(output.stdout).unwrap()
     };
-    // Ambient Python exists, but cannot mask the missing managed executable.
     assert!(Path::new(&test_python3_path()).is_file());
     assert_eq!(inspect(), "0|unset|unset");
     fs::create_dir_all(test_task_scratch(&task).join("source-worktree")).unwrap();
@@ -483,7 +481,6 @@ fn pi_rpc_shell_context_recovers_runtime_and_late_source_setup_without_restart()
         }]),
     );
     assert_eq!(inspect(), "0|unset|unset");
-    // Test-only interpreter alias: proves actual Bash exports, not Python 3.12 installation.
     symlink(test_python3_path(), &runtime).unwrap();
     assert_eq!(inspect(), "1|pivan|pivan");
     fs::write(task.join("kanban.json"), "invalid json").unwrap();
@@ -821,8 +818,6 @@ fn materialize_pivan_tool_boundary_guard_writes_packaged_source() {
             *source
         );
     }
-    // Optional local diagnostic export of the actual native-produced bytes.
-    // Ordinary CI still executes every assertion above; no test is skipped.
     if let Some(output) = std::env::var_os("PIVAN_BOUNDARY_SMOKE_EXPORT") {
         let output = PathBuf::from(output);
         assert!(output.is_absolute() && !output.exists());
@@ -977,7 +972,6 @@ fn pi_150_additive_metadata_preserves_terminal_and_tool_authority() {
         }
         other => panic!("Expected recoverable tool result, got {other:?}"),
     }
-    // Acceptance/handled metadata is not whole-run settlement authority.
     for disposition in ["started", "queued", "handled"] {
         let raw = serde_json::json!({"type":"response", "id":"input150", "command":"prompt", "success":true, "data":{"disposition":disposition}});
         assert!(!matches!(
@@ -1283,7 +1277,6 @@ fn test_terminal_stderr_provider_error_is_classified() {
 
 #[test]
 fn test_pi_1_7_stderr_warnings_are_not_terminal_errors() {
-    // Pi 1.6+/1.7 writes session-replacement and configuration warnings to RPC stderr.
     for warning in [
         "Warning: models.json error: Failed to parse models.json: Unexpected token } in JSON at position 42",
         "Warning: Could not restore model anthropic/claude-sonnet-5-5, using the default model",
@@ -1527,7 +1520,6 @@ fn test_final_tool_call_prefers_authoritative_end_payload() {
 
 #[test]
 fn test_map_fire_and_forget_extension_ui_request() {
-    // setStatus, notify, setWidget are fire-and-forget — should be explicitly skipped
     let raw = r#"{"type":"extension_ui_request","id":"q1","method":"setStatus","status":"ok"}"#;
     match map_raw_event(raw) {
         PiRpcEvent::Skipped(PiRpcSkippedReason::FireAndForget) => {}
@@ -1989,7 +1981,6 @@ fn ordinary_sources_cross_native_send_guard_and_task_scratch_then_survive_dispos
         .status()
         .unwrap()
         .success());
-    // Synthetic blue rectangle on pale background, large enough for visual inspection.
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAKAAAABkCAIAAACO1KzYAAABDElEQVR4nO3RsQmAMAAAwYzjYI7oYDY2VhlCQuQ5uAEeftzPS9jYXsBSBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdw3NfBx3mxmsFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBsftHMzPGRxncJzBcQbHGRxncJzBcQbHGRxncJzBcQbHGRxncJzBcQbHGRxncJzBcRPK1gO3teNi9QAAAABJRU5ErkJggg==";
     let original = create_temp_image_attachment(None, "image/png".into(), PNG.into()).unwrap();
     let mut sources = Vec::new();
@@ -2026,7 +2017,6 @@ fn ordinary_sources_cross_native_send_guard_and_task_scratch_then_survive_dispos
         );
         let ordinary_receipt: JsonValue = serde_json::from_slice(&driver.stdout).unwrap();
         assert_eq!(ordinary_receipt["strictComponents"], true);
-        // Same existing resolver/guard fixture also exercises guided evidence placement.
         let guided = Command::new("node")
             .args(["--experimental-strip-types"])
             .arg(repo.join("src-tauri/test-fixtures/image_source_tool_path.mjs"))

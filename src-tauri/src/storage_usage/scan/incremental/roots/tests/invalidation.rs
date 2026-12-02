@@ -1,7 +1,6 @@
 use super::*;
 use std::process::{Command, Stdio};
 
-// Four independently cached category boundaries, including the artifact epic.
 #[test]
 fn remaining_categories_remeasure_surviving_parent_and_child_before_ttl() {
     fn allocated(path: &Path) -> u64 {
@@ -105,8 +104,6 @@ fn prepared() -> Fixture {
     );
     f
 }
-// Independent quiescent no-follow allocated-block observation, with canonical
-// category priority before identity deduplication (including cross-category links).
 fn reference(f: &Fixture) -> [u64; 2] {
     fn visit(path: &Path, disposable: &Path, rows: &mut Vec<(usize, PathBuf, fs::Metadata)>) {
         let metadata = fs::symlink_metadata(path).unwrap();
@@ -179,7 +176,7 @@ fn real_cleanup_success_partial_refusal_and_lost_reply_reconcile_without_sweep_c
             .read_line(&mut line)
             .unwrap();
         if action == "lost" {
-            assert!(line.is_empty()); // abrupt exit intentionally has no reply
+            assert!(line.is_empty());
         } else {
             let row: serde_json::Value = serde_json::from_str(&line).unwrap();
             assert_eq!(
@@ -192,7 +189,7 @@ fn real_cleanup_success_partial_refusal_and_lost_reply_reconcile_without_sweep_c
             );
         }
         if action == "hold" {
-            assert!(process.try_wait().unwrap().is_none()); // unrelated sweep work still running
+            assert!(process.try_wait().unwrap().is_none());
         }
         assert_eq!(fs::metadata(&root).unwrap().ino(), identities.0);
         assert_eq!(
@@ -282,7 +279,7 @@ fn old_checkpoint_after_lost_mutation_or_contended_write_cannot_restore_fresh_sc
                 Some("cache-writer-busy")
             );
         }
-        drop(s); // drop all in-memory dirtiness; disk still has the older valid slot
+        drop(s);
         let mut reloaded = RootSession::default();
         let current = run(&mut reloaded, 3_600_000);
         assert_eq!(current.outcome, "success");
@@ -343,7 +340,7 @@ fn in_flight_walk_cannot_commit_fresh_across_mutation_and_task_lease_is_nonblock
     drop(lease);
     assert!(helper(&f, "partial").output().unwrap().status.success());
     s.commit(&key, sample, 3_400_000, Instant::now()).unwrap();
-    assert!(s.records[&key].policy.dirty); // completed interval is not current/fresh
+    assert!(s.records[&key].policy.dirty);
     let current = f.cycle(&mut s, 3_400_000, 10000);
     assert_reference(&f, &current);
     assert!(!s.records[&key].policy.dirty);
@@ -364,8 +361,6 @@ fn external_removal_recreation_and_tiny_budget_preserve_shared_transfer_and_reus
     let partial = f.cycle(&mut s, 3_400_000, 1);
     assert!(partial.steps <= 1);
     assert_ne!(partial.outcome, "success");
-    // Shared bytes are withheld while earlier catalog coverage is historical;
-    // the stored sample/time survives, never a fresh zero or renewed timestamp.
     assert_eq!(partial.rows[4].observed_at, before.rows[4].observed_at);
     assert_eq!(partial.rows[4].status, "partial");
     assert!(partial.rows[4].allocated_bytes.unwrap() > 0);

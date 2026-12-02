@@ -93,7 +93,6 @@ describe("recognizeBashReads", () => {
         literals: { PIVAN_TASK_PATH: "/ws/epics/E1-x/T1-y" },
       }),
     ).toEqual(["/ws/epics/E1-x/T1-y/plan.md", "/ws/epics/E1-x/T1-y/trace.md"]);
-    // Unquoted values that would split are not modeled; the quoted form is.
     expect(await paths("cat $P/a", { literals: { P: "/with space" } })).toEqual([]);
     expect(await paths('cat "$P/a"', { literals: { P: "/with space" } })).toEqual([
       "/with space/a",

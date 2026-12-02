@@ -37,7 +37,7 @@ export function setPivanStorageItem(suffix: string, value: string): void {
     storage.setItem(current, value);
     storage.removeItem(legacy);
   } catch {
-    // Preferences and diagnostics remain session-local when storage is unavailable.
+    void 0;
   }
 }
 
@@ -50,6 +50,6 @@ export function removePivanStorageItem(suffix: string): void {
     storage.removeItem(current);
     storage.removeItem(legacy);
   } catch {
-    // Preferences and diagnostics remain session-local when storage is unavailable.
+    void 0;
   }
 }

@@ -6,7 +6,6 @@ export type AllowedRoots = {
   taskPath?: string;
   home?: string;
 };
-/** Strict context roots are not the deny-only baseline's access policy. */
 export function resolveAllowedRoots(ctx: { cwd?: string } = {}): AllowedRoots {
   const normalize = (value: string | undefined) =>
     value

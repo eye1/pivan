@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Prepare or preflight a Pivan development checkout for validation/smoke.
 set -eu
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -80,7 +79,6 @@ if [ "${PIVAN_PRIMARY_REPO_PATH+x}" = x ]; then
   [ -d "$PRIMARY_REPO" ] || fail "$PRIMARY_REQUIREMENT"
   PRIMARY_REPO=$(cd "$PRIMARY_REPO" && pwd -P) || fail "$PRIMARY_REQUIREMENT"
   need_command git
-  # Do not let inherited Git routing turn a non-repository path into a valid root.
   if ! GIT_ROOT=$(unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR; git -C "$PRIMARY_REPO" rev-parse --show-toplevel 2>/dev/null); then
     fail "$PRIMARY_REQUIREMENT"
   fi
@@ -89,7 +87,6 @@ if [ "${PIVAN_PRIMARY_REPO_PATH+x}" = x ]; then
 else
   REPOSITORY_PATH_RESOLVER="$ROOT_DIR/tools/pivan-harness/runtime/repository_paths.py"
   PRIMARY_REPO=$("$PYTHON" -B "$REPOSITORY_PATH_RESOLVER" resolve --repo pivan) || fail "could not resolve the primary repository with $PYTHON"
-  # Contributors may have no canonical primary clone; retain that supported case.
   if [ -d "$PRIMARY_REPO" ]; then
     PRIMARY_REPO=$(cd "$PRIMARY_REPO" && pwd -P)
   fi

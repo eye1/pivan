@@ -1,4 +1,3 @@
-"""Private run artifacts, atomic receipts and cooperative native-tool exclusion."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -55,7 +54,7 @@ class RunStore:
         if len(encoded) // 2 + 2 > 1024 or any(ord(c) < 32 or ord(c) == 127 for c in str(self.path)):
             raise CaptureError("unsupported-native-save-path", "unsupported")
         try:
-            self.path.mkdir(mode=0o700)  # Exclusive, existing parent, never reuse a capture.
+            self.path.mkdir(mode=0o700)
         except FileExistsError as error:
             raise CaptureError("run-already-exists") from error
         self.manifest_path = self.path / "manifest.json"
@@ -76,7 +75,6 @@ class RunStore:
         atomic_json(self.manifest_path, data)
 
     def cancelled(self):
-        # A token in a private run directory is a request, never process-kill authority.
         path = self.path / "cancel.request"
         if path.is_symlink():
             raise CaptureError("unsafe-cancel-token")
@@ -102,4 +100,4 @@ def capture_lock(state_root: Path, safari_pid: int):
             raise CaptureError("safari-capture-already-active", "busy") from error
         yield
     finally:
-        os.close(fd)  # Kernel releases on exit/crash; never unlink a locked inode.
+        os.close(fd)

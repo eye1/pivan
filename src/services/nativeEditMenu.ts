@@ -3,8 +3,6 @@ import { emit, listen, type UnlistenFn } from "./nativeTransport";
 export type NativeEditMenuAction = "selectAll";
 export type NativeEditMenuState = Record<NativeEditMenuAction, boolean>;
 
-// A live editor owns selection. Retain a disposable callback, never a snapshot.
-// Clipboard and history remain with their existing native/keyboard owners.
 export interface NativeEditMenuTarget {
   isFocused(): boolean;
   availability(): NativeEditMenuState;

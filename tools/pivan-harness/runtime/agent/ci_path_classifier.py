@@ -67,7 +67,6 @@ def has_scaffold_changes(paths: Iterable[str]) -> bool:
 
 def is_frontend_path(path: str) -> bool:
     return path.startswith("src/") or path in {
-        # Exact script ownership exceptions are shared with local CI.
         "scripts/coverage.sh",
         "index.html",
         "vite.config.ts",
@@ -123,7 +122,6 @@ def classify_paths(paths: Iterable[str]) -> CiClassification:
             reason=reason,
         )
 
-    # Neutral inputs never add domains, including when their prefix is source-owned.
     source_files = [path for path in files if not is_docs_or_release_asset(path)]
     frontend = [path for path in source_files if is_frontend_path(path)]
     rust = [path for path in source_files if is_rust_path(path)]
@@ -183,13 +181,10 @@ def fail_closed(files: Iterable[str], reason: str) -> CiClassification:
         reason=reason,
     )
 
-
-# An inert immutable-tree interface shared by hosted Git and packaged provider
-# adapters. No repository code is fetched/executed to prove this exception.
 VERSION_FILES = frozenset(("package.json", "package-lock.json", "src-tauri/tauri.conf.json",
                            "src-tauri/Cargo.toml", "src-tauri/Cargo.lock"))
 MAX_METADATA_BYTES = 4 * 1024 * 1024
-Tree = dict[str, tuple[str, str]]  # path -> (Git mode, blob identity)
+Tree = dict[str, tuple[str, str]]
 
 
 def release_note_path(path: str) -> bool:
@@ -210,7 +205,6 @@ def reject_json_constant(value):
 
 
 def masked_version(path: str, text: str):
-    """Return owned versions and the remainder; ambiguous formats never certify."""
     if path.endswith(".json"):
         data = json.loads(text, object_pairs_hook=unique_object,
                           parse_constant=reject_json_constant)
@@ -220,8 +214,6 @@ def masked_version(path: str, text: str):
             versions.append(data["packages"][""]["version"])
             data["packages"][""]["version"] = None
         return versions, json.dumps(data, sort_keys=True, ensure_ascii=True, allow_nan=False)
-    # Python <3.11 remains supported for ordinary path classification, but cannot
-    # claim this shortcut without the standard-library TOML validator.
     import tomllib
     data = tomllib.loads(text)
     if path.endswith("Cargo.toml"):
@@ -284,8 +276,6 @@ def classify_trees(old: Tree, new: Tree, read_blob: Callable[[str], str]) -> CiC
         if (path in VERSION_FILES and (not before or not after)
                 or any(entry and entry[0] != "100644" for entry in (before, after))):
             return replace(normal, reason="Release metadata proof rejected: added/deleted/renamed or non-regular metadata; normal CI.")
-    # Invalid candidate mirrors are a fatal lightweight check, not a silent green
-    # certification or a promise that an unrelated heavyweight test checks locks.
     try:
         old_version, old_masked = version_snapshot(old, read_blob)
         new_version, new_masked = version_snapshot(new, read_blob)
@@ -303,8 +293,6 @@ def git_output(*args: str) -> str:
 
 
 def git_tree(revision: str) -> Tree:
-    # NUL records preserve unusual names; modes and both sides preserve type,
-    # deletion and rename effects without path normalization or rename heuristics.
     raw = git_output("ls-tree", "-rz", "--full-tree", revision)
     result = {}
     for record in raw.split("\0"):
@@ -321,8 +309,6 @@ def git_tree(revision: str) -> Tree:
 def git_blob(sha: str) -> str:
     if not 0 < int(git_output("cat-file", "-s", sha)) <= MAX_METADATA_BYTES:
         raise ValueError("metadata blob exceeds supported bound")
-    # Decode bytes directly: text-mode subprocess newline conversion must not
-    # erase otherwise substantive TOML CRLF/line-ending changes.
     return subprocess.run(["git", "cat-file", "blob", sha], check=True, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, timeout=60).stdout.decode("utf-8")
 
@@ -377,9 +363,6 @@ def main() -> int:
             print(f"CI comparison: {base}..{os.environ.get('AFTER', '')}")
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             classification = fail_closed([], "Git/content proof unavailable: " + type(exc).__name__ + "; fail closed to all domains.")
-            # Unknown discovery cannot prove conditional note/ownership scope
-            # either. Fail the required lightweight job; never emit a green
-            # classifier while silently dropping those checks.
             status = 1
     if args.github_output and args.summary:
         write_github_outputs(classification, args.github_output, args.summary)

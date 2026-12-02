@@ -1,4 +1,3 @@
-"""Bounded retention observations and candidate-local planning budgets, not authority."""
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
@@ -49,7 +48,7 @@ def validate(value):
             or not isinstance(value.get("effects"), list) or len(value["effects"]) > 16
             or len(json.dumps(value)) > 32768):
         raise ValueError("corrupt/oversized retention progress; preserve resources")
-    totals = value.get("stageTotals", {})  # Older schema-v1 observations remain readable.
+    totals = value.get("stageTotals", {})
     if (not isinstance(totals, dict) or not set(totals).issubset(STAGES)
             or any(not isinstance(row, dict) or set(row) != {"count", "seconds"}
                    or type(row["count"]) is not int or row["count"] < 0
@@ -60,12 +59,6 @@ def validate(value):
 
 
 class Progress:
-    """Latest run only, <=32 KiB, 32 stage summaries, 16 recent effects.
-
-    Writes occur at stage boundaries, never per probe or per catalog row. Started
-    effects remain uncertain until the existing effect returns; durable resource
-    journals remain authoritative for reconciliation even after observation eviction.
-    """
     def __init__(self, root, fd, ledger, retention):
         self.root, self.fd, self.ledger, self.retention = root, fd, ledger, retention
         self.started = self.stage_started = time.monotonic()
@@ -101,7 +94,6 @@ class Progress:
         self.last_saved = time.monotonic()
 
     def tick(self):
-        # At most one intermediate write per second, including resource-free scans.
         if time.monotonic() - self.last_saved >= 1:
             self.save()
 

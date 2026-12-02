@@ -1,4 +1,3 @@
-//! Bounded workspace editor/search values and lexical policy.
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, serde::Serialize)]
@@ -27,7 +26,6 @@ pub struct TaskScreenshot {
     pub size: u64,
 }
 
-/// Enrolled compiled text identity, not a filesystem capability.
 #[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct BuiltInAsset {
@@ -46,7 +44,6 @@ pub struct BuiltInContent {
 pub const MAX_SCREENSHOT_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_SCREENSHOT_ENTRIES: usize = 512;
 
-/// Exact canonical task identity, never a task-ID-only search or source alias.
 pub fn screenshot_task_parts(root: &Path, task: &Path) -> Result<(String, String), String> {
     let relative = task
         .strip_prefix(root)
@@ -95,9 +92,9 @@ pub fn screenshot_mime(name: &str) -> Option<&'static str> {
     }
 }
 
-pub const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024; // 50 MB — guard against oversized editor writes
+pub const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024;
 
-pub const MAX_PREVIEW_FILE_SIZE: u64 = 2 * 1024 * 1024; // 2 MiB — guard internal preview reads over IPC
+pub const MAX_PREVIEW_FILE_SIZE: u64 = 2 * 1024 * 1024;
 
 pub fn validate_new_entry_name(name: &str) -> Result<&str, String> {
     let trimmed = name.trim();
@@ -173,7 +170,6 @@ pub struct WorkspacePromptTemplate {
     pub content: String,
 }
 
-/// Fixed app asset identities, not selected-workspace paths.
 pub fn prompt_relative_path(id: &str) -> Option<&'static str> {
     match id {
         "questionnaire-clarification" => Some("harness-prompts/questionnaire-clarification.md"),

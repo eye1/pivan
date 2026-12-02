@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// Validate and compose a demo base mock with ordered overlays (T1896).
-// Usage: node scripts/demo_mock_compose.mjs --base <file|-> [--overlay <file>]... --out <file>
-//        node scripts/demo_mock_compose.mjs --check [<mock>...]
-// `--base -` starts from an empty mock. Errors name the file and JSON path and
-// exit 1 before anything is written, so an invalid mock refuses before launch.
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync, writeFileSync, renameSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -20,8 +15,6 @@ function fail(message) {
 }
 
 async function readMock(file) {
-  // A committed base mock may be a typed TS module (default export: value or
-  // function of the current time), so tsc checks it against service types.
   if (!file.endsWith(".ts")) return readJson(file);
   const input = readJson(file, false);
   const module = await import(resolve(file));

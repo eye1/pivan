@@ -1,8 +1,3 @@
-"""Hosted observations and lifecycle completion remain independent (S1).
-
-Coverage/supersession decisions are tested by the remote owner, not duplicated as
-lifecycle admission. Completion never manufactures a worker-success receipt.
-"""
 import json
 import subprocess
 import sys
@@ -58,8 +53,6 @@ def test_lifecycle_inspection_cannot_clear_or_certify_saved_action_facts(tmp_pat
         remote.mod.validate_delegation_authority(raw, request)
     request["mergeDelegation"] = {"state": "granted", "generation": 1,
                                   "headSha": "exact-head", "executionStartedAt": None}
-    # The control does not adjudicate policy prose or evidence. Provider facts
-    # still belong to the executor's independent PR/check validation.
     if observation in {"pause", "stop"}:
         with pytest.raises(RuntimeError, match="Stop/Pause"):
             remote.mod.validate_delegation_authority(raw, request, 1)

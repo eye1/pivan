@@ -89,14 +89,12 @@ function receiveGitBackground(snapshot: WorkspaceGitBackgroundSnapshot) {
 }
 
 let devConnection: ((connected: boolean) => Promise<void>) | null = null;
-/** Test-only listener seam: cannot change native scheduling or Git permission. */
 export async function setGitBackgroundProjectionConnected(connected: boolean): Promise<void> {
   if (!import.meta.env.DEV || !devConnection)
     throw new Error("Development Git projection is unavailable");
   await devConnection(connected);
 }
 
-/** Subscribe before read. Store admission changes only rehydrate facts; no mutations. */
 export async function startGitBackgroundProjection(
   dispatch: AppDispatch,
   getState: () => RootState,
@@ -119,8 +117,6 @@ export async function startGitBackgroundProjection(
     const receive = (snapshot: WorkspaceGitBackgroundSnapshot) => {
       if (!disposed && version === captured) dispatch(receiveGitBackground(snapshot));
     };
-    // Existing native/status refresh lifetimes also re-observe facts while Off.
-    // Coalesce concurrent reads; no polling, scheduling or mutation permission.
     let reading = false;
     let again = false;
     const hydrate = async () => {

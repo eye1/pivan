@@ -1,4 +1,3 @@
-/** Recognition never reads files, evaluates shell expressions, or grants filesystem authority. */
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
 export type ToolLogReference = { start: number; end: number; target?: string; reason?: string };
 type Word = { start: number; end: number; raw: string; operator?: boolean; complete: boolean };
@@ -115,8 +114,6 @@ function expand(
   return quote || (value.includes("$") && !value.startsWith("/")) ? undefined : value;
 }
 function isDiagnosticReference(path: string): boolean {
-  // Numeric metadata may end here or introduce a column/matched-text suffix.
-  // Classify before cleanup so no filename prefix can become a preview target.
   return /:\d+(?=:|$|[.,;)]+$)/.test(path);
 }
 function isSimpleFilePath(path: string): boolean {
@@ -126,9 +123,6 @@ function isSimpleFilePath(path: string): boolean {
   return dot > 0 && dot < basename.length - 1;
 }
 function isOrdinaryLogOperand(raw: string, values: Record<string, string>): boolean {
-  // Classify whole operands, never substrings inside options, assignments or programs.
-  // Unknown expansion can retain an unresolved span only with a visible .log suffix;
-  // proven aliases such as "$LOG" are classified by their expanded value instead.
   const path = expand(raw, values) ?? raw.replace(/^["']|["']$/g, "");
   return (
     path.endsWith(".log") &&
@@ -147,8 +141,6 @@ function nonLogValuesAfterCommand(
   firstOperand: Word | undefined,
   values: Record<string, string>,
 ): Record<string, string> {
-  // Keep the legacy non-log destination policy separate from simple .log
-  // navigation. This command catalog is never used for log binding lifetime.
   const firstArgument = isOperand(firstOperand) ? expand(firstOperand.raw, values) : undefined;
   const preservesScratch =
     ["npx", "python3", "tail"].includes(command) ||
@@ -173,8 +165,6 @@ function invalidatesLogBindings(
 ): boolean {
   if (expand(command.raw, values) !== "printf") return false;
   const argument = isOperand(first) ? expand(first.raw, values) : undefined;
-  // Assignment mode (also quoted/expanded) or an unproven option cannot
-  // preserve bindings. Later ordinary commands never restore origin.
   return argument === undefined || argument.startsWith("-v");
 }
 export function toolLogReferences(
@@ -186,10 +176,6 @@ export function toolLogReferences(
   let values = Object.fromEntries(
     Object.entries(origin?.values ?? {}).filter(([name]) => PATH_NAMES.test(name)),
   );
-  // Logs use recorded bindings across ordinary commands, not inferred command
-  // effects. Explicit straight-line assignments replace/delete these values;
-  // unsafe constructs are rejected below. Non-log destinations retain their
-  // existing conservative context independently.
   let logValues = { ...values };
   let cwd = origin?.cwd;
   let aliasesProven = true;
@@ -201,8 +187,6 @@ export function toolLogReferences(
       (streaming && word.end === text.length)
     )
       return;
-    // Check before normalization loses trailing slashes. Unavailable/unsupported
-    // expansion still retains the existing unresolved-origin explanation.
     const logPath = expand(word.raw, logValues);
     const referenceValues = (logPath ?? word.raw.replace(/^["']|["']$/g, "")).endsWith(".log")
       ? logValues
@@ -232,15 +216,12 @@ export function toolLogReferences(
     });
   };
   if (mode === "output") {
-    // Quoted concrete paths may contain spaces; unquoted candidates require a path prefix.
     const pattern =
       /(["'])((?:\/|\.\.?\/|\$(?:\{)?PIVAN_)[^\r\n]*?)\1|(?:^|[\s(])((?:\/|\.\.?\/|\$(?:\{)?PIVAN_)[^\s<>"']+)/g;
     for (const match of text.slice(0, MAX_SCAN).matchAll(pattern)) {
       const boundary = (match.index ?? 0) + match[0].length;
       if (match[3] && boundary === MAX_SCAN && text.length > MAX_SCAN && !/\s/.test(text[boundary]))
         continue;
-      // Reject the whole diagnostic reference before punctuation cleanup, including
-      // a line/column suffix outside a quoted filename (never link its prefix).
       const candidate = match[3] ?? match[2];
       if (
         isDiagnosticReference(candidate) ||
@@ -255,8 +236,6 @@ export function toolLogReferences(
     return result;
   }
   const tokens = words(text);
-  // Compound shell programs cannot supply straight-line provenance. In particular,
-  // heredoc/script contents are never interpreted as command redirects.
   if (
     tokens.some(
       (word, index) =>
@@ -292,7 +271,6 @@ export function toolLogReferences(
       continue;
     }
     if (/^\d*<$/.test(word.raw)) {
-      // An input-redirection target is not an ordinary command operand.
       if (isOperand(tokens[i + 1])) i++;
       continue;
     }
@@ -302,8 +280,6 @@ export function toolLogReferences(
         applyAssignments(logValues, pendingLogAssignments);
       }
       if (mayMutateContext && [";", "&&"].includes(word.raw)) {
-        // Only non-log destination values depend on command spelling. Logs keep
-        // their current bindings, but cwd/physical aliases remain conservative.
         values = preservedScratch;
         cwd = undefined;
         aliasesProven = false;

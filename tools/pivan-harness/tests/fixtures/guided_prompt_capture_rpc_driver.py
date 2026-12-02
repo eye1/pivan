@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Source-only, synthetic prompt capture. Never publishes or executes prompt text."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -24,7 +23,6 @@ def private_json(path: Path, value: dict) -> int:
     encoded = (json.dumps(value, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
     if len(encoded) > MAX_CAPTURE_BYTES:
         raise ValueError("capture envelope byte limit exceeded")
-    # Immutable records: no truncation/overwrite, symlink following or external output path.
     pending = path.with_name(path.name + "." + uuid.uuid4().hex + ".pending")
     fd = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
@@ -32,7 +30,7 @@ def private_json(path: Path, value: dict) -> int:
             stream.write(encoded)
             stream.flush()
             os.fsync(stream.fileno())
-        os.link(pending, path)  # Atomic visibility, and fails if the destination already exists.
+        os.link(pending, path)
     finally:
         pending.unlink()
     return len(encoded)
@@ -80,8 +78,6 @@ def capture_directory(run: Path) -> Path:
         captures.mkdir(mode=0o700)
     if captures.is_symlink() or not captures.is_dir() or captures.stat().st_mode & 0o077:
         raise ValueError("capture directory must be private and not symlinked")
-    # Each process gets an independent directory, including a resumed session.
-    # mkdir is atomic; launcher serializes session startup. Recheck the finite cap.
     directory = captures / uuid.uuid4().hex
     directory.mkdir(mode=0o700)
     if len(list(captures.iterdir())) > MAX_SESSIONS:
@@ -115,7 +111,7 @@ def run_rpc(args: list[str], incoming=None, emit=None) -> int:
         line = incoming.readline(MAX_REQUEST_BYTES + 1)
         if not line:
             if pending_settlement:
-                settle()  # Finite stream/CLI fixtures have no live listener handshake.
+                settle()
             return 0
         request = None
         try:
@@ -130,7 +126,6 @@ def run_rpc(args: list[str], incoming=None, emit=None) -> int:
                 sequence += 1
                 if sequence > MAX_PROMPTS:
                     raise ValueError("prompt count limit exceeded")
-                # No instruction/command inspection. Preserve every request field, including images.
                 record = {"schemaVersion": 1, "fixture": "guided-prompt-capture",
                           "sessionPath": str(session), "sessionId": session.stem,
                           "captureSessionId": directory.name, "requestId": request.get("id"),
@@ -167,13 +162,10 @@ def run_rpc(args: list[str], incoming=None, emit=None) -> int:
                 else:
                     pending_settlement = True
             elif kind == "get_state" and pending_settlement:
-                # The real workflow refreshes state after all event listeners attach.
-                # Wait for that existing handshake, not an arbitrary startup sleep.
                 listeners_ready = True
                 pending_settlement = False
                 settle()
         except (ValueError, OSError, TypeError, KeyError, UnicodeError, RecursionError):
-            # Fixed error avoids leaking arbitrary prompt/path data. Never acknowledge failed capture.
             message = "Prompt capture failed (input, limit or artifact write); no provider/publication fallback"
             emit({"type": "response", "command": request.get("type") if isinstance(request, dict) else None,
                   "id": request.get("id") if isinstance(request, dict) else None, "success": False, "error": message})
@@ -185,7 +177,6 @@ def run_rpc(args: list[str], incoming=None, emit=None) -> int:
 
 
 def prepare(root: Path) -> None:
-    """Scaffold only. This branch is never reached by a prompt request."""
     import subprocess
 
     root.mkdir(parents=True, exist_ok=False, mode=0o700)

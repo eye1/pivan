@@ -1,4 +1,3 @@
-//! Descriptor-relative image storage; only the native-selected OS base may resolve aliases.
 use std::ffi::CString;
 use std::fs::File;
 use std::os::fd::{AsRawFd, FromRawFd};
@@ -34,7 +33,6 @@ fn open_at(directory: &File, part: &std::ffi::OsStr, flags: i32) -> Result<File,
     if fd < 0 {
         return Err(io_error(std::io::Error::last_os_error()));
     }
-    // Each successful descriptor has exactly one owner.
     Ok(unsafe { File::from_raw_fd(fd) })
 }
 
@@ -65,8 +63,6 @@ impl TempImageRoot {
     }
 
     pub(super) fn from_base(selected_base: &Path) -> Result<Self, String> {
-        // temp_dir (including launch-controlled TMPDIR) is the existing native trust
-        // boundary. Never apply this normalization to a manifest or the app child.
         let base = selected_base.canonicalize().map_err(io_error)?;
         let base_directory = open_directory(&base)?;
         let made = unsafe {
@@ -161,8 +157,6 @@ impl TempImageRoot {
     }
 
     pub(super) fn unlink_owned(&self, path: &Path) -> Result<(), String> {
-        // Generated entries are direct children. Pinning the directory prevents a
-        // replacement parent from redirecting partial-write or session cleanup.
         if path.parent() != Some(self.path.as_path()) {
             return Err("Refusing non-generated image cleanup".into());
         }
@@ -174,8 +168,6 @@ impl TempImageRoot {
     }
 
     pub(super) fn remove(&self, path: &Path) -> Result<(), String> {
-        // Validate final no-follow regular-file admission before unlinking. Never
-        // canonicalize a symlink into permission to delete its target.
         self.open_source(path)?;
         let (directory, leaf) = self.parent_and_name(path)?;
         if unsafe { libc::unlinkat(directory.as_raw_fd(), leaf.as_ptr(), 0) } < 0 {

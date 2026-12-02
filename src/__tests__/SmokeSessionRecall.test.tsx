@@ -23,7 +23,6 @@ const shell = await vi.hoisted(async () => {
 vi.mock("../features/session-launch/hooks/usePiSessionShell", () => ({
   usePiSessionShell: () => shell.value,
 }));
-// Only the native portal is doubled, not the pane, selectors or Smoke lifecycles.
 vi.mock("../surfaces/PiSessionPanel", () => ({
   PiSessionHarnessDock: () => (
     <details data-testid="session-dock">
@@ -61,7 +60,6 @@ it("shares live Smoke totals across Session and General without hidden bytes or 
     });
   const dock = screen.getByTestId("session-dock");
   await settle();
-  // No screenshots yet: the Smoke tab is absent until a listing returns some.
   expect(screen.queryByRole("button", { name: "Smoke" })).toBeNull();
   vi.mocked(listTaskScreenshots).mockResolvedValue(
     ["a.png", "b.png"].map((name) => ({ name, version: "1", size: 10, modifiedMs: 1 })),
@@ -83,7 +81,6 @@ it("shares live Smoke totals across Session and General without hidden bytes or 
   fireEvent.click(screen.getByRole("button", { name: "Plan" }));
   vi.mocked(listTaskScreenshots).mockResolvedValue([]);
   await settle(2000);
-  // The last screenshot is gone, so the tab leaves the rail while Plan stays selected.
   expect(screen.queryByRole("button", { name: /^Smoke/ })).toBeNull();
   expect(readTaskScreenshot).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId("session-dock")).toBe(dock);

@@ -59,7 +59,6 @@ function locator(evidence: ToolCallEvidence | undefined, rawSessionPath: string 
     ref
       ? {
           ...ref,
-          // A foreign ref remains foreign evidence, never a line in the selected file.
           selectedFileMatch: rawSessionPath ? ref.sessionPath === rawSessionPath : null,
         }
       : null;

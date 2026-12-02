@@ -19,7 +19,6 @@ fn absent_records_are_repaired_individually_after_prior_success_and_deletion() {
     let intact = sessions.join("intact.jsonl");
     fs::write(&intact, "{\"type\":\"session_info\",\"name\":\"Keep\"}\n").unwrap();
     load_all(&sessions);
-    // An append to an intact record never invalidates it, even if malformed/newer.
     fs::write(&intact, "not parsed again".repeat(300_000)).unwrap();
     for filename in ["old-writer.jsonl", "later-old-writer.jsonl"] {
         let path = sessions.join(filename);
@@ -49,10 +48,8 @@ fn absent_records_are_repaired_individually_after_prior_success_and_deletion() {
         assert_eq!(load_all(&sessions).1.opens, 1);
         assert_eq!(load_all(&sessions).1.opens, 0);
     }
-    // A stale catalog-only record cannot resurrect a deleted file.
     fs::remove_file(&intact).unwrap();
     assert!(!load_all(&sessions).0.iter().any(|e| e.path == intact));
-    // Unrelated corrupt records do not authorize IO or poison admitted histories.
     fs::write(root.join("records/unrelated.json"), "{bad").unwrap();
     assert_eq!(load_all(&sessions).1.opens, 0);
 }
@@ -116,7 +113,6 @@ fn failed_persistence_does_not_claim_durable_repair() {
     fs::create_dir_all(root.join("records")).unwrap();
     let path = sessions.join("a.jsonl");
     fs::write(&path, "{}\n").unwrap();
-    // Remove only the authored empty output directory after extraction starts.
     let removed = std::cell::Cell::new(false);
     let mut reads = ReadAccounting::default();
     assert!(resolve_record(
@@ -223,7 +219,6 @@ fn repair_streams_late_names_and_preserves_originals_and_restart_progress() {
     assert_eq!(record.cwd.as_deref(), Some("/authored/workspace"));
     assert!(!root.join("legacy-import-complete.json").exists());
     assert_eq!(load_all(&sessions).1.opens, 0);
-    // Neither a valid old marker nor malformed bytes can gate later repair.
     for marker in ["{\"schemaVersion\":1}\n", "{malformed"] {
         fs::write(root.join("legacy-import-complete.json"), marker).unwrap();
         fs::remove_file(record_path(&root, &path).unwrap()).unwrap();
@@ -272,7 +267,6 @@ fn importer_live_publication_race_is_create_only_and_duplicate_ids_stay_distinct
     let target = record_path(&root, &path).unwrap();
     fs::create_dir_all(root.join("records")).unwrap();
     let wrote = std::cell::Cell::new(false);
-    // Inject a live writer after the importer has opened this transcript.
     let imported = import_record(
         &path,
         &|| {
@@ -316,7 +310,6 @@ fn importer_live_publication_race_is_create_only_and_duplicate_ids_stay_distinct
             .label,
         "Live Ω"
     );
-    // Late create-only import cannot overwrite a live record even after publication.
     assert!(!publish(&root.join("records"), &target, b"stale", true).unwrap());
     assert_eq!(
         read_record(&target).unwrap().name.as_deref(),
@@ -366,7 +359,6 @@ fn invalid_existing_records_and_failed_publication_remain_truthful_errors() {
         .contains("invalid"));
     assert_eq!((reads.opens, reads.bytes), (0, 0));
     fs::write(&target, original).unwrap();
-    // An invalid existing record is not treated as absent, including oversized input.
     fs::write(&target, vec![b' '; MAX_RECORD_BYTES as usize + 1]).unwrap();
     assert!(load(&sessions, &|| false, &mut reads)
         .unwrap_err()

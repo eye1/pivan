@@ -75,8 +75,6 @@ def verify_payload(expanded: Path, version: str, scripts_root: Path) -> Path:
     for name in ("pivan_prereq_setup.sh", "pivan_managed_layout.sh", "pivan_git_tools_setup.sh",
                  "managed_tools.py", "pivan-python-requirements.txt"):
         resource(payload, f"Library/Pivan/prerequisites/{name}", executable=name == "pivan_prereq_setup.sh")
-    # Representative current-layout proof, not an exhaustive dependency inventory.
-    # Resolve declared entrypoints; both in-tree links and Tauri materialized files work.
     pi = app / "Contents/Resources/bundled-pi-cli"
     require(pi.resolve().is_relative_to(app.resolve()), "bundled Pi root escapes app")
     declared = json.loads(resource(pi, "package.json").read_text())["dependencies"]
@@ -154,8 +152,6 @@ def verify(pkg: Path, version: str, authority: str, fingerprint: str,
     scripts_root = scripts_root.resolve(strict=True)
     require(pkg.is_file() and pkg.suffix == ".pkg" and pkg.stat().st_size > 0, "input must be a nonempty PKG file")
     require(scripts_root.is_dir(), "generated scripts root must be a directory")
-    # Only create one fresh child of an existing directory. Never adopt, clear or
-    # overwrite an existing extraction, including dangling symlinks.
     require(not os.path.lexists(output), f"output already exists; choose a fresh directory: {output}")
     output = output.parent.resolve(strict=True) / output.name
     require(not pkg.is_relative_to(output) and not scripts_root.is_relative_to(output),

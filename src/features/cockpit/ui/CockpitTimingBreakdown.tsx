@@ -91,7 +91,6 @@ export function CockpitTimingBreakdown({
     cancelClose();
     setDisclosure(null);
   };
-  // Numeric changes update the same disclosure. Removal/identity changes discard it.
   const eligible =
     disclosure?.identity === identity &&
     legend.some(({ key, duration }) => key === disclosure?.key && validTimingMs(duration));
@@ -199,7 +198,6 @@ export function CockpitTimingBreakdown({
               const from = point(start, 39.5);
               const to = point(start, 48.5);
               const previous = geometry[(index + geometry.length - 1) % geometry.length].share!;
-              // Bound each separator by both neighboring arcs so tiny slices are not erased.
               const width = Math.min(0.65, (Math.min(share!, previous) * 2 * Math.PI * 44) / 4);
               return (
                 <line
@@ -258,7 +256,6 @@ export function CockpitTimingBreakdown({
         )),
         document.body,
       )}
-      {/* Keep the compact note row mounted so live discrepancies do not move adjacent widgets. */}
       <p className="cockpit-timing-note" aria-hidden={mismatch ? undefined : true}>
         {mismatch}
       </p>

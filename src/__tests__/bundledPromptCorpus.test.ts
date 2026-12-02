@@ -135,7 +135,6 @@ describe("app-owned prompt corpus", () => {
     const owner = lifecycle
       .split("### Prepared change, bookkeeping delivery\n")[1]
       .split("\n## ")[0];
-    // Confirmation before preparation, content-only scratch work, and a task that owns validation.
     expect(owner).toMatch(/only after the operator confirms/);
     expect(owner).toMatch(/approval of a ticket proposal, a friction entry, A3, Start or silence/);
     expect(owner).toMatch(/do not commit, push or open a PR/);
@@ -147,7 +146,6 @@ describe("app-owned prompt corpus", () => {
     expect(owner).toContain("#bounded-implementation-deviation");
     expect(owner).toContain("#unified-run-contract");
     expect(owner).toContain("#delivery-before-agent-completion");
-    // Consumers point at the owner instead of restating it.
     const route = "`task/task-lifecycle.md` → Prepared change, bookkeeping delivery";
     for (const id of ["epic-assistant", "cockpit-friction-proposal"]) {
       const text = readFileSync(join(root, `${id}.md`), "utf8");
@@ -157,7 +155,6 @@ describe("app-owned prompt corpus", () => {
     expect(readFileSync(join(skills, "task/SKILL.md"), "utf8")).toContain(
       "task-lifecycle.md#prepared-change-bookkeeping-delivery",
     );
-    // Sessions outside the approved pair keep their unconditional no-implementation rule.
     expect(readFileSync(join(root, "cockpit-widget-analysis.md"), "utf8")).not.toContain(
       "Prepared change",
     );
@@ -176,7 +173,6 @@ describe("app-owned prompt corpus", () => {
       keys,
       Object.fromEntries(keys.map((key) => [key, "fixture"])),
     );
-    // The dispatcher routes to the owner; the owner states the rule.
     expect(rendered).toContain("Scheduler-owned worktree disposal");
     const skills = "src-tauri/harness-skills/.agents/skills";
     const owner = readFileSync(join(skills, "task/SKILL.md"), "utf8");
@@ -218,14 +214,12 @@ describe("app-owned prompt corpus", () => {
       id: "guided-create-task",
     });
     expect(prepared.prompt).toContain(["```text", idea, "```"].join("\n"));
-    // Formation precedes packet writing; reconciliation is routed to its owner.
     const formationAt = prepared.prompt.indexOf("Intent-first engineering formation");
     const packetAt = prepared.prompt.indexOf("## Writing the packet");
     expect(formationAt).toBeGreaterThan(0);
     expect(formationAt).toBeLessThan(packetAt);
     expect(prepared.prompt).toContain("Whole-packet reconciliation");
     expect(prepared.prompt).not.toContain("## Autostart implementation");
-    // Attachment preparation must retain the same instructions without loading another asset.
     const withImages = prepared.withImages([
       {
         id: "fixture",
@@ -253,7 +247,6 @@ describe("app-owned prompt corpus", () => {
     });
     expect(prepared.prompt).toContain("literal {{notASecondPass}}");
     expect(prepared.prompt).toContain("advertised location");
-    // Standing policy reaches the Create entrypoint as routes to its owners.
     for (const route of [
       "Delivery before agent completion",
       "Unified run contract",
@@ -298,8 +291,6 @@ describe("app-owned prompt corpus", () => {
       hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
     });
     expect(dispatcher).toContain(`${task.path}/tech-spec.md`);
-    // The corpus/IPC route delivers visible unfinished reporting, not a disclosure,
-    // while retaining the terminal handoff and separate clarification transport.
     expect(dispatcher).toContain("## 5. Stopping and reporting");
     expect(dispatcher).toContain("**Unfinished:** give one concise visible reply");
     expect(dispatcher).toContain(
@@ -349,7 +340,6 @@ describe("app-owned prompt corpus", () => {
       }),
       await buildWorkspaceKanbanInterruptedResumePrompt({ taskId: task.id, runId: "fixture-run" }),
     ];
-    // Stored handoff facts only (no model reads them): identity plus the controls pointer.
     for (const resume of resumes) {
       expect(resume).toContain(task.id);
       expect(resume).toContain("task apply");

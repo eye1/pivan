@@ -1,5 +1,3 @@
-// Lifecycle effects for App.tsx — keyboard shortcuts, global event listeners.
-// Extracted to satisfy the no-app-tsx-prop-relay rule: App.tsx must not call useEffect.
 import { useEffect } from "react";
 import { installNativeEditMenu } from "./nativeEditMenu";
 import { retireSchedulerWorkspace } from "../lib/schedulerObservations";
@@ -126,7 +124,7 @@ async function copySelectedText(text: string): Promise<void> {
       await navigator.clipboard.writeText(text);
       return;
     } catch {
-      // Fall through to the hidden-textarea path when the webview denies async clipboard access.
+      void 0;
     }
   }
 
@@ -182,7 +180,6 @@ export function useAppLifecycle() {
     };
   }, []);
 
-  // T083/T135/T262 — global shortcuts (capture phase so they work with Pi input focused)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isWebviewReloadShortcut(e)) {
@@ -205,12 +202,6 @@ export function useAppLifecycle() {
       if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && sidebarViewShortcut) {
         e.preventDefault();
         e.stopPropagation();
-        // T374 — Sidebar numeric shortcuts act as quick expand/collapse toggles:
-        //   hidden -> reveal and select the requested tab;
-        //   visible + different tab -> switch to the requested tab;
-        //   visible + already active tab -> collapse the Sidebar.
-        // Hidden state takes precedence over the same-tab case so a collapsed Sidebar
-        // always expands, even when the requested tab is already the active sidebarView.
         if (sidebarHidden) {
           if (sidebarView !== sidebarViewShortcut) {
             dispatch(sidebarViewChanged(sidebarViewShortcut));

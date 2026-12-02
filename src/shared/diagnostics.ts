@@ -58,9 +58,7 @@ export interface PiMemoryObservation {
 }
 
 export interface MemorySnapshot {
-  /** Independent CLI observation; never included in primary totals/history. */
   piMemory?: PiMemoryObservation;
-  /** Authoritative current-native cut, not fresh observations for reset policy. */
   history?: MemoryHistory | null;
   appPid: number;
   appIdentity: string | null;

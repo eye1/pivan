@@ -23,8 +23,6 @@ function piPromptMeta(text: string): string {
   return `${lines} ${lines === 1 ? "line" : "lines"} · ${text.length} chars`;
 }
 
-// ── Entry props ──
-
 export interface EntryProps {
   entry: PiRpcActivityEntry;
   isStreaming: boolean;
@@ -43,8 +41,6 @@ export interface EntryProps {
   onReleaseCompactEntry?: (compactId: string) => void;
   canHydrateCompactEntry?: (entry: Extract<PiRpcActivityEntry, { type: "compact" }>) => boolean;
 }
-
-// ── Activity entry (memoized) ──
 
 export const ActivityEntry = React.memo(function ActivityEntry({
   entry,
@@ -71,8 +67,6 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     releaseCompactRef.current = onReleaseCompactEntry;
   }, [onReleaseCompactEntry]);
   React.useEffect(() => {
-    // Disclosure owns the hydrated body lease; changing sessions/removing the row
-    // must release it just like closing, so late reducer settlement stays rejected.
     compactOpenRef.current = false;
     const release = releaseCompactRef.current;
     return () => {
@@ -172,12 +166,8 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       );
 
     case "tool-use": {
-      // Latest AI can force tool details open while the session feed keeps older tools lazy/collapsed.
       const toolDisplay = getToolDisplayInfo(entry.name, entry.input);
       const isEditTool = entry.name === "edit" || entry.name === "write";
-      // Until the result arrives, keep file tools visibly active and show the best
-      // available preview from the tool input. The final result replaces this with
-      // full-file before/after payloads when available.
       if (isEditTool) {
         const raw = entry.input as Record<string, unknown> | undefined;
         const editsList = Array.isArray(raw?.edits)
@@ -259,7 +249,6 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     }
 
     case "tool-result": {
-      // Use lightweight previews for file-backed tool results in the activity stream.
       const isWriteResult = entry.toolName === "write" && entry.filePath;
       const isReadResult =
         isReadEquivalentTool(entry.toolName) &&

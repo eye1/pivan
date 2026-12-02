@@ -160,8 +160,6 @@ describe("KanbanStartTaskDialog — per-run override", () => {
     expect(getQaSmokeCheckbox()).toBeChecked();
     fireEvent.click(getQaSmokeCheckbox());
     expect(getQaSmokeCheckbox()).not.toBeChecked();
-
-    // Per-run toggle should not affect the passed default (prop is unchanged)
   });
 
   it("allows toggling a non-default gate on for this run without changing App Settings", () => {
@@ -170,8 +168,6 @@ describe("KanbanStartTaskDialog — per-run override", () => {
     expect(getReviewPrCheckbox()).not.toBeChecked();
     fireEvent.click(getReviewPrCheckbox());
     expect(getReviewPrCheckbox()).toBeChecked();
-
-    // Per-run toggle should not affect the passed default (prop is unchanged)
   });
 });
 
@@ -179,8 +175,8 @@ describe("KanbanStartTaskDialog — submitted gate values", () => {
   it("submits the final checkbox values (including defaults and overrides) to onStart", () => {
     const { onStart } = renderStartDialog({ defaultQaSmokeGate: true });
 
-    fireEvent.click(getReviewPrCheckbox()); // per-run override on
-    fireEvent.click(getQaSmokeCheckbox()); // override default off
+    fireEvent.click(getReviewPrCheckbox());
+    fireEvent.click(getQaSmokeCheckbox());
 
     const form = screen.getByRole("form");
     fireEvent.submit(form);

@@ -1,4 +1,3 @@
-"""Original precommit identity and cross-origin exclusion, using real Git barriers."""
 import fcntl
 import json
 import os
@@ -106,7 +105,6 @@ def test_generic_operational_commit_cannot_authorize_push_of_foreign_state(attem
     assert not [p for p in channel.glob("pending-*.json") if p.name != "pending-capability.json"]
     assert not list(channel.glob("receipt-*.json"))
     assert (ws / "epics/E9999-test-epic/T0099-foreign/trace.md").read_text() == "foreign operational state\n"
-    # Independently completed sync is publication proof, not new push authority.
     git(ws, "push", "origin", "HEAD:main")
     assert stub.reconcile_creation_attempt(path)["publication"]["state"] == "published"
     assert len(list(channel.glob("receipt-*.json"))) == 1
@@ -133,7 +131,6 @@ def test_mismatch_and_crash_stages_never_adopt_or_publish(attempt_workspace, mod
     path = Path(result["publication"]["requestPath"])
     task = Path(result["task_dir"])
     if mode == "mutated":
-        # A changed original object cannot be adopted just because fields match.
         git(ws, "reset", "--soft", "HEAD^")
         (task / "trace.md").write_text("foreign original object\n")
         git(ws, "add", "epics")
@@ -186,8 +183,6 @@ def test_simultaneous_different_origins_share_one_mutation_interval(attempt_work
         fcntl.flock(barrier, fcntl.LOCK_EX)
         try:
             for origin in (channel, other):
-                # Keep interpreter caches out of the workspace whose exact
-                # untracked contents we assert, even without local CI's env.
                 env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws),
                        "PIVAN_TASK_CREATED_CHANNEL": str(origin), "PYTHONDONTWRITEBYTECODE": "1"}
                 children.append(subprocess.Popen([sys.executable, "scripts/agent/rh-create-task-stub.py",
@@ -204,8 +199,6 @@ def test_simultaneous_different_origins_share_one_mutation_interval(attempt_work
             assert git(remote, "rev-list", "--count", "main").stdout.strip() == "3"
             assert git(ws, "diff", "--name-only").stdout == ""
             assert git(ws, "diff", "--cached", "--name-only").stdout == ""
-            # The minimal fixture deliberately does not ignore the allocator's
-            # legitimate scratch lock; no other untracked content is allowed.
             untracked = git(ws, "ls-files", "--others", "--exclude-standard").stdout.splitlines()
             assert len(untracked) == 1
             assert re.fullmatch(r"tmp/task-id-reservation-locks/E9999-test-epic-[0-9a-f]{24}\.lock", untracked[0])
@@ -221,7 +214,6 @@ def test_simultaneous_different_origins_share_one_mutation_interval(attempt_work
 def test_kernel_lock_prevents_second_origin_exposure_and_releases_on_crash(attempt_workspace):
     _, ws, _, channel = attempt_workspace
     lock = ws / ".git/pivan-creation-mutation.lock"
-    # Child is a managed writer that dies while holding the exact shared seam.
     code = "import fcntl,sys,time; f=open(sys.argv[1],'a'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); time.sleep(30)"
     holder = subprocess.Popen([sys.executable, "-c", code, str(lock)], stdout=subprocess.PIPE, text=True)
     creator = None
@@ -231,7 +223,6 @@ def test_kernel_lock_prevents_second_origin_exposure_and_releases_on_crash(attem
         creator = subprocess.Popen([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
                                     "new-task", "--title", "New Task", "--allow-pending", "--json"],
                                    cwd=ws, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        # Kernel contention itself is deterministic; no publication interval is inferred from a race.
         with lock.open("a") as observer:
             with pytest.raises(BlockingIOError):
                 fcntl.flock(observer, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -241,7 +232,7 @@ def test_kernel_lock_prevents_second_origin_exposure_and_releases_on_crash(attem
         output, errors = creator.communicate(timeout=20)
         assert creator.returncode == 0, errors
         assert json.loads(output)["task_id"] == "T0001"
-        assert lock.exists()  # Crash recovery never deletes lock names.
+        assert lock.exists()
     finally:
         if holder.poll() is None:
             holder.kill()

@@ -1,11 +1,4 @@
 #!/bin/bash
-# Install Pivan production build to a stable macOS app path.
-#
-# Why this exists:
-# macOS Screen Recording permissions are tied to app/process identity. Pivan
-# spawns Pi RPC as a child process, so Pi-driven screenshot smoke tests need the
-# production app to live at a stable path and, ideally, be signed by a stable
-# local codesign identity.
 set -euo pipefail
 
 cd "$(dirname "$0")"

@@ -1,4 +1,3 @@
-//! Session-local python3 default; never expose the managed environment's other tools.
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -12,8 +11,6 @@ fn quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
-/// Shell boundary shared by native app-owned helpers and generated adapters.
-/// A portable source/test caller may explicitly retain its source interpreter.
 pub(crate) fn owned_script(interpreter: &str, managed: bool) -> String {
     if managed {
         format!(
@@ -39,7 +36,6 @@ pub(crate) fn adapter_dir(context: &Path) -> PathBuf {
 pub(crate) fn materialize(context: &Path, interpreter: &str) -> Result<(), String> {
     let dir = adapter_dir(context);
     fs::create_dir_all(&dir).map_err(|e| format!("Create Python adapter: {e}"))?;
-    // /bin/sh does not load BASH_ENV: forwarding must not recursively load context.
     let content = format!("#!/bin/sh\n{}", owned_script(interpreter, true));
     let path = dir.join("python3");
     fs::write(&path, content).map_err(|e| format!("Write Python adapter: {e}"))?;
@@ -65,8 +61,6 @@ pub(crate) fn child_path(context: &Path, path: &str) -> String {
 
 pub(crate) fn shell_context(context: &Path) -> String {
     let adapter = quote(&adapter_dir(context).to_string_lossy());
-    // Repeated BASH_ENV loads leave activation, deactivation and deliberate PATH
-    // overrides alone. Restore only when shell startup has removed our adapter.
     format!(
         r#"
 __pivan_python_bin={adapter}

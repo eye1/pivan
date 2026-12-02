@@ -1,8 +1,6 @@
 use pivan_domain::task_authority::{ChainNode, ReadyRequest, Receipt};
 use std::path::Path;
 
-/// Only the live consent-gated native channel invokes this capability, under its
-/// mutex. A successful helper digest alone does not authorize this use case.
 pub trait PlannerEvidence {
     fn revalidate_publication(&self, receipt: &Receipt, workspace: &Path) -> Result<(), String>;
     fn verified_digest(&self, task: &Path, workspace: &Path) -> Result<String, String>;

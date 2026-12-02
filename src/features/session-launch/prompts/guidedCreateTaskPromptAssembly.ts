@@ -138,7 +138,6 @@ export function prepareWorkspaceGuidedCreateTaskPrompt({
         values,
       ),
     ];
-    // Validate every loaded asset before startup, even when a tail is not yet used.
     const manifest = (intake.images ?? []).map(({ id, mimeType, byteSize, tempPath }) => ({
       id,
       mimeType,
@@ -159,7 +158,6 @@ export function prepareWorkspaceGuidedCreateTaskPrompt({
   };
 }
 
-/** Render supplied assets (tests pass the real compiled corpus). */
 export function buildGuidedCreateTaskPrompt(
   assets: GuidedCreateTaskPromptAssets,
   input: { intake: GuidedCreateTaskIntake; workspace: WorkspaceSummary; now?: Date },

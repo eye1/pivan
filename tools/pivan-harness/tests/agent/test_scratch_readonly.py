@@ -1,4 +1,3 @@
-"""Real same-user read-only artifacts; every effect targets new fixture data."""
 from datetime import timedelta
 import errno
 import os
@@ -32,7 +31,6 @@ def readonly_bundle():
         return package, license
 
     yield create
-    # Only our surviving fixture directories; never a recursive permission fix.
     for path in reversed(directories):
         if path.exists():
             path.chmod(0o755)
@@ -52,7 +50,6 @@ def test_scheduled_readonly_parent_disposal(workspace, readonly_bundle, category
     (target / "outside-alias").symlink_to(outside)
     (target / "dangling").symlink_to(root / "absent")
     assert license.stat().st_uid == package.stat().st_uid == os.geteuid()
-    # Prove the actual descriptor unlink mechanism, not an inferred basename.
     fd = os.open(package, retention.DIRECTORY_FLAGS)
     try:
         with pytest.raises(PermissionError) as error:
@@ -111,7 +108,7 @@ def test_real_partial_failure_preserves_report_and_sibling_hourly_progress(works
         failed = [row for row in retention.read_ledger(root)["reports"] if row.get("state") == "failed"]
         assert failed and "Operation not permitted" in failed[-1]["reason"]
     finally:
-        os.chflags(protected, 0)  # Only the proven fixture refusal, not live recovery.
+        os.chflags(protected, 0)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=1))
     assert result["counts"]["deleted"] == 1 and not scratch.exists(), result
     assert failed[-1] in retention.read_ledger(root)["reports"]
@@ -133,7 +130,6 @@ def test_scheduled_does_not_relax_protected_directory(workspace, readonly_bundle
         assert license.exists()
         assert stat.S_IMODE(package.stat().st_mode) == 0o555
     finally:
-        # Test-owned protection teardown only, after proving the refusal.
         if protection == "acl":
             subprocess.run(["chmod", "-N", str(package)], check=True)
         else:

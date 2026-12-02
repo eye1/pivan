@@ -27,8 +27,6 @@ fn borrowed_handle_ownership_is_audited_for_the_locked_runtime() {
         runtime.contains("version = \"2.12.3\""),
         "Re-audit WithWebview borrowed-handle ownership before changing the runtime version"
     );
-    // The audited runtime uses Retained::as_ptr with scoped owners around
-    // the callback, not into_raw. ARC must not consume a transferred +1.
     let native = include_str!("../web_inspector.m");
     assert!(native.contains("(__bridge WKWebView *)view"));
     assert!(!native.contains("__bridge_transfer"));
@@ -41,6 +39,5 @@ fn every_new_webview_starts_with_framework_devtools_disabled() {
     for window in config["app"]["windows"].as_array().unwrap() {
         assert_eq!(window["devtools"], false);
     }
-    // The development launcher replaces (rather than merges) this array.
     assert!(include_str!("../../../launch-dev.sh").contains("\"devtools\": false"));
 }

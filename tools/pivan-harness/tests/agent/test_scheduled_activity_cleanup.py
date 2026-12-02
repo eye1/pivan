@@ -1,4 +1,3 @@
-"""Activity-independent scheduled effects; independent scratch/manual fences survive."""
 from datetime import timedelta
 import json
 
@@ -60,7 +59,7 @@ def test_overdue_cleanup_ignores_activity_preserving_scratch(resources, monkeypa
         git(root, "commit", "-m", "unrelated task")
     original_task = (task / "kanban.json").read_bytes()
     refs = git(primary, "show-ref")
-    with fence.admission(root):  # Genuine retained participant shared lease.
+    with fence.admission(root):
         result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert not path.exists(), json.dumps(result, indent=2)
     row = next(row for row in result["items"] if row.get("resource") == "worktree")
@@ -80,8 +79,6 @@ def test_current_owner_date_survives_bookkeeping_and_restart(resources):
     with (task / "checklist.md").open("a") as stream:
         stream.write("\nNotes: bookkeeping after observation\n")
     save_task(root, task, metadata)
-    # Read a fresh ledger on restart; only the fixture's owner-written date
-    # supplies age, never physical creation or first observation.
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert not path.exists() and result["counts"]["deleted"] == 1, result
 
@@ -124,7 +121,7 @@ def test_partial_effect_retry_is_exact_target_bound(resources, monkeypatch, resi
                 (path / ".git").unlink()
             if residual.startswith("missing-admin"):
                 import shutil
-                shutil.rmtree(admin)  # Simulate Git's actual disposable registration effect.
+                shutil.rmtree(admin)
             if residual == "missing-target":
                 for child in path.iterdir():
                     child.unlink()

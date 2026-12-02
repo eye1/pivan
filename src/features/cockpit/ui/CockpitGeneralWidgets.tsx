@@ -45,7 +45,6 @@ function ReadFileName({ name, basis }: { name: string; basis: ReadBasis }) {
   );
 }
 
-/** "≈ 12 KB inferred", with any estimated reads whose size is unknown. */
 function inferredTotalLabel(sizeLabel: string | null, unavailable: number): string {
   const unknown = unavailable > 0 ? `${unavailable} size unavailable` : "";
   if (sizeLabel === null) return `Inferred: ${unknown || "size unavailable"}`;

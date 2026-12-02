@@ -28,7 +28,6 @@
   content: "▾ ";
 }
 
-/* Explicitly honor closed details in self-DOM captures as well as WebKit. */
 .claude-code-settings details:not([open]) > :not(summary) {
   display: none;
 }

@@ -28,8 +28,6 @@ type CandidateBucket = {
   taskPaths: Set<string>;
 };
 
-// This module reads immutable session evidence, not explicit task selectors.
-// Legacy tokens resolve only through native-validated historicalTaskPaths.
 const TASK_DIR_PATTERN = /\b(t[0-9]{3,4}(?:-[a-z0-9][a-z0-9._-]*)?)\b/g;
 const EPIC_TASK_REF_PATTERN = /\b(E[0-9]{4})\s*\/\s*(T[0-9]{3,4})\b/gi;
 const MAX_TEXT_CHARS = 200_000;
@@ -240,9 +238,6 @@ export function inferTaskForResumedPiSession({
   if (explicitMatch) return explicitMatch;
   if (explicitBucket.taskPaths.size > 1) return null;
 
-  // Wrench sessions inspect source tasks, including their artifacts/transcripts.
-  // Preserve that initial role on Resume without turning provenance into task
-  // execution context. Explicit task facts above still take precedence.
   const firstPrompt = entries.find(
     (entry) =>
       entry.type === "initial-prompt" ||

@@ -163,7 +163,6 @@ fn migrated_v1_keeps_stored_starts_and_latest_done_instants() {
             .num_seconds(),
             duration
         );
-        // Unknown authority-like data is retained without acquiring meaning.
         value["localValidation"] = serde_json::json!({"observations": []});
         let extended = parse_kanban_metadata(&value.to_string());
         assert!(extended.warnings.is_empty());
@@ -190,7 +189,6 @@ fn migrated_v1_keeps_stored_starts_and_latest_done_instants() {
         latest_kanban_done_transition_at(Some(&parsed)).as_deref(),
         Some("2026-03-29T01:45:00+00:00")
     );
-    // The existing strict v1 wire timestamp does not admit fractional seconds.
     value["implementationStartedAt"] = serde_json::json!("2026-03-29T01:30:00.123+01:00");
     assert!(!parse_kanban_metadata(&value.to_string())
         .warnings
@@ -317,7 +315,6 @@ fn kanban_serialization_fallback_and_completion_remain_tolerant() {
         ..Default::default()
     })
     .unwrap();
-    // Any legacy deadline value stays inert and omitted.
     let mut scheduler = serde_json::to_value(KanbanScheduler::default()).unwrap();
     scheduler["deadline"] = serde_json::Value::String("not a timestamp".into());
     value["scheduler"] = scheduler;
@@ -372,7 +369,6 @@ fn successful_trace_evidence_is_affirmative_bounded_and_maintenance_stable() {
             "- Canonical finalizer returned RESULT finalized, accepted by operator, lifecycle persisted and lock removed.",
             "- Canonical task-finalize returned RESULT: finalized-partial; lifecycle persisted; native tail pending.",
         ] {
-            // The second historical shape joins the two observations with 'and'.
             let trace = format!("{heading}\n{result}\n");
             assert_eq!(trace_lifecycle_completed_at(&trace).as_deref(), Some("2026-10-09T07:52:00"), "{trace}");
             let maintenance = format!("{trace}\n### 2026-10-28 18:42 — Manual scratch removal\n- CI succeeded; resources removed. No lifecycle mutation.\n### 2026-10-29 10:00 — Bookkeeping\n- Lane/state: Done / Complete. Next action: none.\n");

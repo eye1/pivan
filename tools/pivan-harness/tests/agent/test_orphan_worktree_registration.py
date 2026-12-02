@@ -1,4 +1,3 @@
-"""An absent physical worktree must not leave an immortal checkout blocker."""
 from datetime import timedelta
 import json
 import os
@@ -24,12 +23,8 @@ def orphan(fixture, *, retain_original_inode=False):
     git(primary, "worktree", "add", str(path), "t0001-feature")
     ownership.claim_new(path, task, created=True)
     admin = ownership.registration(path)
-    # Simulate external removal without letting Git clean its registration.
     import shutil
     if retain_original_inode:
-        # Linux may immediately recycle an unlinked directory inode and has no
-        # st_birthtime in path_identity. Keep the original allocated so a test
-        # requiring a different physical identity actually creates one.
         path.rename(path.with_name(path.name + "-original-inode"))
     else:
         shutil.rmtree(path)
@@ -41,12 +36,12 @@ def test_orphan_discovered_and_reconciled_before_independent_origin_deletion(bra
     refs = git(primary, "show-ref")
     task_bytes = (task / "kanban.json").read_bytes()
     blocked = rows(branch_fixture)
-    assert blocked[0]["state"] == "retained"  # Current young closure, not a checkout veto.
+    assert blocked[0]["state"] == "retained"
     resources, failures = scheduled.associated(root, task, metadata, {})
     assert not failures
     assert [str(item["path"]) for item in resources] == [str(path)]
     first = retention.sweep(root, apply=True, now=NOW)
-    assert admin.exists(), first  # Current owner closure is not six hours old.
+    assert admin.exists(), first
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     registration = next(row for row in result["items"] if row.get("resource") == "worktree-registration")
     assert registration["state"] == "deleted", result
@@ -150,7 +145,7 @@ def test_boundary_races_never_remove_replacement(branch_fixture, monkeypatch, ra
     monkeypatch.setattr(orphans, "remove", remove)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     if race == "reopen":
-        assert not admin.exists(), result  # Accepted late lifecycle race.
+        assert not admin.exists(), result
         assert any(row.get("resource") == "worktree-registration" and row["state"] == "deleted" for row in result["items"])
     else:
         assert admin.exists(), result
@@ -188,8 +183,6 @@ def test_partial_effect_is_journaled_and_later_reconciled_without_ref_changes(br
 
 def test_live_checkout_not_an_orphan(branch_fixture):
     root, task, primary, path, admin, metadata = orphan(branch_fixture, retain_original_inode=True)
-    # Recreate a clean, different inode with the old link. No orphan proof may
-    # remove that replacement, even though ordinary forced Git removal would.
     path.mkdir()
     (path / ".git").write_text(f"gitdir: {admin}\n")
     (path / "source.txt").write_text("delivered\n")
@@ -241,7 +234,7 @@ def test_interrupted_reservation_reconciles_exact_journal(branch_fixture, monkey
     assert not admin.exists() and not path.exists(), next_report
     assert not any(record.get("removalProof") for record in retention.read_ledger(root)["worktreeTerminals"].values())
     assert not list((root / "tmp/.pivan-maintenance").glob("orphan-*.guard"))
-    assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")  # Still younger than seven days.
+    assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
     assert rows(branch_fixture, apply=True, now=NOW + timedelta(days=7))[0]["state"] == "deleted"
 
 

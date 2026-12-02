@@ -1,4 +1,3 @@
-"""Offline policy and child-execution contracts; never repair the host."""
 import importlib.util
 import json
 import os
@@ -178,8 +177,6 @@ def test_nonexecutable_managed_entry_and_fifo_candidate_fail_closed(tmp_path, mo
     entry.chmod(0o644)
     fifo = tmp_path / "fifo-git"
     os.mkfifo(fifo)
-    # Prove the nonblocking boundary itself, not a wall-clock budget that
-    # includes unrelated macOS ACL inspection and host scheduling delay.
     opened_fifo = []
     real_open = os.open
     real_popen = subprocess.Popen

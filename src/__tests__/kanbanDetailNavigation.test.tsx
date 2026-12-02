@@ -11,7 +11,6 @@ import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore, makePivanWorkspaceWithTasks, makeTaskSummary } from "./factories";
 
-// Only file IO is substituted: real board, hook, callbacks, commands and reducers run.
 vi.mock("../services/workspace", () => ({
   readWorkspaceFile: vi.fn(async (path: string) => `disk:${path}`),
 }));
@@ -89,7 +88,6 @@ describe("retained Kanban Details navigation", () => {
       expect(screen.getByLabelText("Kanban task detail")).not.toBe(originalRail);
       expect(screen.getByLabelText("Kanban task detail")).toHaveTextContent("detail-a");
 
-      // An unrelated selected task and refreshed facts must not retarget the rail.
       act(() => {
         store.dispatch(userTaskOpened({ epicId: workspace.epics[0].id, taskPath: taskB.path }));
         store.dispatch(summaryRefreshed(workspace));
@@ -141,13 +139,10 @@ describe("retained Kanban Details navigation", () => {
     expect(store.getState().uiPrefs.kanbanDetailTarget).toBeNull();
     fireEvent.click(screen.getByLabelText("Lane: Implementation"));
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
-    // A board filter click deliberately dismisses Details. Reopen it to continue
-    // testing disappearance and workspace qualification independently of dismissal.
     details("detail-a");
     expect(screen.getByLabelText("Kanban task detail")).toHaveTextContent("detail-a");
     view.rerender(board(makePivanWorkspaceWithTasks([taskB])));
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
-    // Deliberately collide task paths so only the workspace qualifier prevents leakage.
     view.rerender(board({ ...workspace, root: "/foreign" }));
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
     act(() => store.dispatch(workspaceLoaded({ ...workspace, root: "/foreign" })));

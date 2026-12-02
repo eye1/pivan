@@ -1,10 +1,7 @@
 import type { MarkdownMode, OpenTab } from "../../../shared/editorTabs";
 
-// ── markdownTabRender — per-tab markdown rendering rules ──
-
 const DEFAULT_MARKDOWN_MODE: MarkdownMode = "preview";
 
-/** Immutable built-ins permit source inspection, never editing. */
 export function canChooseMarkdownSource(tab: Pick<OpenTab, "kind" | "isReadOnly">): boolean {
   return !tab.isReadOnly || tab.kind === "built-in";
 }

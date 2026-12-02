@@ -33,8 +33,6 @@ def test_orphan_group_is_protected_without_pi_name_or_resource_cwd(tmp_path, ver
     with fence.state_directory(tmp_path, create=True) as directory:
         path = receipt(tmp_path, directory, version=version, idle=idle)
         before = path.read_bytes()
-        # Historical v2 idle/task scopes never weaken today's workspace-wide
-        # fence. The Pi parent is absent; an ordinary group child still survives.
         live = probe(f"5678 1 {GROUP} /bin/sleep 100\n")
         assert "orphan helpers" in processes.conflict(tmp_path, live, None)
         assert path.read_bytes() == before
@@ -122,10 +120,10 @@ def test_participant_receipt_survives_device_only_renumbering_but_not_inode_repl
     with fence.state_directory(tmp_path, create=True) as directory:
         path = receipt(tmp_path, directory)
         data = json.loads(path.read_text())
-        data["workspaceIdentity"][0] += 9  # historical device number only
+        data["workspaceIdentity"][0] += 9
         path.write_text(json.dumps(data))
         assert processes.receipts(tmp_path, directory) == [("participant-fixture.json", GROUP)]
-        data["workspaceIdentity"][1] += 1  # genuine replacement
+        data["workspaceIdentity"][1] += 1
         path.write_text(json.dumps(data))
         with pytest.raises(ValueError, match="unproven"):
             processes.receipts(tmp_path, directory)

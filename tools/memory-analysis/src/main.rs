@@ -1,4 +1,3 @@
-//! Offline Inspector-v3 encoded dominance, not GC strength or native footprint.
 use serde::{
     de::{self, SeqAccess, Visitor},
     Deserialize, Deserializer,
@@ -596,7 +595,6 @@ fn execute() -> Result<Value> {
     if !before.is_file() || before.len() > INPUT_CAP {
         return Err("input-type-or-budget");
     }
-    // Hash I/O chunks, not serde_json's individual byte reads.
     let mut reader = BufReader::new(HashedReader {
         inner: (&file).take(INPUT_CAP + 1),
         hash: Sha256::new(),

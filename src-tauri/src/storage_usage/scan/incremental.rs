@@ -1,5 +1,3 @@
-//! Bounded single-walk interval estimates. Content churn never requires a quiet
-//! sweep; physical identity/containment still fail closed. Not an atomic snapshot.
 use super::{
     io_reason, open_at, physical_disposable, pin, Category, Directory, Node, MAX_BYTES, MAX_DEPTH,
 };
@@ -25,7 +23,6 @@ struct Frame {
     path: PathBuf,
     node: Node,
     category: usize,
-    // Zero means admitted data. Positive levels mean shallow catalog discovery.
     levels: usize,
     depth: usize,
 }
@@ -63,8 +60,6 @@ pub(in super::super) struct Cycle {
     pub refresh: Option<roots::RefreshFacts>,
 }
 
-/// Kept on the serialized worker's stack, not shared with passive readers. DIR
-/// never crosses threads; dropping this session closes every retained descriptor.
 #[derive(Default)]
 pub(in super::super) struct Session {
     binding: Option<(PathBuf, u64, Option<PathBuf>, Option<PathBuf>)>,
@@ -81,14 +76,12 @@ pub(in super::super) struct Session {
     restart: bool,
     changed: bool,
     churn_observed: bool,
-    // Root-local callers retain contributions until their transaction commits.
     retain_completed: bool,
     shallow: [u8; 32],
     scratch_root: Option<PathBuf>,
     frame_limit: Option<usize>,
     directory_limit: Option<usize>,
     shared_limit: Option<usize>,
-    // Bounded diagnostic only; never changes resource admission or raw cause.
     resource_limit: Option<&'static str>,
 }
 
@@ -137,7 +130,7 @@ impl Session {
         self.resource_limit = None;
     }
     fn invalidate(&mut self) {
-        self.units.clear(); // Release descriptors even while waiting for next cadence.
+        self.units.clear();
         self.rows = std::array::from_fn(|_| Category::unknown());
         self.shared.clear();
         self.directories.clear();
@@ -149,7 +142,6 @@ impl Session {
     fn reject_unit(&mut self, unit: usize, reason: &'static str) {
         let category = self.units[unit].category;
         self.issue(category, reason);
-        // Uncertain physical coverage is not an observed empty root.
         self.rows[category].allocated_bytes = None;
         self.rows[category].attempted = true;
         if category == 5 {
@@ -185,9 +177,6 @@ impl Session {
         }
         let node = Node::file(&file).map_err(io_reason)?;
         let stream = Directory::new(&file).map_err(io_reason)?;
-        // The duplicated descriptor now belongs solely to DIR; file is dropped.
-        // Only an opened physical directory reached through the pinned tmp
-        // traversal can start the disposable partition. Descendants inherit it.
         let category = if levels == 0
             && category == 5
             && self.units[unit]
@@ -250,8 +239,6 @@ impl Session {
         if !node.directory && (node.links > 1 || self.shared.known(node.identity())) {
             self.shared_mask |= 1 << category;
             if let Some(entry) = self.shared.get_mut(&node.identity()) {
-                // First known-shared sample wins for this interval, even after
-                // allocation/link changes. Never transfer a later sample amount.
                 self.churn_observed |= entry.node != node;
                 entry.uncertain |=
                     entry.node.regular != node.regular || entry.node.birth != node.birth;
@@ -307,8 +294,6 @@ impl Session {
         }
         Ok(())
     }
-    /// Validate live streams, root placement and every retained parent-child edge.
-    /// Mutable allocation/stamps are samples, not physical safety invariants.
     fn guards(&mut self, unit: usize) -> Result<(), &'static str> {
         if let Some(first) = self.units[unit].frames.first() {
             let current = pin(&first.path)
@@ -734,7 +719,6 @@ impl Session {
             self.shared.clear();
             self.directories.clear();
         }
-        // Errors from an earlier cycle remain errors until this sweep is replaced.
         failure |= rows.iter().any(|r| {
             r.reasons.iter().any(|r| {
                 matches!(

@@ -1,4 +1,3 @@
-"""Compatible topology composition retains independent beginning/end proofs."""
 import json
 from pathlib import Path
 import subprocess
@@ -58,7 +57,7 @@ def test_scheduled_inspect_three_children_and_fresh_end(resources, monkeypatch):
     first = worktrees.inspect(root, task, resource, claims, scheduled=True)
     second = worktrees.inspect(root, task, resource, claims, scheduled=True)
     assert first == second
-    assert len(calls) == 6  # two target observations + one primary per boundary
+    assert len(calls) == 6
     for offset in (0, 3):
         assert calls[offset][2] == str(target)
         assert calls[offset + 1][2] == str(primary)
@@ -101,7 +100,6 @@ def test_changes_between_topology_observations_refuse(resources, monkeypatch, ch
 
 
 def test_inventory_reobserves_both_primaries(resources, monkeypatch):
-    # The inventory may not borrow the preceding sweep's repository identity.
     import task_retention_discovery as discovery
     root, task, _, primary, _, _ = resources
     inventory = discovery.Inventory(root, [task], {})

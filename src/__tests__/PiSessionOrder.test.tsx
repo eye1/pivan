@@ -203,7 +203,7 @@ describe("stable automatic placement through the real provider", () => {
     });
     expect(f.ids()).toEqual(["b", "a", "c", "d"]);
     expect(f.read().tabs.find((tab) => tab.sessionId === "d")?.groupId).toBeNull();
-    fireEvent.pointerLeave(list); // focus still independently holds
+    fireEvent.pointerLeave(list);
     expect(f.ids()).toEqual(["b", "a", "c", "d"]);
     fireEvent.pointerDown(close);
     fireEvent.click(close);

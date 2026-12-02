@@ -1,4 +1,3 @@
-"""Bounded transport/refusal contract; real Git restoration lives in test_source_allocations."""
 from subprocess import CompletedProcess, TimeoutExpired
 
 import pytest

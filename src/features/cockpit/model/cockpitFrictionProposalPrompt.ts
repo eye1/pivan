@@ -11,7 +11,6 @@ export interface CockpitFrictionProposalInput {
   entry: FrictionEntry;
 }
 
-/** Render the compiled cockpit-friction-proposal asset with a launch-time evidence snapshot. */
 export function buildCockpitFrictionProposalPrompt(
   template: WorkspacePromptTemplate,
   input: CockpitFrictionProposalInput,

@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Offline registered-runtime smoke over actual Rust-materialized fixture bytes.
-// Only authored benign commands execute; history is never input to this script.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
@@ -108,7 +106,6 @@ const text = (result) =>
     .join("\n");
 assert.equal(text(await run("printf '%d' 3")), "3", "Baseline retains the existing executor");
 assert.equal(text(await run("cat safe.txt")).trim(), "native fixture");
-// All protected calls stop at the registered hook; no protected tool executes.
 const protectedScenarios = [
   "cat ~/Documents/never-opened",
   "find / -name never-opened",
@@ -156,7 +153,6 @@ assert.equal(shadow.length, workload.length);
 assert(shadow.at(-1).data.counts["allow:permitted:supported"] >= 4);
 assert(shadow.at(-1).data.counts["allow:unknown:printf-format"] >= 1);
 assert(shadow.at(-1).data.counts["allow:unknown:literal-binding-unresolved"] >= 1);
-// Review of the bounded live shadow precedes strict activation.
 const reviewedShadow = {
   calls: shadow.length,
   aggregate: shadow.at(-1).data,
@@ -194,7 +190,6 @@ await assert.rejects(run("pwd -P"), /shell-prefix/);
 writeFileSync(join(agentDir, "settings.json"), "{}");
 writeFileSync(config, "{");
 await assert.rejects(run("pwd -P"), /config-unavailable/);
-// Native-generated explicit off still does not enable paid cache warming.
 publish("off");
 assert.equal(
   await runner.emitToolCall({

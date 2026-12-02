@@ -28,7 +28,6 @@ const workspace = makeWorkspaceSummary({
 const template = makeReleaseTemplate();
 const empty = { templates: [], diagnostics: [] };
 const loaded = { templates: [template], diagnostics: [] };
-// Independent expected inventory: preserve exact built-ins alongside custom presets.
 const builtInLabels = [
   "General task",
   "friction scan",

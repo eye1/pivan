@@ -1,4 +1,3 @@
-"""Deterministic selected-workspace retention orchestration (no agent execution)."""
 from __future__ import annotations
 
 from datetime import datetime, timezone, timedelta
@@ -42,9 +41,6 @@ def cancelled(app_pid=None, parent_stream=None):
         return True
     if parent_stream is not None:
         try:
-            # The native owner keeps the write endpoint alive. EOF (or any
-            # unexpected extra input) requests cancellation without signalling
-            # launchers or an already-running Git operation.
             return bool(select.select([parent_stream], [], [], 0)[0])
         except (OSError, ValueError):
             return True
@@ -160,8 +156,6 @@ def canonical_tasks(root):
             no_symlink_components(task, root)
             if not task.is_dir():
                 continue
-            # Missing/malformed current checklist is a candidate-local refusal,
-            # not permission and not a reason to omit its competing claims.
             identity = (epic.name[:5], task.name[:5])
             if identity in identities:
                 raise ValueError("ambiguous task scratch identity")
@@ -186,8 +180,6 @@ def read_task(root, task, now=None, provenance=None, *, scheduled=False, full_re
         raise ValueError("missing canonical checklist; preserve")
     checklist = raw.decode("utf-8")
     if scheduled or scratch:
-        # Observe once per sweep. Board schema and Git history are not scheduled
-        # retention authority; physical/origin association is observed separately.
         return checklist, None, [identities.current(task)]
     path = task / "kanban.json"
     no_symlink_components(path, root)
@@ -198,8 +190,6 @@ def read_task(root, task, now=None, provenance=None, *, scheduled=False, full_re
         if not scratch:
             kanban_validator().validate(metadata, profile="active")
     relative = str(task.relative_to(root))
-    # Git provenance is a generation discriminator, never an age clock. Pending
-    # uncommitted lifecycle changes cannot become deletion authority.
     provenance = provenance if provenance is not None else (snapshot(root, [task], scratch=True) if scratch else snapshot(root, [task]))
     if not (scheduled or scratch) and relative in provenance["dirty"]:
         raise ValueError("uncommitted task state; terminal generation is uncertain")
@@ -210,7 +200,7 @@ def read_task(root, task, now=None, provenance=None, *, scheduled=False, full_re
     revision = history[0]
     now = now or datetime.now(timezone.utc)
     if not scratch:
-        terminal_generation(checklist, metadata, revision)  # Preserve non-scratch validation.
+        terminal_generation(checklist, metadata, revision)
         if metadata and any(instant(item["at"]) > now for item in metadata.get("transitions", []) if item.get("at")):
             raise ValueError("future terminal history")
     admitted = revisions(root, task)
@@ -219,8 +209,6 @@ def read_task(root, task, now=None, provenance=None, *, scheduled=False, full_re
         raw_terminal = metadata["transitions"][-1].get("at")
         if raw_terminal and (not terminal_transition(root, task, checklist, metadata, provenance)
                 or any(instant(entry["at"]) > instant(raw_terminal) for entry in admitted)):
-            # There was resource admission after the recorded terminal epoch.
-            # Even a reopen/reclose with identical final bytes gets fresh grace.
             metadata = deepcopy(metadata)
             metadata["transitions"][-1]["at"] = None
     return checklist, metadata, [path_identity(task), revision, admitted, raw_terminal]
@@ -250,7 +238,6 @@ def worktree_participant_conflict(app_pid, root, resources=()):
 
 
 def worktree_live_use(root, task, resources, app_pid=None):
-    """Scheduled physical disposal scopes unknown participants, not real claims."""
     from task_retention_processes import file_use
     return (worktree_participant_conflict(app_pid, root, resources)
             or file_use(command, [task, *resources]))
@@ -271,12 +258,6 @@ def live_use(root, task, resources, app_pid=None):
 
 
 def invalidate_scratch_measurement(root, scratch, expected, safety):
-    """Dirty the existing root stamp before effects, under the task EX lease.
-
-    Storage samples observe that lease only at start/commit. This metadata hint
-    survives partial mutation/lost replies and old cache slots without a journal,
-    report replay, byte subtraction or an end-of-sweep notification.
-    """
     current, _ = scratch_preflight(root, scratch, safety)
     if not identities.same(current, expected):
         raise ValueError("scratch measurement root replaced before effect")
@@ -289,7 +270,6 @@ def invalidate_scratch_measurement(root, scratch, expected, safety):
                 or info.st_mode & (stat.S_ISUID | stat.S_ISGID | stat.S_ISVTX)
                 or safety.directory_has_acl(fd)):
             raise ValueError("protected/foreign scratch measurement root; preserve")
-        # Advance even on clock rollback/coarse clocks. Never relax permissions.
         os.utime(fd, ns=(info.st_atime_ns, max(time.time_ns(), info.st_mtime_ns + 1)))
         os.fsync(fd)
     finally:
@@ -366,7 +346,6 @@ def scratch_preflight(root, scratch, safety):
 
 
 def scratch_candidates(root, tasks):
-    """Enumerate only canonical physical task scratch, never its disposable contents."""
     mapping = {(task.parent.name[:5], task.name[:5]): task for task in tasks}
     parent = root / "tmp"
     if not os.path.lexists(parent):
@@ -425,7 +404,6 @@ def inspect(root, now, ledger, app_pid=None, parent_stream=None, *, tasks=None, 
                 try:
                     from task_scratch_categories import verify, read_receipt, receipt_name
                     from task_resource_fence import state_directory
-                    # Missing registration means default data, not name-based classification.
                     try:
                         with state_directory(root) as category_fd:
                             read_receipt(category_fd, receipt_name(task, "disposable"))
@@ -437,8 +415,6 @@ def inspect(root, now, ledger, app_pid=None, parent_stream=None, *, tasks=None, 
                         category_row["categoryProof"] = verify(task, "disposable", root)
                         category_row.update(plan_scratch(checklist, metadata, revision, now, category="disposable", policy=policy))
                     if row["state"] == "eligible" and category_row["state"] != "eligible":
-                        # Preserve the root/category inode and external registration. Only
-                        # pinned immediate siblings inherit the due default/evidence clock.
                         from itertools import islice
                         names = sorted(islice(scratch.iterdir(), 4097))
                         if len(names) > 4096:
@@ -466,14 +442,11 @@ def inspect(root, now, ledger, app_pid=None, parent_stream=None, *, tasks=None, 
 
 
 def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent_stream):
-    """Observed disposable eligibility; pin only the concrete effect target."""
     task = root / row["task"]
     mutation_started = False
     transaction = ExitStack()
     try:
         from task_scratch_categories import scratch_lease
-        # Maintenance single-flight is not allocation exclusion. Pin this exact
-        # task/root transaction before fresh proof; never wait on active setup.
         transaction.enter_context(scratch_lease(task, root, operation="cleanup", wait=False))
         scratch = task_scratch_path(task, root)
         category = row.get("category")
@@ -526,8 +499,6 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
 
 def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smoke_scope=None, policy=None):
     from task_cleanup_configuration import Policy, load
-    # Configuration is resolved exactly once, before planning/effects, never a
-    # mutable global or a fallback after a malformed/unreadable saved policy.
     policy = load() if policy is None else policy
     if not isinstance(policy, Policy):
         raise ValueError("Validated cleanup policy snapshot required")
@@ -553,7 +524,6 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                 selected = physical + rows + remote
                 return report(root, [row for row in selected if smoke_scope is None or smoke_scope.admits_row(row)], now, False, policy)
         with maintenance(root) as fd, ExitStack() as stack:
-            # Only the admitted owner writes progress; a skipped contender never does.
             ledger = read_ledger(root)
             from task_retention_progress import Progress
             progress = stack.enter_context(Progress(root, fd, ledger, retention))
@@ -601,13 +571,10 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                 persist(fd, ledger)
                 apply_row(row)
 
-            # Plan -> fresh effect per candidate, not all resources -> all effects.
             with admission(root):
                 rows, records = ([], {}) if smoke_scope else inspect(root, now, ledger, app_pid, parent_stream, tasks=tasks, on_row=apply_row, policy=policy)
                 progress.stage("worktree-discovery")
                 physical, clocks = scheduled.inspect(root, now, ledger, retention, app_pid, parent_stream, tasks=tasks, on_row=physical_row)
-                # Scope narrows effects/reports, never the independent physical
-                # uncertainty feeding origin safety (including missing receipts).
                 physical_observations = physical
                 if smoke_scope:
                     physical = [row for row in physical if smoke_scope.admits_row(row)]
@@ -620,16 +587,11 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                 if not any(row["state"] == "cancelled" for row in rows):
                     rows.append({"task": None, "state": "cancelled", "reason": "workspace sweep cancelled during planning"})
                 return report(root, rows, now, True, policy)
-            # Missing/reopened identities retain bounded tombstones. Discarding
-            # them could resurrect an expired clock after a task is restored.
             ledger["tasks"].update(records)
             ledger.setdefault("worktreeTerminals", {}).update(clocks)
             scheduled.validate_terminal_records(ledger["worktreeTerminals"])
             if len(ledger["tasks"]) > 100000:
                 raise ValueError("retention ledger exceeds safety bound; preserve resources")
-            # Maintenance serializes bookkeeping/effects; long-lived shared
-            # participants are not scratch expiry permission or vetoes. Receipt
-            # retirement is not a prerequisite (nor an effect) of this sweep.
             with admission(root):
                 verify_maintenance(root, fd)
                 persist(fd, ledger)
@@ -637,13 +599,9 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
             remote_seen = False
             def origin_rows():
                 nonlocal remote_seen
-                # Keep planning hints adjacent to their fresh effects. Do not
-                # spend branch time on sibling resources or a full proof window.
                 with admission(root):
                     for row in branches.iter_inspect(root, now, ledger, retention, budget):
                         remote_seen = True
-                        # A partial registration transaction cannot silently
-                        # unblock origin deletion merely by losing its HEAD file.
                         if row.get("repository") and row.get("ref"):
                             from worktree_paths import worktree_path
                             target = str(worktree_path(row["repository"], row["ref"].removeprefix("refs/heads/")))
@@ -675,7 +633,7 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                         ledger["lastSweep"] = result
                         persist(fd, ledger)
             except AdmissionBusy:
-                pass  # Operation journals are durable; return the full summary.
+                pass
             return result
     except AdmissionBusy as exc:
         return {**report(root, [{"task": None, "state": "skipped", "reason": str(exc)}], now, apply, policy), "deferred": True}
@@ -683,7 +641,6 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
 
 def report(root, rows, now, applied, policy=None):
     states = ("deleted", "skipped", "failed", "cancelled", "eligible", "retained", "nonterminal")
-    # Eligibility and diagnostic failures do not accelerate the hourly owner.
     next_seconds = 3600
     return {"schemaVersion": 1, "workspace": str(root), "at": iso(now), "applied": applied,
             "nextSweepSeconds": next_seconds,

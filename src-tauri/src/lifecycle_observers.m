@@ -1,4 +1,3 @@
-// Production-only facts: no power requests, recovery actions or notification payloads.
 #import <Cocoa/Cocoa.h>
 #import <Network/Network.h>
 #include <stdint.h>
@@ -33,7 +32,6 @@ static NSArray *observe_lifecycle(NSNotificationCenter *workspace,
 }
 
 void pivan_lifecycle_observe(LifecycleCallback callback) {
-    // Native setup owns this main-thread, once-only registration for process lifetime.
     static NSArray *tokens;
     if (!tokens) {
         tokens = observe_lifecycle([[NSWorkspace sharedWorkspace] notificationCenter],
@@ -41,7 +39,6 @@ void pivan_lifecycle_observe(LifecycleCallback callback) {
     }
 }
 
-// Independent from diagnostics: availability is only a hint to the live-session owner.
 static id observe_connection_wake(NSNotificationCenter *center, LifecycleCallback callback) {
     return [center addObserverForName:NSWorkspaceDidWakeNotification object:nil
         queue:[NSOperationQueue mainQueue]
@@ -60,7 +57,6 @@ void pivan_connection_observe(LifecycleCallback callback) {
     static nw_path_monitor_t monitor;
     if (monitor || wake) return;
     wake = observe_connection_wake([[NSWorkspace sharedWorkspace] notificationCenter], callback);
-    // Keep the existing deployment target: older systems retain wake reconciliation.
     if (@available(macOS 10.14, *)) {
         monitor = nw_path_monitor_create();
         __block BOOL observed = NO;
@@ -74,7 +70,6 @@ void pivan_connection_observe(LifecycleCallback callback) {
     }
 }
 
-// Called only by the debug, exact-marker-validated protocol fixture adapter.
 void pivan_connection_fixture_wake(void) {
     [[[NSWorkspace sharedWorkspace] notificationCenter]
         postNotificationName:NSWorkspaceDidWakeNotification object:nil];

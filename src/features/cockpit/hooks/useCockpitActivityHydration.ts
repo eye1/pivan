@@ -17,10 +17,6 @@ import { isHydratableActivityType } from "../../../shared/piRpcActivityLog";
 
 type Compact = Extract<PiRpcActivityEntry, { type: "compact" }>;
 
-/**
- * The selected Debug entry owns at most its input/result originals, never a browsing cache.
- * Selection starts the guarded read automatically; the returned callback is the explicit retry.
- */
 export function useCockpitActivityHydration({
   sessionId,
   sessionPath,
@@ -31,7 +27,6 @@ export function useCockpitActivityHydration({
   compactIds: string[];
 }) {
   const store = useAppStore();
-  // Callers build a fresh array per render; key effects on the IDs' value instead.
   const idsKey = JSON.stringify(selectedCompactIds);
   const compactIds = useMemo(() => JSON.parse(idsKey) as string[], [idsKey]);
   const leases = useRef(
@@ -47,7 +42,6 @@ export function useCockpitActivityHydration({
     ]);
   });
   const scope = JSON.stringify([sessionId, sessionPath, compactIds, generations]);
-  // Only identity-relevant facts: a status change must not re-run the automatic attempt.
   const eligibility = useAppSelector((state) => {
     const log = sessionId ? state.piRpc.sessions[sessionId]?.activityLog : undefined;
     return JSON.stringify(
@@ -58,7 +52,6 @@ export function useCockpitActivityHydration({
     );
   });
   const activeScope = useRef<string | null>(null);
-  // Compact IDs already attempted automatically in this scope; failures wait for explicit retry.
   const attempted = useRef(new Set<string>());
   const sequence = useRef(0);
   useLayoutEffect(() => {
@@ -72,8 +65,6 @@ export function useCockpitActivityHydration({
       selectLivePiRpcSessionId(state) === sessionId &&
       (session?.activeSessionPath ?? null) === sessionPath
     ) {
-      // A selected original already opened by Session is visible here without
-      // another Expand button. Claim its existing body/read, never start new IO.
       const selectedIds = JSON.parse(scope)[2] as string[];
       for (const compactId of selectedIds) {
         const entry = session?.activityLog.find(
@@ -123,7 +114,6 @@ export function useCockpitActivityHydration({
       const lease = { sessionId, compactId, consumerId };
       leases.current.set(compactId, lease);
       store.dispatch(compactHydrationStarted({ ...lease, requestId: consumerId }));
-      // Claim an existing disclosure without duplicating its IO or stealing its request.
       if (compact.hydrateStatus === "loading" || compact.hydratedEntry) return true;
       const connection = session.connectionGeneration;
       const history = session.activityGeneration;
@@ -185,7 +175,6 @@ export function useCockpitActivityHydration({
   );
 
   useEffect(() => {
-    // `eligibility` re-runs this when a selected entry gains a reference or becomes compact.
     void eligibility;
     for (const compactId of compactIds) {
       if (attempted.current.has(compactId)) continue;

@@ -1,4 +1,3 @@
-"""Reviewed disposable workspace setup; never touch a real catalog/provider."""
 import json
 import subprocess
 

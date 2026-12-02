@@ -171,7 +171,7 @@ it("protects connected network errors, independent CI recovery and workspace dis
   expect(store.getState().remoteCiMonitor.snapshot).toEqual(remote);
   expect(screen.queryByText("CI —")).not.toBeInTheDocument();
   expect(screen.getByText("☁ CI ! 1")).toBeInTheDocument();
-  expect(store.getState().tabs).toEqual(tabs); // monitor facts do not mutate editor state
+  expect(store.getState().tabs).toEqual(tabs);
   await act(async () => {
     store.dispatch(workspaceLoaded({ ...workspace, root: "/next" }));
   });
@@ -194,7 +194,7 @@ it("protects connected network errors, independent CI recovery and workspace dis
     ...tabs,
     documentWorkspaceRoot: "/next",
     documentViewHistory: [],
-  }); // workspace fact invalidates recall only; navigation/documents remain unchanged
+  });
   expect(store.getState().harness.liveCockpitSessionId).toBe(liveSession);
   unmount();
   expect(native.localStop).toHaveBeenCalledTimes(2);

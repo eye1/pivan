@@ -5,7 +5,6 @@ import {
   type PiResponseObservation,
 } from "../../../shared/piResponseMeasurement";
 
-/** Presentation-only clock: hidden Session docks and background windows stop ticking. */
 export function ResponseMeasurementIndicators({
   observation,
   execution,

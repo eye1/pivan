@@ -3,7 +3,6 @@ use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::path::PathBuf;
 
-// Synthetic one-pixel PNG, never private operator image content.
 const PNG: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=";
 fn original() -> PiRpcTempImageAttachment {
@@ -110,7 +109,6 @@ fn selected_base_alias_is_resolved_but_app_root_links_and_replacements_are_refus
         fs::remove_file(&root.path).unwrap();
         assert!(!target.join("refused.png").exists());
     }
-    // Cleanup stays pinned to the originally owned directory, not a replacement.
     fs::create_dir(&root.path).unwrap();
     assert!(root.verify_current().is_err());
     root.unlink_owned(Path::new(&image.temp_path)).unwrap();
@@ -143,7 +141,6 @@ fn exclusive_storage_and_final_links_preserve_existing_bytes() {
     assert!(root.create("../escape.png").is_err());
 }
 
-// Fixture-only integrity check; not a native retention executor or model proof.
 fn verify_retained_copy(source: &[u8], destination: &Path) -> Result<(), String> {
     let retained = fs::read(destination).map_err(|error| error.to_string())?;
     if retained.len() != source.len() || Sha256::digest(&retained) != Sha256::digest(source) {
@@ -186,8 +183,6 @@ fn creator_copies_survive_composer_cleanup_and_task_evidence_survives_session_cl
     );
     let workspace = tempfile::tempdir().unwrap();
     let mut destinations = Vec::new();
-    // Deterministic fixture performs the prompt's retention recipe, not model execution
-    // or the CLI resolver. Native staging/cleanup does not enforce task retention.
     for (task, id) in [("T0001-first", "T0001"), ("T0002-second", "T0002")] {
         let root = workspace.path().join("epics/E0001-demo").join(task);
         fs::create_dir_all(&root).unwrap();
@@ -219,7 +214,6 @@ fn creator_copies_survive_composer_cleanup_and_task_evidence_survives_session_cl
             .create_new(true)
             .open(&destination)
             .is_err());
-        // Same-byte collision is idempotent; different bytes must remain untouched.
         assert_eq!(fs::read(&destination).unwrap(), bytes);
         let collision = scratch.join("input-images/submitted-02.png");
         fs::write(&collision, b"existing unrelated image").unwrap();

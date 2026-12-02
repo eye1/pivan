@@ -78,7 +78,6 @@ export function disconnectSession(session: PiRpcSessionState) {
   session.thinkingCapabilities = null;
 }
 
-/** Current native facts, not replayed historical start/settlement events. */
 export function recoverLiveFacts(
   state: PiRpcState,
   action: PayloadAction<{
@@ -111,7 +110,6 @@ export function recoverLiveFacts(
   session.sessionCost = null;
   session.isRunning = running;
   session.pendingInputId = undefined;
-  // Pi's queue may survive a reconnect; only fresh queue facts may show it again.
   resetQueuedInput(session);
   session.status = running ? "running" : "idle";
   session.liveResponse = {
@@ -137,7 +135,6 @@ export function recoverLiveFacts(
   );
 }
 
-/** History representation may change without changing the live RPC identity. */
 export function replaceSessionPath(
   session: PiRpcSessionState,
   sessionPath: string | null,
@@ -193,7 +190,6 @@ export function receiveSessionUsage(
   const { sessionId, sessionUsage, sessionPath } = action.payload;
   const session = state.sessions[sessionId];
   if (!session) return;
-  // Clears have no identity; non-null external usage must match the Redux path too.
   if (
     sessionUsage &&
     (!session.isConnected ||
@@ -215,7 +211,6 @@ export function receiveSessionCompactionCount(
   const { sessionId, sessionCompactionCount, sessionPath } = action.payload;
   const session = state.sessions[sessionId];
   if (!session) return;
-  // Path-bound replacements (including invalid/zero) must not undo a newer identity.
   if (sessionPath !== undefined && sessionPath !== (session.activeSessionPath ?? null)) return;
   const count = normalizeSessionCompactionCount(sessionCompactionCount);
   if (
@@ -228,7 +223,6 @@ export function receiveSessionCompactionCount(
   session.sessionCompactionCount = count;
 }
 
-/** Path-bound authoritative replacement, never an optimistic increment. */
 export function receiveSessionUserMessageCount(
   state: PiRpcState,
   action: PayloadAction<{

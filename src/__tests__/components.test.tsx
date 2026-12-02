@@ -4,10 +4,6 @@ import { EmptyState, TaskStatusBadge, TaskProgressBar, MarkdownContent } from ".
 import { readWorkspaceAssetDataUrl } from "../services/workspace";
 import { makeTaskSummary, makeProjectFileTab } from "./factories/index";
 
-// ---------------------------------------------------------------------------
-// Mocks
-// ---------------------------------------------------------------------------
-
 vi.mock("../services/workspace", () => ({
   readWorkspaceAssetDataUrl: vi.fn(() => Promise.resolve("data:image/png;base64,abc")),
 }));
@@ -19,10 +15,6 @@ beforeEach(() => {
   readWorkspaceAssetDataUrlMock.mockResolvedValue("data:image/png;base64,abc");
 });
 
-// ---------------------------------------------------------------------------
-// EmptyState
-// ---------------------------------------------------------------------------
-
 describe("EmptyState", () => {
   it("renders title and body", () => {
     render(<EmptyState title="Nothing here" body="Try opening a file first." />);
@@ -30,10 +22,6 @@ describe("EmptyState", () => {
     expect(screen.getByText("Try opening a file first.")).toBeDefined();
   });
 });
-
-// ---------------------------------------------------------------------------
-// TaskStatusBadge
-// ---------------------------------------------------------------------------
 
 describe("TaskStatusBadge", () => {
   it("renders compact status for an in-progress task (🟡 → Active)", () => {
@@ -69,10 +57,6 @@ describe("TaskStatusBadge", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// TaskProgressBar
-// ---------------------------------------------------------------------------
-
 describe("TaskProgressBar", () => {
   it("renders progress from TaskSummary", () => {
     const task = makeTaskSummary({ progressPercent: 75, progressText: "75%" });
@@ -106,10 +90,6 @@ describe("TaskProgressBar", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// MarkdownContent
-// ---------------------------------------------------------------------------
-
 describe("MarkdownContent", () => {
   it("renders markdown content to HTML", () => {
     const tab = makeProjectFileTab({ content: "# Hello\n\nWorld" });
@@ -117,7 +97,6 @@ describe("MarkdownContent", () => {
     const { container } = render(
       <MarkdownContent tab={tab} content={tab.content} onOpenMarkdownLink={onOpenMarkdownLink} />,
     );
-    // react-markdown renders an h1 for "# Hello"
     expect(container.querySelector("h1")?.textContent).toBe("Hello");
     expect(container.querySelector("p")?.textContent).toBe("World");
   });

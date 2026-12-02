@@ -44,14 +44,12 @@ def run(root, action, advance_hours=0):
         row = next(r for r in rows if r.get("category") == "disposable")
         assert row["state"] == "eligible", row
         if action == "refused":
-            row["categoryProof"] = {}  # refuse before any effect
+            row["categoryProof"] = {}
         elif action in ("partial", "lost"):
             safety = retention.legacy_safety()
             original = safety.remove_tree_at
 
             def partial(parent, name, device, **kwargs):
-                # Real descriptor-relative removal, then a deterministic later
-                # refusal/lost reply. Both enclosing directory inodes survive.
                 child = os.open(name, retention.DIRECTORY_FLAGS, dir_fd=parent)
                 try:
                     nested = os.open("nested", retention.DIRECTORY_FLAGS, dir_fd=child)
@@ -69,7 +67,6 @@ def run(root, action, advance_hours=0):
         elif action not in ("success", "hold"):
             raise ValueError("unknown fixture action")
         retention.apply_candidate(root, root_fd, fd, ledger, row, None, now, None, None)
-        # A caller can assert storage before unrelated sweep work completes.
         print(json.dumps(row), flush=True)
         if action == "hold":
             sys.stdin.readline()

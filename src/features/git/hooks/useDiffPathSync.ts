@@ -1,5 +1,3 @@
-// Sync diff path when a git-diff tab is active.
-// Extracted from useAppLifecycle (effect #7).
 import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { loadDiff } from "../state/gitThunks";

@@ -1,13 +1,7 @@
-"""Small source-pinned provider for control/primary-sync tests, never live GitHub."""
 from urllib.parse import urlparse
 
 
 def no_workflows(pr):
-    """Compatibility fixture name; admission now uses a real provider contract.
-
-    Empty caller rollups prove nothing. The independent REST fixture supplies a
-    required check, exact pull/source, check details and suite binding instead.
-    """
     rollup = pr.get("statusCheckRollup") or [{"name": "Fixture CI", "status": "completed", "conclusion": "success"}]
     names = [item.get("name") or item.get("context") or "test" for item in rollup]
     repository = urlparse(pr["url"]).path.strip("/").split("/pull/", 1)[0]
@@ -34,7 +28,7 @@ def no_workflows(pr):
                     "head": {"ref": pr["headRefName"], "sha": pr["headRefOid"], "repo": repo},
                     "base": {"ref": pr["baseRefName"], "repo": repo}}
         if "/git/trees/" in endpoint:
-            return {"truncated": False, "tree": []}  # Old fixture file materialization only, never admission.
+            return {"truncated": False, "tree": []}
         if "/check-runs?" in endpoint:
             return {"total_count": len(checks), "check_runs": checks}
         if "/check-runs/" in endpoint:

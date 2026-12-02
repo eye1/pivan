@@ -1,4 +1,3 @@
-//! Native, process-lifetime admission. Never infer exit from UI loss or silence.
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
@@ -30,7 +29,6 @@ impl Ownership {
     pub(super) fn transcript(&self, path: &Path) -> Result<(), String> {
         let canonical = canonical_target(path)?;
         let mut keys = vec![format!("transcript:{}", canonical.display())];
-        // Existing hard-link aliases also share an inode. No transcript bytes are changed.
         match fs::metadata(&canonical) {
             Ok(meta) if meta.is_file() => keys.push(format!("inode:{}:{}", meta.dev(), meta.ino())),
             Ok(_) => return Err("Session identity is not a regular file".into()),
@@ -58,7 +56,6 @@ impl Ownership {
             if held.contains_key(&digest) {
                 continue;
             }
-            // Never unlink lock files: replacing a locked inode could admit a second owner.
             let file = OpenOptions::new()
                 .read(true)
                 .write(true)
@@ -68,7 +65,6 @@ impl Ownership {
                 .custom_flags(libc::O_NOFOLLOW)
                 .open(self.root.join(&digest))
                 .map_err(|_| "Cannot verify native ownership; start refused")?;
-            // Each open has its own lock description, including concurrent starts in this app.
             if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
                 return Err(OWNED.into());
             }
@@ -78,8 +74,6 @@ impl Ownership {
         Ok(())
     }
 
-    /// Startup claims survive native-app loss while the spawned worker still owns its FDs.
-    /// Later identity-change claims remain retained by the native stream until actual reaping.
     pub(super) fn inherit(&self, command: &mut Command) -> Result<(), String> {
         let fds: Vec<_> = self
             .locks
@@ -88,7 +82,6 @@ impl Ownership {
             .values()
             .map(AsRawFd::as_raw_fd)
             .collect();
-        // Only async-signal-safe fcntl calls run between fork and exec. Parent FD flags stay intact.
         unsafe {
             command.pre_exec(move || {
                 for fd in &fds {

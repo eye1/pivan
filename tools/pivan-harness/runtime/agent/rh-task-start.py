@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Shared planner/coding task start. Never spawn workers or manufacture operator authority."""
 import argparse
 import hashlib
 import importlib.util
@@ -98,12 +97,11 @@ def request(task, operator_message, action, wait=15, selection=None):
 
 
 def complete(task):
-    """Only canonical successful finalizer tail calls this, after sync and lock release."""
     if not os.environ.get("PIVAN_TASK_START_CHANNEL"):
         return
     channel, binding = context()
     if binding.get("taskPath") is None:
-        return  # Manual/resumed sessions never acquire fresh completion authority.
+        return
     if binding["taskPath"] != str(task.resolve(strict=True)):
         raise ValueError("Finalizer is not the channel-bound task")
     successor = load("task-successor")

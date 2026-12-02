@@ -1,4 +1,3 @@
-//! Bounded process-memory diagnostics only. No collector, persistence or reset authority.
 use serde::Serialize;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -34,7 +33,6 @@ pub(crate) struct History {
 #[derive(Default)]
 struct Store {
     history: History,
-    // Keep the high-water provenance even after expiry; rollback cannot replay it.
     last: Option<(String, u64)>,
 }
 static STORE: Mutex<Store> = Mutex::new(Store {
@@ -74,7 +72,6 @@ impl Store {
     fn observe(&mut self, identity: Option<&str>, point: Option<Point>, now: u64) -> History {
         if let Some(identity) = identity.filter(|s| !s.is_empty() && s.len() <= 128) {
             if self.history.app_identity.as_deref() != Some(identity) {
-                // First identification preserves already-observed startup reloads.
                 if self.history.app_identity.is_some() {
                     self.history.reloads.clear();
                 }
@@ -119,7 +116,6 @@ impl Store {
             return;
         }
         self.history.reloads.push(Reload { sequence, at_ms });
-        // Concurrent callbacks can finish out of order; retain newest sequence facts.
         self.history.reloads.sort_by_key(|r| r.sequence);
         if self.history.reloads.len() > MAX_RELOADS {
             self.history.reloads.remove(0);

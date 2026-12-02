@@ -7,8 +7,6 @@ import { renderWithProviders } from "./test-utils";
 
 const portalAction = vi.fn();
 
-// A portaled child still bubbles through the board's React ancestry, but its DOM
-// is not part of the board. Keep the actual rail while exercising that boundary.
 vi.mock("../features/kanban/ui/KanbanDetailRail", async (importOriginal) => {
   const original = await importOriginal<typeof import("../features/kanban/ui/KanbanDetailRail")>();
   return {

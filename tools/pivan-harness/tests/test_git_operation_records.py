@@ -1,4 +1,3 @@
-"""Canonical managed-Git diagnostics: private, transactional and never replay proof."""
 import errno
 import importlib.util
 import json
@@ -59,7 +58,7 @@ def test_atomic_revisions_unknown_schema_and_no_false_finish(tmp_path, monkeypat
         writer.update(returncode=0)
     assert tools.read_operation(operation_id, env)["record"] == before
     monkeypatch.setattr(tools.os, "replace", replace)
-    writer.close()  # supervisor death/lease loss cannot finalize
+    writer.close()
     assert tools.read_operation(operation_id, env)["record"]["lifecycle"] == "running"
     with pytest.raises(tools.RecordingUnavailable):
         writer.update(returncode=0)
@@ -152,13 +151,13 @@ def test_successful_inspection_churn_preserves_causal_and_legacy_records(tmp_pat
         return writer.record
     save("commit", returncode=0)
     save("update-index", returncode=0)
-    save("config", returncode=0)  # mixed-use category is never routine
-    save("unrecognized-command", returncode=0)  # sanitized redacted category
+    save("config", returncode=0)
+    save("unrecognized-command", returncode=0)
     save("status", returncode=23)
     save("rev-parse", returncode=-signal.SIGTERM)
     save("status", spawn_failed=True)
-    save("status")  # abandoned intent, not fabricated success
-    save("status", pid=os.getpid())  # abandoned running observation
+    save("status")
+    save("status", pid=os.getpid())
     save("index-lock", producer="helper-index-lock", helper_event="ended")
     helper = store.begin("index-lock", {}, {}, None, producer="helper-index-lock")
     helper.update(helper_event="acquired", physical=tmp_path.stat())
@@ -168,7 +167,7 @@ def test_successful_inspection_churn_preserves_causal_and_legacy_records(tmp_pat
         record = save("status", returncode=0)
         record = dict(record)
         if kind == "legacy":
-            record.pop("producer")  # old schema-v1 optional producer data
+            record.pop("producer")
         else:
             record["category"] = "future-category"
         with store.transaction():
@@ -213,7 +212,7 @@ def test_completed_inspection_lease_wins_over_retention_priority(tmp_path, monke
     monkeypatch.setattr(tools, "RECORD_LIMIT", 2)
     store = tools.OperationStore(environment(tmp_path))
     leased = store.begin("status", {}, {}, None)
-    leased.update(returncode=0)  # still leased, even though observation is terminal
+    leased.update(returncode=0)
     useful = store.begin("commit", {}, {}, None)
     useful.update(returncode=0); useful.close()
     newest = store.begin("status", {}, {}, None)
@@ -224,7 +223,7 @@ def test_completed_inspection_lease_wins_over_retention_priority(tmp_path, monke
 
 @pytest.mark.parametrize("stage", ["begin", "running", "exited"])
 def test_default_transaction_admission_refuses_busy_without_partial_read(tmp_path, stage):
-    assert tools.LOCK_SECONDS == 0.1  # progress-fixture accommodation must not leak
+    assert tools.LOCK_SECONDS == 0.1
     env = environment(tmp_path)
     store = tools.OperationStore(env)
     contender = tools.OperationStore(env)
@@ -245,7 +244,7 @@ def test_default_transaction_admission_refuses_busy_without_partial_read(tmp_pat
             assert result["category"] == "store-busy"
             assert "record" not in result
         assert tools.read_operation(writer.record["operationId"], env)["record"] == before
-        assert snapshots(tmp_path) == [before]  # refused writes publish nothing
+        assert snapshots(tmp_path) == [before]
         recovered = operation()
         if recovered is not None:
             recovered.close()
@@ -364,13 +363,9 @@ finally:
                 for child in children:
                     child.stdin.write(stage + "\n"); child.stdin.flush()
                 assert [receive(child) for child in children] == ["contended"] * 6
-                # Hold real contention beyond default admission, without a
-                # scheduling sleep. None of the writers may publish partial data.
                 result = tools.read_operation(ids[0] if ids else "a" * 32, env)
                 assert result["category"] == "store-busy" and "record" not in result
             records = []
-            # Canonical parent reads can overlap the remaining child writes.
-            # Isolate the same progress budget and restore it before each refusal.
             with monkeypatch.context() as progress:
                 progress.setattr(tools, "LOCK_SECONDS", 5)
                 for child in children:
@@ -415,10 +410,10 @@ def test_real_git_worktree_index_routing_redaction_and_trace2(tmp_path):
     result = git(dict(env, GIT_TRACE2_EVENT=str(trace), GIT_INDEX_FILE=str(index)), "-C", str(worktree), "status", "--porcelain")
     assert result.returncode == 0, result.stderr
     records = snapshots(tmp_path)
-    assert len(records) == 5  # internal probes aren't producer records
+    assert len(records) == 5
     initial = next(r for r in records if r["category"] == "init")
     assert initial["repository"]["reason"] == "unsupported-routing"
-    assert "gitDir" not in initial["repository"]  # launch cwd isn't init's target
+    assert "gitDir" not in initial["repository"]
     status = next(r for r in records if r["category"] == "status")
     identity = status["repository"]
     assert identity["checkout"] == str(worktree.resolve())
@@ -456,7 +451,6 @@ def test_passthrough_streams_argv_failure_and_diagnostic_degradation(tmp_path):
     program = "import runpy,sys; m=runpy.run_path(sys.argv[1]); sys.exit(m['run_git'](sys.argv[2],sys.argv[3:]))"
     args = ["--unknown", "", "space value", "quotes'\"", "sentinel-secret", "$HOME", "--flag"]
     command = [sys.executable, "-I", "-B", "-c", program, str(PACKAGE / "managed_tools.py"), str(executable), *args]
-    # Unsupported routing skips probes so the child is run exactly once.
     result = subprocess.run(command, input="input-bytes\n", env=env, capture_output=True, text=True, timeout=20)
     assert result.returncode == 23 and result.stderr == "original-error\n"
     assert json.loads(result.stdout.splitlines()[0]) == args
@@ -492,7 +486,6 @@ w.update(returncode=status); os._exit(91)
 def test_signal_identity_and_direct_cancellation(tmp_path):
     program = "import runpy,sys; sys.exit(runpy.run_path(sys.argv[1])['run_git']('/bin/sh',['-c',sys.argv[2]]))"
     env = environment(tmp_path)
-    # -c is unsupported identity routing; no preliminary shell effects.
     child = subprocess.Popen([sys.executable, "-I", "-B", "-c", program, str(PACKAGE / "managed_tools.py"), 'echo ready; exec sleep 30'], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     assert child.stdout.readline() == "ready\n"
     child.send_signal(signal.SIGTERM)
@@ -528,8 +521,6 @@ def test_gh_nested_bash_and_hook_children_are_actual_distinct_git_records(tmp_pa
     (repo / "file").write_text("fixture")
     assert git(env, "-C", str(repo), "add", "file").returncode == 0
     hook = repo / ".git/hooks/pre-commit"
-    # Git prepends its own exec-path for hooks. Opt this fixture back into
-    # the managed PATH; ordinary bypassing hook executables remain uncovered.
     hook.write_text('#!/bin/sh\nexport PATH=' + shlex.quote(str(tmp_path / "adapters")) + ':"$PATH"\ngit status --porcelain >/dev/null\n')
     hook.chmod(0o755)
     assert git(env, "-C", str(repo), "commit", "-m", "fixture").returncode == 0
@@ -583,7 +574,6 @@ def test_storage_failure_at_each_stage_preserves_git_result(tmp_path, monkeypatc
     if failed_snapshot == 1:
         assert not records
     elif failed_snapshot == 2:
-        # An exit was genuinely observed even though start identity was lost.
         assert records[0]["lifecycle"] == "exited" and records[0]["exitCode"] == 23
         assert records[0]["git"]["pid"] is None
     else:
@@ -622,7 +612,6 @@ def test_cli_lookup_uses_exact_selected_workspace_and_bounded_id(tmp_path):
     assert missing.returncode == 1 and json.loads(missing.stdout)["availability"] == "unavailable"
     invalid = subprocess.run([*command, "../escape"], env=env, capture_output=True, text=True, timeout=20)
     assert invalid.returncode != 0 and not invalid.stdout
-    # Piped output stays one compact line; --pretty indents the same document.
     assert found.stdout.count("\n") == 1
     pretty = subprocess.run([*command, "--pretty", operation_id], env=env, capture_output=True, text=True, timeout=20)
     assert pretty.returncode == 0 and pretty.stdout.count("\n") > 5
@@ -677,7 +666,6 @@ def test_unsafe_namespace_and_store_refused_on_read_and_write(tmp_path, monkeypa
         path.rename(moved)
         path.symlink_to(moved, target_is_directory=True)
     elif unsafe == "wrong-owner":
-        # Inject effective identity rather than requiring privileged chown.
         monkeypatch.setattr(tools.os, "geteuid", lambda: path.stat().st_uid + 1)
     else:
         path.chmod(0o777 if unsafe == "writable" else 0o755)

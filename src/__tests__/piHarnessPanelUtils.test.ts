@@ -32,7 +32,7 @@ describe("truncateJson", () => {
   it("truncates long objects", () => {
     const obj = { key: "a".repeat(100) };
     const result = truncateJson(obj, 30);
-    expect(result).toHaveLength(33); // 30 + "..."
+    expect(result).toHaveLength(33);
     expect(result.endsWith("...")).toBe(true);
   });
 
@@ -139,8 +139,6 @@ describe("extractStreamingPreview", () => {
     expect(extractStreamingPreview("")).toBe("...");
   });
 });
-
-// ── routePiCommand ──
 
 describe("routePiCommand", () => {
   it("returns null for non-slash text", () => {

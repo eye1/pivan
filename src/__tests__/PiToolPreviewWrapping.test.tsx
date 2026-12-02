@@ -82,7 +82,6 @@ describe("file-tool preview wrapping", () => {
               view.container.querySelectorAll(".pi-static-diff-line.new .pi-static-diff-text"),
               (node) => node.textContent,
             ).join("\n");
-      // Compact diffs represent a blank logical row with one display space.
       const expected = name === "write" ? content : content.replace("\n\n", "\n \n");
       expect(text()).toBe(expected);
       view.rerender(

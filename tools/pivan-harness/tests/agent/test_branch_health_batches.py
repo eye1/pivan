@@ -1,4 +1,3 @@
-"""Fresh REST acquisition groups keep endpoint identity and partial refusals."""
 import json
 import subprocess
 from types import SimpleNamespace

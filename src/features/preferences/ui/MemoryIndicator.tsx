@@ -109,7 +109,6 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
     };
   }, []);
 
-  // Hide only the presentation child (including any open modal), never the collector.
   if (!visible) return null;
 
   const display = memory.lastGood?.display;

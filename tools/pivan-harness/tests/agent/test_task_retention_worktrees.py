@@ -1,4 +1,3 @@
-"""Real Git retention fixtures: removal never deletes local or remote branches."""
 import fcntl
 import json
 import os
@@ -29,7 +28,6 @@ def resources(workspace, tmp_path, monkeypatch, repository_seed):
     worktree_root = tmp_path / "worktrees"
     path = worktree_root / "demo/t0001-feature"
     path.parent.mkdir(parents=True)
-    # Registration embeds absolute paths and must be created fresh, not copied.
     git(primary, "worktree", "add", str(path), "t0001-feature")
     monkeypatch.setenv("PIVAN_REPOSITORIES_ROOT", str(repositories))
     monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(worktree_root))
@@ -73,7 +71,6 @@ def test_physical_effect_notifies_before_partial_failure_and_refuses_contention(
         if args[:3] == ["git", "-C", str(primary)] and args[3:5] == ["worktree", "remove"]:
             assert args[-1] == str(path)
             assert path.stat().st_mtime_ns > old_root.st_mtime_ns
-            # The native scanner cannot begin/commit while the owner can mutate.
             with pytest.raises(BlockingIOError):
                 fcntl.flock(held, fcntl.LOCK_SH | fcntl.LOCK_NB)
             calls.append(args)
@@ -95,7 +92,7 @@ def test_physical_effect_notifies_before_partial_failure_and_refuses_contention(
             assert path.stat().st_mtime_ns == old_root.st_mtime_ns
         else:
             assert len(calls) == 1 and not (deep / "gone").exists()
-            fcntl.flock(held, fcntl.LOCK_SH | fcntl.LOCK_NB)  # owner released on error
+            fcntl.flock(held, fcntl.LOCK_SH | fcntl.LOCK_NB)
     finally:
         os.close(held)
 
@@ -107,7 +104,7 @@ def test_expired_merged_worktree_and_scratch_removed_branches_unchanged(resource
     remote = git(primary, "ls-remote", "--refs", "origin")
     retention.sweep(root, apply=True, now=NOW)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
-    assert result["counts"]["deleted"] == 2, result  # separate physical and scratch rows
+    assert result["counts"]["deleted"] == 2, result
     assert result["items"][0]["removedWorktreeCount"] == 1
     assert not path.exists() and not scratch.exists()
     assert (task / "checklist.md").is_file()
@@ -148,7 +145,7 @@ def test_fallback_discards_contents_but_never_overrides_ownership(resources, pro
         assert result["counts"]["deleted"] == 2, result
         assert not path.exists() and not scratch.exists()
     else:
-        assert result["counts"]["deleted"] == 1, result  # Scratch expires independently.
+        assert result["counts"]["deleted"] == 1, result
         assert path.exists() and not scratch.exists()
     assert git(primary, "branch", "--list", "t0001-feature")
 
@@ -198,7 +195,5 @@ def test_failed_scheduled_git_removal_does_not_protect_expired_scratch(resources
     assert path.exists() and not scratch.exists()
     ledger = json.loads((root / "tmp/.pivan-maintenance/retention-v1.json").read_text())
     assert any(row["state"] == "failed" and row.get("resource") == "worktree" for row in ledger["reports"])
-    # Resource-first orchestration removes scratch before physical planning;
-    # the later worktree refusal must not undo or conceal that independent effect.
     assert any(row["state"] == "deleted" and row.get("resource") is None for row in ledger["reports"])
     assert ledger["reports"][-1]["state"] == "failed"

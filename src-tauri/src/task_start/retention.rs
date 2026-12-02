@@ -1,5 +1,3 @@
-//! Private storage retention, never consent or worker-start authority.
-//! A closed marker AND an unowned kernel lease are required before any move/removal.
 use super::{read, write, Context, Request};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -62,7 +60,6 @@ impl Lease {
     }
     pub(crate) fn inherit(&self, command: &mut Command) {
         let fd = self.0.as_raw_fd();
-        // Parent stays CLOEXEC. Only this worker inherits the same open description.
         unsafe {
             command.pre_exec(move || {
                 let flags = libc::fcntl(fd, libc::F_GETFD);
@@ -132,8 +129,6 @@ fn terminal_outcome(
     confirmed: &BTreeMap<String, (String, String)>,
 ) -> bool {
     if outcome["status"] == "started" {
-        // Native confirmation plus a lease inherited by every outgoing worker;
-        // an editable old started outcome alone never supplies this proof.
         return confirmed.get(id).is_some_and(|identity| {
             serde_json::to_value(identity)
                 .ok()
@@ -149,8 +144,6 @@ fn terminal_outcome(
         && outcome.get("rpcSessionId").is_none()
 }
 
-/// Validate the entire flat directory before changing any of its bytes. No aliases,
-/// nested data, oversized files or unrecognized names are eligible for retirement.
 fn records(
     path: &Path,
     confirmed: &BTreeMap<String, (String, String)>,
@@ -341,12 +334,10 @@ fn archive(root: &Path) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// The transaction stays held through provision; a competing app cannot consume
-/// the last slot between the sweep and fresh channel creation.
 pub(super) fn prepare(root: &Path) -> Result<File, String> {
     let transaction = store_lock(root)?;
     let archive = archive(root)?;
-    prune(&archive)?; // Never grow an archive whose unknown entries already prevent its bounds.
+    prune(&archive)?;
     for path in entries(root)? {
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
         if !name.starts_with("session-") {
@@ -396,8 +387,6 @@ fn prune(archive: &Path) -> Result<(), String> {
             || bytes > MAX_ARCHIVE_BYTES
             || current.saturating_sub(record.retired_at) > MAX_AGE_SECONDS
         {
-            // Flat unlink only: even an unexpected alias cannot redirect deletion into another tree.
-            // Revalidate immediately; a failed/interrupted prune remains unknown, never replayable.
             let marker: Retired = serde_json::from_value(read(&record.path.join(CLOSED))?)
                 .map_err(|_| "Archive changed")?;
             let (context, files, _) = records(&record.path, &marker.confirmed_launches)?;

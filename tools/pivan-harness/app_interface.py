@@ -1,4 +1,3 @@
-"""Versioned application adapter. No agent command dispatch or arbitrary execution."""
 from __future__ import annotations
 
 import importlib.util
@@ -76,7 +75,6 @@ def load_domain(relative: str):
 
 
 def parent_owns_request(pid: int) -> bool:
-    """Bounded ancestry proof tolerates Python launchers, not unrelated apps."""
     cursor = os.getppid()
     for _ in range(8):
         if cursor == pid:
@@ -143,8 +141,6 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
 
 
 def validation_pipeline(workspace: Path, repair: bool) -> dict:
-    # This packaged pipeline is shared with the legacy CLI, not an app-controlled
-    # command/argument escape hatch. Its existing repair and noise rules are kept.
     command = ["/bin/bash", str(RUNTIME_ROOT / "ci/validate-harness.sh"),
                "--repair-generated-progress", "--local-check-noise-policy"] if repair else [
                    sys.executable, str(RUNTIME_ROOT / "agent/rh-validate-harness.py")]
@@ -187,7 +183,6 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
             signal.signal(signal.SIGTERM, previous)
     if operation == "task.publication-reconcile":
         domain = load_domain("agent/rh-create-task-stub.py")
-        # stdout remains the app envelope; post-publication notification is stderr.
         with redirect_stdout(io.StringIO()):
             return domain.reconcile_pending(Path(payload["requestPath"]), publish=True, native_origin=payload["origin"])
     if operation == "task.ready-inspect":
@@ -246,18 +241,14 @@ def respond(request: object, version: str, parent_stream=None) -> dict:
             result = {"version": VERSION, "operations": list(OPERATIONS)}
         else:
             assert workspace is not None
-            # Each app invocation is one process. Save/restore for embedding/tests.
             previous_env, previous_cwd = os.environ.copy(), Path.cwd()
             try:
                 with execution_environment(workspace, version) as env:
-                    # App Check owns the entire explicitly selected local scope;
-                    # agent/CI change selectors are not part of this contract.
                     for key in ("CHANGED_EPICS", "CHANGED_DIRS", "GITHUB_ACTIONS"):
                         env.pop(key, None)
                     os.environ.clear()
                     os.environ.update(env)
                     os.chdir(workspace)
-                    # Explicit physical worktree removal has no task-catalog prerequisite.
                     if operation not in ("storage.disposable-inventory", "processes.cleanup-safe", "task.ready-verify", "task.ready-inspect",
                                          "source-worktree.inspect-destructive", "source-worktree.remove-destructive"):
                         sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
@@ -266,7 +257,6 @@ def respond(request: object, version: str, parent_stream=None) -> dict:
                     envelope["effects"] = OPERATIONS[operation]
                     sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
                     from task_resource_fence import admission
-                    # Directory-inode admission does not allocate files for probes.
                     owns_admission = operation == "retention.sweep" or operation.startswith("source-worktree.")
                     lease = nullcontext() if owns_admission else admission(workspace)
                     with lease:

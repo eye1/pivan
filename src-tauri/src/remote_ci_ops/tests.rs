@@ -39,8 +39,6 @@ fn source_fixture_mode(mode: Option<&str>) -> tempfile::TempDir {
     root
 }
 
-// Each call still starts a fresh source helper and reloads the persisted store.
-// Repository rotation, not a generic Passed/complete flag, determines convergence.
 fn observe_until(
     observe: &impl Fn(bool) -> RemoteCiMonitorSnapshot,
     description: &str,
@@ -148,7 +146,6 @@ fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
         .unwrap()
         .lines()
         .count();
-    // One additional fresh process proves warm persisted reuse; duplicate triples add no risk.
     {
         let snapshot = observe(false);
         assert_eq!(selected(&snapshot, "main")["state"], "passed");
@@ -278,7 +275,6 @@ fn native_source_branch_health_keeps_incident_history_and_actual_failure_across_
         latest_workflow_row(&first.raw["repositories"][0], "main", 2)["state"],
         "passed"
     );
-    // Legacy count slots cannot be reinterpreted as branch/task totals.
     assert_eq!((first.active, first.failed, first.resolved), (0, 0, 0));
     for (scenario, expected, attention) in [
         ("pending", "pending", 0),
@@ -309,8 +305,6 @@ fn native_task_selection_events_and_na_validate_the_actual_source_helper_wire() 
     let first = query_remote_ci_monitor_snapshot(request(root.path()));
     assert_eq!(first.state, "failed", "{first:?}");
     assert_eq!(first.raw["summary"]["activeRepositories"], 2);
-    // Equal-created runs use the fixture's per-workflow run_number: passed push
-    // wins main; older schedule/manual red is no longer separate current debt.
     assert_eq!(first.raw["summary"]["attention"], 1);
     let repos = first.raw["repositories"].as_array().unwrap();
     let archival = repos
@@ -331,7 +325,7 @@ fn native_task_selection_events_and_na_validate_the_actual_source_helper_wire() 
     std::fs::write(root.path().join("provider-state"), "recovered").unwrap();
     let next = query_remote_ci_monitor_snapshot(request(root.path()));
     assert_eq!(next.raw["summary"]["attention"], 0, "{next:?}");
-    assert_eq!(next.raw["summary"]["unavailable"], 1); // Eligible 404 remains real.
+    assert_eq!(next.raw["summary"]["unavailable"], 1);
 }
 
 #[test]
@@ -761,10 +755,9 @@ fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure()
         .iter()
         .any(|endpoint| endpoint.as_str().unwrap().contains("/branches?")));
 
-    for (main_state, expected_id, expected_attempt) in [
-        ("rerun", 201_u64, 1), // An obsolete run's rerun cannot replace a later-created execution.
-        ("new-run", 42084929394_u64, 1),
-    ] {
+    for (main_state, expected_id, expected_attempt) in
+        [("rerun", 201_u64, 1), ("new-run", 42084929394_u64, 1)]
+    {
         std::fs::write(root.path().join("provider-main-state"), main_state).unwrap();
         let mut seen = false;
         for _ in 0..3 {

@@ -1,5 +1,3 @@
-"""Tests for rh-plan-checklist-lint.py."""
-
 from __future__ import annotations
 
 import subprocess

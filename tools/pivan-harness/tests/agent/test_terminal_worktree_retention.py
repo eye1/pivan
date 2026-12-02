@@ -1,4 +1,3 @@
-"""Real-Git terminal provenance, compatibility and planning/effect races."""
 from datetime import timedelta
 import json
 
@@ -69,7 +68,7 @@ def test_legacy_physical_records_preserved_but_never_inherited(resources):
     ledger = retention.read_ledger(root)
     assert ledger["worktrees"] == legacy
     assert ledger["worktreeTerminals"][identity]["clockAt"] == policy.iso(NOW)
-    legacy[identity]["clockAt"] = policy.iso(NOW)  # corrupt: after first observation
+    legacy[identity]["clockAt"] = policy.iso(NOW)
     ledger["worktrees"] = legacy
     ledger_path.write_text(json.dumps(ledger))
     original = ledger_path.read_bytes()
@@ -111,5 +110,4 @@ def test_effect_revalidates_planned_head_and_generation(resources, monkeypatch, 
     result = retention.sweep(root, apply=True, now=NOW)
     assert scratch.exists()
     row = next(row for row in result["items"] if row.get("resource") == "worktree")
-    # Late reclose is the explicitly accepted post-observation lifecycle race.
     assert not path.exists() and row["state"] == "deleted", result

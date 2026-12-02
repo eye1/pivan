@@ -1,4 +1,3 @@
-// Presentation only: original observations and repair authority are never changed.
 const REPAIR_DIAGNOSTIC_LIMIT = 16_000;
 
 export function diagnosticLimit(value: number | undefined, maximum: number): number {
@@ -20,11 +19,9 @@ function sliceWithoutSplit(value: string, limit: number, tail: boolean): string 
 }
 
 function indent(value: string): string {
-  // CR, LF and CRLF all start another literal line; supplied fences cannot escape.
   return `    ${value.replace(/(\r\n|\r|\n)/g, "$1    ")}`;
 }
 
-/** Total UTF-16 contribution includes label, indentation, marker and separator. */
 export function diagnosticField(
   label: string,
   value: string | number | boolean | null | undefined,
@@ -41,7 +38,6 @@ export function diagnosticField(
   const marker = `\n[… ${text.length} UTF-16 units originally; ${maximum === 0 ? "omitted (zero limit)" : options.tail ? "tail truncated" : "prefix truncated"} …]`;
   let low = 0;
   let high = Math.min(text.length, maximum);
-  // Account for newline indentation before choosing retained text, not after rendering.
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
     const candidate = sliceWithoutSplit(text, mid, Boolean(options.tail));
@@ -59,7 +55,6 @@ export function repairDiagnosticSection(fields: readonly string[]): string {
     "",
     ...fields,
   ].join("\n");
-  // Each owner reserves fixed allocations for identity, failures and optional lists.
   if (result.length > REPAIR_DIAGNOSTIC_LIMIT) {
     throw new Error("Repair diagnostic allocations exceed the 16000-unit ceiling");
   }

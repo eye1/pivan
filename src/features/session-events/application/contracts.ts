@@ -5,9 +5,6 @@ import type { PiSessionUsage } from "../../../shared/piSessionStatus";
 
 export type CommandEntry = { name: string; description: string; source: string };
 
-/** Presentation facts, plus acknowledgments of existing user-requested RPC commands.
- * No React setters, DOM handles or UI navigation authority enter the workflow.
- */
 export type SessionPresentation =
   | {
       kind: "currentThinkingLevel" | "confirmedSessionName" | "compactionLabel";
@@ -33,7 +30,6 @@ export type SessionPresentation =
   | { kind: "sessionNameChanging" | "focusInput" };
 
 export interface SessionEffects {
-  /** Reads the sole rendered owner only when seeding a new subscription lifetime. */
   contextUsageInvalidated(sessionId: string): boolean;
   refreshSnapshot(sessionId: string): number;
   refreshStats(sessionId: string): void;
@@ -72,7 +68,6 @@ export interface SessionEffects {
   gitFailed(error: unknown): void;
 }
 
-/** Handles stay opaque; the browser adapter or a deterministic clock owns them. */
 export interface SessionClock {
   now(): number;
   timeout(callback: () => void, delayMs: number): unknown;
@@ -83,11 +78,9 @@ export interface SessionClock {
   cancelFrame(handle: unknown): void;
 }
 
-/** Retained by the owning panel across effect reconnections, as before extraction. */
 export function createSessionEventMemory() {
   return {
     toolInfoMap: new Map() as PiRpcToolInfoMap,
-    // IO correlation survives effect reconnection; Redux alone owns displayed validity.
     contextUsageReads: { after: null as number | null, latest: 0, latestState: 0 },
   };
 }

@@ -14,23 +14,15 @@ const COCKPIT_TABS = [
 
 export type CockpitTabId = (typeof COCKPIT_TABS)[number]["id"];
 
-/** What a content-driven tab source currently knows. "unknown" is not "empty". */
 export type CockpitContentState = "has-content" | "empty" | "unknown";
 
 export interface CockpitTabAvailability {
   techSpec: boolean;
   friction: boolean;
   smoke: boolean;
-  /** Git is offered only once the task records a repository feature branch. */
   git: boolean;
 }
 
-/**
- * One availability input for the rail and the active-tab fallback. Friction and Smoke are
- * hidden only once their source is known to be empty; while a source is unknown (loading,
- * hidden document, listing error) its tab stays available only if it is the selected one,
- * so a viewing operator is never ejected and a loading rail never flickers the tab in.
- */
 export function deriveCockpitTabAvailability(input: {
   activePanel: string | null | undefined;
   hasReadableTechSpec: boolean;

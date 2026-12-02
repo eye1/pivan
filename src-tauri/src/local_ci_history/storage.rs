@@ -62,7 +62,6 @@ struct HistoryFileLock(i32);
 #[cfg(unix)]
 impl Drop for HistoryFileLock {
     fn drop(&mut self) {
-        // Best-effort unlock; append failures are reported before the guard drops.
         unsafe {
             libc::flock(self.0, libc::LOCK_UN);
         }

@@ -1,7 +1,3 @@
-"""Select an exact surviving feature head before creating an absent allocation.
-
-No reset, ref deletion, registration pruning or ownership adoption lives here.
-"""
 from pathlib import Path
 import os
 import re

@@ -1,5 +1,3 @@
-//! About-only inventory: selection stays with runtime policy owners; failures
-//! remain individual rows and never invoke readiness, installation, or auth.
 use crate::exec_env::{self, ExecResolution};
 use crate::pi_runtime::{self};
 use pivan_domain::readiness::PiRuntimeComponentDiagnostic;
@@ -119,8 +117,6 @@ fn managed_row(
 }
 
 pub(crate) fn collect(resource_dir: Option<&Path>) -> Vec<RuntimeToolDiagnostic> {
-    // Parallel bounded collectors keep total latency near the slowest tool,
-    // rather than multiplying six probe deadlines. The command runs off-thread.
     std::thread::scope(|scope| {
         let node_pi = scope.spawn(|| {
             let resolution = exec_env::resolve_executable("node");

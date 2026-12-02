@@ -1,4 +1,3 @@
-"""History-only incident contracts; no active base enrollment or invented attribution."""
 import copy
 import json
 
@@ -19,8 +18,6 @@ def stranded(root, scenario):
     feature["lastObservation"].update(conclusion="cancelled" if cancelled else "failure", checks=original)
     if scenario == "old-head":
         pr["headRefOid"] = "final123"
-    # A repair run belongs to a different PR. Inclusion is proved from the
-    # original PR merge, never by equating its PR number with the repair's.
     sha = "correction123" if scenario == "repair" else "merge123"
     replacement = ([job(name) for name in CHECKS if name not in {*FRONTEND, *CONDITIONAL}]
                    + [job(name, "skipped") for name in CONDITIONAL]) if scenario == "repair" else [job(name) for name in CHECKS]
@@ -29,7 +26,7 @@ def stranded(root, scenario):
     if scenario == "repair":
         base["pullRequest"] = {"number": 13, "url": "https://github.com/example-org/repohub-gui/pull/13"}
     if scenario == "release":
-        base["requiredChecks"] = ["Classify changed paths"]  # Different retired enrollment scope.
+        base["requiredChecks"] = ["Classify changed paths"]
     base["requestId"] = remote.deterministic_request_id(base)
     runs = {
         "feature": [dict(databaseId=100, url="https://github.com/example-org/repohub-gui/actions/runs/100",

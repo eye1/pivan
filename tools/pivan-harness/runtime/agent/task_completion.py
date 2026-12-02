@@ -1,9 +1,3 @@
-"""Mechanical persistence for an explicitly attributed task lifecycle operation.
-
-No evidence, policy, provider or worker-success adjudication belongs here. The
-caller supplies the lifecycle judgment. Files are independently atomic: callers
-must report a partial effect if a later write/tail refuses.
-"""
 from contextlib import contextmanager
 import fcntl
 import json
@@ -18,7 +12,6 @@ import threading
 from task_resource_fence import admission
 from task_scratch import task_workspace, no_symlink_components, TASK_ID, EPIC_ID
 
-# Direct app dispatch and copied runtime layouts use the packaged tools owner.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import managed_tools
 
@@ -76,7 +69,6 @@ def read_index(index):
 
 @contextmanager
 def index_lock(workspace, *, task=None, purpose="unspecified"):
-    """Exclude cooperating Git writers; no attachment inspection or Git mutation."""
     index = repository(workspace)
     lock = index.with_name(index.name + ".lock")
     with managed_tools.helper_index_interval(workspace, index, task=task, purpose=purpose) as interval:
@@ -125,7 +117,6 @@ CAPABILITY = {
 
 
 class PersistedWriteError(OSError):
-    """Replacement happened, but its directory durability confirmation failed."""
 
     def __init__(self, path, error):
         self.path = path
@@ -173,15 +164,6 @@ _kanban_writers = threading.local()
 
 @contextmanager
 def kanban_writer(task):
-    """Short shared commit boundary; never hold across provider or close tails.
-
-    Finalizer: commit lock -> directory/index (nonblocking); remote writers:
-    operation/control -> commit lock. The finalizer releases the commit lock
-    before remote enrollment. No provider I/O belongs inside this boundary.
-    Nested local replacements reuse it; independent threads/processes serialize.
-    """
-    # Observation is supported for records without an optional checklist; do
-    # not import lifecycle admission requirements into this mechanical writer.
     task = Path(task)
     workspace = task.parents[2]
     if (not TASK_ID.fullmatch(task.name) or not EPIC_ID.fullmatch(task.parent.name)
@@ -197,8 +179,6 @@ def kanban_writer(task):
         no_symlink_components(scratch, workspace)
         scratch.mkdir(parents=True, exist_ok=True)
         no_symlink_components(scratch, workspace)
-        # The existing canonical scratch-directory inode is stable across
-        # atomic file replacement. No lock file/content effect on refused close.
         fd = os.open(scratch, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
@@ -212,11 +192,6 @@ def kanban_writer(task):
 
 
 def close_delta_only(before, current):
-    """Recognize only the canonical close projection, not arbitrary Done edits.
-
-    Used by an observation computed before close. All independent domains,
-    including nested merge authority and opaque extensions, must be identical.
-    """
     if current.get("currentLane") != "Done" or current.get("substate") != "Complete":
         return False
     expected = dict(before, currentLane="Done", substate="Complete")
@@ -252,7 +227,6 @@ def unchanged(task, expected, *, identity=None):
 
 
 def replace(path: Path, expected: bytes, content: str):
-    """Every shared Kanban replacement uses the same short commit boundary."""
     if path.name == "kanban.json":
         with kanban_writer(path.parent):
             return _replace(path, expected, content)

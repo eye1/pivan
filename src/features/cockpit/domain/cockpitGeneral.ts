@@ -19,7 +19,6 @@ import { toolKeyFromCompact } from "../../../shared/piToolIdentity";
 export function sortContextLoadsByReadSize(
   loads: Readonly<AiSessionContext["contextLoads"]>,
 ): AiSessionContext["contextLoads"] {
-  // Retain shared recency order for ties and wholly unavailable sizes.
   return [...loads].sort((a, b) => {
     const aAvailable = a.size.availableReads > 0;
     const bAvailable = b.size.availableReads > 0;
@@ -79,7 +78,6 @@ export interface LongestToolCallDurationsModel {
 
 export interface LargestFileReadRow {
   id: string;
-  /** Exact returned bytes, or a size estimated from a Bash command's file and range. */
   basis: ReadBasis;
   contributions: ReadContribution[];
   filePath: string;
@@ -91,7 +89,6 @@ export interface LargestFileReadRow {
 }
 
 export interface LargestFileReadsModel {
-  /** Exact and inferred rows together, ranked by bytes. */
   rows: LargestFileReadRow[];
   completedReadCount: number;
   exactReadCount: number;
@@ -99,7 +96,6 @@ export interface LargestFileReadsModel {
   totalExactBytes: number;
   totalExactSizeLabel: string;
   belowThresholdExactReadCount: number;
-  /** Estimated Bash reads: separate from every exact count and total above. */
   inferredReadCount: number;
   inferredFileCount: number;
   unavailableInferredReadCount: number;
@@ -345,8 +341,6 @@ interface CorrelatedToolResult {
   toolUse: ToolUseSnapshot | null;
 }
 
-// Walk in supplied order: later inputs must never enrich an earlier result.
-// Maps are call-local and results are yielded rather than retained a second time.
 function* correlateToolResults(activityLog: PiRpcActivityEntry[]): Generator<CorrelatedToolResult> {
   const toolUses = new Map<string, ToolUseSnapshot>();
   const streamingToolInputs = new Map<string, ToolUseSnapshot>();
@@ -360,7 +354,6 @@ function* correlateToolResults(activityLog: PiRpcActivityEntry[]): Generator<Cor
         hydrateRef: entry.hydrateRef,
         path: toolInputPath(entry.input),
         ts: entry.ts,
-        // Duration policy uses startedAt; size policies retain the event timestamp.
         startedAt: entry.startedAt,
       });
     } else if (entry.type === "compact" && entry.originalType === "tool-use") {
@@ -441,8 +434,6 @@ function isReadToolResult(toolName: string | undefined | null): boolean {
   return isReadEquivalentTool(toolName);
 }
 
-// Metric owners resolve names and eligibility. Hydration supplies presentation,
-// while compact identity and timestamp remain retained.
 function toolResultPresentation(
   entry: Extract<PiRpcActivityEntry, { type: "tool-result" | "compact" }>,
   toolUse: ToolUseSnapshot | null,
@@ -617,7 +608,6 @@ export function deriveLongestLastingToolCalls(
     }
   }
 
-  // A retained and hydrated/live representation of one tool is one timing contribution.
   const unique = new Map<string, LongestToolCallDurationRow>();
   const unidentified: LongestToolCallDurationRow[] = [];
   for (const row of rows) {
@@ -693,8 +683,6 @@ export function deriveLargestExactToolResults(
   };
 }
 
-// Native read facts bind relative paths to their actual origin before this model.
-// Only remove POSIX spelling aliases; never fold case, backslashes, symlinks or '..'.
 function fileReadIdentity(path: string): string {
   if (!path.startsWith("/") || path.startsWith("//")) return path;
   return `/${path
@@ -707,11 +695,9 @@ function addAggregatedFileReadRow(
   rowsByPath: Map<string, LargestFileReadRow>,
   row: LargestFileReadRow,
 ): void {
-  // The same file read exactly and inferred from Bash stays two distinct rows.
   const identity = `${row.basis === "exact" ? "" : `${row.basis}:`}${fileReadIdentity(row.filePath)}`;
   const previous = rowsByPath.get(identity);
   if (!previous) {
-    // Identity is not the opener target: preserve the first actual path spelling.
     rowsByPath.set(identity, { ...row, id: `file-read:${identity}` });
     return;
   }
@@ -727,7 +713,6 @@ function addAggregatedFileReadRow(
   });
 }
 
-/** Pass null to return every threshold-qualified file; numeric limits keep evidence bounded. */
 export function deriveLargestExactFileReads(
   activityLog: PiRpcActivityEntry[],
   limit: number | null = 10,
@@ -744,7 +729,6 @@ export function deriveLargestExactFileReads(
   for (const { entry, toolUse } of correlateToolResults(activityLog)) {
     const rawId = toolCallEvidence(entry, toolUse).toolUseId;
     const inferredReads = inferredReadsOf(entry);
-    // A live and a compacted/hydrated representation of one Bash call count once.
     const inferredKey = rawId ? `tool:${rawId}` : `ts:${entry.ts}`;
     if (inferredReads.length && !seenInferredCalls.has(inferredKey)) {
       seenInferredCalls.add(inferredKey);

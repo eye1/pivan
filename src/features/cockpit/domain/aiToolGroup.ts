@@ -5,7 +5,6 @@ import {
 } from "../../../shared/cockpitAiToolGroups";
 import { deriveAiActivityBrowser } from "./aiActivityBrowser";
 
-/** The tool-type group of one aggregated call, or null when the call is not in the log. */
 export function aiToolGroupForCall(
   activityLog: PiRpcActivityEntry[],
   toolId: string,

@@ -46,11 +46,6 @@ function resolveTaskActivationTargetSessionId(
   const registeredSessionIds = state.harness.piRpcSessionIds;
   if (!registeredSessionIds.includes(liveSessionId)) return null;
 
-  // A watcher-only .lock event has no originating Pi RPC session. In a
-  // multi-session cockpit, falling back to whichever session is currently
-  // selected can show another worker's task. Keep single-session compatibility,
-  // but require explicit session provenance once more than one Pi RPC session is
-  // registered.
   if (registeredSessionIds.length > 1) return null;
 
   return liveSessionId;
@@ -68,7 +63,6 @@ export const processGuidedTaskCreationEvidence = createAsyncThunk<
   }
 >("harness/processGuidedTaskCreationEvidence", async (payload, { dispatch, getState }) => {
   const state = getState() as RootState;
-  // Historical-only compatibility. A rejected current receipt never falls back to Bash parsing.
   if (state.sessions.taskCreationByRpcId?.[payload.rpcSessionId]?.capable) return;
   if (!state.sessions.taskCreationByRpcId?.[payload.rpcSessionId]) {
     const capability = await taskCreatedSnapshot(payload.rpcSessionId).catch(() => null);
@@ -226,7 +220,6 @@ const processTaskCreatedReceipt = createAsyncThunk<
       }
       return;
     }
-    // Explicit task switching wins over late/replayed creation, including after artifact clear.
     const switched =
       startingTask !== null && startingTask !== previous.taskPath && startingTask !== taskPath;
     dispatch(
@@ -333,7 +326,6 @@ export const reconcileTaskCreatedReceipts = createAsyncThunk<
           }),
         );
     }
-    // A reconnect projects the latest publication, not every historical intermediate task.
     for (const receipt of snapshot.receipts.slice(-1)) {
       if (excluded?.includes(receipt.eventId)) continue;
       await dispatch(
@@ -347,8 +339,6 @@ export const reconcileTaskCreatedReceipts = createAsyncThunk<
     }
     const current = getState() as RootState;
     const accepted = current.sessions.taskCreationByRpcId?.[rpcSessionId];
-    // Explicit ack tail, including recovery after assignment-before-ack failure.
-    // Baseline-excluded IDs never acquire acknowledgment authority.
     if (
       accepted?.origin &&
       accepted.eventId &&

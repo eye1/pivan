@@ -1,4 +1,3 @@
-"""Canonical task eligibility and Actions-only latest scope; no trigger recovery debt."""
 import copy
 import json
 import subprocess
@@ -117,7 +116,7 @@ def test_workflow_and_release_ref_winners_are_independent(workspace):
     github.runs.append(event(number=13,workflow=3,created='2026-11-05T19:10:00Z'))
     result = observe(workspace, github)
     assert result['summary']['attention'] == 1 and row(result,'release/foo')['state'] == 'failed'
-    assert len(contexts(result)) == 3  # No obligatory workflow3/release execution.
+    assert len(contexts(result)) == 3
 
 
 def test_incomplete_task_read_retains_last_good_view_and_another_open_reference_keeps_union(workspace):

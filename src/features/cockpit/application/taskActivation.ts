@@ -12,7 +12,6 @@ interface ActivationTask {
 }
 
 export interface TaskActivationCapabilities {
-  /** Watcher-only evidence resolves only one registered live session. */
   resolveOrigin: (sessionId: number | undefined) => ActivationOrigin | null;
   isCurrentOrigin: (origin: ActivationOrigin) => boolean;
   clear: (sessionId: number) => void;
@@ -26,7 +25,6 @@ export interface TaskActivationCapabilities {
   loadArtifacts: (sessionId: number) => Promise<void>;
 }
 
-/** Assignment is session fact, never navigation. Native admission is not owned here. */
 export async function activateCockpitTask(
   input: { taskPath: string; filePaths?: string[]; sessionId?: number },
   ports: TaskActivationCapabilities,
@@ -42,8 +40,6 @@ export async function activateCockpitTask(
   if (input.filePaths?.length) await ports.refreshTouchedFiles(input.filePaths);
   const task = await ports.refreshTask(input.taskPath);
   if (!task) return;
-  // Operator-approved correction: a late activation cannot resurrect a closed
-  // session or assign work to a different RPC occupant of the numeric ID.
   if (!ports.isCurrentOrigin(origin)) return;
   ports.clear(origin.sessionId);
   ports.remember(origin.sessionId, task.taskPath);

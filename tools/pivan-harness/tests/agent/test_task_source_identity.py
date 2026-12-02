@@ -1,4 +1,3 @@
-"""Cheap paired refusals at the private allocation identity boundary."""
 import json
 import pytest
 
@@ -13,7 +12,7 @@ def source(tmp_path, monkeypatch):
     (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
     primary = tmp_path / "primary"
     (primary / ".git").mkdir(parents=True)
-    monkeypatch.setattr(identity, "git", lambda *args: "")  # No current registrations.
+    monkeypatch.setattr(identity, "git", lambda *args: "")
     return workspace, task, primary
 
 
@@ -55,7 +54,6 @@ def test_saved_custom_feature_is_not_replaced_by_a_new_default_or_prefix(source)
     assert identity.resolve(workspace, str(task), "", "demo", primary, "", None) == (task, "legacy/custom-t9999")
     with pytest.raises(ValueError, match="prefix contradicts established"):
         identity.resolve(workspace, str(task), "", "demo", primary, "", "chosen-")
-    # Explicit selection creates another allocation without replacing the default.
     assert identity.resolve(workspace, str(task), "", "demo", primary, "other", None) == (task, "other")
     assert identity.resolve(workspace, str(task), "", "demo", primary, "", None) == (task, "legacy/custom-t9999")
 

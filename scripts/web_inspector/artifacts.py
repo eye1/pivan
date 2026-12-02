@@ -1,8 +1,3 @@
-"""Bounded native graph validation and content-redacted shallow comparisons.
-
-WebKit Inspector schema v3 uses four integer fields per node and edge. Neither
-these totals nor observed surviving node IDs are dominator retained sizes.
-"""
 from __future__ import annotations
 
 from collections import Counter
@@ -27,7 +22,6 @@ BUILTINS = frozenset(("Object", "Array", "String", "Function", "Map", "Set", "We
 
 
 def read_json(path: Path, maximum: int):
-    """No aliases, FIFOs, links or unbounded reads, including a growth race."""
     path = Path(path)
     if not path.is_absolute() or path.resolve() != path:
         raise CaptureError("unsafe-artifact-path")
@@ -65,7 +59,7 @@ def number(value):
 @dataclass
 class Heap:
     metadata: dict
-    nodes: dict  # id -> (opaque/allowlisted group, shallow size)
+    nodes: dict
     groups: dict
 
 
@@ -177,7 +171,7 @@ def validate_export(path: Path, limits: Limits) -> Export:
                                or meta["timestamp"] < latest.metadata["timestamp"]):
                     raise CaptureError("snapshot-order-or-target-changed", "identity")
                 snapshots.append(meta)
-                latest = heap  # Do not retain every graph's node/edge arrays.
+                latest = heap
         if not latest or not counts["memory"]:
             raise CaptureError("missing-native-memory-or-heaps")
         return Export({"path": str(path), "bytes": size, "sha256": checksum,

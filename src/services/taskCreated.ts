@@ -1,6 +1,5 @@
 import { invoke } from "./nativeTransport";
 
-/** Native-validated publication fact; never reconstructed from a tool transcript. */
 export interface TaskCreatedReceipt {
   schemaVersion: 1;
   type: "task-created";
@@ -45,7 +44,6 @@ export function taskCreatedSnapshot(
   });
 }
 
-/** Explicit acceptance tail: never admits pending Git work or ready claims. */
 export function acknowledgeTaskCreated(
   sessionId: string,
   origin: string,

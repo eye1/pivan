@@ -1,4 +1,3 @@
-"""Provider-bound canonical enrollment without task rewrites or lost negatives."""
 import json
 
 import pytest
@@ -25,7 +24,7 @@ def test_archival_aliases_coalesce_before_branch_reads_and_keep_stable_task_cont
     assert len(result['repositories']) == 1 and result['summary']['branches'] == 1
     assert result['repositories'][0]['repository'] == REPO and result['repositories'][0]['aliases'] == [alias]
     assert sum('/branches?' in endpoint for endpoint in github.calls) == 1
-    assert result['tasks'][0]['result'] is None  # Enrollment never automatically certifies.
+    assert result['tasks'][0]['result'] is None
     canonical = health.register(workspace, REPO, {**association, 'prUrl': f'https://github.com/{REPO}/pull/1'})
     assert canonical['associationId'] == receipt['associationId'] and not canonical['changed']
     assert health.register(workspace, alias, association)['repository'] == REPO
@@ -59,7 +58,7 @@ def test_proven_same_entity_rename_retains_failure_pending_then_recovers(workspa
     github.runs = [run(attempt=2)]
     recovered = health.observe(workspace, provider=Provider(renamed_query(github, name)), now=NOW)
     assert row(recovered)['state'] == 'passed' and not row(recovered)['failures']
-    assert row(recovered)['history'] == []  # No inherited old current debt.
+    assert row(recovered)['history'] == []
     assert next(iter(failed.values()))['url'].startswith(f'https://github.com/{REPO}/')
 
 

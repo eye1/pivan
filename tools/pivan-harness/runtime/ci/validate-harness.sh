@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Help wins over operational flags, before workspace access or scope discovery.
 for arg in "$@"; do
   case "$arg" in
     -h|--help)
@@ -100,7 +99,6 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-# Resolve explicit --scope values once so the INDEX and Kanban audits see the same set.
 if [ "$SCOPE_MODE" -eq 1 ] && [ ${#AUDIT_SCOPE[@]} -gt 0 ]; then
   resolved_scope=$(python3 "$RUNTIME_ROOT/ci/resolve_scope.py" "$ROOT" "${AUDIT_SCOPE[@]}") || exit 2
   AUDIT_SCOPE=()

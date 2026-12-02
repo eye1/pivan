@@ -1,4 +1,3 @@
-"""Actual foreground entrypoint contracts with disposable Git and fake provider."""
 import importlib.util
 import json
 import os
@@ -261,8 +260,6 @@ def test_primary_refusals_preserve_work(fixture, unsafe):
         path = {'operation': 'MERGE_HEAD', 'index-lock': 'index.lock', 'branch-lock': 'refs/heads/main.lock'}[unsafe]
         (fixture.primary / '.git' / path).write_text(fixture.head + '\n')
     else:
-        # Config is shared: simulate a provider-confirmed merge for the wrong primary
-        # by changing origin between provider calls and sync in the dedicated test below.
         fixture.git(fixture.primary, 'remote', 'set-url', 'origin', 'https://github.com/other/repo.git')
     before = fixture.git(fixture.primary, 'rev-parse', 'HEAD')
     file_before = (fixture.primary / 'file').read_bytes()
@@ -283,11 +280,9 @@ def test_skip_does_not_resolve_or_fetch_primary(fixture, mode):
     if mode == 'dirty':
         (fixture.primary / 'file').write_text('preserve\n')
     else:
-        # Linked feature still has accessible common metadata, but original checkout missing.
         gitdir = Path(fixture.git(fixture.feature, 'rev-parse', '--absolute-git-dir'))
         moved = fixture.root / 'moved primary'
         fixture.primary.rename(moved)
-        # Preserve the actual Git-selected worktree metadata name, not its display basename.
         (fixture.feature / '.git').write_text(f"gitdir: {moved / gitdir.relative_to(fixture.primary)}\n")
     code, report = fixture.invoke('--skip-main-sync')
     assert code == 0, report

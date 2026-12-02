@@ -1,4 +1,3 @@
-//! Native image encoding, temporary storage and canonical path authority.
 use base64::Engine;
 use pivan_domain::pi_history::attachments::{
     prompt_image_extension, supported_prompt_image_mime_type, MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES,
@@ -112,8 +111,6 @@ fn persist_image_in(
     })
 }
 
-/// Validated copies owned by one live session, independent of composer originals.
-/// Shared by guided intake and ordinary prompt batches. Drop only unlinks generated entries.
 #[derive(Default)]
 pub(crate) struct GuidedImages(Vec<PiRpcTempImageAttachment>, Option<TempImageRoot>);
 
@@ -169,7 +166,6 @@ impl GuidedImages {
 impl Drop for GuidedImages {
     fn drop(&mut self) {
         for image in &self.0 {
-            // Unlink only our generated entry; never follow a replacement symlink.
             if let Some(root) = &self.1 {
                 if let Err(error) = root.unlink_owned(Path::new(&image.temp_path)) {
                     eprintln!("Session image cleanup failed: {error}");
@@ -179,7 +175,6 @@ impl Drop for GuidedImages {
     }
 }
 
-/// Ordinary image batches belong to the current logical session, not a single turn.
 #[derive(Default)]
 pub(crate) struct PromptImages(Vec<GuidedImages>);
 
@@ -189,8 +184,6 @@ impl PromptImages {
         message: &str,
         images: &[PiRpcPromptImageInput],
     ) -> Result<serde_json::Value, String> {
-        // Ordinary chat never had guided intake's eight-image count limit.
-        // Share validation/ownership without introducing a new send rejection.
         let owned = GuidedImages::copy_sources(images)?;
         let references: Vec<_> = owned
             .manifest()
@@ -207,8 +200,6 @@ impl PromptImages {
         )?;
         let payload =
             serde_json::json!({"type":"prompt", "message":model_message, "images":payload_images});
-        // A write/flush error can be uncertain acceptance. Keep readable sources until
-        // disposal rather than deleting files already advertised to a running model.
         self.0.push(owned);
         Ok(payload)
     }

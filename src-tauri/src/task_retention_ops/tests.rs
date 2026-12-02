@@ -71,10 +71,7 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
         .map(PathBuf::from)
         .unwrap_or_else(|| temporary.path().to_path_buf());
     std::fs::create_dir_all(&root).unwrap();
-    // Match the preparer's resolved identity. macOS tempfile may spell
-    // /private/var as /var; production no-follow root checks must stay strict.
     let root = root.canonicalize().unwrap();
-    // Default-policy fixtures must not consume the operator's saved periods.
     let _home = EnvVarGuard::set("HOME", root.join("home"));
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let prepared = Command::new("python3")
@@ -105,8 +102,6 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
             .spawn()
             .unwrap(),
     );
-    // Shared admission + an open scratch file/cwd must not veto either
-    // expired resource. Read readiness, not a guessed sleep or stale PID.
     use std::io::{BufRead, BufReader};
     let mut lease = OwnedChild(
             Command::new("python3")
@@ -200,7 +195,6 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
     .unwrap();
     assert_eq!(reports.len(), 2);
     assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-    // Includes the genuine historical-marker disposable allocation.
     assert_eq!(reports[0]["counts"]["deleted"], 9, "{reports:?}");
     assert_eq!(reports[0]["counts"]["failed"], 2, "{reports:?}");
     assert_eq!(reports[1]["counts"]["deleted"], 2, "{reports:?}");
@@ -389,10 +383,6 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
                 reports.len()
             );
             if reports.len() == 1 {
-                // Publish an already-associated old delivered ref between
-                // opportunities: absence must not become a permanent cache.
-                // A URL push can map back to origin (Git 2.56), creating a
-                // tracking ref. Isolate this independent fixture writer too.
                 let late_ref = format!("refs/heads/{}", before["lateBranch"].as_str().unwrap());
                 assert!(!before["originRefs"].as_str().unwrap().contains(&late_ref));
                 let published = Command::new("git")
@@ -547,8 +537,6 @@ fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
         std::fs::read_to_string(workspace.join(".git/config")).unwrap(),
         before["workspaceConfig"].as_str().unwrap()
     );
-    // Retention must preserve bytes, accounting explicitly for the separate
-    // fixture writer rather than claiming that concurrent writers did nothing.
     let events: serde_json::Value =
         serde_json::from_slice(&std::fs::read(root.join("writer-events.json")).unwrap()).unwrap();
     let events = events.as_array().unwrap();
@@ -630,7 +618,6 @@ fn source_native_orphan_registration_scope_preserves_exclusions() {
         .map(PathBuf::from)
         .unwrap_or_else(|| temporary.path().to_path_buf());
     std::fs::create_dir_all(&root).unwrap();
-    // Match the fixture's physical root, not the system /var alias.
     let root = root.canonicalize().unwrap();
     let _home = EnvVarGuard::set("HOME", root.join("home"));
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
@@ -705,7 +692,7 @@ fn source_native_orphan_registration_scope_preserves_exclusions() {
         .any(|row| row["resource"] == "worktree-registration"
             && row["state"] == "deleted"
             && row["removedRegistrationCount"] == 1));
-    assert_eq!(reports[0]["counts"]["failed"], 1, "{reports:?}"); // actual protected-origin refusal
+    assert_eq!(reports[0]["counts"]["failed"], 1, "{reports:?}");
     assert_eq!(reports[1]["counts"]["failed"], 1, "{reports:?}");
     assert_eq!(reports[1]["counts"]["deleted"], 0, "{reports:?}");
     let primary = root.join("repositories/pivan");
@@ -874,7 +861,6 @@ fn source_native_configured_periods_preserve_independent_categories() {
                                                 "evidenceScratchSeconds":3600, "originBranchSeconds":7200});
             crate::task_cleanup_preferences::save(serde_json::from_value(shorter).unwrap(), 1)
                 .unwrap();
-            // Fake maintenance clock only; no new production wake mechanism.
             send.send(Signal::Stop).unwrap();
         }
     });
@@ -903,8 +889,6 @@ fn source_native_configured_periods_preserve_independent_categories() {
         String::from_utf8(refs.stdout).unwrap().trim(),
         before["refs"].as_str().unwrap()
     );
-    // Release only the fixture's deliberate immutable failure control, as the
-    // existing fixture does; this is not production permission preparation.
     Command::new("chflags")
         .arg("nouchg")
         .arg(workspace.join("tmp/E0005/T0011/evidence.txt"))

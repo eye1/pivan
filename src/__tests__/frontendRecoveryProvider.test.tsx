@@ -225,7 +225,7 @@ function assertReadOnlyAttachment() {
       ![
         "pi_rpc_send_raw",
         "get_tool_boundary_guard_enabled",
-        "get_pivan_worktree_root_info", // Read-only app topology, not session startup.
+        "get_pivan_worktree_root_info",
         "source_browser",
         "pi_rpc_get_settings_snapshot",
         "pi_rpc_task_created_snapshot",
@@ -267,7 +267,6 @@ describe("fresh document with the real provider and session event workflow", () 
             callStatistics: callStatisticsFixture({ sessionPath: runtime.sessionFile }),
           }),
         });
-      // No ordinary refresh may make the pre-reset values visible by accident.
       if (command === "pi_rpc_send_raw") return Promise.resolve();
       return original(command, args);
     });

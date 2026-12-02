@@ -8,8 +8,6 @@ const inventory = JSON.parse(
   readFileSync(new URL("./frontend-ownership.json", import.meta.url), "utf8"),
 );
 export const pureSharedFiles = inventory.pureShared;
-// Feature declarations own their entire folder, never a second per-file authority.
-// App/platform/shared are reserved outer owners, not feature declarations.
 export function createOwnerLookup(owners) {
   const explicit = new Map();
   for (const [owner, value] of Object.entries(owners)) {
@@ -32,7 +30,6 @@ export function createOwnerLookup(owners) {
   };
 }
 
-// Scan all browser file kinds, not just importable TypeScript modules.
 export function productionFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     if (["__tests__", "piExtensions"].includes(entry.name)) return [];
@@ -77,7 +74,6 @@ function resolveImport(specifier, filename) {
   const resolved = ts.resolveModuleName(clean, filename, options, ts.sys).resolvedModule;
   if (resolved && !resolved.isExternalLibraryImport) return sourcePath(resolved.resolvedFileName);
   if (clean.startsWith(".")) {
-    // Assets use exact paths; unknown relative targets fail ownership checks.
     return sourcePath(resolve(dirname(filename), clean));
   }
   return null;
@@ -102,15 +98,12 @@ function violation(from, to, typeOnly) {
     if (owner === targetOwner && allowedLayers.includes(layerOf(to))) return null;
     return "inward dependency: domain/application may use only own inward layers and approved pure shared contracts";
   }
-  // model/ is a pure projection layer: type-only imports fall through to the outer rules.
   if (layer === "model" && !typeOnly) {
     if (inventory.pureShared.includes(to)) return null;
     if (owner === targetOwner && ["domain", "model"].includes(layerOf(to))) return null;
     if (targetOwner === "shared" && /^src\/(lib|parsers)\//.test(to)) return null;
     return "model dependency: runtime imports are limited to own domain/model and shared pure logic";
   }
-  // Redux inference is an erased type contract, never permission to import the
-  // singleton store into a feature or shared adapter. Inward layers were checked above.
   if (typeOnly && inventory.stateTypeEntrypoints.includes(to)) return null;
   if (owner === targetOwner || targetOwner === "shared" || targetOwner === "platform") return null;
   if (owner === "shared" || owner === "platform")

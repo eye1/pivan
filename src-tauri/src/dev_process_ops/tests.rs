@@ -12,7 +12,6 @@ fn disabled_and_unresolved_workspace_skip_without_starting_adapter() {
         Some(value) => std::env::set_var(key, value),
         None => std::env::remove_var(key),
     }
-    // An unresolved root never starts cleanup, independent of runtime presence.
     let skipped = cleanup_stale_dev_processes(String::new()).unwrap();
     assert_eq!(skipped.stopped_group_count, 0);
     assert!(skipped.summary.contains("skipped") || skipped.disabled);

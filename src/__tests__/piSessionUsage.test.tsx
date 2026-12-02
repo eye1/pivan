@@ -25,7 +25,6 @@ describe("Pi aggregate session usage", () => {
     [{ input: 0, cacheRead: 300, cacheWrite: 0 }, 100],
     [{ input: 0, cacheRead: 0, cacheWrite: 0 }, null],
     [{ ...usage, output: 999999, total: 9999999 }, 60],
-    // One small 100% request and one large 0% request: ratio of sums, not 50%.
     [{ input: 900, cacheRead: 100, cacheWrite: 0 }, 10],
   ])("derives aggregate rate for %j", (value, expected) => {
     expect(deriveCacheHitRate(value)).toBe(expected);
@@ -87,10 +86,10 @@ describe("Pi aggregate session usage", () => {
     expect(snapshot()).not.toBe(first);
     expect(deriveCacheHitRate(snapshot().sessionUsage)).toBe(0);
     store.dispatch(sessionRestorationStarted("A"));
-    receive(); // Even matching old-path stats cannot republish while Resume is pending.
+    receive();
     expect(snapshot().sessionUsage).toBeNull();
     store.dispatch(sessionPathUpdated({ sessionId: "A", sessionPath: "/new" }));
-    receive(); // Old workflow identity cannot undo Redux path replacement.
+    receive();
     expect(snapshot().sessionUsage).toBeNull();
     receive("/new");
     expect(snapshot().sessionUsage).toBeNull();

@@ -58,7 +58,6 @@ describe("shared pre-launch thinking preferences", () => {
     expect(ref.current?.buildOverrides()).toBeUndefined();
     await selectModel();
     expect(thinkingButton()).toBeEnabled();
-    // Compact consumers hide help text; the control must still disclose uncertainty.
     expect(thinkingButton()).toHaveTextContent("unverified until launch");
     expect(screen.getByText(/Unverified preferences/)).toBeVisible();
     expect(getModelThinkingLevelPreview(model)).toMatchObject({ exact: false, levels: [] });

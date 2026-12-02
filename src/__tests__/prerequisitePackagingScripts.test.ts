@@ -27,7 +27,6 @@ const shellQuote = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'";
 
 function writeExecutable(path: string, body: string) {
   writeFileSync(path, body);
-  // chmod through spawnSync keeps this test portable with the shell scripts it covers.
   spawnSync("chmod", ["755", path]);
 }
 
@@ -114,8 +113,6 @@ mkdir -p "$app_path"
 
 function fakeUnifiedInstallerToolDir() {
   const dir = fakeToolDir();
-  // The fixture's version:check script is deliberately `true`; do not let a
-  // real npm update-notifier/network request stall this filesystem transaction test.
   writeExecutable(
     resolve(dir, "npm"),
     '#!/bin/sh\nif [ "$*" = "run version:check" ]; then exit 0; fi\necho "unexpected npm fixture args: $*" >&2\nexit 97\n',
@@ -300,7 +297,6 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.stdout).toContain(`FOUND: Pivan-managed harness Python at ${managedPython}`);
     expect(result.stdout).toContain("required 3.12");
     expect(result.stdout).not.toContain("FOUND: python3 at " + resolve(tools, "python3"));
-    // Real shell/Python probes exceed the unit-test default under suite load.
   }, 20_000);
 
   it("reports missing system Pi as info-only during install mode without mutating npm or filesystem", () => {
@@ -333,7 +329,6 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(managedShim).toContain("exec '");
     expect(managedShim).toContain("/environments/env.");
     expect(managedShim).toContain('/bin/python3\' "$@"');
-    // Staging the disposable runtime measured >21s during parallel validation.
   }, 30_000);
 
   it("packages the same pinned Python dependency manifest in both installer paths", () => {
@@ -683,7 +678,6 @@ describe("Pivan prerequisite packaging scripts", () => {
       expect(contents.toString()).not.toContain("1.2.3");
     }
     expect(remainingBackups).toEqual([]);
-    // Packaging subprocesses are functional checks, not a five-second SLA.
   }, 20_000);
 
   it.each([

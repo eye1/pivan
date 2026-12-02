@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Offline exact-package contracts. This is test code, not a production SDK host.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -23,7 +22,6 @@ const agentDir = join(home, ".pi/agent");
 const cwd = join(fixture, "workspace with spaces");
 mkdirSync(agentDir, { recursive: true });
 mkdirSync(join(cwd, ".git"), { recursive: true });
-// No credentials are copied or discovered. Child env is an explicit allowlist.
 const env = {
   PATH: process.env.PATH,
   HOME: home,
@@ -82,7 +80,6 @@ const errors = [];
 runner.onError((error) => errors.push(error));
 assert(runner.hasHandlers("tool_call"));
 assert(runner.hasHandlers("cache_warming_decision"));
-// Inert negative probes: never execute a tool against a forbidden root.
 for (const input of [{ path: "/Users/other/Documents" }, { path: `${home}/Library/Messages` }]) {
   assert.equal(
     (
@@ -133,7 +130,6 @@ const warmingCases = [
 for (const contents of warmingCases) {
   if (existsSync(settings)) unlinkSync(settings);
   if (contents !== undefined) writeFileSync(settings, contents);
-  // Filesystem toggle must not disable the independent spending policy.
   writeFileSync(env.PIVAN_TOOL_BOUNDARY_GUARD_CONFIG, '{"schemaVersion":1,"enabled":false}');
   const optedIn = contents?.includes('"streaming"') || contents?.includes('"idle"');
   for (const phase of ["streaming", "idle"]) {
@@ -176,7 +172,6 @@ for (const contents of warmingCases) {
   }
   if (contents !== undefined) assert.equal(readFileSync(settings, "utf8"), contents);
 }
-// Use fresh base options on each run, as AgentSession does, and Pi's own section diff.
 const selectedTools = ["read", "bash", "edit", "write"];
 const baseOptions = { cwd, selectedTools, toolSnippets: {}, toolGuidelines: {} };
 for (const tool of selectedTools) {
@@ -219,8 +214,6 @@ assert.deepEqual(diffSystemPromptSections(baseSections, promptSections[0]), {
 assert.equal(diffSystemPromptSections(promptSections[0], promptSections[1]), undefined);
 assert.deepEqual(errors, []);
 
-// Actual CLI/RPC process: explicit extension/resource loading with discovery off,
-// preserved saved preferences, old v3 history, correlated errors and Unicode framing.
 const savedSettings = JSON.stringify({
   defaultProvider: "unavailable-fixture",
   defaultModel: "missing",

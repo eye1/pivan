@@ -60,7 +60,6 @@ def exchange(channel, records, wait):
     if revoked(channel):
         return failure("rejected", REVOKED)
     try:
-        # The client lock serializes slot reuse, and is released on process death.
         for slot in (request, outcome):
             slot.unlink(missing_ok=True)
     except OSError:
@@ -88,7 +87,7 @@ def exchange(channel, records, wait):
             try:
                 slot.unlink(missing_ok=True)
             except OSError:
-                pass  # The bounded slots can be reclaimed by the next caller.
+                pass
 
 
 def discover(wait=40):
@@ -99,8 +98,6 @@ def discover(wait=40):
     try:
         if not channel.is_absolute() or channel.resolve(strict=True) != channel:
             return failure("unavailable", UPGRADE)
-        # Reuse the same bounded record codec and native identity-renewal links
-        # as guided Create, without using any of its request/launch behavior.
         creator = runpy.run_path(str(Path(__file__).with_name("rh-task-create-session.py")))
         records = creator["protocol"]()
         if records.read_record(channel / "models-context.json", limit=REQUEST_LIMIT) != {"models": 1}:
