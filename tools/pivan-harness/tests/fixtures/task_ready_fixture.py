@@ -33,7 +33,10 @@ Exercise verified background handoff without a provider or operator workspace mu
     spec.loader.exec_module(sync)
     row = sync.format_task_index_row(task, task_id, sync.make_progress_bar(0), "🟡 Not started")
     index = task.parent / "INDEX.md"
-    existing = index.read_text() if index.exists() else "# Index\n"
-    if row not in existing:
-        index.write_text(existing + "\n" + row + "\n")
+    lines = index.read_text().splitlines() if index.exists() else [
+        "# Index", "", sync.TASK_TABLE_HEADER, sync.TASK_TABLE_SEPARATOR,
+    ]
+    lines, inserted = sync.insert_task_row(lines, task_id, row)
+    if inserted:
+        index.write_text("\n".join(lines) + "\n")
     return task
