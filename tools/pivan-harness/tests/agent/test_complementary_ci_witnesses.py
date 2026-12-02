@@ -46,7 +46,7 @@ def observe(request, runs, jobs, responses):
         return mod.observe_request(request)
 
 
-def test_complementary_success_is_retained_as_raw_witness_without_fictional_jobs(tmp_path):
+def test_replacement_workflow_receipt_preserves_observed_job_results(tmp_path):
     request, runs, jobs, responses = scenario(tmp_path)
     action, updated, history = observe(request, runs, jobs, responses)
     assert action == "success-cleared" and updated is None
@@ -55,7 +55,7 @@ def test_complementary_success_is_retained_as_raw_witness_without_fictional_jobs
     assert not any(check["name"] in FRONTEND for check in history[-1]["checks"])
 
 
-def test_retained_composition_restart_and_equivalent_registration_are_byte_noops(tmp_path):
+def test_replacement_receipt_prevents_duplicate_enrollment_without_rewriting_history(tmp_path):
     request, runs, jobs, responses = scenario(tmp_path)
     path = next(tmp_path.glob("epics/*/T*/kanban.json"))
     metadata = incremental.remote.canonical()

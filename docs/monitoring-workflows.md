@@ -582,9 +582,8 @@ Moved to [evidence](evidence/monitoring-workflows.md#compatibility-rollout-and-e
 The following compatibility headings preserve existing links. Their historical
 routine task-alarm orchestration, count projections and restart-settlement claims
 were replaced by protected-branch health above; they describe no current
-runtime behavior. Original fixture
-captures/provenance remain unchanged. Independent per-job/attempt/coverage contracts
-remain at their named owners, not as an active historical task alarm engine.
+runtime behavior. Original fixture captures and receipt provenance remain unchanged.
+Fresh attempt checks still belong to their respective readers.
 
 <a id="local-remote-ci-validator-reuse-t1390"></a>
 
@@ -632,8 +631,8 @@ Metadata-only exact lookup is not complete attempt/job proof or retrospective re
 
 ### Current-cohort cancellation applicability
 
-Independent coverage retains original/replacement applicability checks and actual
-matrix obligations. Cancelled/skipped alone is not passing evidence.
+Retained receipts preserve cancelled and skipped outcomes as observed. The required
+hosted verdict still checks applicability and actual matrix results for the current run.
 
 <a id="recovered-ci-alarm-diagnostics-t1460"></a>
 

@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+import branch_health_legacy
 from branch_health_provider import Provider
 from branch_health_store import Store
 import branch_health as health
@@ -36,7 +37,7 @@ def test_archival_seed_never_follows_epic_or_task_directory_aliases(workspace, m
     epic.mkdir(parents=True)
     (epic / "T0001-alias").symlink_to(outside, target_is_directory=True)
     (epics / "E0008-alias").symlink_to(outside, target_is_directory=True)
-    monkeypatch.setattr(health, "read_legacy", lambda *_: pytest.fail("alias target was read"))
+    monkeypatch.setattr(branch_health_legacy, "read_legacy", lambda *_: pytest.fail("alias target was read"))
     value = Store(workspace).load()
     health.seed(workspace, value)
     assert value["repositories"] == {} and len(value["seedDiagnostics"]) == 2

@@ -42,14 +42,6 @@
       "reason": "signal.signal callback forward(number, frame) requires the externally supplied frame argument."
     },
     {
-      "fingerprint": "0e8dc61afb01c48db39b119b7ceba33643e7aa39febee45f9b8274cfa900a245",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/incremental_ci_coverage.py",
-      "symbol": "cancelled_before_jobs",
-      "disposition": "debt",
-      "reason": "cancelled_before_jobs helper has no production caller; retained existing coverage-history debt, not proof of runtime use."
-    },
-    {
       "fingerprint": "0ba4e618ba81b188b0e47d6572f2d9a2973af2758d945a6d92d66399fbfc5558",
       "kind": "function",
       "path": "tools/pivan-harness/runtime/agent/kanban_transition.py",
@@ -64,22 +56,6 @@
       "symbol": "commit_epic.allowed_roots",
       "disposition": "debt",
       "reason": "allowed_roots local is computed but never read; actual staged-path guard uses direct comparisons."
-    },
-    {
-      "fingerprint": "75bdb01c680e961d86926d965a49b063ca377ba21a478f99a75c2e18b6d0d1ad",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/rh-kanban-remote-ci.py",
-      "symbol": "worktree_ci_satisfied",
-      "disposition": "debt",
-      "reason": "Legacy retained-coverage helper has no production caller; current disposal does not use CI as a retention veto."
-    },
-    {
-      "fingerprint": "af7e276a694ed2d2e3b2957abde393f80bb68c0d9ac8c4573613167e1df335d9",
-      "kind": "function",
-      "path": "tools/pivan-harness/runtime/agent/rh-kanban-remote-ci.py",
-      "symbol": "proven_empty_cancellation",
-      "disposition": "debt",
-      "reason": "Compatibility cancellation predicate has no production caller; retained existing remote-observer debt."
     },
     {
       "fingerprint": "811fbec6fddea3d0e6ad55c666784269c534b3784c2b04dc5e1ebc2532391d60",
