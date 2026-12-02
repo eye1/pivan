@@ -9,19 +9,15 @@ import re
 import shlex
 import shutil
 import subprocess
-import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-RUNTIME_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(RUNTIME_ROOT))
-sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
-from task_ids import canonical_evidence_ids
-from repository_paths import repository_path  # noqa: E402
-from worktree_paths import canonical_root, worktree_path  # noqa: E402
+from agent.task_ids import canonical_evidence_ids
+from repository_paths import repository_path
+from worktree_paths import canonical_root, worktree_path
 
-SCRIPT_WORKSPACE = Path(__file__).resolve().parents[2]
+SCRIPT_WORKSPACE = Path(__file__).resolve().parents[1]
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", str(SCRIPT_WORKSPACE))).resolve()
 APP_WORKTREES_ROOT = canonical_root()
 LEGACY_WORKTREES_ROOT = WORKSPACE / "repos" / "_worktrees"

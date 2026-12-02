@@ -46,7 +46,7 @@ COMMANDS = {
     "bootstrap": "bootstrap/bootstrap-pivan-machine.sh",
     "validate-harness": "ci/validate-harness.sh",
     "dev-process-audit": "hygiene/rh-dev-process-audit.py",
-    "worktree-audit": "hygiene/rh-worktree-audit.py",
+    "worktree-audit": "rh-worktree-audit.py",
 }
 
 HELP_GROUPS = (

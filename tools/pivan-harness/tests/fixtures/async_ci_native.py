@@ -5,11 +5,9 @@ from pathlib import Path
 import subprocess
 import sys
 
+from fixtures.async_ci_workspace import fixture
+
 HARNESS = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(HARNESS / "runtime/agent"))
-sys.path.insert(0, str(HARNESS / "tests"))
-sys.path.insert(0, str(HARNESS / "tests/agent"))
-from fixtures.async_ci_workspace import fixture  # noqa: E402
 
 
 def setup(root, *, matrix=False):
@@ -114,6 +112,9 @@ else:
 def environment(root):
     env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_") and key not in (
         "BASH_ENV", "ENV", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_CONFIG_DIR")}
+    env["PYTHONPATH"] = os.pathsep.join(
+        str(HARNESS / path) for path in (".", "tests/agent", "tests", "runtime/agent")
+    )
     env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(HARNESS / "runtime")
     env["PIVAN_WORKSPACE_ROOT"] = str(root)
     env["PATH"] = str(root / ".test-bin") + os.pathsep + env["PATH"]
@@ -126,7 +127,6 @@ def main():
         setup(Path(args[0]).resolve(strict=True))
         return 0
     if mode in {"--cli", "--provider-cli"}:
-        sys.path.insert(0, str(HARNESS))
         import cli
         import managed_tools
         cli.COMMANDS.setdefault("kanban-remote-ci", "agent/rh-kanban-remote-ci.py")

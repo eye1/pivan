@@ -1711,7 +1711,7 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                     | `trace`                                                          |
 | `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                                | `validate-harness`                                               |
 | Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/workspace_mutation.py` | `workspace-publish`                                              |
-| `scripts/hygiene/rh-worktree-audit.py`         | `runtime/hygiene/rh-worktree-audit.py`                                          | `worktree-audit`                                                 |
+| `scripts/hygiene/rh-worktree-audit.py`         | `runtime/rh-worktree-audit.py`                                          | `worktree-audit`                                                 |
 
 ## Caller and dependency cutover
 

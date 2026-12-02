@@ -79,7 +79,12 @@ fn helper(f: &Fixture, action: &str) -> Command {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let mut command = Command::new("python3");
     command
+        .arg("-S")
         .arg(source.join("tools/pivan-harness/tests/fixtures/storage_retention.py"))
+        .env(
+            "PYTHONPATH",
+            source.join("tools/pivan-harness/runtime/agent"),
+        )
         .arg(&f.workspace)
         .arg(action)
         .env("HOME", f._temp.path().join("home"))
