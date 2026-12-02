@@ -1,3 +1,4 @@
+from fixtures.retained_ci_contract import retained_contract_passed
 import copy
 import json
 from unittest.mock import patch
@@ -193,4 +194,4 @@ def test_retained_later_attempt_failure_cannot_borrow_older_success(tmp_path):
         later = copy.deepcopy(next(h for h in before["remoteCi"]["runHistory"] if request["requestId"] in h["requestIds"]))
         later.update(attempt=3)
         after["remoteCi"]["runHistory"].append(later)
-        assert not mod.retained_contract_passed(after, request)
+        assert not retained_contract_passed(mod, after, request)

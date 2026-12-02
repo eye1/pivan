@@ -43,14 +43,5 @@ def stranded(root, scenario):
     (root / "pr.json").write_text(json.dumps(pr))
     (root / "runs.json").write_text(json.dumps(runs))
     (root / "jobs.json").write_text(json.dumps({"100": original, "201": replacement}))
-    from incremental_ci_coverage import SUPPORTED_INPUTS
-    trees = {}
-    for revision in ("abc123", "final123", "merge123", "correction123"):
-        files = {**SUPPORTED_INPUTS, "src/App.tsx": "unchanged",
-                 "src-tauri/src/measurement_storage.rs": revision,
-                 "release-notes/unreleased/T1245.md": revision}
-        trees[revision] = {"truncated": False, "tree": [{"path": path, "type": "blob", "sha": blob}
-                           for path, blob in files.items()]}
-    (root / "trees.json").write_text(json.dumps(trees))
     (root / "comparisons.json").write_text(json.dumps({"abc123...final123": "ahead", "merge123...correction123": "ahead"}))
     return task, metadata, pr, runs

@@ -21,7 +21,6 @@ esac
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-}
-_SELECTOR_COMPAT=${2:-Pivan}
 SELECTOR=${3:-}
 PORT=${PIVAN_CAPTURE_BRIDGE_PORT:-${PIVAN_DEV_BRIDGE_PORT:-${PIVAN_PROD_BRIDGE_PORT:-${PIVAN_SMOKE_BRIDGE_PORT:-17654}}}}
 URL="http://127.0.0.1:${PORT}/command"

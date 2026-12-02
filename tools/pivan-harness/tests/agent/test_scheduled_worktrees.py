@@ -54,7 +54,7 @@ def test_positive_ci_waits_six_hours_without_touching_scratch(resources, status)
 
 
 @pytest.mark.parametrize("bad", ["pending", "failure", "skipped", "wrong-head", "wrong-id", "empty", "later-red", "active-unknown"])
-def test_ambiguous_ci_cannot_take_normal_path(resources, bad):
+def test_aged_worktree_disposal_does_not_consume_ci_proof(resources, bad):
     root, task, scratch, _, path, metadata = resources
     request = positive_ci(task, path, metadata)
     history = metadata["remoteCi"]["runHistory"]
@@ -75,52 +75,13 @@ def test_ambiguous_ci_cannot_take_normal_path(resources, bad):
         metadata["remoteCi"]["activeRequests"] = [{**request, "requiredSha": "other"}]
     else:
         history.append({**history[0], "runId": 2, "conclusion": "failure", "checks": [{**history[0]["checks"][0], "conclusion": "failure"}]})
-    resource = worktrees.associated(root, task, metadata, scratch)[0]
-    assert not remote.worktree_ci_satisfied(task / "kanban.json", metadata, resource, git(path, "rev-parse", "HEAD"))
-
-
-def test_retained_ci_reuses_inherited_and_successful_supersession_proofs(resources, monkeypatch):
-    _, task, scratch, _, path, metadata = resources
-    request = positive_ci(task, path, metadata)
-    request["requiredChecks"] = ["Build", "Rust Build"]
-    request["requestId"] = remote.deterministic_request_id(request)
-    success = metadata["remoteCi"]["runHistory"][0]
-    success["requestIds"] = [request["requestId"]]
-    success["runId"] = 2
-    prior = {**success, "runId": 1, "headSha": "a" * 40, "conclusion": "failure", "checks": [
-        {**success["checks"][0], "conclusion": "failure"},
-        {**success["checks"][0], "name": "Rust Build"}]}
-    metadata["remoteCi"]["runHistory"] = [prior, success]
-    monkeypatch.setattr(remote, "unchanged_check_inputs", lambda *_args: True)
-    resource = worktrees.associated(task.parents[2], task, metadata, scratch)[0]
-    assert remote.worktree_ci_satisfied(task / "kanban.json", metadata, resource, request["requiredSha"])
-    assert success["checks"] == [{"name": "Build", "status": "completed", "conclusion": "success", "detailsUrl": None}]
-    monkeypatch.setattr(remote, "unchanged_check_inputs", lambda *_args: False)
-    assert not remote.worktree_ci_satisfied(task / "kanban.json", metadata, resource, request["requiredSha"])
-
-
-def test_retired_subset_contract_uses_existing_provider_coverage_witness(resources):
-    root, task, scratch, _, path, metadata = resources
-    request = positive_ci(task, path, metadata)
-    request["requiredChecks"] = ["Build"]
-    request["requestId"] = remote.deterministic_request_id(request)
-    observation = {key: metadata["remoteCi"]["runHistory"][0][key] for key in
-                   ("runId", "runUrl", "branch", "headSha", "status", "conclusion", "observedAt", "checks")}
-    observation["checks"] = observation["checks"] + [{**observation["checks"][0], "name": "Extra provider job"}]
-    run = {"databaseId": 1, "createdAt": "2026-09-20T12:00:00Z"}
-    entry = remote.history_from_observation(request, observation, run=run)
-    assert entry["coverage"]["createdAt"] == run["createdAt"]
-    assert entry["coverage"]["requiredChecks"] == ["Build"]
-    assert entry["checks"] == observation["checks"]
-    assert "coverage" not in remote.history_from_observation(request, observation, run={"databaseId": 2, "createdAt": run["createdAt"]})
-    legacy = remote.history_from_observation(request, observation)
-    metadata["remoteCi"]["runHistory"] = [legacy]
-    resource = worktrees.associated(root, task, metadata, scratch)[0]
-    remote.worktree_ci_satisfied(task / "kanban.json", metadata, resource, request["requiredSha"])
-    assert "coverage" not in legacy
-    metadata["remoteCi"]["runHistory"] = [entry]
-    assert remote.worktree_ci_satisfied(task / "kanban.json", metadata, resource, request["requiredSha"])
-    remote.load_validator().validate(metadata, profile="active")
+    (task / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {policy.iso(NOW)}\n")
+    save_task(root, task, metadata)
+    original = (task / "kanban.json").read_bytes()
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
+    assert any(row.get("resource") == "worktree" and row.get("state") == "deleted" for row in result["items"])
+    assert not path.exists() and scratch.exists()
+    assert (task / "kanban.json").read_bytes() == original
 
 
 def test_created_receipt_is_not_reset_on_reuse(resources):

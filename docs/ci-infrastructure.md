@@ -15,7 +15,7 @@ feature work uses the commands and completion contract in
 
 The always-run `Required CI` job is the repository's completion verdict. Classification must succeed with explicit boolean outputs; every selected dependency (including each concrete Node/Rust matrix member, found by attempt-scoped job discovery) must succeed, and every inactive group must be skipped with positive classification evidence. Missing, failed, cancelled, neutral, ambiguous, stale or incomplete evidence fails it. Making it a required context is a separate settings operation (`Required CI` from GitHub Actions app `15368` on `codexa-bh/pivan:main`); the verdict does not prove future workflow edits keep their validation meaning.
 
-Merge admission does not read workflow bytes or classifiers: it uses the [saved repository CI setup](pivan-harness-cli.md#saved-repository-ci-setup) plus fresh exact-head/current-attempt results. CI=no is hosted N/A, not a pass. No old-head or old-attempt pass transfers, and unreviewed PR code never authorizes its own merge. Historical per-job coverage readers keep their own reviewed input bindings.
+Merge admission does not read workflow bytes or classifiers: it uses the [saved repository CI setup](pivan-harness-cli.md#saved-repository-ci-setup) plus fresh exact-head/current-attempt results. CI=no is hosted N/A, not a pass. No old-head or old-attempt pass transfers, and unreviewed PR code never authorizes its own merge. Historical receipts are not consulted for merge admission.
 
 ## Routine push topology and caches
 

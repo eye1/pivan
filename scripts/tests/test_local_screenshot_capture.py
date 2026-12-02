@@ -89,6 +89,17 @@ class CapturePortAndHelpTests(unittest.TestCase):
         self.assertEqual(self.requested_ports(), {"18895"})
         self.assertIn("captureBridgePort=18895", result.stderr)
 
+    def test_window_owner_argument_does_not_replace_selector(self):
+        out = self.root / "shot.png"
+        result = self.run_script(str(out), "former window owner")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('"selector"', self.log.read_text())
+        self.assertNotIn("former window owner", self.log.read_text())
+        result = self.run_script(str(out), "former window owner", ".task card")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('"selector": ".task card"', self.log.read_text())
+        self.assertNotIn("former window owner", self.log.read_text())
+
     def test_explicit_capture_port_wins_over_dev_port(self):
         out = self.root / "shot.png"
         result = self.run_script(str(out), PIVAN_CAPTURE_BRIDGE_PORT="18900", PIVAN_DEV_BRIDGE_PORT="18895")

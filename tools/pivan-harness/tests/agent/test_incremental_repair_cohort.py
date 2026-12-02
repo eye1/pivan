@@ -19,6 +19,5 @@ def test_four_legacy_contracts_retain_unbound_attempts_without_packet_writes(tmp
                 action, updated, _ = mod.observe_request(request, history=metadata["remoteCi"]["runHistory"])
                 assert action != "success-cleared" and updated["state"] == "failed"
                 assert "attempt" in updated["lastObservation"]["error"]
-                assert not mod.retained_contract_passed(metadata, request, require_job_coverage=True)
                 assert not mod.upsert_request(path, request)["changed"]
             assert path.read_bytes() == before

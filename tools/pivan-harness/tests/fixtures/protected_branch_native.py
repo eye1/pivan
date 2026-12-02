@@ -507,7 +507,7 @@ def main():
     started = time.monotonic()
     response = app_interface.respond(request, 'source-fixture')
     endpoints = [endpoint for github in providers for endpoint in github.reads]
-    modules = ('branch_health.py', 'branch_health_provider.py', 'branch_health_monitor.py', 'branch_health_events.py', 'branch_health_latest.py', 'branch_health_references.py')
+    modules = ('branch_health.py', 'branch_health_provider.py', 'branch_health_monitor.py', 'branch_health_events.py', 'branch_health_latest.py', 'branch_health_references.py', 'branch_health_legacy.py')
     record = {'pid': os.getpid(), 'requestId': request['id'], 'operation': request['operation'], 'payload': request['payload'],
               'source': str(Path(branch_health.__file__).resolve()), 'seconds': time.monotonic() - started,
               'hashes': {name: hashlib.sha256((HARNESS / 'runtime/agent' / name).read_bytes()).hexdigest() for name in modules},

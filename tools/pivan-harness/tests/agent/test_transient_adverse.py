@@ -1,3 +1,4 @@
+from fixtures.retained_ci_contract import retained_contract_passed
 import copy
 import json
 from unittest.mock import patch
@@ -38,12 +39,12 @@ def test_partial_adverse_same_run_proof_preserves_original_history(tmp_path, lab
         after = reader_fixture(before)
         assert all(receipt in after['remoteCi']['runHistory'] for receipt in before['remoteCi']['runHistory'])
         for request in before['remoteCi']['activeRequests']:
-            assert remote.mod.retained_contract_passed(after, request)
+            assert retained_contract_passed(remote.mod, after, request)
             later = copy.deepcopy(after)
             receipt = copy.deepcopy(next(h for h in before['remoteCi']['runHistory'] if request['requestId'] in h['requestIds']))
             receipt['attempt'] = 3
             later['remoteCi']['runHistory'].append(receipt)
-            assert not remote.mod.retained_contract_passed(later, request)
+            assert not retained_contract_passed(remote.mod, later, request)
     assert path.read_bytes() == original
 
 
@@ -76,7 +77,7 @@ def test_partial_adverse_distinct_run_requires_provider_binding(tmp_path, label,
         if not fault:
             after = copy.deepcopy(before)
             after['remoteCi']['runHistory'].extend(proof if isinstance(proof, list) else [proof])
-            assert remote.mod.retained_contract_passed(after, request)
+            assert retained_contract_passed(remote.mod, after, request)
     assert path.read_bytes() == original
 
 
@@ -94,7 +95,7 @@ def test_original_t1569_same_repository_snapshot_proves_without_packet_writes(tm
         after = reader_fixture(before)
         request = before['remoteCi']['activeRequests'][0]
         assert request['requestId'] == 'E0005-T1569-codexa-bh-pivan-base-c9b002d11e4fc4c0'
-        assert remote.mod.retained_contract_passed(after, request)
+        assert retained_contract_passed(remote.mod, after, request)
     assert path.read_bytes() == original
 
 
