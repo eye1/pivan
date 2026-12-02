@@ -5,8 +5,79 @@ declare module "*session_lifecycle_memory_profile.mjs" {
     [key: string]: unknown;
   };
   export const formatSampleTable: (...args: unknown[]) => string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  export const summarizeSample: (...args: unknown[]) => any;
+  type DiagnosticBucket = { count: number | null };
+  type FootprintBucket = DiagnosticBucket & { totalKb: number | null; largestKb: number | null };
+  type DiagnosticInput = Record<string, unknown> | null;
+
+  export function summarizeSample(raw: {
+    label?: string;
+    cycle?: number | null;
+    phase?: string;
+    settleMs?: number | null;
+    capturedAt?: string;
+    memory?: DiagnosticInput;
+    dom?: DiagnosticInput;
+    about?: DiagnosticInput;
+  }): {
+    label: string | undefined;
+    cycle: number | null;
+    phase: string | undefined;
+    settleMs: number | null;
+    capturedAt: string | undefined;
+    build: {
+      version: string | null;
+      buildMode: string | null;
+      commitSha: string | null;
+      devInstanceId: string | null;
+      devPort: number | null;
+      devBridgePort: number | null;
+      pid: number | null;
+    };
+    memory: {
+      appIdentity: string | null;
+      sampleId: string | null;
+      measuredAtMs: number | null;
+      attributionStatus: string;
+      webContent: DiagnosticBucket;
+      webKitGpu: DiagnosticBucket;
+      webKitNetworking: DiagnosticBucket;
+      directPiChildren: DiagnosticBucket;
+      defunctDirectPiChildren: number | null;
+      otherDirectChildren: DiagnosticBucket;
+      footprint: {
+        status: string;
+        totalKb: number | null;
+        appKb: number | null;
+        helperStatus: string;
+        ageMs: number | null;
+        durationMs: number | null;
+        webContent: FootprintBucket;
+        webKitGpu: FootprintBucket;
+        webKitNetworking: FootprintBucket;
+      };
+    };
+    dom: {
+      totalElements: number | null;
+      hiddenElements: number | null;
+      piSessions: { total: number | null; visible: number | null; hidden: number | null };
+      cockpitActiveTab: string | null;
+      tabPanels: number | null;
+      editorSurfaces: number | null;
+      gitDiffViewers: number | null;
+    };
+    lifecycle: {
+      piRpcSessionCount: number | null;
+      connectedPiRpcSessions: number | null;
+      runningPiRpcSessions: number | null;
+      activeQuestionCount: number | null;
+      sessionsWithErrors: number | null;
+      registeredCockpitSessionCount: number | null;
+      displayedPiTabCount: number | null;
+      cockpitSessionRecordCount: number | null;
+      activityLogEntryCount: number | null;
+      activityLogEstimatedChars: number | null;
+    };
+  };
   export function parseArgs(argv: string[]): Record<string, unknown>;
   export function runProfile(options: Record<string, unknown>): Promise<{
     ok: boolean;
