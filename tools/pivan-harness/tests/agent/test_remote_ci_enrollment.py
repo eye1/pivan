@@ -9,6 +9,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 import test_rh_kanban_remote_ci as fixtures
 
 mod = fixtures.mod
@@ -94,7 +95,8 @@ def test_exact_legacy_replay_preserves_old_path_provenance_without_following_it(
         assert path.read_bytes() == before
 
 
-def test_explicit_hosted_pr_registrar_reuses_coverage_without_erasing_observation():
+@pytest.mark.parametrize('discover_from_pr', [True, False])
+def test_explicit_hosted_pr_registrar_reuses_coverage_without_erasing_observation(discover_from_pr):
     with tempfile.TemporaryDirectory() as tmp:
         task = legacy_task(Path(tmp))
         path = task / "kanban.json"
@@ -104,7 +106,8 @@ def test_explicit_hosted_pr_registrar_reuses_coverage_without_erasing_observatio
             "observedAt": "2026-07-22T12:00:00Z", "error": "retained failure sentinel", "checks": []}
         mod.upsert_request(path, request)
         pr = {"number": 739, "url": request["pullRequest"]["url"], "baseRefName": "main", "mergeCommit": {"oid": "abc123"},
-              "statusCheckRollup": [{"workflowName": "CI", "name": "Node"}, {"workflowName": "CI", "name": "Harness"}]}
+              "statusCheckRollup": [{"workflowName": "CI", "name": "Node"}, {"workflowName": "CI", "name": "Harness"}]
+              if discover_from_pr else []}
         pr_path = task.parent / "pr.json"
         pr_path.write_text(json.dumps(pr))
         args = argparse.Namespace(task=task, repo_path=None, repo_label=None, kind="base", pr_json=pr_path,

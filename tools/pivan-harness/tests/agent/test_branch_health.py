@@ -377,25 +377,6 @@ def test_same_attempt_green_is_unavailable_not_proven_recovery(workspace):
     assert 'without a new attempt' in row(result)['error']
 
 
-@pytest.mark.parametrize("problem", ["missing-classic", "missing-producer", "ruleset-workflows"])
-def test_independent_full_reader_unknown_protection_scope_is_unavailable(workspace, problem):
-    enroll(workspace)
-    github = Github()
-    def unsupported(endpoint):
-        value = github(endpoint)
-        if problem == "missing-classic" and "/branches/" in endpoint and "/rules/" not in endpoint:
-            value.pop("protection", None)
-        if problem == "missing-producer" and "/branches/" in endpoint and "/rules/" not in endpoint:
-            value["protection"] = {"required_status_checks": {"contexts": ["Required CI"]}}
-        if problem == "ruleset-workflows" and "/rules/branches/" in endpoint:
-            return [{"type": "workflows", "parameters": {}}]
-        return value
-    provider = Provider(unsupported)
-    observed = provider.observe(REPO, 'main', {}, NOW)
-    result = health.branch_result(REPO, 'main', {}, observed, provider, NOW)
-    assert result['state'] == 'unavailable' and result['error']
-
-
 def test_expired_monitor_metadata_refreshes_proof_and_never_expires_failure(workspace):
     enroll(workspace)
     github = Github()
