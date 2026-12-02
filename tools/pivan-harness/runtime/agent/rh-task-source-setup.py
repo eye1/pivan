@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
 
+from kanban_transition import omit_legacy_scheduler_deadline
 from repo_catalog import LIMIT as CATALOG_LIMIT, parse as parse_catalog
 from task_scratch import task_scratch_path, no_symlink_components
 from task_source_identity import source_alias_segment
@@ -254,8 +255,7 @@ def upsert_kanban(task_path: Path, *, repo: str, base: str, branch: str) -> bool
                 "pullRequests": [],
             }
         )
-    if isinstance(data.get("scheduler"), dict):
-        data["scheduler"].pop("deadline", None)
+    omit_legacy_scheduler_deadline(data)
     data["lastUpdated"] = timestamp()
     replace(path, expected, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return True
