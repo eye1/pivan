@@ -1,7 +1,7 @@
 use std::{
     ffi::{CStr, OsStr},
     fs::{self, File, OpenOptions},
-    io::{self, ErrorKind, Write},
+    io::{self, ErrorKind},
     os::{
         fd::{AsRawFd, FromRawFd},
         unix::{
@@ -113,10 +113,9 @@ fn sweep_if_idle(root: &Path, file: &File) -> io::Result<bool> {
             Ok(true)
         }
         Err(error) if error.kind() == ErrorKind::WouldBlock => {
-            let _ = writeln!(
-                io::stderr(),
+            cleanup_log(format_args!(
                 "[task-start] Channel cleanup skipped: store busy"
-            );
+            ));
             Ok(false)
         }
         Err(error) => Err(error),
@@ -154,14 +153,20 @@ fn sweep(root: &Path) {
         Err(_) => result.errors += 1,
     }
     if result.removed + result.skipped + result.errors > 0 {
-        let _ = writeln!(
-            io::stderr(),
+        cleanup_log(format_args!(
             "[task-start] Channel cleanup: removed={} held={} skipped={} errors={}",
-            result.removed,
-            result.held,
-            result.skipped,
-            result.errors
-        );
+            result.removed, result.held, result.skipped, result.errors
+        ));
+    }
+}
+
+fn cleanup_log(message: std::fmt::Arguments<'_>) {
+    #[cfg(test)]
+    eprintln!("{message}");
+    #[cfg(not(test))]
+    {
+        use std::io::Write;
+        let _ = writeln!(io::stderr(), "{message}");
     }
 }
 
