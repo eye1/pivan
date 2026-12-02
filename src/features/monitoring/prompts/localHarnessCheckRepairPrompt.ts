@@ -1,9 +1,9 @@
 import { localHarnessCheckDiagnosticExcerpt } from "../domain/localHarnessCheckDiagnostics";
 import { classifyLocalHarnessCheck } from "../domain/localCiHistoryPolicy";
-import { renderWorkspacePromptTemplate } from "../../../lib/workspacePromptRenderer";
+import { renderBundledPromptTemplate } from "../../../lib/bundledPromptRenderer";
 import {
-  readWorkspacePromptTemplate,
-  type WorkspacePromptTemplate,
+  readBundledPromptTemplate,
+  type BundledPromptTemplate,
 } from "../../../services/promptTemplates";
 import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
 
@@ -120,17 +120,17 @@ export async function buildWorkspaceLocalHarnessCheckRepairPrompt(
   input: LocalHarnessCheckRepairPromptInput,
 ): Promise<string> {
   return buildLocalHarnessCheckRepairPrompt(
-    await readWorkspacePromptTemplate("local-harness-check-repair"),
+    await readBundledPromptTemplate("local-harness-check-repair"),
     input,
   );
 }
 
 /** @public */
 export function buildLocalHarnessCheckRepairPrompt(
-  template: WorkspacePromptTemplate,
+  template: BundledPromptTemplate,
   input: LocalHarnessCheckRepairPromptInput,
 ): string {
-  return renderWorkspacePromptTemplate(template, ["diagnosticsBlock"], ["diagnosticsBlock"], {
+  return renderBundledPromptTemplate(template, ["diagnosticsBlock"], ["diagnosticsBlock"], {
     diagnosticsBlock: buildLocalHarnessCheckRepairDiagnostics(input),
   });
 }

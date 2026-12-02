@@ -6,11 +6,11 @@ import {
   buildWorkspaceGuidedCreateTaskPrompt,
   prepareGuidedCreateTaskLaunchPrompt,
 } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
-import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+import { readBundledPromptTemplate } from "../services/promptTemplates";
 import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 import type { WorkspaceSummary } from "../types";
 
-vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
+vi.mock("../services/promptTemplates", () => ({ readBundledPromptTemplate: vi.fn() }));
 const workspace: WorkspaceSummary = { root: "/fixture", epics: [], repos: [] };
 const now = new Date("2026-11-13T08:00:00Z");
 const intake: GuidedCreateTaskIntake = {
@@ -45,7 +45,7 @@ function manifest(prompt: string) {
 }
 
 beforeEach(() => {
-  vi.mocked(readWorkspacePromptTemplate)
+  vi.mocked(readBundledPromptTemplate)
     .mockReset()
     .mockImplementation(async (id) => bundledPrompt(id));
 });
@@ -86,7 +86,7 @@ describe("conditional compiled Create assets", () => {
 
   it("preloads real assets and rerenders repeated staged images synchronously with stable time and no I/O", async () => {
     const prepared = await prepareGuidedCreateTaskLaunchPrompt({ workspace, now, intake });
-    expect(readWorkspacePromptTemplate).toHaveBeenCalledTimes(3);
+    expect(readBundledPromptTemplate).toHaveBeenCalledTimes(3);
     const staged = images.map((image) => ({
       ...image,
       tempPath: image.tempPath.replace("/fixture/", "/session-staged/"),
@@ -100,14 +100,14 @@ describe("conditional compiled Create assets", () => {
       staged.map((image) => image.tempPath),
     );
     expect(prepared.withImages([])).toBe(prepared.prompt);
-    expect(readWorkspacePromptTemplate).toHaveBeenCalledTimes(3);
+    expect(readBundledPromptTemplate).toHaveBeenCalledTimes(3);
   });
 
   it("validates intake before native reads", async () => {
     await expect(
       prepareGuidedCreateTaskLaunchPrompt({ workspace, intake: { ...intake, idea: "" } }),
     ).rejects.toThrow();
-    expect(readWorkspacePromptTemplate).not.toHaveBeenCalled();
+    expect(readBundledPromptTemplate).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -117,7 +117,7 @@ describe("conditional compiled Create assets", () => {
   ] as const)(
     "rejects read failure for %s before returning a prepared launch",
     async (failedId) => {
-      vi.mocked(readWorkspacePromptTemplate).mockImplementation(async (id) => {
+      vi.mocked(readBundledPromptTemplate).mockImplementation(async (id) => {
         if (id === failedId) throw new Error(`unavailable ${id}`);
         return bundledPrompt(id);
       });
@@ -135,7 +135,7 @@ describe("conditional compiled Create assets", () => {
   ] as const)(
     "rejects invalid %s even before optional tails are requested",
     async (failedId, content, error) => {
-      vi.mocked(readWorkspacePromptTemplate).mockImplementation(async (id) => ({
+      vi.mocked(readBundledPromptTemplate).mockImplementation(async (id) => ({
         ...bundledPrompt(id),
         ...(id === failedId ? { content } : {}),
       }));

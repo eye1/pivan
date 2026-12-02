@@ -17,7 +17,7 @@ import { createTestStore, makePivanWorkspaceWithTasks, makeTaskSummary } from ".
 import { renderHookWithProviders } from "./test-utils";
 vi.mock("../services/promptTemplates", async () => {
   const { bundledPrompt } = await import("./fixtures/bundledPrompts");
-  return { readWorkspacePromptTemplate: vi.fn(async (id: string) => bundledPrompt(id as never)) };
+  return { readBundledPromptTemplate: vi.fn(async (id: string) => bundledPrompt(id as never)) };
 });
 
 const taskPath = "/ws/epics/E0005-pivan/T1375-source";

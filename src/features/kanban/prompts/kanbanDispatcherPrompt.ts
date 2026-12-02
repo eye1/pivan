@@ -1,11 +1,11 @@
 import type { KanbanTask as TaskSummary } from "../domain/runContract";
 import {
   PromptTemplateRenderError,
-  renderWorkspacePromptTemplate,
-} from "../../../lib/workspacePromptRenderer";
+  renderBundledPromptTemplate,
+} from "../../../lib/bundledPromptRenderer";
 import {
-  readWorkspacePromptTemplate,
-  type WorkspacePromptTemplate,
+  readBundledPromptTemplate,
+  type BundledPromptTemplate,
 } from "../../../services/promptTemplates";
 import type { KanbanMetadata } from "../../../shared/kanban";
 import { formatKanbanLane } from "../model/kanbanBoard";
@@ -54,7 +54,7 @@ function buildDispatcherPromptContext({
   };
 }
 
-function renderDispatcherPrompt(template: WorkspacePromptTemplate, input: DispatcherPromptInput) {
+function renderDispatcherPrompt(template: BundledPromptTemplate, input: DispatcherPromptInput) {
   const content = template.content.replace(/^Deadline: {{\s*deadline\s*}}\r?\n/gm, "");
   if (/\bdeadline\b/i.test(content)) {
     throw new PromptTemplateRenderError(
@@ -65,19 +65,19 @@ function renderDispatcherPrompt(template: WorkspacePromptTemplate, input: Dispat
   }
   const values = buildDispatcherPromptContext(input);
   const keys = Object.keys(values);
-  return renderWorkspacePromptTemplate({ ...template, content }, keys, keys, values);
+  return renderBundledPromptTemplate({ ...template, content }, keys, keys, values);
 }
 
 export async function renderWorkspaceSingleCardDispatcherPrompt(input: DispatcherPromptInput) {
   return renderSingleCardDispatcherPrompt(
-    await readWorkspacePromptTemplate("kanban-dispatcher"),
+    await readBundledPromptTemplate("kanban-dispatcher"),
     input,
   );
 }
 
 /** @public */
 export function renderSingleCardDispatcherPrompt(
-  template: WorkspacePromptTemplate,
+  template: BundledPromptTemplate,
   input: DispatcherPromptInput,
 ) {
   return renderDispatcherPrompt(template, input);

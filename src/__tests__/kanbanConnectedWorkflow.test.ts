@@ -95,7 +95,7 @@ vi.mock("../services/workspace", () => ({
   }),
 }));
 vi.mock("../services/promptTemplates", () => ({
-  readWorkspacePromptTemplate: vi.fn(async (id: string) => ({
+  readBundledPromptTemplate: vi.fn(async (id: string) => ({
     id,
     relativePath: id,
     path: `/ws/${id}`,

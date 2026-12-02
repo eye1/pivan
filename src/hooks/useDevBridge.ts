@@ -13,7 +13,7 @@ import {
 } from "../services/devBridgeEvents";
 import { getAboutInfo } from "../services/about";
 import { observeRenderingStatus } from "../lib/renderingStatus";
-import { readWorkspacePromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
+import { readBundledPromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
 import { getMemorySnapshot, selectWorkspaceRoot } from "../services/workspace";
 import { getWorkspaceGitBackground, setWorkspaceAutoSync } from "../services/git";
 import { setGitBackgroundProjectionConnected } from "../features/git/commands";
@@ -653,7 +653,7 @@ export function useDevBridge() {
         case "get-bundled-prompt":
           return {
             ok: true,
-            template: await readWorkspacePromptTemplate(command.id as PromptTemplateId),
+            template: await readBundledPromptTemplate(command.id as PromptTemplateId),
           };
         case "open-about":
           window.dispatchEvent(new CustomEvent("pivan-dev-bridge-open-about"));

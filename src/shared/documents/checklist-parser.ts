@@ -95,7 +95,7 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
   };
 }
 
-export function normalizeChecklistHeading(heading: string) {
+export function checklistPresentationHeadingKey(heading: string) {
   return heading
     .replace(/[👉✅🟡🔴🔵☑️☑]/g, "") // eslint-disable-line no-misleading-character-class
     .replace(/\s+/g, " ")
@@ -104,7 +104,7 @@ export function normalizeChecklistHeading(heading: string) {
 }
 
 export function isLegacyChecklistSummary(heading: string): boolean {
-  const normalized = normalizeChecklistHeading(heading);
+  const normalized = checklistPresentationHeadingKey(heading);
   return normalized.includes("what's left") || normalized.includes("whats left");
 }
 

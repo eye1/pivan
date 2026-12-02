@@ -1,7 +1,7 @@
-import { renderWorkspacePromptTemplate } from "../../../lib/workspacePromptRenderer";
+import { renderBundledPromptTemplate } from "../../../lib/bundledPromptRenderer";
 import {
-  readWorkspacePromptTemplate,
-  type WorkspacePromptTemplate,
+  readBundledPromptTemplate,
+  type BundledPromptTemplate,
 } from "../../../services/promptTemplates";
 import type { GitRepoStatus, MultiRepoGitStatus } from "../../../shared/git";
 import type { HarnessDivergenceIndicatorView } from "../../../shared/git";
@@ -71,17 +71,17 @@ export async function buildWorkspaceHarnessSyncRepairPrompt(
   input: HarnessSyncRepairPromptInput,
 ): Promise<string> {
   return buildHarnessSyncRepairPrompt(
-    await readWorkspacePromptTemplate("harness-sync-repair"),
+    await readBundledPromptTemplate("harness-sync-repair"),
     input,
   );
 }
 
 /** @public */
 export function buildHarnessSyncRepairPrompt(
-  template: WorkspacePromptTemplate,
+  template: BundledPromptTemplate,
   input: HarnessSyncRepairPromptInput,
 ): string {
-  return renderWorkspacePromptTemplate(template, ["diagnosticsBlock"], ["diagnosticsBlock"], {
+  return renderBundledPromptTemplate(template, ["diagnosticsBlock"], ["diagnosticsBlock"], {
     diagnosticsBlock: buildHarnessSyncRepairDiagnostics(input),
   });
 }

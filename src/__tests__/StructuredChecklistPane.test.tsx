@@ -86,8 +86,8 @@ describe("ChecklistStructuredPane", () => {
     expect(container.querySelector(".phase-card.done")).toBeTruthy();
   });
 
-  it("skips empty Goal/Notes/Dependencies and intro", () => {
-    const { container } = preview("## Goal\n## Dependencies\n## Notes");
+  it("skips empty reader-facing headings even with legacy capitalization or decoration", () => {
+    const { container } = preview("## gOaL\n## ✅ Dependencies\n## NOTES");
     expect(container.querySelector(".checklist-markdown-panel")).toBeNull();
   });
 

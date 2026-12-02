@@ -102,7 +102,7 @@ export function Sidebar({
   const skipNextDiffEffectCleanupRef = useRef(false);
 
   const requestDiffSurfaceCleanup = useCallback(() => {
-    requestHarnessGitCleanup(dispatch, workspaceRoot ?? "diff-sidebar", { bypassCooldown: true });
+    requestHarnessGitCleanup(dispatch, workspaceRoot ?? "diff-sidebar");
   }, [dispatch, workspaceRoot]);
 
   const activateDiffSidebar = useCallback(() => {

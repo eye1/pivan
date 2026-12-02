@@ -1,10 +1,6 @@
 import type { AppDispatch } from "../../../store/store";
 import { runHarnessGitCleanup } from "../commands";
 
-export function requestHarnessGitCleanup(
-  dispatch: AppDispatch,
-  reasonPath: string,
-  _options: { bypassCooldown?: boolean } = {},
-): void {
+export function requestHarnessGitCleanup(dispatch: AppDispatch, reasonPath: string): void {
   void dispatch(runHarnessGitCleanup({ reasonPath }));
 }

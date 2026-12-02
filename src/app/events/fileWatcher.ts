@@ -235,9 +235,8 @@ const GIT_DEBOUNCE_MS = 200;
 const GIT_METADATA_DEBOUNCE_MS = 1000;
 const LOCAL_HARNESS_CHECK_DEBOUNCE_MS = 1500;
 
-export function syncNativeGitStartupForWorkspaceRoot(
+export function requestStartupStaleDevProcessCleanup(
   dispatch: AppDispatch,
-  _getState: () => RootState,
   workspaceRoot: string | null,
 ): void {
   if (!workspaceRoot || startupCleanupWorkspaceRoot === workspaceRoot) return;
@@ -548,7 +547,7 @@ export function startFileWatcherListener(
 
     const startupWorkspaceRoot = getState().workspace.summary?.root ?? null;
     if (startupWorkspaceRoot) {
-      syncNativeGitStartupForWorkspaceRoot(dispatch, getState, startupWorkspaceRoot);
+      requestStartupStaleDevProcessCleanup(dispatch, startupWorkspaceRoot);
     }
 
     let disposed = false;

@@ -12,7 +12,7 @@ import {
   isLegacyChecklistSummary,
   isPhaseHeading,
   isSectionBodyComplete,
-  normalizeChecklistHeading,
+  checklistPresentationHeadingKey,
   parsePhaseDisplay,
   prioritizeIncompleteItems,
   prioritizeIncompleteThenReverseCompleted,
@@ -164,12 +164,12 @@ export function ChecklistStructuredPane({
       : prioritizeIncompleteItems(phases);
 
   const isStructuredSection = (section: ParsedChecklistSection) => {
-    const h = normalizeChecklistHeading(section.heading);
+    const h = checklistPresentationHeadingKey(section.heading);
     return h === "phases" || h === "outputs" || isPhaseHeading(section.heading);
   };
 
   const renderSection = (section: ParsedChecklistSection) => {
-    const h = normalizeChecklistHeading(section.heading);
+    const h = checklistPresentationHeadingKey(section.heading);
 
     if (isLegacyChecklistSummary(section.heading)) return null;
 
@@ -255,13 +255,13 @@ export function ChecklistStructuredPane({
           return sortPhaseHeadingSections(
             document.sections.slice(firstStructuredIdx).filter((s) => {
               if (!isStructuredSection(s) && !isPhaseHeading(s.heading)) return false;
-              const h = normalizeChecklistHeading(s.heading);
+              const h = checklistPresentationHeadingKey(s.heading);
               return h !== "outputs";
             }),
           );
         })()
       : document.sections.filter((s) => {
-          const h = normalizeChecklistHeading(s.heading);
+          const h = checklistPresentationHeadingKey(s.heading);
           if (h === "goal" || h === "notes" || h === "dependencies") {
             return s.body.trim().length > 0;
           }

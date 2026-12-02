@@ -4,7 +4,7 @@ import { store, type RootState } from "../store/store";
 import {
   startFileWatcherListener,
   startFileWatcherScope,
-  syncNativeGitStartupForWorkspaceRoot,
+  requestStartupStaleDevProcessCleanup,
 } from "../app/events/fileWatcher";
 import { useAppSelector } from "../store/hooks";
 import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
@@ -35,7 +35,7 @@ export function useAppListeners() {
   }, []);
 
   useEffect(() => {
-    syncNativeGitStartupForWorkspaceRoot(store.dispatch, store.getState, workspaceRoot);
+    requestStartupStaleDevProcessCleanup(store.dispatch, workspaceRoot);
   }, [workspaceRoot]);
 
   useEffect(() => {

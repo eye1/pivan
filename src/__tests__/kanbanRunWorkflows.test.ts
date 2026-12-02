@@ -14,10 +14,10 @@ import { makeKanbanMetadata, makeTaskSummary } from "./factories";
 import { formatError } from "../lib/format";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { PiRpcPreSpawnRejection } from "../shared/piRpcStartup";
-import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+import { readBundledPromptTemplate } from "../services/promptTemplates";
 
 vi.mock("../services/promptTemplates", () => ({
-  readWorkspacePromptTemplate: vi.fn(async (id: string) => ({
+  readBundledPromptTemplate: vi.fn(async (id: string) => ({
     id,
     path: `/fixture/${id}`,
     relativePath: id,
@@ -808,7 +808,7 @@ describe("Kanban Start/Resume application contracts", () => {
   it.each(["kanban-dispatcher"] as const)(
     "template transport failure %s preserves the launch boundary",
     async (id) => {
-      const reader = vi.mocked(readWorkspacePromptTemplate);
+      const reader = vi.mocked(readBundledPromptTemplate);
       const original = reader.getMockImplementation()!;
       reader.mockImplementation(async (requested) => {
         if (requested === id) throw new Error(`missing template ${id}`);

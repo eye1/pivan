@@ -21,9 +21,9 @@ import {
   renderSingleCardDispatcherPrompt,
   renderWorkspaceSingleCardDispatcherPrompt,
 } from "../features/kanban/prompts/kanbanDispatcherPrompt";
-import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+import { readBundledPromptTemplate } from "../services/promptTemplates";
 
-vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
+vi.mock("../services/promptTemplates", () => ({ readBundledPromptTemplate: vi.fn() }));
 import { buildKanbanRunningResumePrompt } from "../features/kanban/model/kanbanHandoffPrompts";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
 import extensionWire from "../../tools/pivan-harness/tests/fixtures/kanban-v1-extensions.json";
@@ -481,7 +481,7 @@ describe("kanbanScheduler", () => {
   it.each([false, true])(
     "delivers equivalent conditional stop guidance in both renderers (review gate: %s)",
     async (reviewPr) => {
-      vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+      vi.mocked(readBundledPromptTemplate).mockResolvedValue({
         id: "kanban-dispatcher",
         relativePath: "harness-prompts/kanban-dispatcher.md",
         path: "pivan-bundled://harness-prompts/kanban-dispatcher.md",
@@ -519,7 +519,7 @@ describe("kanbanScheduler", () => {
   );
 
   it("delivers shared existing-worker boundaries without removing operator-directed starts", async () => {
-    vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+    vi.mocked(readBundledPromptTemplate).mockResolvedValue({
       id: "kanban-dispatcher",
       relativePath: "harness-prompts/kanban-dispatcher.md",
       path: "pivan-bundled://harness-prompts/kanban-dispatcher.md",
@@ -547,7 +547,7 @@ describe("kanbanScheduler", () => {
 
   it("renders reworded bundled templates without losing dynamic context", async () => {
     const content = readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8");
-    vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+    vi.mocked(readBundledPromptTemplate).mockResolvedValue({
       id: "kanban-dispatcher",
       relativePath: ".agents/prompts/kanban-dispatcher.md",
       path: "/ws/.agents/prompts/kanban-dispatcher.md",
@@ -584,7 +584,7 @@ describe("kanbanScheduler", () => {
     ],
   ])("rejects %s dispatcher template structure", async (_scenario, change, error) => {
     const content = readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8");
-    vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+    vi.mocked(readBundledPromptTemplate).mockResolvedValue({
       id: "kanban-dispatcher",
       relativePath: ".agents/prompts/kanban-dispatcher.md",
       path: "/ws/.agents/prompts/kanban-dispatcher.md",
@@ -600,7 +600,7 @@ describe("kanbanScheduler", () => {
   });
 
   it("preserves all selected HITL gates in workspace recovery guidance", async () => {
-    vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+    vi.mocked(readBundledPromptTemplate).mockResolvedValue({
       id: "kanban-dispatcher",
       relativePath: ".agents/prompts/kanban-dispatcher.md",
       path: "/ws/.agents/prompts/kanban-dispatcher.md",

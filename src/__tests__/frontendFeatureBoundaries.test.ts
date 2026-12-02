@@ -836,7 +836,7 @@ describe("real-config resolved feature boundaries", () => {
       "./kanbanBoard",
       "../../../lib/piSessionName",
       "../../../parsers/status-helpers",
-      "../../../lib/workspacePromptRenderer",
+      "../../../lib/bundledPromptRenderer",
     ])
       expect(await messages(`import '${target}';`, model), target).toEqual([]);
     for (const target of [

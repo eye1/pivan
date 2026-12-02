@@ -608,7 +608,14 @@ describe("usePiRpcEvents", () => {
       const snapshot = useSelector((state: RootState) =>
         selectPiSessionStatusSnapshotForSession(state, sessionId),
       );
-      return <SessionIndicatorSet {...snapshot} elapsed={null} variant="status-bar" />;
+      return (
+        <SessionIndicatorSet
+          {...snapshot}
+          elapsed={null}
+          onOpenModelPicker={vi.fn()}
+          onOpenThinkingPicker={vi.fn()}
+        />
+      );
     }
     const view = render(
       <Provider stabilityCheck="always" store={store}>

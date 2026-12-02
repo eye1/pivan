@@ -58,7 +58,7 @@ const {
   mockCiIndicatorOpenUrl,
   mockTauriInvoke,
   mockTauriEventHandlers,
-  mockReadWorkspacePromptTemplate,
+  mockReadBundledPromptTemplate,
 } = vi.hoisted(() => {
   const contentById: Record<string, string> = {
     "guided-create-task": "{{launchContextBlock}}\n{{workspaceContext}}\n{{inputContextBlock}}",
@@ -75,7 +75,7 @@ const {
     mockCiIndicatorOpenUrl: vi.fn(() => Promise.resolve()),
     mockTauriInvoke: vi.fn(),
     mockTauriEventHandlers: {} as Record<string, (event: { payload: unknown }) => void>,
-    mockReadWorkspacePromptTemplate: vi.fn(async (id: string) => ({
+    mockReadBundledPromptTemplate: vi.fn(async (id: string) => ({
       id,
       relativePath: `.agents/prompts/${id}.md`,
       path: `/ws/.agents/prompts/${id}.md`,
@@ -113,7 +113,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 }));
 
 vi.mock("../services/promptTemplates", () => ({
-  readWorkspacePromptTemplate: mockReadWorkspacePromptTemplate,
+  readBundledPromptTemplate: mockReadBundledPromptTemplate,
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -339,8 +339,7 @@ vi.mock("../lib/format", () => ({
 }));
 
 vi.mock("../features/git/state/explicitCleanup", () => ({
-  requestHarnessGitCleanup: (dispatch: unknown, reasonPath: string, options?: unknown) =>
-    mockRequestHarnessGitCleanup(dispatch, reasonPath, options),
+  requestHarnessGitCleanup: mockRequestHarnessGitCleanup,
 }));
 
 const WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS = 60_000;
@@ -467,7 +466,7 @@ describe("EditorArea component", () => {
         });
       }
       if (command === "pi_rpc_list_sessions_snapshot") return Promise.resolve({ sessions: [] });
-      if (command === "read_workspace_prompt_template") {
+      if (command === "read_bundled_prompt_template") {
         const id = String(args?.id ?? "epic-assistant");
         const contentById: Record<string, string> = {
           "guided-create-task":
@@ -2315,7 +2314,7 @@ describe("EditorArea component", () => {
   });
 
   it("keeps the New AI Session dialog and UI landing untouched when an epic prompt fails", async () => {
-    mockReadWorkspacePromptTemplate.mockRejectedValueOnce(new Error("prompt boom"));
+    mockReadBundledPromptTemplate.mockRejectedValueOnce(new Error("prompt boom"));
     const state = makeTabStoreState([]);
     state.workspace.summary = {
       root: "/ws",
@@ -2370,7 +2369,7 @@ describe("EditorArea component", () => {
     }
     expect(store.getState().uiPrefs).not.toHaveProperty("artifactBackup");
     expect(screen.queryByRole("status", { name: /backup/i })).toBeNull();
-    expect(mockReadWorkspacePromptTemplate).not.toHaveBeenCalled();
+    expect(mockReadBundledPromptTemplate).not.toHaveBeenCalled();
     expect(mockOpenPiSession).not.toHaveBeenCalled();
     expect(
       mockTauriInvoke.mock.calls.some(([command]) =>
@@ -2442,7 +2441,7 @@ describe("EditorArea component", () => {
   );
 
   it("keeps a repair dialog and UI landing untouched when its prompt build fails", async () => {
-    mockReadWorkspacePromptTemplate.mockRejectedValueOnce(new Error("repair prompt unavailable"));
+    mockReadBundledPromptTemplate.mockRejectedValueOnce(new Error("repair prompt unavailable"));
     const state = makeTabStoreState([]);
     state.workspace.summary = { root: "/ws", epics: [], repos: [] };
     state.git.allReposGitStatus = [harnessGitStatus()];
@@ -2592,7 +2591,7 @@ describe("EditorArea component", () => {
     fireEvent.click(screen.getByText("Trigger remote CI repair"));
     expect(createRemoteCiRepair).not.toHaveBeenCalled();
     expect(mockOpenPiSession).not.toHaveBeenCalled();
-    expect(mockReadWorkspacePromptTemplate).not.toHaveBeenCalledWith("remote-ci-repair");
+    expect(mockReadBundledPromptTemplate).not.toHaveBeenCalledWith("remote-ci-repair");
   });
 
   function makeLiveCockpitTab(): OpenTab {
@@ -2908,9 +2907,7 @@ describe("EditorArea component", () => {
 
     renderEditorArea(store);
 
-    expect(mockRequestHarnessGitCleanup).toHaveBeenCalledWith(expect.any(Function), "/ws/file.ts", {
-      bypassCooldown: true,
-    });
+    expect(mockRequestHarnessGitCleanup).toHaveBeenCalledWith(expect.any(Function), "/ws/file.ts");
   });
 
   it("renders git diff tabs with syntax highlighting enabled in unified mode", () => {

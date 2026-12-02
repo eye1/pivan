@@ -18,11 +18,13 @@ const FULL_SET = {
   turnCount: 7,
   sessionCost: 0.12,
   elapsed: ELAPSED,
+  onOpenModelPicker: vi.fn(),
+  onOpenThinkingPicker: vi.fn(),
 };
 
 describe("SessionIndicatorSet", () => {
-  it("renders the full indicator set on the status-bar variant with General-like styling", () => {
-    render(<SessionIndicatorSet {...FULL_SET} variant="status-bar" />);
+  it("renders the full indicator set with status-bar styling", () => {
+    render(<SessionIndicatorSet {...FULL_SET} />);
 
     expect(screen.getByText("deepseek/deepseek-v4-flash").className).toContain(
       "cockpit-general-session-status-pill",
@@ -42,55 +44,32 @@ describe("SessionIndicatorSet", () => {
     );
   });
 
-  it("renders the full indicator set on the general-row variant", () => {
-    render(<SessionIndicatorSet {...FULL_SET} variant="general-row" />);
-
-    expect(screen.getByText("deepseek/deepseek-v4-flash")).toBeDefined();
-    expect(screen.getByText("Think: medium")).toBeDefined();
-    expect(screen.queryByText("42%")).toBeNull();
-    expect(screen.getByRole("progressbar", { name: "Context used" })).toHaveAttribute(
-      "title",
-      "Context used: 42%",
-    );
-    expect(screen.getByText("⟳7")).toBeDefined();
-    expect(screen.getByText("$0.12")).toBeDefined();
-    expect(screen.getByText("Elapsed 9s")).toBeDefined();
-  });
-
   it("hides the elapsed indicator when elapsed is null", () => {
-    render(<SessionIndicatorSet {...FULL_SET} elapsed={null} variant="general-row" />);
+    render(<SessionIndicatorSet {...FULL_SET} elapsed={null} />);
 
     expect(screen.queryByText(/^Elapsed /)).toBeNull();
   });
 
   it("hides the turns indicator when turnCount is zero", () => {
-    render(<SessionIndicatorSet {...FULL_SET} turnCount={0} variant="status-bar" />);
+    render(<SessionIndicatorSet {...FULL_SET} turnCount={0} />);
 
     expect(screen.queryByText(/^⟳/)).toBeNull();
   });
 
   it("hides the model and thinking indicators when absent", () => {
-    render(
-      <SessionIndicatorSet
-        {...FULL_SET}
-        currentModel={null}
-        currentThinkingLevel={null}
-        variant="general-row"
-      />,
-    );
+    render(<SessionIndicatorSet {...FULL_SET} currentModel={null} currentThinkingLevel={null} />);
 
     expect(screen.queryByText("deepseek/deepseek-v4-flash")).toBeNull();
     expect(screen.queryByText(/^Think:/)).toBeNull();
   });
 
-  it("wires click handlers on the status-bar variant only", () => {
+  it("wires both picker buttons", () => {
     const onOpenModelPicker = vi.fn();
     const onOpenThinkingPicker = vi.fn();
 
-    const { rerender } = render(
+    render(
       <SessionIndicatorSet
         {...FULL_SET}
-        variant="status-bar"
         onOpenModelPicker={onOpenModelPicker}
         onOpenThinkingPicker={onOpenThinkingPicker}
       />,
@@ -104,31 +83,22 @@ describe("SessionIndicatorSet", () => {
       "title",
       "Change thinking for this session",
     );
-
-    rerender(<SessionIndicatorSet {...FULL_SET} variant="general-row" />);
-
-    expect(screen.queryByRole("button", { name: "deepseek/deepseek-v4-flash" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Think: medium" })).toBeNull();
-    expect(screen.getByText("deepseek/deepseek-v4-flash").getAttribute("title")).toBe(
-      "Current model",
-    );
-    expect(screen.getByText("Think: medium").getAttribute("title")).toBe("Current thinking level");
   });
 
-  it("renders the elapsed indicator with the shared tooltip on both variants", () => {
-    render(<SessionIndicatorSet {...FULL_SET} variant="status-bar" />);
+  it("renders the elapsed indicator with its explanatory tooltip", () => {
+    render(<SessionIndicatorSet {...FULL_SET} />);
     expect(screen.getByText("Elapsed 9s").getAttribute("title")).toBe(
       "Complete applicable session activity span, from first to last credible activity; not measured work.",
     );
   });
 });
 
-describe.each(["status-bar", "general-row"] as const)("capacity on %s", (variant) => {
+describe("status-bar capacity", () => {
   it("distinguishes unknown from zero, without stale fill or numeric ARIA", () => {
     const { rerender } = render(
       <SessionIndicatorSet
         {...FULL_SET}
-        variant={variant}
+
         contextPct={null}
         contextWindow={500000}
       />,
@@ -143,9 +113,7 @@ describe.each(["status-bar", "general-row"] as const)("capacity on %s", (variant
     expect(bar).toHaveTextContent("? · 500K");
     expect(screen.getByText("Think: medium")).toBeDefined();
     expect(screen.getByText("$0.12")).toBeDefined();
-    rerender(
-      <SessionIndicatorSet {...FULL_SET} variant={variant} contextPct={0} contextWindow={500000} />,
-    );
+    rerender(<SessionIndicatorSet {...FULL_SET} contextPct={0} contextWindow={500000} />);
     expect(bar).toHaveAttribute("aria-valuenow", "0");
     expect(bar).toHaveTextContent("500K");
     expect(bar).not.toHaveTextContent("?");
@@ -157,7 +125,7 @@ describe.each(["status-bar", "general-row"] as const)("capacity on %s", (variant
       const { container, rerender } = render(
         <SessionIndicatorSet
           {...FULL_SET}
-          variant={variant}
+
           contextPct={contextPct}
           contextWindow={200000}
         />,
@@ -185,13 +153,13 @@ describe.each(["status-bar", "general-row"] as const)("capacity on %s", (variant
       expect(container.querySelector(".pi-context-fill")).toHaveStyle({
         width: `${clampContextPct(contextPct)}%`,
       });
-      rerender(<SessionIndicatorSet {...FULL_SET} variant={variant} contextWindow={1048576} />);
+      rerender(<SessionIndicatorSet {...FULL_SET} contextWindow={1048576} />);
       expect(screen.queryByText("200K")).toBeNull();
       expect(screen.getByText("1M")).toBeDefined();
       expect(bar).toHaveAttribute("title", "Context used: 42%");
       expect(bar).toHaveAttribute("aria-valuenow", "42");
       expect(bar).toHaveAttribute("aria-valuetext", "42% used; model context capacity: 1M tokens");
-      rerender(<SessionIndicatorSet {...FULL_SET} variant={variant} contextWindow={null} />);
+      rerender(<SessionIndicatorSet {...FULL_SET} contextWindow={null} />);
       expect(container.querySelector(".pi-context-capacity")).toBeNull();
       expect(bar).toHaveAttribute("aria-valuetext", "42% used");
       expect(bar).toHaveAttribute("title", "Context used: 42%");
@@ -201,7 +169,7 @@ describe.each(["status-bar", "general-row"] as const)("capacity on %s", (variant
     "hides unknown/invalid %s capacity",
     (contextWindow) => {
       const { container } = render(
-        <SessionIndicatorSet {...FULL_SET} variant={variant} contextWindow={contextWindow} />,
+        <SessionIndicatorSet {...FULL_SET} contextWindow={contextWindow} />,
       );
       expect(container.querySelector(".pi-context-capacity")).toBeNull();
       expect(screen.queryByText("42%")).toBeNull();

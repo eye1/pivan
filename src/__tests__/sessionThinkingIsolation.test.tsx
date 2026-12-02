@@ -30,7 +30,12 @@ function Indicators({ sessionId }: { sessionId: string }) {
   );
   return (
     <div data-testid={sessionId}>
-      <SessionIndicatorSet {...snapshot} elapsed={null} variant="general-row" />
+      <SessionIndicatorSet
+        {...snapshot}
+        elapsed={null}
+        onOpenModelPicker={vi.fn()}
+        onOpenThinkingPicker={vi.fn()}
+      />
     </div>
   );
 }

@@ -110,7 +110,7 @@ export const nodeTestFiles = [
   "versionConsistencyScript",
   "webviewOrigin",
   "workspaceCiIndicator",
-  "workspacePromptRenderer",
+  "bundledPromptRenderer",
   "workspaceSessionMockFactories",
   "workspaceSetupHelpers",
   "workspaceWatcherContracts",
