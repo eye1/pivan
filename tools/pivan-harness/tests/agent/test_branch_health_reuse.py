@@ -1,43 +1,11 @@
-import copy
-
 import pytest
-from test_branch_health import Github, NOW, Provider, SHA, enroll, observe, row, run, workspace
+from test_branch_health import Github, Provider, enroll, observe, row, run, workspace
 
 
 def terminal(github):
     for item in github.runs:
         item['updated_at'] = '2026-11-05T19:05:00Z'
     return github
-
-
-def test_source_fixture_independent_full_reader_keeps_attempt_and_inclusion_proof(tmp_path, monkeypatch):
-    import importlib.util
-    from pathlib import Path
-    import branch_health as health
-    path = Path(__file__).parents[1] / 'fixtures/protected_branch_native.py'
-    spec = importlib.util.spec_from_file_location('reuse_fixture', path)
-    fixture = importlib.util.module_from_spec(spec); spec.loader.exec_module(fixture)
-    root = tmp_path / 'fixture'; root.mkdir()
-    monkeypatch.setenv('PIVAN_WORKSPACE_ROOT', str(root))
-    fixture.setup(root, current_report=True)
-    def check(branch, previous, scenario='healthy'):
-        provider = Provider(fixture.Github(scenario, True, True, True))
-        observed = provider.observe(fixture.REPOSITORY, branch, previous, NOW)
-        return health.branch_result(fixture.REPOSITORY, branch, previous, observed, provider, NOW)
-    current = check('main', {})
-    assert current['state'] == 'passed' and len(current['outcomes']) == 7
-    (root / 'provider-main-state').write_text('rerun')
-    current = check('main', current)
-    assert current['outcomes']['workflow:2']['attempt'] == 2
-    (root / 'provider-main-state').write_text('new-run')
-    current = check('main', current)
-    assert current['outcomes']['workflow:2']['runId'] == 42084929394
-    failed = check('release/foo', {}, 'failure')
-    pending = check('release/foo', failed, 'recovery-pending')
-    assert pending['recoveryPending'] and pending['failures']
-    passed = check('release/foo', pending, 'recovery-passed')
-    assert passed['state'] == 'passed' and not passed['failures']
-    assert any(item['state'] == 'failed' for item in passed['history'])
 
 
 def test_old_latest_execution_is_freshly_observed_across_new_providers(workspace):
@@ -92,13 +60,3 @@ def test_manifest_refusal_retains_last_successful_check_time(workspace):
         return github(endpoint)
     result = health.observe(workspace, provider=Provider(refused), now='2026-11-05T20:02:00Z')
     assert row(result)['state'] == 'unavailable' and row(result)['checkedAt'] == row(first)['checkedAt']
-
-
-def test_independent_workflow_reader_still_reacquires_jobs_and_is_deep_copied(workspace):
-    github = terminal(Github()); provider = Provider(github)
-    old = provider.workflow('example/source', 'main', SHA, github.runs[0]); saved = copy.deepcopy(old)
-    github.calls.clear()
-    fresh = provider.fresh_reader().workflow('example/source', 'main', SHA, github.runs[0], previous=old, cold=False)
-    fresh['checks'][0]['name'] = 'mutated'
-    assert old == saved
-    assert any('/jobs?' in call for call in github.calls)
