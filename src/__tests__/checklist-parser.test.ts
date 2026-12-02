@@ -337,6 +337,10 @@ describe("isSectionBodyComplete", () => {
     expect(isSectionBodyComplete(checkboxComplete)).toBe(true));
   it("checkbox with unchecked → incomplete", () =>
     expect(isSectionBodyComplete(checkboxIncomplete)).toBe(false));
+  it("uses structured checkboxes instead of legacy markers when both appear", () => {
+    expect(isSectionBodyComplete(`${tableComplete}\n${checkboxIncomplete}`)).toBe(false);
+    expect(isSectionBodyComplete(`${tableIncomplete}\n${checkboxComplete}`)).toBe(true);
+  });
   it("empty body → incomplete", () => expect(isSectionBodyComplete("")).toBe(false));
 });
 

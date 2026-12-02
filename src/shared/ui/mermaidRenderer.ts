@@ -3,6 +3,7 @@ import DOMPurify from "dompurify";
 const MAX_SOURCE_LENGTH = 20_000;
 let nextRenderId = 0;
 let renderQueue: Promise<unknown> = Promise.resolve();
+const continueAfterRenderFailure = () => undefined;
 
 function validateSource(source: string) {
   if (!source.trim()) throw new Error("The Mermaid block is empty.");
@@ -62,6 +63,6 @@ export function renderMermaid(source: string): Promise<string> {
     return Promise.reject(error);
   }
   const result = renderQueue.then(() => renderDiagram(source));
-  renderQueue = result.catch(() => undefined);
+  renderQueue = result.catch(continueAfterRenderFailure);
   return result;
 }

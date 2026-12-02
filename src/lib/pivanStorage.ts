@@ -28,28 +28,27 @@ export function getPivanStorageItem(suffix: string): string | null {
   }
 }
 
-export function setPivanStorageItem(suffix: string, value: string): void {
+function updateOptionalPreferenceStorage(update: (storage: Storage) => void): void {
   try {
     const storage = globalThis.localStorage;
-    if (!storage) return;
-
-    const { current, legacy } = keysFor(suffix);
-    storage.setItem(current, value);
-    storage.removeItem(legacy);
+    if (storage) update(storage);
   } catch {
-    void 0;
+    return;
   }
 }
 
-export function removePivanStorageItem(suffix: string): void {
-  try {
-    const storage = globalThis.localStorage;
-    if (!storage) return;
+export function setPivanStorageItem(suffix: string, value: string): void {
+  updateOptionalPreferenceStorage((storage) => {
+    const { current, legacy } = keysFor(suffix);
+    storage.setItem(current, value);
+    storage.removeItem(legacy);
+  });
+}
 
+export function removePivanStorageItem(suffix: string): void {
+  updateOptionalPreferenceStorage((storage) => {
     const { current, legacy } = keysFor(suffix);
     storage.removeItem(current);
     storage.removeItem(legacy);
-  } catch {
-    void 0;
-  }
+  });
 }

@@ -1,46 +1,10 @@
-import importlib.util
 import json
 import os
-from pathlib import Path
-import shutil
-import subprocess
-import sys
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import pytest
 
-AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
-sys.path.insert(0, str(AGENT))
-SPEC = importlib.util.spec_from_file_location("task_retention", AGENT / "task_retention.py")
-retention = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(retention)
-NOW = datetime(2026, 9, 21, 12, tzinfo=timezone.utc)
-
-
-def git(root, *args):
-    return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True,
-                          text=True, env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1"}).stdout.strip()
-
-
-@pytest.fixture
-def workspace(tmp_path, monkeypatch, workspace_seed):
-    root = tmp_path / "workspace"
-    home = tmp_path / "cleanup-home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(tmp_path / "worktrees"))
-    monkeypatch.setenv("PIVAN_REPOSITORIES_ROOT", str(tmp_path / "repositories"))
-    shutil.copytree(workspace_seed, root)
-    task = root / "epics/E0005-demo/T0001-example"
-    scratch = root / "tmp/E0005/T0001"
-    scratch.mkdir(parents=True)
-    (scratch / "evidence.log").write_text("intentional temporary evidence")
-    monkeypatch.setattr(retention, "participant_conflict", lambda *_args: None)
-    monkeypatch.setattr(retention, "live_use", lambda *_args: None)
-    monkeypatch.setattr(retention, "worktree_live_use", lambda *_args: None)
-    monkeypatch.setattr(retention, "_CANCELLED", False)
-    return root, task, scratch
-
+from retention_workspace import NOW, git, proven_close, retention
 
 def test_helper_does_not_duplicate_native_automatic_cadence(workspace, monkeypatch):
     import task_retention_scheduled as scheduled
@@ -58,21 +22,6 @@ def test_helper_does_not_duplicate_native_automatic_cadence(workspace, monkeypat
     assert second["counts"]["failed"] == 0 and calls == ["planned", "planned"]
     third = retention.sweep(root, apply=True, now=NOW + timedelta(hours=1), app_pid=789)
     assert third["counts"]["failed"] == 0 and calls == ["planned", "planned", "planned"]
-
-
-def proven_close(root, task, at=NOW):
-    from test_rh_kanban_remote_ci import canonical
-    metadata = canonical()
-    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    (task / "kanban.json").write_text(json.dumps(metadata))
-    git(root, "add", ".")
-    git(root, "commit", "-m", "active before close")
-    metadata["currentLane"] = "Done"
-    metadata["transitions"] = [{"at": retention.iso(at), "fromLane": "Coding", "toLane": "Done", "reason": "actual fixture close"}]
-    (task / "checklist.md").write_text(f"## Status: ✅ Done\n**Closed at:** {retention.iso(at)}\n")
-    (task / "kanban.json").write_text(json.dumps(metadata))
-    git(root, "add", ".")
-    git(root, "commit", "-m", "actual close")
 
 
 @pytest.mark.parametrize("outcome", ["quiescent", "live", "malformed", "cancelled"])

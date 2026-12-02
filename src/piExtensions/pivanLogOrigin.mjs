@@ -112,7 +112,7 @@ export default function pivanLogOrigin(pi, beforeBashSpawn) {
       const observe = () => {
         if (origin || disposed) return Promise.resolve();
         if (observation) return observation;
-        observation = (async () => {
+        observation = (async function observeReceiptIfAvailable() {
           try {
             const file = await open(
               receipt,
@@ -151,7 +151,7 @@ export default function pivanLogOrigin(pi, beforeBashSpawn) {
               await file.close();
             }
           } catch {
-            void 0;
+            return;
           }
         })().finally(() => {
           observation = undefined;

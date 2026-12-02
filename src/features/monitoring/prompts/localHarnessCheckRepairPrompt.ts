@@ -125,8 +125,7 @@ export async function buildWorkspaceLocalHarnessCheckRepairPrompt(
   );
 }
 
-/** @public */
-export function buildLocalHarnessCheckRepairPrompt(
+function buildLocalHarnessCheckRepairPrompt(
   template: WorkspacePromptTemplate,
   input: LocalHarnessCheckRepairPromptInput,
 ): string {

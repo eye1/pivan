@@ -2,10 +2,9 @@ import json
 import re
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
-from test_remote_ci_repair_tasks import AGENT, load
+from remote_ci_repair_fixture import AGENT, load
 
 
 @pytest.fixture

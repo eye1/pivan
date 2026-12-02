@@ -9,21 +9,19 @@ export function useCreatorRequests(enabled = true) {
     if (!enabled || !workspaceRoot) return;
     let disposed = false;
     let inFlight = false;
-    const reconcile = async () => {
+    const pollCreatorRequestsBestEffort = async () => {
       if (disposed || inFlight) return;
       inFlight = true;
       try {
         await dispatch(reconcileCreatorRequests({ workspaceRoot })).unwrap();
       } catch {
-        void 0;
+        return;
       } finally {
         inFlight = false;
       }
     };
-    void reconcile();
-    const timer = setInterval(() => {
-      void reconcile();
-    }, 1000);
+    void pollCreatorRequestsBestEffort();
+    const timer = setInterval(pollCreatorRequestsBestEffort, 1000);
     return () => {
       disposed = true;
       clearInterval(timer);

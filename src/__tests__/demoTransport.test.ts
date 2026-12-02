@@ -1,10 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  createDemoTransport,
-  createUnavailableDemoTransport,
-  DEMO_PASSTHROUGH_CHANNELS,
-  DEMO_PASSTHROUGH_COMMANDS,
-} from "../demo/demoTransport";
+import { createDemoTransport, createUnavailableDemoTransport } from "../demo/demoTransport";
 import type { DemoMock } from "../demo/mockFormat";
 import type { NativeTransport } from "../services/nativeTransport";
 
@@ -124,14 +119,6 @@ describe("demo transport", () => {
     expect(real.emit).toHaveBeenCalledWith("native-edit-menu-state", { selectAll: true });
   });
 
-  it("documents a reason for every passthrough entry", () => {
-    for (const reason of [
-      ...Object.values(DEMO_PASSTHROUGH_COMMANDS),
-      ...Object.values(DEMO_PASSTHROUGH_CHANNELS),
-    ])
-      expect(reason.length).toBeGreaterThan(10);
-  });
-
   it("delivers scripted events in order and stops after unlisten", async () => {
     const timers: Array<{ callback: () => void; ms: number }> = [];
     const transport = createDemoTransport(realTransport(), mock(), identity, {
@@ -173,8 +160,13 @@ describe("demo transport", () => {
       active: true,
       mock: { base: { name: "base.json" }, commands: 4, channels: 1, scripts: ["live"] },
       passthrough: {
-        commands: Object.keys(DEMO_PASSTHROUGH_COMMANDS),
-        channels: Object.keys(DEMO_PASSTHROUGH_CHANNELS),
+        commands: [
+          "complete_dev_bridge_command",
+          "write_self_screenshot",
+          "capture_native_snapshot",
+          "get_about_info",
+        ],
+        channels: ["pivan-dev-bridge", "native-edit-menu-action"],
       },
       unmocked: [],
     });

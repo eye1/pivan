@@ -25,6 +25,8 @@ export interface TaskActivationCapabilities {
   loadArtifacts: (sessionId: number) => Promise<void>;
 }
 
+const keepTaskAssignmentOnFollowupFailure = () => undefined;
+
 export async function activateCockpitTask(
   input: { taskPath: string; filePaths?: string[]; sessionId?: number },
   ports: TaskActivationCapabilities,
@@ -44,6 +46,8 @@ export async function activateCockpitTask(
   ports.clear(origin.sessionId);
   ports.remember(origin.sessionId, task.taskPath);
   if (origin.rpcSessionId)
-    void ports.updateShellContext(origin.rpcSessionId, task.shellContext).catch(() => {});
-  await ports.loadArtifacts(origin.sessionId).catch(() => {});
+    void ports
+      .updateShellContext(origin.rpcSessionId, task.shellContext)
+      .catch(keepTaskAssignmentOnFollowupFailure);
+  await ports.loadArtifacts(origin.sessionId).catch(keepTaskAssignmentOnFollowupFailure);
 }

@@ -4,8 +4,6 @@ from pathlib import Path
 
 import pytest
 
-from test_task_retention import workspace, retention, NOW, git  # noqa: F401
-from test_task_retention_worktrees import resources  # noqa: F401
 from test_rh_kanban_remote_ci import mod as remote_ci
 import task_retention_worktrees as worktrees
 import task_completion

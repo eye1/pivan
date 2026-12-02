@@ -26,7 +26,7 @@ pub(super) fn write_until_received(
                     return events;
                 }
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
             Err(error) => panic!(
                 "missing {name} for {}: {error}; got {events:?}",
                 path.display()

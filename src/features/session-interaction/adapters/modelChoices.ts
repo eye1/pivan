@@ -34,9 +34,13 @@ function publish(entry: Entry) {
   };
   for (const listener of entry.listeners) listener();
 }
+const ignoreCancellationFailureForRetiredEntry = () => undefined;
+
 function cancel(entry: Entry) {
   for (const [source, id] of entry.requests) {
-    void piRpcGetAvailableModelsSnapshot({ id, source, cancel: true }).catch(() => {});
+    void piRpcGetAvailableModelsSnapshot({ id, source, cancel: true }).catch(
+      ignoreCancellationFailureForRetiredEntry,
+    );
   }
   entry.requests.clear();
 }

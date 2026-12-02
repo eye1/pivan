@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from test_task_retention import workspace, NOW, retention, AGENT  # noqa: F401
+from retention_workspace import NOW, retention, AGENT
 from test_scratch_categories import categories, snapshot
 from task_scratch_categories import resolve, verify
 from task_resource_fence import admission, maintenance

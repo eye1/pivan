@@ -15,6 +15,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import {
+  piRpcSendRaw,
   piRpcSendRawAndWaitForResponse,
   piRpcListSessionsSnapshot,
   piRpcLoadSessionActivity,
@@ -40,6 +41,15 @@ describe("piRpc service wrappers", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("leaves malformed raw JSON and its rejection to native transport", async () => {
+    const json = '{"type":';
+    const nativeError = new Error("native JSON parse failed");
+    mockInvoke.mockRejectedValueOnce(nativeError);
+
+    await expect(piRpcSendRaw("s1", json)).rejects.toBe(nativeError);
+    expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_send_raw", { sessionId: "s1", json });
   });
 
   describe("native pre-spawn rejection", () => {

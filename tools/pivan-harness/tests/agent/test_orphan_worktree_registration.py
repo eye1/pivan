@@ -5,8 +5,8 @@ import subprocess
 
 import pytest
 
-from test_origin_branch_retention import branch_fixture, rows  # noqa: F401
-from test_task_retention import workspace, git, NOW, retention  # noqa: F401
+from origin_branch_fixture import rows
+from retention_workspace import git, NOW, retention
 import task_retention_scheduled as scheduled
 import task_worktree_owner as ownership
 import task_retention_orphans as orphans

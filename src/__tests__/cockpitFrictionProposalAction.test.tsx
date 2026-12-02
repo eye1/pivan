@@ -80,9 +80,7 @@ describe("friction proposal source lifetime", () => {
       await act(async () => {
         await retained(selected);
       });
-      await act(async () => {
-        await result.current.confirmation?.onStart().catch(() => {});
-      });
+      expect(result.current.confirmation).toBeNull();
       expect(openPiSession).not.toHaveBeenCalled();
       expect(store.getState().uiPrefs.workspaceError).toContain("source friction context changed");
     },
@@ -94,15 +92,13 @@ describe("friction proposal source lifetime", () => {
     await act(async () => {
       await result.current.onPropose(selected);
     });
-    await act(async () => {
-      await result.current.confirmation?.onStart().catch(() => {});
-    });
+    expect(result.current.confirmation).toBeNull();
     expect(openPiSession).not.toHaveBeenCalled();
     await act(async () => {
       await result.current.onPropose({ ...selected, body: "- Finding: UPDATED_SENTINEL" });
     });
     await act(async () => {
-      await result.current.confirmation?.onStart().catch(() => {});
+      await result.current.confirmation!.onStart();
     });
     expect(openPiSession.mock.calls[0]?.[0]?.initialPrompt).toContain("UPDATED_SENTINEL");
     expect(openPiSession.mock.calls[0]?.[0]?.initialPrompt).not.toContain("SOURCE_SENTINEL");
@@ -114,9 +110,7 @@ describe("friction proposal source lifetime", () => {
     await act(async () => {
       await result.current.onPropose(selected);
     });
-    await act(async () => {
-      await result.current.confirmation?.onStart().catch(() => {});
-    });
+    expect(result.current.confirmation).toBeNull();
     expect(openPiSession).not.toHaveBeenCalled();
     act(() => {
       load(null);
@@ -134,7 +128,9 @@ describe("friction proposal source lifetime", () => {
       await result.current.onPropose(selected);
     });
     await act(async () => {
-      await result.current.confirmation?.onStart().catch(() => {});
+      await expect(result.current.confirmation!.onStart()).rejects.toThrow(
+        "Unable to start a friction ticket-proposal",
+      );
     });
     expect(store.getState().uiPrefs.workspaceError).toContain(
       "Unable to start a friction ticket-proposal",

@@ -70,7 +70,10 @@ fn native_auth_story_preserves_correlation_credentials_and_unrelated_configurati
             value.into(),
         ))
     };
-    let started = start("story");
+    let started = {
+        let _reader_ready = EnvVarGuard::set("PIVAN_TEST_AUTH_READER_READY", "1");
+        start("story")
+    };
     assert_eq!(started.operation_id, "story");
     let url = receive();
     assert_eq!(url["event"]["type"], "auth_url");
@@ -78,6 +81,12 @@ fn native_auth_story_preserves_correlation_credentials_and_unrelated_configurati
         .as_str()
         .unwrap()
         .ends_with(&"s".repeat(64)));
+    let expect_reader_ready = |sequence| {
+        let event = receive();
+        assert_eq!(event["operationId"], "story");
+        assert_eq!(event["event"]["type"], "fixture_reader_ready");
+        assert_eq!(event["event"]["sequence"], sequence);
+    };
     for (index, kind, answer) in [
         (1, "manual_code", "fixture-code"),
         (2, "select", "yes"),
@@ -89,8 +98,9 @@ fn native_auth_story_preserves_correlation_credentials_and_unrelated_configurati
         assert_eq!(event["event"]["prompt"]["type"], kind);
         let prompt_id = format!("prompt-{index}");
         assert_eq!(event["event"]["prompt"]["id"], prompt_id);
+        expect_reader_ready(2 * index - 1);
         respond("story", "wrong-id", "must-not-be-used").unwrap();
-        thread::sleep(Duration::from_millis(30));
+        expect_reader_ready(2 * index);
         respond("story", &prompt_id, answer).unwrap();
     }
     let complete = receive();

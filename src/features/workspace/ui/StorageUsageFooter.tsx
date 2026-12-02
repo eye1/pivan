@@ -1,4 +1,5 @@
 import { useAppSelector } from "../../../store/hooks";
+import { readStorageCategory } from "../domain/storageUsageCompatibility";
 
 const ROWS = [
   "Main repos",
@@ -32,9 +33,6 @@ const REASONS: Record<string, string> = {
   "measurement-clock-changed": "Measurement clock changed; age uncertain",
 };
 
-function validBytes(bytes: number | null | undefined): bytes is number {
-  return bytes !== null && bytes !== undefined && Number.isSafeInteger(bytes) && bytes >= 0;
-}
 function formatAllocated(bytes: number): string {
   if (bytes === 0) return "0 B";
   const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
@@ -49,20 +47,7 @@ export function StorageUsageFooter() {
   const snapshot = facts?.snapshot?.workspaceRoot === root ? facts.snapshot : null;
   const stale = Boolean(facts?.error || snapshot?.stale);
   const rows = ROWS.map((label, index) => {
-    const row =
-      index < 4 || snapshot?.scratchDefinition === "physical-v1"
-        ? snapshot?.categories[index]
-        : undefined;
-    const observed =
-      row?.observedAt === undefined
-        ? row?.status === "complete" || (validBytes(row?.allocatedBytes) && row.allocatedBytes > 0)
-          ? snapshot?.observedAt
-          : null
-        : row.observedAt;
-    const bytes =
-      observed !== null && observed !== undefined && validBytes(row?.allocatedBytes)
-        ? row.allocatedBytes
-        : null;
+    const { row, bytes } = readStorageCategory(snapshot, index);
     const partial = row?.status === "partial";
     const retained = Boolean(row?.retained);
     const old = stale || retained || Boolean(row?.stale);

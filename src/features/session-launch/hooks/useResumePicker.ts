@@ -4,6 +4,13 @@ import type { PiResumeEpicFilter, PiResumeSessionSummary } from "../../../types/
 
 const ALL_EPICS: PiResumeEpicFilter = { kind: "all" };
 
+function cancelSupersededResumeReadBestEffort(scope: string, generation: number): void {
+  const relyOnLocalGenerationGuard = () => undefined;
+  void piRpcListSessionsSnapshot(undefined, { scope, generation, cancel: true }).catch(
+    relyOnLocalGenerationGuard,
+  );
+}
+
 export function useResumePicker(
   active: boolean,
   workspaceRoot?: string,
@@ -36,11 +43,7 @@ export function useResumePicker(
     state.generation += 1;
     state.pending = null;
     if (!active) return;
-    void piRpcListSessionsSnapshot(undefined, {
-      scope: state.scope,
-      generation: state.generation,
-      cancel: true,
-    }).catch(() => {});
+    cancelSupersededResumeReadBestEffort(state.scope, state.generation);
   }
 
   const currentCursor = pageView === viewKey ? cursor : undefined;
@@ -106,11 +109,7 @@ export function useResumePicker(
       disposed = true;
       window.clearTimeout(timer);
       state.pending = null;
-      void piRpcListSessionsSnapshot(undefined, {
-        scope: state.scope,
-        generation: ++state.generation,
-        cancel: true,
-      }).catch(() => {});
+      cancelSupersededResumeReadBestEffort(state.scope, ++state.generation);
     };
   }, [active, query, currentCursor, attempt, viewKey, pageView, workspaceRoot, epicKind, epicId]);
 

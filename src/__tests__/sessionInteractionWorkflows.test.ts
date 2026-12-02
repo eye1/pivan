@@ -272,6 +272,24 @@ describe("compact activity recovery and state settlement", () => {
       ).rejects.toThrow("did not match");
     },
   );
+  it("hydrates a legacy compact initial prompt without inventing launch provenance", async () => {
+    const legacy = { ...compact, originalType: "initial-prompt", hydrateRef: ref };
+    const saved: PiRpcHydratableActivityEntry = {
+      type: "user-input",
+      ts: 1,
+      text: "Original operator text",
+      hydrateRef: ref,
+    };
+    const hydrate = vi.fn(async () => ({ entry: saved }));
+    await expect(
+      hydrateCompactActivity(
+        { compactId: legacy.id, activityLog: [legacy], sessionPath: ref.sessionPath },
+        { loadHistory: vi.fn(), restoreReferences: vi.fn(), hydrate },
+      ),
+    ).resolves.toEqual(saved);
+    expect(hydrate).toHaveBeenCalledExactlyOnceWith(ref, "user-input");
+  });
+
   it("recovers durable identity before hydrating through real transcript policy", async () => {
     const history = {
       sessionPath: ref.sessionPath,
