@@ -19,6 +19,9 @@ use crate::harness_runtime::{INSTALLED_HARNESS_PYTHON, INSTALLED_HARNESS_RUNTIME
 const PIVAN_TOOL_BOUNDARY_GUARD_SOURCE: &str =
     include_str!("../../src/piExtensions/pivanToolBoundaryGuard.ts");
 const PIVAN_LOG_ORIGIN_SOURCE: &str = include_str!("../../src/piExtensions/pivanLogOrigin.mjs");
+const PIVAN_TOOL_PROMPT_WORDING_FILE: &str = "pivanToolPromptWording.ts";
+const PIVAN_TOOL_PROMPT_WORDING_SOURCE: &str =
+    include_str!("../../src/piExtensions/pivanToolPromptWording.ts");
 const QUESTIONNAIRE_CLARIFICATION: &str =
     include_str!("../harness-prompts/questionnaire-clarification.md");
 const BOUNDARY_ASSETS: &[(&str, &str)] = &[
@@ -598,6 +601,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         let guard_config = tool_boundary_guard.lock().map_err(|e| e.to_string())?.config_path();
         let guard_path = materialize_pivan_tool_boundary_guard()?;
         materialize_pivan_session_catalog(&guard_path.with_file_name("pivanSessionCatalog.ts"))?;
+        materialize_pivan_tool_prompt_wording(&guard_path.with_file_name(PIVAN_TOOL_PROMPT_WORDING_FILE))?;
         let skill_package = crate::bundled_skills::materialize(&pivan_app_support_dir().ok_or("Cannot resolve home directory for Pivan app support")?)?;
         let task_created_channel = if !self.startup.notification_only
             && (session_file_path.is_some()
@@ -970,6 +974,11 @@ fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
             .with_file_name("pivanSessionCatalog.ts")
             .to_string_lossy()
             .to_string(),
+        "--extension".to_string(),
+        guard_path
+            .with_file_name(PIVAN_TOOL_PROMPT_WORDING_FILE)
+            .to_string_lossy()
+            .to_string(),
         // Native CLI package resources precede discovered skills and prompts.
         // Plain --skill additions do not; this package has no executable extension.
         "--extension".to_string(),
@@ -1012,6 +1021,15 @@ fn materialize_pivan_session_catalog(path: &Path) -> Result<(), String> {
         result.map_err(|error: std::io::Error| {
             format!("Failed to materialize Pi session catalog extension: {error}")
         })?;
+    }
+    Ok(())
+}
+
+fn materialize_pivan_tool_prompt_wording(path: &Path) -> Result<(), String> {
+    if fs::read_to_string(path).ok().as_deref() != Some(PIVAN_TOOL_PROMPT_WORDING_SOURCE) {
+        crate::atomic_file::replace(path, PIVAN_TOOL_PROMPT_WORDING_SOURCE.as_bytes()).map_err(
+            |error| format!("Failed to materialize Pi tool prompt wording extension: {error}"),
+        )?;
     }
     Ok(())
 }
