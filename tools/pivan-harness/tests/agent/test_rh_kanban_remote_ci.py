@@ -128,7 +128,6 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             metadata = json.loads((task / "kanban.json").read_text())
             self.assertEqual(metadata["stopConditions"], ["hosted-ci"])
             self.assertEqual(len(metadata["remoteCi"]["activeRequests"]), 1)
-            self.assertFalse(mod.retained_contract_passed(metadata, metadata["remoteCi"]["activeRequests"][0], require_job_coverage=True))
 
     def test_monitoring_enrollment_cannot_substitute_for_explicit_workflow_coverage(self):
         with tempfile.TemporaryDirectory() as tmp:

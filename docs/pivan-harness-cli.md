@@ -124,7 +124,7 @@ The internal observe entry (`rh-kanban-remote-ci.py observe`, used by the app's 
 
 [Monitoring workflows](monitoring-workflows.md#protected-branch-health-t1625) owns what observation does: 72-hour task-reference eligibility, latest-execution reporting, saved CI=no omission, metadata reuse and 180-second cadence, retained history and frozen results, budgets, aliases and limits. A monitoring result is never saved merge setup, finite delivery proof or a passed check.
 
-Explicit saved hosted-CI gates keep their independently provider-bound workflow/per-job requirements. A repository monitoring receipt cannot satisfy them; missing coverage contract refuses even if monitoring enrollment succeeded. Protection discovery never overwrites saved checked-merge setup below. No live migration, notification replay or worker start follows.
+Explicit saved hosted-CI gates require a separate provider-bound workflow and saved check scope. A repository monitoring receipt cannot satisfy them; missing enrollment identity refuses even if monitoring enrollment succeeded. Protection discovery never overwrites saved checked-merge setup below. No live migration, notification replay or worker start follows.
 
 ## Exact delayed merge handoff
 

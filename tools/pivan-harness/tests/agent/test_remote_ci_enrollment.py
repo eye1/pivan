@@ -1,3 +1,4 @@
+from fixtures.retained_ci_contract import retained_contract_passed
 import copy
 import json
 import tempfile
@@ -300,7 +301,7 @@ def test_enriched_retirement_survives_public_process_restart_without_reactivatio
         legacy = copy.deepcopy(receipt)
         legacy.pop("enrollmentIdentity")
         before_legacy = copy.deepcopy(legacy)
-        mod.retained_contract_passed({"remoteCi": {"activeRequests": [], "runHistory": [legacy]}}, enriched)
+        retained_contract_passed(mod, {"remoteCi": {"activeRequests": [], "runHistory": [legacy]}}, enriched)
         assert legacy == before_legacy and "enrollmentIdentity" not in legacy
         assert not hasattr(mod, "dedupe_history")
 

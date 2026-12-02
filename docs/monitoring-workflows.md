@@ -352,7 +352,7 @@ receipt and optional finite context. Duplicate activity coalesces; it does not
 reconcile old task failure history. Registration is neither CI completion nor
 coverage proof. Inspect partial/busy/refused effects before retrying accepted work.
 
-Explicit saved hosted-CI gates retain their independent legacy contract. Missing
+Explicit saved hosted-CI gates retain their separate enrollment contract. Missing
 provider-bound workflow identity refuses with monitoring enrolled but hosted gate
 unresolved, not an enrollment-as-coverage shortcut. Legacy sparse/rich workflow
 binding, immutable `enrollmentIdentity`, additive required checks and typed coverage
@@ -415,22 +415,13 @@ delivery. No lifecycle state grants merge, repair, Start, release or cleanup.
 
 <a id="incremental-obligation-resolution-t1238"></a>
 
-## Incremental obligation resolution
+## Retained CI receipts and enrollment reuse
 
-This section is retained **independent historical per-job hosted coverage**, not
-routine branch monitoring or current checked-merge admission. Its consumers include
-explicit hosted requirements and retained/worktree proof readers. They must not
-accept repository enrollment, branch green or an outcome-only legacy receipt as
-per-job proof. `require_job_coverage=True` remains independent.
-
-Actual failed/timed-out executable jobs need actual successful replacements,
-including sparse enrollment/previously unlisted failures. Missing unaffected jobs
-may inherit a real earlier pass only after complete supported provider input trees
-prove unchanged source/config/dependencies. Reviewed workflow/classifier Git blob
-bindings define this old per-job mapping; unknown versions, malformed/truncated
-inputs, changed shared inputs, incomplete topology and missing failed-job replacement
-refuse. Input equality is not revision inclusion. Conditional skips remain raw skips
-and require the applicable original/replacement proof; no synthetic jobs are added.
+Saved CI receipts remain readable in Task Details and can prevent duplicate explicit
+hosted-CI enrollment when exact request identity and provider evidence agree. Raw
+job conclusions and adverse history are preserved. A receipt is not a fresh
+required check, and repository enrollment alone is not proof of success. The harness
+does not reconstruct per-job coverage by interpreting old workflow versions.
 
 <a id="successful-same-run-reruns-t1373"></a>
 
@@ -447,15 +438,12 @@ Later adverse attempts cannot borrow older success.
 
 <a id="complementary-incremental-repair-witnesses-t1297"></a>
 
-### Complementary incremental repair witnesses
+### Retained repair incidents
 
-An actual intermediate passing job can satisfy its own earlier failure only with
-supported input, complete matrix/job identity, single-attempt/order and inclusion
-proof. A later applicable failure invalidates that pass. Other failed jobs remain
-raw failures; unknown inputs, incomplete jobs or retry ambiguity stay unresolved.
 Frozen [repair cohort](../tools/pivan-harness/tests/fixtures/incremental-repair-cohort.md)
 and [captured incidents](../tools/pivan-harness/tests/fixtures/remote-ci-incidents.md)
-retain their provenance, not new current-task alarm obligations.
+retain their original receipts. A later workflow result does not rewrite an older
+job result or create a synthetic job.
 
 <a id="canonical-coverage-reader-compatibility-t1275"></a>
 

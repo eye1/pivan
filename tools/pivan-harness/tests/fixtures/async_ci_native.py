@@ -39,14 +39,6 @@ def setup(root, *, matrix=False):
         (task / "kanban.json").write_text(json.dumps(metadata))
         (root / "pr.json").write_text(json.dumps(pr))
         (root / "jobs.json").write_text(json.dumps({"100": original, "200": original, "201": repair}))
-        from incremental_ci_coverage import SUPPORTED_INPUTS
-        trees = {}
-        for revision in ("abc123", "merge123", "correction123"):
-            files = {**SUPPORTED_INPUTS, "src/App.tsx": "unchanged", "src-tauri/src/measurement_storage.rs": revision,
-                     "release-notes/unreleased/T1238.md": revision}
-            trees[revision] = {"truncated": False, "tree": [{"path": path, "type": "blob", "sha": sha}
-                               for path, sha in files.items()]}
-        (root / "trees.json").write_text(json.dumps(trees))
     (root / ".agents/skills").mkdir(parents=True)
     provider = root / ".test-bin/gh"
     provider.parent.mkdir(exist_ok=True)
@@ -78,9 +70,6 @@ if args[:2] == ['run', 'list']:
 elif args[:2] == ['run', 'view']:
     jobs = json.loads(pathlib.Path('jobs.json').read_text())[args[2]] if pathlib.Path('jobs.json').exists() else [dict(name='CI', status='completed', conclusion='success' if int(args[2]) % 2 else 'failure', url=None)]
     print(json.dumps(dict(jobs=jobs)))
-elif args[:1] == ['api'] and '/git/trees/' in args[1]:
-    revision = args[1].split('/git/trees/')[1].split('?')[0]
-    print(json.dumps(json.loads(pathlib.Path('trees.json').read_text())[revision]))
 elif args[:2] == ['pr', 'view']:
     if pathlib.Path('prs.json').exists():
         catalog = json.loads(pathlib.Path('prs.json').read_text())

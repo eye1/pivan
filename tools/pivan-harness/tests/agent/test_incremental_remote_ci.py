@@ -25,7 +25,7 @@ def fixture(tmp_path):
 def observe(request, runs, original, repair):
     with patch.object(mod, "candidate_runs", return_value=runs), patch.object(mod, "base_sha_covered", return_value=True), patch.object(
         mod, "relevant_checks", side_effect=lambda repo, run, names: original if mod.run_id(run) == 100 else repair
-    ), patch.object(mod, "unchanged_check_inputs", return_value=True, create=True):
+    ):
         return mod.observe_request(request)
 
 
@@ -53,29 +53,6 @@ def test_alarm_uses_current_outcome_not_historical_job_enumeration(tmp_path, rep
     if replacement:
         repair.append(job("Rust Tests", replacement))
     assert (observe(request, runs, original, repair)[0] == "success-cleared") == (replacement in {None, "skipped", "neutral"})
-
-
-@pytest.mark.parametrize("checks", [[], [{"name": "CI", "status": "in_progress", "conclusion": None}],
-    [{"name": "Unknown conditional", "status": "completed", "conclusion": "skipped"}]])
-def test_green_badge_with_empty_scope_requires_complete_proven_jobs(tmp_path, checks):
-    _, request, runs, _, _ = fixture(tmp_path)
-    request["requiredChecks"] = []
-    assert not mod.effective_checks_passed(request, runs[1], checks, [])[0]
-
-
-def test_input_queries_are_cached_only_within_one_decision(tmp_path):
-    _, request, runs, original, repair = fixture(tmp_path)
-    import test_incremental_ci_inputs as inputs
-    def query(args):
-        return inputs.tree({**inputs.coverage.SUPPORTED_INPUT_VERSIONS[1],
-                            "src-tauri/src/measurement_storage.rs": "old" if "abc123?" in args[1] else "new"})
-    success = {**runs[1], "headSha": "def456"}
-    failed = {**runs[0], "headSha": "abc123", "checks": original}
-    with patch.object(mod, "_gh_json", side_effect=query) as provider:
-        assert mod.effective_checks_passed(request, success, repair, [failed])[0]
-        assert provider.call_count == 2
-        assert mod.effective_checks_passed(request, success, repair, [failed])[0]
-        assert provider.call_count == 4
 
 
 @pytest.mark.parametrize("change", ["revision", "checks", "workflow", "pr", "repository"])
@@ -116,17 +93,6 @@ def test_concurrent_retirement_and_noop_registration_refuse_stale_facts(tmp_path
     path.write_text(original + " ")
     with pytest.raises(SystemExit, match="concurrently changed"):
         mod.atomic_write_if_changed(path, original, json.loads(original))
-
-
-def test_alarm_recovery_needs_no_input_equivalence_and_keeps_raw_failure(tmp_path):
-    _, request, runs, original, repair = fixture(tmp_path)
-    with patch.object(mod, "candidate_runs", return_value=runs), patch.object(mod, "base_sha_covered", return_value=True), patch.object(
-        mod, "relevant_checks", side_effect=lambda repo, run, names: original if mod.run_id(run) == 100 else repair
-    ), patch.object(mod, "unchanged_check_inputs", side_effect=RuntimeError("incremental CI proof unavailable: incomplete provider input tree")):
-        action, updated, history = mod.observe_request(request)
-    assert action == "success-cleared" and updated is None
-    assert history[0]["checks"] == original and history[0]["conclusion"] == "failure"
-    assert history[-1]["checks"] == repair and history[-1]["conclusion"] == "success"
 
 
 def test_enrichment_reuses_immutable_active_id_and_preserves_failure(tmp_path):

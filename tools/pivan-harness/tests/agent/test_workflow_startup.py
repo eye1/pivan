@@ -1,3 +1,4 @@
+from fixtures.retained_ci_contract import retained_contract_passed
 import copy
 import json
 from unittest.mock import patch
@@ -43,7 +44,7 @@ def test_startup_repair_preserves_id_raw_failure_controls_and_registration(tmp_p
         success = next(h for h in after['remoteCi']['runHistory'] if h['conclusion'] == 'success')
         assert success['runId'] == REPAIR and success['requestIds'] == [request['requestId']]
         assert [j['name'] for j in success['checks']] == ['unit']
-        assert mod.retained_contract_passed(after, request)
+        assert retained_contract_passed(mod, after, request)
         assert query.call_count < 50
         path.write_text(json.dumps(after))
         settled = path.read_bytes()
@@ -144,12 +145,12 @@ def test_retained_startup_coverage_rebinds_complete_provider_proof(tmp_path):
     with patch.object(mod,'_gh_json',side_effect=query_for(data)):
         action, _, after = proof_fixture(task/'kanban.json')
         assert action == 'success-cleared'
-        assert mod.retained_contract_passed(after,request)
+        assert retained_contract_passed(mod, after,request)
     for key,response in data['responses'].items():
         if 'jobs?' in json.loads(key)[-1] and str(FAILED) in json.loads(key)[-1]:
             response['data']['total_count']=1
     with patch.object(mod,'_gh_json',side_effect=query_for(data)):
-        assert not mod.retained_contract_passed(after,request)
+        assert not retained_contract_passed(mod, after,request)
 
 
 def test_later_original_revision_failure_cannot_borrow_earlier_repair(tmp_path):

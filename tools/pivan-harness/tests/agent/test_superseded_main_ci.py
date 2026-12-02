@@ -4,7 +4,6 @@ from unittest.mock import patch
 import pytest
 import test_rh_kanban_remote_ci as remote
 from fixtures import real_ci_incidents, superseded_main_ci as fixture
-import incremental_ci_coverage
 
 mod = remote.mod
 
@@ -42,9 +41,7 @@ def test_alarm_zero_jobs_is_independent_of_coverage_fingerprints(tmp_path):
                 if json.loads(key)[:2] == ['run', 'list'] and len(response['data']) == 3)
     cancelled = runs[-1]
     with patch.object(mod, '_gh_json', side_effect=query_for(data)):
-        assert mod.proven_empty_cancellation(request, cancelled, [])
-    with pytest.raises(RuntimeError, match='unsupported workflow/classifier inputs'):
-        incremental_ci_coverage.cancelled_before_jobs(query_for(data), request['repository'], cancelled)
+        assert mod.proven_empty_adverse(request, cancelled, [])
 
 
 @pytest.mark.parametrize('fault', ['repository', 'path', 'workflow-id', 'branch', 'head', 'attempt', 'bool-attempt',
@@ -85,7 +82,7 @@ def test_unproven_empty_cancellation_never_satisfies_legacy_proof(tmp_path, faul
         if fault == 'unbound-path':
             runs = next(response['data'] for key, response in data['responses'].items()
                         if json.loads(key)[:2] == ['run', 'list'] and len(response['data']) == 3)
-            assert not mod.proven_empty_cancellation(metadata['remoteCi']['activeRequests'][0], runs[-1], [])
+            assert not mod.proven_empty_adverse(metadata['remoteCi']['activeRequests'][0], runs[-1], [])
         else:
             action, _, _ = mod.observe_request(metadata['remoteCi']['activeRequests'][0], history=metadata['remoteCi']['runHistory'])
             assert action != 'success-cleared'

@@ -3,7 +3,6 @@ from collections import Counter
 
 import test_rh_kanban_remote_ci as remote
 from incremental_ci_jobs import job
-from incremental_ci_coverage import SUPPORTED_INPUTS
 
 mod = remote.mod
 NOW = "2026-10-10T16:30:00Z"
@@ -58,10 +57,6 @@ class Provider:
             return {"jobs": jobs}
         if args[0] == "api" and "/compare/" in args[1]:
             return {"status": "ahead"}
-        if args[0] == "api" and "/git/trees/" in args[1]:
-            files = {**SUPPORTED_INPUTS, "src/App.tsx": "same", "src-tauri/src/measurement_storage.rs":
-                     "old" if before + "?" in args[1] else "new"}
-            return {"truncated": False, "tree": [{"path": path, "sha": sha, "type": "blob"} for path, sha in files.items()]}
         raise AssertionError(f"unexpected provider query: {args}")
 
 

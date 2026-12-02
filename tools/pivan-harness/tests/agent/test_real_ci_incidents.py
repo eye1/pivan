@@ -1,3 +1,4 @@
+from fixtures.retained_ci_contract import retained_contract_passed
 import copy
 import json
 import subprocess
@@ -35,7 +36,7 @@ def test_captured_incident_proof_and_retained_registration_without_packet_writes
         after['remoteCi']['activeRequests'] = []
         after['remoteCi']['runHistory'].extend(proof if isinstance(proof, list) else [proof])
         assert all(old in after['remoteCi']['runHistory'] for old in before['remoteCi']['runHistory'])
-        assert mod.retained_contract_passed(after, request)
+        assert retained_contract_passed(mod, after, request)
         path.write_text(json.dumps(after))
         settled = path.read_bytes()
         assert not mod.upsert_request(path, request)['changed']
