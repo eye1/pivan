@@ -90,7 +90,7 @@ async function fixture(expanded: boolean) {
     for (let tick = 0; tick < 20; tick++) {
       act(() => {
         store.dispatch(gitDiffPathSelected(`/ws/fact-${tick}`));
-        store.dispatch(harnessSlice.actions.agentBusy({ sessionId: 7, now: tick }));
+        store.dispatch(harnessSlice.actions.agentBusy({ sessionId: 7 }));
       });
       view.rerender(
         <Provider stabilityCheck="always" store={store}>

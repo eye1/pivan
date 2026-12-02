@@ -29,9 +29,6 @@ vi.mock("../features/session-launch/hooks/usePiSessionShell", () => ({
 vi.mock("../surfaces/PiSessionPanel", () => ({
   PiSessionHarnessDock: () => <div data-testid="retained-session-dock" />,
 }));
-vi.mock("../features/cockpit/hooks/useCockpitAutoSelect", () => ({
-  useCockpitAutoSelect: vi.fn(),
-}));
 vi.mock("../services/git", async (original) => ({
   ...(await original<typeof import("../services/git")>()),
   observeGitComparison: vi.fn(async (root: string): Promise<GitComparison> => ({
@@ -121,7 +118,6 @@ it.each([1, 2])(
           byId: {
             1: {
               taskPath: task.path,
-              cockpitDiffSelection: null,
               cockpitChecklistPath: null,
               cockpitChecklistContent: "",
               cockpitTracePath: null,
@@ -164,7 +160,7 @@ it.each([1, 2])(
     }
     fireEvent.scroll(list);
     fireEvent.scroll(initial);
-    fireEvent.click(screen.getByRole("button", { name: /^Diff/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Plan/i }));
     expect([list.scrollTop, initial.scrollTop, initial.scrollLeft]).toEqual([0, 0, 0]);
     expect(screen.getByTestId("retained-session-dock")).toBe(dock);
     act(() => {

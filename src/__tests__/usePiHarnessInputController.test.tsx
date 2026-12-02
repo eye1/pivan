@@ -77,13 +77,11 @@ function renderController({
     (props: { sessionId: string; promptHistoryEntries: readonly string[] }) => {
       const [inputText, setInputText] = useState(initialInput);
       const inputRef = useRef<HTMLTextAreaElement | null>(textarea);
-      const pendingCockpitPromptRef = useRef<string | null>(null);
       const controller = usePiHarnessInputController({
         sessionId: props.sessionId,
         inputText,
         setInputText,
         inputRef,
-        pendingCockpitPromptRef,
         isRunning,
         session,
         isCompacting,
@@ -265,13 +263,11 @@ describe("usePiHarnessInputController", () => {
     const { result } = renderHook(() => {
       const [inputText, setInputText] = useState("");
       const inputRef = useRef<HTMLTextAreaElement | null>(textarea);
-      const pendingCockpitPromptRef = useRef<string | null>(null);
       const controller = usePiHarnessInputController({
         sessionId: "s1",
         inputText,
         setInputText,
         inputRef,
-        pendingCockpitPromptRef,
         isRunning: false,
         isCompacting: false,
         setIsCompacting: vi.fn(),
@@ -407,13 +403,11 @@ describe("usePiHarnessInputController", () => {
     const { result } = renderHook(() => {
       const [inputText, setInputText] = useState("/login anthropic");
       const inputRef = useRef<HTMLTextAreaElement | null>(document.createElement("textarea"));
-      const pendingCockpitPromptRef = useRef<string | null>(null);
       const controller = usePiHarnessInputController({
         sessionId: "s1",
         inputText,
         setInputText,
         inputRef,
-        pendingCockpitPromptRef,
         isRunning: false,
         isCompacting: false,
         setIsCompacting: vi.fn(),
@@ -476,13 +470,11 @@ describe("usePiHarnessInputController", () => {
       function Composer() {
         const [inputText, setInputText] = useState("existing draft");
         const inputRef = useRef<HTMLTextAreaElement | null>(null);
-        const pendingCockpitPromptRef = useRef<string | null>(null);
         const controller = usePiHarnessInputController({
           sessionId: "s1",
           inputText,
           setInputText,
           inputRef,
-          pendingCockpitPromptRef,
           isRunning: false,
           isCompacting: false,
           setIsCompacting: vi.fn(),

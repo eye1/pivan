@@ -33,7 +33,6 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
       thinking: false,
       operator: false,
     },
-    cockpitDiffFilters: { worktree: true, scratch: false, taskHarness: false },
     cockpitAiSelection: null,
     cockpitAiToolGroups: { read: false, write: false, other: false },
     smokeScreenshotBySession: {},
@@ -78,31 +77,6 @@ describe("fresh Sidebar initialization", () => {
     const changed = freshSlice.reducer(initial, freshSlice.actions.sidebarViewChanged("diff"));
     expect(changed.sidebarView).toBe("diff");
     expect(storage["pivan.sidebar-view"]).toBe('"tasks"');
-    expect(localStorage.setItem).not.toHaveBeenCalled();
-  });
-});
-
-describe("Diff categories", () => {
-  it("allows all off, never persists, and resets at new store startup", () => {
-    let state = reducer(undefined, { type: "@@INIT" });
-    expect(state.cockpitDiffFilters).toEqual({
-      worktree: true,
-      scratch: false,
-      taskHarness: false,
-    });
-    state = reducer(state, actions.cockpitDiffCategoryToggled("worktree"));
-    expect(state.cockpitDiffFilters).toEqual({
-      worktree: false,
-      scratch: false,
-      taskHarness: false,
-    });
-    state = reducer(state, actions.cockpitDiffCategoryToggled("scratch"));
-    expect(state.cockpitDiffFilters.scratch).toBe(true);
-    expect(reducer(undefined, { type: "@@INIT" }).cockpitDiffFilters).toEqual({
-      worktree: true,
-      scratch: false,
-      taskHarness: false,
-    });
     expect(localStorage.setItem).not.toHaveBeenCalled();
   });
 });
@@ -435,8 +409,8 @@ describe("uiPrefsSlice — hideDoneToggled", () => {
 
 describe("uiPrefsSlice — cockpitRailPanelSet", () => {
   it("switches active cockpit tab", () => {
-    const state = reducer(undefined, actions.cockpitRailPanelSet("diff"));
-    expect(state.activeCockpitRailPanel).toBe("diff");
+    const state = reducer(undefined, actions.cockpitRailPanelSet("git"));
+    expect(state.activeCockpitRailPanel).toBe("git");
   });
 
   it("switches to the Session cockpit tab", () => {

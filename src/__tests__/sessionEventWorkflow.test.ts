@@ -87,8 +87,6 @@ const eventKeys = [
   "handleToolUse",
   "handleToolCallUpdate",
   "handleToolResult",
-  "handleFileEditing",
-  "handleFileEdited",
   "handleQuestion",
   "handleDone",
   "handleAgentStart",
@@ -157,10 +155,8 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
     responseMeasurementReceived: record("responseMeasurementReceived"),
     agentBusy: record("agentBusy"),
     agentIdle: record("agentIdle"),
-    fileEditing: record("fileEditing"),
     harnessSessionEnded: record("harnessSessionEnded"),
     cockpitSessionRemoved: record("cockpitSessionRemoved"),
-    diffRecordsClearedForSession: record("diffRecordsClearedForSession"),
     clearActivity: record("clearActivity"),
     sessionIdentityChanged: record("sessionIdentityChanged"),
     sessionPathUpdated: record("sessionPathUpdated"),
@@ -173,9 +169,6 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
     refreshCommands: vi.fn(),
     refreshSettings: vi.fn(),
     probeState: vi.fn(() => ({ requestId: `probe-${++probeSequence}`, sent: Promise.resolve() })),
-    canonicalPath: (path) => path,
-    diffRecordId: (sid, tool, path) => `${sid}:${tool}:${path}`,
-    processPiRpcFileEdited: vi.fn(),
     processGuidedTaskCreationEvidence: vi.fn(),
     persistKanbanSchedulerSessionCost: vi.fn(),
     persistGuidedCreatePlanningSessionCost: vi.fn(),
@@ -198,7 +191,6 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
     },
     sessionId: "s1",
     cockpitSessionId,
-    takePromptPreview: () => "prompt",
     facts,
     effects,
     clock,
@@ -1802,7 +1794,7 @@ describe("session event application workflow", () => {
     workflow.dispose();
   });
 
-  it("coalesces tool previews and prevents duplicate file-result ingestion", async () => {
+  it("coalesces tool previews and carries the result diff inline", async () => {
     const f = fixture({}, 7);
     const workflow = f.start();
     await workflow.ready;
@@ -1820,14 +1812,6 @@ describe("session event application workflow", () => {
       },
     ]);
     const diffPayload = { before: "", after: "a" };
-    f.handlers.handleFileEdited!({
-      sessionId: "s1",
-      cockpitSessionId: 7,
-      toolUseId: "tool",
-      name: "write",
-      filePath: "a",
-      diffPayload,
-    });
     f.handlers.handleToolResult!({
       sessionId: "s1",
       cockpitSessionId: 7,
@@ -1836,10 +1820,9 @@ describe("session event application workflow", () => {
       isError: false,
       diffPayload,
     });
-    expect(f.effects.processPiRpcFileEdited).toHaveBeenCalledTimes(1);
     expect(f.published).toContainEqual({
       kind: "toolUseEnded",
-      payload: expect.objectContaining({ diffRecordId: "7:tool:a", diffPayload: undefined }),
+      payload: expect.objectContaining({ diffPayload }),
     });
     workflow.dispose();
   });

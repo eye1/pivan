@@ -8,13 +8,7 @@ import {
   refreshPiRpcStats,
 } from "../../../services/piRpcRefresh";
 import {
-  buildPiRpcDiffRecordId,
-  canonicalizeDiffPath,
-  diffPayloadIdentity,
-} from "../../../shared/diffRecords";
-import {
   processGuidedTaskCreationEvidence,
-  processPiRpcFileEdited,
   reconcileTaskCreatedReceipts,
 } from "../../../store/thunks/harnessThunks";
 import { persistGuidedCreatePlanningSessionCost } from "../../kanban/state/kanbanCostThunks";
@@ -71,17 +65,6 @@ export function createSessionEffects(
     refreshCommands: refreshPiRpcCommands,
     refreshSettings: refreshPiRpcSettings,
     probeState: probePiRpcState,
-    canonicalPath: (path) => canonicalizeDiffPath(path, workspaceRoot),
-    diffRecordId: (sessionId, toolCallId, path, payload) =>
-      buildPiRpcDiffRecordId({
-        sessionId,
-        toolCallId,
-        path: canonicalizeDiffPath(path, workspaceRoot),
-        payloadIdentity: payload ? diffPayloadIdentity(payload) : undefined,
-      }),
-    processPiRpcFileEdited: (payload) => {
-      void dispatch(processPiRpcFileEdited(payload));
-    },
     processGuidedTaskCreationEvidence: (payload) => {
       void dispatch(processGuidedTaskCreationEvidence(payload));
     },

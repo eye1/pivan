@@ -218,7 +218,6 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         toolUseId: entry.toolUseId,
         ...(entry.toolName ? { toolName: entry.toolName } : {}),
         ...(entry.filePath ? { filePath: entry.filePath } : {}),
-        ...(entry.diffRecordId ? { diffRecordId: entry.diffRecordId } : {}),
         isError: entry.isError,
         resultMeta,
         ...(typeof exactResultBytes === "number" &&
@@ -310,7 +309,7 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
 }
 
 function isDiffActivityEntry(entry: PiRpcActivityEntry): boolean {
-  return entry.type === "tool-result" && Boolean(entry.diffRecordId || entry.diffPayload);
+  return entry.type === "tool-result" && Boolean(entry.diffPayload);
 }
 
 function hydrateRefQueueKey(entry: PiRpcActivityEntry): string | null {
@@ -418,10 +417,9 @@ function compactHistoricalActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntr
 
     if (isDiffActivityEntry(entry)) {
       diffEntriesSeenFromNewest += 1;
-      const hasExternalDiffRecord = entry.type === "tool-result" && Boolean(entry.diffRecordId);
       if (
         diffEntriesSeenFromNewest <= DIFF_ACTIVITY_WINDOW &&
-        (hasExternalDiffRecord || isLatestEntry || bodyChars === 0 || withinBodyBudget)
+        (isLatestEntry || bodyChars === 0 || withinBodyBudget)
       ) {
         markRaw(index, bodyChars);
       }

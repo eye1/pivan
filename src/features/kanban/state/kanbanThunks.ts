@@ -83,7 +83,6 @@ function createRunCapabilities(
   dispatch: AppDispatch,
   getState: () => RootState,
   stayInKanban: boolean,
-  workspaceRoot = getState().workspace.summary?.root,
 ): KanbanRunCapabilities {
   return {
     files: {
@@ -149,16 +148,8 @@ function createRunCapabilities(
       running: (id) => {
         dispatch(turnRunning(id));
       },
-      history: ({ rpcSessionId, cockpitSessionId, ...history }) => {
-        if (
-          !publishResumedSessionHistory({
-            dispatch,
-            rpcSessionId,
-            cockpitSessionId,
-            workspaceRoot,
-            history,
-          })
-        )
+      history: ({ rpcSessionId, ...history }) => {
+        if (!publishResumedSessionHistory({ dispatch, rpcSessionId, history }))
           throw new Error("Obsolete resumed session history identity");
       },
       userInput: (sessionId, text) => {
@@ -227,7 +218,6 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
         dispatch as AppDispatch,
         () => getState() as RootState,
         false,
-        workspace.root,
       );
       const start = capabilities.sessions.start;
       capabilities.sessions.start = (...args) => {

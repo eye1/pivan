@@ -59,51 +59,6 @@ pub fn hydrated_entry_matches(
     true
 }
 
-/// Recorded edits are a separate read projection from the bounded transcript tail.
-/// Keep original order, successful correlated pairs and their prompt context only.
-/// Failed/unfinished calls and unrelated transcript bodies never enter this projection.
-pub fn resumed_edit_activity_entries(entries: &[JsonValue]) -> Vec<JsonValue> {
-    use std::collections::{HashMap, HashSet};
-    let mut calls = HashMap::new();
-    let mut selected = HashSet::new();
-    let mut prompt = None;
-    for (index, entry) in entries.iter().enumerate() {
-        match entry["type"].as_str() {
-            Some("user-input") => prompt = Some(index),
-            Some("tool-use") => {
-                if let Some(id) = entry["id"].as_str() {
-                    calls.insert(id, (index, prompt));
-                }
-            }
-            Some("tool-result") if entry["isError"] != true => {
-                let Some((call_index, call_prompt)) =
-                    entry["toolUseId"].as_str().and_then(|id| calls.get(id))
-                else {
-                    continue;
-                };
-                let name = entry["toolName"]
-                    .as_str()
-                    .or_else(|| entries[*call_index]["name"].as_str())
-                    .unwrap_or("");
-                if name.eq_ignore_ascii_case("edit") || name.eq_ignore_ascii_case("write") {
-                    selected.insert(*call_index);
-                    selected.insert(index);
-                    if let Some(prompt_index) = call_prompt {
-                        selected.insert(*prompt_index);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    entries
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| selected.contains(index))
-        .map(|(_, entry)| entry.clone())
-        .collect()
-}
-
 pub fn bounded_session_activity_entries(
     entries: Vec<JsonValue>,
     max_entries: usize,

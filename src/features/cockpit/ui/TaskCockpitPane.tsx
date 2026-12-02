@@ -1,6 +1,4 @@
 import { useCallback, useMemo, useRef, useState, type ComponentProps } from "react";
-import { useCockpitDiffRoot } from "../hooks/useCockpitDiffRoot";
-import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
 import { ManualPiSessionDialog } from "../../../components/ManualPiSessionDialog";
 import { useCockpitWidgetAnalysisAction } from "../hooks/useCockpitWidgetAnalysisAction";
 import { useCockpitFrictionProposalAction } from "../hooks/useCockpitFrictionProposalAction";
@@ -19,8 +17,6 @@ import {
   selectCockpitPlan,
   selectCockpitTechSpec,
   selectCockpitArtifactView,
-  selectCockpitSessionFiles,
-  selectCockpitDiffFilters,
 } from "../state/cockpitSelectors";
 import {
   selectPiRpcActivityLogForSession,
@@ -33,17 +29,14 @@ import {
   selectLiveCockpitSessionId,
   selectLivePiRpcSessionId,
 } from "../../../store/selectors/harnessSelectors";
-import { selectCockpitDiffSelection } from "../state/sessionsSelectors";
 import { openTaskArtifactForTask } from "../../editor/commands";
 import { resumeKanbanSchedulerDispatcher } from "../../kanban/state/kanbanThunks";
 import { revealFileInProjectBrowser } from "../../workspace";
 import {
   cockpitAiActivityCategoryEnabledSet,
   cockpitAiToolGroupEnabledSet,
-  cockpitDiffCategoryToggled,
   cockpitRailPanelSet,
 } from "../../../store/slices/uiPrefsSlice";
-import { agentDiffTabOpened } from "../../editor/state/tabsSlice";
 import type { TaskSummary } from "../../../types";
 import { findTaskForPath } from "../../workspace/model/project-tree";
 import { deriveKanbanCards, getKanbanLaneTitle } from "../../kanban/model/kanbanBoard";
@@ -70,7 +63,6 @@ import { SmokeScreenshots } from "./SmokeScreenshots";
 import { selectSmokeScreenshotSelection } from "../../../store/selectors/uiPrefsSelectors";
 import { chooseSmokeScreenshot } from "../../../store/thunks/smokeScreenshotThunks";
 import { useSmokeScreenshotList } from "../hooks/useSmokeScreenshotList";
-import { TaskCockpitDiffTab } from "./TaskCockpitDiffTab";
 import { TaskCockpitGitStateTab, type GitOpeningFocus } from "./TaskCockpitGitStateTab";
 import { useTaskComparisons } from "../../git/hooks/useTaskGitInventory";
 import { TaskCockpitHeader, TaskCockpitTabs } from "./TaskCockpitShell";
@@ -110,7 +102,7 @@ function useAiToolGroupChange() {
 
 // TaskCockpitPane — main live cockpit surface.
 // T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
-// friction, plan, tech spec, diff, and general session context live inside cockpit tabs.
+// friction, plan, tech spec and general session context live inside cockpit tabs.
 
 const NO_COMPARISON_ROOTS: ReturnType<typeof taskComparisonRoots> = [];
 
@@ -248,11 +240,6 @@ export function TaskCockpitPane() {
   const activityAvailable = useAppSelector((s) =>
     Boolean(livePiRpcSessionId && s.piRpc.sessions[livePiRpcSessionId]),
   );
-  const diffRoot = useCockpitDiffRoot(workspace?.root ?? null);
-  const diffFilters = useAppSelector(selectCockpitDiffFilters);
-  const cockpitSessionFiles = useAppSelector((state) =>
-    selectCockpitSessionFiles(state, diffRoot.root),
-  );
   const piRpcActivityLog = useAppSelector((s: RootState) =>
     selectPiRpcActivityLogForSession(s, livePiRpcSessionId),
   );
@@ -293,7 +280,6 @@ export function TaskCockpitPane() {
     livePiRpcSessionId ? (s.piRpc.sessions[livePiRpcSessionId]?.isRunning ?? false) : false,
   );
 
-  const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
   const smokeSelection = useAppSelector((state) =>
@@ -375,15 +361,11 @@ export function TaskCockpitPane() {
     onToolGroupChange: handleAiToolGroupChange,
   });
 
-  useCockpitAutoSelect(liveCockpitSessionId, cockpitSessionFiles, diffRoot.status !== "loading");
-
-  const { handleInspectTool, handleReadFileOpen, handleMarkdownLinkClick, selectDiff } =
-    useCockpitCommands({
-      livePiRpcSessionId,
-      liveCockpitSessionId,
-      inspectionSessionPath,
-      inspectionActivityGeneration,
-    });
+  const { handleInspectTool, handleReadFileOpen, handleMarkdownLinkClick } = useCockpitCommands({
+    livePiRpcSessionId,
+    inspectionSessionPath,
+    inspectionActivityGeneration,
+  });
 
   const selectedCompactIds =
     activeCockpitTab !== "ai"
@@ -603,21 +585,6 @@ export function TaskCockpitPane() {
             }}
           />
         );
-      case "diff":
-        return (
-          <TaskCockpitDiffTab
-            key={liveCockpitSessionId}
-            files={cockpitSessionFiles}
-            selected={cockpitDiffSelection}
-            filters={diffFilters}
-            rootStatus={diffRoot.status}
-            workspaceRoot={workspaceRoot}
-            onCategoryToggle={(category) => dispatch(cockpitDiffCategoryToggled(category))}
-            onSelect={selectDiff}
-            onRevealFile={(filePath) => dispatch(revealFileInProjectBrowser({ filePath }))}
-            onOpenAgentDiffTab={(path, edits) => dispatch(agentDiffTabOpened({ path, edits }))}
-          />
-        );
       case "git":
         return null; // Lazily mounted stable panel below retains same-context review mechanics.
       case "ai":
@@ -666,7 +633,6 @@ export function TaskCockpitPane() {
         frictionBadgeCount={frictionEntryCount}
         smokeBadgeCount={smokeMetadata.files.length}
         checklistProgress={checklistProgress}
-        diffBadgeCount={cockpitSessionFiles.length}
         gitBadgeCount={gitBadge}
         onSelectTab={(tabId) => dispatch(cockpitRailPanelSet(tabId))}
       />

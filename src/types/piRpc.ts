@@ -43,23 +43,6 @@ export interface PiRpcToolResultPayload {
   origin?: ToolLogOrigin;
 }
 
-export interface PiRpcFileEditingPayload {
-  sessionId: string;
-  cockpitSessionId: number;
-  toolUseId: string;
-  name: string;
-  filePath: string;
-}
-
-export interface PiRpcFileEditedPayload {
-  sessionId: string;
-  cockpitSessionId: number;
-  toolUseId: string;
-  name: string;
-  filePath: string;
-  diffPayload: PiRpcDiffPayload;
-}
-
 export interface PiRpcToolCallUpdatePayload {
   sessionId: string;
   id: string;

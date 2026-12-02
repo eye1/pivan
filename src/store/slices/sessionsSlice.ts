@@ -1,9 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { CockpitDiffSelection } from "../../shared/cockpitFacts";
 
 export interface SessionState {
   taskPath: string | null;
-  cockpitDiffSelection: CockpitDiffSelection | null;
   cockpitChecklistPath: string | null;
   cockpitChecklistContent: string;
   cockpitTracePath: string | null;
@@ -38,7 +36,6 @@ export interface SessionsState {
 function createEmptySession(): SessionState {
   return {
     taskPath: null,
-    cockpitDiffSelection: null,
     cockpitChecklistPath: null,
     cockpitChecklistContent: "",
     cockpitTracePath: null,
@@ -92,17 +89,6 @@ export const sessionsSlice = createSlice({
       }
     },
 
-    cockpitDiffSelected(
-      state,
-      action: PayloadAction<{
-        sessionId: number;
-        selection: CockpitDiffSelection | null;
-      }>,
-    ) {
-      const session = ensureSession(state, action.payload.sessionId);
-      session.cockpitDiffSelection = action.payload.selection;
-    },
-
     cockpitContentLoaded(
       state,
       action: PayloadAction<{
@@ -139,7 +125,6 @@ export const {
   taskCreationDeliveryRecorded,
   sessionCleared,
   sessionRemoved,
-  cockpitDiffSelected,
   cockpitContentLoaded,
 } = sessionsSlice.actions;
 

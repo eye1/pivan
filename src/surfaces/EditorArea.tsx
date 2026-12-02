@@ -17,10 +17,9 @@ import {
 import { refreshActiveTab, userOpenCockpit, userOpenEditor } from "../features/editor/commands";
 import { EDITOR_EMPTY_TAB_ID } from "../shared/editorTabs";
 import { requestHarnessGitCleanup } from "../features/git/state/explicitCleanup";
-import { tabMarkdownModeChanged, agentDiffTabUpdated } from "../features/editor/state/tabsSlice";
+import { tabMarkdownModeChanged } from "../features/editor/state/tabsSlice";
 import type { RootState } from "../store/store";
 import type { MarkdownMode, OpenTab } from "../shared/editorTabs";
-import { AgentDiffViewer } from "../features/editor/ui/AgentDiffViewer";
 import { GitDiffViewer } from "../features/git/ui/GitDiffViewer";
 import { EditorKanbanBoard, EditorKanbanToolbar } from "../app/EditorKanban";
 import { useEditorKanban } from "../app/hooks/useEditorKanban";
@@ -55,8 +54,6 @@ import {
 } from "../features/monitoring/state/remoteCiMonitorSelectors";
 import { onShowAbout } from "../services/about";
 import { useEditorPiSessionLaunchActions } from "../features/session-launch/hooks/useEditorPiSessionLaunchActions";
-
-import { DIFF_EDIT_WINDOW_SIZE } from "../shared/editWindow";
 
 function selectedMainSurface(kanbanVisible: boolean, tab: OpenTab | null, activeId: string | null) {
   if (kanbanVisible) return "kanban";
@@ -125,12 +122,7 @@ export function EditorArea() {
   const markdownMode: MarkdownMode = useMemo(() => {
     if (showKanbanBoard) return "preview";
     if (!activeTab) return "preview";
-    if (
-      !canChooseMarkdownSource(activeTab) ||
-      activeTab.kind === "live-cockpit" ||
-      activeTab.kind === "agent-diff"
-    )
-      return "preview";
+    if (!canChooseMarkdownSource(activeTab) || activeTab.kind === "live-cockpit") return "preview";
     return resolveTabMarkdownMode(activeTab, markdownModes, markdownModesByPath);
   }, [showKanbanBoard, activeTab, markdownModes, markdownModesByPath]);
 
@@ -486,34 +478,7 @@ export function EditorArea() {
           />
         ) : activeTab ? (
           <div key={activeTab.id} className="tab-panel-inner is-active">
-            {activeTab.kind === "agent-diff" ? (
-              <AgentDiffViewer
-                tab={activeTab}
-                isActive
-                onSelectEdit={(idx) =>
-                  dispatch(
-                    agentDiffTabUpdated({
-                      tabId: activeTab.id,
-                      patch: { agentDiffSelectedIndex: idx },
-                    }),
-                  )
-                }
-                onShiftWindow={(delta) => {
-                  const edits = activeTab.agentDiffEdits;
-                  const current = activeTab.agentDiffWindowStart;
-                  const next = Math.max(
-                    0,
-                    Math.min(edits.length - DIFF_EDIT_WINDOW_SIZE, current + delta),
-                  );
-                  dispatch(
-                    agentDiffTabUpdated({
-                      tabId: activeTab.id,
-                      patch: { agentDiffWindowStart: next },
-                    }),
-                  );
-                }}
-              />
-            ) : activeTab.kind === "git-diff" ? (
+            {activeTab.kind === "git-diff" ? (
               <GitDiffViewer
                 preview={diffPreview}
                 selectedDiffPath={selectedDiffPath}

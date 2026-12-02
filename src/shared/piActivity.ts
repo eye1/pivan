@@ -21,7 +21,6 @@ export interface PiSessionHistory {
   };
   sessionPath: string;
   entries: PiRpcActivityEntry[];
-  editEntries?: PiRpcActivityEntry[];
   /** Compact saved-user references preceding the bounded recent output tail. */
   operatorEntries?: PiRpcActivityEntry[];
   activityRange?: PiSessionActivityRange | null;
@@ -114,7 +113,6 @@ export type PiRpcHydratableActivityEntry =
       toolUseId: string;
       toolName?: string;
       filePath?: string;
-      diffRecordId?: string;
       diffPayload?: PiRpcDiffPayload;
       content: string;
       isError: boolean;
@@ -180,7 +178,6 @@ export type PiRpcActivityEntry =
       toolUseId?: string;
       toolName?: string;
       filePath?: string;
-      diffRecordId?: string;
       isError?: boolean;
       resultMeta?: string;
       exactResultBytes?: number;

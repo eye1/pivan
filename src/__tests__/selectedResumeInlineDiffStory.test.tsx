@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import {
   sessionConnecting,
   sessionConnected,
@@ -11,9 +11,7 @@ import { createLaunchLifetime } from "../features/session-launch/application/lif
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { handlePiRpcResponse } from "../features/session-events/application/response";
 import { createSessionFacts } from "../features/session-events/events/factsAdapter";
-import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import { selectCockpitSessionFiles } from "../features/cockpit/state/cockpitSelectors";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import { renderWithProviders } from "./test-utils";
@@ -108,23 +106,14 @@ const entries: PiRpcActivityEntry[] = [
   },
 ];
 
-describe("selected saved-session Cockpit Diff integration", () => {
-  it("restores source edit/write list and inspectable content before any new edit, retaining harness filtering", async () => {
-    // Native history keeps the transcript tail bounded while supplying recorded edits
-    // from before that window. This companion is independently proven by the
-    // persisted native history regression (not synthetic successful UI facts).
-    io.history.mockResolvedValue({
-      sessionPath: session.path,
-      entries: [{ type: "text", delta: "Recent non-edit activity", ts: 5000 }],
-      editEntries: entries,
-    });
+describe("selected saved-session inline diff integration", () => {
+  it("keeps recorded tool-result diffs inline on the resumed rows and offers no cockpit Diff tab", async () => {
+    io.history.mockResolvedValue({ sessionPath: session.path, entries });
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
-    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 43, rpcSessionId: "rpc-other" }));
     store.dispatch(sessionConnecting("rpc-resume"));
     const lifetime = createLaunchLifetime();
     lifetime.ready();
-    const sent: string[] = [];
     await launchOrdinarySession(
       { sessionId: "rpc-resume", sessionName: "Saved work", resume: "selected" },
       lifetime,
@@ -145,11 +134,9 @@ describe("selected saved-session Cockpit Diff integration", () => {
             cockpitSessionId,
             session,
             workspace,
-            workspaceRoot: workspace.root,
           }),
         sendRaw: async (json) => {
           const command: string = JSON.parse(json).type;
-          sent.push(command);
           handlePiRpcResponse({
             payload: {
               sessionId: "rpc-resume",
@@ -174,32 +161,14 @@ describe("selected saved-session Cockpit Diff integration", () => {
         },
       },
     );
-    expect(sent).toEqual(["get_state", "get_messages"]);
-    expect(
-      selectCockpitSessionFiles(store.getState())
-        .map((file) => file.path)
-        .sort(),
-    ).toEqual([
-      "/ws/tmp/E0005/T1179/source-worktree/src/created.ts",
-      "/ws/tmp/E0005/T1179/source-worktree/src/example.ts",
-    ]);
-    await loadSelectedResumeSessionState({
-      dispatch: store.dispatch,
-      rpcSessionId: "rpc-resume",
-      cockpitSessionId: 42,
-      session,
-      workspace,
-      workspaceRoot: workspace.root,
-    });
-    expect(selectCockpitSessionFiles(store.getState()).every((file) => file.editCount === 1)).toBe(
-      true,
-    );
-    expect(store.getState().harness.sessionActivity[42].currentTurnId).toBeNull();
-    expect(store.getState().harness.sessionActivity[43]).toBeUndefined();
-    expect(
-      selectCockpitSessionFiles(store.getState()).find((file) => file.path.endsWith("example.ts"))
-        ?.edits[0],
-    ).toMatchObject({ before: "exact old", after: "exact new" });
+    const log = store.getState().piRpc.sessions["rpc-resume"].activityLog;
+    const edit = log.find((entry) => entry.type === "tool-result" && entry.toolUseId === "edit");
+    expect(edit).toMatchObject({ diffPayload: { before: "exact old", after: "exact new" } });
+    // A result without a recorded diff stays a plain row.
+    const write = log.find((entry) => entry.type === "tool-result" && entry.toolUseId === "write");
+    expect(write).toBeDefined();
+    expect(write).not.toHaveProperty("diffPayload");
+
     renderWithProviders(
       <PiSessionShellContext.Provider
         value={createPiSessionShellMock({ canOpenPiSession: false }).value}
@@ -208,71 +177,7 @@ describe("selected saved-session Cockpit Diff integration", () => {
       </PiSessionShellContext.Provider>,
       { store },
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Diff/ }));
-    const list = screen.getByLabelText("Session diff files");
-    expect(list).toHaveTextContent("example.ts");
-    expect(list).toHaveTextContent("created.ts");
-    expect(list).not.toHaveTextContent("checklist.md");
-    expect(list).not.toHaveTextContent("failed.ts");
-    await waitFor(() => expect(screen.getByText("created content")).toBeInTheDocument());
-    expect(screen.getByText(/exact result diff was not available/)).toBeInTheDocument();
-    act(() => fireEvent.click(screen.getByRole("button", { name: "Task" })));
-    expect(list).toHaveTextContent("checklist.md");
-    await act(async () => {
-      await store
-        .dispatch(
-          processPiRpcFileEdited({
-            sessionId: 42,
-            rpcSessionId: "rpc-resume",
-            filePath: "/ws/tmp/E0005/T1179/source-worktree/src/example.ts",
-            diffPayload: {
-              before: "exact new",
-              after: "live content",
-              source: "pi-rpc-tool-result-diff",
-            },
-            toolCallId: "live-edit",
-            toolName: "edit",
-          }),
-        )
-        .unwrap();
-    });
-    expect(
-      selectCockpitSessionFiles(store.getState()).find((file) => file.path.endsWith("example.ts"))
-        ?.editCount,
-    ).toBe(2);
-    expect(list).toHaveTextContent("created.ts");
-    act(() => store.dispatch(userLiveSessionChanged(43)));
-    expect(selectCockpitSessionFiles(store.getState())).toEqual([]);
-    expect(screen.getByText("No captured edits in enabled categories.")).toBeInTheDocument();
-  });
-
-  it("keeps empty and failed-only edit history empty without treating the transcript as edits", async () => {
-    const store = createTestStore();
-    store.dispatch(workspaceLoaded(workspace));
-    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 42, rpcSessionId: "rpc-resume" }));
-    store.dispatch(userLiveSessionChanged(42));
-    for (const history of [
-      [],
-      entries.filter(
-        (entry) =>
-          (entry.type === "tool-use" && entry.id === "failed") ||
-          (entry.type === "tool-result" && entry.isError),
-      ),
-    ]) {
-      io.history.mockResolvedValue({
-        sessionPath: session.path,
-        entries: history,
-        editEntries: [],
-      });
-      await loadSelectedResumeSessionState({
-        dispatch: store.dispatch,
-        rpcSessionId: "rpc-resume",
-        cockpitSessionId: 42,
-        session,
-        workspace,
-        workspaceRoot: workspace.root,
-      });
-      expect(selectCockpitSessionFiles(store.getState())).toEqual([]);
-    }
+    expect(screen.getByRole("button", { name: /^Session/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Diff/ })).not.toBeInTheDocument();
   });
 });

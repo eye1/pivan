@@ -30,12 +30,9 @@ const retiredPublicEntrypoints = [
   "lib/guidedTaskCreation.ts",
   "lib/newPiSessionModes.ts",
   "store/thunks/guidedTaskCreationThunks.ts",
-  "features/cockpit/domain/cockpit.ts",
   "features/cockpit/domain/friction-parser.ts",
   "features/cockpit/domain/taskCockpitShell.ts",
   "features/cockpit/state/cockpitSelectors.ts",
-  "features/cockpit/state/sessionsSelectors.ts",
-  "features/cockpit/ui/CockpitDiffPane.tsx",
   "features/editor/state/recentsSelectors.ts",
   "features/onboarding/domain/startupReadiness.ts",
   "features/preferences/domain/memorySparkline.ts",
@@ -84,7 +81,6 @@ describe("real-config resolved feature boundaries", () => {
       "import type { KanbanStartHitlGates } from './features/kanban/domain/startIntent';",
       "export * from './features/kanban/ui/KanbanBoardPane';",
       "export * from './features/kanban/ui/KanbanVelocityDialog';",
-      "export * from './features/editor/ui/AgentDiffViewer';",
       "export * from './features/git/ui/GitDiffViewer';",
       "export * from './surfaces/PiSessionPanel';",
     ])
@@ -490,12 +486,6 @@ describe("real-config resolved feature boundaries", () => {
       ])
         expect(await messages(code, file)).toHaveLength(1);
       expect(await messages("export * from '../domain/artifactProjection';", file)).toEqual([]);
-      expect(
-        await messages(
-          "export type { CockpitSessionFile } from '../../../shared/cockpitFacts';",
-          file,
-        ),
-      ).toEqual([]);
       expect(await messages("const now = Date.now();", file, "no-restricted-globals")).toHaveLength(
         1,
       );
@@ -818,9 +808,9 @@ describe("real-config resolved feature boundaries", () => {
         "src/features/kanban/ui/KanbanCardView.tsx",
       ),
     ).toEqual([]);
-    expect(await messages("import { relativeTime } from '../utils';", "src/lib/format.ts")).toEqual(
-      [],
-    );
+    expect(
+      await messages("import { workspaceRelativePath } from '../utils';", "src/lib/format.ts"),
+    ).toEqual([]);
     expect(
       await messages(
         "import { workspaceLoaded } from '../features/workspace/state/workspaceSlice';",

@@ -75,7 +75,6 @@ export type KanbanRunCapabilities = {
     resolvePath(path: string | null | undefined): Promise<string | null>;
     loadActivity(path: string): Promise<{
       entries: PiRpcActivityEntry[];
-      editEntries?: PiRpcActivityEntry[];
       activityRange?: import("../../../shared/piActivity").PiSessionActivityRange | null;
       savedSettings?: { model: Model | null; thinkingLevel: string | null };
     }>;
@@ -177,7 +176,6 @@ export type KanbanRunCapabilities = {
       cockpitSessionId: number;
       sessionPath: string;
       entries: PiRpcActivityEntry[];
-      editEntries?: PiRpcActivityEntry[];
       activityRange?: import("../../../shared/piActivity").PiSessionActivityRange | null;
     }): void;
     userInput(rpcSessionId: string, text: string): void;

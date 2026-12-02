@@ -277,18 +277,12 @@ async function setWindowBounds(command: Extract<DevBridgeCommand, { type: "set-w
 function getLifecycleStats(
   piRpcSessions: Record<string, PiRpcSessionState>,
   registeredCockpitSessionIds: number[],
-  harnessSessionActivity: Record<number, unknown>,
   cockpitSessionRecords: Record<number, unknown>,
-  diffRecordIds: string[],
-  diffSessionIndex: Record<number, string[]>,
 ) {
   return getMemoryDiagnosticLifecycleStats({
     piRpcSessions,
     registeredCockpitSessionIds,
-    harnessSessionActivity,
     cockpitSessionRecords,
-    diffRecordIds,
-    diffSessionIndex,
   });
 }
 
@@ -315,11 +309,10 @@ function getDomStats(lifecycle: ReturnType<typeof getLifecycleStats>) {
       activeTab: document.querySelector(".task-cockpit-tab.active")?.textContent?.trim() ?? null,
       tabPanelClass:
         document.querySelector<HTMLElement>(".task-cockpit-tab-panel")?.className ?? null,
-      sessionRows: countVisible(".pi-entry, .pi-entry-collapsible, .task-cockpit-turn-card"),
+      sessionRows: countVisible(".pi-entry, .pi-entry-collapsible"),
       generalQuadrants: countVisible(".task-cockpit-general-quadrant"),
       aiTraceCards: countVisible(".task-cockpit-ai-message-card"),
       aiTraceRichSurfaces: countVisible(".task-cockpit-ai-message-rich"),
-      diffPane: countVisible(".task-cockpit-diff-pane"),
     },
     piSessions: countVisible(".pi-session"),
     toolOutputViewports: Array.from(
@@ -333,8 +326,6 @@ function getDomStats(lifecycle: ReturnType<typeof getLifecycleStats>) {
     })),
     readOnlyDiffViewers: document.querySelectorAll("[data-testid$='read-only-diff-viewer']").length,
     gitDiffViewers: document.querySelectorAll("[data-testid='git-read-only-diff-viewer']").length,
-    agentDiffViewers: document.querySelectorAll("[data-testid='agent-read-only-diff-viewer']")
-      .length,
     reactDiffTables: document.querySelectorAll("table").length,
     markdownPreviews: Array.from(
       document.querySelectorAll<HTMLElement>(".markdown-preview, .markdown-preview-wrapper"),
@@ -468,10 +459,7 @@ export function useDevBridge() {
   const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
   const piRpcSessions = useAppSelector((state) => state.piRpc.sessions);
   const registeredCockpitSessionIds = useAppSelector((state) => state.harness.piRpcSessionIds);
-  const harnessSessionActivity = useAppSelector((state) => state.harness.sessionActivity);
   const cockpitSessionRecords = useAppSelector((state) => state.sessions.byId);
-  const diffRecordIds = useAppSelector((state) => state.diffRecords.order);
-  const diffSessionIndex = useAppSelector((state) => state.diffRecords.bySessionId);
 
   const renderingObservation = useRef<AbortController | null>(null);
   const commandHandler = useRef<
@@ -663,14 +651,7 @@ export function useDevBridge() {
           return {
             ok: true,
             dom: getDomStats(
-              getLifecycleStats(
-                piRpcSessions,
-                registeredCockpitSessionIds,
-                harnessSessionActivity,
-                cockpitSessionRecords,
-                diffRecordIds,
-                diffSessionIndex,
-              ),
+              getLifecycleStats(piRpcSessions, registeredCockpitSessionIds, cockpitSessionRecords),
             ),
           };
         case "get-about-info":
@@ -690,14 +671,7 @@ export function useDevBridge() {
           const profilerLimit = command.limit ?? 15;
           const [about, memory] = await Promise.all([getAboutInfo(), getMemorySnapshot()]);
           const dom = getDomStats(
-            getLifecycleStats(
-              piRpcSessions,
-              registeredCockpitSessionIds,
-              harnessSessionActivity,
-              cockpitSessionRecords,
-              diffRecordIds,
-              diffSessionIndex,
-            ),
+            getLifecycleStats(piRpcSessions, registeredCockpitSessionIds, cockpitSessionRecords),
           );
           const profiler = getUiResponsivenessProfilerSummary(profilerLimit);
           const state = store.getState();
@@ -710,8 +684,6 @@ export function useDevBridge() {
               ownership: getMemoryDiagnosticOwnershipStats({
                 tabs: state.tabs.byId,
                 tabIds: state.tabs.order,
-                diffRecords: state.diffRecords.byId,
-                diffRecordIds: state.diffRecords.order,
               }),
               profiler,
               webview: getWebviewOriginIdentity(window.location),
@@ -757,9 +729,7 @@ export function useDevBridge() {
           return { ok: true, closed: 1, tabId: activeTabId };
         }
         case "close-all-diff-tabs": {
-          const diffTabIds = openTabs
-            .filter((tab) => tab.kind === "git-diff" || tab.kind === "agent-diff")
-            .map((tab) => tab.id);
+          const diffTabIds = openTabs.filter((tab) => tab.kind === "git-diff").map((tab) => tab.id);
           diffTabIds.forEach((tabId) => dispatch(userTabClosed(tabId)));
           return { ok: true, closed: diffTabIds.length, tabIds: diffTabIds };
         }
@@ -852,10 +822,7 @@ export function useDevBridge() {
     activeTabId,
     cockpitSessionRecords,
     cockpitVisible,
-    diffRecordIds,
-    diffSessionIndex,
     dispatch,
-    harnessSessionActivity,
     openTabs,
     piRpcSessions,
     registeredCockpitSessionIds,

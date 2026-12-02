@@ -32,9 +32,6 @@ import {
   activityLoaded,
   type PiRpcActivityEntry,
 } from "../features/session-interaction/state/piRpcSlice";
-import { fileEditing } from "../store/slices/harnessSlice";
-import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
-import { ingestDiffBackedActivity, makeActivityDiffRecord } from "./factories/activityDiffRecord";
 
 // ---------------------------------------------------------------------------
 // Mocks — hoist before imports that consume them
@@ -191,19 +188,6 @@ vi.mock("../shared/ui/StructuredTracePane", () => ({
   TracePreviewPane: vi.fn(() => <div data-testid="trace-pane" />),
 }));
 
-vi.mock("../features/cockpit/ui/CockpitSessionFileList", () => ({
-  CockpitSessionFileList: vi.fn(() => <div data-testid="session-file-list" />),
-}));
-
-vi.mock("../features/cockpit/ui/CockpitDiffPane", () => ({
-  CockpitDiffPane: vi.fn(() => <div data-testid="diff-pane" />),
-}));
-
-// Mock hooks
-vi.mock("../features/cockpit/hooks/useCockpitAutoSelect", () => ({
-  useCockpitAutoSelect: vi.fn(() => null),
-}));
-
 vi.mock("../features/session-launch/hooks/usePiSessionShell", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../features/session-launch/hooks/usePiSessionShell")>()),
   usePiSessionShell: () => shell.value,
@@ -223,7 +207,6 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
     harness: {
       ...defaults.harness,
       sessionStatuses: {},
-      sessionActivity: {},
       liveCockpitSessionId: null,
       piRpcSessionIds: [],
       piRpcSessionIdByCockpitId: {},
@@ -270,14 +253,6 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
       ...defaults.piRpc,
       sessions: {},
       ...((overrides.piRpc as object) ?? {}),
-    },
-    diffRecords: {
-      ...defaults.diffRecords,
-      byId: {},
-      order: [],
-      bySessionId: {},
-      byPath: {},
-      ...((overrides.diffRecords as object) ?? {}),
     },
     ciMonitor: {
       ...defaults.ciMonitor,
@@ -359,7 +334,6 @@ function renderCockpitWithAiActivity(
       byId: {
         "1": {
           taskPath: null,
-          cockpitDiffSelection: null,
         },
       },
     },
@@ -380,31 +354,37 @@ function renderCockpitWithAiActivity(
   });
 }
 
-it("keeps connected Cockpit diff-backed activity stable after mount and unrelated traffic", () => {
-  const record = makeActivityDiffRecord();
+it("keeps connected Cockpit inline diff activity stable after mount and unrelated traffic", async () => {
+  const { toolUseEnded } = await import("../features/session-interaction/state/piRpcSlice");
   const { store } = renderCockpitWithAiActivity([]);
   fireEvent.click(screen.getByRole("button", { name: "Debug" }));
   expect(screen.getByLabelText("Write/Edit 0")).toBeDefined();
-  act(() => ingestDiffBackedActivity(store.dispatch, "rpc-1", record));
+  act(() =>
+    store.dispatch(
+      toolUseEnded({
+        sessionId: "rpc-1",
+        toolUseId: "guard-edit",
+        content: "edit complete",
+        isError: false,
+        toolName: "edit",
+        filePath: "/ws/src/guard-inline.ts",
+        diffPayload: { before: "const beforeGuard = true;", after: "const afterGuard = true;" },
+      }),
+    ),
+  );
   fireEvent.click(screen.getByLabelText("Write/Edit 1"));
   const resultText = () => screen.getByTestId("task-cockpit-tool-call-result-scroll").textContent;
   expect(document.querySelector('[data-tool-name="edit"]')).not.toBeNull();
-  expect(resultText()).toContain(record.path);
+  expect(resultText()).toContain("/ws/src/guard-inline.ts");
   expect(resultText()).toContain("beforeGuard");
   expect(resultText()).toContain("afterGuard");
   const rawLog = store.getState().piRpc.sessions["rpc-1"].activityLog;
-  expect(rawLog[0]).not.toHaveProperty("diffPayload");
-  expect(rawLog[0]).not.toHaveProperty("filePath");
-  expect(rawLog[0]).not.toHaveProperty("toolName");
 
   const before = store.getState();
   act(() => store.dispatch(sessionConnecting("unrelated")));
-  act(() =>
-    store.dispatch(diffRecordUpserted(makeActivityDiffRecord({ id: "unrelated", sessionId: 2 }))),
-  );
   expect(store.getState()).not.toBe(before);
   expect(store.getState().piRpc.sessions["rpc-1"].activityLog).toBe(rawLog);
-  expect(resultText()).toContain(record.path);
+  expect(resultText()).toContain("/ws/src/guard-inline.ts");
   expect(resultText()).toContain("beforeGuard");
   expect(resultText()).toContain("afterGuard");
 });
@@ -495,7 +475,7 @@ describe("TaskCockpitPane — smoke", () => {
     // Should render something — at least the outer container
     const cockpit = document.querySelector(".task-cockpit-pane");
     expect(cockpit).toBeDefined();
-    expect(cockpitTabLabels()).toEqual(["Session", "Indicators", "Diff", "Debug"]);
+    expect(cockpitTabLabels()).toEqual(["Session", "Indicators", "Debug"]);
   });
 
   it("renders a header-only Planning indicator for an associated guided Create session", () => {
@@ -517,7 +497,6 @@ describe("TaskCockpitPane — smoke", () => {
         byId: {
           1: {
             taskPath: plannedTask.path,
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -538,7 +517,7 @@ describe("TaskCockpitPane — smoke", () => {
     (toolName) => {
       const task = makeTaskSummary({ id: "T0876", slug: "header-cleanup" });
       const path = `/ws/src/long path/${toolName}-active-file.ts`;
-      const { store } = renderCockpit({
+      renderCockpit({
         workspace: { summary: makePivanWorkspaceWithTasks([task]) },
         harness: {
           liveCockpitSessionId: 1,
@@ -563,11 +542,6 @@ describe("TaskCockpitPane — smoke", () => {
           },
         },
       });
-      act(() => {
-        store.dispatch(fileEditing({ sessionId: 1, path }));
-      });
-      expect(store.getState().harness.sessionActivity[1].editingNowPath).toBe(path);
-
       for (const tab of Array.from(
         document.querySelectorAll<HTMLButtonElement>(".task-cockpit-tab"),
       )) {
@@ -593,10 +567,6 @@ describe("TaskCockpitPane — smoke", () => {
           expect(screen.getByTestId("pi-session-harness-dock")).toBeTruthy();
         }
       }
-      act(() => {
-        store.dispatch(fileEditing({ sessionId: 1, path: null }));
-      });
-      expect(store.getState().harness.sessionActivity[1].editingNowPath).toBeNull();
       expect(document.querySelector(".task-cockpit-live-row")).toBeNull();
     },
   );
@@ -634,10 +604,7 @@ describe("TaskCockpitPane — smoke", () => {
     expect(screen.getByRole("button", { name: /Checklist/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Trace" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Plan/i })).toBeTruthy();
-    const diffTab = screen.getByRole("button", { name: /Diff/i });
-    expect(diffTab).toBeTruthy();
-    expect(diffTab.textContent).toContain("🔺");
-    expect(diffTab.textContent).not.toContain("Δ");
+    expect(screen.queryByRole("button", { name: /Diff/i })).toBeNull();
     // No repository feature branch is recorded, so Git is not offered.
     expect(screen.queryByRole("button", { name: /Git/i })).toBeNull();
     const debugTab = screen.getByRole("button", { name: "Debug" });
@@ -649,7 +616,6 @@ describe("TaskCockpitPane — smoke", () => {
       "Indicators",
       "Plan",
       "Checklist",
-      "Diff",
       "Debug",
       "Details",
       "Trace",
@@ -733,7 +699,6 @@ describe("TaskCockpitPane — smoke", () => {
               cockpitTraceContent: "# Test Trace",
               cockpitPlanPath: `${task.path}/plan.md`,
               cockpitPlanContent: "# Test Plan",
-              cockpitDiffSelection: null,
             },
           },
         },
@@ -797,7 +762,7 @@ describe("TaskCockpitPane — smoke", () => {
       const retainedViewer = screen.getByTestId("cockpit-git-read-only-diff-viewer");
       retainedViewer.scrollTop = 120;
       retainedViewer.scrollLeft = 45;
-      fireEvent.click(screen.getByRole("button", { name: /^Diff/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^Plan/i }));
       // Badge metadata stays live; the hidden panel must not acquire selected bytes.
       expect(Object.values(store.getState().git.comparisonContexts)[0].active).toBe(true);
       fireEvent.click(gitTab);
@@ -853,7 +818,6 @@ describe("TaskCockpitPane — smoke", () => {
             cockpitTraceContent: "# Test Trace",
             cockpitPlanPath: `${task.path}/plan.md`,
             cockpitPlanContent: "# Test Plan",
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -918,7 +882,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitTraceContent: "# Test Trace",
             cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -967,7 +930,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitTraceContent: null,
             cockpitPlanPath: null,
             cockpitPlanContent: null,
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -1089,7 +1051,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitTraceContent: "# Test Trace",
             cockpitPlanPath: `${task.path}/plan.md`,
             cockpitPlanContent: "# Test Plan",
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -1292,7 +1253,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitTraceContent: null,
             cockpitPlanPath: null,
             cockpitPlanContent: null,
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -1331,7 +1291,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitTraceContent: "# Test Trace",
             cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -1366,7 +1325,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitPlanContent: "# Test Plan",
             cockpitTechSpecPath: "/ws/epics/E0007/T0001-test/tech-spec.md",
             cockpitTechSpecContent: "# Tech Spec\n\n[Plan](plan.md)",
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -1378,7 +1336,6 @@ describe("TaskCockpitPane — with data", () => {
       "Plan",
       "Tech Spec",
       "Checklist",
-      "Diff",
       "Debug",
       "Details",
       "Trace",
@@ -1413,7 +1370,6 @@ describe("TaskCockpitPane — with data", () => {
             cockpitPlanContent: "# Test Plan",
             cockpitTechSpecPath: "/ws/epics/E0007/T0001-test/tech-spec.md",
             cockpitTechSpecContent: null,
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -1426,7 +1382,6 @@ describe("TaskCockpitPane — with data", () => {
       "Indicators",
       "Plan",
       "Checklist",
-      "Diff",
       "Debug",
       "Details",
       "Trace",
@@ -1459,7 +1414,6 @@ describe("TaskCockpitPane — with data", () => {
               "# Friction\n\n### 2026-09-06 08:10 — Slow docs\n- Finding: slow docs",
             cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -1500,7 +1454,6 @@ describe("TaskCockpitPane — with data", () => {
               "# Friction\n\n### 2026-09-06 08:10 — Slow docs\n- Finding: slow docs",
             cockpitPlanPath: "/ws/epics/E0007/T0001-test/plan.md",
             cockpitPlanContent: "# Test Plan",
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -1674,7 +1627,6 @@ describe("TaskCockpitPane — with data", () => {
         byId: {
           "1": {
             taskPath: null,
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -1799,7 +1751,6 @@ describe("TaskCockpitPane — with data", () => {
 
     expect(screen.queryByText("Files read")).toBeNull();
     expect(screen.queryByText("Files touched")).toBeNull();
-    expect(screen.queryByTestId("session-file-list")).toBeNull();
     const quadrants = document.querySelectorAll(".task-cockpit-general-quadrant");
     expect(quadrants).toHaveLength(5);
     expect(document.querySelector(".task-cockpit-general-quadrant-ai")).toBeNull();
@@ -2017,7 +1968,6 @@ describe("TaskCockpitPane — with data", () => {
         byId: {
           "1": {
             taskPath: null,
-            cockpitDiffSelection: null,
             aiSessionContext: {
               failedToolCalls: [
                 {
@@ -2300,7 +2250,6 @@ describe("TaskCockpitPane — with data", () => {
         byId: {
           "1": {
             taskPath: null,
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -2897,7 +2846,6 @@ describe("TaskCockpitPane — with data", () => {
         byId: {
           "1": {
             taskPath: null,
-            cockpitDiffSelection: null,
           },
         },
       },
@@ -3096,125 +3044,5 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(unsafe);
     expect(openUrl).not.toHaveBeenCalled();
     expect(readWorkspaceFileMock).not.toHaveBeenCalled();
-  });
-
-  it("counts the enabled category projection in both the Diff badge and summary", () => {
-    const turn = {
-      turnId: "turn-1",
-      cockpitSessionId: 1,
-      startedTs: 1000,
-      endedTs: 1001,
-      status: "complete" as const,
-      promptPreview: null,
-      files: {
-        "/ws/epics/E0007/T0536/trace.md": {
-          path: "/ws/epics/E0007/T0536/trace.md",
-          firstEditTs: 1000,
-          lastEditTs: 1001,
-          edits: [{ ts: 1001, before: "old", after: "new" }],
-        },
-        "/ws/tmp/E0007/T0536/source-worktree/src/App.tsx": {
-          path: "/ws/tmp/E0007/T0536/source-worktree/src/App.tsx",
-          firstEditTs: 1000,
-          lastEditTs: 1003,
-          edits: [
-            { ts: 1002, before: "old", after: "new" },
-            { ts: 1003, before: "new", after: "newer" },
-          ],
-        },
-        "/ws/tmp/E0007/T0536/source-worktree/src/utils.ts": {
-          path: "/ws/tmp/E0007/T0536/source-worktree/src/utils.ts",
-          firstEditTs: 1000,
-          lastEditTs: 1004,
-          edits: [{ ts: 1004, before: "old", after: "new" }],
-        },
-      },
-    };
-
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        sessionActivity: { 1: { editingNowPath: null, currentTurnId: null, turns: [turn] } },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-          },
-        },
-      },
-      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
-    });
-
-    const diffTab = screen.getByRole("button", { name: /Diff/i });
-    expect(diffTab.querySelector(".task-cockpit-tab-badge")?.textContent).toBe("2");
-
-    fireEvent.click(diffTab);
-    expect(screen.getByText(/3 captured edits across 2 files/)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "Task" }));
-    expect(diffTab.querySelector(".task-cockpit-tab-badge")?.textContent).toBe("3");
-    expect(screen.getByText(/4 captured edits across 3 files/)).toBeTruthy();
-  });
-
-  it("removes General file lists while Diff remains source-file filtered", () => {
-    const turn = {
-      turnId: "turn-1",
-      cockpitSessionId: 1,
-      startedTs: 1000,
-      endedTs: 1001,
-      status: "complete" as const,
-      promptPreview: null,
-      files: {
-        "/ws/epics/E0007/T0132-t0130-follow-up-known-issues/checklist.md": {
-          path: "/ws/epics/E0007/T0132-t0130-follow-up-known-issues/checklist.md",
-          firstEditTs: 1000,
-          lastEditTs: 1001,
-          edits: [{ ts: 1001, before: "old", after: "new" }],
-        },
-        "/ws/tmp/E0007/T0132/source-worktree/src/App.tsx": {
-          path: "/ws/tmp/E0007/T0132/source-worktree/src/App.tsx",
-          firstEditTs: 1000,
-          lastEditTs: 1002,
-          edits: [{ ts: 1002, before: "old", after: "new" }],
-        },
-      },
-    };
-
-    renderCockpit({
-      harness: {
-        liveCockpitSessionId: 1,
-        sessionActivity: { 1: { editingNowPath: null, currentTurnId: null, turns: [turn] } },
-      },
-      sessions: {
-        byId: {
-          "1": {
-            taskPath: null,
-            cockpitDiffSelection: null,
-          },
-        },
-      },
-      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
-    });
-
-    expect(screen.queryByText("Files read")).toBeNull();
-    expect(screen.queryByText("Files touched")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: /Diff/i }));
-    expect(screen.getByTestId("session-file-list")).toBeTruthy();
-    expect(document.querySelector(".task-cockpit-diff-tab")?.children).toHaveLength(2);
-    expect(
-      document
-        .querySelector(".task-cockpit-diff-tab")
-        ?.children[0]?.querySelector('[data-testid="session-file-list"]'),
-    ).toBeTruthy();
-    expect(
-      document
-        .querySelector(".task-cockpit-diff-tab")
-        ?.children[1]?.querySelector('[data-testid="diff-pane"]'),
-    ).toBeTruthy();
-    expect(screen.getAllByText("1").length).toBeGreaterThan(0);
-    expect(screen.queryByText("checklist.md")).toBeNull();
   });
 });

@@ -3,16 +3,13 @@ import type { LogTailSnapshot, LogPreviewView } from "../../../shared/logTail";
 import type {
   MarkdownMode,
   OpenTab,
-  AgentDiffTab,
   TabEditorViewState,
   RecentFilePosition,
 } from "../../../shared/editorTabs";
-import type { EditRecord } from "../../../shared/cockpitFacts";
 import type { WorkspaceSummary } from "../../../types";
 import { EDITOR_EMPTY_TAB_ID, LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
 import { buildTabId } from "../../../parsers/path-helpers";
 import { inferLanguage } from "../../../parsers/path-helpers";
-import { canShowAllEdits, initialWindowStart } from "../../../shared/editWindow";
 
 // Tabs slice — owns open tabs, active tab, markdown mode settings.
 // Largest slice (~400 LOC). Editor content per-keystroke stays local (A4);
@@ -350,47 +347,6 @@ export const tabsSlice = createSlice({
       state.activeTabId = tabId;
     },
 
-    /** Open an agent diff tab. */
-    agentDiffTabOpened(state, action: PayloadAction<{ path: string; edits: EditRecord[] }>) {
-      const { path, edits } = action.payload;
-      const tabId = `agent-diff:${path}`;
-      const name = `${path.split("/").pop() ?? path} diff`;
-      const tab: AgentDiffTab = {
-        id: tabId,
-        path,
-        name,
-        content: "",
-        savedContent: "",
-        isDirty: false,
-        language: inferLanguage(path),
-        isMarkdown: false,
-        isImage: false,
-        imageUrl: null,
-        isReadOnly: true,
-        kind: "agent-diff",
-        agentDiffEdits: edits,
-        agentDiffSelectedIndex: canShowAllEdits(edits) ? "total" : Math.max(0, edits.length - 1),
-        agentDiffWindowStart: initialWindowStart(edits.length),
-      };
-      if (!state.byId[tabId]) state.order.push(tabId);
-      state.byId[tabId] = tab;
-      state.previousActiveTabId = state.activeTabId;
-      state.activeTabId = tabId;
-    },
-
-    /** Update agent diff tab window state. */
-    agentDiffTabUpdated(
-      state,
-      action: PayloadAction<{
-        tabId: string;
-        patch: Partial<Pick<AgentDiffTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>;
-      }>,
-    ) {
-      const tab = state.byId[action.payload.tabId];
-      if (!tab || tab.kind !== "agent-diff") return;
-      Object.assign(tab, action.payload.patch);
-    },
-
     /** User-confirmed disk removal preserves even in-flight-save buffers for recovery. */
     worktreeBuffersRetained(state, action: PayloadAction<string>) {
       for (const tab of Object.values(state.byId)) {
@@ -440,8 +396,6 @@ export const {
   tabEditorSnapshotCaptured,
   tabMarkdownModeChanged,
   gitDiffTabOpened,
-  agentDiffTabOpened,
-  agentDiffTabUpdated,
   tabsRefreshedFromDisk,
   worktreeBuffersRetained,
 } = tabsSlice.actions;

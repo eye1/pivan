@@ -23,9 +23,8 @@ backend semantics retain their own contracts.
   project physical/virtual tabs. No new persistence or recents migration. The existing
   modal is Workspace-owned, not an editor copy.
 - `ui/`: TabEditorPane retains its active-only Monaco lifetime, autosave debounce,
-  snapshots, preview scroll and restore timing. AgentDiffViewer owns agent-tab
-  presentation using shared edit pagination and explicit selection callbacks;
-  [editor composition](frontend-app-composition.md#editor-composition-responsibilities-t1018)
+  snapshots, preview scroll and restore timing.
+  [Editor composition](frontend-app-composition.md#editor-composition-responsibilities-t1018)
   records its connected evidence and shell boundary. MarkdownPreviewPane chooses structured
   versus fallback rendering. RecentsPickerModal retains keyboard/selection behavior.
 - `shared/editorTabs.ts`: shared OpenTab discriminants and view snapshot format;
@@ -34,7 +33,6 @@ backend semantics retain their own contracts.
 - `shared/documents/`, `shared/ui/`, `shared/rendering/`: shared checklist/trace parsing
   and rendering, Markdown search, Mermaid lazy/sanitized rendering, static diff rows and
   syntax coloring. Git/Cockpit still own feature-specific diff/session policy.
-  `shared/editWindow.ts` holds only reusable pagination/contiguous-edit projection.
 - `surfaces/EditorArea.tsx` remains app composition: it mounts the same keyed document,
   Git, Cockpit, session and Kanban surfaces. `shared/ui/globalDrag.ts` is explicitly
   effectful presentation, separated from the old mixed `lib/editor.ts` module.

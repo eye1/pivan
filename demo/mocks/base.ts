@@ -1071,8 +1071,6 @@ const PI_CHANNELS = [
   "message-end",
   "tool-use",
   "tool-result",
-  "file-editing",
-  "file-edited",
   "toolcall-update",
   "question",
   "done",

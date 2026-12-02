@@ -82,7 +82,6 @@ function renderCockpit(overrides: {
           taskPath: overrides.taskPath,
           cockpitChecklistPath: `${overrides.taskPath}/checklist.md`,
           cockpitChecklistContent: "# Test Checklist",
-          cockpitDiffSelection: null,
         },
       },
     },
@@ -180,7 +179,7 @@ describe("TaskCockpitPane — Git eligibility from a recorded feature branch", (
       "session",
     );
     const tabs = cockpitTabLabels();
-    expect(tabs.indexOf("Git")).toBe(tabs.indexOf("Diff") + 1);
+    expect(tabs.indexOf("Git")).toBe(tabs.indexOf("Checklist") + 1);
     expect(tabs.indexOf("Debug")).toBe(tabs.indexOf("Git") + 1);
     expect(screen.getByRole("button", { name: /^Git/ })).toBeTruthy();
   });

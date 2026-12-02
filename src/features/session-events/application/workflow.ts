@@ -476,8 +476,6 @@ export function createSessionEventWorkflow(
       executingTools.delete(payload.toolUseId);
       router.handleToolResult(payload);
     });
-    await register(source.handleFileEditing, router.handleFileEditing);
-    await register(source.handleFileEdited, router.handleFileEdited);
     await register(source.handleQuestion, (payload) => {
       questionPending = true;
       router.handleQuestion(payload);

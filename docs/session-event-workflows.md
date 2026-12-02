@@ -26,11 +26,10 @@ selects native/wire and shared settlement obligations; this map does not replace
   reconciliation, receipt backpressure, Git retry scheduling and disposal. `router.ts`
   owns event policy/turn state, and `response.ts` owns response projection. Neither
   takes an entire store, React ref/setter collection or DOM handle.
-- Tool metadata and seen diff identities remain panel-lifetime memory across effect
+- Tool metadata remains panel-lifetime memory across effect
   reconnections, matching the previous hook refs. Turn/compaction/liveness/buffers,
   receipt counters, listeners and retry handles are new for each subscription lifetime.
-  Pending prompt previews are consumed through a capability; Redux is still the sole
-  owner of rendered session/activity state.
+  Redux is still the sole owner of rendered session/activity state.
 
 ## Listener readiness and reset attachment
 

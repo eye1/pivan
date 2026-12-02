@@ -91,7 +91,6 @@ function router(result: ReturnType<typeof store>) {
     cockpitSessionId: null,
     workspaceRoot: "/ws",
     isCancelled: () => false,
-    pendingPromptPreviewRef: { current: null },
     dispatch: result.dispatch,
     setters,
     runGitSync: vi.fn(),

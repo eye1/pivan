@@ -54,7 +54,7 @@ vi.mock("../hooks/usePiRpcEvents", async () => {
   void hoisted;
   return {
     usePiRpcEvents: vi.fn((...args: unknown[]) => {
-      (globalThis as { __forkSetters?: unknown }).__forkSetters = args[4];
+      (globalThis as { __forkSetters?: unknown }).__forkSetters = args[3];
       return vi.fn();
     }),
   };

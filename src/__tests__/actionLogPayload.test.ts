@@ -61,23 +61,6 @@ const cases: Case[] = [
       traceLen: 14,
     },
   },
-  {
-    type: "harness/fileEdited",
-    payload: {
-      sessionId: 7,
-      filePaths: ["/a"],
-      now: 123,
-      diffPayload: { before: secret, after: secret },
-    },
-    expected: {
-      sessionId: 7,
-      fileCount: 1,
-      filePaths: ["/a"],
-      hasDiff: true,
-      beforeLen: 14,
-      afterLen: 14,
-    },
-  },
   ...["piRpc/textReceived", "piRpc/thinkingReceived"].map((type) => ({
     type,
     payload: { sessionId: "s", delta: secret },
@@ -173,18 +156,6 @@ const defaults: Case[] = [
       checklistLen: 0,
       tracePath: null,
       traceLen: 0,
-    },
-  },
-  {
-    type: "harness/fileEdited",
-    payload: {},
-    expected: {
-      sessionId: "?",
-      fileCount: 0,
-      filePaths: [],
-      hasDiff: false,
-      beforeLen: 0,
-      afterLen: 0,
     },
   },
   ...["piRpc/textReceived", "piRpc/thinkingReceived"].map((type) => ({

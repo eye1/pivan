@@ -1,6 +1,5 @@
 import { assistantOutcome, sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import { parseToolLogOrigin } from "../../../shared/toolLogOrigin";
-import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type {
   PiRpcCompactionEndPayload,
   PiRpcCompactionStartPayload,
@@ -9,8 +8,6 @@ import type {
   PiRpcToolOutputUpdatePayload,
   PiRpcProgressPayload,
   PiRpcErrorPayload,
-  PiRpcFileEditedPayload,
-  PiRpcFileEditingPayload,
   PiRpcMessageEndPayload,
   PiRpcQuestionPayload,
   PiRpcResponsePayload,
@@ -24,7 +21,6 @@ import type {
 import { rememberToolInfo, takeToolInfo } from "../domain/toolMetadata";
 import {
   compactionLabel,
-  piRpcDiffRecordSessionId,
   resolvePiRpcCockpitSessionId,
   shouldHandlePiRpcSessionEvent,
 } from "../domain/routing";
@@ -106,17 +102,7 @@ export function createPiRpcEventRouter(
     runGitSync(phase: "start" | "turn-done"): void;
   },
 ) {
-  const {
-    sessionId,
-    cockpitSessionId,
-    takePromptPreview,
-    facts,
-    present,
-    effects,
-    clock,
-    state,
-    runGitSync,
-  } = deps;
+  const { sessionId, cockpitSessionId, facts, present, effects, clock, state, runGitSync } = deps;
 
   const shouldHandle = (payloadSessionId: string) =>
     shouldHandlePiRpcSessionEvent({
@@ -128,35 +114,20 @@ export function createPiRpcEventRouter(
   const resolveCockpitSessionId = (payloadCockpitSessionId?: number): number | null =>
     resolvePiRpcCockpitSessionId({ cockpitSessionId, payloadCockpitSessionId });
 
-  const diffRecordIdForPath = (
-    targetCockpitSessionId: number | null,
-    toolCallId: string | undefined,
-    path: string,
-    diffPayload?: PiRpcDiffPayload,
-  ): string =>
-    effects.diffRecordId(
-      piRpcDiffRecordSessionId(targetCockpitSessionId),
-      toolCallId,
-      path,
-      diffPayload,
-    );
-
-  const markCockpitBusy = (note: string | null = null) => {
+  const markCockpitBusy = () => {
     if (cockpitSessionId === null) return;
-    facts.agentBusy({ sessionId: cockpitSessionId, now: clock.now(), note });
+    facts.agentBusy({ sessionId: cockpitSessionId });
   };
 
   const markCockpitIdle = () => {
     if (cockpitSessionId === null) return;
-    facts.agentIdle({ sessionId: cockpitSessionId, now: clock.now() });
+    facts.agentIdle({ sessionId: cockpitSessionId });
   };
 
   const clearCockpitSession = () => {
     if (cockpitSessionId === null) return;
     facts.harnessSessionEnded({ sessionId: cockpitSessionId });
     facts.cockpitSessionRemoved(cockpitSessionId);
-    facts.diffRecordsClearedForSession(cockpitSessionId);
-    state.seenFileEditedRecordIds.clear();
   };
 
   const ensureTurnRunning = () => {
@@ -164,8 +135,7 @@ export function createPiRpcEventRouter(
     state.turnActive = true;
     state.turnIdleSettled = false;
     facts.turnRunning(sessionId);
-    const promptPreview = takePromptPreview();
-    markCockpitBusy(promptPreview);
+    markCockpitBusy();
   };
 
   const acceptCompactionSequence = (sequence: number | undefined) => {
@@ -437,15 +407,6 @@ export function createPiRpcEventRouter(
       if (!shouldHandle(payload.sessionId)) return;
       const toolInfo = takeToolInfo(state.toolInfoMap, payload.toolUseId);
       const resultCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
-      const diffRecordId =
-        payload.diffPayload && resultCockpitSessionId !== null && toolInfo?.filePath
-          ? diffRecordIdForPath(
-              resultCockpitSessionId,
-              payload.toolUseId,
-              toolInfo.filePath,
-              payload.diffPayload,
-            )
-          : undefined;
       const origin = parseToolLogOrigin(payload.origin, payload.toolUseId);
       facts.toolUseEnded({
         ...(origin ? { origin } : {}),
@@ -456,8 +417,7 @@ export function createPiRpcEventRouter(
         ...(payload.durationMs !== undefined ? { durationMs: payload.durationMs } : {}),
         toolName: toolInfo?.name,
         filePath: toolInfo?.filePath,
-        diffRecordId,
-        diffPayload: diffRecordId ? undefined : payload.diffPayload,
+        diffPayload: payload.diffPayload,
       });
       if (resultCockpitSessionId !== null && toolInfo) {
         void effects.processGuidedTaskCreationEvidence({
@@ -469,52 +429,7 @@ export function createPiRpcEventRouter(
           isError: Boolean(payload.isError),
         });
       }
-      if (
-        payload.diffPayload &&
-        resultCockpitSessionId !== null &&
-        toolInfo?.filePath &&
-        diffRecordId &&
-        !state.seenFileEditedRecordIds.has(diffRecordId)
-      ) {
-        effects.processPiRpcFileEdited({
-          sessionId: resultCockpitSessionId,
-          filePath: effects.canonicalPath(toolInfo.filePath),
-          diffPayload: payload.diffPayload,
-          rpcSessionId: payload.sessionId,
-          toolCallId: payload.toolUseId,
-          toolName: toolInfo.name,
-        });
-      }
       effects.refreshStats(sessionId);
-    },
-
-    handleFileEditing(payload: PiRpcFileEditingPayload) {
-      if (!shouldHandle(payload.sessionId)) return;
-      const targetCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
-      if (targetCockpitSessionId === null) return;
-      facts.fileEditing({ sessionId: targetCockpitSessionId, path: payload.filePath });
-    },
-
-    handleFileEdited(payload: PiRpcFileEditedPayload) {
-      if (!shouldHandle(payload.sessionId)) return;
-      const targetCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
-      if (targetCockpitSessionId === null) return;
-      const canonicalPath = effects.canonicalPath(payload.filePath);
-      const diffRecordId = diffRecordIdForPath(
-        targetCockpitSessionId,
-        payload.toolUseId,
-        canonicalPath,
-        payload.diffPayload,
-      );
-      state.seenFileEditedRecordIds.add(diffRecordId);
-      effects.processPiRpcFileEdited({
-        sessionId: targetCockpitSessionId,
-        filePath: canonicalPath,
-        diffPayload: payload.diffPayload,
-        rpcSessionId: payload.sessionId,
-        toolCallId: payload.toolUseId,
-        toolName: payload.name,
-      });
     },
 
     handleQuestion(payload: PiRpcQuestionPayload) {

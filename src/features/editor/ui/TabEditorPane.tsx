@@ -128,13 +128,7 @@ export function TabEditorPane({
   // Autosave timer — fires 750ms after last change.
   const autosaveTimerRef = useRef<number | null>(null);
   const scheduleAutosave = useCallback(() => {
-    if (
-      tab.isReadOnly ||
-      tab.kind === "live-cockpit" ||
-      tab.kind === "agent-diff" ||
-      !editorPaneRendered
-    )
-      return;
+    if (tab.isReadOnly || tab.kind === "live-cockpit" || !editorPaneRendered) return;
     if (autosaveTimerRef.current !== null) clearTimeout(autosaveTimerRef.current);
     autosaveTimerRef.current = window.setTimeout(() => {
       const editor = mountedEditorRef.current;

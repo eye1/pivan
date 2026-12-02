@@ -65,31 +65,11 @@ const store = createTestStore({ uiPrefs: { cockpitVisible: true } });
 | `makeTaskArtifactTab(overrides?)` | `OpenTab`                                | Read-only task artifact tab (checklist/plan/trace) |
 | `makeLiveCockpitTab(overrides?)`  | `LiveCockpitTab`                         | Singleton live cockpit tab                         |
 | `makeGitDiffTab(overrides?)`      | `Extract<OpenTab, { kind: "git-diff" }>` | Git HEAD vs working-tree diff tab                  |
-| `makeAgentDiffTab(overrides?)`    | `AgentDiffTab`                           | Per-file agent diff tab from cockpit timeline      |
 
 ```ts
-import { makeGitDiffTab, makeAgentDiffTab } from "./factories";
+import { makeGitDiffTab } from "./factories";
 
 const diffTab = makeGitDiffTab({ path: "/src/app.ts" });
-const agentTab = makeAgentDiffTab({
-  agentDiffEdits: [{ ts: 1000, before: "old", after: "new" }],
-});
-```
-
-### `turn.ts`
-
-| Function                               | Returns           | Purpose                                               |
-| -------------------------------------- | ----------------- | ----------------------------------------------------- |
-| `makeEditRecord(ts?, before?, after?)` | `EditRecord`      | Single edit record                                    |
-| `makeTurnFile(path, editCount?)`       | `CockpitTurnFile` | Turn file with auto-generated edits                   |
-| `makeCockpitTurn(overrides?)`          | `CockpitTurn`     | Cockpit turn with defaults                            |
-| `makeTurnWithFiles(names: string[])`   | `CockpitTurn`     | Convenience: turn with 1-edit files from path strings |
-
-```ts
-import { makeCockpitTurn, makeTurnWithFiles } from "./factories";
-
-const turn = makeCockpitTurn({ turnId: "custom" });
-const turnWithFiles = makeTurnWithFiles(["/a.ts", "/b.ts"]);
 ```
 
 ### Workspace/task/Kanban metadata

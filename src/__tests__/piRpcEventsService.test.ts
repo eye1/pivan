@@ -7,8 +7,6 @@ import {
   onPiRpcMessageEnd,
   onPiRpcToolUse,
   onPiRpcToolResult,
-  onPiRpcFileEditing,
-  onPiRpcFileEdited,
   onPiRpcToolCallUpdate,
   onPiRpcQuestion,
   onPiRpcDone,
@@ -49,18 +47,6 @@ describe("piRpcEvents service wrappers", () => {
       onPiRpcToolResult,
       "pi-rpc:tool-result",
       { sessionId: "s1", toolUseId: "tool-1", content: "ok", isError: false },
-    ],
-    [
-      "file-editing",
-      onPiRpcFileEditing,
-      "pi-rpc:file-editing",
-      { sessionId: "s1", filePath: "src/a.ts" },
-    ],
-    [
-      "file-edited",
-      onPiRpcFileEdited,
-      "pi-rpc:file-edited",
-      { sessionId: "s1", filePath: "src/a.ts", diffPayload: { before: "a", after: "b" } },
     ],
     [
       "toolcall-update",

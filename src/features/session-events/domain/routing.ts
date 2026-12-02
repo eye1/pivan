@@ -33,7 +33,3 @@ export function resolvePiRpcCockpitSessionId({
   }
   return cockpitSessionId;
 }
-
-export function piRpcDiffRecordSessionId(cockpitSessionId: number | null): number {
-  return cockpitSessionId ?? -1;
-}

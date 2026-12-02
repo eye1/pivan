@@ -18,7 +18,6 @@ export function handlePiRpcResponse(
   const context = createSessionEventContext({
     ...options,
     cockpitSessionId: null,
-    pendingPromptPreviewRef: { current: null },
     setWorkspaceCommands: () => {},
   });
   handleResponse({ ...context, payload: options.payload, runActive: options.runActive });

@@ -17,7 +17,6 @@ import { uiPrefsSlice } from "../../store/slices/uiPrefsSlice";
 import { recentsSlice } from "../../features/editor/state/recentsSlice";
 import { modalSlice } from "../../features/workspace/state/modalSlice";
 import { piRpcSlice } from "../../features/session-interaction/state/piRpcSlice";
-import { diffRecordsSlice } from "../../store/slices/diffRecordsSlice";
 import { ciMonitorSlice } from "../../features/monitoring/state/ciMonitorSlice";
 import { remoteCiMonitorSlice } from "../../features/monitoring/state/remoteCiMonitorSlice";
 import type { RootState } from "../../store/store";
@@ -34,7 +33,6 @@ const ALL_REDUCERS = {
   recents: recentsSlice.reducer,
   modal: modalSlice.reducer,
   piRpc: piRpcSlice.reducer,
-  diffRecords: diffRecordsSlice.reducer,
   ciMonitor: ciMonitorSlice.reducer,
   remoteCiMonitor: remoteCiMonitorSlice.reducer,
 };

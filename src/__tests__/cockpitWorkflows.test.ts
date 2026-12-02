@@ -262,9 +262,6 @@ function activationFixture() {
       facts.push(path);
     },
     updateShellContext: vi.fn(async () => {}),
-    activated: () => {
-      facts.push("activated");
-    },
     loadArtifacts: vi.fn(async () => {
       facts.push("artifacts");
     }),
@@ -276,7 +273,7 @@ describe("task activation workflow", () => {
   it("assigns facts and loads artifacts without a navigation capability", async () => {
     const f = activationFixture();
     await activateCockpitTask({ taskPath: "/task", sessionId: 1 }, f.ports);
-    expect(f.facts).toEqual(["clear", "/task", "activated", "artifacts"]);
+    expect(f.facts).toEqual(["clear", "/task", "artifacts"]);
     expect(f.ports.updateShellContext).toHaveBeenCalledWith("rpc-1", { taskPath: "/task" });
   });
   it("rejects conflicting watcher context but accepts explicit originating-session switch", async () => {
@@ -329,7 +326,7 @@ describe("task activation workflow", () => {
       throw new Error("read failed");
     };
     await activateCockpitTask({ taskPath: "/task" }, f.ports);
-    expect(f.facts).toEqual(["clear", "/task", "activated"]);
+    expect(f.facts).toEqual(["clear", "/task"]);
   });
 });
 

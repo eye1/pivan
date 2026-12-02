@@ -7,24 +7,23 @@ session is unregistered or its RPC mapping changes.
 
 ## Public contracts and ownership
 
-| Responsibility                      | Source / public consumer contract                                                                                                                                     |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Artifact IO ordering and fallback   | `features/cockpit/application/artifactReads.ts`: `createCockpitArtifactReads`, `ArtifactReadCapabilities`                                                             |
-| Task activation sequencing          | `features/cockpit/application/taskActivation.ts`: `activateCockpitTask`, `TaskActivationCapabilities`                                                                 |
-| Artifact parsing/projection         | `features/cockpit/domain/`: friction, read-only tabs, progress and optional Tech Spec; reusable checklist/trace parsing in `shared/documents/`                        |
-| Activity/inspection/diff projection | `features/cockpit/domain/`: activity browser, AI pin/stream projection, General widgets and session-file/category and stable-selection policy                         |
-| Redux read adapters                 | `features/cockpit/state/cockpitSelectors.ts`, `sessionsSelectors.ts`                                                                                                  |
-| Cockpit presentation                | `features/cockpit/ui/TaskCockpitPane.tsx`; hooks adapt projections and explicit user commands                                                                         |
-| Editor reuse                        | Shared `shared/ui/StructuredChecklistPane.tsx`, `StructuredTracePane.tsx`, and `shared/editWindow.ts`; see [editor documents](editor-documents.md)                    |
-| Shared edit/session facts           | `shared/cockpitFacts.ts`, `cockpitActivity.ts`, `diffRecords.ts`; existing `harness`, `sessions`, `diffRecords` reducers stay the single state owners                 |
-| Shared activity identity            | `shared/aiActivityMessageIdentity.ts`, `piToolIdentity.ts`, `aiSessionContext.ts`; used by event/launch/session/Cockpit consumers, without Redux or UI                |
-| Cross-feature composition           | `store/thunks/harnessThunks.ts`: binds Cockpit capabilities to workspace, editor, native services, shared reducers, receipt delivery, naming and Kanban planning cost |
+| Responsibility                    | Source / public consumer contract                                                                                                                                     |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Artifact IO ordering and fallback | `features/cockpit/application/artifactReads.ts`: `createCockpitArtifactReads`, `ArtifactReadCapabilities`                                                             |
+| Task activation sequencing        | `features/cockpit/application/taskActivation.ts`: `activateCockpitTask`, `TaskActivationCapabilities`                                                                 |
+| Artifact parsing/projection       | `features/cockpit/domain/`: friction, read-only tabs, progress and optional Tech Spec; reusable checklist/trace parsing in `shared/documents/`                        |
+| Activity/inspection projection    | `features/cockpit/domain/`: activity browser, AI pin/stream projection and General widgets                                                                            |
+| Redux read adapters               | `features/cockpit/state/cockpitSelectors.ts`                                                                                                                          |
+| Cockpit presentation              | `features/cockpit/ui/TaskCockpitPane.tsx`; hooks adapt projections and explicit user commands                                                                         |
+| Editor reuse                      | Shared `shared/ui/StructuredChecklistPane.tsx` and `StructuredTracePane.tsx`; see [editor documents](editor-documents.md)                                             |
+| Shared activity identity          | `shared/aiActivityMessageIdentity.ts`, `piToolIdentity.ts`, `aiSessionContext.ts`; used by event/launch/session/Cockpit consumers, without Redux or UI                |
+| Cross-feature composition         | `store/thunks/harnessThunks.ts`: binds Cockpit capabilities to workspace, editor, native services, shared reducers, receipt delivery, naming and Kanban planning cost |
 
 The checked feature owner declarations, explicit outside-feature assignments and
 named public entrypoint/dependency lists live in `tooling/frontend-ownership.json`.
 Cockpit files derive ownership from their declared feature folder; complete browser
 coverage and import graph checks still include every file. There is no new root store, persisted selection,
-workflow bus or duplicate diff record. The root type barrel retains only consumed
+workflow bus. The root type barrel retains only consumed
 compatibility exports; new inward contracts use leaf shared types.
 
 The shared `AiTraceControl`/`MessageTraceControl` leaf components express an inspection
@@ -194,60 +193,25 @@ its own action, including when its count badge is absent. No summary-strip/per-r
 analysis action is added. File opening, AI Trace controls and Friction proposals keep
 their existing owners. See [launch isolation](session-launch-workflows.md#improvement-intake-and-historical-review-t1381).
 
-<a id="captured-diff-categories-t1634"></a>
-
-## Captured Diff categories
-
-Diff projects captured session edits, not a complete disk or Git comparison. One
-visible-files selector drives its badge, list, edit totals and selection fallback.
-Worktree, Scratch and Task are independent filters; only Worktree starts
-enabled. `uiPrefs.cockpitDiffFilters` is shared across Cockpit sessions for this app
-run, allows all off and is never persisted. Selected paths stay per session.
-
-Keyboard: activating a primary filename control
-(including its nested text) focuses that row without scrolling, including on macOS
-WebKit. With a file row focused, unmodified ↑/↓ selects the adjacent rendered row
-and focuses it, exactly like a click, via a list-scoped handler
-(`arrowFileNavigation.ts`); no wraparound, no global listener. Reveal/Open actions and
-filter buttons are not navigation targets and viewer scrolling is untouched.
-
-Ownership is exclusive: explicit app-worktree-root children and supported task
-source aliases win over selected-workspace task scratch, then the actual workspace
-`epics/` subtree. Legacy recorded task-local aliases and `repos/_worktrees` remain
-classifiable without IO; primary clones, foreign roots and unresolved/traversing
-paths are excluded. The existing root capability is read once per mounted workspace
-with stale-completion rejection, never inferred from the repositories directory.
-Unavailable physical-root context is visible; known source aliases still work.
-While the capability read is pending, reconciliation does not erase a remembered
-physical-worktree selection during Cockpit remount.
-
-New edits refresh history and counts without replacing a still-visible selected
-path. Missing/hidden selection falls back to the newest visible file, or null for
-an empty result. There is no Diff follow/pin mode; shared edit tabs/All edits remain
-unchanged. Raw captured facts are retained independently for ingestion and lifetime
-regressions; filtering never rewrites history or grants file-read authority.
-
 <a id="bulk-derived-result-lifetime-t1239"></a>
 
 ## Bulk derived-result lifetime
 
-The module-level artifact and session-file selectors retain their latest computed
-result even when the Cockpit has no mounted consumer. Reselect's weak memoization
-and `clearCache()` do not by themselves release its strong `lastResult` reference.
-App-owned store middleware therefore refreshes the artifact composite and both
-session-file composites after existing session removal, unregister, end, artifact
-clear and per-session diff-clear facts reduce state. Their transitive artifact and
-hydrated-turn results advance too, using current state rather than a fabricated
+The module-level artifact selectors retain their latest computed result even when the
+Cockpit has no mounted consumer. Reselect's weak memoization and `clearCache()` do not
+by themselves release its strong `lastResult` reference. App-owned store middleware
+therefore refreshes the artifact composite after existing session removal, unregister,
+end and artifact clear facts reduce state, using current state rather than a fabricated
 empty root. Surviving sessions retain their facts; navigation and native/session
 ownership are unchanged. Ordinary streaming updates retain lazy projection behavior.
 The refresh runs in `finally`, preserving downstream errors while reflecting any
 already-committed removal state.
 
-`cockpitReadModelLifetime.test.ts` uses the production store, synthetic bulk edits
-and artifacts, and a real React selector consumer that unmounts before closure.
+`cockpitReadModelLifetime.test.ts` uses the production store, synthetic bulk
+artifacts, and a real React selector consumer that unmounts before closure.
 It checks the cached results without a rescuing post-close selector read, plus
-other-session preservation, repeated/reordered/missing close, artifact clear,
-streaming laziness and dispatch/failure semantics. This establishes a derived-cache
+other-session preservation, repeated/reordered/missing close, artifact clear
+and dispatch/failure semantics. This establishes a derived-cache
 lifetime repair, not complete heap collection, physical memory savings, attribution
 of production multi-GiB growth or prevention of every WebKit termination.
 
@@ -256,10 +220,10 @@ of production multi-GiB growth or prevention of every WebKit termination.
 `features/cockpit/domain/taskCockpitShell.ts` owns the rail (`COCKPIT_TABS`,
 `deriveCockpitTabAvailability`, `visibleCockpitTabs`, `resolveActiveCockpitTab`).
 The primary order is Session, Indicators, Plan, Tech Spec, Checklist, Friction, Smoke,
-Diff, Git, Debug, Details. Trace is a smaller, unbadged secondary tab at the trailing
+Git, Debug, Details. Trace is a smaller, unbadged secondary tab at the trailing
 edge when space permits; two-row packing and horizontal overflow keep it reachable.
 
-Unassigned sessions show only Session, Indicators, Diff and Debug. Task-only tabs
+Unassigned sessions show only Session, Indicators and Debug. Task-only tabs
 follow the live session's effective assignment, not Sidebar selection or catalog
 availability. Assigned sessions show the full rail except four conditional tabs:
 
@@ -273,7 +237,7 @@ availability. Assigned sessions show the full rail except four conditional tabs:
   (`taskHasRecordedFeatureBranch`): recorded presence only, not proof that a checkout
   or comparison is ready.
 
-An unavailable saved tab projects Session without rewriting the saved user intent;
+An unavailable or unknown saved tab (including a stale `diff` panel) projects Session without rewriting the saved user intent;
 the Session dock stays mounted.
 
 <a id="local-smoke-screenshot-projection-t1180"></a>

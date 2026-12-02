@@ -1,17 +1,13 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
-import type { PiRpcDiffPayload } from "../../types/piRpcDiff";
 import { activateCockpitTask } from "../../features/cockpit/application/taskActivation";
 import {
   createCockpitArtifactReads,
   type ArtifactReadCapabilities,
 } from "../../features/cockpit/application/artifactReads";
-import { canonicalizeDiffPath, diffRecordFromPiRpcPayload } from "../../shared/diffRecords";
-import { fileEdited, taskActivated, piRpcSessionLabelChanged } from "../slices/harnessSlice";
+import { piRpcSessionLabelChanged } from "../slices/harnessSlice";
 import { createdTaskSessionName } from "../../lib/piSessionName";
 import { renameCreatedTaskSession } from "../../features/session-launch/adapters/sessionNaming";
-import { diffRecordUpserted } from "../slices/diffRecordsSlice";
-import { comparisonInvalidated } from "../../features/git/state/gitSlice";
 import {
   taskRemembered,
   sessionCleared,
@@ -37,72 +33,6 @@ import { persistGuidedCreatePlanningSessionCost } from "../../features/kanban/st
 import { refreshWorkspaceSummary } from "../../features/workspace";
 import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";
 import { validateGuidedTaskCreationEvidence } from "../../lib/guidedTaskCreationAssociation";
-
-export const processPiRpcFileEdited = createAsyncThunk<
-  void,
-  {
-    sessionId: number;
-    filePath: string;
-    diffPayload: PiRpcDiffPayload;
-    rpcSessionId?: string;
-    toolCallId?: string;
-    toolName?: string;
-  }
->(
-  "harness/processPiRpcFileEdited",
-  async (
-    { sessionId, filePath, diffPayload, rpcSessionId, toolCallId, toolName },
-    { dispatch, getState },
-  ) => {
-    const now = Date.now();
-    const state = getState() as RootState;
-    const turnId =
-      state.harness.sessionActivity[sessionId]?.currentTurnId ?? `turn-${sessionId}-${now}`;
-    const workspaceRoot = state.workspace.summary?.root ?? null;
-    const canonicalPath = canonicalizeDiffPath(filePath, workspaceRoot);
-    const record = diffRecordFromPiRpcPayload({
-      sessionId,
-      rpcSessionId,
-      turnId,
-      path: canonicalPath,
-      workspaceRoot,
-      now,
-      diffPayload,
-      toolCallId,
-      toolName,
-    });
-    // Reuse only a new accepted origin-bound edit fact. Tool/file duplicates
-    // already share this captured-history identity; they must not reacquire Git.
-    if (
-      !state.diffRecords.byId[record.id] &&
-      rpcSessionId &&
-      state.harness.piRpcSessionIds.includes(sessionId) &&
-      state.harness.piRpcSessionIdByCockpitId[sessionId] === rpcSessionId
-    )
-      dispatch(comparisonInvalidated(canonicalPath));
-    dispatch(diffRecordUpserted(record));
-    dispatch(fileEdited({ sessionId, filePaths: [canonicalPath], now, diffRecordId: record.id }));
-    await dispatch(refreshTouchedFiles([canonicalPath])).unwrap();
-
-    const cockpitSession = (getState() as RootState).sessions.byId[sessionId];
-    const cockpitArtifactPaths = [
-      cockpitSession?.cockpitChecklistPath,
-      cockpitSession?.cockpitTracePath,
-      cockpitSession?.cockpitFrictionPath,
-      cockpitSession?.cockpitPlanPath,
-      cockpitSession?.cockpitTechSpecPath,
-    ].filter((path): path is string => path !== null && path !== undefined);
-    const cockpitPathsToRefresh = cockpitArtifactPaths.includes(canonicalPath)
-      ? cockpitArtifactPaths
-      : [canonicalPath];
-    await dispatch(
-      refreshCockpitContentForTouchedFiles({
-        sessionId,
-        filePaths: cockpitPathsToRefresh,
-      }),
-    ).unwrap();
-  },
-);
 
 function resolveTaskActivationTargetSessionId(
   state: RootState,
@@ -498,9 +428,6 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
           dispatch(taskRemembered({ sessionId: targetId, taskPath: path }));
         },
         updateShellContext: piRpcUpdateSessionShellContext,
-        activated: (targetId) => {
-          dispatch(taskActivated({ sessionId: targetId }));
-        },
         loadArtifacts: async (targetId) => {
           await dispatch(loadCockpitContent({ sessionId: targetId })).unwrap();
         },

@@ -19,7 +19,6 @@ import {
   harnessSessionEnded,
 } from "../store/slices/harnessSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
-import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { selectPiStatuses } from "../features/session-interaction/state/piRpcSelectors";
 import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
 import { cockpitRailPanelSet, userCockpitShown } from "../store/slices/uiPrefsSlice";
@@ -468,7 +467,6 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
           if (closingCockpitSessionId !== null && closingCockpitSessionId !== undefined) {
             dispatch(harnessSessionEnded({ sessionId: closingCockpitSessionId }));
             dispatch(cockpitSessionRemoved(closingCockpitSessionId));
-            dispatch(diffRecordsClearedForSession(closingCockpitSessionId));
             dispatch(piRpcSessionUnregistered(closingCockpitSessionId));
             if (wasActive) {
               dispatch(userLiveSessionChanged(nextActiveTab?.cockpitSessionId ?? null));

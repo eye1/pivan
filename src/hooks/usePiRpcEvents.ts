@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AppDispatch } from "../store/store";
 import { mergeCommands, type CompactionRequestTracker } from "../shared/pi";
 import { sessionRecovery } from "../app/frontendRecovery";
@@ -24,7 +24,6 @@ export type { PiRpcEventSetters } from "../features/session-events/index";
 export function usePiRpcEvents(
   sessionId: string,
   cockpitSessionId: number | null,
-  pendingPromptPreviewRef: MutableRefObject<string | null>,
   dispatch: AppDispatch,
   setters: PiRpcEventSetters,
   workspaceRoot?: string | null,
@@ -84,7 +83,6 @@ export function usePiRpcEvents(
         sessionId,
         cockpitSessionId,
         workspaceRoot,
-        pendingPromptPreviewRef,
         compactionRequests,
         dispatch,
         setters,
@@ -99,13 +97,5 @@ export function usePiRpcEvents(
       recoveredEffectsFence(sessionId),
     );
     return workflow.dispose;
-  }, [
-    sessionId,
-    cockpitSessionId,
-    pendingPromptPreviewRef,
-    compactionRequests,
-    dispatch,
-    setters,
-    workspaceRoot,
-  ]);
+  }, [sessionId, cockpitSessionId, compactionRequests, dispatch, setters, workspaceRoot]);
 }

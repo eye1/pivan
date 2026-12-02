@@ -12,10 +12,7 @@ import {
   sessionPathUpdated,
 } from "../../features/session-interaction/state/piRpcSlice";
 import { selectSessionActivityHistoryRequestIsCurrent } from "../../features/session-interaction/state/piRpcSelectors";
-import { sessionActivityLoaded } from "../slices/harnessSlice";
 import { sessionCleared } from "../slices/sessionsSlice";
-import { diffRecordsUpserted } from "../slices/diffRecordsSlice";
-import { deriveResumedCockpitStateFromPiActivity } from "../../lib/cockpitResume";
 import { inferTaskForResumedPiSession } from "../../lib/piSessionTaskInference";
 import { processTaskActivatedForLivePiRpcSession } from "./harnessThunks";
 
@@ -44,16 +41,12 @@ function sessionHistoryReadIsCurrent(
 export function publishResumedSessionHistory({
   dispatch,
   rpcSessionId,
-  cockpitSessionId,
   history,
-  workspaceRoot,
   requestId,
 }: {
   dispatch: AppDispatch;
   rpcSessionId: string;
-  cockpitSessionId?: number | null;
   history: PiSessionHistory;
-  workspaceRoot?: string | null;
   requestId?: string;
 }): boolean {
   // Recovery/initial Kanban publication is already fenced by its native/start
@@ -77,48 +70,22 @@ export function publishResumedSessionHistory({
     }),
   );
 
-  const accepted = dispatch(
+  return dispatch(
     (_dispatch, getState) =>
       getState().piRpc.sessions[rpcSessionId]?.activityHistoryRequest === undefined,
   );
-  if (!accepted) return false;
-  if (cockpitSessionId === null || cockpitSessionId === undefined) return true;
-
-  // Recorded edits are session facts, independent of inferred-task artifact IO.
-  // Publish them now: slow task reads must not leave a valid resumed Diff empty.
-  const resumed = deriveResumedCockpitStateFromPiActivity({
-    // Transcript display stays bounded; recorded edits may precede that window.
-    entries: history.editEntries ?? history.entries,
-    sessionId: cockpitSessionId,
-    rpcSessionId,
-    workspaceRoot,
-  });
-  dispatch(
-    sessionActivityLoaded({
-      sessionId: cockpitSessionId,
-      activity: resumed.activity,
-    }),
-  );
-  if (resumed.diffRecords.length > 0) {
-    dispatch(diffRecordsUpserted(resumed.diffRecords));
-  }
-  return true;
 }
 
 /** User-requested fork: publish only history from the confirmed resulting identity. */
 export async function forkAndPublishSessionHistory({
   dispatch,
   rpcSessionId,
-  cockpitSessionId,
   entryId,
-  workspaceRoot,
   isCurrent,
 }: {
   dispatch: AppDispatch;
   rpcSessionId: string;
-  cockpitSessionId?: number | null;
   entryId: string;
-  workspaceRoot?: string | null;
   isCurrent: () => boolean;
 }): Promise<string | null> {
   if (!isCurrent()) return null;
@@ -150,16 +117,7 @@ export async function forkAndPublishSessionHistory({
   const requestId = beginSessionHistoryRead(dispatch, rpcSessionId, path);
   const history = await piRpcLoadSessionActivity(path);
   if (!isCurrent() || !sessionHistoryReadIsCurrent(dispatch, rpcSessionId, requestId)) return null;
-  return publishResumedSessionHistory({
-    dispatch,
-    rpcSessionId,
-    cockpitSessionId,
-    history,
-    workspaceRoot,
-    requestId,
-  })
-    ? path
-    : null;
+  return publishResumedSessionHistory({ dispatch, rpcSessionId, history, requestId }) ? path : null;
 }
 
 export async function loadSelectedResumeSessionState({
@@ -168,7 +126,6 @@ export async function loadSelectedResumeSessionState({
   cockpitSessionId,
   session,
   workspace,
-  workspaceRoot,
   isCurrent = () => true,
 }: {
   dispatch: AppDispatch;
@@ -176,23 +133,12 @@ export async function loadSelectedResumeSessionState({
   cockpitSessionId?: number | null;
   session: PiResumeSessionSummary;
   workspace: WorkspaceSummary | null;
-  workspaceRoot?: string | null;
   isCurrent?: () => boolean;
 }): Promise<void> {
   const requestId = beginSessionHistoryRead(dispatch, rpcSessionId, session.path);
   const history = await piRpcLoadSessionActivity(session.path);
   if (!isCurrent() || !sessionHistoryReadIsCurrent(dispatch, rpcSessionId, requestId)) return;
-  if (
-    !publishResumedSessionHistory({
-      dispatch,
-      rpcSessionId,
-      cockpitSessionId,
-      history,
-      workspaceRoot,
-      requestId,
-    })
-  )
-    return;
+  if (!publishResumedSessionHistory({ dispatch, rpcSessionId, history, requestId })) return;
   if (cockpitSessionId === null || cockpitSessionId === undefined) return;
 
   const inferredTask = inferTaskForResumedPiSession({

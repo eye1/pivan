@@ -1,9 +1,6 @@
 import { createSelector } from "@reduxjs/toolkit";
 import { projectTaskArtifacts } from "../domain/artifactProjection";
 import type { RootState } from "../../../store/store";
-import { selectTurns } from "../../../store/selectors/harnessSelectors";
-import { filterCockpitDiffFiles, getSessionFiles } from "../domain/cockpit";
-import { DEFAULT_COCKPIT_DIFF_FILTERS } from "../../../shared/cockpitFacts";
 import { isGuidedCreateTaskSessionReference } from "../../../lib/piSessionTaskAssociation";
 
 const EMPTY_EXPLICIT_SESSION_CONTEXT_BY_ID = {};
@@ -108,24 +105,4 @@ export const selectCockpitArtifactView = createSelector(
   ],
   (checklist, trace, friction, plan, techSpec) =>
     projectTaskArtifacts({ checklist, trace, friction, plan, techSpec }),
-);
-
-// ---------------------------------------------------------------------------
-// Cockpit diff auto-select policy (T065)
-// ---------------------------------------------------------------------------
-
-export const selectCockpitCapturedFiles = createSelector([selectTurns], getSessionFiles);
-
-export const selectCockpitDiffFilters = (s: RootState) =>
-  s.uiPrefs.cockpitDiffFilters ?? DEFAULT_COCKPIT_DIFF_FILTERS;
-
-export const selectCockpitSessionFiles = createSelector(
-  [
-    selectCockpitCapturedFiles,
-    (s: RootState) => s.workspace.summary?.root ?? null,
-    (_s: RootState, worktreeRoot: string | null = null) => worktreeRoot,
-    selectCockpitDiffFilters,
-  ],
-  (files, workspaceRoot, worktreeRoot, filters) =>
-    filterCockpitDiffFiles(files, { workspaceRoot, worktreeRoot }, filters),
 );

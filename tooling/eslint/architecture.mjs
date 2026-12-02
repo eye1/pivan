@@ -144,7 +144,6 @@ const userIntentNames = new Set([
   "tabOpened",
   "logPreviewOpened",
   "gitDiffTabOpened",
-  "agentDiffTabOpened",
   "tabMarkdownModeChanged",
   "globalMarkdownModeChanged",
   // Explicit browser reveal intent.
@@ -159,7 +158,6 @@ const userIntentNames = new Set([
   "cockpitAiSelectionChanged",
   "cockpitAiActivityCategoryEnabledSet",
   "cockpitAiToolGroupEnabledSet",
-  "cockpitDiffCategoryToggled",
   "smokeScreenshotSelected",
   // Known direct gesture commands; no analysis of arbitrary thunk bodies.
   "openFile",

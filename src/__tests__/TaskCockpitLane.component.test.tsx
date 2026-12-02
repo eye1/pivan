@@ -26,9 +26,6 @@ vi.mock("../services/workspace", () => ({
   listTaskScreenshots: vi.fn(async () => []),
   readTaskScreenshot: vi.fn(async () => ""),
 }));
-vi.mock("../features/cockpit/hooks/useCockpitAutoSelect", () => ({
-  useCockpitAutoSelect: vi.fn(),
-}));
 vi.mock("../features/session-launch/hooks/usePiSessionShell", () => ({
   usePiSessionShell: () => shell.value,
 }));

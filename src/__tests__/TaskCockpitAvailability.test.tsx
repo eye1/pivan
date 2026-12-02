@@ -100,7 +100,7 @@ describe("Connected Cockpit assignment availability", () => {
       const dock = screen.getByTestId("pi-session-harness-dock");
       expect(document.querySelector(`.tab-${panel}`)).not.toBeNull();
       act(() => store.dispatch(userLiveSessionChanged(2)));
-      expect(cockpitTabLabels()).toEqual(["Session", "Indicators", "Diff", "Debug"]);
+      expect(cockpitTabLabels()).toEqual(["Session", "Indicators", "Debug"]);
       expect(screen.getByText("No live task")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Session" })).toHaveAttribute(
         "aria-pressed",
@@ -114,7 +114,6 @@ describe("Connected Cockpit assignment availability", () => {
       expect(document.querySelector(`.tab-${panel}`)).not.toBeNull();
       for (const [id, label] of [
         ["general", "Indicators"],
-        ["diff", "Diff"],
         ["ai", "Debug"],
         ["session", "Session"],
       ] as const) {

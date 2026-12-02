@@ -42,7 +42,6 @@ import {
 } from "../features/monitoring/state/remoteCiMonitorSlice";
 import { branchSnapshot, protectedBranch } from "./factories/branchHealth";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
-import { diffRecordsSlice } from "../store/slices/diffRecordsSlice";
 import { makeProjectFileTab } from "./factories/index";
 import { memorySnapshot } from "./factories/memorySnapshot";
 import { findTaskForPath } from "../features/workspace/model/project-tree";
@@ -103,7 +102,6 @@ function createTestStore(initialState: Record<string, unknown> = {}) {
       ciMonitor: ciMonitorSlice.reducer,
       remoteCiMonitor: remoteCiMonitorSlice.reducer,
       piRpc: piRpcSlice.reducer,
-      diffRecords: diffRecordsSlice.reducer,
     },
     preloadedState: initialState as any,
   });
@@ -340,24 +338,7 @@ vi.mock("../parsers/path-helpers", async (importOriginal) => ({
 }));
 
 vi.mock("../utils", () => ({
-  relativeTime: vi.fn(() => "1m ago"),
   workspaceRelativePath: vi.fn((path: string) => path),
-}));
-
-vi.mock("../features/cockpit/domain/cockpit", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../features/cockpit/domain/cockpit")>()),
-  DIFF_EDIT_WINDOW_SIZE: 5,
-  computeEditWindow: (edits: unknown[], windowStart: number) => {
-    const visibleEdits = edits.slice(windowStart, windowStart + 5);
-    return {
-      visibleEdits,
-      windowEnd: windowStart + visibleEdits.length,
-      olderCount: windowStart,
-      newerCount: Math.max(0, edits.length - windowStart - visibleEdits.length),
-    };
-  },
-  initialWindowStart: () => 0,
-  canShowAllEdits: () => true,
 }));
 
 vi.mock("../lib/format", () => ({
@@ -441,7 +422,6 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
     harness: {
       liveCockpitSessionId: null,
       sessionStatuses: {},
-      sessionActivity: {},
       piRpcSessionIds: [],
       piRpcSessionIdByCockpitId: {},
     },
@@ -3064,33 +3044,6 @@ describe("EditorArea component", () => {
     expect(viewer.querySelector("pre").firstChild).toBe(text);
     expect(window.getSelection().anchorNode).toBe(text);
     expect(scroll.scrollTop).toBe(80);
-  });
-
-  it("renders agent diff tabs with the shared read-only diff viewer", () => {
-    const tab = {
-      ...makeProjectFileTab({
-        id: "agent-diff:/ws/file.ts",
-        name: "file.ts diff",
-        path: "/ws/file.ts",
-      }),
-      kind: "agent-diff" as const,
-      isReadOnly: true,
-      agentDiffEdits: [
-        { ts: 1000, before: "old agent", after: "new agent", source: "pi-rpc" as const },
-      ],
-      agentDiffSelectedIndex: 0,
-      agentDiffWindowStart: 0,
-    };
-    const store = createTestStore(makeTabStoreState([tab], tab.id));
-
-    renderEditorArea(store);
-
-    const diff = screen.getByTestId("agent-read-only-diff-viewer");
-    expect(diff.getAttribute("data-original")).toBe("old agent");
-    expect(diff.getAttribute("data-modified")).toBe("new agent");
-    expect(diff.getAttribute("data-split-view")).toBe("true");
-    expect(diff.getAttribute("data-enable-syntax-highlight")).not.toBe("true");
-    expect(diff.getAttribute("data-syntax-highlight-language") ?? "").toBe("");
   });
 
   it("does not keep heavy read-only diff DOM mounted for inactive diff tabs", () => {

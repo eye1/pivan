@@ -1,14 +1,8 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { AgentStatus } from "../../types";
-import type { PiRpcDiffPayload } from "../../types/piRpcDiff";
-import type { SessionActivity } from "../../shared/cockpitFacts";
-import { applySessionActivityEvent } from "../../shared/cockpitActivity";
 import type { PiSessionLaunchIdentity } from "../../shared/piSessionIdentity";
 
-// Harness slice — owns agent activity state, session statuses, and the
-// active/live Pi cockpit session IDs.
-
-type SessionActivityBySession = Record<number, SessionActivity>;
+// Harness slice — owns agent session statuses and the active/live Pi cockpit session IDs.
 
 interface PiRpcSessionContext {
   cockpitSessionId: number;
@@ -25,7 +19,6 @@ type PiRpcSessionContextInput = Omit<PiRpcSessionContext, "cockpitSessionId" | "
 
 interface HarnessState {
   sessionStatuses: Record<number, AgentStatus>;
-  sessionActivity: SessionActivityBySession;
   liveCockpitSessionId: number | null;
   /** Numeric cockpit session IDs assigned to native Pi RPC tabs. */
   piRpcSessionIds: number[];
@@ -41,7 +34,6 @@ interface HarnessState {
 
 const initialState: HarnessState = {
   sessionStatuses: {},
-  sessionActivity: {},
   liveCockpitSessionId: null,
   piRpcSessionIds: [],
   piRpcSessionIdByCockpitId: {},
@@ -54,76 +46,16 @@ export const harnessSlice = createSlice({
   name: "harness",
   initialState,
   reducers: {
-    agentBusy(
-      state,
-      action: PayloadAction<{ sessionId: number; now: number; note?: string | null }>,
-    ) {
-      const { sessionId, now, note } = action.payload;
-      state.sessionStatuses[sessionId] = "busy";
-      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
-        type: "agent-busy",
-        now,
-        note,
-      });
+    agentBusy(state, action: PayloadAction<{ sessionId: number }>) {
+      state.sessionStatuses[action.payload.sessionId] = "busy";
     },
 
-    agentIdle(state, action: PayloadAction<{ sessionId: number; now: number }>) {
-      const { sessionId, now } = action.payload;
-      state.sessionStatuses[sessionId] = "idle";
-      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
-        type: "agent-idle",
-        now,
-      });
-    },
-
-    fileEditing(state, action: PayloadAction<{ sessionId: number; path: string | null }>) {
-      const { sessionId, path } = action.payload;
-      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
-        type: "file-editing",
-        path,
-      });
-    },
-
-    fileEdited(
-      state,
-      action: PayloadAction<{
-        sessionId: number;
-        filePaths: string[];
-        now: number;
-        diffPayload?: PiRpcDiffPayload;
-        diffRecordId?: string;
-      }>,
-    ) {
-      const { sessionId, filePaths, now, diffPayload, diffRecordId } = action.payload;
-      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
-        type: "file-edited",
-        filePaths,
-        now,
-        diffPayload,
-        diffRecordId,
-      });
-    },
-
-    taskActivated(state, action: PayloadAction<{ sessionId: number; now?: number }>) {
-      const { sessionId } = action.payload;
-      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
-        type: "task-activated",
-      });
-    },
-
-    sessionActivityLoaded(
-      state,
-      action: PayloadAction<{ sessionId: number; activity: SessionActivity }>,
-    ) {
-      state.sessionActivity[action.payload.sessionId] = action.payload.activity;
+    agentIdle(state, action: PayloadAction<{ sessionId: number }>) {
+      state.sessionStatuses[action.payload.sessionId] = "idle";
     },
 
     harnessSessionEnded(state, action: PayloadAction<{ sessionId: number }>) {
-      const { sessionId } = action.payload;
-      delete state.sessionStatuses[sessionId];
-      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
-        type: "session-ended",
-      });
+      delete state.sessionStatuses[action.payload.sessionId];
     },
 
     liveSessionChanged(state, action: PayloadAction<number | null>) {
@@ -207,10 +139,6 @@ export const harnessSlice = createSlice({
 export const {
   agentBusy,
   agentIdle,
-  fileEditing,
-  fileEdited,
-  taskActivated,
-  sessionActivityLoaded,
   harnessSessionEnded,
   liveSessionChanged: userLiveSessionChanged,
   piRpcSessionRegistered,
@@ -222,7 +150,6 @@ export const {
 const harnessLogDigest = (state: HarnessState): Record<string, unknown> => ({
   "harness.activeSessions": Object.keys(state.sessionStatuses).length,
   "harness.liveSessionId": state.liveCockpitSessionId,
-  "harness.activitySessions": Object.keys(state.sessionActivity).length,
   "harness.piRpcSessions": state.piRpcSessionIds.length,
 });
 

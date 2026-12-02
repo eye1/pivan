@@ -69,10 +69,7 @@ type MinimalPiRpcSession = {
 type MemoryDiagnosticLifecycleInput = {
   piRpcSessions: Record<string, MinimalPiRpcSession>;
   registeredCockpitSessionIds: number[];
-  harnessSessionActivity: Record<number, unknown>;
   cockpitSessionRecords: Record<number, unknown>;
-  diffRecordIds: string[];
-  diffSessionIndex: Record<number, string[]>;
 };
 
 function topCounts(values: string[], limit = 12): { name: string; count: number }[] {
@@ -131,10 +128,7 @@ export function getMemoryDiagnosticLifecycleStats(input: MemoryDiagnosticLifecyc
     sessionsWithErrors: sessions.filter((session) => session.error).length,
     registeredCockpitSessionCount: input.registeredCockpitSessionIds.length,
     displayedPiTabCount: input.registeredCockpitSessionIds.length,
-    harnessSessionActivityCount: Object.keys(input.harnessSessionActivity).length,
     cockpitSessionRecordCount: Object.keys(input.cockpitSessionRecords).length,
-    diffRecordCount: input.diffRecordIds.length,
-    diffSessionIndexCount: Object.keys(input.diffSessionIndex).length,
     activityLogEntryCount: activityEntries.length,
     activityLogEstimatedChars: activityEntries.reduce<number>(
       (total, entry) => total + estimatedActivityChars(entry),

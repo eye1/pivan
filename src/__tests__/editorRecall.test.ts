@@ -10,7 +10,6 @@ import {
   tabContentLoaded,
   tabsRefreshedFromDisk,
   gitDiffTabOpened,
-  agentDiffTabOpened,
   logPreviewOpened,
   logAutoRefreshChanged,
   logViewCaptured,
@@ -38,7 +37,6 @@ const b = makeProjectFileTab({
 function openExcluded(store: ReturnType<typeof setup>) {
   store.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
   store.dispatch(gitDiffTabOpened({ path: "/ws/a.md" }));
-  store.dispatch(agentDiffTabOpened({ path: "/ws/a.md", edits: [] }));
 }
 
 function openLog(store: ReturnType<typeof setup>, path = "/ws/tool.log") {

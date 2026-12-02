@@ -469,7 +469,7 @@ describe("piRpcSlice — toolUseEnded", () => {
     expect((result as { filePath?: string }).filePath).toBe("/f.txt");
   });
 
-  it("stores diffRecordId instead of duplicating diffPayload when a record reference is provided", () => {
+  it("stores the inline diffPayload on the tool-result entry", () => {
     let state = withSession({ s1: { ...emptySession(), isRunning: true } });
     state = reduce(
       state,
@@ -480,13 +480,14 @@ describe("piRpcSlice — toolUseEnded", () => {
         isError: false,
         toolName: "edit",
         filePath: "/f.txt",
-        diffRecordId: "pi:1:t1:/f.txt",
         diffPayload: { before: "old", after: "new" },
       }),
     );
     const result = state.sessions["s1"].activityLog[0];
-    expect((result as { diffRecordId?: string }).diffRecordId).toBe("pi:1:t1:/f.txt");
-    expect((result as { diffPayload?: unknown }).diffPayload).toBeUndefined();
+    expect((result as { diffPayload?: unknown }).diffPayload).toEqual({
+      before: "old",
+      after: "new",
+    });
   });
 
   it("omits successful read file contents while preserving path and result metadata", () => {
@@ -1167,7 +1168,7 @@ describe("piRpcSlice — activity log viewport compaction", () => {
       toolUseId: `tool-${i}`,
       toolName: "edit",
       filePath: `/src/file-${i}.ts`,
-      diffRecordId: `diff-${i}`,
+      diffPayload: { before: "a", after: "b" },
       content: "ok",
       isError: false,
       ts: i,
@@ -1180,6 +1181,30 @@ describe("piRpcSlice — activity log viewport compaction", () => {
     expect(log).toHaveLength(1101);
     expect(log.slice(0, 100).every((entry) => entry.type === "compact")).toBe(true);
     expect(log.slice(100, 1100).every((entry) => entry.type === "tool-result")).toBe(true);
+  });
+
+  it("degrades older inline diff rows to compact results once the body budget is spent", () => {
+    const big = "x".repeat(400_000);
+    const activityLog = Array.from({ length: 6 }, (_, i) => ({
+      type: "tool-result" as const,
+      toolUseId: `tool-${i}`,
+      toolName: "edit",
+      filePath: `/src/file-${i}.ts`,
+      diffPayload: { before: big, after: `${big}y` },
+      content: "ok",
+      isError: false,
+      ts: i,
+    }));
+    let state = withSession({ s1: { ...emptySession(), activityLog } });
+
+    state = reduce(state, textReceived({ sessionId: "s1", delta: "overflow" }));
+
+    const log = state.sessions["s1"].activityLog;
+    const newest = log[5];
+    const oldest = log[0];
+    expect(newest).toMatchObject({ type: "tool-result", diffPayload: { before: big } });
+    expect(oldest).toMatchObject({ type: "compact", originalType: "tool-result" });
+    expect(oldest).not.toHaveProperty("diffPayload");
   });
 
   it("carries durable hydrate refs onto compacted historical entries", () => {

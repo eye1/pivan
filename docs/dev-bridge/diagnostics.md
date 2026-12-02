@@ -95,10 +95,10 @@ Interpretation guidance:
 - Compare `webContent`, `webKitGpu`, `webKitNetworking`, direct Pi child, defunct Pi child, and `otherDirectChildren` buckets before attributing memory to a product leak.
 - `memory.processes` contains PID, parent PID, nullable measured footprint/birth identity, elapsed seconds, state and executable basename; full commands and arguments stay excluded. Only verified measured WebContent footprints rank pressure diagnostic PIDs. Pi/direct-child buckets remain counts and redacted identities, not part of the primary total.
 - DOM/lifecycle counters are proxies for mounted surfaces and activity-log volume; per-session lifecycle summaries include ordinal, connection/running/error flags, status, activity-entry counts, estimated JSON size, and type counts without session IDs or raw content. They do not expose WebKit IOSurface/backing-store allocation stacks.
-- Additive `ownership` counters sample current Redux indexes and JS-owned services once on explicit bridge/script export. `editor` counts indexed tabs and their `contentChars`/`savedContentChars`; `agentDiff` and `indexedDiff` separately count records, `beforeAfterChars`, hunks and `hunkChars`. Sizes are **logical UTF-16 character slots**, not bytes or distinct strings: aliases across content/saved content, review tabs/registry and hunk/full-text buffers are counted separately. Do not sum them into heap or physical footprint.
-- Scans use existing indexes without enumerating/copying full maps, cloning, encoding or serializing text: at most 512 tab indexes, 10,000 indexed diff records, 10,000 agent snapshots and 10,000 hunks per diff group. A group's `truncated: true` means its reported counts/sizes are lower bounds; unseen tabs also truncate agent-diff coverage. Unindexed/orphan map entries, other metadata, editor library/native caches and unreachable GC capacity are outside this projection. `ownership: null` means not sampled/unavailable, not empty or zero.
+- Additive `ownership` counters sample current Redux indexes and JS-owned services once on explicit bridge/script export. `editor` counts indexed tabs and their `contentChars`/`savedContentChars`. Sizes are **logical UTF-16 character slots**, not bytes or distinct strings: aliases across content and saved content are counted separately. Do not sum them into heap or physical footprint.
+- Scans use existing indexes without enumerating/copying full maps, cloning, encoding or serializing text: at most 512 tab indexes. `truncated: true` means the reported counts/sizes are lower bounds. Unindexed/orphan map entries, other metadata, editor library/native caches and unreachable GC capacity are outside this projection. `ownership: null` means not sampled/unavailable, not empty or zero.
 - `ownership.rpc` reports `sharedListeners` and `handlerRegistrations` in Pivan's shared event registry, `pendingResponseWaits` for its response-wait helper promises, and `pendingMutationSessions` for serialized mutation chains (sessions, not operation count). These are not all SDK/native IPC/callbacks and do not certify late native cleanup after a timeout. Reading them does not listen/unlisten, send, retry, stop, or clear anything; no session/request/event IDs or handler/content objects are exported.
-- An explicitly open agent-diff review tab can intentionally retain snapshots after its source session registry is cleared. A nonzero review counter is not automatically a leak. These observations narrow ownership hypotheses; they are neither a heap census nor proof of a memory fix. No Inspector opt-in, live recording or forced GC is required by this export.
+- These observations narrow ownership hypotheses; they are neither a heap census nor proof of a memory fix. No Inspector opt-in, live recording or forced GC is required by this export.
 - Stable WebKit plateaus are not proof of a leak. File a follow-up leak-fix task only when repeated exports or profiler runs show bounded-repro growth and a contained source owner.
 
 <a id="passive-session-shell-lifetime-observations-t1239"></a>
@@ -159,7 +159,7 @@ Screenshot: not required for the profiler itself because the durable evidence is
 
 ## Memory-retention diagnostics smoke
 
-Use `scripts/memory_retention_smoke.mjs` as an **exclusive full-control fixture workload**, not a read-only production profiler. It records projected memory/DOM counters while switching Session, Indicators, Debug and Diff. The current tab layout is checked against source in portable tests; the helper probes Tech Spec availability and verifies active-tab readback instead of silently sampling an obsolete positional map.
+Use `scripts/memory_retention_smoke.mjs` as an **exclusive full-control fixture workload**, not a read-only production profiler. It records projected memory/DOM counters while switching Session, Indicators and Debug. The current tab layout is checked against source in portable tests; the helper probes Tech Spec availability and verifies active-tab readback instead of silently sampling an obsolete positional map.
 
 What it captures:
 
@@ -235,7 +235,7 @@ What it captures per sample:
 - build/version identity from `get-about-info` (version, build mode, commit, dev instance, ports, pid);
 - `get-memory` verified primary/backend/WebContent footprints, separate GPU/Networking helper footprints and direct/defunct/other child counts; report schema `pivan.session-lifecycle-memory.v3`, with app/sample identity and nullable unknown measurements/counters (v2 consumers must adapt);
 - `get-dom-stats` surface proxies (element/hidden counts, cockpit tab, Pi session surfaces, editor/diff surface counts);
-- projected lifecycle counts (Pi RPC, running/connected/registered sessions, questions, activity and diff records); no raw state/DOM or dynamic status/type payloads.
+- projected lifecycle counts (Pi RPC, running/connected/registered sessions, questions and activity); no raw state/DOM or dynamic status/type payloads.
 
 Safety and redaction:
 

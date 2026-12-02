@@ -23,7 +23,6 @@ export interface TaskActivationCapabilities {
     rpcSessionId: string,
     context: ActivationTask["shellContext"],
   ) => Promise<unknown>;
-  activated: (sessionId: number) => void;
   loadArtifacts: (sessionId: number) => Promise<void>;
 }
 
@@ -50,6 +49,5 @@ export async function activateCockpitTask(
   ports.remember(origin.sessionId, task.taskPath);
   if (origin.rpcSessionId)
     void ports.updateShellContext(origin.rpcSessionId, task.shellContext).catch(() => {});
-  ports.activated(origin.sessionId);
   await ports.loadArtifacts(origin.sessionId).catch(() => {});
 }

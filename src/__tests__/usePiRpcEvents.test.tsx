@@ -58,24 +58,20 @@ import {
 import {
   agentBusy,
   agentIdle,
-  fileEditing,
   harnessSessionEnded,
   harnessSlice,
 } from "../store/slices/harnessSlice";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { tabsSlice } from "../features/editor/state/tabsSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
-import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { gitSlice, gitSyncDiagnosticSet } from "../features/git/state/gitSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
-import { diffPayloadIdentity } from "../shared/diffRecords";
 import type { PiRpcDiffPayload } from "../types/piRpcDiff";
 
 const {
   handlers,
   unlisten,
   mockProcessGuidedTaskCreationEvidence,
-  mockProcessPiRpcFileEdited,
   mockFlushPendingGitSync,
   mockSyncOnStart,
 } = vi.hoisted(() => ({
@@ -88,10 +84,6 @@ const {
   })),
   mockProcessGuidedTaskCreationEvidence: vi.fn((payload) => ({
     type: "harness/processGuidedTaskCreationEvidence",
-    payload,
-  })),
-  mockProcessPiRpcFileEdited: vi.fn((payload) => ({
-    type: "harness/processPiRpcFileEdited",
     payload,
   })),
 }));
@@ -111,8 +103,6 @@ vi.mock("../services/piRpcEvents", () => {
     onPiRpcMessageEnd: subscribe("messageEnd"),
     onPiRpcToolUse: subscribe("toolUse"),
     onPiRpcToolResult: subscribe("toolResult"),
-    onPiRpcFileEditing: subscribe("fileEditing"),
-    onPiRpcFileEdited: subscribe("fileEdited"),
     onPiRpcQuestion: subscribe("question"),
     onPiRpcDone: subscribe("done"),
     onPiRpcAgentStart: subscribe("agentStart"),
@@ -141,7 +131,6 @@ vi.mock("../services/piRpcRefresh", () => ({
 vi.mock("../store/thunks/harnessThunks", () => ({
   processGuidedTaskCreationEvidence: (payload: unknown) =>
     mockProcessGuidedTaskCreationEvidence(payload),
-  processPiRpcFileEdited: (payload: unknown) => mockProcessPiRpcFileEdited(payload),
 }));
 
 vi.mock("../features/git/state/gitThunks", () => ({
@@ -192,12 +181,9 @@ async function flush() {
   });
 }
 
-const pendingPromptRef = { current: null as string | null };
-
 describe("usePiRpcEvents", () => {
   beforeEach(() => {
     vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
-    pendingPromptRef.current = null;
     vi.clearAllMocks();
     vi.mocked(probePiRpcState)
       .mockReset()
@@ -228,7 +214,7 @@ describe("usePiRpcEvents", () => {
       );
     };
     const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, setters),
+      usePiRpcEvents("sid-1", null, store.dispatch as never, setters),
     );
     await flush();
     const identity = { sessionId: "plain-pi", sessionFile: "/saved" };
@@ -311,7 +297,7 @@ describe("usePiRpcEvents", () => {
       );
     };
     const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, setters),
+      usePiRpcEvents("sid-1", null, store.dispatch as never, setters),
     );
     await flush();
     const identity = { sessionId: "saved", sessionFile: "/saved" };
@@ -424,7 +410,7 @@ describe("usePiRpcEvents", () => {
       store.dispatch(sessionUsageReceived({ sessionId: "sid-1", sessionUsage, sessionPath }));
     };
     const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, setters),
+      usePiRpcEvents("sid-1", null, store.dispatch as never, setters),
     );
     await flush();
     const before = store.getState();
@@ -477,7 +463,7 @@ describe("usePiRpcEvents", () => {
     setters.setSessionCost = (sessionCost) =>
       void store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "sid-1", sessionCost }));
     const subscription = renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, setters),
+      usePiRpcEvents("sid-1", null, store.dispatch as never, setters),
     );
     await flush();
     function Indicators() {
@@ -617,7 +603,7 @@ describe("usePiRpcEvents", () => {
         sessionStatusSnapshotUpdated({ sessionId: "sid-1", currentModel, contextWindow }),
       );
     const subscription = renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, setters),
+      usePiRpcEvents("sid-1", null, store.dispatch as never, setters),
     );
     await flush();
     function Indicators({ sessionId }: { sessionId: string }) {
@@ -799,7 +785,7 @@ describe("usePiRpcEvents", () => {
     store.dispatch(sessionConnecting("sid-1"));
     const setters = makeSetters();
     const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, setters),
+      usePiRpcEvents("sid-1", null, store.dispatch as never, setters),
     );
     await flush();
     const response = (sessionId: string, contextWindow: number) => ({
@@ -824,7 +810,7 @@ describe("usePiRpcEvents", () => {
     });
     store.dispatch(sessionConnecting("sid-1"));
     const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
+      usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()),
     );
     await flush();
     vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
@@ -862,9 +848,7 @@ describe("usePiRpcEvents", () => {
       reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },
     });
     store.dispatch(sessionConnecting("sid-1"));
-    renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
-    );
+    renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
     await flush();
     act(() => {
       handlers.agentStart?.({ sessionId: "sid-1" });
@@ -907,7 +891,7 @@ describe("usePiRpcEvents", () => {
     };
     const setters = makeSetters();
     const { rerender, unmount } = renderHook(
-      ({ sid }) => usePiRpcEvents(sid, null, pendingPromptRef, store.dispatch as never, setters),
+      ({ sid }) => usePiRpcEvents(sid, null, store.dispatch as never, setters),
       { initialProps: { sid: "sid-1" } },
     );
     await flush();
@@ -970,15 +954,7 @@ describe("usePiRpcEvents", () => {
     const onResponseListenerReady = vi.fn();
 
     renderHook(() =>
-      usePiRpcEvents(
-        "sid-1",
-        null,
-        pendingPromptRef,
-        vi.fn() as never,
-        makeSetters(),
-        null,
-        onResponseListenerReady,
-      ),
+      usePiRpcEvents("sid-1", null, vi.fn() as never, makeSetters(), null, onResponseListenerReady),
     );
     await flush();
 
@@ -996,7 +972,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
     await flush();
 
     const setAllCommandsMock = setters.setAllCommands as unknown as Mock;
@@ -1032,9 +1008,7 @@ describe("usePiRpcEvents", () => {
     "uses generic workspace precedence for same-name custom prompts with %s event delivery",
     async (order) => {
       const setters = makeSetters();
-      renderHook(() =>
-        usePiRpcEvents("sid-1", null, pendingPromptRef, makeDispatch() as never, setters),
-      );
+      renderHook(() => usePiRpcEvents("sid-1", null, makeDispatch() as never, setters));
       await flush();
       const native = {
         name: "rh-hygiene",
@@ -1074,7 +1048,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -1093,7 +1067,7 @@ describe("usePiRpcEvents", () => {
         message: "Codex error: The usage limit has been reached",
       }),
     );
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
     expect(dispatch).toHaveBeenCalledWith({
       type: "git/flushPendingGitSync",
       payload: { sessionId: "sid-1" },
@@ -1106,7 +1080,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -1130,7 +1104,7 @@ describe("usePiRpcEvents", () => {
     expect(dispatch).toHaveBeenCalledWith(
       sessionDiagnostic({ sessionId: "sid-1", message: `resume: ${expectedMessage}` }),
     );
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
     expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
   });
 
@@ -1144,9 +1118,7 @@ describe("usePiRpcEvents", () => {
       const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
       store.dispatch(sessionConnecting("sid-1"));
       store.dispatch(sessionConnecting("sid-2"));
-      renderHook(() =>
-        usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
-      );
+      renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
       await flush();
       const data = {
         role: "assistant",
@@ -1199,9 +1171,7 @@ describe("usePiRpcEvents", () => {
   it("retains distinct failed attempts through recovery and replays history without live effects", async () => {
     const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
     store.dispatch(sessionConnecting("sid-1"));
-    renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
-    );
+    renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
     await flush();
     act(() => {
       handlers.agentStart?.({ sessionId: "sid-1" });
@@ -1263,9 +1233,7 @@ describe("usePiRpcEvents", () => {
   it("keeps extension diagnostics idle and preserves retry exhaustion through settlement", async () => {
     const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
     store.dispatch(sessionConnecting("sid-1"));
-    renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
-    );
+    renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
     await flush();
     act(() =>
       handlers.progress?.({
@@ -1294,7 +1262,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -1314,7 +1282,7 @@ describe("usePiRpcEvents", () => {
     );
     expect(dispatch).not.toHaveBeenCalledWith(sessionError(expect.anything()));
     expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
   });
 
   it("settles terminal pi-rpc errors as visible idle cockpit errors", async () => {
@@ -1323,7 +1291,7 @@ describe("usePiRpcEvents", () => {
     const rateLimitMessage =
       'Error: 429: {"message":"Provider returned error","code":429,"metadata":{"raw":"stealth/ox-alpha is temporarily rate-limited upstream. Please retry shortly."}}';
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -1341,7 +1309,7 @@ describe("usePiRpcEvents", () => {
         message: rateLimitMessage,
       }),
     );
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
     expect(dispatch).toHaveBeenCalledWith({
       type: "git/flushPendingGitSync",
       payload: { sessionId: "sid-1" },
@@ -1354,8 +1322,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    pendingPromptRef.current = "hello prompt";
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -1382,13 +1349,6 @@ describe("usePiRpcEvents", () => {
         content: "ok",
         isError: false,
       });
-      handlers.fileEditing?.({ sessionId: "sid-1", cockpitSessionId: 3, filePath: "src/a.ts" });
-      handlers.fileEdited?.({
-        sessionId: "sid-1",
-        cockpitSessionId: 3,
-        filePath: "src/a.ts",
-        diffPayload: { before: "a", after: "b" },
-      });
       handlers.question?.({
         sessionId: "sid-1",
         id: "q-1",
@@ -1409,9 +1369,7 @@ describe("usePiRpcEvents", () => {
     expect(mockFlushPendingGitSync).toHaveBeenCalledWith({ sessionId: "sid-1" });
     expect(dispatch).toHaveBeenCalledWith(sessionConnected("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(
-      agentBusy({ sessionId: 3, now: expect.any(Number), note: "hello prompt" }),
-    );
+    expect(dispatch).toHaveBeenCalledWith(agentBusy({ sessionId: 3 }));
     expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "hello" }));
     expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "hmm" }));
     expect(dispatch).toHaveBeenCalledWith(thinkingEnded("sid-1"));
@@ -1434,7 +1392,6 @@ describe("usePiRpcEvents", () => {
         isError: false,
         toolName: "write",
         filePath: "src/a.ts",
-        diffRecordId: undefined,
         diffPayload: undefined,
       }),
     );
@@ -1449,18 +1406,6 @@ describe("usePiRpcEvents", () => {
         isError: false,
       },
     });
-    expect(dispatch).toHaveBeenCalledWith(fileEditing({ sessionId: 3, path: "src/a.ts" }));
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "harness/processPiRpcFileEdited",
-      payload: {
-        sessionId: 3,
-        filePath: "src/a.ts",
-        diffPayload: { before: "a", after: "b" },
-        rpcSessionId: "sid-1",
-        toolCallId: undefined,
-        toolName: undefined,
-      },
-    });
     expect(dispatch).toHaveBeenCalledWith(
       questionReceived({
         sessionId: "sid-1",
@@ -1472,7 +1417,7 @@ describe("usePiRpcEvents", () => {
       }),
     );
     expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
     expect(dispatch).toHaveBeenCalledWith(sessionError({ sessionId: "sid-1", message: "boom" }));
     expect(dispatch).toHaveBeenCalledWith({
       type: "git/flushPendingGitSync",
@@ -1481,7 +1426,6 @@ describe("usePiRpcEvents", () => {
     expect(dispatch).toHaveBeenCalledWith(sessionDisconnected("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(harnessSessionEnded({ sessionId: 3 }));
     expect(dispatch).toHaveBeenCalledWith(cockpitSessionRemoved(3));
-    expect(dispatch).toHaveBeenCalledWith(diffRecordsClearedForSession(3));
     expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
     expect(refreshPiRpcStats).toHaveBeenCalled();
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
@@ -1492,7 +1436,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -1561,7 +1505,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -1572,7 +1516,7 @@ describe("usePiRpcEvents", () => {
     expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "hello" }));
     expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
   });
 
@@ -1580,7 +1524,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -1597,14 +1541,14 @@ describe("usePiRpcEvents", () => {
       }),
     );
     expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
   });
 
   it("projects accumulated tool output without settling the turn", async () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -1631,9 +1575,7 @@ describe("usePiRpcEvents", () => {
   it("keeps repeated empty RPC envelopes quiet in Session while preserving diagnostics and output arrival", async () => {
     const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
     store.dispatch(sessionConnecting("sid-1"));
-    renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
-    );
+    renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
     await flush();
     const inspect = vi.fn();
     const feed = () => (
@@ -1715,9 +1657,7 @@ describe("usePiRpcEvents", () => {
     async (_label, partialResult, empty) => {
       const store = configureStore({ reducer: { ...syncReducers, piRpc: piRpcSlice.reducer } });
       store.dispatch(sessionConnecting("sid-1"));
-      renderHook(() =>
-        usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
-      );
+      renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
       await flush();
       act(() =>
         handlers.toolOutputUpdate?.({
@@ -1768,7 +1708,7 @@ describe("usePiRpcEvents", () => {
       live: store.getState().harness.liveCockpitSessionId,
     };
     const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
+      usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()),
     );
     await flush();
     act(() => {
@@ -1831,7 +1771,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -1868,7 +1808,7 @@ describe("usePiRpcEvents", () => {
       }),
     );
     expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
   });
 
   it("settles normal compact completion from inactive get_state without the missed-settlement diagnostic", async () => {
@@ -1876,7 +1816,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -1918,7 +1858,7 @@ describe("usePiRpcEvents", () => {
       }),
     );
     expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
   });
 
   it("keeps quiet sessions running when get_state reports active liveness", async () => {
@@ -1926,7 +1866,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -1956,7 +1896,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -1979,7 +1919,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2003,9 +1943,7 @@ describe("usePiRpcEvents", () => {
 
   it("finalizes an empty assistant message without settling the run", async () => {
     const dispatch = makeDispatch();
-    renderHook(() =>
-      usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, makeSetters()),
-    );
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, makeSetters()));
     await flush();
     act(() =>
       handlers.messageEnd?.({ sessionId: "sid-1", data: { role: "assistant", content: [] } }),
@@ -2020,7 +1958,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2049,7 +1987,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2070,7 +2008,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2084,7 +2022,7 @@ describe("usePiRpcEvents", () => {
       textReceived({ sessionId: "sid-1", delta: "partial answer" }),
     );
     expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
     expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
     expect(refreshPiRpcStats).toHaveBeenCalledWith("sid-1");
   });
@@ -2093,7 +2031,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2103,7 +2041,7 @@ describe("usePiRpcEvents", () => {
 
     expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
     expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
   });
 
@@ -2112,7 +2050,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2128,14 +2066,14 @@ describe("usePiRpcEvents", () => {
       thinkingReceived({ sessionId: "sid-1", delta: "resumed" }),
     );
     expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
   });
 
   it("applies idle status immediately when no active turn is running", async () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2143,14 +2081,14 @@ describe("usePiRpcEvents", () => {
     });
 
     expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
   });
 
   it("deduplicates backend status idle after pi-rpc done", async () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2163,9 +2101,7 @@ describe("usePiRpcEvents", () => {
       dispatch.mock.calls.filter(([action]) => action.type === turnIdle("sid-1").type),
     ).toHaveLength(1);
     expect(
-      dispatch.mock.calls.filter(
-        ([action]) => action.type === agentIdle({ sessionId: 3, now: 0 }).type,
-      ),
+      dispatch.mock.calls.filter(([action]) => action.type === agentIdle({ sessionId: 3 }).type),
     ).toHaveLength(1);
   });
 
@@ -2173,7 +2109,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2184,14 +2120,14 @@ describe("usePiRpcEvents", () => {
     expect(dispatch).toHaveBeenCalledWith(sessionDisconnected("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(harnessSessionEnded({ sessionId: 3 }));
     expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3 }));
   });
 
   it("suppresses transient context overflow errors while compaction recovers", async () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2235,7 +2171,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2266,7 +2202,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2296,7 +2232,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2311,11 +2247,11 @@ describe("usePiRpcEvents", () => {
     expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
   });
 
-  it("routes tool-result diffs into the hook-owned cockpit session", async () => {
+  it("carries the tool-result diff inline on the feed entry", async () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 7, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", 7, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2344,46 +2280,12 @@ describe("usePiRpcEvents", () => {
         isError: false,
         toolName: "edit",
         filePath: "src/a.ts",
-        diffRecordId: `pi:7:tool-1:src/a.ts:${diffPayloadIdentity({ before: "const value = 8;", after: "const value = 9;" })}`,
-        diffPayload: undefined,
+        diffPayload: { before: "const value = 8;", after: "const value = 9;" },
       }),
     );
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "harness/processPiRpcFileEdited",
-      payload: {
-        sessionId: 7,
-        filePath: "src/a.ts",
-        diffPayload: { before: "const value = 8;", after: "const value = 9;" },
-        rpcSessionId: "sid-1",
-        toolCallId: "tool-1",
-        toolName: "edit",
-      },
-    });
   });
 
-  it("ignores cockpit diff payloads not owned by the hook session", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() => usePiRpcEvents("sid-1", 7, pendingPromptRef, dispatch as never, setters));
-    await flush();
-
-    act(() => {
-      handlers.fileEdited?.({
-        sessionId: "sid-1",
-        cockpitSessionId: 999,
-        filePath: "src/a.ts",
-        diffPayload: { before: "a", after: "b" },
-        toolUseId: "tool-1",
-        name: "edit",
-      });
-    });
-    await flush();
-
-    expect(mockProcessPiRpcFileEdited).not.toHaveBeenCalled();
-  });
-
-  it("retains one canonical live diff for a write-created file", async () => {
+  it("keeps the inline diff of a write-created file, including the empty previous content", async () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
     const diffPayload: PiRpcDiffPayload = {
@@ -2408,9 +2310,7 @@ describe("usePiRpcEvents", () => {
       ],
     };
 
-    renderHook(() =>
-      usePiRpcEvents("sid-1", 7, pendingPromptRef, dispatch as never, setters, "/ws"),
-    );
+    renderHook(() => usePiRpcEvents("sid-1", 7, dispatch as never, setters, "/ws"));
     await flush();
 
     act(() => {
@@ -2420,14 +2320,6 @@ describe("usePiRpcEvents", () => {
         name: "write",
         input: JSON.stringify({ path: "src/new.ts", content: diffPayload.after }),
       });
-      handlers.fileEdited?.({
-        sessionId: "sid-1",
-        cockpitSessionId: 7,
-        toolUseId: "write-1",
-        name: "write",
-        filePath: "/ws/src/new.ts",
-        diffPayload,
-      });
       handlers.toolResult?.({
         sessionId: "sid-1",
         cockpitSessionId: 7,
@@ -2439,72 +2331,15 @@ describe("usePiRpcEvents", () => {
     });
     await flush();
 
-    expect(mockProcessPiRpcFileEdited).toHaveBeenCalledTimes(1);
-    expect(mockProcessPiRpcFileEdited).toHaveBeenCalledWith({
-      sessionId: 7,
-      filePath: "/ws/src/new.ts",
-      diffPayload,
-      rpcSessionId: "sid-1",
-      toolCallId: "write-1",
-      toolName: "write",
-    });
-  });
-
-  it("deduplicates file-edited and tool-result diffs for the same canonical path", async () => {
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
-
-    renderHook(() =>
-      usePiRpcEvents("sid-1", 7, pendingPromptRef, dispatch as never, setters, "/ws"),
-    );
-    await flush();
-
-    act(() => {
-      handlers.toolUse?.({
-        sessionId: "sid-1",
-        cockpitSessionId: 7,
-        id: "tool-1",
-        name: "edit",
-        input: { path: "src/a.ts" },
-      });
-      handlers.fileEdited?.({
-        sessionId: "sid-1",
-        cockpitSessionId: 7,
-        toolUseId: "tool-1",
-        name: "edit",
-        filePath: "/ws/src/a.ts",
-        diffPayload: { before: "a", after: "b" },
-      });
-      handlers.toolResult?.({
-        sessionId: "sid-1",
-        cockpitSessionId: 7,
-        toolUseId: "tool-1",
-        content: "ok",
-        isError: false,
-        diffPayload: { before: "a", after: "b" },
-      });
-    });
-    await flush();
-
-    expect(mockProcessPiRpcFileEdited).toHaveBeenCalledTimes(1);
-    expect(mockProcessPiRpcFileEdited).toHaveBeenCalledWith({
-      sessionId: 7,
-      filePath: "/ws/src/a.ts",
-      diffPayload: { before: "a", after: "b" },
-      rpcSessionId: "sid-1",
-      toolCallId: "tool-1",
-      toolName: "edit",
-    });
     expect(dispatch).toHaveBeenCalledWith(
-      toolUseEnded({
-        sessionId: "sid-1",
-        toolUseId: "tool-1",
-        content: "ok",
-        isError: false,
-        toolName: "edit",
-        filePath: "src/a.ts",
-        diffRecordId: `pi:7:tool-1:/ws/src/a.ts:${diffPayloadIdentity({ before: "a", after: "b" })}`,
-        diffPayload: undefined,
+      expect.objectContaining({
+        type: toolUseEnded({
+          sessionId: "sid-1",
+          toolUseId: "write-1",
+          content: "",
+          isError: false,
+        }).type,
+        payload: expect.objectContaining({ toolUseId: "write-1", diffPayload }),
       }),
     );
   });
@@ -2514,7 +2349,7 @@ describe("usePiRpcEvents", () => {
     const setters = makeSetters();
     mockSyncOnStart.mockRejectedValue(new Error("fetch failed"));
 
-    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2542,7 +2377,7 @@ describe("usePiRpcEvents", () => {
       ),
     );
 
-    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -2583,14 +2418,7 @@ describe("usePiRpcEvents", () => {
     const setters = makeSetters();
     const { unmount, rerender } = renderHook(
       ({ workspaceRoot }) =>
-        usePiRpcEvents(
-          "sid-1",
-          null,
-          pendingPromptRef,
-          store.dispatch as never,
-          setters,
-          workspaceRoot,
-        ),
+        usePiRpcEvents("sid-1", null, store.dispatch as never, setters, workspaceRoot),
       { initialProps: { workspaceRoot: "/ws" } },
     );
     await flush();
@@ -2631,9 +2459,7 @@ describe("usePiRpcEvents", () => {
     });
     vi.mocked(onPiRpcResponse).mockReturnValueOnce(pendingResponse);
 
-    const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters),
-    );
+    const { unmount } = renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
     unmount();
     resolveResponse(lateUnlisten);
     await flush();
@@ -2645,9 +2471,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();
 
-    const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters),
-    );
+    const { unmount } = renderHook(() => usePiRpcEvents("sid-1", null, dispatch as never, setters));
     await flush();
     unmount();
 

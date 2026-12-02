@@ -57,7 +57,6 @@ export interface SessionFacts {
     durationMs?: number;
     toolName?: string;
     filePath?: string;
-    diffRecordId?: string;
     diffPayload?: PiRpcDiffPayload;
     origin?: import("../../../shared/toolLogOrigin").ToolLogOrigin;
   }): void;
@@ -83,12 +82,10 @@ export interface SessionFacts {
   queuedInputRejected(payload: { sessionId: string; requestId: string }): void;
   turnIdle(payload: string, aborted?: boolean): void;
   turnRunning(payload: string): void;
-  agentBusy(payload: { sessionId: number; now: number; note?: string | null }): void;
-  agentIdle(payload: { sessionId: number; now: number }): void;
-  fileEditing(payload: { sessionId: number; path: string | null }): void;
+  agentBusy(payload: { sessionId: number }): void;
+  agentIdle(payload: { sessionId: number }): void;
   harnessSessionEnded(payload: { sessionId: number }): void;
   cockpitSessionRemoved(payload: number): void;
-  diffRecordsClearedForSession(payload: number): void;
   clearActivity(payload: string): void;
   sessionIdentityChanged(payload: string): void;
   sessionPathUpdated(payload: {

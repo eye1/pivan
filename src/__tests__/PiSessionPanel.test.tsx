@@ -17,7 +17,6 @@ import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
-import { diffRecordsSlice, diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import { handlePiRpcResponse } from "../features/session-events/application/response";
 
@@ -106,7 +105,6 @@ function createStore(overrides: Record<string, unknown> = {}) {
       workspace: workspaceSlice.reducer,
       selection: selectionSlice.reducer,
       piRpc: piRpcSlice.reducer,
-      diffRecords: diffRecordsSlice.reducer,
     },
     preloadedState: {
       tabs: {
@@ -119,7 +117,6 @@ function createStore(overrides: Record<string, unknown> = {}) {
 
       harness: {
         sessionStatuses: {},
-        sessionActivity: {},
         liveCockpitSessionId: null,
         piRpcSessionIds: [],
         piRpcSessionIdByCockpitId: {},
@@ -139,7 +136,6 @@ function createStore(overrides: Record<string, unknown> = {}) {
         browsedPath: null,
       },
       piRpc: { sessions: {} },
-      diffRecords: { byId: {}, order: [], bySessionId: {}, byPath: {} },
       ...overrides,
       uiPrefs: {
         ...uiPrefsSlice.reducer(undefined, { type: "@@INIT" }),
@@ -348,7 +344,7 @@ describe("PiSessionPanel", () => {
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
     });
     mockUsePiRpcEvents.mockImplementation((...args: unknown[]) => {
-      const onResponseListenerReady = args[6] as (() => void) | undefined;
+      const onResponseListenerReady = args[5] as (() => void) | undefined;
       onResponseListenerReady?.();
     });
   });
@@ -1119,8 +1115,8 @@ describe("PiSessionPanel", () => {
       const settersById = new Map();
       const readyById = new Map();
       mockUsePiRpcEvents.mockImplementation((...args) => {
-        settersById.set(args[0], args[4]);
-        readyById.set(args[0], args[6]);
+        settersById.set(args[0], args[3]);
+        readyById.set(args[0], args[5]);
       });
       const rpc = async (sessionId, json) => {
         const command = JSON.parse(json);
@@ -1324,12 +1320,12 @@ describe("PiSessionPanel", () => {
     let signalResponseReady: (() => void) | undefined;
     let deliverSessionList: (() => void) | undefined;
     mockUsePiRpcEvents.mockImplementation((...args: unknown[]) => {
-      const setters = args[4] as {
+      const setters = args[3] as {
         setResumeSessions: (
           sessions: Array<{ id: string; path: string; label: string; timestamp: string }>,
         ) => void;
       };
-      signalResponseReady = args[6] as (() => void) | undefined;
+      signalResponseReady = args[5] as (() => void) | undefined;
       deliverSessionList = () =>
         setters.setResumeSessions([
           {
@@ -1367,12 +1363,12 @@ describe("PiSessionPanel", () => {
     const deliverBySessionId = new Map<string, (label: string) => void>();
     mockUsePiRpcEvents.mockImplementation((...args: unknown[]) => {
       const sessionId = args[0] as string;
-      const setters = args[4] as {
+      const setters = args[3] as {
         setResumeSessions: (
           sessions: Array<{ id: string; path: string; label: string; timestamp: string }>,
         ) => void;
       };
-      const onReady = args[6] as (() => void) | undefined;
+      const onReady = args[5] as (() => void) | undefined;
       if (onReady) readyBySessionId.set(sessionId, onReady);
       deliverBySessionId.set(sessionId, (label) =>
         setters.setResumeSessions([
@@ -1421,7 +1417,7 @@ describe("PiSessionPanel", () => {
   it("cancels a cold Resume request when its Pi session closes before readiness", async () => {
     let signalResponseReady: (() => void) | undefined;
     mockUsePiRpcEvents.mockImplementation((...args: unknown[]) => {
-      signalResponseReady = args[6] as (() => void) | undefined;
+      signalResponseReady = args[5] as (() => void) | undefined;
     });
 
     renderPiSessionPanel();
@@ -1825,20 +1821,8 @@ describe("PiSessionPanel", () => {
 
     await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
 
-    store.dispatch(harnessSlice.actions.agentBusy({ sessionId: 7, now: 123, note: "busy" }));
+    store.dispatch(harnessSlice.actions.agentBusy({ sessionId: 7 }));
     store.dispatch(sessionsSlice.actions.taskRemembered({ sessionId: 7, taskPath: "/ws/task" }));
-    store.dispatch(
-      diffRecordUpserted({
-        id: "pi:7:tool-1:/ws/task/file.ts",
-        source: "pi-rpc-tool-result-diff",
-        path: "/ws/task/file.ts",
-        createdTs: 123,
-        before: "old",
-        after: "new",
-        sessionId: 7,
-        turnId: "turn-7",
-      }),
-    );
 
     fireEvent.click(screen.getByText("×"));
 
@@ -1851,10 +1835,7 @@ describe("PiSessionPanel", () => {
     expect(state.harness.piRpcSessionIdByCockpitId).toEqual({});
     expect(state.harness.piRpcSessionLabelByCockpitId).toEqual({});
     expect(state.harness.liveCockpitSessionId).toBe(null);
-    expect(state.harness.sessionActivity[7]).toBeUndefined();
     expect(state.sessions.byId[7]).toBeUndefined();
-    expect(state.diffRecords.bySessionId[7]).toBeUndefined();
-    expect(state.diffRecords.order).toEqual([]);
   });
 
   it("renders without crashing with no workspace", () => {

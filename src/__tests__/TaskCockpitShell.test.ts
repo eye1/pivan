@@ -24,7 +24,6 @@ describe("Task Cockpit shell helpers", () => {
       expect(visibleCockpitTabs(everything(readable), false).map((tab) => tab.id)).toEqual([
         "session",
         "general",
-        "diff",
         "ai",
       ]);
       for (const panel of [
@@ -41,7 +40,7 @@ describe("Task Cockpit shell helpers", () => {
       ]) {
         expect(resolveActiveCockpitTab(panel, everything(readable), false)).toBe("session");
       }
-      for (const panel of ["session", "general", "diff", "ai"]) {
+      for (const panel of ["session", "general", "ai"]) {
         expect(resolveActiveCockpitTab(panel, everything(readable), false)).toBe(panel);
       }
     },
@@ -54,7 +53,6 @@ describe("Task Cockpit shell helpers", () => {
       "Checklist",
       "Friction",
       "Smoke",
-      "Diff",
       "Git",
       "Debug",
       "Details",
@@ -73,7 +71,7 @@ describe("Task Cockpit shell helpers", () => {
         label: "Smoke",
         icon: "📷",
       });
-      expect(tabs[frictionIndex + 2].id).toBe("diff");
+      expect(tabs[frictionIndex + 2].id).toBe("git");
       expect(
         resolveActiveCockpitTab("smoke-screenshots", everything(hasReadableTechSpec), true),
       ).toBe("smoke-screenshots");
@@ -149,7 +147,6 @@ describe("Friction and Smoke availability", () => {
       "Indicators",
       "Plan",
       "Checklist",
-      "Diff",
       "Git",
       "Debug",
       "Details",
@@ -158,7 +155,7 @@ describe("Friction and Smoke availability", () => {
   });
 
   it("never adds Friction or Smoke to the unassigned set", () => {
-    expect(labels(everything(true), false)).toEqual(["Session", "Indicators", "Diff", "Debug"]);
+    expect(labels(everything(true), false)).toEqual(["Session", "Indicators", "Debug"]);
   });
 
   it.each(["friction", "smoke-screenshots"])(
@@ -173,7 +170,7 @@ describe("Friction and Smoke availability", () => {
 
   it("keeps a hidden Friction tab from affecting the other stored tabs", () => {
     const hidden = { techSpec: true, friction: false, smoke: false, git: true };
-    for (const panel of ["plan", "checklist", "trace", "diff", "git", "ai", "details", "general"])
+    for (const panel of ["plan", "checklist", "trace", "git", "ai", "details", "general"])
       expect(resolveActiveCockpitTab(panel, hidden, true)).toBe(panel);
   });
 
@@ -230,6 +227,17 @@ describe("Friction and Smoke availability", () => {
   });
 });
 
+describe("Removed Diff tab", () => {
+  it("has no Diff tab in any rail and resolves a stale stored diff panel to Session", () => {
+    for (const assigned of [true, false])
+      expect(visibleCockpitTabs(everything(true), assigned).map((tab) => tab.id)).not.toContain(
+        "diff",
+      );
+    for (const assigned of [true, false])
+      expect(resolveActiveCockpitTab("diff", everything(true), assigned)).toBe("session");
+  });
+});
+
 describe("Git availability", () => {
   const rail = (git: boolean, assigned = true) =>
     visibleCockpitTabs({ techSpec: true, friction: true, smoke: true, git }, assigned).map(
@@ -243,15 +251,14 @@ describe("Git availability", () => {
   });
 
   it("keeps the unassigned set unchanged", () => {
-    expect(rail(true, false)).toEqual(["session", "general", "diff", "ai"]);
-    expect(rail(false, false)).toEqual(["session", "general", "diff", "ai"]);
+    expect(rail(true, false)).toEqual(["session", "general", "ai"]);
+    expect(rail(false, false)).toEqual(["session", "general", "ai"]);
   });
 
   it("falls back to Session for a stored Git selection and resolves it again when eligible", () => {
     const hidden = { techSpec: true, friction: true, smoke: true, git: false };
     expect(resolveActiveCockpitTab("git", hidden, true)).toBe("session");
     expect(resolveActiveCockpitTab("git", { ...hidden, git: true }, true)).toBe("git");
-    expect(resolveActiveCockpitTab("diff", hidden, true)).toBe("diff");
   });
 
   it("derives Git availability from the branch eligibility input only", () => {

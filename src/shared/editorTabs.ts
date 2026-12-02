@@ -1,4 +1,3 @@
-import type { EditRecord } from "./cockpitFacts";
 import type { LogTailSnapshot, LogPreviewView } from "./logTail";
 
 export type MarkdownMode = "source" | "preview";
@@ -43,14 +42,6 @@ export type LiveCockpitTab = BaseTab & {
 /** Git HEAD vs working-tree diff tab for a specific file. */
 type GitDiffTab = BaseTab & { kind: "git-diff" };
 
-/** Per-file agent diff tab opened from the cockpit turn timeline. */
-export type AgentDiffTab = BaseTab & {
-  kind: "agent-diff";
-  agentDiffEdits: EditRecord[];
-  agentDiffSelectedIndex: number | "total";
-  agentDiffWindowStart: number;
-};
-
 export type LogPreviewTab = BaseTab & {
   kind: "log-preview";
   workspace: string;
@@ -63,13 +54,7 @@ export type LogPreviewTab = BaseTab & {
 };
 
 export type OpenTab =
-  | ProjectFileTab
-  | TaskArtifactTab
-  | BuiltInTab
-  | LiveCockpitTab
-  | GitDiffTab
-  | AgentDiffTab
-  | LogPreviewTab;
+  ProjectFileTab | TaskArtifactTab | BuiltInTab | LiveCockpitTab | GitDiffTab | LogPreviewTab;
 
 type TabEditorPosition = {
   lineNumber: number;

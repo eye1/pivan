@@ -79,10 +79,6 @@ or board commands/toolbar markup:
 - `features/git/ui/GitDiffViewer.tsx` owns selected-file text/image/loading/notice
   presentation. Its explicit values include `GitPreview`; it needs no Redux store,
   Kanban or session context. The shell retains Git selection and cleanup lifetime.
-- `features/editor/ui/AgentDiffViewer.tsx` owns the agent-tab edit strip and preview.
-  It receives the existing typed tab plus select/shift callbacks. Pagination and
-  contiguous-total policy come directly from `shared/editWindow`, not Cockpit.
-  EditorArea still dispatches tab selection/window updates to their sole owner.
 - `app/EditorKanban.tsx` owns the board's cross-feature Redux reads and explicit
   task/artifact/Start/Resume commands, and exports the filter/velocity toolbar.
   Only hide-board, filter publication and remote-repair intent cross its shell

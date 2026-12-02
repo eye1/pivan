@@ -1,5 +1,4 @@
 import type { AvailableModel, PiResumeSessionSummary, TreeEntry } from "../../../types/piRpc";
-import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type { PiRpcToolInfoMap } from "../domain/toolMetadata";
 import type { SessionFacts } from "./facts";
 import type { PiSessionUsage } from "../../../shared/piSessionStatus";
@@ -41,21 +40,6 @@ export interface SessionEffects {
   refreshCommands(sessionId: string): void;
   refreshSettings(sessionId: string): void;
   probeState(sessionId: string): { requestId: string; sent: Promise<void> };
-  canonicalPath(path: string): string;
-  diffRecordId(
-    sessionId: number,
-    toolCallId: string | undefined,
-    path: string,
-    payload?: PiRpcDiffPayload,
-  ): string;
-  processPiRpcFileEdited(payload: {
-    sessionId: number;
-    filePath: string;
-    diffPayload: PiRpcDiffPayload;
-    rpcSessionId?: string;
-    toolCallId?: string;
-    toolName?: string;
-  }): void;
   processGuidedTaskCreationEvidence(payload: {
     sessionId: number;
     rpcSessionId: string;
@@ -103,7 +87,6 @@ export interface SessionClock {
 export function createSessionEventMemory() {
   return {
     toolInfoMap: new Map() as PiRpcToolInfoMap,
-    seenFileEditedRecordIds: new Set<string>(),
     // IO correlation survives effect reconnection; Redux alone owns displayed validity.
     contextUsageReads: { after: null as number | null, latest: 0, latestState: 0 },
   };
@@ -133,7 +116,6 @@ export interface SessionEventContext {
   sessionId: string;
   cockpitSessionId: number | null;
   compactionRequests?: import("../../../shared/pi").CompactionRequestTracker;
-  takePromptPreview(): string | null;
   facts: SessionFacts;
   present(fact: SessionPresentation): void;
   effects: SessionEffects;
