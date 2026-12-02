@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,21 @@ DRIVER = REPO / "tools/pivan-harness/tests/fixtures/simple_kanban_rpc_driver.py"
 
 
 class SimpleKanbanSmokeTests(unittest.TestCase):
+    def test_ready_fixture_writes_one_contiguous_task_table(self):
+        finalize = runpy.run_path(str(DRIVER.with_name("task_ready_fixture.py")))["finalize"]
+        with tempfile.TemporaryDirectory() as tmp:
+            epic = Path(tmp) / "E9999-test-epic"
+            for slug in ("T0002-second", "T0001-first", "T0002-second"):
+                finalize(epic / slug)
+            lines = (epic / "INDEX.md").read_text().splitlines()
+            self.assertEqual(lines[1:], [
+                "",
+                "| # | Slug | Progress | Status |",
+                "|---|---|---|---|",
+                "| T0001 | [first](T0001-first/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+                "| T0002 | [second](T0002-second/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+            ])
+
     def test_probe_and_session_handshake_do_not_require_pi_tool_context(self):
         for session_backed in (False, True):
             with self.subTest(session_backed=session_backed), tempfile.TemporaryDirectory() as tmp:
