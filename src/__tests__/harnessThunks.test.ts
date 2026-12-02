@@ -333,6 +333,37 @@ describe("explicit task-created delivery", () => {
       30,
     );
   });
+  it("reconnect assigns only the latest publication in a retained receipt batch", async () => {
+    const store = setup();
+    mockUpdateShellContext.mockClear();
+    vi.mocked(acknowledgeTaskCreated).mockClear();
+    const latest: TaskCreatedReceipt = {
+      ...RECEIPT,
+      sequence: 2,
+      eventId: "b".repeat(40),
+      commit: "b".repeat(40),
+      taskId: "T0001",
+      taskPath: "epics/E0001-test-epic/T0001-test-task",
+    };
+    vi.mocked(taskCreatedSnapshot).mockResolvedValueOnce({
+      capable: true,
+      origin: latest.origin,
+      acknowledgedSequence: 0,
+      receipts: [RECEIPT, latest],
+      diagnostics: [],
+    });
+    await store.dispatch(reconcileTaskCreatedReceipts(payload)).unwrap();
+    expect(store.getState().sessions.byId[2].taskPath).toBe(TASK_PATH);
+    expect(mockUpdateShellContext).toHaveBeenCalledExactlyOnceWith(
+      payload.rpcSessionId,
+      expect.objectContaining({ taskPath: TASK_PATH }),
+    );
+    expect(acknowledgeTaskCreated).toHaveBeenCalledExactlyOnceWith(
+      payload.rpcSessionId,
+      latest.origin,
+      latest.eventId,
+    );
+  });
   it("a later publication supersedes the prior created task", async () => {
     const store = setup();
     await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();

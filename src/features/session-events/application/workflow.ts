@@ -366,23 +366,21 @@ export function createSessionEventWorkflow(
     }
   };
 
+  const settleResponseOnlyCompaction = (payload: Parameters<typeof router.handleResponse>[0]) => {
+    if (state.usageDisconnected || typeof payload.success !== "boolean") return;
+    if (context.compactionRequests?.takeResponse(payload.responseId) !== "pending") return;
+    if (!state.turnActive) router.handleCompactionStart({ sessionId: sid, reason: "manual" });
+    if (state.compactionReason !== "manual") return;
+    handleCompactionEnd({
+      sessionId: sid,
+      reason: "manual",
+      result: payload.success ? payload.data : undefined,
+      errorMessage: payload.success ? undefined : piRpcResponseErrorMessage(payload),
+    });
+  };
+
   const handleResponseWithLiveness = (payload: Parameters<typeof router.handleResponse>[0]) => {
-    if (payload.command === "compact") {
-      if (state.usageDisconnected || typeof payload.success !== "boolean") return;
-      const receipt = context.compactionRequests?.takeResponse(payload.responseId);
-      if (receipt === "pending") {
-        if (!state.turnActive) router.handleCompactionStart({ sessionId: sid, reason: "manual" });
-        if (state.compactionReason === "manual")
-          handleCompactionEnd({
-            sessionId: sid,
-            reason: "manual",
-            result: payload.success === true ? payload.data : undefined,
-            errorMessage:
-              payload.success === false ? piRpcResponseErrorMessage(payload) : undefined,
-          });
-      }
-      return;
-    }
+    if (payload.command === "compact") return settleResponseOnlyCompaction(payload);
     const probe = pendingProbe;
     router.handleResponse(payload);
     if (!state.turnActive) {

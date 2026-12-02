@@ -14,6 +14,7 @@ import { aiActivityMessageTarget } from "../shared/aiActivityMessageIdentity";
 import { deriveAiActivityBrowser } from "../features/cockpit/domain/aiActivityBrowser";
 import { projectAiInspection } from "../features/cockpit/domain/aiInspection";
 import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
+import { finalizeAssistantMessage } from "../lib/piRpcAssistantMessage";
 import {
   cockpitAiMessageInspected,
   cockpitAiActivityCategoryEnabledSet,
@@ -129,6 +130,24 @@ describe("exact message identity", () => {
         (item) => !ids.includes(item.id),
       ),
     ).toBe(true);
+  });
+
+  it.each<PiRpcActivityEntry>([
+    { type: "compact", id: "old", title: "Older text", originalType: "text", ts: 1 },
+    {
+      type: "text",
+      delta: "Older text",
+      ts: 1,
+      hydrateRef: { sessionPath: "/fixture/history.jsonl", messageId: "old" },
+    },
+  ])("does not absorb a legacy $type row into a live assistant message", (historical) => {
+    const live = { type: "text", delta: "live", ts: 2 } as const;
+    expect(
+      finalizeAssistantMessage([historical, live], { text: "final", messageId: "new" }, 3),
+    ).toEqual([
+      historical,
+      { ...live, delta: "final", assistantMessage: { finalized: true, messageId: "new" } },
+    ]);
   });
 
   it("preserves the first streamed identity through finalization/index shifts and compaction", () => {

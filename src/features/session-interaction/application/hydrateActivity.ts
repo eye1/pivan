@@ -10,6 +10,19 @@ import {
 
 type History = { sessionPath: string; entries: PiRpcActivityEntry[] };
 
+function projectSavedActivity(
+  compact: Extract<PiRpcActivityEntry, { type: "compact" }>,
+  entry: PiRpcHydratableActivityEntry,
+): PiRpcHydratableActivityEntry {
+  if (
+    compact.originalType === "initial-prompt" &&
+    entry.type === "user-input" &&
+    compact.initialPrompt
+  )
+    return { ...entry, ...compact.initialPrompt, type: "initial-prompt" };
+  return entry;
+}
+
 export async function hydrateCompactActivity(
   input: { compactId: string; activityLog: PiRpcActivityEntry[]; sessionPath: string | null },
   ports: {
@@ -95,9 +108,5 @@ export async function hydrateCompactActivity(
     (entry.type === "tool-use" && compact.toolUseId && entry.id !== compact.toolUseId)
   )
     throw new Error("Saved original did not match this activity entry.");
-  if (compact.originalType === "initial-prompt" && entry.type === "user-input") {
-    if (!compact.initialPrompt) return entry;
-    return { ...entry, ...compact.initialPrompt, type: "initial-prompt" };
-  }
-  return entry;
+  return projectSavedActivity(compact, entry);
 }

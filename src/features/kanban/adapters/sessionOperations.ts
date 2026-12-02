@@ -6,6 +6,15 @@ import {
   piRpcGetAvailableThinkingLevels,
 } from "../../../services/piRpc";
 
+type PiState = {
+  model?: { provider?: string; id?: string; modelId?: string } | null;
+  thinkingLevel?: string;
+};
+
+function readPiModelId(model: PiState["model"]): string | undefined {
+  return model?.id ?? model?.modelId;
+}
+
 async function confirmedResponse(sessionId: string, type: string, fields: object = {}) {
   const response = await piRpcSendRawAndWaitForResponsePayload(
     sessionId,
@@ -13,10 +22,7 @@ async function confirmedResponse(sessionId: string, type: string, fields: object
     [type],
   );
   if (response.success !== true) throw new Error(`Pi did not confirm ${type}.`);
-  return response.data as {
-    model?: { provider?: string; id?: string; modelId?: string };
-    thinkingLevel?: string;
-  } | null;
+  return response.data as PiState | null;
 }
 
 export const kanbanSessionOperations: KanbanSessionOperations = {
@@ -39,12 +45,9 @@ export const kanbanSessionOperations: KanbanSessionOperations = {
       ["get_state"],
       3_000,
     );
-    const data = response.data as {
-      model?: { provider?: string; id?: string; modelId?: string } | null;
-    };
-    const model = data?.model;
+    const model = (response.data as PiState | null)?.model;
     if (!model?.provider) return null;
-    const id = model.id ?? model.modelId;
+    const id = readPiModelId(model);
     return id ? { provider: `${model.provider}`, id: `${id}` } : null;
   },
   setModel(sessionId, model) {
@@ -60,10 +63,7 @@ export const kanbanSessionOperations: KanbanSessionOperations = {
       modelId: model.id,
     });
     const state = await confirmedResponse(sessionId, "get_state");
-    if (
-      state?.model?.provider !== model.provider ||
-      (state.model.id ?? state.model.modelId) !== model.id
-    )
+    if (state?.model?.provider !== model.provider || readPiModelId(state.model) !== model.id)
       throw new Error("Pi did not confirm the requested model as active.");
   },
   async setExplicitThinking(sessionId, level) {
