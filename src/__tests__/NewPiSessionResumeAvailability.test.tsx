@@ -91,6 +91,8 @@ async function setup(store = makeStore()) {
 }
 
 beforeEach(() => {
+  // Remembered New AI Session epic is persisted; keep each case's starting epic isolated.
+  localStorage.clear();
   mocks.start.mockReset();
   mocks.invoke.mockReset().mockImplementation(async (command, args) => {
     if (command === "pi_rpc_list_sessions_snapshot") return { sessions: histories };

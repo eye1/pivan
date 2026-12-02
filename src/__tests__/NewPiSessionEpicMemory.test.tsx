@@ -358,6 +358,51 @@ describe("New AI Session epic memory", () => {
     );
   });
 
+  it("remembers an epic chosen in Resume across reopen and a fresh store, and later modes follow it", async () => {
+    const { store, rerender, dialog } = setup();
+    fireEvent.click(screen.getByRole("radio", { name: /Resume existing session/ }));
+    chooseEpic("E0002 — second");
+    await waitFor(() =>
+      expect(piRpcListSessionsSnapshot).toHaveBeenCalledWith(
+        undefined,
+        expect.objectContaining({ epicFilter: { kind: "epic", epicId: "E0002" } }),
+      ),
+    );
+    const preference = { workspaceRoot: workspaceA.root, epicId: "E0002" };
+    expect(store.getState().uiPrefs.newSessionEpic).toEqual(preference);
+    expect(createTestStore().getState().uiPrefs.newSessionEpic).toEqual(preference);
+    rerender(<></>);
+    rerender(dialog());
+    fireEvent.click(screen.getByRole("radio", { name: /Resume existing session/ }));
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
+    switchMode("Create task");
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
+    switchMode("Epic assistant");
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
+  });
+
+  it("keeps All local to Resume: the remembered epic is unchanged and used on the next open", async () => {
+    const { store, rerender, dialog } = setup();
+    chooseEpic("E0001 — first");
+    fireEvent.click(screen.getByRole("radio", { name: /Resume existing session/ }));
+    fireEvent.click(screen.getByLabelText("Epic"));
+    fireEvent.click(screen.getByRole("option", { name: "All" }));
+    await waitFor(() =>
+      expect(piRpcListSessionsSnapshot).toHaveBeenCalledWith(
+        undefined,
+        expect.objectContaining({ epicFilter: { kind: "all" } }),
+      ),
+    );
+    expect(store.getState().uiPrefs.newSessionEpic).toEqual({
+      workspaceRoot: workspaceA.root,
+      epicId: "E0001",
+    });
+    rerender(<></>);
+    rerender(dialog());
+    fireEvent.click(screen.getByRole("radio", { name: /Resume existing session/ }));
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0001 — first");
+  });
+
   it("persists only the last choice immediately; invalid writes are ignored", () => {
     const store = createTestStore();
     const write = vi.spyOn(Storage.prototype, "setItem");

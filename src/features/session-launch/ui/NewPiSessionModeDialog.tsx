@@ -482,6 +482,8 @@ export function NewPiSessionModeDialog({
             epicFilter={resumeEpicFilter}
             onEpicFilterChange={(filter) => {
               invalidateResumeResults();
+              // A real epic is remembered as the shared New AI Session epic; All stays dialog-local.
+              if (filter.kind === "epic") chooseExistingEpic(filter.epicId);
               setResumeScope({ workspaceRoot, filter });
             }}
             onPickerOpenChange={handleFilterablePickerOpenChange}
