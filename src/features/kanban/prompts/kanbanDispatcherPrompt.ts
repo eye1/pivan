@@ -30,7 +30,7 @@ type DispatcherPromptInput = {
 };
 
 function buildPivanTaskBacklinkBlock(task: TaskSummary) {
-  return `## Pivan task\n\n- Task: ${task.id} — ${task.slug}\n- Checklist: ${task.path}/checklist.md\n- Task folder: ${task.path}`;
+  return `Task: ${task.id} — ${task.slug}`;
 }
 
 function buildDispatcherPromptContext({

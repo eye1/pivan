@@ -30,13 +30,27 @@ If Git reports a stale `.git/index.lock`, inspect it with `pivan-harness git-ind
 After committing and pushing the feature branch:
 
 ```bash
-pivan-harness task-pr --repo <source-worktree> --task <absolute-task-path> --title "<task title>" --body-file <pr-body.md>
+pivan-harness task-pr --repo <source-worktree> --task <absolute-task-path> --title "<plain outcome (TNNNN)>" --body-file <pr-body.md>
 ```
 
 - It reuses an existing open PR for the branch, creates one otherwise and enrolls task-linked CI. Add `--draft` for a draft PR; use `--view-only` to only query an existing PR.
 - If it fails **before** creating anything, fall back to `gh pr create --body-file ...` then `gh pr view --json ...`. `gh pr create` has no `--json` flag.
 - When later commits change the scope, update the PR with `gh pr edit <n> --title ... --body-file ...`.
-- Keep raw PR JSON (`gh pr view <n> --repo <owner>/<repo> --json number,url,state,headRefOid,baseRefName,mergeCommit,statusCheckRollup`) in task scratch, never in the task folder. Summarize facts in task state and the PR.
+- **Title and body are for the operator reading the PR.** Title: a plain outcome plus the task ID, such as `Let tools list available AI models (T1905)`. Body: **What changed** (1–4 plain bullets on what now works differently and why, with no internals, counts or jargon), **Watch out** only when real (an untested area, risk, follow-up, manual step or failed or missing check), then one `Task: TNNNN — <title>` line. Validation, CI and smoke detail stay in task state; GitHub already shows the checks.
+
+```markdown
+**What changed**
+
+- Tools can now list the AI models available to them, so you no longer type model names by hand.
+
+**Watch out**
+
+- Only tried with the default provider.
+
+Task: T1905 — harness-models-discovery
+```
+
+- Keep raw PR JSON (`gh pr view <n> --repo <owner>/<repo> --json number,url,state,headRefOid,baseRefName,mergeCommit,statusCheckRollup`) in task scratch, never in the task folder. Summarize facts in task state.
 
 ## Waiting for CI
 
