@@ -1,12 +1,11 @@
 import subprocess
-import sys
 import unittest
 from pathlib import Path
 
+from scripts import nightly_macos_gate as gate
+from scripts import nightly_macos_selection as selection
+
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
-import nightly_macos_gate as gate  # noqa: E402
-import nightly_macos_selection as selection  # noqa: E402
 
 CURRENT = "c" * 40
 

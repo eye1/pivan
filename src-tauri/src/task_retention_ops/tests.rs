@@ -61,6 +61,26 @@ fn cancellation_signals_stop_without_a_cleanup_wake() {
 }
 
 #[cfg(target_os = "macos")]
+fn prepare_terminal_retention(root: &Path) -> serde_json::Value {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let harness = source.join("tools/pivan-harness");
+    let import_roots =
+        std::env::join_paths([harness.join("tests/agent"), harness.join("runtime/agent")]).unwrap();
+    let prepared = std::process::Command::new("python3")
+        .arg(harness.join("tests/fixtures/terminal_retention.py"))
+        .arg(root)
+        .env("PYTHONPATH", import_roots)
+        .output()
+        .unwrap();
+    assert!(
+        prepared.status.success(),
+        "{}",
+        String::from_utf8_lossy(&prepared.stderr)
+    );
+    serde_json::from_slice(&prepared.stdout).unwrap()
+}
+
+#[cfg(target_os = "macos")]
 #[test]
 fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_activity() {
     use crate::test_support::{env_guard, EnvVarGuard};
@@ -73,18 +93,7 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
     std::fs::create_dir_all(&root).unwrap();
     let root = root.canonicalize().unwrap();
     let _home = EnvVarGuard::set("HOME", root.join("home"));
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let prepared = Command::new("python3")
-        .arg(source.join("tools/pivan-harness/tests/fixtures/terminal_retention.py"))
-        .arg(&root)
-        .output()
-        .unwrap();
-    assert!(
-        prepared.status.success(),
-        "{}",
-        String::from_utf8_lossy(&prepared.stderr)
-    );
-    let before: serde_json::Value = serde_json::from_slice(&prepared.stdout).unwrap();
+    let before = prepare_terminal_retention(&root);
     let workspace = root.join("workspace");
     let _repositories = EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", root.join("repositories"));
     let _worktrees = EnvVarGuard::set("PIVAN_WORKTREE_ROOT", root.join("worktrees"));
@@ -811,19 +820,8 @@ fn source_native_configured_periods_preserve_independent_categories() {
     let _guard = env_guard();
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().canonicalize().unwrap();
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let _home = EnvVarGuard::set("HOME", root.join("home"));
-    let prepared = Command::new("python3")
-        .arg(source.join("tools/pivan-harness/tests/fixtures/terminal_retention.py"))
-        .arg(&root)
-        .output()
-        .unwrap();
-    assert!(
-        prepared.status.success(),
-        "{}",
-        String::from_utf8_lossy(&prepared.stderr)
-    );
-    let before: serde_json::Value = serde_json::from_slice(&prepared.stdout).unwrap();
+    let before = prepare_terminal_retention(&root);
     let workspace = root.join("workspace");
     let _repositories = EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", root.join("repositories"));
     let _worktrees = EnvVarGuard::set("PIVAN_WORKTREE_ROOT", root.join("worktrees"));

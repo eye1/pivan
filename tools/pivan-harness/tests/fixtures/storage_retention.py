@@ -6,15 +6,13 @@ No worktree/origin sweep or provider request is made.
 import argparse
 import json
 import os
-from pathlib import Path
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parents[4]
-sys.path.insert(0, str(SOURCE / "tools/pivan-harness/runtime/agent"))
-import task_retention as retention  # noqa: E402
-from task_scratch_categories import resolve  # noqa: E402
-from task_resource_fence import admission, maintenance  # noqa: E402
+import task_retention as retention
+from task_resource_fence import admission, maintenance
+from task_scratch_categories import resolve
 
 
 def run(root, action, advance_hours=0):

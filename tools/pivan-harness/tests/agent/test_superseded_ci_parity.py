@@ -1,5 +1,4 @@
 import copy
-import importlib.util
 import json
 from pathlib import Path
 import subprocess
@@ -9,20 +8,17 @@ from unittest.mock import patch
 import pytest
 import test_rh_kanban_remote_ci as remote
 import test_rh_kanban_terminal_state as terminal
+from fixtures import async_ci_native as native
 from incremental_ci_jobs import CHECKS
-
-FIXTURE = remote.HARNESS_ROOT / "tests/fixtures/async_ci_native.py"
-spec = importlib.util.spec_from_file_location("parity_native_fixture", FIXTURE)
-native = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(native)
 
 
 def test_native_matrix_fixture_needs_no_site_packages(tmp_path):
     (tmp_path / "provider-matrix").touch()
     request = {"version": 1, "id": "stdlib-native", "workspace": str(tmp_path),
                "operation": "remote-ci.observe", "payload": {}}
-    result = subprocess.run([sys.executable, "-S", str(FIXTURE), "app"],
-        input=json.dumps(request), cwd=tmp_path, capture_output=True, text=True, timeout=45)
+    result = subprocess.run([sys.executable, "-S", str(native.__file__), "app"],
+        input=json.dumps(request), cwd=tmp_path, env=native.environment(tmp_path),
+        capture_output=True, text=True, timeout=45)
     assert result.returncode == 0, result.stdout + result.stderr
     response = json.loads(result.stdout)
     assert response["ok"], response
@@ -68,7 +64,7 @@ def story(root):
 
 
 def public(root, *args):
-    return subprocess.run([sys.executable, str(FIXTURE), "--provider-cli", *map(str, args)], cwd=root,
+    return subprocess.run([sys.executable, "-S", str(native.__file__), "--provider-cli", *map(str, args)], cwd=root,
                           env=native.environment(root), text=True, capture_output=True, timeout=60)
 
 

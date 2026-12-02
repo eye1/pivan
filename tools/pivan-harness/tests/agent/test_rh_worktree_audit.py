@@ -7,12 +7,8 @@ import sys
 from pathlib import Path
 
 
-SCRIPT = (
-    Path(__file__).resolve().parents[2]
-    / "runtime"
-    / "hygiene"
-    / "rh-worktree-audit.py"
-)
+HARNESS = Path(__file__).resolve().parents[2]
+SCRIPT = HARNESS / "runtime/rh-worktree-audit.py"
 
 
 def git(cwd: Path, *args: str) -> None:
@@ -52,7 +48,8 @@ def test_unregistered_empty_directory_never_inherits_parent_git_state(tmp_path: 
     env["PIVAN_WORKTREE_ROOT"] = str(tmp_path / "canonical")
 
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--json"],
+        [sys.executable, "-E", "-S", str(SCRIPT), "--json"],
+        cwd=workspace,
         env=env,
         text=True,
         stdout=subprocess.PIPE,
@@ -104,7 +101,8 @@ def test_external_canonical_repository_is_registered_and_cleanup_is_qualified(tm
         }
     )
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--json"],
+        [sys.executable, str(HARNESS / "cli.py"), "worktree-audit", "--json"],
+        cwd=workspace,
         env=env,
         text=True,
         stdout=subprocess.PIPE,

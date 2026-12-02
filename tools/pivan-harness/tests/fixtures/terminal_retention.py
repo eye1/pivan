@@ -8,14 +8,13 @@ import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 
+from task_closure import record
+from task_retention_policy import iso
+from task_worktree_owner import claim_new
+from test_rh_kanban_remote_ci import canonical
+from test_scheduled_worktrees import positive_ci
+
 SOURCE = Path(__file__).resolve().parents[4]
-sys.path.insert(0, str(SOURCE / "tools/pivan-harness/runtime/agent"))
-sys.path.insert(0, str(SOURCE / "tools/pivan-harness/tests/agent"))
-from task_worktree_owner import claim_new  # noqa: E402
-from task_retention_policy import iso  # noqa: E402
-from task_closure import record  # noqa: E402
-from test_rh_kanban_remote_ci import canonical  # noqa: E402
-from test_scheduled_worktrees import positive_ci  # noqa: E402
 
 
 def git(path, *args):
