@@ -261,10 +261,18 @@ describe("AboutDialog", () => {
   });
 
   it("shows a dash, not zero, when native uptime is unavailable", async () => {
-    mockGetAboutInfo.mockResolvedValue({ ...ABOUT_INFO, processUptimeMs: null });
+    let resolve!: (snapshot: AboutInfo) => void;
+    mockGetAboutInfo.mockReturnValue(
+      new Promise<AboutInfo>((complete) => {
+        resolve = complete;
+      }),
+    );
     renderAboutDialog();
-    await screen.findByText("Running time");
     const row = screen.getByText("Running time").parentElement!;
+    expect(within(row).getByRole("definition")).toHaveTextContent("Loading…");
+    await act(async () => {
+      resolve({ ...ABOUT_INFO, processUptimeMs: null });
+    });
     expect(within(row).getByRole("definition")).toHaveTextContent("—");
   });
 

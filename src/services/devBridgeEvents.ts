@@ -81,6 +81,7 @@ export type DevBridgeCommand = RequestFields &
         height?: number;
       }
     | { type: "close-window" }
+    | { type: "request-quit"; source?: "menu" | "dock" | "close-button" }
     | { type: "get-memory" }
     | { type: "get-dom-stats" }
     | { type: "get-about-info" }

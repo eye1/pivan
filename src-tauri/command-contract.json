@@ -1,5 +1,8 @@
 {
   "complete_dev_bridge_command": ["request_id", "result"],
+  "resolve_quit_confirmation": ["app", "request_id", "action"],
+  "dev_request_quit": ["app", "source"],
+  "close_window_without_confirmation": ["app"],
   "get_memory_snapshot": [],
   "write_self_screenshot": ["output_path", "png_data_url"],
   "capture_native_snapshot": ["caller", "output_path", "request"],

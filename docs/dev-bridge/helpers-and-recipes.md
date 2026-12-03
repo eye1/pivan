@@ -4,6 +4,10 @@
 
 Read this page for a ready-made helper script or one of the small recipes below. The runbook's launch, isolation and [evidence](../dev-bridge.md#smoke-evidence-contract) rules apply. Raw commands here have no wrapper form; send them with `scripts/dev_bridge.sh raw` (see `scripts/dev_bridge.sh help raw`).
 
+## Quit confirmation (development only)
+
+Send `raw '{"type":"request-quit","source":"menu"}'` to exercise the native user-quit entry point. Sources are `menu` (the default), `dock` and `close-button`; the last requests a real Tauri window close. A second menu/Dock request confirms, while repeated close-button requests keep one dialog. These synthetic requests do not prove trusted ⌘Q, menu or Dock input, or macOS shutdown/logout handling. `raw '{"type":"close-window"}'` remains a no-prompt programmatic exit; supervisor `stop` remains signal-based.
+
 ## Minimal Pi bridge smoke
 
 `smoke_pi_bridge.sh` drives the bridge selected by `scripts/dev_bridge.sh`, then captures via the selected app's self-snapshot endpoint. It waits for health, opens the cockpit, opens a Pi session, sends a prompt, and captures the app DOM.
