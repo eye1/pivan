@@ -284,7 +284,8 @@ Backend:
 Frontend:
 
 - `src/services/devBridgeEvents.ts` — Tauri event subscription wrapper.
-- `src/hooks/useDevBridge.ts` — global bridge command handling and observation lifetime.
+- `src/hooks/useDevBridge.ts` — global subscription, command routing, result reporting and observation lifetime.
+- `src/app/devBridge*.ts` — command handling by area: DOM, window and capture, diagnostics, tabs and Cockpit, and smoke fixtures.
 - `src/lib/renderingStatus.ts` — injected bounded rendering sample/identity/deadline logic.
 - `src/features/session-launch/hooks/usePiSessionShellBridge.ts` — handles `open-pi-session`, `close-pi-session` and `send-pi-input` for the session shell that `src/surfaces/PiSessionPanel.tsx` provides.
 - `src/features/session-interaction/hooks/usePiHarnessInputController.ts` — receives `send-pi-input` through the normal harness send path.

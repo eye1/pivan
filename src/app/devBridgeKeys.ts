@@ -1,9 +1,5 @@
 import type { DevBridgeCommand, DevBridgeResult } from "../services/devBridgeEvents";
-
-function fail(message: string, extra: Record<string, unknown> = {}): DevBridgeResult {
-  console.warn(`[dev-bridge] ${message}`, extra);
-  return { ok: false, error: message, ...extra };
-}
+import { fail } from "./devBridgeFailure";
 
 function arrowFocusError(key: unknown, requireFocus: unknown, target: HTMLElement): string | null {
   if (key !== "ArrowUp" && key !== "ArrowDown")

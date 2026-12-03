@@ -128,7 +128,6 @@ export default tseslint.config(
       "src/features/session-interaction/ui/ActivityFeed.tsx",
       "src/features/session-interaction/ui/PiActivityEntry.tsx",
       "src/features/kanban/ui/KanbanTaskDetailContent.tsx",
-      "src/hooks/useDevBridge.ts",
     ],
     rules: {
       complexity: ["error", { max: 110 }],
