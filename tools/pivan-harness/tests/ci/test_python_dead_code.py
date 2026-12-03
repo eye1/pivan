@@ -245,8 +245,15 @@ def test_symlink_inputs_and_parent_aliases_refuse(repo, tmp_path):
 def test_missing_or_wrong_tool_has_actionable_dev_setup(repo, monkeypatch):
     put(repo, "live.py", "print('live')\n")
     monkeypatch.setitem(sys.modules, "vulture", None)
-    with pytest.raises(check.CheckError, match="checkout-local venv"):
+    with pytest.raises(check.CheckError) as refusal:
         check.scanner()
+    message = str(refusal.value)
+    for essential in ("scripts/pivan-python-requirements.txt",
+                      "scripts/python-dead-code-requirements.txt",
+                      "PIVAN_HARNESS_PYTHON",
+                      "env -u BASH_ENV",
+                      "docs/development-testing.md#prepare-a-checkout"):
+        assert essential in message
     monkeypatch.undo()
     import vulture
     monkeypatch.setattr(vulture, "__version__", "0.0")
