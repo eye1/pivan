@@ -19,6 +19,31 @@ describe("useModalEscapeClose", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("preserves modal order when callbacks change and restores the underlying listener", () => {
+    const initial = vi.fn();
+    const updated = vi.fn();
+    const top = vi.fn();
+    const { rerender } = render(
+      <>
+        <Harness onClose={initial} />
+        <Harness onClose={top} />
+      </>,
+    );
+    rerender(
+      <>
+        <Harness onClose={updated} />
+        <Harness onClose={top} />
+      </>,
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(top).toHaveBeenCalledOnce();
+    expect(initial).not.toHaveBeenCalled();
+    expect(updated).not.toHaveBeenCalled();
+    rerender(<Harness onClose={updated} />);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(updated).toHaveBeenCalledOnce();
+  });
+
   it("ignores non-Escape keys and disabled listeners", () => {
     const onClose = vi.fn();
     const { rerender } = render(<Harness onClose={onClose} enabled={false} />);

@@ -22,7 +22,7 @@ describe("conservative task resources", () => {
   it("derives canonical scratch from exact displayed-task membership, independent of slugs/CWD", () => {
     const task = makeTaskSummary();
     const summary = makePivanWorkspaceWithTasks([task], { epicId: "E0001", epicSlug: "test" });
-    expect(taskScratchPath(summary, task)).toBe("/ws/tmp/E0001/T0001");
+    expect(taskScratchPath(summary, task)).toBe("/ws/scratch.noindex/E0001/T0001");
     expect(taskScratchPath(null, task)).toBeNull();
     expect(taskScratchPath(summary, { ...task, id: "T0000" })).toBeNull();
     expect(taskScratchPath(summary, { ...task, path: `${task.path}/../foreign` })).toBeNull();
@@ -34,7 +34,7 @@ describe("conservative task resources", () => {
     const summary = makePivanWorkspaceWithTasks([task], { epicId: "E0001", epicSlug: "test" });
     expect(projectTaskLocalFolders(summary, task)).toEqual(
       [
-        ["Scratch", "/ws/tmp/E0001/T0001"],
+        ["Scratch", "/ws/scratch.noindex/E0001/T0001"],
         ["Artifacts", "/ws/artifacts/E0001/T0001"],
         ["Legacy content", `${task.path}/content`],
       ].map(([role, path]) => ({

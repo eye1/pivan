@@ -186,7 +186,11 @@ fn creator_copies_survive_composer_cleanup_and_task_evidence_survives_session_cl
     for (task, id) in [("T0001-first", "T0001"), ("T0002-second", "T0002")] {
         let root = workspace.path().join("epics/E0001-demo").join(task);
         fs::create_dir_all(&root).unwrap();
-        let scratch = workspace.path().join("tmp/E0001").join(id).join("evidence");
+        let scratch = workspace
+            .path()
+            .join("scratch.noindex/E0001")
+            .join(id)
+            .join("evidence");
         fs::create_dir_all(scratch.join("input-images")).unwrap();
         fs::create_dir_all(scratch.join("screenshots")).unwrap();
         let smoke = scratch.join("screenshots/submitted-01.png");
@@ -224,7 +228,8 @@ fn creator_copies_survive_composer_cleanup_and_task_evidence_survives_session_cl
             .is_err());
         assert_ne!(fs::read(&collision).unwrap(), bytes);
         assert_eq!(fs::read(&collision).unwrap(), b"existing unrelated image");
-        let relative = format!("../../../tmp/E0001/{id}/evidence/input-images/submitted-01.png");
+        let relative =
+            format!("../../../scratch.noindex/E0001/{id}/evidence/input-images/submitted-01.png");
         for document in ["checklist.md", "tech-spec.md"] {
             fs::write(
                 root.join(document),

@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from repository_paths import repository_path
-from task_scratch import no_symlink_components, path_identity, same_object, task_workspace
+from task_scratch import WORKSPACE_SCRATCH_DIR, no_symlink_components, path_identity, same_object, task_workspace
 from task_worktree_owner import git
 from worktree_paths import worktree_path
 
@@ -16,7 +16,7 @@ class Scope:
         path = Path(manifest)
         no_symlink_components(path, root)
         relative = path.relative_to(root)
-        if (len(relative.parts) != 5 or relative.parts[0] != "tmp"
+        if (len(relative.parts) != 5 or relative.parts[0] != WORKSPACE_SCRATCH_DIR
                 or not re.fullmatch(r"E[0-9]{4}", relative.parts[1])
                 or not re.fullmatch(r"T[0-9]{4}", relative.parts[2])
                 or relative.parts[3] != "retention-smoke"):

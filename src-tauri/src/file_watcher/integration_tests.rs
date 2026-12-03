@@ -188,7 +188,7 @@ fn replacement_drops_obsolete_subscription_and_failure_leaves_none() {
 fn native_shallow_scratch_topology_is_live_without_descendant_content() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    let browsed = root.join("tmp/task/expanded");
+    let browsed = root.join("scratch.noindex/task/expanded");
     fs::create_dir_all(browsed.join("target/deep")).unwrap();
     let deep = browsed.join("target/deep/noise");
     fs::write(&deep, "before").unwrap();
@@ -231,7 +231,7 @@ fn native_shallow_scratch_topology_is_live_without_descendant_content() {
     while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
     fs::write(browsed.join("renamed/deep/noise"), "ignored content").unwrap();
     assert!(rx.recv_timeout(Duration::from_millis(350)).is_err());
-    let removed = root.join("tmp/task/moved");
+    let removed = root.join("scratch.noindex/task/moved");
     fs::rename(&browsed, &removed).unwrap();
     let event = wait(&browsed);
     assert_eq!(event.kind, "deleted");
@@ -254,8 +254,8 @@ fn native_shallow_scratch_topology_is_live_without_descendant_content() {
 fn native_directory_growth_atomic_replacement_and_live_scratch_converge() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    fs::create_dir_all(root.join("tmp/task")).unwrap();
-    let live = root.join("tmp/task/open.md");
+    fs::create_dir_all(root.join("scratch.noindex/task")).unwrap();
+    let live = root.join("scratch.noindex/task/open.md");
     fs::write(&live, "before").unwrap();
     let (tx, rx) = channel();
     let watcher = FileWatcher::start_with_interests(

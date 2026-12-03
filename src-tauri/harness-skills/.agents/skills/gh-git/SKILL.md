@@ -64,11 +64,27 @@ It watches required checks for the exact PR head for up to 300 seconds, polling 
 
 ## Diagnosing CI failures
 
-Read the failed jobs before deciding anything:
+Read the failed jobs before deciding anything. List the job IDs and their status first:
 
 ```bash
-gh run view <run-id> --repo <owner/name> --log-failed > <scratch>/run-<run-id>.log
+gh run view <run-id> --repo <owner/name> --json status,jobs
 ```
+
+Then read the log that matches what has finished:
+
+- **Completed failed job while other jobs in the run still run:** read that job alone. The whole-run log is refused until every job completes.
+
+  ```bash
+  gh run view --job <job-id> --repo <owner/name> --log-failed > <scratch>/job-<job-id>.log
+  ```
+
+- **Completed run:** read the whole run's failed steps.
+
+  ```bash
+  gh run view <run-id> --repo <owner/name> --log-failed > <scratch>/run-<run-id>.log
+  ```
+
+Do not add `--allow-escape-sequences` to any log read, including `gh api` job-log calls; it disables gh's terminal-escape protection. A job that is itself still running has no final log yet.
 
 - **Likely transient infrastructure:** DNS or connectivity errors, package registry timeouts, runner network flakiness, download failures or 5xx errors from package services, occurring before the project's own build or tests run. Rerun the failed jobs once (`gh run rerun <run-id> --failed`) and record the classification and result.
 - **Everything else** (test assertions, type, lint or build errors, workflow or config errors, dependency conflicts, missing secrets, or logs too unclear to classify): do not rerun to get green. Diagnose and repair under [task](../task/SKILL.md#diagnosis-and-bounded-necessary-repair). Missing secrets or a required operator decision are real stops.

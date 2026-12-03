@@ -119,7 +119,10 @@ const entries: PiRpcActivityEntry[] = [
     type: "tool-use",
     id: "write",
     name: "write",
-    input: { path: "tmp/E0005/T1182/result.txt", content: "Long sanitized content\n".repeat(200) },
+    input: {
+      path: "scratch.noindex/E0005/T1182/result.txt",
+      content: "Long sanitized content\n".repeat(200),
+    },
     ts: 2001,
   },
   {

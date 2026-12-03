@@ -4,14 +4,18 @@ use super::*;
 fn shallow_directory_admission_is_parent_first_and_backwards_defaulted() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    fs::create_dir_all(root.join("tmp/physical/nested")).unwrap();
-    fs::write(root.join("tmp/file"), "fixture").unwrap();
-    assert!(validate_shallow_directory(&root, &root.join("tmp")).is_ok());
-    assert!(validate_shallow_directory(&root, &root.join("tmp/physical/nested")).is_ok());
-    assert!(validate_shallow_directory(&root, &root.join("tmp/missing/nested")).is_ok());
+    fs::create_dir_all(root.join("scratch.noindex/physical/nested")).unwrap();
+    fs::write(root.join("scratch.noindex/file"), "fixture").unwrap();
+    assert!(validate_shallow_directory(&root, &root.join("scratch.noindex")).is_ok());
+    assert!(
+        validate_shallow_directory(&root, &root.join("scratch.noindex/physical/nested")).is_ok()
+    );
+    assert!(
+        validate_shallow_directory(&root, &root.join("scratch.noindex/missing/nested")).is_ok()
+    );
     for path in [
-        root.join("tmp/file"),
-        root.join("tmp/../escape"),
+        root.join("scratch.noindex/file"),
+        root.join("scratch.noindex/../escape"),
         root.join("tmp-lookalike"),
         PathBuf::from("/foreign"),
     ] {
@@ -24,10 +28,15 @@ fn shallow_directory_admission_is_parent_first_and_backwards_defaulted() {
     #[cfg(unix)]
     {
         let outside = tempfile::tempdir().unwrap();
-        std::os::unix::fs::symlink(outside.path(), root.join("tmp/alias")).unwrap();
-        std::os::unix::fs::symlink(root.join("absent"), root.join("tmp/broken")).unwrap();
-        assert!(validate_shallow_directory(&root, &root.join("tmp/alias/child")).is_err());
-        assert!(validate_shallow_directory(&root, &root.join("tmp/broken/child")).is_err());
+        std::os::unix::fs::symlink(outside.path(), root.join("scratch.noindex/alias")).unwrap();
+        std::os::unix::fs::symlink(root.join("absent"), root.join("scratch.noindex/broken"))
+            .unwrap();
+        assert!(
+            validate_shallow_directory(&root, &root.join("scratch.noindex/alias/child")).is_err()
+        );
+        assert!(
+            validate_shallow_directory(&root, &root.join("scratch.noindex/broken/child")).is_err()
+        );
     }
     let legacy: WatchInterests =
         serde_json::from_str(r#"{"gitLive":false,"liveWorkspaceFiles":[]}"#).unwrap();
@@ -102,10 +111,10 @@ fn git_pointer_targets_reject_foreign_paths_and_aliases_before_subscription() {
 fn live_scratch_admission_rejects_aliases_foreign_paths_and_directories() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    fs::create_dir_all(root.join("tmp/task")).unwrap();
-    assert!(validate_live_file(&root, &root.join("tmp/task/missing.md")).is_ok());
-    assert!(validate_live_file(&root, &root.join("tmp/task")).is_err());
-    assert!(validate_live_file(&root, &root.join("tmp/../foreign.md")).is_err());
+    fs::create_dir_all(root.join("scratch.noindex/task")).unwrap();
+    assert!(validate_live_file(&root, &root.join("scratch.noindex/task/missing.md")).is_ok());
+    assert!(validate_live_file(&root, &root.join("scratch.noindex/task")).is_err());
+    assert!(validate_live_file(&root, &root.join("scratch.noindex/../foreign.md")).is_err());
     assert!(validate_live_file(&root, Path::new("/foreign/file.md")).is_err());
     assert!(validate_live_file(&root, &root.join("epics/E0001-a/T0001-b/plan.md")).is_ok());
     for rejected in [
@@ -122,13 +131,17 @@ fn live_scratch_admission_rejects_aliases_foreign_paths_and_directories() {
     }
     #[cfg(unix)]
     {
-        std::os::unix::fs::symlink(root.join("foreign-target"), root.join("tmp/source-alias"))
-            .unwrap();
-        assert!(
-            validate_live_file(&root, &root.join("tmp/source-alias/never-stat.md"))
-                .unwrap_err()
-                .contains("aliases")
-        );
+        std::os::unix::fs::symlink(
+            root.join("foreign-target"),
+            root.join("scratch.noindex/source-alias"),
+        )
+        .unwrap();
+        assert!(validate_live_file(
+            &root,
+            &root.join("scratch.noindex/source-alias/never-stat.md")
+        )
+        .unwrap_err()
+        .contains("aliases"));
     }
 }
 
@@ -142,7 +155,7 @@ fn source_alias_candidates_are_preview_only_with_fresh_bounded_admission() {
     let workspace = base.join("workspace with spaces");
     let worktrees = base.join("configured worktrees");
     let target = worktrees.join("assessment-workflow/task");
-    let scratch = workspace.join("tmp/E0009/T0008");
+    let scratch = workspace.join("scratch.noindex/E0009/T0008");
     fs::create_dir_all(scratch.join("source-worktrees")).unwrap();
     fs::create_dir_all(&target).unwrap();
     fs::write(target.join("local-code-word.md"), "harmless fixture").unwrap();

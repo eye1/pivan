@@ -226,7 +226,7 @@ def test_inspection_is_read_only_for_all_inputs_refs_and_ledger(workspace):
     assert result["counts"]["eligible"] == 1
     assert all(p.read_bytes() == raw for p, raw in before.items())
     assert git(root, "show-ref") == refs
-    assert not (root / "tmp/.pivan-maintenance").exists()
+    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
 
 
 @pytest.mark.parametrize("kanban", [False, True])

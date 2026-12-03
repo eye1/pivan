@@ -56,7 +56,7 @@ def test_unsafe_ancestry_refuses_before_reservation_and_preserves_dirt(tmp_path,
     assert "No task reservation" in result.stderr
     assert "retained-content-publication-and-primary-reconciliation" in result.stderr
     assert snapshot(ws) == before
-    assert not (ws / "tmp/task-id-reservation-locks").exists()
+    assert not (ws / "scratch.noindex/task-id-reservation-locks").exists()
     assert git(remote, "rev-parse", "main").stdout == base
     assert git(remote, "cat-file", "-e", retained, check=False).returncode != 0
     assert not list((ws / "epics/E9999-test-epic").glob("T*-new-task"))
@@ -145,7 +145,7 @@ def test_unreadable_history_stops_before_reservation(tmp_path):
     with mock.patch.object(stub, "run", run), pytest.raises(stub.StubError, match="unreadable ancestry"):
         stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1)
     assert snapshot(ws) == before
-    assert not (ws / "tmp/task-id-reservation-locks").exists()
+    assert not (ws / "scratch.noindex/task-id-reservation-locks").exists()
 
 
 @pytest.mark.parametrize("remote_advance", [False, True])

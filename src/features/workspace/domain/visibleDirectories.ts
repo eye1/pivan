@@ -1,3 +1,4 @@
+import { WORKSPACE_SCRATCH_DIR } from "../../../shared/workspaceScratch";
 export interface DirectoryVisibilityState {
   workspace: { summary: { root: string } | null; expandedPaths: string[] };
   uiPrefs?: { sidebarView?: string; filesSubtab?: string; sidebarHidden?: boolean };
@@ -30,12 +31,15 @@ export function isWorkspaceBrowserVisible(state: DirectoryVisibilityState): bool
 
 export function visibleScratchDirectories(state: DirectoryVisibilityState): string[] {
   if (!isWorkspaceBrowserVisible(state)) return [];
-  const scratch = `${state.workspace.summary?.root}/tmp`;
+  const scratch = `${state.workspace.summary?.root}/${WORKSPACE_SCRATCH_DIR}`;
   return visibleWorkspaceDirectories(state).filter(
     (path) => path === scratch || path.startsWith(`${scratch}/`),
   );
 }
 
 export function isScratchPath(root: string, path: string): boolean {
-  return path === `${root}/tmp` || path.startsWith(`${root}/tmp/`);
+  return (
+    path === `${root}/${WORKSPACE_SCRATCH_DIR}` ||
+    path.startsWith(`${root}/${WORKSPACE_SCRATCH_DIR}/`)
+  );
 }

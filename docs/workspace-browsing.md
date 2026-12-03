@@ -94,7 +94,7 @@ manual batches are suppressed, and read errors remain visible through the existi
 Workspace error owner. The controlled tree preserves equal-listing identity and
 surviving expansions; removed subtrees lose stale cached children.
 
-Expanding physical `tmp` directories rereads cached contents. Only while the
+Expanding physical `scratch.noindex` directories rereads cached contents. Only while the
 Workspace pane is visible, `visibleDirectories.ts` derives sorted shallow interests
 from the existing expansion/visibility state, excluding remembered descendants of
 collapsed ancestors. Native registration is serialized; a post-registration read
@@ -134,7 +134,7 @@ The **Find storage to clean up** wrench opens a model/thinking confirmation, the
 
 **Reading semantics.** Values are best-effort interval estimates using allocated blocks (`st_blocks * 512`), not exact sizes, atomic snapshots, lower bounds or reclaimable space. A skipped row is unknown (Not measured), not zero; a measured empty or missing optional root is `0 B`; unsafe, unreadable or overflowed roots are never zero. A completed refresh replaces the reading even when it decreases; an incomplete refresh keeps an earlier complete reading (with its original time) or publishes the newest partial sample. Retained or overdue values are explicitly stale, and mixed-age readings are never summed into one fresh total. Transport failure keeps prior facts as stale.
 
-**Scratch rows.** Disposable is every safe physical directory at exact `tmp/E[0-9]{4}/T[0-9]{4}/disposable` and its descendants, regardless of registration, markers, closure, age or recovery hold; Other scratches is the rest of `tmp/`. Membership is decided only after opening through the pinned no-follow `tmp` traversal, never via aliases. It establishes no deletion eligibility: cleanup safeguards are unchanged (see [task scratch](task-scratch.md#automatic-terminal-task-retention)). Snapshots without `scratchDefinition: physical-v1` show unknown scratch rows.
+**Scratch rows.** Disposable is every safe physical directory at exact `scratch.noindex/E[0-9]{4}/T[0-9]{4}/disposable` and its descendants, regardless of registration, markers, closure, age or recovery hold; Other scratches is the rest of `scratch.noindex/`. Membership is decided only after opening through the pinned no-follow scratch traversal, never via aliases. It establishes no deletion eligibility: cleanup safeguards are unchanged (see [task scratch](task-scratch.md#automatic-terminal-task-retention)). Snapshots without `scratchDefinition: physical-v1` show unknown scratch rows.
 
 **Traversal safety.** The scanner pins physical roots and descends descriptor-relatively with no-follow and device checks; checkouts need a physical `.git` entry. Symlinks contribute their own blocks, never target data. Hard-linked files are counted once, in the earliest canonical category, using a bounded ledger (best effort under concurrent change). Identity, placement and parent links are revalidated between yields; unsafe or replaced units are rejected without discarding unrelated progress, and overlapping roots are unavailable. Work is cooperative and bounded (cold scope larger than maintenance; per-root cursors resume across opportunities), and resource pressure produces explicit incomplete/unknown facts, never complete totals or unbounded queues. Traversal never writes measured content.
 

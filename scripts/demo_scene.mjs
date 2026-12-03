@@ -188,7 +188,7 @@ function stopOwned() {
     timeout: 60_000,
   });
   const status = JSON.parse(readFileSync(join(runDir, "receipt.json"), "utf8")).status;
-  if (status !== "stopped" && status !== "failed")
+  if (status !== "stopped" && status !== "exited" && status !== "failed")
     console.error(
       `warning: demo instance ${runDir} is still ${status}; stop it with launch_dev_smoke.sh stop`,
     );

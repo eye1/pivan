@@ -47,6 +47,14 @@
       ]
     },
     {
+      "capability": "quit-confirmation",
+      "layer": "outer",
+      "role": "Native user-quit interception, confirmation acknowledgement and exit fallback lifetime; programmatic and system exits remain independent.",
+      "units": [
+        "src/quit_confirmation"
+      ]
+    },
+    {
       "capability": "native-edit-menu",
       "layer": "outer",
       "role": "Focused main-webview Select All delegation and exact boolean availability; clipboard/history owners remain unchanged.",
@@ -606,6 +614,12 @@
     "domain:ci_monitor": {
       "domain:local_ci_history": "CI observation embeds retained local-check evidence without storage authority."
     },
+    "domain:local_ci_history": {
+      "domain:workspace": "Recognize the canonical selected-workspace scratch directory in retained diagnostics; no filesystem authority."
+    },
+    "domain:watching": {
+      "domain:workspace": "Exclude the canonical selected-workspace scratch directory from recursive discovery; no filesystem authority."
+    },
     "domain:workspace": {
       "domain:task": "Canonical task identity/metadata values for read-only workspace summary assembly."
     },
@@ -618,6 +632,7 @@
       "outer:ci-maintenance": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
       "outer:dev-bridge": "lib.rs starts the loopback development bridge during setup and transport completes its correlated command results; composition is the bridge's only caller.",
       "outer:frontend-recovery": "Delegate typed native-lifetime checkpoint operations and scope revalidation.",
+      "outer:quit-confirmation": "Wire native user-quit interception, managed request state and typed confirmation/dev-fixture commands.",
       "outer:git": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
       "outer:native-edit-menu": "Static scoped Select All construction/dispatch/availability; no native history changes, editor state or clipboard data.",
       "outer:native-platform": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",

@@ -201,7 +201,7 @@ def test_simultaneous_different_origins_share_one_mutation_interval(attempt_work
             assert git(ws, "diff", "--cached", "--name-only").stdout == ""
             untracked = git(ws, "ls-files", "--others", "--exclude-standard").stdout.splitlines()
             assert len(untracked) == 1
-            assert re.fullmatch(r"tmp/task-id-reservation-locks/E9999-test-epic-[0-9a-f]{24}\.lock", untracked[0])
+            assert re.fullmatch(r"scratch.noindex/task-id-reservation-locks/E9999-test-epic-[0-9a-f]{24}\.lock", untracked[0])
             for origin in (channel, other):
                 assert len(list(origin.glob("receipt-*.json"))) == 1
         finally:

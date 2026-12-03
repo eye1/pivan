@@ -20,6 +20,7 @@ SCRIPT_NAMES = [
     "workspace_mutation.py",
     "rh-reserve-task-id.py",
     "task_ids.py",
+    "task_scratch.py",
     "checklist_progress.py",
     "checklist_dependencies.py",
     "rh-checklist.py",

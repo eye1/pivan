@@ -152,7 +152,7 @@ def test_uncertain_push_reconciles_without_blind_replay(branch_fixture, monkeypa
     monkeypatch.setattr(branches, "run", uncertain)
     row = rows(branch_fixture, apply=True)[0]
     assert row["state"] == "failed" and "uncertain" in row["reason"], row
-    ledger_path = root / "tmp/.pivan-maintenance/retention-v1.json"
+    ledger_path = root / "scratch.noindex/.pivan-maintenance/retention-v1.json"
     ledger = json.loads(ledger_path.read_text())
     assert len(ledger["originBranchEffects"]) == 1
     ledger["reports"] = []

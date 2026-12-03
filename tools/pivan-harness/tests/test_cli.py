@@ -326,7 +326,7 @@ def test_bookkeeping_policy_and_representative_public_dispatch(tmp_path: Path, c
     for name, text in (("checklist.md", "## Status: 🟡 Not started\n"), ("plan.md", "# Plan\n"), ("trace.md", "# Trace\n")):
         (task / name).write_text(text)
     (task.parent / "INDEX.md").write_text("# Fixture index\n")
-    state = ws / "tmp/.pivan-maintenance"
+    state = ws / "scratch.noindex/.pivan-maintenance"
     state.mkdir(parents=True)
     for name in ("workspace-generation.json", "E9999-T0999-generation.json"):
         (state / name).write_text(json.dumps({"at": "2026-10-06T10:00:00Z", "token": name}))
@@ -409,7 +409,7 @@ def test_bookkeeping_policy_and_representative_public_dispatch(tmp_path: Path, c
         assert saved["transitions"][-1]["fromLane"] == saved["transitions"][-1]["toLane"] == "Intake"
         after = snapshot()
         assert {key for key in after if after[key] != before[key]} == {
-            str(path.relative_to(ws)), "tmp/.pivan-maintenance/E9999-T0999-generation.json"}
+            str(path.relative_to(ws)), "scratch.noindex/.pivan-maintenance/E9999-T0999-generation.json"}
 
     for flags in (
         ("--lane", "Intake", "--substate", "Ready", "--run-state", "pending"),
@@ -502,7 +502,7 @@ def test_bookkeeping_policy_and_representative_public_dispatch(tmp_path: Path, c
         assert saved["transitions"][-1]["reason"] == "bookkeeping — Packet inspected."
         after = snapshot()
         assert {key for key in after if after[key] != before[key]} == {
-            str(path.relative_to(ws)), "tmp/.pivan-maintenance/E9999-T0999-generation.json"}
+            str(path.relative_to(ws)), "scratch.noindex/.pivan-maintenance/E9999-T0999-generation.json"}
     import fcntl
     fd = os.open(task, os.O_RDONLY | os.O_DIRECTORY)
     try:

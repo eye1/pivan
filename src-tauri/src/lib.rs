@@ -36,6 +36,7 @@ mod pi_runtime;
 mod pi_session_grouping;
 mod prerequisite_ops;
 mod prompt_template_ops;
+mod quit_confirmation;
 mod remote_ci_ops;
 mod runtime_cli_tools;
 mod scheduler_observations;
@@ -114,10 +115,14 @@ pub fn run() {
         .on_menu_event(|app, event| {
             #[cfg(target_os = "macos")]
             native_edit_menu::handle_action(app, event.id().as_ref());
+            if event.id() == "confirm-quit" {
+                quit_confirmation::request(app, quit_confirmation::Source::Menu);
+            }
             if event.id() == "show-about" {
                 let _ = app.emit("show-about", ());
             }
         })
+        .manage(quit_confirmation::QuitConfirmation::default())
         .manage(SessionIdState::default())
         .manage(git_background::GitBackgroundState::default())
         .manage(CiMonitorSchedulerState::default())
@@ -128,6 +133,7 @@ pub fn run() {
         .manage(RpcGlobalState::new())
         .manage(pi_auth_ops::PiAuthOperationRegistry::default())
         .setup(|app| setup_app_runtime(app))
+        .plugin(quit_confirmation::plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -138,6 +144,9 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             transport::complete_dev_bridge_command,
+            transport::resolve_quit_confirmation,
+            transport::dev_request_quit,
+            transport::close_window_without_confirmation,
             transport::get_memory_snapshot,
             transport::write_self_screenshot,
             transport::capture_native_snapshot,
@@ -285,6 +294,9 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
     {
         let about_item =
             tauri::menu::MenuItemBuilder::with_id("show-about", "About Pivan").build(app)?;
+        let quit_item = tauri::menu::MenuItemBuilder::with_id("confirm-quit", "Quit Pivan")
+            .accelerator("CmdOrCtrl+Q")
+            .build(app)?;
         let app_submenu = tauri::menu::SubmenuBuilder::new(app, &app.package_info().name)
             .item(&about_item)
             .separator()
@@ -294,7 +306,7 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
             .hide_others()
             .show_all()
             .separator()
-            .quit()
+            .item(&quit_item)
             .build()?;
         menu.append(&app_submenu)?;
 
@@ -314,6 +326,7 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
 }
 
 fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    quit_confirmation::install(app.handle())?;
     lifecycle_diagnostics::start();
     pi_rpc_ops::connection_recovery::start(app.handle().clone());
     claude_code_subscription::initialize();

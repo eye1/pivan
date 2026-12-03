@@ -97,7 +97,7 @@ never consent. See [task chains and session starts](task-successors.md).
 
 Source-native retention diagnostics may add only the string `smokeScope` to a
 `retention.inspect` or `retention.sweep` payload. It identifies a bounded, nonredirected
-manifest under selected-workspace `tmp/<epic-id>/<task-id>/retention-smoke/`.
+manifest under selected-workspace `scratch.noindex/<epic-id>/<task-id>/retention-smoke/`.
 Schema-v1 scope names exact workspace/repository/task identities, Pivan-only canonical
 targets and origin refs; it can only exclude candidates and always excludes scratch
 and participant retirement. Normal lifecycle/age/ownership/provider proofs and all

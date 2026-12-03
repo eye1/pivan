@@ -4,7 +4,7 @@ use std::os::unix::fs::symlink;
 #[test]
 fn tiny_cycles_publish_small_roots_before_a_large_peer_and_cancel_releases_streams() {
     let f = Fixture::new();
-    let huge = f.workspace.join("tmp/E0005/T0001/disposable");
+    let huge = f.workspace.join("scratch.noindex/E0005/T0001/disposable");
     for i in 0..4096 {
         fs::write(huge.join(format!("f{i}")), b"allocated").unwrap();
     }
@@ -54,14 +54,15 @@ fn tiny_cycles_publish_small_roots_before_a_large_peer_and_cancel_releases_strea
 fn partial_catalog_preserves_unseen_contributions_until_authoritative_disappearance() {
     let f = Fixture::new();
     fs::write(
-        f.workspace.join("tmp/E0005/T0001/disposable/data"),
+        f.workspace
+            .join("scratch.noindex/E0005/T0001/disposable/data"),
         vec![1; 8192],
     )
     .unwrap();
     let mut s = RootSession::default();
     let first = f.finish(&mut s, 1_000_000, 4096);
     fs::rename(
-        f.workspace.join("tmp/E0005/T0001"),
+        f.workspace.join("scratch.noindex/E0005/T0001"),
         f._temp.path().join("removed"),
     )
     .unwrap();
@@ -152,7 +153,7 @@ fn replacement_and_configuration_changes_cannot_inherit_old_observation_times() 
 #[test]
 fn reopen_detects_nested_changes_without_root_mtime_and_clock_rollback_refreshes_once() {
     let f = Fixture::new();
-    let scratch = f.workspace.join("tmp/E0005/T0001/disposable");
+    let scratch = f.workspace.join("scratch.noindex/E0005/T0001/disposable");
     let leaf = scratch.join("data");
     fs::write(&leaf, vec![1; 4096]).unwrap();
     let mut s = RootSession::default();
@@ -201,7 +202,7 @@ fn monotonic_root_and_catalog_deadlines_progress_with_unchanged_wall_values() {
 #[test]
 fn final_close_expiry_releases_an_incomplete_cursor_without_rearming_the_episode() {
     let f = Fixture::new();
-    let scratch = f.workspace.join("tmp/E0005/T0001/disposable");
+    let scratch = f.workspace.join("scratch.noindex/E0005/T0001/disposable");
     for i in 0..2048 {
         fs::write(scratch.join(format!("f{i}")), b"allocated").unwrap();
     }

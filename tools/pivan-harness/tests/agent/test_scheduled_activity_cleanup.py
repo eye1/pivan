@@ -18,7 +18,7 @@ def test_overdue_cleanup_ignores_activity_preserving_scratch(resources, monkeypa
     close(root, task, metadata, NOW)
     retention.sweep(root, apply=True, now=NOW)
     if activity == "receipt":
-        (root / "tmp/.pivan-maintenance/participant-unknown.json").write_text("{malformed activity receipt")
+        (root / "scratch.noindex/.pivan-maintenance/participant-unknown.json").write_text("{malformed activity receipt")
     elif activity == "probe":
         original = retention.command
 
@@ -38,7 +38,7 @@ def test_overdue_cleanup_ignores_activity_preserving_scratch(resources, monkeypa
         git(path, "commit", "-am", "activity")
     elif activity == "admission":
         for name in ("workspace-generation.json", "E0005-T0001-generation.json"):
-            (root / "tmp/.pivan-maintenance" / name).write_text(json.dumps({"at": policy.iso(NOW + timedelta(hours=5)), "token": "activity"}))
+            (root / "scratch.noindex/.pivan-maintenance" / name).write_text(json.dumps({"at": policy.iso(NOW + timedelta(hours=5)), "token": "activity"}))
     elif activity in ("bookkeeping", "dirty-bookkeeping"):
         with (task / "checklist.md").open("a") as stream:
             stream.write("\nNotes: incidental bookkeeping\n")

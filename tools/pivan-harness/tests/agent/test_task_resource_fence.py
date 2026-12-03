@@ -40,7 +40,7 @@ except RuntimeError:
 def test_symlinked_state_cannot_redirect_generation_writes(tmp_path):
     outside = tmp_path / "outside"
     outside.mkdir()
-    (tmp_path / "tmp").symlink_to(outside, target_is_directory=True)
+    (tmp_path / "scratch.noindex").symlink_to(outside, target_is_directory=True)
     with fence.admission(tmp_path):
         pass
     with pytest.raises(OSError):
@@ -78,4 +78,4 @@ def test_generation_token_is_durable_and_changes_without_task_scratch(tmp_path):
     fence.invalidate(tmp_path, task)
     second = fence.revisions(tmp_path, task)
     assert first[0]["token"] != second[0]["token"]
-    assert not (tmp_path / "tmp/E0005/T0001").exists()
+    assert not (tmp_path / "scratch.noindex/E0005/T0001").exists()

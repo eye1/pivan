@@ -480,7 +480,8 @@ beforeEach(() => {
 });
 
 it("retains native Session-link read rejection and clears it only after a successful open", async () => {
-  const path = "/ws/tmp/E0009/T0008/source-worktrees/assessment-workflow/local-code-word.md";
+  const path =
+    "/ws/scratch.noindex/E0009/T0008/source-worktrees/assessment-workflow/local-code-word.md";
   const { store } = renderPanel({
     activityLog: [{ type: "text", delta: `[Open alias](${path})`, ts: 1 }],
   });

@@ -13,6 +13,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from task_scratch import WORKSPACE_SCRATCH_DIR
+
 SCHEMA_VERSION = 1
 TOP_LEVEL_FIELDS = {
     "schemaVersion", "modeType", "autonomyLevel", "ownerSession", "lastUpdated",
@@ -466,6 +468,10 @@ def is_scratch_kanban_path(path: Path) -> bool:
         return False
     parts = path.parts
     for index, part in enumerate(parts):
+        if (part == WORKSPACE_SCRATCH_DIR and len(parts) > index + 3
+                and re.fullmatch(r"E[0-9]{4}", parts[index + 1])
+                and re.fullmatch(r"T(?!0000)[0-9]{4}", parts[index + 2])):
+            return True
         if part not in {"tmp", "smoke-workspace"}:
             continue
         if any(re.fullmatch(r"T(?!0000)[0-9]{4}(?:-.+)?", ancestor) for ancestor in parts[:index]):

@@ -69,11 +69,11 @@ def test_t0994_settlement_refusal_is_read_only(workspace, monkeypatch, case):
     elif case == "task-generation": invalidate(root, task)
     elif case == "future-generation":
         invalidate(root)
-        (root / "tmp/.pivan-maintenance/workspace-generation.json").write_text('{"at":"2099-01-01T00:00:00Z","token":"x"}')
+        (root / "scratch.noindex/.pivan-maintenance/workspace-generation.json").write_text('{"at":"2099-01-01T00:00:00Z","token":"x"}')
     elif case in {"corrupt-workspace", "corrupt-task"}:
         invalidate(root, task if case == "corrupt-task" else None)
         name = "E0005-T0001-generation.json" if case == "corrupt-task" else "workspace-generation.json"
-        (root / "tmp/.pivan-maintenance" / name).write_text('{"at":"invalid","token":"x"}')
+        (root / "scratch.noindex/.pivan-maintenance" / name).write_text('{"at":"invalid","token":"x"}')
     (task / "kanban.json").write_text(json.dumps(data))
     commit(root)
     if case == "predecessor":
@@ -143,7 +143,7 @@ def test_scoped_generations_bind_confirmation_and_final_effect(resources, monkey
 def test_generation_reader_preserves_utf8_json_contract(workspace, scoped, encoding):
     root, task, _ = workspace
     invalidate(root)
-    path = root / "tmp/.pivan-maintenance/workspace-generation.json"
+    path = root / "scratch.noindex/.pivan-maintenance/workspace-generation.json"
     path.write_bytes(path.read_text().encode(encoding))
     with pytest.raises((UnicodeError, ValueError)):
         revisions(root, task, scoped=scoped)
@@ -157,7 +157,7 @@ def test_scoped_view_keeps_automatic_values_but_binds_original_bytes(workspace):
     observed = revisions(root, task, scoped=True)
     assert [entry["value"] for entry in observed] == values
     assert [entry["scope"] for entry in observed] == ["workspace", "task"]
-    path = root / "tmp/.pivan-maintenance/workspace-generation.json"
+    path = root / "scratch.noindex/.pivan-maintenance/workspace-generation.json"
     path.write_bytes(path.read_bytes() + b"\n")
     assert revisions(root, task) == values
     assert revisions(root, task, scoped=True) != observed

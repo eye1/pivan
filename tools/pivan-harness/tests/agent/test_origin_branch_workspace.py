@@ -92,7 +92,7 @@ def test_selected_workspace_outside_managed_root_progresses_readonly(branch_fixt
     result = rows(branch_fixture)
     assert result[0]["state"] == "eligible", result
     assert bindings == [root]
-    assert not (root / "tmp/.pivan-maintenance").exists()
+    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
     assert rows(branch_fixture, apply=True)[0]["state"] == "deleted"
     assert (git(root, "show-ref"), (root / ".git/config").read_bytes()) == before
 

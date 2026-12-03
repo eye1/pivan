@@ -21,7 +21,7 @@ impl Fixture {
         };
         for path in [
             &f.workspace.join("epics"),
-            &f.workspace.join("tmp"),
+            &f.workspace.join("scratch.noindex"),
             &f.repos.join("primary/.git"),
             &f.trees.join("repo/task/.git"),
         ] {
@@ -63,7 +63,7 @@ fn allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only() {
     fs::create_dir(&outside).unwrap();
     fs::write(outside.join("sentinel"), vec![1; 1024 * 1024]).unwrap();
     symlink(&outside, repo.join("outside alias")).unwrap();
-    symlink(&repo, f.workspace.join("tmp/source-worktree")).unwrap();
+    symlink(&repo, f.workspace.join("scratch.noindex/source-worktree")).unwrap();
     fs::write(f.workspace.join("epics/packet.md"), b"unchanged").unwrap();
     let result = f.scan(proof());
     let expected = blocks(&repo)
@@ -77,7 +77,10 @@ fn allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only() {
     assert_eq!(result[3].allocated_bytes, Some(0));
     assert_eq!(
         result[5].allocated_bytes,
-        Some(blocks(&f.workspace.join("tmp")) + blocks(&f.workspace.join("tmp/source-worktree")))
+        Some(
+            blocks(&f.workspace.join("scratch.noindex"))
+                + blocks(&f.workspace.join("scratch.noindex/source-worktree"))
+        )
     );
     assert!(result.iter().all(|c| c.status == "complete"));
     assert_eq!(
@@ -89,7 +92,7 @@ fn allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only() {
         1024 * 1024
     );
     assert!(
-        fs::symlink_metadata(f.workspace.join("tmp/source-worktree"))
+        fs::symlink_metadata(f.workspace.join("scratch.noindex/source-worktree"))
             .unwrap()
             .file_type()
             .is_symlink()
@@ -99,8 +102,8 @@ fn allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only() {
 #[test]
 fn physical_disposable_is_independent_of_absent_stale_or_unavailable_proof() {
     let f = Fixture::new();
-    let target = f.workspace.join("tmp/E0005/T0001/disposable");
-    let orphan = f.workspace.join("tmp/orphan/disposable");
+    let target = f.workspace.join("scratch.noindex/E0005/T0001/disposable");
+    let orphan = f.workspace.join("scratch.noindex/orphan/disposable");
     fs::create_dir_all(&target).unwrap();
     fs::create_dir_all(&orphan).unwrap();
     fs::write(target.join("build"), vec![2; 8192]).unwrap();
@@ -136,10 +139,10 @@ fn physical_disposable_is_independent_of_absent_stale_or_unavailable_proof() {
     assert_eq!(
         result[5].allocated_bytes,
         Some(
-            blocks(&f.workspace.join("tmp"))
-                + blocks(&f.workspace.join("tmp/E0005"))
-                + blocks(&f.workspace.join("tmp/E0005/T0001"))
-                + blocks(&f.workspace.join("tmp/orphan"))
+            blocks(&f.workspace.join("scratch.noindex"))
+                + blocks(&f.workspace.join("scratch.noindex/E0005"))
+                + blocks(&f.workspace.join("scratch.noindex/E0005/T0001"))
+                + blocks(&f.workspace.join("scratch.noindex/orphan"))
                 + blocks(&orphan)
                 + blocks(&orphan.join("recovery"))
         )
@@ -229,7 +232,7 @@ fn ordered_exhaustion_makes_progress_without_freshening_skipped_rows() {
     assert!(!first[1].attempted);
     assert!(first[2].allocated_bytes.is_none());
     assert!(first[4].allocated_bytes.is_none());
-    fs::write(f.workspace.join("tmp/evidence"), vec![1; 4096]).unwrap();
+    fs::write(f.workspace.join("scratch.noindex/evidence"), vec![1; 4096]).unwrap();
     let scratch_first = measure_with_budget(
         &f.workspace,
         Some(&f.repos),
@@ -276,10 +279,14 @@ fn reordered_shared_inodes_and_coupled_scratch_are_disjoint_even_after_partial_c
     let source = f.repos.join("primary/shared");
     fs::write(&source, vec![4; 16384]).unwrap();
     fs::hard_link(&source, f.workspace.join("epics/shared")).unwrap();
-    let target = f.workspace.join("tmp/E0005/T0001/disposable");
+    let target = f.workspace.join("scratch.noindex/E0005/T0001/disposable");
     fs::create_dir_all(&target).unwrap();
     fs::write(target.join("shared"), vec![3; 8192]).unwrap();
-    fs::hard_link(target.join("shared"), f.workspace.join("tmp/evidence-link")).unwrap();
+    fs::hard_link(
+        target.join("shared"),
+        f.workspace.join("scratch.noindex/evidence-link"),
+    )
+    .unwrap();
     let metadata = fs::metadata(&target).unwrap();
     let make_proof = || {
         Ok(Proof {
@@ -319,9 +326,9 @@ fn reordered_shared_inodes_and_coupled_scratch_are_disjoint_even_after_partial_c
     assert_eq!(
         normal[5].allocated_bytes,
         Some(
-            blocks(&f.workspace.join("tmp"))
-                + blocks(&f.workspace.join("tmp/E0005"))
-                + blocks(&f.workspace.join("tmp/E0005/T0001"))
+            blocks(&f.workspace.join("scratch.noindex"))
+                + blocks(&f.workspace.join("scratch.noindex/E0005"))
+                + blocks(&f.workspace.join("scratch.noindex/E0005/T0001"))
         )
     );
     let partial = scan([5, 0, 1, 2, 3], 5);
@@ -405,7 +412,7 @@ fn pinned_directory_replacement_and_device_rejection_never_escape() {
         shared: HashMap::new(),
         disposable_visited: false,
         seen: HashSet::new(),
-        tmp: f.workspace.join("tmp"),
+        tmp: f.workspace.join("scratch.noindex"),
         categories: std::array::from_fn(|_| Category::empty()),
     };
     scan.walk(&pinned, &root, 3, node.device, 0);
@@ -818,13 +825,13 @@ fn measure_with_budget(
         shared: HashMap::new(),
         disposable_visited: false,
         seen: HashSet::new(),
-        tmp: workspace.join("tmp"),
+        tmp: workspace.join("scratch.noindex"),
         categories: std::array::from_fn(|_| Category::unknown()),
     };
     let data = [
         workspace.join("epics"),
         workspace.join("artifacts"),
-        workspace.join("tmp"),
+        workspace.join("scratch.noindex"),
     ];
     let mut roots: Vec<&Path> = data.iter().map(PathBuf::as_path).collect();
     roots.extend(repositories);

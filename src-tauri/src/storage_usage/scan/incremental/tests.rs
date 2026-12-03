@@ -22,7 +22,7 @@ impl Fixture {
         };
         for p in [
             f.workspace.join("epics"),
-            f.workspace.join("tmp"),
+            f.workspace.join("scratch.noindex"),
             f.repos.join("main/.git"),
             f.trees.join("repo/task/.git"),
         ] {
@@ -79,7 +79,7 @@ fn wide_checkout_catalog_and_shared_links_converge_above_cycle_budget_and_refres
     fs::write(&shared, vec![2; 8192]).unwrap();
     fs::hard_link(&shared, f.trees.join("repo/task/link")).unwrap();
     fs::hard_link(&shared, f.workspace.join("epics/link")).unwrap();
-    fs::hard_link(&shared, f.workspace.join("tmp/link")).unwrap();
+    fs::hard_link(&shared, f.workspace.join("scratch.noindex/link")).unwrap();
     let mut session = Session::default();
     let first = f.cycle(&mut session, 11);
     assert_eq!(first.outcome, "incomplete");
@@ -309,14 +309,14 @@ fn same_cycle_verification_clock_yields_and_session_envelope_are_bounded() {
 #[test]
 fn physical_carving_and_cross_scratch_links_match_reference_across_cycles() {
     let f = Fixture::new();
-    let target = f.workspace.join("tmp/E0005/T0001/disposable");
+    let target = f.workspace.join("scratch.noindex/E0005/T0001/disposable");
     fs::create_dir_all(&target).unwrap();
     for i in 0..40 {
         fs::write(target.join(format!("build-{i}")), b"x").unwrap();
     }
     fs::hard_link(
         target.join("build-0"),
-        f.workspace.join("tmp/evidence-link"),
+        f.workspace.join("scratch.noindex/evidence-link"),
     )
     .unwrap();
     let reference = f.reference();
@@ -352,7 +352,7 @@ fn physical_carving_and_cross_scratch_links_match_reference_across_cycles() {
 #[test]
 fn physical_partition_ignores_receipts_holds_and_lookalikes_without_writes() {
     let f = Fixture::new();
-    let tmp = f.workspace.join("tmp");
+    let tmp = f.workspace.join("scratch.noindex");
     let canonical = tmp.join("E0005/T0001/disposable");
     fs::create_dir_all(canonical.join("nested")).unwrap();
     let data = canonical.join("nested/build");
@@ -561,7 +561,7 @@ fn known_shared_mutation_and_link_demotion_use_first_sample_without_underflow() 
     let f = Fixture::new();
     let source = f.workspace.join("epics/shared");
     fs::write(&source, vec![3; 8192]).unwrap();
-    let link = f.workspace.join("tmp/link");
+    let link = f.workspace.join("scratch.noindex/link");
     fs::hard_link(&source, &link).unwrap();
     let file = File::open(&source).unwrap();
     let first = Node::file(&file).unwrap();
@@ -641,7 +641,7 @@ fn deferred_shared_completion_publishes_even_without_another_step_in_that_row() 
     for i in 0..40 {
         fs::write(f.repos.join(format!("main/file-{i}")), b"x").unwrap();
     }
-    let source = f.workspace.join("tmp/shared");
+    let source = f.workspace.join("scratch.noindex/shared");
     fs::write(&source, vec![1; 8192]).unwrap();
     fs::hard_link(&source, f._temp.path().join("outside-link")).unwrap();
     let mut session = Session::default();

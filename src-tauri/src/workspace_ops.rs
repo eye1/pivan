@@ -26,6 +26,7 @@ use pivan_domain::workspace::lifecycle::{
     WorkspaceScaffoldPreviewEntry, WorkspaceValidationResult, DEFAULT_WORKSPACE_RELATIVE_PATH,
     DEFAULT_WORKSPACE_REMOTE, HTTPS_WORKSPACE_REMOTE,
 };
+use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 pub(crate) use selection_compat::legacy_auto_sync_workspace;
 use serde::Serialize;
 use std::env;
@@ -955,7 +956,7 @@ fn copy_workspace_scaffold(target: &Path) -> Result<(), String> {
         .map_err(|err| format!("Failed to create {}: {}", target.display(), err))?;
 
     for relative in WORKSPACE_SCAFFOLD_DIRS {
-        if *relative == "tmp" {
+        if *relative == WORKSPACE_SCRATCH_DIR {
             continue;
         }
         let destination = target.join(relative);
@@ -963,8 +964,9 @@ fn copy_workspace_scaffold(target: &Path) -> Result<(), String> {
             .map_err(|err| format!("Failed to create {}: {}", destination.display(), err))?;
     }
 
+    let scratch_seed_path = format!("{WORKSPACE_SCRATCH_DIR}/.gitkeep");
     for scaffold_file in WORKSPACE_SCAFFOLD_FILES {
-        if scaffold_file.path == "tmp/.gitkeep" {
+        if scaffold_file.path == scratch_seed_path {
             continue;
         }
         let destination = target.join(scaffold_file.path);
@@ -990,8 +992,8 @@ fn copy_workspace_scaffold(target: &Path) -> Result<(), String> {
 
     let scratch_seed = WORKSPACE_SCAFFOLD_FILES
         .iter()
-        .find(|file| file.path == "tmp/.gitkeep")
-        .ok_or("Embedded scaffold scratch seed tmp/.gitkeep is missing")?;
+        .find(|file| file.path == scratch_seed_path)
+        .ok_or_else(|| format!("Embedded scaffold scratch seed {scratch_seed_path} is missing"))?;
     materialize_scaffold_scratch(target, scratch_seed.bytes)?;
     materialize_scaffold_artifacts(target)
 }
@@ -1022,10 +1024,12 @@ fn materialize_scaffold_scratch(target: &Path, gitkeep_bytes: &[u8]) -> Result<(
     use std::os::fd::{AsRawFd, FromRawFd};
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 
-    let scratch_path = target.join("tmp");
+    let scratch_path = target.join(WORKSPACE_SCRATCH_DIR);
+    let name = std::ffi::CString::new(WORKSPACE_SCRATCH_DIR)
+        .map_err(|error| format!("Invalid scaffold scratch directory name: {error}"))?;
     let fail = |path: &Path, error: std::io::Error| {
         format!(
-            "Failed to create scaffold scratch marker at {}: {}; prior scaffold files were retained",
+            "Failed to create scaffold scratch at {}: {}; prior scaffold files were retained",
             path.display(),
             error
         )
@@ -1035,7 +1039,7 @@ fn materialize_scaffold_scratch(target: &Path, gitkeep_bytes: &[u8]) -> Result<(
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
         .open(target)
         .map_err(|error| fail(target, error))?;
-    let made = unsafe { libc::mkdirat(root.as_raw_fd(), c"tmp".as_ptr(), 0o777) };
+    let made = unsafe { libc::mkdirat(root.as_raw_fd(), name.as_ptr(), 0o777) };
     if made < 0 {
         let error = std::io::Error::last_os_error();
         if error.kind() != std::io::ErrorKind::AlreadyExists {
@@ -1045,7 +1049,7 @@ fn materialize_scaffold_scratch(target: &Path, gitkeep_bytes: &[u8]) -> Result<(
     let fd = unsafe {
         libc::openat(
             root.as_raw_fd(),
-            c"tmp".as_ptr(),
+            name.as_ptr(),
             libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
         )
     };
@@ -1053,25 +1057,21 @@ fn materialize_scaffold_scratch(target: &Path, gitkeep_bytes: &[u8]) -> Result<(
         return Err(fail(&scratch_path, std::io::Error::last_os_error()));
     }
     let scratch = unsafe { File::from_raw_fd(fd) };
-    for (name, relative, bytes) in [
-        (c".gitkeep", ".gitkeep", gitkeep_bytes),
-        (c".metadata_never_index", ".metadata_never_index", &[][..]),
-    ] {
-        let path = scratch_path.join(relative);
-        let fd = unsafe {
-            libc::openat(
-                scratch.as_raw_fd(),
-                name.as_ptr(),
-                libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-                0o666,
-            )
-        };
-        if fd < 0 {
-            return Err(fail(&path, std::io::Error::last_os_error()));
-        }
-        let mut file = unsafe { File::from_raw_fd(fd) };
-        file.write_all(bytes).map_err(|error| fail(&path, error))?;
+    let path = scratch_path.join(".gitkeep");
+    let fd = unsafe {
+        libc::openat(
+            scratch.as_raw_fd(),
+            c".gitkeep".as_ptr(),
+            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+            0o666,
+        )
+    };
+    if fd < 0 {
+        return Err(fail(&path, std::io::Error::last_os_error()));
     }
+    let mut file = unsafe { File::from_raw_fd(fd) };
+    file.write_all(gitkeep_bytes)
+        .map_err(|error| fail(&path, error))?;
     let opened = scratch
         .metadata()
         .map_err(|error| fail(&scratch_path, error))?;

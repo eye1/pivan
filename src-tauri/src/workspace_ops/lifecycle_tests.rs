@@ -134,45 +134,51 @@ fn scaffold_copy_failure_retains_prior_files_and_manifest_bytes_match() {
 }
 
 #[test]
-fn scaffold_scratch_marker_preserves_allocated_tmp_and_rejects_collisions() {
+fn scaffold_scratch_preserves_allocated_files_and_rejects_collisions() {
     let root = tempfile::tempdir().unwrap();
     let target = root.path().join("allocated tmp");
-    fs::create_dir_all(target.join("tmp")).unwrap();
-    fs::write(target.join("tmp/sentinel"), b"scratch retained").unwrap();
+    fs::create_dir_all(target.join("scratch.noindex")).unwrap();
+    fs::write(target.join("scratch.noindex/sentinel"), b"scratch retained").unwrap();
     copy_workspace_scaffold(&target).unwrap();
-    let marker = target.join("tmp/.metadata_never_index");
-    let metadata = fs::symlink_metadata(&marker).unwrap();
+    let seed = target.join("scratch.noindex/.gitkeep");
+    let metadata = fs::symlink_metadata(&seed).unwrap();
     assert!(metadata.is_file());
     assert_eq!(metadata.len(), 0);
-    assert!(!target.join(".metadata_never_index").exists());
+    assert!(!target.join("tmp").exists());
+    assert!(!target
+        .join("scratch.noindex/.metadata_never_index")
+        .exists());
     assert_eq!(
-        fs::read(target.join("tmp/sentinel")).unwrap(),
+        fs::read(target.join("scratch.noindex/sentinel")).unwrap(),
         b"scratch retained"
     );
-    for directory_marker in [false, true] {
-        let target = root.path().join(format!("collision-{directory_marker}"));
-        fs::create_dir_all(target.join("tmp")).unwrap();
-        let marker = target.join("tmp/.metadata_never_index");
-        if directory_marker {
-            fs::create_dir(&marker).unwrap();
-            fs::write(marker.join("sentinel"), b"directory retained").unwrap();
+    for directory_seed in [false, true] {
+        let target = root.path().join(format!("collision-{directory_seed}"));
+        fs::create_dir_all(target.join("scratch.noindex")).unwrap();
+        let seed = target.join("scratch.noindex/.gitkeep");
+        if directory_seed {
+            fs::create_dir(&seed).unwrap();
+            fs::write(seed.join("sentinel"), b"directory retained").unwrap();
         } else {
-            fs::write(&marker, b"file retained").unwrap();
+            fs::write(&seed, b"file retained").unwrap();
         }
         let error = copy_workspace_scaffold(&target).unwrap_err();
-        assert!(error.contains(marker.to_str().unwrap()));
+        assert!(error.contains(seed.to_str().unwrap()));
         assert!(error.contains("prior scaffold files were retained"));
         for file in WORKSPACE_SCAFFOLD_FILES {
+            if file.path == "scratch.noindex/.gitkeep" {
+                continue;
+            }
             assert_eq!(fs::read(target.join(file.path)).unwrap(), file.bytes);
         }
-        let sentinel = if directory_marker {
-            marker.join("sentinel")
+        let sentinel = if directory_seed {
+            seed.join("sentinel")
         } else {
-            marker
+            seed
         };
         assert_eq!(
             fs::read(sentinel).unwrap(),
-            if directory_marker {
+            if directory_seed {
                 b"directory retained".as_slice()
             } else {
                 b"file retained".as_slice()
@@ -182,11 +188,14 @@ fn scaffold_scratch_marker_preserves_allocated_tmp_and_rejects_collisions() {
     }
     let target = root.path().join("tmp file");
     fs::create_dir(&target).unwrap();
-    fs::write(target.join("tmp"), b"not a directory").unwrap();
+    fs::write(target.join("scratch.noindex"), b"not a directory").unwrap();
     assert!(copy_workspace_scaffold(&target)
         .unwrap_err()
-        .contains(target.join("tmp").to_str().unwrap()));
-    assert_eq!(fs::read(target.join("tmp")).unwrap(), b"not a directory");
+        .contains(target.join("scratch.noindex").to_str().unwrap()));
+    assert_eq!(
+        fs::read(target.join("scratch.noindex")).unwrap(),
+        b"not a directory"
+    );
 }
 
 #[cfg(unix)]
@@ -196,8 +205,8 @@ fn scaffold_scratch_seed_preserves_collisions_and_outside_bytes() {
     let root = tempfile::tempdir().unwrap();
     for link in [false, true] {
         let target = root.path().join(format!("seed-{link}"));
-        fs::create_dir_all(target.join("tmp")).unwrap();
-        let seed = target.join("tmp/.gitkeep");
+        fs::create_dir_all(target.join("scratch.noindex")).unwrap();
+        let seed = target.join("scratch.noindex/.gitkeep");
         let outside = root.path().join(format!("outside-seed-{link}"));
         fs::write(&outside, b"outside seed retained").unwrap();
         if link {
@@ -208,7 +217,9 @@ fn scaffold_scratch_seed_preserves_collisions_and_outside_bytes() {
         assert!(copy_workspace_scaffold(&target)
             .unwrap_err()
             .contains(seed.to_str().unwrap()));
-        assert!(!target.join("tmp/.metadata_never_index").exists());
+        assert!(!target
+            .join("scratch.noindex/.metadata_never_index")
+            .exists());
         assert_eq!(fs::read(&outside).unwrap(), b"outside seed retained");
         if link {
             assert_eq!(fs::read_link(&seed).unwrap(), outside);
@@ -220,27 +231,27 @@ fn scaffold_scratch_seed_preserves_collisions_and_outside_bytes() {
 
 #[cfg(unix)]
 #[test]
-fn scaffold_scratch_marker_never_follows_tmp_or_marker_symlinks() {
+fn scaffold_scratch_never_follows_root_or_seed_symlinks() {
     use std::os::unix::fs::symlink;
     let root = tempfile::tempdir().unwrap();
-    for tmp_link in [false, true] {
+    for root_link in [false, true] {
         for dangling in [false, true] {
-            let target = root.path().join(format!("links-{tmp_link}-{dangling}"));
+            let target = root.path().join(format!("links-{root_link}-{dangling}"));
             fs::create_dir_all(&target).unwrap();
-            let outside = root.path().join(format!("outside-{tmp_link}-{dangling}"));
+            let outside = root.path().join(format!("outside-{root_link}-{dangling}"));
             if !dangling {
-                if tmp_link {
+                if root_link {
                     fs::create_dir(&outside).unwrap();
                     fs::write(outside.join("sentinel"), b"outside retained").unwrap();
                 } else {
                     fs::write(&outside, b"outside retained").unwrap();
                 }
             }
-            let link = if tmp_link {
-                target.join("tmp")
+            let link = if root_link {
+                target.join("scratch.noindex")
             } else {
-                fs::create_dir(target.join("tmp")).unwrap();
-                target.join("tmp/.metadata_never_index")
+                fs::create_dir(target.join("scratch.noindex")).unwrap();
+                target.join("scratch.noindex/.gitkeep")
             };
             symlink(&outside, &link).unwrap();
             let error = copy_workspace_scaffold(&target).unwrap_err();
@@ -248,17 +259,17 @@ fn scaffold_scratch_marker_never_follows_tmp_or_marker_symlinks() {
             assert_eq!(fs::read_link(&link).unwrap(), outside);
             if dangling {
                 assert!(!outside.exists());
-            } else if tmp_link {
+            } else if root_link {
                 assert_eq!(
                     fs::read(outside.join("sentinel")).unwrap(),
                     b"outside retained"
                 );
-                assert!(!outside.join(".metadata_never_index").exists());
+                assert!(!outside.join(".gitkeep").exists());
             } else {
                 assert_eq!(fs::read(&outside).unwrap(), b"outside retained");
             }
             for file in WORKSPACE_SCAFFOLD_FILES {
-                if tmp_link && file.path == "tmp/.gitkeep" {
+                if file.path == "scratch.noindex/.gitkeep" {
                     continue;
                 }
                 assert_eq!(fs::read(target.join(file.path)).unwrap(), file.bytes);
@@ -296,7 +307,7 @@ fn scaffold_rejected_creation_preserves_target_and_selection() {
             .contains("not empty")
     );
     assert_eq!(fs::read(target.join("sentinel")).unwrap(), b"untouched");
-    assert!(!target.join("tmp").exists());
+    assert!(!target.join("scratch.noindex").exists());
     assert_eq!(
         fs::read(persisted_workspace_state_path().unwrap()).unwrap(),
         selection

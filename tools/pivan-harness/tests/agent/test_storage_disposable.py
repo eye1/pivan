@@ -15,7 +15,7 @@ def test_no_state_is_allocated_by_empty_read(workspace):
     before = contents(root)
     assert storage.inventory(root) == {"targets": [], "complete": True}
     assert contents(root) == before
-    assert not (root / "tmp/.pivan-maintenance").exists()
+    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
 
 
 def test_current_and_historical_marker_proof_are_disposable_without_writes(workspace):
@@ -43,7 +43,7 @@ def test_unverifiable_allocations_stay_default(workspace, damage):
     root, task, scratch = workspace
     scratch.chmod(0o700)
     target = resolve(task, "disposable", create=True)
-    receipt = root / "tmp/.pivan-maintenance" / receipt_name(task, "disposable")
+    receipt = root / "scratch.noindex/.pivan-maintenance" / receipt_name(task, "disposable")
     data = json.loads(receipt.read_text())
     if damage == "missing":
         receipt.unlink()

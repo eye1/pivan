@@ -27,7 +27,7 @@ Bash and scripts remain appropriate for safe deterministic bulk or multi-file tr
 - Quote every path and variable expansion: `"${path}"`, `git -C "${repo}" ...`, `rg -- "${pattern}" "${dir}"`.
 - Prefer arrays inside scripts for dynamic commands; avoid building one large unquoted string.
 - Put `--` before user-supplied patterns or path-like values when the CLI supports it.
-- Keep broad output bounded: scoped paths, `rg -n`, `find ... -maxdepth`, `head`/`tail`, or redirect full logs to `tmp/` and summarize.
+- Keep broad output bounded: scoped paths, `rg -n`, `find ... -maxdepth`, `head`/`tail`, or redirect full logs to `scratch.noindex/` and summarize.
 - Each Bash tool call starts fresh. Do not rely on a `cd` from an earlier call; use absolute paths or `git -C "${repo}"`.
 - Guard variables that name a target of `rm`, `mv` or other destructive commands with `"${dir:?}"`, so an empty value fails instead of hitting the wrong path.
 
@@ -61,8 +61,8 @@ check > "${log}" 2>&1; echo "exit=$?"; tail -n 40 "${log}"
 If a tool lacks width limits, truncate per line before returning output, while saving full evidence to a task artifact when needed:
 
 ```bash
-some_validation_command > '<workspace>/tmp/<epic-id>/<task-id>/validation.log' 2>&1
-python3 - '<workspace>/tmp/<epic-id>/<task-id>/validation.log' <<'PY'
+some_validation_command > '<workspace>/scratch.noindex/<epic-id>/<task-id>/validation.log' 2>&1
+python3 - '<workspace>/scratch.noindex/<epic-id>/<task-id>/validation.log' <<'PY'
 from pathlib import Path
 import sys
 for line in Path(sys.argv[1]).read_text(errors='replace').splitlines()[-80:]:
@@ -70,7 +70,7 @@ for line in Path(sys.argv[1]).read_text(errors='replace').splitlines()[-80:]:
 PY
 ```
 
-For validation/CI/log diagnosis, keep the complete raw log in `tmp/` or another artifact path, then surface only the failing command, short error excerpt, and artifact path in chat/task state.
+For validation/CI/log diagnosis, keep the complete raw log in `scratch.noindex/` or another artifact path, then surface only the failing command, short error excerpt, and artifact path in chat/task state.
 
 ## Raw text, markdown, and backticks
 
@@ -92,7 +92,7 @@ PY
 
 This is for transforming data. To look at a file, use the `read` tool; to change one, use Edit/Write as described above.
 
-For longer or generated scripts, write a temp script under workspace-root `tmp/<epic-id>/<task-id>/` and run it with quoted arguments. Leave it there; scratch cleanup is scheduler-owned.
+For longer or generated scripts, write a temp script under workspace-root `scratch.noindex/<epic-id>/<task-id>/` and run it with quoted arguments. Leave it there; scratch cleanup is scheduler-owned.
 
 ## Retry/friction signal
 

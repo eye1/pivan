@@ -21,7 +21,7 @@ def workspace_seed(tmp_path_factory):
     synchronous_maintenance(root)
     git(root, "config", "user.name", "Retention test")
     git(root, "config", "user.email", "retention@example.invalid")
-    (root / ".gitignore").write_text("tmp/\n.lock\n")
+    (root / ".gitignore").write_text("scratch.noindex/\n.lock\n")
     task = root / "epics/E0005-demo/T0001-example"
     task.mkdir(parents=True)
     (task / "checklist.md").write_text("## Status: ✅ Done\n")

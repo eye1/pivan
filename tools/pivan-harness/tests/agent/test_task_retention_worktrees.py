@@ -158,7 +158,7 @@ def test_failed_scheduled_git_removal_does_not_protect_expired_scratch(resources
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
     assert result["counts"]["failed"] == 1, result
     assert path.exists() and not scratch.exists()
-    ledger = json.loads((root / "tmp/.pivan-maintenance/retention-v1.json").read_text())
+    ledger = json.loads((root / "scratch.noindex/.pivan-maintenance/retention-v1.json").read_text())
     assert any(row["state"] == "failed" and row.get("resource") == "worktree" for row in ledger["reports"])
     assert any(row["state"] == "deleted" and row.get("resource") is None for row in ledger["reports"])
     assert ledger["reports"][-1]["state"] == "failed"

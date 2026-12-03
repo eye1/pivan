@@ -1,3 +1,4 @@
+import { WORKSPACE_SCRATCH_DIR } from "../../shared/workspaceScratch";
 import {
   subscribeFileWatcher,
   setFileWatcherInterests,
@@ -48,7 +49,7 @@ import {
 const TASK_FOLDER_FILE = /^epics\/E\d{4}-[^/]+\/T[^/]+\/[^/]+$/;
 
 function isLiveCandidate(path: string, root: string): boolean {
-  if (path.startsWith(`${root}/tmp/`)) return true;
+  if (path.startsWith(`${root}/${WORKSPACE_SCRATCH_DIR}/`)) return true;
   return path.startsWith(`${root}/`) && TASK_FOLDER_FILE.test(path.slice(root.length + 1));
 }
 

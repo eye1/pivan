@@ -1,3 +1,4 @@
+use crate::workspace::WORKSPACE_SCRATCH_DIR;
 use std::path::{Path, PathBuf};
 
 const IGNORE_PATTERNS: &[&str] = &[
@@ -41,7 +42,8 @@ impl WatchScope {
         let Ok(relative) = path.strip_prefix(&self.workspace_root) else {
             return false;
         };
-        !relative.starts_with("artifacts")
+        !relative.starts_with(WORKSPACE_SCRATCH_DIR)
+            && !relative.starts_with("artifacts")
             && !relative.starts_with(".pivan/artifact-backup")
             && !relative
                 .components()

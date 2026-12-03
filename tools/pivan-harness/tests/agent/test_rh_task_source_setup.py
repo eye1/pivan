@@ -137,11 +137,11 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
     assert result.returncode == 0, result.stderr
     assert "Pivan task source setup ready." in result.stdout
     assert "Repository: ai-garmin-connect-trainer" in result.stdout
-    assert str(ws / 'tmp/E0005/T0825/source-worktrees/ai-garmin-connect-trainer') in result.stdout
+    assert str(ws / 'scratch.noindex/E0005/T0825/source-worktrees/ai-garmin-connect-trainer') in result.stdout
     assert not (task / 'tmp').exists()
-    assert stat.S_IMODE((ws / 'tmp/E0005/T0825').stat().st_mode) == 0o700
-    assert (ws / "tmp/E0005/T0825" / "source-worktree").resolve(strict=True) == worktree.resolve(strict=True)
-    assert (ws / "tmp/E0005/T0825" / "source-worktrees" / "ai-garmin-connect-trainer").resolve(strict=True) == worktree.resolve(strict=True)
+    assert stat.S_IMODE((ws / 'scratch.noindex/E0005/T0825').stat().st_mode) == 0o700
+    assert (ws / "scratch.noindex/E0005/T0825" / "source-worktree").resolve(strict=True) == worktree.resolve(strict=True)
+    assert (ws / "scratch.noindex/E0005/T0825" / "source-worktrees" / "ai-garmin-connect-trainer").resolve(strict=True) == worktree.resolve(strict=True)
     assert args_path.read_text(encoding="utf-8").strip() == (
         "repo=ai-garmin-connect-trainer "
         f"task={task} "
@@ -161,8 +161,8 @@ def test_task_source_setup_resolves_repo_creates_alias_and_updates_state(tmp_pat
     trace = task.joinpath("trace.md").read_text(encoding="utf-8")
     assert "Task source setup" in trace
     assert "Source setup resolved repo ai-garmin-connect-trainer" in trace
-    assert f"root scratch default alias {ws}/tmp/E0005/T0825/source-worktree created alias" in trace
-    assert f"named alias {ws}/tmp/E0005/T0825/source-worktrees/ai-garmin-connect-trainer created alias" in trace
+    assert f"root scratch default alias {ws}/scratch.noindex/E0005/T0825/source-worktree created alias" in trace
+    assert f"named alias {ws}/scratch.noindex/E0005/T0825/source-worktrees/ai-garmin-connect-trainer created alias" in trace
 
 
 JSON_CATALOG = catalog_json("pivan")
@@ -213,7 +213,7 @@ def test_compact_catalog_public_cli_success_and_override(tmp_path, explicit, she
     argv = Path(str(args_path) + ".argv").read_bytes().decode().split("\0")[:-1]
     assert argv == ["--repo", "pivan", "--harness-root", str(ws), "--base", "origin/main",
                     "--task", str(task)]
-    scratch = ws / "tmp/E0005/T0825"
+    scratch = ws / "scratch.noindex/E0005/T0825"
     for alias in (scratch / "source-worktree", scratch / "source-worktrees/pivan"):
         assert alias.resolve(strict=True) == worktree.resolve(strict=True)
     metadata = json.loads((task / "kanban.json").read_text())
@@ -236,7 +236,7 @@ def test_catalog_refusal_does_not_mutate_state_or_aliases(tmp_path, catalog, dia
     if catalog is None:
         (task.parent / "repos.json").unlink()
     write_kanban(task, autonomyLevel="A3", scheduler={"runId": "retained"})
-    scratch = ws / "tmp/E0005/T0825"
+    scratch = ws / "scratch.noindex/E0005/T0825"
     scratch.mkdir(parents=True)
     target = tmp_path / "retained worktree"
     target.mkdir()
@@ -276,8 +276,8 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
     )
     worktree = tmp_path / "worktree"
     worktree.mkdir()
-    (ws / "tmp/E0005/T0825").mkdir(parents=True)
-    scratch = ws / "tmp/E0005/T0825"
+    (ws / "scratch.noindex/E0005/T0825").mkdir(parents=True)
+    scratch = ws / "scratch.noindex/E0005/T0825"
     scratch.chmod(mode)
     sentinel = scratch / "sentinel"
     sentinel.write_bytes(b"retained")
@@ -327,8 +327,8 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
     assert kanban["repositories"][0]["baseBranch"] == "origin/dev"
     assert kanban["repositories"][0]["featureBranch"] == "custom-branch"
     trace = task.joinpath("trace.md").read_text(encoding="utf-8")
-    assert f"root scratch default alias {ws}/tmp/E0005/T0825/source-worktree reused existing alias" in trace
-    assert f"named alias {ws}/tmp/E0005/T0825/source-worktrees/pivan created alias" in trace
+    assert f"root scratch default alias {ws}/scratch.noindex/E0005/T0825/source-worktree reused existing alias" in trace
+    assert f"named alias {ws}/scratch.noindex/E0005/T0825/source-worktrees/pivan created alias" in trace
 
 
 def test_task_source_setup_adds_named_alias_without_repointing_existing_default_alias(tmp_path: Path):
@@ -339,8 +339,8 @@ def test_task_source_setup_adds_named_alias_without_repointing_existing_default_
     first_worktree = tmp_path / "pivan-worktree"
     second_worktree = tmp_path / "workspace-worktree"
     first_worktree.mkdir()
-    (ws / "tmp/E0005/T0825").mkdir(parents=True)
-    (ws / "tmp/E0005/T0825" / "source-worktree").symlink_to(first_worktree, target_is_directory=True)
+    (ws / "scratch.noindex/E0005/T0825").mkdir(parents=True)
+    (ws / "scratch.noindex/E0005/T0825" / "source-worktree").symlink_to(first_worktree, target_is_directory=True)
     write_kanban(task, repositories=[{
         "name": "pivan",
         "baseBranch": "origin/main",
@@ -360,13 +360,13 @@ def test_task_source_setup_adds_named_alias_without_repointing_existing_default_
     result = run_setup(ws, task, env, "--repo", "pivan-workspace")
 
     assert result.returncode == 0, result.stderr
-    assert (ws / "tmp/E0005/T0825" / "source-worktree").resolve(strict=True) == first_worktree.resolve(strict=True)
-    assert (ws / "tmp/E0005/T0825" / "source-worktrees" / "pivan-workspace").resolve(strict=True) == second_worktree.resolve(strict=True)
+    assert (ws / "scratch.noindex/E0005/T0825" / "source-worktree").resolve(strict=True) == first_worktree.resolve(strict=True)
+    assert (ws / "scratch.noindex/E0005/T0825" / "source-worktrees" / "pivan-workspace").resolve(strict=True) == second_worktree.resolve(strict=True)
     kanban = json.loads(task.joinpath("kanban.json").read_text(encoding="utf-8"))
     assert [repository["name"] for repository in kanban["repositories"]] == ["pivan", "pivan-workspace"]
     trace = task.joinpath("trace.md").read_text(encoding="utf-8")
     assert "source-worktree left existing alias for another repo" in trace
-    assert f"named alias {ws}/tmp/E0005/T0825/source-worktrees/pivan-workspace created alias" in trace
+    assert f"named alias {ws}/scratch.noindex/E0005/T0825/source-worktrees/pivan-workspace created alias" in trace
 
 
 def test_task_source_setup_fails_closed_for_ambiguous_repos(tmp_path: Path):
@@ -401,7 +401,7 @@ def test_explicit_primary_delegates_exact_argv_and_preserves_controls(tmp_path, 
     worktree = tmp_path / "feature worktree"
     first = tmp_path / "other repo worktree"
     first.mkdir()
-    scratch = ws / "tmp/E0005/T0825"
+    scratch = ws / "scratch.noindex/E0005/T0825"
     scratch.mkdir(parents=True)
     (scratch / "source-worktree").symlink_to(first, target_is_directory=True)
     write_kanban(task, autonomyLevel="A3", hitlGates={"reviewPr": True},
@@ -449,7 +449,7 @@ def test_explicit_primary_invalid_arguments_preserve_metadata_and_aliases(tmp_pa
     assert diagnostic in result.stderr
     assert "source setup ready" not in result.stdout
     assert not (tmp_path / "args.argv").exists()
-    assert not (ws / "tmp/E0005/T0825/source-worktree").exists()
+    assert not (ws / "scratch.noindex/E0005/T0825/source-worktree").exists()
     assert ((task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes()) == before
 
 
@@ -458,7 +458,7 @@ def test_explicit_primary_conflicting_named_alias_is_not_repointed(tmp_path):
     write_kanban(task)
     first = tmp_path / "original worktree"
     first.mkdir()
-    aliases = ws / "tmp/E0005/T0825/source-worktrees"
+    aliases = ws / "scratch.noindex/E0005/T0825/source-worktrees"
     aliases.mkdir(parents=True)
     (aliases / "selected").symlink_to(first, target_is_directory=True)
     before = (task / "kanban.json").read_bytes(), (task / "trace.md").read_bytes()
@@ -488,7 +488,7 @@ def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp
     git("init", "-b", "main")
     git("config", "user.name", "Fixture")
     git("config", "user.email", "fixture@example.invalid")
-    (ws / ".gitignore").write_text("tmp/\n.pivan/\n")
+    (ws / ".gitignore").write_text("scratch.noindex/\n.pivan/\n")
     (ws / "source.txt").write_text("selected primary source\n")
     git("add", ".")
     git("commit", "-qm", "base")
@@ -509,9 +509,9 @@ def test_real_explicit_selected_workspace_primary_success_reuse_and_refusals(tmp
         choice = ("--branch", initial_branch, "--base", "main") if iteration == 0 and initial_branch else ()
         result = run_setup(ws, task, env, *args, *choice)
         assert result.returncode == 0, result.stderr
-        alias = ws / "tmp/E0005/T0825/source-worktrees/selected"
+        alias = ws / "scratch.noindex/E0005/T0825/source-worktrees/selected"
         assert alias.is_symlink()
-        assert (ws / "tmp/E0005/T0825/source-worktree").resolve() == alias.resolve()
+        assert (ws / "scratch.noindex/E0005/T0825/source-worktree").resolve() == alias.resolve()
         assert (alias / "source.txt").read_text() == "selected primary source\n"
         assert not (alias / dirty.name).exists()
         assert ((ws / ".git/index").read_bytes(), git("rev-parse", "HEAD").stdout) == before
@@ -588,7 +588,7 @@ def test_real_source_setup_preserves_untracked_and_forwards_preflight_diagnostic
     assert "\\n" in result.stderr and "\\t" in result.stderr
     assert dirty.read_bytes() == b"synthetic\x00\xff"
     assert ((repo / ".git/index").read_bytes(), git("rev-parse", "HEAD").stdout) == before
-    alias = ws / "tmp/E0005/T0825/source-worktrees/pivan"
+    alias = ws / "scratch.noindex/E0005/T0825/source-worktrees/pivan"
     assert alias.is_symlink()
     assert not (alias / dirty.name).exists()
     assert git("branch", "--show-current").stdout.strip() == "main"

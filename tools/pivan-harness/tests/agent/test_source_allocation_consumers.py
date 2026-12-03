@@ -26,7 +26,7 @@ def test_branch_qualified_aliases_are_independent_competing_claims(resources):
     other = task.parent / "T0002-competing"
     other.mkdir()
     (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
-    aliases = root / "tmp/E0005/T0002/source-allocations/demo"
+    aliases = root / "scratch.noindex/E0005/T0002/source-allocations/demo"
     aliases.mkdir(parents=True)
     (aliases / "claim").symlink_to(target)
     claims = worktrees.PlanningClaims(root, [task, other])

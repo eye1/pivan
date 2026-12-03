@@ -4,6 +4,7 @@ use super::{
     aggregate, open_at, pin, Directory, Node, PhysicalIdentity, Record, MAX_PATH, MAX_ROOTS,
     MAX_ROOT_PATH_BYTES,
 };
+use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -144,7 +145,7 @@ impl Cache {
         let node = Node::file(&directory).map_err(|_| "cache-unavailable")?;
         let scope = Scope {
             version: 3,
-            semantics: 1,
+            semantics: 2,
             scratch: "physical-v1".into(),
             admission_policy: "physical-checkout-depth-1-2/root-remainders-v1".into(),
             workspace: workspace.to_owned(),
@@ -255,7 +256,7 @@ impl Cache {
                 1 => self.scope.worktrees.as_ref().map(|(p, _)| p.clone()),
                 2 => Some(self.scope.workspace.join("epics")),
                 3 => Some(self.scope.workspace.join("artifacts")),
-                5 => Some(self.scope.workspace.join("tmp")),
+                5 => Some(self.scope.workspace.join(WORKSPACE_SCRATCH_DIR)),
                 _ => None,
             };
             let contained = scope_root.is_some_and(|root| {

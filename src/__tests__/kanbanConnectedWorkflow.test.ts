@@ -258,7 +258,7 @@ describe("connected Kanban workflow baseline", () => {
         id: "edit",
         name: "edit",
         input: {
-          path: "tmp/E0005/T0995/source-worktree/src/example.ts",
+          path: "scratch.noindex/E0005/T0995/source-worktree/src/example.ts",
           edits: [{ oldText: "old", newText: "new" }],
         },
         ts: 2,
@@ -277,7 +277,7 @@ describe("connected Kanban workflow baseline", () => {
         id: "write",
         name: "write",
         input: {
-          path: "tmp/E0005/T0995/source-worktrees/pivan/src/created.ts",
+          path: "scratch.noindex/E0005/T0995/source-worktrees/pivan/src/created.ts",
           content: "created",
         },
         ts: 4,

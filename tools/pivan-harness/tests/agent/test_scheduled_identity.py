@@ -107,7 +107,7 @@ def test_old_key_and_nested_proof_reconcile_only_original(resources, monkeypatch
         monkeypatch.setattr(orphans, "require_reservation", original)
     else:
         monkeypatch.setattr(worktrees.subprocess, "run", original)
-    ledger_path = root / "tmp/.pivan-maintenance/retention-v1.json"
+    ledger_path = root / "scratch.noindex/.pivan-maintenance/retention-v1.json"
     ledger = json.loads(ledger_path.read_text())
     record = next(row for row in ledger["worktreeTerminals"].values() if row.get("removalProof"))
     proof = record["removalProof"]
@@ -205,7 +205,7 @@ def test_ambiguous_legacy_evidence_retains_bytes_and_original_effect(resources, 
         monkeypatch.setattr(worktrees, "remove", fail)
         retention.sweep(root, apply=True, now=NOW)
         monkeypatch.setattr(worktrees, "remove", original)
-        path = root / "tmp/.pivan-maintenance/retention-v1.json"
+        path = root / "scratch.noindex/.pivan-maintenance/retention-v1.json"
         ledger = json.loads(path.read_text())
         records = ledger["worktreeTerminals"]
         key = next(iter(records))

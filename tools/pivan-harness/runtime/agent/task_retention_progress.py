@@ -7,6 +7,8 @@ import os
 import time
 import uuid
 
+from task_scratch import WORKSPACE_SCRATCH_DIR
+
 RUN = ContextVar("retention_run", default=None)
 DEADLINE = ContextVar("retention_planning_deadline", default=None)
 PLANNING_SECONDS = 30
@@ -130,7 +132,7 @@ class Progress:
         target = row.get("target", "")
         if kind == "scratch" and row.get("task"):
             task = self.root / row["task"]
-            target = str(self.root / "tmp" / task.parent.name[:5] / task.name[:5])
+            target = str(self.root / WORKSPACE_SCRATCH_DIR / task.parent.name[:5] / task.name[:5])
         self.data["effects"].append({"resource": kind, "task": row.get("task"),
                                      "state": "uncertain" if started else row["state"],
                                      "target": str(target)[:512]})

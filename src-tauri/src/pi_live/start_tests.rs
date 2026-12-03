@@ -366,7 +366,11 @@ fn native_start_failed_process_record_kills_and_reaps_only_owned_child() {
             Ok(())
         });
     }
-    fs::write(f.workspace.join("tmp"), "deny receipt directory").unwrap();
+    fs::write(
+        f.workspace.join("scratch.noindex"),
+        "deny receipt directory",
+    )
+    .unwrap();
     let error = f.launch(None, None, command).unwrap_err();
     reader
         .set_read_timeout(Some(Duration::from_secs(5)))

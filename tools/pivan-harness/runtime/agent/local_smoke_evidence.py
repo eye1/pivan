@@ -3,6 +3,8 @@ import json
 import re
 from pathlib import PurePosixPath
 
+from task_scratch import WORKSPACE_SCRATCH_DIR
+
 PREFIX = "Local smoke evidence: "
 
 
@@ -36,7 +38,7 @@ def valid(record, task_relative):
             or not re.fullmatch(r"T(?!0000)[0-9]{4}-.+", task.parts[2])):
         return False
     screenshot = PurePosixPath(str(record.get("screenshot", "")))
-    root = PurePosixPath("tmp", task.parts[1][:5], task.parts[2][:5])
+    root = PurePosixPath(WORKSPACE_SCRATCH_DIR, task.parts[1][:5], task.parts[2][:5])
     expected = (root / "screenshots", root / "evidence/screenshots")
     if (record.get("task") != str(task) or screenshot.parent not in expected
             or screenshot.name.startswith(".") or screenshot.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".gif")

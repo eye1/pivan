@@ -12,6 +12,8 @@ import stat
 import subprocess
 import sys
 
+from task_scratch import WORKSPACE_SCRATCH_DIR
+
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 STATE_DIRECTORY = ".pivan-maintenance"
 
@@ -26,7 +28,7 @@ def state_directory(workspace, *, create=False):
         fd = os.open(Path(workspace), DIRECTORY_FLAGS)
         descriptors.append(fd)
         device = os.fstat(fd).st_dev
-        for name in ("tmp", STATE_DIRECTORY):
+        for name in (WORKSPACE_SCRATCH_DIR, STATE_DIRECTORY):
             if create:
                 try:
                     os.mkdir(name, 0o700, dir_fd=fd)

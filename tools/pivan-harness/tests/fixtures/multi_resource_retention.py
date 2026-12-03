@@ -55,7 +55,7 @@ for repo in (root, primary):
     git(repo, 'init', '-b', 'main')
     git(repo, 'config', 'user.name', 'T1455 fixture')
     git(repo, 'config', 'user.email', 'fixture@example.invalid')
-(root / '.gitignore').write_text('tmp/\n.lock\n')
+(root / '.gitignore').write_text('scratch.noindex/\n.lock\n')
 (root / 'AGENTS.md').write_text('Disposable benchmark only\n')
 (root / 'README.md').write_text('T1455 fixture\n')
 (primary / 'source.txt').write_text('delivered\n')
@@ -95,7 +95,7 @@ for n, (task, board) in enumerate(zip(tasks, metadata), 1):
         (task / 'checklist.md').write_text(text)
         (task / 'kanban.json').write_text(json.dumps(board, sort_keys=True))
     if n <= args.scratch:
-        scratch = root / f'tmp/E0005/T{n:04d}'
+        scratch = root / f'scratch.noindex/E0005/T{n:04d}'
         scratch.mkdir(parents=True)
         (scratch / 'sentinel').write_text(f'disposable {n}\n')
     if n <= args.branches:

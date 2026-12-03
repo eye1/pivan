@@ -10,14 +10,14 @@ from origin_branch_fixture import rows
 
 def test_exact_seven_days_without_worktree_or_scratch_preserves_local_heads(branch_fixture):
     _, root, task, primary, _, _, _ = branch_fixture
-    scratch = root / "tmp/E0005/T0001"
+    scratch = root / "scratch.noindex/E0005/T0001"
     (scratch / "evidence.log").unlink()
     scratch.rmdir()
     local = git(primary, "show-ref")
     task_bytes = (task / "kanban.json").read_bytes()
     assert rows(branch_fixture, now=NOW - timedelta(microseconds=1))[0]["state"] == "retained"
     assert rows(branch_fixture)[0]["state"] == "eligible"
-    assert not (root / "tmp/.pivan-maintenance").exists()
+    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
     row = rows(branch_fixture, apply=True)[0]
     assert row["state"] == "deleted", row
     assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")

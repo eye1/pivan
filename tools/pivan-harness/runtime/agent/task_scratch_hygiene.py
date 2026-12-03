@@ -10,7 +10,8 @@ import struct
 import sys
 import time
 
-from task_scratch import task_workspace, task_scratch_path
+from task_scratch import WORKSPACE_SCRATCH_DIR, task_workspace, task_scratch_path
+from task_resource_fence import STATE_DIRECTORY
 import task_scratch_categories as categories
 import task_retention_identity as identities
 
@@ -178,7 +179,7 @@ class Scan:
     def read_category(self, name, fd):
         selected = categories.paths(self.task, name, self.workspace)
         with ExitStack() as stack:
-            maintenance, _ = self.pin(stack, self.workspace / "tmp/.pivan-maintenance", self.workspace_fd)
+            maintenance, _ = self.pin(stack, self.workspace / WORKSPACE_SCRATCH_DIR / STATE_DIRECTORY, self.workspace_fd)
             data = categories.read_receipt(maintenance, categories.receipt_name(self.task, name))
         categories.check_receipt(data, selected, name, target=False)
         for key in selected:
@@ -554,8 +555,8 @@ def inspect(task, workspace=None, *, recovery_justification=None, limits=None):
                 report.update(scope="absent", complete=True)
                 return report
             scan.scope_fds = dict(workspace=workspace_fd, task=task_fd, root=root_fd,
-                                  tmp=scan.pinned[(workspace_fd, "tmp")],
-                                  epic=scan.pinned[(scan.pinned[(workspace_fd, "tmp")], task.parent.name[:5])])
+                                  tmp=scan.pinned[(workspace_fd, WORKSPACE_SCRATCH_DIR)],
+                                  epic=scan.pinned[(scan.pinned[(workspace_fd, WORKSPACE_SCRATCH_DIR)], task.parent.name[:5])])
             report["scope"] = "exact-task"
             try:
                 scan.walk(root_fd)

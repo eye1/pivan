@@ -38,7 +38,7 @@ def prepare(root):
         git(repo, "init", "-b", "main")
         git(repo, "config", "user.name", "Disposable origin retention")
         git(repo, "config", "user.email", "fixture@example.invalid")
-    (workspace / ".gitignore").write_text("tmp/\n.lock\n.test-bin/\n")
+    (workspace / ".gitignore").write_text("scratch.noindex/\n.lock\n.test-bin/\n")
     (workspace / "AGENTS.md").write_text("Disposable native origin fixture; no workers.\n")
     (workspace / "README.md").write_text("Disposable native origin retention smoke\n")
     now = datetime.now(timezone.utc).replace(microsecond=0)

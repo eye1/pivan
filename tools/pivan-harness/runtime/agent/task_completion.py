@@ -10,7 +10,7 @@ import tempfile
 import threading
 
 from task_resource_fence import admission
-from task_scratch import task_workspace, no_symlink_components, TASK_ID, EPIC_ID
+from task_scratch import WORKSPACE_SCRATCH_DIR, task_workspace, no_symlink_components, TASK_ID, EPIC_ID
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import managed_tools
@@ -175,7 +175,7 @@ def kanban_writer(task):
         yield
         return
     with admission(workspace):
-        scratch = workspace / "tmp" / task.parent.name[:5] / task.name[:5]
+        scratch = workspace / WORKSPACE_SCRATCH_DIR / task.parent.name[:5] / task.name[:5]
         no_symlink_components(scratch, workspace)
         scratch.mkdir(parents=True, exist_ok=True)
         no_symlink_components(scratch, workspace)

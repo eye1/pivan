@@ -36,7 +36,7 @@ def prepare(root):
     (workspace / ".agents/skills").mkdir(parents=True)
     (workspace / "AGENTS.md").write_text("Disposable combined retention fixture; no workers.\n")
     (workspace / "README.md").write_text("Disposable retention fixture\n")
-    (workspace / ".gitignore").write_text("tmp/\n.test-bin/\n.lock\n")
+    (workspace / ".gitignore").write_text("scratch.noindex/\n.test-bin/\n.lock\n")
     os.environ.update(PIVAN_REPOSITORIES_ROOT=str(root / "repositories"), PIVAN_WORKTREE_ROOT=str(root / "worktrees"))
     now = datetime.now(timezone.utc).replace(microsecond=0)
     old = (now - timedelta(days=8)).isoformat()
@@ -106,7 +106,7 @@ def prepare(root):
             shutil.rmtree(path)
         else:
             (path / "source.txt").write_text("dirty disposable contents\n")
-        scratch = workspace / f"tmp/E0005/T{number:04d}"
+        scratch = workspace / f"scratch.noindex/E0005/T{number:04d}"
         scratch.mkdir(parents=True)
         (scratch / "evidence.txt").write_text("must survive scoped smoke\n")
         paths[label], admins[label] = str(path), str(admin)
@@ -136,7 +136,7 @@ def prepare(root):
     git(workspace, "commit", "-m", "foreign terminal")
     paths["foreign"] = str(target)
     tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(), "kanban": (task / "kanban.json").read_text()}
-    manifest = workspace / "tmp/E0005/T1397/retention-smoke/allowlist.json"
+    manifest = workspace / "scratch.noindex/E0005/T1397/retention-smoke/allowlist.json"
     manifest.parent.mkdir(parents=True)
     manifest.write_text(json.dumps({"schemaVersion": 1, "workspace": str(workspace), "workspaceIdentity": path_identity(workspace),
         "repository": {"name": "pivan", "primary": str(primary), "identity": path_identity(primary), "origin": str(remote)}, "resources": resources}, indent=2))
@@ -159,7 +159,7 @@ def app(root, args):
     def provider(url):
         if url != str(root / "origin.git"):
             raise ValueError("fixture rejects non-disposable origin")
-        return "codexa-bh/pivan"
+        return "eye1/pivan"
     def api(_budget, primary, endpoint):
         if Path(primary) not in (root / "repositories/pivan", root / "repositories/foreign"):
             raise ValueError("fixture rejects foreign primary")
@@ -172,7 +172,7 @@ def app(root, args):
         if "/pulls?" in endpoint:
             parse_qs(urlparse(endpoint).query)["head"][0]
             return []
-        return {"id": 1397, "full_name": "codexa-bh/pivan", "default_branch": "main"}
+        return {"id": 1397, "full_name": "eye1/pivan", "default_branch": "main"}
     branches.provider_repository, branches.api = provider, api
     return cli.main(args)
 
