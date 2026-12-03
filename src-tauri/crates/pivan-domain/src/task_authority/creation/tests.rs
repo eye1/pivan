@@ -27,6 +27,7 @@ fn built_in_types_survive_serialized_request_round_trip_without_execution_consen
         "improve-documentation",
         "improve-architectural-guardrails",
         "optimize-ci",
+        "remove-dormant-code",
         "dependency-audit",
     ] {
         let mut input = serde_json::json!({"epicId":"E0005","idea":"one investment\n`literal`","taskType":category});

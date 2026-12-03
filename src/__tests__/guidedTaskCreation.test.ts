@@ -395,6 +395,51 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
     }
   });
 
+  it("routes the Remove dormant code removal-intake method only when selected", async () => {
+    const intake: GuidedCreateTaskIntake = {
+      idea: "Find dormant tools worth deleting. {{literal}}",
+      category: "remove-dormant-code",
+      target: custom.target,
+    };
+    expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(true);
+    expect(validateGuidedCreateTaskIntake({ ...intake, idea: " " }, workspace).valid).toBe(false);
+    expect(guidedCreateTaskCategorySpec(intake.category)?.requiresFrictionLookback).not.toBe(true);
+    const prompt = await render(intake);
+    const { template, operator } = sections(prompt);
+    expect(literalPayload(template, "End of original template/type guidance.")).toBe(
+      guidedCreateTaskCategoryGuidance(intake),
+    );
+    expect(literalPayload(operator, "End of operator additions.")).toBe(intake.idea);
+    for (const step of [
+      "`pragmatic-engineering`",
+      "Existing gates first",
+      "known dead",
+      "Larger units",
+      "owning CI cost",
+      "not from tests, docs or the item itself",
+      "maintenance-only commits",
+      "Bulk mechanical commits",
+      "prior removal tasks",
+      "Ask the operator for the removal scope",
+      "one actionable, revertible removal ticket",
+      "consumers to unwrap",
+      "release note when users will see a change",
+      "create no ticket",
+      "Analysis deletes nothing",
+      "grants no Start",
+    ])
+      expect(template).toContain(step);
+    expect(prompt).not.toContain("Autostart implementation — captured operator opt-in");
+    for (const category of [
+      "general",
+      ...GUIDED_CREATE_TASK_CATEGORIES.map((spec) => spec.id),
+    ] as const) {
+      if (category === "remove-dormant-code") continue;
+      const other = await render({ ...intake, category, frictionLookbackSessions: 5 });
+      expect(other).not.toContain("Category-specific analysis: Remove dormant code");
+    }
+  });
+
   it("retains image-only absence, attachment safety and independently opted-in handoff tails", async () => {
     const prompt = await render({
       ...custom,
@@ -1326,13 +1371,14 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain("Friction lookback:");
   });
 
-  it("offers the built-in types in order with capitalized labels and no test-coverage type", () => {
+  it("offers the built-in types in order with capitalized labels", () => {
     expect(GUIDED_CREATE_TASK_CATEGORIES.map((spec) => [spec.id, spec.label])).toEqual([
       ["friction-scan", "Friction scan"],
       ["improve-code-abstraction-refactoring", "Improve code abstraction/refactoring"],
       ["improve-documentation", "Improve documentation"],
       ["improve-architectural-guardrails", "Improve architectural guardrails"],
       ["optimize-ci", "Optimize CI"],
+      ["remove-dormant-code", "Remove dormant code"],
       ["dependency-audit", "Dependency audit"],
     ]);
     expect(guidedCreateTaskCategorySpec("increase-test-coverage" as never)).toBeNull();

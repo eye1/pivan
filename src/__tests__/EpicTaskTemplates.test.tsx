@@ -35,6 +35,7 @@ const builtInLabels = [
   "Improve documentation",
   "Improve architectural guardrails",
   "Optimize CI",
+  "Remove dormant code",
   "Dependency audit",
 ];
 function epic(name = "E0005 — pivan") {

@@ -27,8 +27,9 @@ def test_defaults_preserve_idea_as_data_without_implying_implementation(channel)
     assert not (channel / "nope").exists()
 
 
-def test_optimize_ci_identity_survives_immutable_request_readback_and_replay(channel):
-    value = {"epicId": "E0005", "idea": "one investment\n`literal`", "taskType": "optimize-ci"}
+@pytest.mark.parametrize("task_type", ["optimize-ci", "remove-dormant-code", "improve-architectural-guardrails", "dependency-audit"])
+def test_built_in_type_identity_survives_immutable_request_readback_and_replay(channel, task_type):
+    value = {"epicId": "E0005", "idea": "one investment\n`literal`", "taskType": task_type}
     request_id = "f" * 32
     result = creator.request(value, request_id, wait=0)
     assert result["status"] == "unknown"
@@ -41,12 +42,6 @@ def test_optimize_ci_identity_survives_immutable_request_readback_and_replay(cha
     assert path.read_bytes() == original
     assert len(list(channel.glob("create-request-*.json"))) == 1
     assert not list(channel.glob("epics/*"))
-
-
-@pytest.mark.parametrize("task_type", ["improve-architectural-guardrails", "dependency-audit"])
-def test_new_built_in_types_are_accepted(task_type, channel):
-    value = {"epicId": "E0005", "idea": "one investment", "taskType": task_type}
-    assert creator.request(value, "d" * 32, wait=0)["status"] == "unknown"
 
 
 def test_exact_replay_returns_retained_outcome_and_changed_payload_refuses(channel):

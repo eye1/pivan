@@ -29,6 +29,7 @@ New sessions can take a model and a thinking-level override. Left unset, they us
   | Improve documentation                | Less documentation within size limits, easier to navigate |
   | Improve architectural guardrails     | Rules that live only in prose, turned into failing checks |
   | Optimize CI                          | One evidence-led change to make CI faster or more stable  |
+  | Remove dormant code                  | Unused code, tools and CI jobs worth deleting             |
   | Dependency audit                     | A read-only dependency review and agreed upgrade tasks    |
 
   An epic can add its own types as Markdown files in its `task-templates` folder. See [epic task templates](epic-task-templates.md).

@@ -60,8 +60,8 @@ exit 1; other returned statuses exit 0. No native request/outcome fields are add
 | `implementationOverrides`  | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes.                                                    |
 
 Built-in IDs are `friction-scan`, `improve-code-abstraction-refactoring`,
-`improve-documentation`, `improve-architectural-guardrails`, `optimize-ci` and
-`dependency-audit`; each follows the same persisted request and guided-planning
+`improve-documentation`, `improve-architectural-guardrails`, `optimize-ci`,
+`remove-dormant-code` and `dependency-audit`; each follows the same persisted request and guided-planning
 path, and only `friction-scan` needs `frictionLookbackSessions`. See [task types](epic-task-templates.md).
 
 Unknown fields, malformed types, unsupported types/presets, unavailable/foreign

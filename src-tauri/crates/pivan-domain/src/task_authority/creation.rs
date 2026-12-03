@@ -74,6 +74,7 @@ impl Request {
                 | "improve-documentation"
                 | "improve-architectural-guardrails"
                 | "optimize-ci"
+                | "remove-dormant-code"
                 | "dependency-audit"
         ) && !preset.is_some_and(|name| {
             !name.is_empty()
