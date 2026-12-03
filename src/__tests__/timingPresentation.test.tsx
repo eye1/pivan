@@ -29,6 +29,7 @@ const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   vi.setSystemTime(100000);
 });
 afterEach(() => {

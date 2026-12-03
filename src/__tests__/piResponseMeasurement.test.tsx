@@ -46,6 +46,7 @@ function statistics(
 }
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -245,6 +246,7 @@ describe("session statistics scalar projection", () => {
     },
   );
   it("keeps weighted Output independent of Session presentation across unequal completed calls", () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     const store = createTestStore();
     store.dispatch(sessionConnecting("weighted"));
     store.dispatch(sessionConnected("weighted"));
@@ -707,6 +709,7 @@ describe("matched text-stream delivery projection", () => {
   });
   it("retains adjacent Session indicators and visibility-aware aging without provider events", () => {
     vi.useFakeTimers();
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     vi.setSystemTime(1000);
     const props = {
       currentModel: "fixture/model",

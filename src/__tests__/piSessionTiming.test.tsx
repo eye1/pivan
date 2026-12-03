@@ -696,6 +696,7 @@ describe("exclusive current-connection timing", () => {
 
   it("renders zero/missing honestly, keeps explanations tooltip-only and advances after a hidden/unmounted view", () => {
     vi.useFakeTimers();
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     vi.setSystemTime(1000);
     const timing = transitionSessionTiming(undefined, "stream", 1000)!;
     const view = render(

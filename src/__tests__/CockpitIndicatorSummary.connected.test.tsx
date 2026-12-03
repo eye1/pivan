@@ -26,10 +26,14 @@ vi.mock("../surfaces/PiSessionPanel", () => ({
   PiSessionHarnessDock: () => <div data-testid="session-dock" />,
 }));
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 it("samples timing without throttling accepted facts and wires call/tool completion and identity", () => {
   vi.useFakeTimers();
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   vi.setSystemTime(100000);
   const baseline = createTestStore().getState();
   const store = createTestStore({

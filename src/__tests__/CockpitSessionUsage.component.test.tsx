@@ -31,6 +31,7 @@ vi.mock("../surfaces/PiSessionPanel", () => ({
 }));
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -82,6 +83,7 @@ it("renders session-owned cache usage only in connected Indicators and preserves
 
 it("keeps comparable mismatch floors and the note slot session-owned across Indicators and Session", () => {
   vi.useFakeTimers();
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   vi.setSystemTime(1000000100000);
   const defaults = createTestStore().getState();
   const store = createTestStore({

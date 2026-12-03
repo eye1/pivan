@@ -260,6 +260,7 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     await import("../features/session-interaction/state/piRpcSlice");
   vi.useFakeTimers();
   vi.setSystemTime(1000);
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
   try {
     const { store } = renderCockpitWithAiActivity([]);
     act(() => {
@@ -299,6 +300,7 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.tool).toBe(1250);
   } finally {
     cleanup();
+    focus.mockRestore();
     vi.useRealTimers();
   }
 });

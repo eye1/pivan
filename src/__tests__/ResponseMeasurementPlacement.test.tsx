@@ -17,9 +17,13 @@ const elapsed = { label: "5s", ms: 5000 };
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   vi.setSystemTime(100_000);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 function surface(
   kind: "Session" | "Indicators",
