@@ -1,8 +1,39 @@
 import itertools
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
+from scripts import ci_path_classifier as classifier
 from scripts.ci_path_classifier import classify_paths, classify_trees, fail_closed
 from scripts.local_full_ci_applicability import evaluate
+from scripts.tests.test_release_metadata import metadata
+
+ROOT = Path(__file__).resolve().parents[2]
+PROVIDER_PREFIX = "https://api.github.com/repos/example/repo/"
+PROVIDER_RUNNER = """import http.client, io, json, os, runpy
+from urllib import request
+responses = json.loads(os.environ["FIXTURE_PROVIDER"])
+log = open(os.environ["FIXTURE_LOG"], "a")
+def response(req, timeout):
+    assert req.get_method() == "GET" and req.data is None and 0 < timeout <= 10
+    assert req.get_header("Authorization") == "Bearer fixture-only"
+    assert req.full_url.startswith(os.environ["FIXTURE_PREFIX"]), req.full_url
+    path = req.full_url[len(os.environ["FIXTURE_PREFIX"]):]
+    log.write(path + "\\n")
+    log.flush()
+    body = responses[path]
+    if body == "provider-error":
+        raise OSError("fixture provider unavailable")
+    if body == "incomplete-read":
+        raise http.client.IncompleteRead(b"")
+    return io.BytesIO(body.encode() if isinstance(body, str) else json.dumps(body).encode())
+request.urlopen = response
+runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
+"""
 
 
 class TestCiPathClassifier(unittest.TestCase):
@@ -197,6 +228,283 @@ class TestCiPathClassifier(unittest.TestCase):
         self.assertTrue(result.release_notes_changed)
         self.assertFalse(result.docs_only)
 
+
+def runs_path(page):
+    return (f"actions/workflows/ci.yaml/runs?branch=main&event=push&status=success"
+            f"&per_page={classifier.GREEN_RUNS_PER_PAGE}&page={page}")
+
+
+def jobs_path(run_id):
+    return f"actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+
+
+def green_run(run_id, sha, **overrides):
+    return {"id": run_id, "head_sha": sha, "head_branch": "main", "event": "push",
+            "path": ".github/workflows/ci.yaml", "status": "completed", "conclusion": "success",
+            "run_attempt": 1, **overrides}
+
+
+def jobs(run_id, sha, verdict="success", attempt=1):
+    rows = [{"name": "Change scope / Repository checks", "status": "completed", "conclusion": "success"}]
+    if verdict is not None:
+        rows.append({"name": "Required CI", "status": "completed", "conclusion": verdict})
+    for row in rows:
+        row.update(run_id=run_id, run_attempt=attempt, head_sha=sha)
+    return {"total_count": len(rows), "jobs": rows}
+
+
+class GitFixture:
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.root = Path(cls.temp.name)
+        cls.git("init", "-q", "-b", "main")
+        cls.git("config", "user.name", "Fixture")
+        cls.git("config", "user.email", "fixture@example.test")
+        cls.green = cls.commit({**metadata("0.3.2"), "docs/guide.md": "guide", "release-notes/unreleased/T1.md": "note",
+                                "src-tauri/workspace-scaffold/AGENTS.md": "scaffold", "src/App.tsx": "app",
+                                "src-tauri/src/lib.rs": "lib", "tools/pivan-harness/cli.py": "cli"})
+        cls.git("remote", "add", "origin", str(cls.root))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    @classmethod
+    def git(cls, *args):
+        return subprocess.run(["git", *args], cwd=cls.root, capture_output=True, text=True, check=True).stdout.strip()
+
+    @classmethod
+    def commit(cls, files):
+        for path, text in files.items():
+            target = cls.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
+        cls.git("add", ".")
+        cls.git("commit", "-qm", "fixture")
+        return cls.git("rev-parse", "HEAD")
+
+    @classmethod
+    def branch(cls, name, *changes):
+        cls.git("checkout", "-q", "-b", name, cls.green)
+        return [cls.commit(files) for files in changes]
+
+
+class TestMainLastGreenSelection(GitFixture, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.older, cls.unverified, cls.head = cls.branch(
+            "history", {"tools/pivan-harness/cli.py": "older green"}, {"src/App.tsx": "unverified"},
+            {"src-tauri/src/lib.rs": "head"})
+        cls.rewritten, = cls.branch("rewritten", {"docs/guide.md": "rewritten history"})
+
+    def select(self, provider, after=None):
+        requests = []
+
+        def query(path):
+            requests.append(path)
+            body = provider[path]
+            if isinstance(body, Exception):
+                raise body
+            return body
+
+        def is_ancestor(ancestor, descendant):
+            return subprocess.run(["git", "merge-base", "--is-ancestor", ancestor, descendant],
+                                  cwd=self.root, capture_output=True).returncode == 0
+
+        return classifier.last_green_base(after or self.head, query, ".github/workflows/ci.yaml", is_ancestor), requests
+
+    def provider(self, *runs, verdicts=None):
+        verdicts = verdicts or {}
+        responses = {runs_path(1): {"total_count": len(runs), "workflow_runs": list(runs)}}
+        for run in runs:
+            responses[jobs_path(run["id"])] = jobs(run["id"], run["head_sha"], verdicts.get(run["id"], "success"))
+        return responses
+
+    def assert_unavailable(self, provider, reason):
+        with self.assertRaisesRegex(classifier.BaseUnavailable, reason):
+            self.select(provider)
+
+    def test_newest_required_ci_green_ancestor_wins(self):
+        (base, run_id), requests = self.select(self.provider(green_run(201, self.unverified), green_run(102, self.older)))
+        self.assertEqual((base, run_id), (self.unverified, 201))
+        self.assertEqual(requests, [runs_path(1), jobs_path(201)])
+
+    def test_rerun_of_head_and_non_green_verdicts_are_skipped(self):
+        for verdict in ("cancelled", "skipped", "neutral", "failure", "in_progress", None):
+            with self.subTest(verdict=verdict):
+                provider = self.provider(green_run(300, self.head), green_run(201, self.unverified),
+                                         green_run(102, self.older), verdicts={201: verdict})
+                (base, run_id), requests = self.select(provider)
+                self.assertEqual((base, run_id), (self.older, 102))
+                self.assertNotIn(jobs_path(300), requests)
+
+    def test_required_ci_identity_must_match_the_listed_run(self):
+        for field, value in (("run_attempt", 2), ("head_sha", "f" * 40), ("run_id", 999), ("status", "queued")):
+            with self.subTest(field=field):
+                provider = self.provider(green_run(102, self.older))
+                provider[jobs_path(102)]["jobs"][1][field] = value
+                self.assert_unavailable(provider, "no earlier Required CI-green main run")
+        provider = self.provider(green_run(102, self.older))
+        provider[jobs_path(102)]["jobs"].append(dict(provider[jobs_path(102)]["jobs"][1]))
+        provider[jobs_path(102)]["total_count"] = 3
+        self.assert_unavailable(provider, "no earlier Required CI-green main run")
+
+    def test_non_ancestor_green_commit_is_unavailable(self):
+        self.assert_unavailable(self.provider(green_run(101, self.rewritten), green_run(100, self.green)),
+                                "is not an ancestor of head")
+
+    def test_pagination_bound_and_short_pages(self):
+        size, pages = classifier.GREEN_RUNS_PER_PAGE, classifier.GREEN_RUN_PAGES
+        provider = {}
+        for page in range(1, pages + 1):
+            runs = [green_run(page * 1000 + index, self.green) for index in range(size)]
+            provider[runs_path(page)] = {"total_count": 99, "workflow_runs": runs}
+            for run in runs:
+                provider[jobs_path(run["id"])] = jobs(run["id"], self.green, None)
+        with self.assertRaisesRegex(classifier.BaseUnavailable, f"newest {size * pages} successful runs"):
+            self.select(provider)
+        provider[jobs_path(pages * 1000 + size - 1)] = jobs(pages * 1000 + size - 1, self.green)
+        (base, run_id), requests = self.select(provider)
+        self.assertEqual((base, run_id), (self.green, pages * 1000 + size - 1))
+        self.assertIn(runs_path(pages), requests)
+        short = self.provider(green_run(101, self.green), verdicts={101: None})
+        self.assert_unavailable(short, "no earlier Required CI-green main run")
+        self.assertNotIn(runs_path(2), self.select(self.provider(green_run(101, self.green)))[1])
+
+    def test_provider_and_malformed_responses_are_unavailable(self):
+        good = self.provider(green_run(101, self.green))
+        cases = {
+            "provider": ({**good, runs_path(1): classifier.BaseUnavailable("provider request failed: OSError")},
+                         "provider request failed"),
+            "jobs-provider": ({**good, jobs_path(101): classifier.BaseUnavailable("provider request failed: X")},
+                              "provider request failed"),
+            "runs-shape": ({**good, runs_path(1): {"workflow_runs": "x"}}, "malformed workflow-run response"),
+            "runs-list": ({**good, runs_path(1): []}, "malformed workflow-run response"),
+            "oversized-page": ({**good, runs_path(1): {"workflow_runs": [green_run(101, self.green)] * 11}},
+                               "malformed workflow-run response"),
+            "jobs-count": ({**good, jobs_path(101): {**good[jobs_path(101)], "total_count": 9}}, "malformed job response"),
+            "jobs-shape": ({**good, jobs_path(101): {"total_count": 1, "jobs": ["x"]}}, "malformed job response"),
+        }
+        for field, value in (("head_branch", "feature"), ("event", "workflow_dispatch"), ("conclusion", "cancelled"),
+                             ("path", ".github/workflows/other.yaml"), ("head_sha", "short"), ("id", True),
+                             ("status", "in_progress"), ("run_attempt", 0)):
+            cases[field] = ({**good, runs_path(1): {"workflow_runs": [green_run(101, self.green, **{field: value})]}},
+                            "malformed workflow-run response")
+        for name, (provider, reason) in cases.items():
+            with self.subTest(case=name):
+                self.assert_unavailable(provider, reason)
+
+    def test_provider_identity_inputs(self):
+        self.assertEqual(classifier.workflow_path("o/r/.github/workflows/ci.yaml@refs/heads/main"),
+                         ".github/workflows/ci.yaml")
+        for value in ("", "o/r/ci.yaml@refs/heads/main", "o/r/.github/workflows/../ci.yaml@x",
+                      "o/r/.github/workflows/ci.yaml"):
+            with self.subTest(value=value), self.assertRaises(classifier.BaseUnavailable):
+                classifier.workflow_path(value)
+        ref = "example/repo/.github/workflows/ci.yaml@refs/heads/main"
+        for env in ({"GITHUB_WORKFLOW_REF": ref, "GITHUB_REPOSITORY": "example/repo"},
+                    {"GITHUB_WORKFLOW_REF": ref, "GH_TOKEN": "fixture-only", "GITHUB_REPOSITORY": "bad repo"},
+                    {"GH_TOKEN": "fixture-only", "GITHUB_REPOSITORY": "example/repo"}):
+            with self.subTest(env=sorted(env)), self.assertRaises(classifier.BaseUnavailable) as caught:
+                classifier.main_base(self.head, env)
+            self.assertNotIn("fixture-only", str(caught.exception))
+
+
+class TestMainPushDispatch(GitFixture, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        *_, cls.head = cls.branch("history", {"src-tauri/src/lib.rs": "cancelled rust change"},
+                                  {"src/App.tsx": "cancelled frontend change"}, {"docs/guide.md": "docs head"})
+        *_, cls.metadata_head = cls.branch("metadata", metadata("0.3.3"), {"release-notes/unreleased/T2.md": "note"})
+        *_, cls.hidden_head = cls.branch("hidden", {"src/App.tsx": "hidden source"}, metadata("0.3.4"))
+        *_, cls.docs_head = cls.branch("docs", {"docs/guide.md": "one"}, {"release-notes/unreleased/T3.md": "two"})
+        broken = metadata("0.3.3")
+        broken["package-lock.json"] = broken["package-lock.json"].replace('"version": "0.3.3"', '"version": "0.3.4"', 1)
+        cls.broken_head, = cls.branch("broken", broken)
+        cls.git("checkout", "-q", "main")
+        *_, cls.feature_head = cls.branch("feature", {"src/App.tsx": "feature source"}, {"docs/guide.md": "feature"})
+
+    def dispatch(self, after, provider, ref="refs/heads/main", token="fixture-only"):
+        scratch = Path(tempfile.mkdtemp(dir=self.root.parent))
+        self.addCleanup(lambda: [path.unlink() for path in scratch.iterdir()] and None or scratch.rmdir())
+        output, summary, log = (scratch / name for name in ("outputs", "summary", "requests"))
+        for path in (output, summary, log):
+            path.write_text("")
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith("GITHUB_") and key not in {"GH_TOKEN", "BEFORE"}}
+        env.update(SCRIPT=str(ROOT / "scripts/ci_path_classifier.py"), FIXTURE_PROVIDER=json.dumps(provider),
+                   FIXTURE_LOG=str(log), FIXTURE_PREFIX=PROVIDER_PREFIX, AFTER=after, REF=ref,
+                   GITHUB_REPOSITORY="example/repo",
+                   GITHUB_WORKFLOW_REF="example/repo/.github/workflows/ci.yaml@refs/heads/main")
+        if token:
+            env["GH_TOKEN"] = token
+        result = subprocess.run([sys.executable, "-c", PROVIDER_RUNNER, "--push", "--github-output", str(output),
+                                 "--summary", str(summary)], cwd=self.root, env=env, capture_output=True,
+                                text=True, timeout=60)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertNotIn("fixture-only", result.stdout + result.stderr + summary.read_text())
+        outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        return result, outputs, summary.read_text(), log.read_text().splitlines()
+
+    def last_green(self, verdict="success"):
+        return {runs_path(1): {"total_count": 1, "workflow_runs": [green_run(101, self.green)]},
+                jobs_path(101): jobs(101, self.green, verdict)}
+
+    def domains(self, outputs):
+        return tuple(outputs[key] for key in ("full_ci", "docs_only", "node_ci", "rust_ci", "harness_ci",
+                                               "release_metadata_only", "release_notes_changed", "scaffold_changed"))
+
+    def test_cancelled_intermediate_pushes_are_validated_together_from_last_green(self):
+        result, outputs, summary, requests = self.dispatch(self.head, self.last_green())
+        base = self.green
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.domains(outputs), ("true", "false", "true", "true", "false", "false", "false", "false"))
+        self.assertIn(f"CI comparison: {base}..{self.head}\nCI base source: last-green run 101", result.stdout)
+        self.assertIn(f"- Comparison: `{base}..{self.head}`\n- Base source: last-green run 101\n", summary)
+        self.assertEqual(requests, [runs_path(1), jobs_path(101)])
+
+    def test_unavailable_base_runs_every_domain_and_conditional_check_successfully(self):
+        bogus = {runs_path(1): {"total_count": 1, "workflow_runs": [green_run(101, "e" * 40)]},
+                 jobs_path(101): jobs(101, "e" * 40)}
+        for name, provider, token, reason in (
+                ("no-token", {}, "", "GitHub repository or token unavailable"),
+                ("provider-error", {runs_path(1): "provider-error"}, "fixture-only", "provider request failed: OSError"),
+                ("not-json", {runs_path(1): "<html>"}, "fixture-only", "provider request failed: JSONDecodeError"),
+                ("incomplete", {runs_path(1): "incomplete-read"}, "fixture-only", "provider request failed: IncompleteRead"),
+                ("unknown-commit", bogus, "fixture-only", "ancestry check failed"),
+                ("not-green", self.last_green(verdict="cancelled"), "fixture-only", "no earlier Required CI-green")):
+            with self.subTest(case=name):
+                result, outputs, summary, _ = self.dispatch(self.head, provider, token=token)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.domains(outputs), ("true", "false", "true", "true", "true", "false", "true", "true"))
+                self.assertIn(f"CI comparison: {classifier.EMPTY_TREE}..{self.head}", result.stdout)
+                self.assertIn("- Base source: fallback: " + reason, summary)
+                self.assertIn("validate all domains", summary)
+
+    def test_release_metadata_and_docs_are_judged_over_the_whole_range(self):
+        for head, expected in ((self.metadata_head, ("false", "false", "false", "false", "false", "true", "true", "false")),
+                               (self.hidden_head, ("true", "false", "true", "true", "true", "false", "false", "false")),
+                               (self.docs_head, ("false", "true", "false", "false", "false", "false", "true", "false"))):
+            with self.subTest(head=head):
+                result, outputs, _, _ = self.dispatch(head, self.last_green())
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.domains(outputs), expected)
+
+    def test_content_proof_failure_keeps_failing_closed(self):
+        result, outputs, _, _ = self.dispatch(self.broken_head, self.last_green())
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual((outputs["node_ci"], outputs["release_metadata_only"]), ("true", "false"))
+
+    def test_branch_pushes_keep_merge_base_without_provider_lookup(self):
+        result, outputs, summary, requests = self.dispatch(self.feature_head, {}, ref="refs/heads/feature")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(requests, [])
+        self.assertIn(f"{self.green}..{self.feature_head}", result.stdout)
+        self.assertIn("- Base source: merge-base with origin/main", summary)
+        self.assertEqual((outputs["node_ci"], outputs["rust_ci"]), ("true", "false"))
 
 if __name__ == "__main__":
     unittest.main()

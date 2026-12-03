@@ -8,21 +8,26 @@ on:
     branches:
       - "**"
 
-# Keep feature/task branches isolated from each other while still replacing stale
-# same-branch CI on repeated pushes. Main post-merge CI is never cancelled so
-# every merged PR keeps a complete validation record even during rapid merges.
+# Keep each branch isolated from the others while a newer push to the same branch,
+# main included, cancels its older pending or running CI. Main classification
+# covers every change since the last Required CI-green main commit, so a cancelled
+# main run loses no coverage.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: true
 
 jobs:
   # Feature/task branches compare the whole branch delta against origin/main so
   # docs-only follow-up pushes cannot hide source/workflow changes already on the
-  # branch. Main keeps using the pushed commit range.
+  # branch. Main compares from the last Required CI-green main ancestor and runs
+  # every domain when that base cannot be proven.
   classify-changes:
     name: Change scope / Repository checks
     timeout-minutes: 5
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       full_ci: ${{ steps.classify.outputs.full_ci }}
       docs_only: ${{ steps.classify.outputs.docs_only }}
@@ -44,9 +49,9 @@ jobs:
         name: Decide CI scope
         shell: bash
         env:
-          BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
           REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/ci_path_classifier.py --push \
             --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
