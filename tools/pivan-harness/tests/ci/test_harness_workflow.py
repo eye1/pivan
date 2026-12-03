@@ -254,18 +254,6 @@ def test_nightly_macos_validation_declares_os_scoped_rust_cache_contract():
     assert "actions/cache" not in text
 
 
-def test_memory_analysis_preserves_warning_policy_and_uses_repaired_cache():
-    text = (ROOT / ".github/workflows/memory-analysis.yaml").read_text()
-    assert text.count("actions-rust-lang/setup-rust-toolchain@v2") == 1
-    assert "rustflags: -D warnings\n" in text
-    assert 'build-warnings: ""' in text
-    assert "cache-workspaces: tools/memory-analysis\n" in text
-    assert "cache-key: memory-analysis-cargo-v2\n" in text
-    assert "Swatinem/rust-cache" not in text
-    assert "actions/cache" not in text
-    assert "run: bash tools/memory-analysis/check.sh" in text
-
-
 def test_push_ci_uses_linux_only_non_coverage_guardrails():
     text = WORKFLOW.read_text()
 

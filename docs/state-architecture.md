@@ -22,17 +22,17 @@ This is the canonical agent-facing guide for Pivan Redux/state work. Read Quick 
 
 ## Read-on-demand source map
 
-| Need                                         | Open                                                                                                                                                                         |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Registered slices / root state shape         | `src/store/store.ts`                                                                                                                                                         |
-| Exact fields, reducers, action names         | `src/store/slices/*Slice.ts`                                                                                                                                                 |
-| Read models and derived state                | `src/store/selectors/*Selectors.ts`, plus local selectors near the surface when no dedicated module exists                                                                   |
-| IO and multi-step transactions               | `src/store/thunks/*Thunks.ts`                                                                                                                                                |
-| File watcher routing/backpressure            | `src/app/events/fileWatcher.ts`, `src/features/workspace/domain/fileWatcherRoutes.ts`                                                                                        |
-| Pi RPC event routing                         | `src/hooks/usePiRpcEvents.ts`, `src/features/session-events/application/`, `src/services/piRpcEvents.ts`                                                                     |
-| Event-source catalog                         | [`integration-event-sources.md`](integration-event-sources.md)                                                                                                               |
-| Performance diagnostics and watcher policies | [Backpressure](#side-effects-and-event-backpressure), [perf trace](#action-log-and-perf-trace), [UI-blocking profiler](dev-bridge/diagnostics.md#ui-blocking-profiler-smoke) |
-| Codebase/surface ownership                   | [`agent-codebase-guide.md`](agent-codebase-guide.md)                                                                                                                         |
+| Need                                         | Open                                                                                                       |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Registered slices / root state shape         | `src/store/store.ts`                                                                                       |
+| Exact fields, reducers, action names         | `src/store/slices/*Slice.ts`                                                                               |
+| Read models and derived state                | `src/store/selectors/*Selectors.ts`, plus local selectors near the surface when no dedicated module exists |
+| IO and multi-step transactions               | `src/store/thunks/*Thunks.ts`                                                                              |
+| File watcher routing/backpressure            | `src/app/events/fileWatcher.ts`, `src/features/workspace/domain/fileWatcherRoutes.ts`                      |
+| Pi RPC event routing                         | `src/hooks/usePiRpcEvents.ts`, `src/features/session-events/application/`, `src/services/piRpcEvents.ts`   |
+| Event-source catalog                         | [`integration-event-sources.md`](integration-event-sources.md)                                             |
+| Performance diagnostics and watcher policies | [Backpressure](#side-effects-and-event-backpressure), [perf trace](#action-log-and-perf-trace)             |
+| Codebase/surface ownership                   | [`agent-codebase-guide.md`](agent-codebase-guide.md)                                                       |
 
 ---
 
@@ -387,7 +387,7 @@ Do not add `extraReducers` to coordinate UI flows. Prefer selectors for invarian
 - Watcher-heavy routes must never dispatch unbounded expensive thunks directly; expensive routes need an explicit throttle/debounce policy and tests.
 - Manual user actions may be immediate but must still move long-running work to backend jobs or thunks with loading/error state.
 
-For current event routing, see [integration event sources](integration-event-sources.md) and the source map above. Investigate measured stalls with [opt-in tracing](#action-log-and-perf-trace) or the [UI-blocking profiler](dev-bridge/diagnostics.md#ui-blocking-profiler-smoke), rather than treating historical audit candidates as an outstanding work queue.
+For current event routing, see [integration event sources](integration-event-sources.md) and the source map above. Investigate measured stalls with [opt-in tracing](#action-log-and-perf-trace).
 
 File search already runs recursive traversal through an async `search_workspace_files` command with `spawn_blocking`. `useFileSearch` debounces requests, limits results, and rejects stale completions by generation, query, visibility, and enabled state. This prevents stale UI publication; it does **not** abort backend traversal already in progress.
 
@@ -480,8 +480,6 @@ localStorage.setItem("pivan.perf-trace", "on");
 ```
 
 When investigating freezes or watcher/action storms, inspect the raw `perf/*` trace records. Perf tracing is permanent but opt-in: file writes of `perf/*` records require the flag and a workspace root, and the trace stall monitor does not start with tracing disabled. Full Redux logging has its separate override above; keep production diagnostics explicitly gated.
-
-For ranked event/action durations without browser devtools, use the [UI-blocking profiler](dev-bridge/diagnostics.md#ui-blocking-profiler-smoke). It is independently enabled and can aggregate timing points without enabling file-based perf tracing.
 
 ## Testing strategy
 

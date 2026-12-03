@@ -1,6 +1,6 @@
 # WebKit lifetime mitigation and native diagnostics
 
-Start with [Memory investigation](memory-investigation.md) for the concise tool-selection workflow and known memory incidents, fixes and regression coverage. This page owns native lifecycle evidence and recovery boundaries.
+This page owns native lifecycle evidence and recovery boundaries. For a live memory sample, use the [bounded memory diagnostic export](dev-bridge/diagnostics.md#production-memory-diagnostic-export).
 
 ## Best-effort background policy
 
@@ -146,7 +146,7 @@ negative controls retain the unwanted bindings; narrow scopes remove those edges
 This complements source-correlated WebKit retainer paths, but is not a whole-heap
 collection test, a physical-memory savings measurement or proof that every background
 termination is prevented. DOM/Fiber and React state-setter references remain valid
-owners of current UI state. No runtime Inspector, forced GC or new monitoring is added.
+owners of current UI state. The tests do not force GC or introduce monitoring.
 
 ## Immutable recovery boundary
 

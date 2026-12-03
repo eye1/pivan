@@ -187,7 +187,8 @@ class BridgeDispatch(BridgeCli):
             self.assertEqual(".missing", json.loads(result.stdout)["selector"])
         self.calls.unlink()
         for args in (("no-such-command",), ("click-selector",), ("raw",), ("open-git-diff",),
-                     ("wait-health", "soon"), ("focus-selector", ""), ("dispatch", "not json")):
+                     ("wait-health", "soon"), ("focus-selector", ""), ("dispatch", "not json"),
+                     ("memory-diagnostic-export", "15")):
             with self.subTest(args=args):
                 result = self.run_cli(*args)
                 self.assertNotEqual(0, result.returncode)

@@ -151,21 +151,19 @@ function footprintOnly(value: unknown): unknown {
   return value;
 }
 
-interface MemoryDiagnosticExportInput<Dom, Profiler, Webview> {
+interface MemoryDiagnosticExportInput<Dom, Webview> {
   about: AboutInfo;
   memory: MemorySnapshot;
   dom?: Dom | null;
   ownership?: MemoryOwnershipStats | null;
   sessionShellLifetime?: SessionShellLifetimeStats | null;
-  profiler?: Profiler | null;
   webview?: Webview | null;
   generatedAt: string;
   generatedVia: "about-dialog" | "dev-bridge" | "script";
-  profilerLimit?: number;
 }
 
-export function projectMemoryDiagnosticExport<Dom, Profiler, Webview>(
-  input: MemoryDiagnosticExportInput<Dom, Profiler, Webview>,
+export function projectMemoryDiagnosticExport<Dom, Webview>(
+  input: MemoryDiagnosticExportInput<Dom, Webview>,
 ) {
   const generatedAt = input.generatedAt;
   const diagnosticFootprintStatus =
@@ -185,12 +183,10 @@ export function projectMemoryDiagnosticExport<Dom, Profiler, Webview>(
       activityLog: "counts-and-estimated-character-size-only",
       ownership: "aggregate-counts-and-logical-UTF-16-character-slots-only",
       sessionShellLifetime: "fixed-role-numeric-weak-observations-only",
-      profilerMetadata: "bounded-and-redacted-by-ui-profiler",
       dom: "counts-classes-and-layout-boxes-only",
       paths: "about/workspace/repo identity paths may be included for operator attribution",
     },
     bounds: {
-      profilerLimit: input.profilerLimit ?? null,
       domTopLimit: 12,
       ownershipScanLimits: MEMORY_OWNERSHIP_SCAN_LIMITS,
       rawPromptContentIncluded: false,
@@ -217,7 +213,6 @@ export function projectMemoryDiagnosticExport<Dom, Profiler, Webview>(
     dom: input.dom ?? null,
     ownership: memoryOwnershipForExport(input.ownership),
     sessionShellLifetime: lifetimeForExport(input.sessionShellLifetime),
-    profiler: input.profiler ?? null,
     interpretation: {
       primaryMetric: selectMemoryDisplay(input.memory)
         ? "backend + verified WebContent physical footprint"

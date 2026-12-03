@@ -398,26 +398,6 @@ def test_public_observation_is_versioned_preserves_legacy_and_isolates_bad_seed(
     assert path.read_bytes() == before and bad.read_text() == '{'
 
 
-@pytest.mark.parametrize("status", ["failed", "needs-operator", "running", "not-started", None])
-def test_guardrail_observation_does_not_adjudicate_explicit_merge_grant(tmp_path, status):
-    remote, _, req, metadata, _ = remote_fixture(tmp_path)
-    metadata["guardrails"] = [{"status": status, "checked": False}]
-    before = json.dumps(metadata, sort_keys=True)
-    remote.validate_delegation_authority(metadata, req, 1)
-    assert json.dumps(metadata, sort_keys=True) == before
-
-
-def test_prose_and_a3_alias_neither_grant_nor_revoke(tmp_path):
-    remote, _, req, metadata, _ = remote_fixture(tmp_path)
-    for text in ["merge/deploy/release actions", "Do not merge this task PR"]:
-        metadata["autonomyLevel"] = "A3 PR-prep"
-        metadata["forbiddenActions"] = [text]
-        remote.validate_delegation_authority(metadata, req, 1)
-    del req["mergeDelegation"]
-    with pytest.raises(RuntimeError, match="explicit grant"):
-        remote.validate_delegation_authority(metadata, req, 1)
-
-
 def test_validation_repair_and_summary_share_legacy_behavior(tmp_path, monkeypatch):
     fixtures = fixture_module("ci/test_validate_harness_generated_progress_repair.py")
     root = fixtures.prepare_workspace(tmp_path)

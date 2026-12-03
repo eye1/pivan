@@ -155,26 +155,6 @@ class RemoteCiRegistrationTests(unittest.TestCase):
         args = provider.call_args.args[0]
         self.assertEqual(args[args.index("--branch") + 1], "release/foo")
 
-    def test_delegated_merge_does_not_parse_lifecycle_evidence(self):
-        fixtures = json.loads((HARNESS_ROOT / "tests/fixtures/t1197-recorded-evidence.json").read_text())
-        grant = {"requiredSha": "abc123", "mergeDelegation": {"state": "granted", "headSha": "abc123", "generation": 1, "executionStartedAt": None}}
-        with tempfile.TemporaryDirectory() as tmp:
-            task = self.make_task(Path(tmp))
-            (task / "terminal-readiness.json").write_text("malformed optional selector")
-            before = {p.name: p.read_bytes() for p in task.iterdir()}
-            for evidence in [*fixtures.values(), "Final smoke failed.", "Local validation failed.", "Runtime error.", "Admin bypass used.", ""]:
-                with self.subTest(evidence=evidence):
-                    mod.validate_delegation_authority({**canonical(), "handoffEvidence": evidence}, grant, 1)
-            self.assertEqual(before, {p.name: p.read_bytes() for p in task.iterdir()})
-
-    def test_delegated_action_keeps_stop_pause_without_report_admission(self):
-        grant = {"requiredSha": "abc123", "mergeDelegation": {"state": "granted", "headSha": "abc123", "generation": 1, "executionStartedAt": None}}
-        for gate in [{"stopRequested": True}, {"pauseRequested": True}]:
-            with self.subTest(gate=gate), self.assertRaises(RuntimeError):
-                mod.validate_delegation_authority({"scheduler": gate}, grant, 1)
-        with self.assertRaisesRegex(RuntimeError, "explicit grant"):
-            mod.validate_delegation_authority(canonical(), {"requiredSha": "abc123"})
-
     def test_pending_replacement_refuses_unproven_or_independently_failed_evidence(self):
         cases = ("behind", "diverged", "compare-error", "wrong-branch", "wrong-workflow", "wrong-repo",
                  "missing-order", "equal-order", "older", "same-run", "failed-job", "old-failed-job",

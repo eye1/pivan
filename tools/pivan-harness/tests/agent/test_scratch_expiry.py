@@ -41,12 +41,14 @@ def test_t1239_shaped_global_and_local_activity_cannot_veto(workspace, monkeypat
     with state_directory(root, create=True):
         (root / "tmp/.pivan-maintenance/participant-unknown.json").write_text("{malformed activity receipt")
         (root / "tmp/.pivan-maintenance/workspace-generation.json").write_text("{unknown admission")
-    def forbidden(*_args, **_kwargs):
-        pytest.fail("scratch consulted a removed activity/content veto")
-    monkeypatch.setattr(retention, "participant_conflict", forbidden)
-    monkeypatch.setattr(retention, "live_use", forbidden)
-    import task_retention_processes
-    monkeypatch.setattr(task_retention_processes, "retire_quiescent", forbidden)
+    original = retention.command
+
+    def no_activity_probe(args):
+        if args[0] in ("ps", "lsof"):
+            pytest.fail("scheduled scratch expiry probed activity")
+        return original(args)
+
+    monkeypatch.setattr(retention, "command", no_activity_probe)
     before = {p: p.read_bytes() for p in task.iterdir() if p.is_file()}
     refs = git(root, "show-ref")
     result = retention.sweep(root, apply=True, now=NOW)

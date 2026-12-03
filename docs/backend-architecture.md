@@ -896,17 +896,10 @@ Explicit outer-only owners (not incomplete inner migrations):
 | `dev_bridge.rs`              | Loopback HTTP, bounded request/result correlation, Tauri events and debug/full/capture-only exposure are transport mechanics. No additional command or production exposure.                                                                                                                   |
 | `dock_icon.m`, `../build.rs` | Objective-C/AppKit icon lifetime, native compilation and build resource wiring; no domain policy. `lib.rs` owns registration/composition.                                                                                                                                                     |
 
-This outer composition has two narrow native bridge routes:
-`web-inspector-status` and disable-only `web-inspector-revoke`. The bridge obtains
-fresh app birth identity through `memory_ops::current_app_identity` (no cache or
-process discovery), validates a closed identity-bound request, and delegates only
-read/disable to `web_inspector_ops`. `dev_bridge` is its own `dev-bridge`
-capability: its single `native-platform` pair in `backend-ownership.json` exists
-for these two routes, the exact `nativeOpsEdges` entries limit it to those two ops
-modules, and only `composition` may reference the bridge. Other ops edges remain
-rejected. Native acknowledged
-state, not a DOM button or frontend event, owns admission/cleanup. There is no
-inspection-enable route or generic production invocation. About can be closed.
+`dev_bridge` is an outer transport capability called only by composition. The
+production capture-only bridge delegates the two admitted commands (DOM capture
+and read-only memory export) through the same bounded frontend request/result
+correlation as in development. It does not expose generic native invocation.
 
 ### Evidence and local reasoning
 

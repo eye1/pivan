@@ -12,12 +12,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 mod footprint;
 use pivan_domain::native_diagnostics::{Kind, Process, Usage};
 
-pub(crate) fn current_app_identity() -> Result<String, String> {
-    let pid = std::process::id();
-    let usage = footprint::usage(pid)?;
-    Ok(format!("{pid}:{}", usage.start))
-}
-
 const FOOTPRINT_CACHE_TTL: Duration = Duration::from_secs(30);
 const FOOTPRINT_FAILURE_CACHE_TTL: Duration = Duration::from_secs(5);
 

@@ -41,7 +41,7 @@ function setup(frictionScan = false) {
   fireEvent.click(screen.getByRole("option", { name: "E0005 — test" }));
   if (frictionScan) {
     fireEvent.click(screen.getByLabelText("Task type"));
-    fireEvent.click(screen.getByRole("option", { name: "friction scan" }));
+    fireEvent.click(screen.getByRole("option", { name: "Friction scan" }));
   }
   fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "Separate choices" } });
   return { ...view, store, onStart, onCancel, dialog };
@@ -67,7 +67,7 @@ function chooseThinking(
 }
 describe("guided implementation selections", () => {
   it.each([false, true])(
-    "submits independent choices without persisting them and resets on a fresh dialog (friction scan=%s)",
+    "submits independent choices without persisting them and resets on a fresh dialog (Friction scan=%s)",
     async (frictionScan) => {
       const { onStart, store, rerender, dialog } = setup(frictionScan);
       expect(

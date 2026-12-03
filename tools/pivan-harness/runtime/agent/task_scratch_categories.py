@@ -102,7 +102,7 @@ def check_marker_content(category, content):
         raise ValueError("category marker content changed; preserve unclassified data")
 
 
-def verify(task, category, workspace=None, *, allow_preserved=False):
+def verify(task, category, workspace=None):
     selected = paths(task, category, workspace)
     root, target = selected["root"], selected["target"]
     no_symlink_components(target, selected["workspace"])

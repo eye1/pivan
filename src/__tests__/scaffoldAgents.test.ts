@@ -124,6 +124,13 @@ describe("app-owned harness skill packaging", () => {
     expect(context).not.toContain("ci-design");
   });
 
+  it("states budgets as review prompts that a repository's own size check makes binding", () => {
+    const text = readFileSync(resolve(bundleRoot, ".agents/skills/documentation/SKILL.md"), "utf8");
+    expect(text).toContain("Budgets are review prompts unless the repository enforces them.");
+    expect(text).toContain("may rewrite documents to meet a budget");
+    expect(text).not.toContain("review prompts, not gates");
+  });
+
   it("routes documentation guidance through its consumers without a startup preload", () => {
     const read = (path: string) =>
       readFileSync(resolve(bundleRoot, ".agents/skills", path), "utf8");

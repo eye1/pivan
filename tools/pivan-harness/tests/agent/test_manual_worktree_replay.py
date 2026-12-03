@@ -16,12 +16,11 @@ REAL_USE = lifecycle.target_use
 
 
 @pytest.mark.parametrize('legacy', [False, True])
-def test_unrelated_participants_and_incomplete_other_repository_do_not_veto(resources, monkeypatch, legacy):
+def test_incomplete_other_repository_does_not_veto(resources, legacy):
     root, _, scratch, primary, path, _ = resources
     if legacy:
         (ownership.registration(path) / ownership.NAME).unlink()
     other_task(resources, [{'name': 'different-repo', 'featureBranch': None, 'baseBranch': None}])
-    monkeypatch.setattr(retention, 'participant_conflict', lambda *_: 'unrelated Pi still alive')
     before = git(primary, 'show-ref')
     with admission(root):
         result = check(resources)

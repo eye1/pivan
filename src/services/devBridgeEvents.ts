@@ -87,7 +87,7 @@ export type DevBridgeCommand = RequestFields &
     | ({ type: "get-rendering-status" } & RenderingRequest)
     | { type: "get-bundled-prompt"; id: string }
     | { type: "open-about" }
-    | { type: "memory-diagnostic-export"; limit?: number }
+    | { type: "memory-diagnostic-export" }
     | {
         type: "capture-self";
         out?: string;
@@ -95,10 +95,6 @@ export type DevBridgeCommand = RequestFields &
         selector?: string;
         method?: ScreenshotMethod;
       }
-    | { type: "ui-profiler-enable"; reset?: boolean; limit?: number }
-    | { type: "ui-profiler-disable"; limit?: number }
-    | { type: "ui-profiler-reset"; limit?: number }
-    | { type: "ui-profiler-summary"; limit?: number }
     | { type: "open-git-diff"; path?: string }
     | { type: "close-active-tab" }
     | { type: "close-all-diff-tabs" }

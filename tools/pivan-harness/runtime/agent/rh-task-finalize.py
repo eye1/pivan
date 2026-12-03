@@ -14,7 +14,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from checklist_progress import has_unchecked_phase_items
 import checklist_reminder
 import task_completion
 import task_scratch_hygiene
@@ -149,12 +148,6 @@ def epic_ref(epic_slug: str) -> str:
 
 def task_ref(epic_slug: str, task_id: str) -> str:
     return f"{epic_ref(epic_slug)}/{task_id}"
-
-
-def checklist_has_unchecked_phase_items(path: Path) -> bool:
-    if not path.is_file():
-        return False
-    return has_unchecked_phase_items(path.read_text())
 
 
 def set_checklist_done(path: Path, *, actor: str | None = None, judgment: str | None = None,

@@ -1709,49 +1709,6 @@
   gap: 6px;
 }
 
-.about-inspector {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 6px;
-  padding: 6px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 7px;
-  background: var(--bg-panel-strong);
-  color: var(--text-main);
-  font-size: 11px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.about-inspector-title {
-  margin: 0;
-  color: var(--text-dim);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.about-inspector p {
-  margin: 0;
-}
-
-.about-inspector-status {
-  color: var(--text-dim);
-}
-
-.about-inspector-status:empty {
-  position: absolute;
-}
-
-.about-inspector .compact-button {
-  align-self: flex-start;
-  max-width: 100%;
-  white-space: normal;
-}
-
 .about-section-heading-row {
   display: flex;
   align-items: center;

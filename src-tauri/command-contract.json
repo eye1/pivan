@@ -4,8 +4,6 @@
   "write_self_screenshot": ["output_path", "png_data_url"],
   "capture_native_snapshot": ["caller", "output_path", "request"],
   "get_about_info": ["app"],
-  "get_web_inspector_status": ["window"],
-  "set_web_inspector_enabled": ["window", "enabled"],
   "get_runtime_cli_tools": ["app"],
   "scan_current_workspace": [],
   "get_workspace_setup_state": [],

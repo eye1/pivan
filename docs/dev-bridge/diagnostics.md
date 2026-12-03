@@ -1,8 +1,8 @@
-# Dev bridge — Memory and performance diagnostics
+# Dev bridge — Memory diagnostics
 
 ← [Dev bridge runbook](../dev-bridge.md)
 
-Read this page when a task investigates memory growth or UI stalls, or needs a manual diagnostic instance on a real workspace. Start with [Memory investigation](../memory-investigation.md) to choose the observation; this page holds the bridge recipes it links to. Ordinary task smoke needs none of it.
+Use this page for bounded memory observations or an explicitly authorized manual diagnostic instance. For UI stalls see [opt-in perf tracing](../state-architecture.md#action-log-and-perf-trace).
 
 ## Operator-driven manual diagnostic instance
 
@@ -65,27 +65,18 @@ never work on the same task concurrently. Leave a handed-off instance under the
 operator's control rather than stopping it on a test timer. Development footprint
 is not a production-memory measurement.
 
-## Native Web Inspector capture
-
-Start with [Memory investigation](../memory-investigation.md) for dependency/fix
-triage and shared-workspace prod/dev setup. [Web Inspector setup](../web-inspector-memory-capture.md)
-owns opt-in, manual capture and cleanup; the [CLI reference](../web-inspector-cli.md)
-owns automation/version/resource gates. Aggregate bridge exports do not replace
-native heap retainers or Memory timelines. No inspection-enable command is added
-to the production capture-only bridge.
-
 ## Production memory diagnostic export
 
-Use the production-safe memory diagnostic export when a `pivan://localhost` app is already running and memory is high enough that restarting would lose evidence. The export is read-only and bounded: it combines About/build identity, WebView origin, verified physical-footprint buckets and process identities, WebKit helper and direct Pi child buckets, redacted per-process summaries, aggregate/per-session DOM/session/activity counters, and a redacted UI-profiler summary. It does not include raw prompts, transcripts, tool bodies, file contents, secrets, full command lines, or unbounded activity payloads.
+Use the production-safe memory diagnostic export when a `pivan://localhost` app is already running and memory is high enough that restarting would lose evidence. The export is read-only and bounded: it combines About/build identity, WebView origin, verified physical-footprint buckets and process identities, WebKit helper and direct Pi child buckets, redacted per-process summaries, aggregate and per-session DOM, session and activity counters, and bounded ownership observations. It does not include raw prompts, transcripts, tool bodies, file contents, secrets, full command lines, or unbounded activity payloads.
 
 From a production capture-only bridge or an isolated dev/prod-smoke bridge:
 
 ```bash
 scripts/dev_bridge.sh health
-scripts/dev_bridge.sh memory-diagnostic-export 15 > tmp/memory-diagnostic-export.json
+scripts/dev_bridge.sh memory-diagnostic-export > tmp/memory-diagnostic-export.json
 ```
 
-Use the bridge command for automated profiling with About closed. About retains ordinary **Copy diagnostics** and explicit Web Inspector opt-in, but no clipboard memory export or memory-reclaim/restart action.
+The bridge can export while About is closed. About offers ordinary **Copy diagnostics**, not a clipboard memory export or a memory-reclaim action.
 
 Interpretation guidance:
 
@@ -98,8 +89,8 @@ Interpretation guidance:
 - Additive `ownership` counters sample current Redux indexes and JS-owned services once on explicit bridge/script export. `editor` counts indexed tabs and their `contentChars`/`savedContentChars`. Sizes are **logical UTF-16 character slots**, not bytes or distinct strings: aliases across content and saved content are counted separately. Do not sum them into heap or physical footprint.
 - Scans use existing indexes without enumerating/copying full maps, cloning, encoding or serializing text: at most 512 tab indexes. `truncated: true` means the reported counts/sizes are lower bounds. Unindexed/orphan map entries, other metadata, editor library/native caches and unreachable GC capacity are outside this projection. `ownership: null` means not sampled/unavailable, not empty or zero.
 - `ownership.rpc` reports `sharedListeners` and `handlerRegistrations` in Pivan's shared event registry, `pendingResponseWaits` for its response-wait helper promises, and `pendingMutationSessions` for serialized mutation chains (sessions, not operation count). These are not all SDK/native IPC/callbacks and do not certify late native cleanup after a timeout. Reading them does not listen/unlisten, send, retry, stop, or clear anything; no session/request/event IDs or handler/content objects are exported.
-- These observations narrow ownership hypotheses; they are neither a heap census nor proof of a memory fix. No Inspector opt-in, live recording or forced GC is required by this export.
-- Stable WebKit plateaus are not proof of a leak. File a follow-up leak-fix task only when repeated exports or profiler runs show bounded-repro growth and a contained source owner.
+- These observations narrow ownership hypotheses; they are neither a heap census nor proof of a memory fix. No live recording or forced GC is required by this export.
+- Stable WebKit plateaus are not proof of a leak. File a follow-up leak-fix task only when repeated exports show growth in a bounded reproduction and a contained source owner.
 
 <a id="passive-session-shell-lifetime-observations-t1239"></a>
 
@@ -107,7 +98,7 @@ Interpretation guidance:
 
 The additive `sessionShellLifetime` field is a low-allocation alternative to a
 full heap snapshot when checking whether old summary/callback objects can be
-collected during ordinary work. It requires neither Inspector nor forced GC.
+collected during ordinary work. It does not require forced GC.
 
 - The provider observes committed `workspaceSummary`, `renamePiSession` and
   `openPiSession` references, each from a separate effect scope. It does not wrap
@@ -137,117 +128,3 @@ collected during ordinary work. It requires neither Inspector nor forced GC.
   Use occasional explicit exports around ordinary work and subsequent idle time;
   keep a no-collection result inconclusive. A new installed build is required to
   observe its objects; this route never installs/restarts the operator app.
-
-## UI-blocking profiler smoke
-
-Use the production-safe UI-blocking profiler when typing or multi-session work feels stuttery and you need ranked event/action evidence without browser devtools or a source rebuild. It is off by default, keeps only bounded in-memory aggregate buckets, and uses the narrow production-safe `ui-profiler-*` bridge commands. For file-based opt-in diagnostics and backpressure guidance, see [state architecture](../state-architecture.md#action-log-and-perf-trace).
-
-```bash
-# Start a fresh bounded collection window through the local bridge.
-PIVAN_CAPTURE_BRIDGE_PORT="$PORT" node scripts/ui-blocking-profiler.mjs enable
-
-# Exercise several Pi sessions and representative typing, then fetch ranked tables.
-PIVAN_CAPTURE_BRIDGE_PORT="$PORT" node scripts/ui-blocking-profiler.mjs summary --limit=15
-
-# Turn collection off when finished.
-PIVAN_CAPTURE_BRIDGE_PORT="$PORT" node scripts/ui-blocking-profiler.mjs disable --limit=15
-```
-
-The summary ranks buckets by total blocking time and by frequency across Redux actions, Pi RPC handlers, file-watcher routes/dispatches, existing perf-trace timing points, and main-thread stalls. Main-thread stalls are attributed to recent safe event/action context when available; otherwise they use an explicit `unattributed` bucket. Metadata is bounded and redacts prompt/content/text/body/secret-like fields.
-
-Screenshot: not required for the profiler itself because the durable evidence is the fetched JSON/table output; capture a visual screenshot only when validating a UI surface around the workload.
-
-## Memory-retention diagnostics smoke
-
-Use `scripts/memory_retention_smoke.mjs` as an **exclusive full-control fixture workload**, not a read-only production profiler. It records projected memory/DOM counters while switching Session, Indicators and Debug. The current tab layout is checked against source in portable tests; the helper probes Tech Spec availability and verifies active-tab readback instead of silently sampling an obsolete positional map.
-
-What it captures:
-
-- `get-memory`: verified physical-footprint buckets and known child counts, with unavailable values preserved.
-- `get-dom-stats`: projected surface/lifecycle counters and active-tab label, **not raw state/DOM, top classes, viewport text or file paths**.
-- Report `pivan.memory-retention.v3`: source/build/app/sample identity, observations and partial failure evidence. Older v2 consumers must adapt; reports remain private.
-- Optional diff requires known baseline tab IDs and no existing diff tabs. It verifies one newly created active diff, rechecks that ID before closing and checks the close acknowledgement; it never closes all diff tabs. Exclusive control is still required—readback is not an atomic UI lock.
-
-Prepare/admit an owned instance using the [manual diagnostic recipe](#operator-driven-manual-diagnostic-instance).
-Resolve its actual port and app `pid:birth` identity; choose a new private output:
-
-```bash
-npm run memory-retention:smoke -- \
-  --port "$PORT" --expected-app-identity "$APP_IDENTITY" --authorize-workload \
-  --out "$OUT/surfaces.json" --settle-ms 750
-# Optional: --diff-path /absolute/qualified/small/source-file
-```
-
-Both workload templates require explicit authorization/identity/output and a qualified
-port; there is no default port or report path. Requests have 25-second/2-MiB bounds
-and a default 15-minute cooperative run deadline (`--max-duration-ms` overrides it).
-Existing outputs are refused before contact. Handled failures keep `ok: false`;
-abrupt termination can leave incomplete output. No timeout proves target-work
-cancellation, and failures never trigger automatic close/retry/kill.
-
-If `--diff-path` is omitted, the helper still samples Cockpit tab transitions but skips the editor diff open/close leg. Use a small, stable source file for `--diff-path`; the goal is to exercise the diff/editor surface, not to benchmark a huge diff.
-
-The helper prints numeric observations and reserves a new report with mode `0600`.
-Keep it in private local storage (task scratch for managed work); share reviewed
-summaries only. Raw build/process identities are not anonymous. Portable helper and
-[bridge-boundary tests](../../src/__tests__/profilingBridge.test.ts) are not live GUI proof.
-
-Interpretation guidance:
-
-- A stable WebContent/WebKit plateau is not automatically a product leak. Treat it as a candidate only when repeated samples show unbounded growth, a hidden mounted surface count stays unexpectedly high, or a specific transition creates memory that never plateaus/releases across a controlled repro.
-- Primary `footprintTotalKb` includes only the backend and verified WebContent; GPU/Networking helpers and Pi children are separate diagnostics. Helper failure does not invalidate a complete primary sample.
-- `directPiChildren` is expected while live Pi sessions or dev helpers are running. `defunctDirectPiChildren > 0` is cleanup/reaping evidence, not an explanation of footprint pressure.
-- DOM counts are proxies for mounted/hidden policy; they do not expose WebKit layer/IOSurface ownership or allocation stacks.
-- Dev builds include Vite/React/debug overhead and are not a substitute for production profiling.
-
-Safety and profiling boundary:
-
-- Do not relaunch, kill, or instrument a currently open production app without explicit task/operator approval.
-- Native SDK reports, stack logging, Instruments and full-control production workloads need their own admitted method/target authority; do not change protections to force access.
-- Use production profiles or approved launch-time profiling for conclusions about the production WebKit graphics/backing-store owner. Use this smoke to make future repros repeatable and to identify which surfaces/process buckets deserve deeper profiling.
-
-For an already-running production app, use the [capture-only memory export](#production-memory-diagnostic-export), not a full-smoke launch, `get-memory` or a UI workload. Resolve the exact target/port and preserve its sessions. A separately authorized owned release fixture can use full control, but is not passive production observation.
-
-## Session lifecycle memory leak profile
-
-Use `scripts/session_lifecycle_memory_profile.mjs` when the question is whether repeated Pi session open → local prompt → close → settle cycles retain memory over time. This profiler complements `memory_retention_smoke.mjs`: instead of switching representative surfaces once, it repeats the session lifecycle and compares post-close settled samples across cycles.
-
-Use the same [owned-fixture admission and bounds](#memory-retention-diagnostics-smoke).
-The baseline must have known empty session/activity/diff/DOM ownership counters;
-the driver binds input/close to the session ID returned by its own open command.
-Do not interact with its UI or run another controller concurrently.
-
-```bash
-npm run session-lifecycle:profile -- \
-  --port "$PORT" --expected-app-identity "$APP_IDENTITY" --authorize-workload \
-  --cycles 3 --post-close-ms 30000,120000 --out "$OUT/lifecycle.json"
-```
-
-`--post-close-ms` lists **sequential extra waits** (30 seconds then another 120),
-not absolute checkpoints; each sample records elapsed time since close. Prompt
-settle timers do not certify provider completion or a GC barrier. A maximum of 100 cycles,
-10 extra idle checkpoints per cycle and finite numeric options are enforced; `--help` does not contact a target.
-
-For quick smoke of the profiler mechanics, use a shorter settle list such as `--cycles 1 --post-close-ms 1000`. Do not treat a short smoke as leak evidence; it only proves the bridge lifecycle and report writer work.
-
-What it captures per sample:
-
-- build/version identity from `get-about-info` (version, build mode, commit, dev instance, ports, pid);
-- `get-memory` verified primary/backend/WebContent footprints, separate GPU/Networking helper footprints and direct/defunct/other child counts; report schema `pivan.session-lifecycle-memory.v3`, with app/sample identity and nullable unknown measurements/counters (v2 consumers must adapt);
-- `get-dom-stats` surface proxies (element/hidden counts, cockpit tab, Pi session surfaces, editor/diff surface counts);
-- projected lifecycle counts (Pi RPC, running/connected/registered sessions, questions and activity); no raw state/DOM or dynamic status/type payloads.
-
-Safety and redaction:
-
-- The default `/name` control needs no model workload. Custom prompts may invoke real providers/tools; the explicit workload grant must cover that. A leading slash is descriptive, not a safety certification.
-- The JSON records prompt lengths and local slash-command status only. It does not write raw prompts, transcript text, tool-result content, or session IDs.
-- The profiler uses bridge-visible process/DOM/session diagnostics only. It does not run root `footprint`, Instruments, MallocStackLogging, or relaunch/kill production apps.
-
-Interpretation:
-
-- `released` is a footprint classification: final settled value returned within the baseline window, not proof that every native object was released.
-- `plateau` means settled samples stayed inside the documented threshold; a stable WebKit/WebContent plateau is not a leak by itself.
-- `monotonic-growth` means every independently measured settled cycle grew beyond the per-cycle threshold and net growth exceeded the total threshold. Missing/unverified footprint, missing IDs or cached samples reused anywhere including baseline yield insufficient data. Unknown owner counters are not a zero-owner witness. Changed app identity/helper counts invalidate comparison; unchanged counts alone do not prove unchanged helper births. Retain build/cohort/settle and dominant-bucket evidence for further investigation.
-- `inconclusive` means the run needs longer settle windows, more cycles, production-smoke confirmation, or deeper profiling before claiming a retained-memory leak.
-
-These templates make controlled workload mechanics repeatable, not a proven WebKit graphics reproducer. Native ownership needs separately admitted evidence; neither mocks nor a low post-close footprint establish a cure.
