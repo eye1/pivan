@@ -354,26 +354,74 @@ else:
         packaged = self.repo / 'tools/pivan-harness/runtime/agent'
         packaged.mkdir(parents=True)
         for name in ('task_scratch.py', 'task_scratch_categories.py', 'task_retention_compat.py',
-                     'task_retention_identity.py', 'task_resource_fence.py', 'task_worktree_owner.py', 'task_retention_progress.py'):
+                     'task_retention_identity.py', 'task_resource_fence.py', 'task_worktree_owner.py',
+                     'task_retention_progress.py', 'task_source_identity.py'):
             shutil.copy2(agent / name, packaged / name)
+        shutil.copy2(agent.parent / 'worktree_paths.py', packaged.parent / 'worktree_paths.py')
         primary = self.root / 'primary'
         self.repo.rename(primary)
         subprocess.run(['git', 'init', '-q', str(primary)], check=True)
         subprocess.run(['git', '-C', str(primary), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--allow-empty', '-qm', 'fixture'], check=True)
-        subprocess.run(['git', '-C', str(primary), 'worktree', 'add', '-qb', 't0001-smoke', str(self.repo)], check=True)
+        (task / 'kanban.json').write_text(json.dumps(dict(schemaVersion=1, repositories=[])))
+        self.register_managed_worktree(task, self.repo, 't0001-smoke')
+        return task, disposable
+
+    def register_managed_worktree(self, task, checkout, branch, *, secondary=False):
+        from task_source_identity import source_alias_segment
+        from task_worktree_owner import claim_new
+        from worktree_paths import normalize_segment
+
+        primary = self.root / 'primary'
+        subprocess.run(['git', '-C', str(primary), 'worktree', 'add', '-qb', branch, str(checkout)], check=True)
         for child in primary.iterdir():
             if child.name != '.git':
                 if child.is_dir():
-                    shutil.copytree(child, self.repo / child.name)
+                    shutil.copytree(child, checkout / child.name)
                 else:
-                    shutil.copy2(child, self.repo / child.name)
-        from task_worktree_owner import claim_new
-        claim_new(self.repo, task, created=True)
-        (task / 'kanban.json').write_text(json.dumps(dict(repositories=[dict(name='pivan', baseBranch='main', featureBranch='t0001-smoke')])))
-        aliases = self.scratch / 'source-worktrees'
-        aliases.mkdir()
-        (aliases / 'pivan').symlink_to(self.repo, target_is_directory=True)
-        return task, disposable
+                    shutil.copy2(child, checkout / child.name)
+        claim_new(checkout, task, created=True)
+        metadata_path = task / 'kanban.json'
+        metadata = json.loads(metadata_path.read_text())
+        metadata['repositories'].append(dict(name='pivan', baseBranch='main', featureBranch=branch))
+        metadata_path.write_text(json.dumps(metadata))
+        segment = source_alias_segment('pivan')
+        alias = (self.scratch / 'source-allocations' / segment / normalize_segment(branch) if secondary
+                 else self.scratch / 'source-worktrees' / segment)
+        alias.parent.mkdir(parents=True, exist_ok=True)
+        alias.symlink_to(checkout, target_is_directory=True)
+        return alias
+
+    def test_managed_default_and_secondary_start_and_stop_with_separate_targets(self):
+        task, disposable = self.managed_checkout()
+        default = self.repo
+        secondary = self.root / 'secondary'
+        self.register_managed_worktree(task, secondary, 'Smoke/Secondary', secondary=True)
+        default_alias = self.scratch / 'source-worktrees/pivan'
+        default_link = os.readlink(default_alias)
+        original_is_symlink = Path.is_symlink
+
+        def no_default_probe(path):
+            self.assertNotEqual(path, default_alias)
+            return original_is_symlink(path)
+
+        with patch.object(launcher, 'REPO', secondary), patch.object(Path, 'is_symlink', no_default_probe):
+            self.assertEqual(launcher.managed_target(str(task)), secondary / 'src-tauri/target')
+        for instance, checkout in (('default', default), ('secondary', secondary)):
+            with self.subTest(instance=instance), patch.object(self, 'repo', checkout), \
+                    patch.dict(self.env, PATH=str(checkout / 'bin') + os.pathsep + os.environ['PATH']):
+                run = disposable / instance
+                self.runs.append(run)
+                result = self.start(instance, extra=('--task-path', str(task)))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                receipt = launcher.read_receipt(run)
+                env = json.loads((run / 'child-env.json').read_text())
+                self.assertEqual(receipt['status'], 'ready')
+                self.assertEqual(receipt['buildDir'], str(checkout / 'src-tauri/target'))
+                self.assertEqual(env['CARGO_TARGET_DIR'], receipt['buildDir'])
+                result = self.invoke('stop', '--run-dir', str(run))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(launcher.read_receipt(run)['status'], 'stopped')
+                self.assertEqual(os.readlink(default_alias), default_link)
 
     def test_managed_categories_separate_build_runtime_and_persisted_evidence(self):
         task, disposable = self.managed_checkout()
@@ -465,6 +513,91 @@ if __name__ == "__main__":'''))
         self.assertFalse((disposable / 'foreign').exists())
         self.assertEqual(sentinel.read_text(), 'unchanged')
         self.assertEqual(list(foreign.iterdir()), [sentinel])
+
+    def assert_managed_refusal(self, task, disposable, instance, error):
+        result = self.start(instance, extra=('--task-path', str(task)))
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(error, result.stderr)
+        self.assertFalse((disposable / instance).exists())
+        self.assertFalse((self.scratch / 'evidence').exists())
+
+    def test_managed_secondary_bad_aliases_refuse_without_allocating(self):
+        task, disposable = self.managed_checkout()
+        secondary = self.root / 'secondary'
+        alias = self.register_managed_worktree(task, secondary, 'Smoke/Secondary', secondary=True)
+        default_alias = self.scratch / 'source-worktrees/pivan'
+        default_link = os.readlink(default_alias)
+        other = self.root / 'other'
+        self.register_managed_worktree(task, other, 'Smoke/Other', secondary=True)
+        foreign = self.root / 'foreign'
+        foreign.mkdir()
+        error = 'managed source does not match the current task repository/alias'
+        alias.unlink()
+        with patch.object(self, 'repo', secondary):
+            self.assert_managed_refusal(task, disposable, 'missingalias', error)
+            for instance, target in (('dangling', self.root / 'gone'), ('other', other),
+                                     ('primary', self.root / 'primary'), ('foreign', foreign),
+                                     ('crosswired', Path(default_link))):
+                with self.subTest(instance=instance):
+                    alias.symlink_to(target, target_is_directory=True)
+                    self.assert_managed_refusal(task, disposable, instance, error)
+                    alias.unlink()
+                    self.assertEqual(os.readlink(default_alias), default_link)
+            alias.mkdir()
+            self.assert_managed_refusal(task, disposable, 'physicalalias', error)
+            alias.rmdir()
+            alias.symlink_to(secondary, target_is_directory=True)
+            allocations = alias.parent
+            redirected = self.root / 'redirected-allocations'
+            allocations.rename(redirected)
+            allocations.symlink_to(redirected, target_is_directory=True)
+            self.assertEqual(alias.resolve(strict=True), secondary)
+            self.assert_managed_refusal(task, disposable, 'redirectedparent', error)
+        self.assertEqual(os.readlink(default_alias), default_link)
+        self.assertFalse((secondary / 'src-tauri/target').exists())
+
+    def test_managed_secondary_bad_registration_or_target_refuses_without_allocating(self):
+        task, disposable = self.managed_checkout()
+        secondary = self.root / 'secondary'
+        self.register_managed_worktree(task, secondary, 'Smoke/Secondary', secondary=True)
+        from task_worktree_owner import NAME, registration
+
+        owner_path = registration(secondary) / NAME
+        original_owner = owner_path.read_bytes()
+        metadata_path = task / 'kanban.json'
+        original_metadata = metadata_path.read_bytes()
+        rows = json.loads(original_metadata)['repositories']
+        default_alias = self.scratch / 'source-worktrees/pivan'
+        default_link = os.readlink(default_alias)
+        target = secondary / 'src-tauri/target'
+        foreign = self.root / 'foreign-target'
+        foreign.mkdir()
+        with patch.object(self, 'repo', secondary):
+            for instance, records in (('norow', rows[:1]), ('duplicaterow', rows + [rows[-1]])):
+                with self.subTest(instance=instance):
+                    metadata_path.write_text(json.dumps(dict(schemaVersion=1, repositories=records)))
+                    self.assert_managed_refusal(task, disposable, instance, 'task repository/alias')
+            metadata_path.write_bytes(original_metadata)
+            for field, value in (('exclusive', False), ('task', 'epics/E0005-epic/T0002-foreign')):
+                with self.subTest(field=field):
+                    receipt = json.loads(original_owner)
+                    receipt[field] = value
+                    owner_path.write_text(json.dumps(receipt))
+                    self.assert_managed_refusal(task, disposable, field, 'not exclusively owned by this task')
+            owner_path.write_bytes(original_owner)
+            target.symlink_to(foreign, target_is_directory=True)
+            self.assert_managed_refusal(task, disposable, 'targetlink', 'symlink component is unsafe')
+            target.unlink()
+            with patch.dict(self.env, CARGO_TARGET_DIR=str(foreign)):
+                self.assert_managed_refusal(task, disposable, 'foreigntarget', 'foreign CARGO_TARGET_DIR')
+            native = target.parent
+            moved = native.with_name('saved-native')
+            native.rename(moved)
+            native.symlink_to(moved, target_is_directory=True)
+            self.assert_managed_refusal(task, disposable, 'nativelink', 'symlink component is unsafe')
+        self.assertEqual(os.readlink(default_alias), default_link)
+        self.assertFalse(target.exists())
+        self.assertEqual(list(foreign.iterdir()), [])
 
     def test_managed_primary_foreign_owner_and_replaced_identity_refuse(self):
         task, disposable = self.managed_checkout()
