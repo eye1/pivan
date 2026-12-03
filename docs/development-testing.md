@@ -21,7 +21,7 @@ Use an ordinary clone wherever you keep source. Install source/build prerequisit
 - optional Apple Development signing identity for explicitly authorized local production/TCC verification.
 
 ```bash
-git clone https://github.com/codexa-bh/pivan.git
+git clone https://github.com/eye1/pivan.git
 cd pivan
 git switch -c contributor/my-change
 npm ci

@@ -1,0 +1,11 @@
+Pivan image origins
+
+The Pivan app icons in src-tauri/icons/ are Pivan artwork. The app icon also
+supplies the development WebView favicon. The platform-specific renditions are
+derived from the same artwork.
+
+The WebP images in docs/images/ are Pivan product screenshots or diagrams drawn
+for Pivan. The diagram inputs are in docs/pitch/visuals.html.
+
+The first-party artwork is covered by LICENSE; this does not change rights in
+third-party marks or content that may appear in product screenshots.

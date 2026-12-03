@@ -8,8 +8,7 @@ import type { WorkspaceSetupFlow } from "../hooks/useWorkspaceSetupFlow";
 import { runGithubAuthSetupGit } from "../../../services/workspace";
 import { PiReadinessPanel } from "./PiReadinessPanel";
 
-const UNIFIED_INSTALLER_DOCS_URL =
-  "https://github.com/codexa-bh/pivan#new-machine-install-with-pivan-workspace";
+const UNIFIED_INSTALLER_DOCS_URL = "https://github.com/eye1/pivan/blob/main/SETUP.md#install";
 
 type StartupReadinessBannerProps = {
   flow: WorkspaceSetupFlow;

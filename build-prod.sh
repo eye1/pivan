@@ -75,9 +75,11 @@ if [ "${#TAURI_BUILD_ARGS[@]}" -gt 0 ]; then
 else
   PATH="$PATH:/Users/eyeone/.cargo/bin" npx tauri build
 fi
+app_bundle="$(pwd)/src-tauri/target/release/bundle/macos/Pivan.app"
+node scripts/check_notices_in_bundle.mjs "$app_bundle"
 echo "✅ Build complete"
 echo "📦 Binary: $(pwd)/src-tauri/target/release/Pivan"
-echo "🍎 App bundle: $(pwd)/src-tauri/target/release/bundle/macos/Pivan.app"
+echo "🍎 App bundle: $app_bundle"
 if [ "$BUNDLE_SUMMARY" = "all configured bundles" ]; then
   echo "💿 Raw Tauri DMG dir: $(pwd)/src-tauri/target/release/bundle/dmg/"
   echo "📀 Verified release DMG: run ./package-release-dmg.sh"

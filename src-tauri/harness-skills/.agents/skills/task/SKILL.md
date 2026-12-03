@@ -94,7 +94,7 @@ The run contract (autonomy, selected HITL gates, forbidden actions, evidence and
 
 **Publication:** sufficient targeted local checks plus current smoke permit pushing and opening or updating the PR while hosted CI runs. A full local suite is needed only for a stated reason or an explicit saved obligation.
 
-**CI setup:** the reviewed epic `repos.json` saves, per repository and base, whether hosted CI is expected (`yes`/`no`) and, for `yes`, the required checks and their trusted producer. Refresh it only on operator request, using the [saved CI setup contract](https://github.com/codexa-bh/pivan/blob/main/docs/pivan-harness-cli.md#saved-repository-ci-setup). Use the committed primary/main catalog, never one from a feature branch. Missing, unknown or contradictory setup is a gate for its owner.
+**CI setup:** the reviewed epic `repos.json` saves, per repository and base, whether hosted CI is expected (`yes`/`no`) and, for `yes`, the required checks and their trusted producer. Refresh it only on operator request, using the [saved CI setup contract](https://github.com/eye1/pivan/blob/main/docs/pivan-harness-cli.md#saved-repository-ci-setup). Use the committed primary/main catalog, never one from a feature branch. Missing, unknown or contradictory setup is a gate for its owner.
 
 **Waiting for CI:** you own it in the foreground. Read and use [gh-git's foreground wait procedure](../gh-git/SKILL.md#waiting-for-ci). A timeout while checks are still progressing means run it again; it is not an approval or session-end gate. Diagnose failures, stalls and auth or provider errors instead of looping.
 
@@ -145,7 +145,7 @@ Pivan's scheduler exclusively owns automatic task-worktree disposal.
 Do not initiate task-worktree deletion, worktree removal, retention apply/sweep
 or broad cleanup, including after Done.
 Keep worktrees and aliases through delivery. Completion deletes nothing; reopen
-before the configured disposal period expires to protect resources. See [retention](https://github.com/codexa-bh/pivan/blob/main/docs/task-scratch.md#automatic-terminal-task-retention).
+before the configured disposal period expires to protect resources. See [retention](https://github.com/eye1/pivan/blob/main/docs/task-scratch.md#automatic-terminal-task-retention).
 
 ### Worktree topology
 
