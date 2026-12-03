@@ -12,16 +12,16 @@ Pivan is a macOS desktop app. You install it from Terminal with four commands; t
 
 ## Install
 
-The repository is private for now, so the download uses GitHub CLI with an account that can read `codexa-bh/pivan`. If you do not have it yet: `brew install gh && gh auth login`.
+These commands use GitHub CLI to download the installer. If you have not set it up yet, run `brew install gh && gh auth login`.
 
 ```bash
 cd "$(mktemp -d)"
-gh release download --repo codexa-bh/pivan --pattern 'Install.Pivan_*_aarch64.pkg'
+gh release download --repo eye1/pivan --pattern 'Install.Pivan_*_aarch64.pkg'
 shasum -a 256 Install.Pivan_*_aarch64.pkg
 sudo installer -pkg Install.Pivan_*_aarch64.pkg -target /
 ```
 
-Before you run the last command, check that the `shasum` output matches the `sha256` value on the [latest release page](https://github.com/codexa-bh/pivan/releases/latest). The installer asks for your password because it writes to `/Applications`, `/Library/Pivan` and `/usr/local/bin`.
+Before you run the last command, check that the `shasum` output matches the `sha256` value on the [latest release page](https://github.com/eye1/pivan/releases/latest). The installer asks for your password because it writes to `/Applications`, `/Library/Pivan` and `/usr/local/bin`.
 
 Installing from Terminal matters: the installer is not signed or notarized by Apple, and a copy downloaded with a browser is blocked by macOS. See [signing and Gatekeeper](docs/installer.md#signing-and-gatekeeper) if you already downloaded it that way.
 

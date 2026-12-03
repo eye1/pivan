@@ -6,9 +6,10 @@ resolver = "2"
 [package]
 name = "pivan"
 version = "0.5.8"
-description = "A Tauri App"
-authors = ["you"]
+description = "Pivan desktop engineering workspace"
+authors = ["Ivan Mlinaric"]
 edition = "2021"
+license = "FSL-1.1-ALv2"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 

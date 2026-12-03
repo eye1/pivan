@@ -191,13 +191,13 @@ def main(argv=None):
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description="Watch the required hosted CI checks of one exact PR head for a bounded time.\n"
                     "Observation only: it never merges, reruns or changes anything.\n\n"
-                    "  pivan-harness task-ci-wait --repository codexa-bh/pivan --pr 123 \\\n"
+                    "  pivan-harness task-ci-wait --repository eye1/pivan --pr 123 \\\n"
                     "      --head <full-sha> --base main\n\n"
                     "Prints progress on stderr and a JSON outcome on stdout:\n"
                     "  ready 0 | failed 1 | pending-timeout or reobserve-eligible 2 (call again with the\n"
                     "  same arguments) | changed-target 3 (PR head/base moved) | unknown-scope 4 |\n"
                     "  provider-error or setup-unavailable 5")
-    parser.add_argument("--repository", required=True, help="GitHub owner/name, e.g. codexa-bh/pivan")
+    parser.add_argument("--repository", required=True, help="GitHub owner/name, e.g. eye1/pivan")
     parser.add_argument("--pr", type=int, help="PR number")
     parser.add_argument("--head", help="exact expected PR head SHA (full)")
     parser.add_argument("--task", help="Absolute task in the admitted primary workspace (otherwise PIVAN_TASK_PATH)")

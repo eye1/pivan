@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run bundled-pi:prepare && npm run dev",
     "devUrl": "http://pivan.localhost:1420",
-    "beforeBuildCommand": "npm run bundled-pi:prepare && npm run build",
+    "beforeBuildCommand": "npm run bundled-pi:prepare && npm run build && node scripts/generate-third-party-notices.mjs",
     "frontendDist": "../dist"
   },
   "app": {
@@ -38,8 +38,10 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": [
-      "bundled-pi-cli"
-    ]
+    "resources": {
+      "../LICENSE": "LICENSE",
+      "bundled-pi-cli": "bundled-pi-cli",
+      "redistribution": ""
+    }
   }
 }

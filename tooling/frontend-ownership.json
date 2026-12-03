@@ -169,7 +169,6 @@
       "task": "T1003",
       "responsibility": "Reused contracts, pure projections, presentation primitives and typed Redux adapters",
       "files": [
-        "src/assets/react.svg",
         "src/components/AiTraceControl.tsx",
         "src/components/CopyableStatusTooltip.tsx",
         "src/components/ErrorDetailsDialog.tsx",

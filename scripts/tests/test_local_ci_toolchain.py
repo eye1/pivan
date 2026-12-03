@@ -145,7 +145,7 @@ class TestLocalCiToolchain(unittest.TestCase):
         probe = self.root / "probe.sh"
         shutil.copy2(source / "tools/pivan-harness/tests/fixtures/local_ci_probe.sh", probe)
         self.env["PROBE_DRIVER"] = str(probe)
-        for folder, names in ((self.bin, ("python3", "cargo", "rustup", "npm", "npx")),
+        for folder, names in ((self.bin, ("python3", "cargo", "rustup", "npm", "npx", "node")),
                               (self.selected, ("cargo", "rustc", "rustdoc"))):
             for name in names:
                 self.executable(folder / name, '#!/bin/bash\nexec /bin/bash "$PROBE_DRIVER" "$0" "$@"\n')
@@ -497,6 +497,8 @@ class TestLocalCiToolchain(unittest.TestCase):
                 self.assertEqual([(c["name"], c["args"]) for c in self.commands() if c['name'] != 'python3'], [
                     ("npm", ["run", "-s", "version:check"]),
                     ("npx", ["tauri", "build", *forwarded]),
+                    ("node", ["scripts/check_notices_in_bundle.mjs",
+                              str(self.repo.resolve() / "src-tauri/target/release/bundle/macos/Pivan.app")]),
                 ])
                 (self.root / "commands.jsonl").unlink()
         for argv in (["--bundles"], ["--unknown"]):

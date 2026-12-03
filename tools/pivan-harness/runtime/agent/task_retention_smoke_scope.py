@@ -63,7 +63,7 @@ class Scope:
         if (not same_object(self.data["workspaceIdentity"], path_identity(self.root))
                 or repo["primary"] != str(primary) or not same_object(repo["identity"], path_identity(primary))
                 or git(primary, "remote", "get-url", "origin") != repo["origin"]
-                or provider_repository(repo["origin"]).lower() != "codexa-bh/pivan"):
+                or provider_repository(repo["origin"]).lower() != "eye1/pivan"):
             raise ValueError("retention smoke workspace/repository/origin identity changed")
         for entry in self.data["resources"]:
             task = self.root / entry["task"]
