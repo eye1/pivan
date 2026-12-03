@@ -1752,6 +1752,16 @@ describe("EditorArea component", () => {
     expect(within(dialog).queryByLabelText("Recent AI session lookback")).toBeNull();
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
 
+    fireEvent.click(taskTypeInput);
+    fireEvent.change(taskTypeInput, { target: { value: "dormant" } });
+    const dormantList = await screen.findByRole("listbox", { name: "Task type options" });
+    expect(within(dormantList).getAllByRole("option")).toHaveLength(1);
+    fireEvent.click(within(dormantList).getByRole("option", { name: "Remove dormant code" }));
+    expect(taskTypeInput).toHaveValue("Remove dormant code");
+    expect(categoryHelp).toHaveTextContent("Find unused code, tools and CI jobs worth deleting.");
+    expect(within(dialog).queryByLabelText("Recent AI session lookback")).toBeNull();
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+
     fireEvent.click(epicInput);
     const epicList = await screen.findByRole("listbox", { name: "Epic options" });
     expect(

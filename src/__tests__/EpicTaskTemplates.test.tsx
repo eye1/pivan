@@ -35,6 +35,7 @@ const builtInLabels = [
   "improve code abstraction/refactoring",
   "improve documentation",
   "Optimize CI",
+  "Remove dormant code",
 ];
 function epic(name = "E0005 — pivan") {
   fireEvent.click(screen.getByLabelText("Epic"));

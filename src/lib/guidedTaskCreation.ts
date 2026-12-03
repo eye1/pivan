@@ -8,6 +8,7 @@ import testCoverageGuidance from "../features/session-launch/prompts/categories/
 import refactoringGuidance from "../features/session-launch/prompts/categories/improve-code-abstraction-refactoring.md?raw";
 import documentationGuidance from "../features/session-launch/prompts/categories/improve-documentation.md?raw";
 import optimizeCiGuidance from "../features/session-launch/prompts/categories/optimize-ci.md?raw";
+import removeDormantCodeGuidance from "../features/session-launch/prompts/categories/remove-dormant-code.md?raw";
 
 type GuidedCreateTaskTarget =
   { mode: "existing"; epicId: string } | { mode: "new"; proposedEpicName?: string };
@@ -18,6 +19,7 @@ const GUIDED_CREATE_TASK_CATEGORY_IDS = [
   "improve-code-abstraction-refactoring",
   "improve-documentation",
   "optimize-ci",
+  "remove-dormant-code",
 ] as const;
 
 type GuidedCreateTaskCategoryId = (typeof GUIDED_CREATE_TASK_CATEGORY_IDS)[number];
@@ -74,6 +76,12 @@ export const GUIDED_CREATE_TASK_CATEGORIES = [
     label: "Optimize CI",
     description: "Choose one evidence-led CI investment for fast, reliable feedback.",
     guidance: () => fillLookback(optimizeCiGuidance),
+  },
+  {
+    id: "remove-dormant-code",
+    label: "Remove dormant code",
+    description: "Find unused code, tools and CI jobs worth deleting.",
+    guidance: () => fillLookback(removeDormantCodeGuidance),
   },
 ] as const satisfies readonly GuidedCreateTaskCategorySpec[];
 
