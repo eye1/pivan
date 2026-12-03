@@ -8,7 +8,7 @@ The bridge is local and opt-in:
 
 - Binds only to `127.0.0.1`.
 - Dev builds enable the full bridge by default; disable with `PIVAN_DEV_BRIDGE=0`.
-- Production builds expose only a narrow capture-only bridge by default; full production control needs the explicit `PIVAN_SMOKE_BRIDGE=1` opt-in. Read [Production bridge](dev-bridge/production.md) before capturing from or driving a production app.
+- Production builds expose only capture and bounded memory export by default; full production control needs the explicit `PIVAN_SMOKE_BRIDGE=1` opt-in. Read [Production bridge](dev-bridge/production.md) before capturing from or driving a production app.
 - Ports come from `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_SMOKE_BRIDGE_PORT`, `PIVAN_CAPTURE_BRIDGE_PORT`, or `PIVAN_PROD_BRIDGE_PORT`; default is `17654`. Capture port order is in [Screenshot capture](#screenshot-capture).
 
 ## Scenario pages
@@ -20,8 +20,8 @@ Read a page when the task:
 - needs deterministic session content without a provider (text-stream measurements, saved operator-message counts, Indicators widget evidence, a nonpublishing guided Create capture): [Session and Cockpit fixtures](dev-bridge/session-fixtures.md).
 - changes Remote CI monitoring or repair, the Scheduler report, native Git background sync or Git comparison: [Git and CI fixtures](dev-bridge/git-ci-fixtures.md).
 - changes frame-dependent behavior such as animation, follow or scrolling, needs `--present-window` or `get-rendering-status`, or has a required assertion failing although capture works: [Live rendering and hidden WebView](dev-bridge/live-rendering.md).
-- must capture from or drive a production build, or use native inspection status and revocation: [Production bridge](dev-bridge/production.md).
-- investigates memory growth or UI stalls, or needs a manual diagnostic instance on a real workspace: [Memory and performance diagnostics](dev-bridge/diagnostics.md).
+- must capture from or drive a production build: [Production bridge](dev-bridge/production.md).
+- investigates memory growth or needs a manual diagnostic instance on a real workspace: [Memory diagnostics](dev-bridge/diagnostics.md).
 - needs the real app on fictional mock data, such as for screenshots: [Demo mode](dev-bridge/demo-mode.md).
 - wants the Pi bridge or first-run wizard helper scripts, the tooltip focus and Escape recipe, a synthetic image paste or a fixed GUI prompt read: [Helpers and small recipes](dev-bridge/helpers-and-recipes.md).
 
@@ -85,7 +85,7 @@ caller-side `cd -P` or lockfile restoration is needed.
 
 Use `wait-health` immediately after launch. It waits for `/health` and for the frontend bridge handler to complete a safe `get-state`; this avoids the startup window where Rust is listening but the UI has not subscribed yet.
 
-Production launches and the operator-driven manual diagnostic instance have their own rules: see [Production bridge](dev-bridge/production.md) and [Memory and performance diagnostics](dev-bridge/diagnostics.md#operator-driven-manual-diagnostic-instance).
+Production launches and the operator-driven manual diagnostic instance have their own rules: see [Production bridge](dev-bridge/production.md) and [Memory diagnostics](dev-bridge/diagnostics.md#operator-driven-manual-diagnostic-instance).
 
 ## Disposable development smoke (recommended for task fixtures)
 

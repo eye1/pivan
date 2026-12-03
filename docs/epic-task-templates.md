@@ -1,13 +1,13 @@
 # Epic-local task templates
 
-Create task always offers General and its five built-in types, including **Optimize CI**. An existing epic
+Create task always offers General and the built-in types, including **Optimize CI**, **Remove dormant code** and **Dependency audit**. An existing epic
 can add guidance-only presets from `epics/<E000N-slug>/task-templates/*.md`.
 These are workspace-authored content, not installed scaffold defaults. They do
 not replace the common guided-creation contract, add form fields, or grant
 execution/release consent. With a valid epic-local preset selected, **Rough idea
 is optional**: Proceed starts clarification from its guidance and asks for
 material missing details. Additional text and supported ready screenshots are
-preserved. General and the five built-in types still need text or supported
+preserved. General and the built-in types still need text or supported
 ready screenshots; pending/invalid attachments block Proceed for every type.
 
 The initial Create prompt groups supplied context separately from common creation
@@ -32,6 +32,13 @@ quota: bounded profiling and justified no-task outcomes are valid.
 It permits explained low-value test removal while preserving justified regression
 confidence and actual delivery gates. The selected scope is saved in ordinary task
 state; selecting the type adds no execution consent or remembered type preference.
+
+Remove dormant code runs the repository's existing dead-code gates, then looks for
+larger dormant units (features, tools, scripts, docs and CI jobs). It proves dormancy
+from current consumers and real usage history, presents ranked candidates with their
+maintenance and CI cost, and asks the operator for scope before creating one revertible
+removal ticket. Finding nothing worth removing is a valid no-task outcome; analysis
+deletes nothing and selecting the type grants no Start.
 
 ## Author a preset
 

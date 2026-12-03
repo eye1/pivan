@@ -31,7 +31,6 @@ RUST_FILTERS = (
     "task_retention_ops::",
     "storage_usage::scan",
     "lifecycle_diagnostics::",
-    "web_inspector_ops::",
     "bundled_skills::retention",
     "task_created::",
     "memory_ops::",
@@ -65,7 +64,6 @@ RUST_CFG_OWNERS = {
     "src-tauri/src/task_created/notification.rs": "task_created::",
     "src-tauri/src/task_created/ready.rs": "task_created::",
     "src-tauri/src/task_retention_ops/tests.rs": "task_retention_ops::",
-    "src-tauri/src/web_inspector_ops.rs": "web_inspector_ops::",
     "src-tauri/src/workspace_ops/adapters.rs": "workspace_ops::adapters",
     "src-tauri/src/workspace_ops/storage_change/inventory.rs": "workspace_ops::storage_change",
 }

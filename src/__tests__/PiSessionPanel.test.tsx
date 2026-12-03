@@ -1649,7 +1649,7 @@ describe("PiSessionPanel", () => {
       registration: {
         cockpitSessionId: 13,
         rpcSessionId: "guided-create-task-20260615-161900Z",
-        label: "Create task · friction scan · E0007",
+        label: "Create task · Friction scan · E0007",
       },
     },
     ...[

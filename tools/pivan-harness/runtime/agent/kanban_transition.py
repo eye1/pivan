@@ -84,36 +84,6 @@ def empty_scheduler() -> dict[str, Any]:
     }
 
 
-def empty_metadata() -> dict[str, Any]:
-    return {
-        "schemaVersion": 1,
-        "modeType": None,
-        "autonomyLevel": None,
-        "ownerSession": None,
-        "lastUpdated": None,
-        "allowedActions": [],
-        "forbiddenActions": [],
-        "timeBudget": None,
-        "stopConditions": [],
-        "lanePersona": None,
-        "hitlGates": None,
-        "currentLane": "Coding",
-        "substate": "Ready",
-        "returnCount": None,
-        "targetReturnLane": None,
-        "repositories": [],
-        "guardrails": [],
-        "handoffNextAction": None,
-        "handoffResumePrompt": None,
-        "handoffEvidence": None,
-        "transitions": [],
-        "pushback": None,
-        "scheduler": None,
-        "warnings": [],
-        "historicalExecutionEvidence": [],
-    }
-
-
 def normalize_pull_request(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise SystemExit("pull-request JSON must be an object")

@@ -10,7 +10,7 @@ description: >
 
 # documentation — one owner, current rules, right size
 
-Documents are read far more often than they are written, mostly by sessions that pay for every byte and arrive without your context. State what holds now, in the one place that owns it, and leave the rest out. This guide governs how things are written down, not whether a change is allowed: it adds no approval step and no checker.
+Documents are read far more often than they are written, mostly by sessions that pay for every byte and arrive without your context. State what holds now, in the one place that owns it, and leave the rest out. This guide governs how things are written down, not whether a change is allowed: it adds no approval step and no checker of its own.
 
 ## Core rules
 
@@ -41,7 +41,7 @@ Documents are read far more often than they are written, mostly by sessions that
 
 Follow a repository's own map of its documents when it has one, usually in its entry router. Epic `notes.md` and `artifacts/` are not guidance and have no budget. Index rows, `INDEX.md` and progress fields are generated, never written by hand.
 
-**Budgets are review prompts, not gates.** They assume the reader loads the file, or the section its router names, in one read. When a document is over budget, move live detail to its appropriate owner, link existing authority, and remove obsolete or repeated content without copying it into an archive. Split current guidance by reader (routine against rare); route change history according to the core rule above. Compressing prose into shorthand is not a size fix: it makes the text harder to read and removes nothing. Do not rewrite a document you are not otherwise changing just to meet a budget.
+**Budgets are review prompts unless the repository enforces them.** A size check that a repository has added (a failing check with per-document limits) binds like any other check; otherwise a budget gates nothing. A task whose agreed scope is reducing documentation may rewrite documents to meet a budget. Budgets assume the reader loads the file, or the section its router names, in one read. When a document is over budget, move live detail to its appropriate owner, link existing authority, and remove obsolete or repeated content without copying it into an archive. Split current guidance by reader (routine against rare); route change history according to the core rule above. Compressing prose into shorthand is not a size fix: it makes the text harder to read and removes nothing. Outside such a task, do not rewrite a document you are not otherwise changing just to meet a budget.
 
 ## Task packet
 

@@ -134,17 +134,6 @@ def committed_file(root, revision, path):
     return value
 
 
-def clear_files():
-    global _FILE_BYTES, _HISTORY_BYTES
-    _FILES.clear()
-    _FILE_BYTES = 0
-    _HISTORIES.clear()
-    _HISTORY_BYTES = 0
-
-
-committed_file.cache_clear = clear_files
-
-
 def terminal_transition(root, task, checklist, metadata, provenance):
     transitions = (metadata or {}).get("transitions") or []
     if not transitions or not transitions[-1].get("at") or provenance["shallow"]:

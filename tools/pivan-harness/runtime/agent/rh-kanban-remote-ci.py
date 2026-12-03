@@ -1376,34 +1376,6 @@ def is_delegated_request(request: dict[str, Any]) -> bool:
     return request.get("state") == "merge-pending" or str(observation.get("status") or "").startswith("merge-")
 
 
-def validate_delegation_authority(metadata: dict[str, Any], request: dict[str, Any], generation: int | None = None) -> None:
-    control = request.get("mergeDelegation") or {}
-    if control.get("state") != "granted" or control.get("executionStartedAt"):
-        raise RuntimeError("delegated merge refused: explicit grant missing, revoked, or already in flight; inspect the exact queued action")
-    if control.get("headSha") != request.get("requiredSha") or (generation is not None and control.get("generation") != generation):
-        raise RuntimeError("stale delegation: grant generation or head changed")
-    scheduler = metadata.get("scheduler") or {}
-    if scheduler.get("stopRequested") or scheduler.get("pauseRequested"):
-        raise RuntimeError("delegated merge refused: Stop/Pause is active; reporting and observation remain available")
-    if control.get("version") == 2:
-        validate_handoff_gates(metadata)
-        last_handoff = next(event for event in reversed(control["history"]) if event["action"] == "handoff")
-        stat = Path(request["taskPath"]).stat()
-        if last_handoff["session"]["taskIdentity"].split(":")[-1] != str(stat.st_ino):
-            raise RuntimeError("stale delegation: handoff task directory identity changed")
-
-
-def validate_handoff_gates(metadata: dict[str, Any]) -> None:
-    scheduler = metadata.get("scheduler") or {}
-    if scheduler.get("stopRequested") or scheduler.get("pauseRequested"):
-        raise RuntimeError("delegated merge refused: Stop/Pause is active")
-    if metadata.get("autonomyLevel") != "A3" or any((metadata.get("hitlGates") or {}).values()):
-        raise RuntimeError("delegated merge refused: current autonomy or selected human gate requires foreground/operator disposition")
-    forbidden = {str(item).strip().lower() for item in metadata.get("forbiddenActions", [])}
-    if forbidden & {"merge", "no-merge", "deploy", "no-deploy", "merge/deploy actions", "merge/deploy/release actions"}:
-        raise RuntimeError("delegated merge refused: explicit merge/deploy action control")
-
-
 def merge_request(metadata: dict[str, Any], request_id: str) -> dict[str, Any]:
     matches = [item for item in (metadata.get("remoteCi") or {}).get("activeRequests", []) if item.get("requestId") == request_id]
     if len(matches) != 1:

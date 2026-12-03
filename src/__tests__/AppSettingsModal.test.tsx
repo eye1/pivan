@@ -159,6 +159,25 @@ describe("AppSettingsModal", () => {
     expect(screen.getByRole("checkbox", { name: "Show memory indicator" })).toBeChecked();
   });
 
+  it("reopens AI sessions on launch by default and saves the choice", async () => {
+    const { store, unmount } = renderModal();
+    await act(async () => {});
+    const toggle = screen.getByRole("checkbox", { name: "Reopen AI sessions on launch" });
+    expect(toggle).toBeChecked();
+    expect(store.getState().uiPrefs.restoreOpenSessions).toBe(true);
+    expect(toggle).toHaveAccessibleDescription(/sessions that were open.*running get one/i);
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(store.getState().uiPrefs.restoreOpenSessions).toBe(false);
+    expect(localStorage.getItem("pivan.restore-open-sessions")).toBe("false");
+    unmount();
+    renderModal();
+    await act(async () => {});
+    expect(
+      screen.getByRole("checkbox", { name: "Reopen AI sessions on launch" }),
+    ).not.toBeChecked();
+  });
+
   it.each([false, true])(
     "keeps Workspace Git and Kanban adjacent to their sections with loaded workspace: %s",
     async (loaded) => {

@@ -1,7 +1,11 @@
-Category-specific analysis: improve documentation
+Category-specific analysis: Improve documentation
 
-- Derive the documentation corpus from the selected epic and its repo context: read the selected epic's epic.md and repos.json when present, and use a bounded grep/scan of the epic INDEX.md for relevant task/doc references instead of loading the full task index into context; then inspect only relevant repo-local docs such as README.md, docs/*, and release-note docs when they match the idea.
-- Check whether recent code, product, or workflow changes in the selected repo context are reflected accurately in those docs before proposing scope; call out the exact drift or opportunity found.
-- Optimize for compact agent-facing documentation: a brief useful codebase summary plus high-value read-on-demand routing that avoids expensive whole-codebase parsing without adding excessive mandatory context.
-- Read `documentation` and apply its ownership table and budgets: prefer moving or deleting content that has another owner, is history or is repeated over rewording it.
-- Check duplicate or overlapping documentation tasks before drafting, and keep the candidate to one small, high-value docs improvement unless the operator explicitly asks for a broader audit.
+Goal: less documentation, within size limits, organized so a session reads only what its work needs. Analysis changes nothing; a justified no-ticket outcome is valid, and selecting this type grants no Start.
+
+- Resolve the selected epic's repository from its `repos.json` and entry docs. Read `documentation` and use its ownership table and budgets.
+- Measure before proposing: file and section sizes against those budgets, the reads every session must do, and what an entry router forces a reader to load.
+- Look for facts stated twice, change-history and delta paragraphs, drifting inventories, policy copied from its owner, and guides that can only be read whole.
+- Prefer deleting, merging and moving to the owning document over rewording. The agreed scope must leave the corpus smaller. Compressing prose into shorthand is not a reduction.
+- Where the repository enforces no size limit, the ticket may add one: a failing check with per-document limits and a reviewed list of existing oversize files that can only shrink. Reuse the repository's existing check mechanism.
+- Correct drift in the passages the ticket touches; add no document that describes the change.
+- Check duplicate or overlapping documentation tasks, and keep the candidate to one bounded improvement unless the operator asks for more.

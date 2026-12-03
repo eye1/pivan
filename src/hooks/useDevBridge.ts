@@ -29,11 +29,6 @@ import { gitDiffTabOpened, userTabClosed } from "../features/editor/state/tabsSl
 import { userToggleCockpit } from "../features/editor/commands";
 import { getWebviewOriginIdentity } from "../lib/webviewOrigin";
 import {
-  getUiResponsivenessProfilerSummary,
-  resetUiResponsivenessProfiler,
-  setUiResponsivenessProfilerEnabled,
-} from "../lib/uiResponsivenessProfiler";
-import {
   buildMemoryDiagnosticExport,
   getMemoryDiagnosticOwnershipStats,
 } from "../lib/memoryDiagnosticExport";
@@ -659,12 +654,10 @@ export function useDevBridge() {
           window.dispatchEvent(new CustomEvent("pivan-dev-bridge-open-about"));
           return { ok: true, opened: "about" };
         case "memory-diagnostic-export": {
-          const profilerLimit = command.limit ?? 15;
           const [about, memory] = await Promise.all([getAboutInfo(), getMemorySnapshot()]);
           const dom = getDomStats(
             getLifecycleStats(piRpcSessions, registeredCockpitSessionIds, cockpitSessionRecords),
           );
-          const profiler = getUiResponsivenessProfilerSummary(profilerLimit);
           const state = store.getState();
           return {
             ok: true,
@@ -676,10 +669,8 @@ export function useDevBridge() {
                 tabs: state.tabs.byId,
                 tabIds: state.tabs.order,
               }),
-              profiler,
               webview: getWebviewOriginIdentity(window.location),
               generatedVia: "dev-bridge",
-              profilerLimit,
             }),
           };
         }
@@ -694,17 +685,6 @@ export function useDevBridge() {
           });
           return { ok: true, ...result };
         }
-        case "ui-profiler-enable":
-          setUiResponsivenessProfilerEnabled(true, { reset: command.reset !== false });
-          return { ok: true, profiler: getUiResponsivenessProfilerSummary(command.limit) };
-        case "ui-profiler-disable":
-          setUiResponsivenessProfilerEnabled(false);
-          return { ok: true, profiler: getUiResponsivenessProfilerSummary(command.limit) };
-        case "ui-profiler-reset":
-          resetUiResponsivenessProfiler();
-          return { ok: true, profiler: getUiResponsivenessProfilerSummary(command.limit) };
-        case "ui-profiler-summary":
-          return { ok: true, profiler: getUiResponsivenessProfilerSummary(command.limit) };
         case "open-git-diff": {
           if (!command.path) {
             return fail("open-git-diff requires path");

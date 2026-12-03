@@ -11,7 +11,7 @@ and v2 export projection live in `shared/diagnostics/`, without browser, Redux,
 Tauri or clock dependencies. `shared/diagnostics.ts` owns native wire DTOs.
 
 About retains ordinary **Copy diagnostics**, dismissal, build/workspace/tool
-information, template drift and explicit Web Inspector controls. Runtime CLI tools
+information and template drift. Runtime CLI tools
 are a presentation projection in `domain/aboutSummary.ts`: Pivan-provided rows (only
 exact `Pivan-managed`, `managed` and `bundled` origins) list first under one
 "Pivan-provided" heading, and all other rows follow under "Not Pivan-provided", with
@@ -28,7 +28,7 @@ or reload control; request failures never fabricate zero. See
 [reload semantics](session-lifecycle-diagnostics.md#passive-about-ui-reload-count).
 
 The independent dev bridge loads About/memory inputs in parallel and samples DOM,
-profiler, origin and current-store ownership before calling the shared v2 projection.
+origin and current-store ownership before calling the shared v2 projection.
 The existing `pivan.memory-diagnostic.v2` schema, bounds and privacy contract remain;
 legacy `about-dialog` provenance is compatible data, not a supported UI action.
 Ownership counters synchronously read current store indexes at sampling time, without
@@ -46,7 +46,7 @@ Neither is a physical-memory or leak claim. See [memory export interpretation](d
 not Redux or UI state. The session-launch hook registers committed summaries and
 the two isolated callbacks without sharing provider lexical scopes. Only the
 existing explicit export samples its fixed windows; the shared v2 projection
-copies numeric fields and fixed roles. No extra About UI, Inspector, timer,
+copies numeric fields and fixed roles. No extra About UI, timer,
 finalizer, strong target history, snapshot, GC or native command is introduced.
 See [bounds and interpretation](dev-bridge/diagnostics.md#passive-session-shell-lifetime-observations-t1239):
 noncollection is inconclusive, evictions/resets are not reclamation, and counts
@@ -70,6 +70,10 @@ Connected evidence: `AppSettingsModal.test.tsx`; Start's shared-owner/default-pa
 compatibility is exercised by `KanbanStartTaskDialog.test.tsx` and
 `KanbanBoardPane.test.tsx`. No live-worker catalog, launch verification or task-chain
 authority is derived from prepared choices.
+
+### Reopen AI sessions on launch
+
+App Settings → AI sessions holds the **Reopen AI sessions on launch** toggle, on by default and stored as `pivan.restore-open-sessions`. Its behavior, record and skip rules are owned by [session launch workflows](session-launch-workflows.md#reopening-open-sessions-on-launch).
 
 <a id="deliberate-toolbar-details-t1530"></a>
 
@@ -187,7 +191,7 @@ failure does not suppress a fresh independent secondary result.
 The existing serialized request/cadence uses one reused table and one additional
 bounded two-second table cut, each capped at 8,192 rows and 128 live members.
 Only shared edges are remeasured, for at most 257 additional native rusage calls.
-No new poller, profiler, privilege, disk state, process-management or export-schema
+No new poller, privilege, disk state, process-management or export-schema
 change is introduced.
 Native/domain fixtures cover scope, churn and cost; connected MemoryIndicator tests
 protect copy/ARIA, independent freshness, hidden/unmount behavior and primary exclusion.
@@ -258,17 +262,6 @@ are not scanned. Prerequisite/setup checks remain unchanged; no Pi/auth probes,
 selection, writes, adoption or worker starts are performed. Native disposable fixtures
 and `workspaceDrift.test.tsx` protect these boundaries and stale-result isolation.
 
-## Native Web Inspector opt-in
-
-About's `WebInspectorControl` reads authoritative native inspectability and offers
-explicit enable/disable for the current process. No Redux/localStorage preference
-is added. Duplicate requests are excluded; unmount invalidates UI continuations,
-not admitted native effects. Reopening queries native truth. Errors show unknown
-state and offer a refresh instead of assuming rollback. Closing About preserves
-an explicit opt-in; process exit resets it. Context menus remain unchanged.
-Native bridge status and identity-bound disable-only revocation work with About
-closed. See the [verified native capture protocol and privacy limits](web-inspector-memory-capture.md).
-
 <a id="claude-code-subscription-t1716"></a>
 
 ## Claude Code subscription
@@ -294,9 +287,8 @@ full historical warning; essential billing/privacy/application meaning stays vis
   explicit ownership sampling; pure projections delegate inward. The bridge owns
   its retained DOM sampler and delegates lifecycle counts to the shared projection;
   the unused About-only DOM sampler and lifecycle facade are removed.
-- `lib/uiResponsivenessProfiler.ts`, `lib/performanceTrace.ts` and store middleware
-  remain shared instrumentation adapters with unchanged globals, storage/clock
-  effects, disabled gates, bounds and coalescing.
+- `lib/performanceTrace.ts` and the action-log middleware are shared instrumentation
+  with separate [opt-in controls](state-architecture.md#action-log-and-perf-trace).
 - `hooks/useDevBridge.ts`, capture helpers and typed About/dev-bridge/state-log
   services remain browser/native adapters. Production opt-in gates are unchanged.
 - Shared `ToolRouteIndicator` and the session-interaction tool-guard thunk retain

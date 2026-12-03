@@ -15,7 +15,6 @@ from repo_catalog import verify_file as verify_repo_catalog
 ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = ROOT / "README.md"
 EPICS = ROOT / "epics"
-AGENTS = ROOT / "AGENTS.md"
 BUNDLED_SKILL_NAMES = frozenset({
     "bash-cli", "ci-design", "clean-code", "delivery-engineering", "documentation",
     "pragmatic-engineering", "epic", "gh-git", "resolve-conflicts", "task", "smoke-testing",

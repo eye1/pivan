@@ -213,13 +213,11 @@ def test_marker_damaged_between_observation_and_effect_never_shortens_retention(
     assert marker.read_bytes() == b"invalid-marker"
 
 
-def test_legacy_read_keywords_and_resolution_are_identical_and_no_write(workspace):
+def test_legacy_marker_verifies_and_resolves_without_writes(workspace):
     root, task, _, _, disposable = categories(workspace)
     marker = historical_marker(task, disposable)
     before = snapshot(root)
-    proof = verify(task, "disposable")
-    assert verify(task, "disposable", allow_preserved=False) == proof
-    assert verify(task, "disposable", allow_preserved=True) == proof
+    assert verify(task, "disposable")["category"] == "disposable"
     assert resolve(task, "disposable") == disposable
     assert resolve(task, "disposable", create=True) == disposable
     assert marker.read_bytes() == b"preserve-recovery-v1\n"
@@ -248,9 +246,8 @@ def test_historical_token_cannot_supply_or_weaken_proof(workspace, damage):
         proof = verify(task, category)
         (evidence / (".pivan-category-" + proof["marker"]["name"])).write_bytes(b"preserve-recovery-v1\n")
     before = snapshot(root)
-    for allow in (False, True):
-        with pytest.raises(ValueError):
-            verify(task, category, allow_preserved=allow)
+    with pytest.raises(ValueError):
+        verify(task, category)
     assert snapshot(root) == before
 
 

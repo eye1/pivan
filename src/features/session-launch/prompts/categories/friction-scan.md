@@ -1,4 +1,4 @@
-Category-specific analysis: friction scan
+Category-specific analysis: Friction scan
 
 - Inspect at most {{frictionLookbackSessions}} recent Pi sessions across this workspace plus related task-local friction artifacts such as `epics/*/T*/friction.md`; keep the scan bounded and summarize the evidence used. For bounded read-only evidence run `pivan-harness pi-session-friction-scan --limit {{frictionLookbackSessions}} --format markdown --recent-entries 50`; the recent-entries table lists the newest recorded findings across all tasks, so their bodies need no separate file reads. Epic-assistant and operational sessions have no friction file, so their drag appears only in the session evidence.
 - Use `.agents/skills/task/task-state.md` Step 0 / `What counts as friction` as the canonical friction definition and record-only capture source; do not substitute a local prompt taxonomy.

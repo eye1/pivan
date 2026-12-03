@@ -216,6 +216,7 @@ vi.mock("../features/monitoring/hooks/useRemoteCiMonitor", () => ({
 }));
 
 vi.mock("../app/hooks/useTaskRetention", () => ({ useTaskRetention: vi.fn() }));
+vi.mock("../app/SessionRestore", () => ({ SessionRestore: () => null }));
 vi.mock("../features/kanban/events/useTaskSuccessors", () => ({ useTaskSuccessors: vi.fn() }));
 vi.mock("../features/session-launch/hooks/useCreatorRequests", () => ({
   useCreatorRequests: vi.fn(),

@@ -7,7 +7,6 @@ import {
 import { sessionShellLifetime } from "../lib/sessionShellLifetime";
 import type { AboutInfo } from "../services/about";
 import type { MemorySnapshot } from "../services/workspace";
-import type { UiProfilerSummary } from "../lib/uiResponsivenessProfiler";
 
 const ABOUT: AboutInfo = {
   appName: "Pivan",
@@ -191,42 +190,6 @@ it("removes legacy resident fields recursively and reports unknown for incomplet
   expect(report.interpretation.primaryMetric).toContain("unknown");
 });
 
-const PROFILER: UiProfilerSummary = {
-  enabled: true,
-  startedAt: "2026-07-17T12:00:00.000Z",
-  updatedAt: "2026-07-17T12:00:01.000Z",
-  bucketCount: 1,
-  droppedBucketCount: 0,
-  totalEventCount: 1,
-  totalDurationMs: 120,
-  recentEventLimit: 150,
-  recentEventMinDurationMs: 8,
-  recentEvents: [
-    {
-      at: "2026-07-17T12:00:01.000Z",
-      sourceKind: "redux-action",
-      sourceLabel: "tabs/tabContentSaved",
-      durationMs: 120,
-      metadata: { promptText: { length: 18 } },
-    },
-  ],
-  topByTotalDuration: [
-    {
-      sourceKind: "redux-action",
-      sourceLabel: "tabs/tabContentSaved",
-      count: 1,
-      totalDurationMs: 120,
-      maxDurationMs: 120,
-      avgDurationMs: 120,
-      p95DurationMs: 120,
-      firstSeen: "2026-07-17T12:00:00.000Z",
-      lastSeen: "2026-07-17T12:00:01.000Z",
-      metadata: { promptText: { length: 18 } },
-    },
-  ],
-  topByFrequency: [],
-};
-
 describe("memoryDiagnosticExport", () => {
   it("builds a bounded redacted export without raw activity payloads", () => {
     const lifecycle = getMemoryDiagnosticLifecycleStats({
@@ -256,7 +219,6 @@ describe("memoryDiagnosticExport", () => {
       about: ABOUT,
       memory: MEMORY,
       dom,
-      profiler: PROFILER,
       webview: {
         href: "pivan://localhost/",
         origin: "pivan://localhost",
@@ -267,10 +229,12 @@ describe("memoryDiagnosticExport", () => {
       },
       generatedAt: "2026-07-17T12:00:00.000Z",
       generatedVia: "dev-bridge",
-      profilerLimit: 15,
     });
 
     expect(report.schemaVersion).toBe("pivan.memory-diagnostic.v2");
+    expect(report).not.toHaveProperty("profiler");
+    expect(report.redactionPolicy).not.toHaveProperty("profilerMetadata");
+    expect(report.bounds).not.toHaveProperty("profilerLimit");
     expect(report.ownership).toBeNull();
     expect(report.bounds.ownershipScanLimits).toEqual({ tabs: 512 });
     expect(JSON.stringify(report)).not.toMatch(/rss/i);
@@ -303,14 +267,5 @@ describe("memoryDiagnosticExport", () => {
     expect(report.interpretation.caveats[0]).toContain(
       "Helper footprint diagnostics are partial/unavailable (timeout)",
     );
-    expect(report.profiler?.topByTotalDuration[0]?.metadata).toMatchObject({
-      promptText: { length: 18 },
-    });
-    expect(report.profiler?.recentEvents[0]).toMatchObject({
-      sourceKind: "redux-action",
-      sourceLabel: "tabs/tabContentSaved",
-      durationMs: 120,
-      metadata: { promptText: { length: 18 } },
-    });
   });
 });

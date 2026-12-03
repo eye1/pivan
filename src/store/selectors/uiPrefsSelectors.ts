@@ -54,6 +54,8 @@ export function selectSmokeScreenshotSelection(
 
 export const selectMemoryIndicatorVisible = (s: RootState) => s.uiPrefs.memoryIndicatorVisible;
 
+export const selectRestoreOpenSessions = (s: RootState) => s.uiPrefs.restoreOpenSessions;
+
 export const selectWorkspaceError = (s: RootState) => s.uiPrefs.workspaceError;
 export const selectSidebarHidden = (s: RootState) => s.uiPrefs.sidebarHidden;
 export const selectCockpitVisible = (s: RootState) => s.uiPrefs.cockpitVisible;

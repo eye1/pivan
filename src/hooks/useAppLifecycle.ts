@@ -14,7 +14,6 @@ import {
   setPerformanceTraceWorkspaceRoot,
   startMainThreadStallMonitor,
 } from "../lib/performanceTrace";
-import { profileUiEventHandler } from "../lib/uiResponsivenessProfiler";
 
 const SIDEBAR_TAB_SHORTCUTS: Record<string, SidebarView> = {
   "1": "pi-sessions",
@@ -149,28 +148,6 @@ export function useAppLifecycle() {
 
   useEffect(() => startMainThreadStallMonitor(), []);
   useEffect(installNativeEditMenu, []);
-
-  useEffect(() => {
-    const handleInputEvent = (event: Event) => {
-      const target = event.target;
-      const tagName = target instanceof HTMLElement ? target.tagName.toLowerCase() : "unknown";
-      const className =
-        target instanceof HTMLElement && typeof target.className === "string"
-          ? target.className.split(/\s+/).filter(Boolean).slice(0, 2).join(".")
-          : "";
-      profileUiEventHandler(
-        "dom-event",
-        `${event.type}:${tagName}${className ? `.${className}` : ""}`,
-        () => undefined,
-      );
-    };
-    window.addEventListener("beforeinput", handleInputEvent, { capture: true });
-    window.addEventListener("input", handleInputEvent, { capture: true });
-    return () => {
-      window.removeEventListener("beforeinput", handleInputEvent, { capture: true });
-      window.removeEventListener("input", handleInputEvent, { capture: true });
-    };
-  }, []);
 
   useEffect(() => {
     const handleDefaultContextMenu = (event: MouseEvent) => {
