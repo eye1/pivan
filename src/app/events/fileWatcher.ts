@@ -40,7 +40,6 @@ import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync
 import { wasRecentlySaved } from "../../features/editor/saveEcho";
 import { recordLocalCiHistoryError, requestCiMonitorRun } from "../../services/ciMonitor";
 import { tracePerformance } from "../../lib/performanceTrace";
-import { profileUiEventHandler, recordUiProfilerTiming } from "../../lib/uiResponsivenessProfiler";
 import {
   requestStaleDevProcessCleanup,
   resetStaleDevProcessCleanupScheduler,
@@ -288,13 +287,7 @@ export function startFileWatcherListener(
       },
       {
         scheduled: (timing) => tracePerformance("fileWatcherSchedule", { ...timing }),
-        dispatched: ({ targetName, delayMs, maxWaitMs }, durationMs, metadata) => {
-          recordUiProfilerTiming({
-            sourceKind: "file-watcher-dispatch",
-            sourceLabel: targetName,
-            durationMs,
-            metadata: { delayMs, maxWaitMs, ...metadata },
-          });
+        dispatched: ({ targetName }, durationMs) => {
           tracePerformance("fileWatcherDispatch", {
             targetName,
             durationMs: Math.round(durationMs),
@@ -367,7 +360,6 @@ export function startFileWatcherListener(
             },
             50,
             250,
-            () => ({ pathCount: pendingGitSyncPaths.size, paths: [...pendingGitSyncPaths] }),
           );
         }
       }
@@ -537,18 +529,9 @@ export function startFileWatcherListener(
     };
 
     const unlisten = await subscribeFileWatcher({
-      fileChanged: (payload) =>
-        profileUiEventHandler("file-watcher", "file-changed", () =>
-          handleEvent("file-changed", payload),
-        ),
-      directoryChanged: (payload) =>
-        profileUiEventHandler("file-watcher", "directory-changed", () =>
-          handleEvent("directory-changed", payload),
-        ),
-      gitMetadataChanged: (payload) =>
-        profileUiEventHandler("file-watcher", "git-metadata-changed", () =>
-          handleGitMetadataEvent(payload),
-        ),
+      fileChanged: (payload) => handleEvent("file-changed", payload),
+      directoryChanged: (payload) => handleEvent("directory-changed", payload),
+      gitMetadataChanged: handleGitMetadataEvent,
       failed: (payload) => {
         if (getState().workspace.summary?.root !== payload.path) return;
         dispatch(

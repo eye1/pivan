@@ -10,9 +10,11 @@ import {
   defaultPiThinkingLevelSet,
   workspaceErrorSet,
   memoryIndicatorVisibleSet,
+  restoreOpenSessionsSet,
 } from "../../../store/slices/uiPrefsSlice";
 import {
   selectMemoryIndicatorVisible,
+  selectRestoreOpenSessions,
   selectDefaultKanbanDeployReleaseGate,
   selectDefaultKanbanQaSmokeGate,
   selectDefaultKanbanReviewPrGate,
@@ -45,6 +47,7 @@ export function AppSettingsModal({
 }) {
   const dispatch = useAppDispatch();
   const memoryIndicatorVisible = useAppSelector(selectMemoryIndicatorVisible);
+  const restoreOpenSessions = useAppSelector(selectRestoreOpenSessions);
   const defaultKanbanQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
   const defaultKanbanReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
   const defaultKanbanDeployReleaseGate = useAppSelector(selectDefaultKanbanDeployReleaseGate);
@@ -350,6 +353,22 @@ export function AppSettingsModal({
             <h3 id="app-settings-pi-title" className="app-settings-section-title">
               AI sessions
             </h3>
+            <label className="app-setting-row">
+              <span className="app-setting-copy">
+                <span className="app-setting-label">Reopen AI sessions on launch</span>
+                <span id="restore-open-sessions-description" className="app-setting-description">
+                  Reopens the sessions that were open in this workspace when Pivan last closed.
+                  Sessions that were running get one “Continue” message.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                aria-label="Reopen AI sessions on launch"
+                aria-describedby="restore-open-sessions-description"
+                checked={restoreOpenSessions}
+                onChange={(e) => dispatch(restoreOpenSessionsSet(e.target.checked))}
+              />
+            </label>
             <div className="app-setting-row app-setting-action-row">
               <span className="app-setting-copy">
                 <span className="app-setting-label">Default Pi model</span>

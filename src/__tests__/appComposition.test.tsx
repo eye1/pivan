@@ -155,6 +155,13 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
       case "start_remote_ci_monitor_scheduler":
       case "stop_remote_ci_monitor_scheduler":
         return undefined;
+      case "frontend_recovery_begin":
+        return {
+          backendId: "composition-native",
+          workspaceRoot: workspace.root,
+          lease: { document: 1, workspaceEpoch: 1 },
+          checkpoint: null,
+        };
       default:
         unexpected.add(command);
         throw new Error(`Unconfigured native boundary: ${command}`);

@@ -191,34 +191,36 @@ fn creator_claim_and_commit_are_at_most_once_and_replay_preserves_identity() {
     );
 }
 #[test]
-fn optimize_ci_persisted_request_reaches_native_launch_without_type_loss() {
-    let (_root, mut channel, workspace) = fixture();
-    let id = "f".repeat(32);
-    let input = json!({"epicId":"E0005","idea":"one CI investment","taskType":"optimize-ci"});
-    let path = channel.directory.join(format!("create-request-{id}.json"));
-    write(&path, &json!({"version":1,"id":id,"input":input})).unwrap();
-    let pending = channel.creator_pending(&workspace).unwrap();
-    assert_eq!(pending[0]["input"]["taskType"], "optimize-ci");
-    let claim = channel.creator_operation(&workspace, &id, "claim").unwrap();
-    channel
-        .launch_creator(
-            &workspace,
-            &id,
-            claim["creatorSessionId"].as_str().unwrap(),
-            || Ok(42),
-        )
-        .unwrap();
-    assert_eq!(read(&path).unwrap()["input"], input);
-    assert_eq!(
+fn built_in_type_persisted_requests_reach_native_launch_without_type_loss() {
+    for task_type in ["optimize-ci", "remove-dormant-code"] {
+        let (_root, mut channel, workspace) = fixture();
+        let id = "f".repeat(32);
+        let input = json!({"epicId":"E0005","idea":"one bounded intake","taskType":task_type});
+        let path = channel.directory.join(format!("create-request-{id}.json"));
+        write(&path, &json!({"version":1,"id":id,"input":input})).unwrap();
+        let pending = channel.creator_pending(&workspace).unwrap();
+        assert_eq!(pending[0]["input"]["taskType"], task_type);
+        let claim = channel.creator_operation(&workspace, &id, "claim").unwrap();
         channel
-            .creator_operation(&workspace, &id, "started")
-            .unwrap()["status"],
-        "started"
-    );
-    assert_eq!(
-        channel.creator_operation(&workspace, &id, "claim").unwrap()["status"],
-        "already-consumed"
-    );
+            .launch_creator(
+                &workspace,
+                &id,
+                claim["creatorSessionId"].as_str().unwrap(),
+                || Ok(42),
+            )
+            .unwrap();
+        assert_eq!(read(&path).unwrap()["input"], input);
+        assert_eq!(
+            channel
+                .creator_operation(&workspace, &id, "started")
+                .unwrap()["status"],
+            "started"
+        );
+        assert_eq!(
+            channel.creator_operation(&workspace, &id, "claim").unwrap()["status"],
+            "already-consumed"
+        );
+    }
 }
 #[test]
 fn changed_payload_foreign_workspace_and_invalidated_caller_cannot_launch() {

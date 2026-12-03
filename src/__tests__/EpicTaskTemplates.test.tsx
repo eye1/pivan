@@ -30,11 +30,13 @@ const empty = { templates: [], diagnostics: [] };
 const loaded = { templates: [template], diagnostics: [] };
 const builtInLabels = [
   "General task",
-  "friction scan",
-  "increase test coverage",
-  "improve code abstraction/refactoring",
-  "improve documentation",
+  "Friction scan",
+  "Improve code abstraction/refactoring",
+  "Improve documentation",
+  "Improve architectural guardrails",
   "Optimize CI",
+  "Remove dormant code",
+  "Dependency audit",
 ];
 function epic(name = "E0005 — pivan") {
   fireEvent.click(screen.getByLabelText("Epic"));
@@ -152,7 +154,7 @@ describe("epic-local task picker", () => {
   });
 
   it("tints only loaded rows by identity, preserving filtering, selection and adjacent pickers", async () => {
-    const collision = { ...template, name: "improve documentation" };
+    const collision = { ...template, name: "Improve documentation" };
     vi.mocked(listEpicTaskTemplates).mockResolvedValueOnce({
       templates: [collision],
       diagnostics: [],
@@ -170,7 +172,7 @@ describe("epic-local task picker", () => {
     }
     expect(options[builtInLabels.length]).toHaveClass("guided-create-epic-template-option");
     expect(options[builtInLabels.length]).not.toHaveClass("selected", "active");
-    fireEvent.change(input, { target: { value: "improve documentation" } });
+    fireEvent.change(input, { target: { value: "Improve documentation" } });
     const filtered = screen.getAllByRole("option");
     expect(filtered).toHaveLength(2);
     expect(filtered[0]).not.toHaveClass("guided-create-epic-template-option");
@@ -216,7 +218,7 @@ describe("epic-local task picker", () => {
     await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
     fireEvent.click(screen.getByLabelText("Task type"));
     expect(screen.getAllByRole("option")).toHaveLength(builtInLabels.length);
-    fireEvent.click(screen.getByRole("option", { name: /friction scan/ }));
+    fireEvent.click(screen.getByRole("option", { name: /Friction scan/ }));
     expect(screen.getByLabelText("Recent AI session lookback")).toHaveValue("10");
     epic("New epic — clarify with AI");
     expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();

@@ -1,5 +1,4 @@
 import { appendStateLogLine } from "../services/stateLog";
-import { recordUiMainThreadStall, recordUiProfilerTiming } from "./uiResponsivenessProfiler";
 import { getPivanStorageItem } from "./pivanStorage";
 
 const PERF_TRACE_STORAGE_KEY = "perf-trace";
@@ -31,15 +30,6 @@ function timestamp(): string {
 const dropUnwrittenPerformanceSample = () => undefined;
 
 export function tracePerformance(type: string, payload: Record<string, unknown> = {}) {
-  const duration = payload.durationMs ?? payload.reducerDurationMs ?? payload.driftMs;
-  if (typeof duration === "number") {
-    recordUiProfilerTiming({
-      sourceKind: "perf-trace",
-      sourceLabel: type,
-      durationMs: duration,
-      metadata: payload,
-    });
-  }
   if (!workspaceRoot || !isPerformanceTraceEnabled()) return;
   const line = JSON.stringify({
     ts: timestamp(),
@@ -68,7 +58,6 @@ export function startMainThreadStallMonitor(): () => void {
     const driftMs = now - expected;
     if (driftMs >= MAIN_THREAD_STALL_THRESHOLD_MS) {
       const roundedDriftMs = Math.round(driftMs);
-      recordUiMainThreadStall(roundedDriftMs, MAIN_THREAD_STALL_INTERVAL_MS);
       tracePerformance("mainThreadStall", {
         driftMs: roundedDriftMs,
         intervalMs: MAIN_THREAD_STALL_INTERVAL_MS,

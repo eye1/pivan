@@ -18,6 +18,8 @@ export interface OrdinaryLaunchCapabilities {
   sendRaw(json: string): Promise<void>;
   running(): void;
   sendPrompt(prompt: string): Promise<void>;
+  restoredContinueInput?(): string | null;
+  sendRestoredContinue?(input: string): Promise<void>;
   failed(error: unknown, context: string): void;
 }
 
@@ -83,6 +85,14 @@ export async function launchOrdinarySession(
   if (initialPrompt && lifetime.isCurrent()) {
     ports.running();
     await ports.sendPrompt(initialPrompt);
+  }
+  const continueInput = request.resume === "selected" ? ports.restoredContinueInput?.() : null;
+  if (continueInput && ports.sendRestoredContinue && lifetime.isCurrent()) {
+    try {
+      await ports.sendRestoredContinue(continueInput);
+    } catch (error) {
+      if (lifetime.isCurrent()) ports.failed(error, "continue restored session");
+    }
   }
 }
 

@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from retention_workspace import retention, git, NOW, proven_close
+from retention_workspace import retention, git, NOW, proven_close, clear_provenance_caches
 import task_retention_provenance as provenance
 
 
@@ -20,7 +20,7 @@ def children(monkeypatch):
 def test_repeated_snapshot_reuses_only_history_not_status_or_head(workspace, monkeypatch):
     root, task, _ = workspace
     proven_close(root, task, NOW - timedelta(days=8))
-    provenance.committed_file.cache_clear()
+    clear_provenance_caches(provenance)
     calls = children(monkeypatch)
     first = provenance.snapshot(root, [task], scratch=True)
     second = provenance.snapshot(root, [task], scratch=True)
@@ -102,7 +102,7 @@ def test_cached_snapshot_keeps_fresh_refusals(workspace, monkeypatch, mode):
 def test_history_reuse_keys_scope_and_mode_and_is_bounded(workspace, monkeypatch):
     root, task, _ = workspace
     proven_close(root, task, NOW - timedelta(days=8))
-    provenance.committed_file.cache_clear()
+    clear_provenance_caches(provenance)
     calls = children(monkeypatch)
     provenance.snapshot(root, [task], scratch=True)
     provenance.snapshot(root, [task], scratch=False)
@@ -121,7 +121,7 @@ def test_history_reuse_keys_scope_and_mode_and_is_bounded(workspace, monkeypatch
 def test_mutable_history_overrides_disable_reuse(workspace, monkeypatch, mechanism):
     root, task, _ = workspace
     proven_close(root, task, NOW - timedelta(days=8))
-    provenance.committed_file.cache_clear()
+    clear_provenance_caches(provenance)
     original_git, original_exists = provenance.git, provenance.os.path.lexists
     def observed(root, *args, **kw):
         value = original_git(root, *args, **kw)

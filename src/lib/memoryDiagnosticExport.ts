@@ -1,6 +1,5 @@
 import type { AboutInfo } from "../services/about";
 import type { MemorySnapshot } from "../services/workspace";
-import type { UiProfilerSummary } from "./uiResponsivenessProfiler";
 import type { WebviewOriginIdentity } from "./webviewOrigin";
 import { projectMemoryDiagnosticExport } from "../shared/diagnostics/memoryDiagnosticExport";
 import { sessionShellLifetime } from "./sessionShellLifetime";
@@ -26,11 +25,9 @@ export interface MemoryDiagnosticExportInput<Dom> {
   memory: MemorySnapshot;
   dom?: Dom | null;
   ownership?: MemoryOwnershipStats | null;
-  profiler?: UiProfilerSummary | null;
   webview?: WebviewOriginIdentity | null;
   generatedAt?: string;
   generatedVia: "about-dialog" | "dev-bridge" | "script";
-  profilerLimit?: number;
 }
 
 export function buildMemoryDiagnosticExport<Dom>(input: MemoryDiagnosticExportInput<Dom>) {

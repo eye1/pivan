@@ -19,6 +19,7 @@ import {
   sessionRestorationCompleted,
   sessionConnected,
   turnRunning,
+  userInputSent,
   sessionError,
 } from "../../session-interaction/state/piRpcSlice";
 import {
@@ -50,6 +51,11 @@ import {
 import type { PiSessionShellContextValue } from "./usePiSessionShell";
 import { isPiSessionDisplayType } from "../../../shared/piSessionIdentity";
 import { refreshPiRpcSessionSnapshot } from "../../../services/piRpcRefresh";
+import {
+  RESUME_CONTINUE_INPUT,
+  deriveResumeContinueDecision,
+} from "../../../shared/piResumeContinue";
+import { sessionDiagnostic } from "../../session-interaction/state/piRpcSlice";
 
 let piTabCounter = 0;
 
@@ -125,6 +131,8 @@ export function useOpenPiSession({
         dispatch(userCockpitShown());
         dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
       }
+      const restore = options?.resumeSession ? options.restore : undefined;
+      const background = Boolean(restore);
       const generatedLabel = generateDefaultSessionName();
       const sid = `pi-session-${crypto.randomUUID()}`;
       const label = options?.label?.trim() || options?.sessionName?.trim() || generatedLabel;
@@ -144,6 +152,7 @@ export function useOpenPiSession({
           ? undefined
           : { role: "other" as const, epicId: shellContext?.epicId });
       let savedSettings: SavedSessionSettings | undefined;
+      let resumedEntries: Awaited<ReturnType<typeof piRpcLoadSessionActivity>>["entries"] = [];
       const responseReadiness = createLaunchLifetime();
       responseReadinessBySessionIdRef.current.set(sid, responseReadiness);
 
@@ -159,7 +168,7 @@ export function useOpenPiSession({
           ...(resumeSession ? { resumeSessionPath: resumeSession.path } : {}),
         },
       ]);
-      setActivePiSessionId(sid);
+      if (!background) setActivePiSessionId(sid);
 
       const selectedResumeSessionStartOptions = {
         sessionContext: shellContext,
@@ -179,6 +188,7 @@ export function useOpenPiSession({
             if (resumeSession) {
               const history = await piRpcLoadSessionActivity(resumeSession.path);
               savedSettings = history.savedSettings;
+              resumedEntries = history.entries;
               if (!responseReadiness.isCurrent()) throw new Error("Resume cancelled.");
               const grouping = history.savedEpicGrouping;
               const validGrouping =
@@ -244,9 +254,11 @@ export function useOpenPiSession({
             dispatch(
               piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid, label: sessionName }),
             );
-            dispatch(userLiveSessionChanged(cockpitSessionId));
-            dispatch(workspaceErrorSet(warnings.length > 0 ? warnings.join(" ") : null));
-            setPiFocusCounter((c) => c + 1);
+            if (!background) {
+              dispatch(userLiveSessionChanged(cockpitSessionId));
+              dispatch(workspaceErrorSet(warnings.length > 0 ? warnings.join(" ") : null));
+              setPiFocusCounter((c) => c + 1);
+            }
           },
           resumeSelected: (cockpitSessionId) =>
             loadSelectedResumeSessionState({
@@ -260,6 +272,23 @@ export function useOpenPiSession({
           sendRaw: (json) => piRpcSendRaw(sid, json),
           running: () => dispatch(turnRunning(sid)),
           sendPrompt: (text) => piRpcSendInput(sid, text),
+          restoredContinueInput: () => {
+            if (!restore?.sendContinue) return null;
+            const decision = deriveResumeContinueDecision(resumedEntries);
+            if (decision.shouldSend) return RESUME_CONTINUE_INPUT;
+            dispatch(
+              sessionDiagnostic({
+                sessionId: sid,
+                message: "Not continued after restore: the session is waiting for your reply.",
+              }),
+            );
+            return null;
+          },
+          sendRestoredContinue: async (text) => {
+            dispatch(userInputSent({ sessionId: sid, text }));
+            dispatch(turnRunning(sid));
+            await piRpcSendInput(sid, text);
+          },
           failed: (error, context) =>
             dispatch(
               sessionError({ sessionId: sid, message: formatError(error, context), quiet: false }),

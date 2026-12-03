@@ -305,7 +305,6 @@ def commit_epic(epic_dir: Path, slug: str, epic_id: str) -> str:
     paths = [rel(README), rel(epic_dir)]
     run(["git", "add", "--", *paths])
     staged = run(["git", "diff", "--cached", "--name-only"]).stdout.splitlines()
-    allowed_roots = {rel(README), rel(epic_dir)}
     unexpected = [path for path in staged if path != rel(README) and not path.startswith(rel(epic_dir) + "/")]
     if unexpected:
         raise EpicError("unexpected staged paths while publishing epic: " + ", ".join(unexpected))

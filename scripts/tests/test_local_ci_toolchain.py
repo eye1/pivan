@@ -387,7 +387,6 @@ class TestLocalCiToolchain(unittest.TestCase):
             ("npx", ("knip", "--production")),
             ("python3", ("scripts/collect_release_note_fragments.py", "--check")),
             ("python3", ("-m", "pytest", "tools/pivan-harness/tests", "-q", "-n", "8", "--dist=worksteal", "-o", "faulthandler_timeout=120")),
-            ("python3", ("-m", "unittest", "scripts.tests.test_web_inspector_cli")),
             ("python3", ("tools/pivan-harness/cli.py", "--version")),
             ("cargo", ("clippy", "--workspace", "--all-targets", "--", "-D", "warnings",
                        "-W", "unreachable_pub", "-D", "clippy::dbg_macro", "-D", "clippy::todo",
@@ -439,7 +438,7 @@ class TestLocalCiToolchain(unittest.TestCase):
     def test_real_assembly_decisions_match_actual_dispatch(self):
         cases = [
             ["src-tauri/tauri.conf.json"],
-            ["src-tauri/src/web_inspector.m", "docs/guide.md"],
+            ["src-tauri/src/webkit_snapshot.m", "docs/guide.md"],
             ["src-tauri/bundled-pi-cli/package-lock.json"],
             ["src-tauri/harness-skills/.agents/skills/task/SKILL.md"],
             ["vite.config.ts"],

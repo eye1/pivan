@@ -57,7 +57,6 @@ mod task_start_ops;
 mod task_successor;
 mod tool_boundary_context;
 mod tool_boundary_guard;
-mod web_inspector_ops;
 mod webview_origin;
 mod workspace_auto_sync;
 mod workspace_ops;
@@ -143,8 +142,6 @@ pub fn run() {
             transport::write_self_screenshot,
             transport::capture_native_snapshot,
             transport::get_about_info,
-            transport::get_web_inspector_status,
-            transport::set_web_inspector_enabled,
             transport::get_runtime_cli_tools,
             transport::scan_current_workspace,
             transport::get_workspace_setup_state,

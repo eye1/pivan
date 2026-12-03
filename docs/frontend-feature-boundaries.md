@@ -142,8 +142,8 @@ callbacks from native persistence.
 projections, ordinary diagnostic copy and feature-local Settings/About/memory UI.
 Shared-consumer projections/codecs live in `shared/diagnostics/`; the single Redux
 owner and shared instrumentation/browser/native adapters remain explicit outer
-contracts. About-only reclaim/clipboard export workflows are absent; automated
-bridge export and explicit Inspector opt-in retain their privacy and native gates.
+contracts. About offers ordinary diagnostic copy, not memory export or reclaim;
+the read-only bridge export has its own bounds and privacy contract.
 
 <a id="pilot-contract-and-authority"></a>
 

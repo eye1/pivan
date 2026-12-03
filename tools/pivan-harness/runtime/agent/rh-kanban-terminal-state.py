@@ -49,14 +49,8 @@ class PrState:
     number: str | None = None
     state: str | None = None
     merged: bool | None = None
-    draft: bool = False
-    review_decision: str | None = None
     body: str = ""
     url: str = ""
-    head_ref_name: str | None = None
-    head_ref_oid: str | None = None
-    base_ref_name: str | None = None
-    merge_oid: str | None = None
     checks_failed: list[str] = field(default_factory=list)
     checks_pending: list[str] = field(default_factory=list)
     failed_check_runs: list[CheckRunRef] = field(default_factory=list)
@@ -73,11 +67,8 @@ def parse_pr_item(item: dict[str, Any]) -> PrState:
         number=str(item.get("number")) if item.get("number") is not None else None,
         state=str(item.get("state")) if item.get("state") is not None else None,
         merged=item.get("merged") if isinstance(item.get("merged"), bool) else None,
-        draft=bool(item.get("isDraft") or item.get("draft")),
-        review_decision=item.get("reviewDecision"), body=str(item.get("body") or ""),
-        url=str(item.get("url") or ""), head_ref_name=item.get("headRefName"),
-        head_ref_oid=item.get("headRefOid"), base_ref_name=item.get("baseRefName"),
-        merge_oid=(item.get("mergeCommit") or {}).get("oid") if isinstance(item.get("mergeCommit"), dict) else item.get("mergeCommitOid"),
+        body=str(item.get("body") or ""),
+        url=str(item.get("url") or ""),
     )
     if pr.merged is None:
         if item.get("mergedAt") or item.get("mergeCommit") or item.get("mergeCommitOid") or pr.state == "MERGED":

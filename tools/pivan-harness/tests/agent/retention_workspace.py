@@ -21,6 +21,13 @@ def git(root, *args):
                           text=True, env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1"}).stdout.strip()
 
 
+def clear_provenance_caches(provenance):
+    provenance._FILES.clear()
+    provenance._FILE_BYTES = 0
+    provenance._HISTORIES.clear()
+    provenance._HISTORY_BYTES = 0
+
+
 @pytest.fixture
 def workspace(tmp_path, monkeypatch, workspace_seed):
     root = tmp_path / "workspace"
@@ -34,9 +41,6 @@ def workspace(tmp_path, monkeypatch, workspace_seed):
     scratch = root / "tmp/E0005/T0001"
     scratch.mkdir(parents=True)
     (scratch / "evidence.log").write_text("intentional temporary evidence")
-    monkeypatch.setattr(retention, "participant_conflict", lambda *_args: None)
-    monkeypatch.setattr(retention, "live_use", lambda *_args: None)
-    monkeypatch.setattr(retention, "worktree_live_use", lambda *_args: None)
     monkeypatch.setattr(retention, "_CANCELLED", False)
     return root, task, scratch
 

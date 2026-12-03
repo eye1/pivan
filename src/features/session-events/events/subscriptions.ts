@@ -1,126 +1,26 @@
 import * as events from "../../../services/piRpcEvents";
-import { profileUiEventHandler } from "../../../lib/uiResponsivenessProfiler";
 import type { SessionEventSource } from "../application/index";
 
 export const sessionEventSource: SessionEventSource = {
   handlePublicationAvailable: (handler, sid) => events.onPublicationAvailable(handler, sid),
-  handleStatus: (handler, sid) =>
-    events.onPiRpcStatus(
-      (payload) => profileUiEventHandler("pi-rpc", "status", () => handler(payload)),
-      sid,
-    ),
-  handleText: (handler, sid) =>
-    events.onPiRpcText(
-      (payload) => profileUiEventHandler("pi-rpc", "text", () => handler(payload)),
-      sid,
-    ),
-  handleThinking: (handler, sid) =>
-    events.onPiRpcThinking(
-      (payload) => profileUiEventHandler("pi-rpc", "thinking", () => handler(payload)),
-      sid,
-    ),
-  handleThinkingEnd: (handler, sid) =>
-    events.onPiRpcThinkingEnd(
-      (payload) => profileUiEventHandler("pi-rpc", "thinking-end", () => handler(payload)),
-      sid,
-    ),
-  handleMessageEnd: (handler, sid) =>
-    events.onPiRpcMessageEnd(
-      (payload) => profileUiEventHandler("pi-rpc", "message-end", () => handler(payload)),
-      sid,
-    ),
-  handleToolUse: (handler, sid) =>
-    events.onPiRpcToolUse(
-      (payload) =>
-        profileUiEventHandler("pi-rpc", "tool-use", () => handler(payload), {
-          toolName: payload.name,
-        }),
-      sid,
-    ),
-  handleToolResult: (handler, sid) =>
-    events.onPiRpcToolResult(
-      (payload) =>
-        profileUiEventHandler("pi-rpc", "tool-result", () => handler(payload), {
-          isError: payload.isError,
-        }),
-      sid,
-    ),
-  handleQuestion: (handler, sid) =>
-    events.onPiRpcQuestion(
-      (payload) => profileUiEventHandler("pi-rpc", "question", () => handler(payload)),
-      sid,
-    ),
-  handleDone: (handler, sid) =>
-    events.onPiRpcDone(
-      (payload) => profileUiEventHandler("pi-rpc", "done", () => handler(payload)),
-      sid,
-    ),
-  handleAgentStart: (handler, sid) =>
-    events.onPiRpcAgentStart(
-      (payload) => profileUiEventHandler("pi-rpc", "agent-start", () => handler(payload)),
-      sid,
-    ),
-  handleAgentEnd: (handler, sid) =>
-    events.onPiRpcAgentEnd(
-      (payload) => profileUiEventHandler("pi-rpc", "agent-end", () => handler(payload)),
-      sid,
-    ),
-  handleToolOutputUpdate: (handler, sid) =>
-    events.onPiRpcToolOutputUpdate(
-      (payload) => profileUiEventHandler("pi-rpc", "tool-output-update", () => handler(payload)),
-      sid,
-    ),
-  handleQueueUpdate: (handler, sid) =>
-    events.onPiRpcQueueUpdate(
-      (payload) => profileUiEventHandler("pi-rpc", "queue-update", () => handler(payload)),
-      sid,
-    ),
-  handleProgress: (handler, sid) =>
-    events.onPiRpcProgress(
-      (payload) => profileUiEventHandler("pi-rpc", "progress", () => handler(payload)),
-      sid,
-    ),
-  handleCompactionStart: (handler, sid) =>
-    events.onPiRpcCompactionStart(
-      (payload) =>
-        profileUiEventHandler("pi-rpc", "compaction-start", () => handler(payload), {
-          reason: payload.reason,
-        }),
-      sid,
-    ),
-  handleCompactionEnd: (handler, sid) =>
-    events.onPiRpcCompactionEnd(
-      (payload) =>
-        profileUiEventHandler("pi-rpc", "compaction-end", () => handler(payload), {
-          reason: payload.reason,
-          aborted: payload.aborted,
-        }),
-      sid,
-    ),
-  handleResponse: (handler, sid) =>
-    events.onPiRpcResponse(
-      (payload) => profileUiEventHandler("pi-rpc", "response", () => handler(payload)),
-      sid,
-    ),
-  handleError: (handler, sid) =>
-    events.onPiRpcError(
-      (payload) =>
-        profileUiEventHandler("pi-rpc", "error", () => handler(payload), {
-          isContextOverflow: payload.isContextOverflow,
-        }),
-      sid,
-    ),
-  handleToolCallUpdate: (handler, sid) =>
-    events.onPiRpcToolCallUpdate(
-      (payload) =>
-        profileUiEventHandler("pi-rpc", "toolcall-update", () => handler(payload), {
-          toolName: payload.name,
-        }),
-      sid,
-    ),
-  handleWorkspaceCommands: (handler, sid) =>
-    events.onPiRpcWorkspaceCommands(
-      (payload) => profileUiEventHandler("pi-rpc", "workspace-commands", () => handler(payload)),
-      sid,
-    ),
+  handleStatus: (handler, sid) => events.onPiRpcStatus(handler, sid),
+  handleText: (handler, sid) => events.onPiRpcText(handler, sid),
+  handleThinking: (handler, sid) => events.onPiRpcThinking(handler, sid),
+  handleThinkingEnd: (handler, sid) => events.onPiRpcThinkingEnd(handler, sid),
+  handleMessageEnd: (handler, sid) => events.onPiRpcMessageEnd(handler, sid),
+  handleToolUse: (handler, sid) => events.onPiRpcToolUse(handler, sid),
+  handleToolResult: (handler, sid) => events.onPiRpcToolResult(handler, sid),
+  handleQuestion: (handler, sid) => events.onPiRpcQuestion(handler, sid),
+  handleDone: (handler, sid) => events.onPiRpcDone(handler, sid),
+  handleAgentStart: (handler, sid) => events.onPiRpcAgentStart(handler, sid),
+  handleAgentEnd: (handler, sid) => events.onPiRpcAgentEnd(handler, sid),
+  handleToolOutputUpdate: (handler, sid) => events.onPiRpcToolOutputUpdate(handler, sid),
+  handleQueueUpdate: (handler, sid) => events.onPiRpcQueueUpdate(handler, sid),
+  handleProgress: (handler, sid) => events.onPiRpcProgress(handler, sid),
+  handleCompactionStart: (handler, sid) => events.onPiRpcCompactionStart(handler, sid),
+  handleCompactionEnd: (handler, sid) => events.onPiRpcCompactionEnd(handler, sid),
+  handleResponse: (handler, sid) => events.onPiRpcResponse(handler, sid),
+  handleError: (handler, sid) => events.onPiRpcError(handler, sid),
+  handleToolCallUpdate: (handler, sid) => events.onPiRpcToolCallUpdate(handler, sid),
+  handleWorkspaceCommands: (handler, sid) => events.onPiRpcWorkspaceCommands(handler, sid),
 };

@@ -48,12 +48,12 @@ describe("Pivan storage namespace", () => {
   });
 
   it("removes both namespaces so a disabled legacy flag cannot be resurrected", () => {
-    localStorage.setItem("pivan.ui-blocking-profiler", "on");
-    localStorage.setItem("repohub-gui.ui-blocking-profiler", "on");
+    localStorage.setItem("pivan.test-flag", "on");
+    localStorage.setItem("repohub-gui.test-flag", "on");
 
-    removePivanStorageItem("ui-blocking-profiler");
+    removePivanStorageItem("test-flag");
 
-    expect(localStorage.getItem("pivan.ui-blocking-profiler")).toBeNull();
-    expect(localStorage.getItem("repohub-gui.ui-blocking-profiler")).toBeNull();
+    expect(localStorage.getItem("pivan.test-flag")).toBeNull();
+    expect(localStorage.getItem("repohub-gui.test-flag")).toBeNull();
   });
 });

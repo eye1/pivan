@@ -189,6 +189,19 @@ Resume has no model/thinking override controls and rejects old override effects 
 
 **Recorded-session shortcut.** Task Details can resume its recorded history directly; `useRecordedSessionResume` reuses this exact-file availability and open-membership recheck and the same `openPiSession` selected-history launch, so the dialog and shortcut share one behavior. Behavior and reasons: [Kanban workflows](kanban-workflows.md).
 
+<a id="reopening-open-sessions-on-launch"></a>
+
+## Reopening open sessions on launch
+
+With **Reopen AI sessions on launch** on (the default, App Settings → AI sessions), a cold app start reopens the AI sessions that were open in the selected workspace. It reuses exact-file Resume; it adds no launcher, worker persistence or lazy tabs.
+
+- **Record.** `pivan.open-ai-sessions.<workspace root>` in `localStorage` holds a versioned record of up to 64 entries: history path, kind (`ordinary`, `epic`, `creator`, `task`), label, last observed status (`running` or `idle`) and, for task entries, task path and run ID. It holds no transcript or draft content. `useOpenSessionRestore` keeps it current from tab and status changes, coalesced over 250 ms and not dependent on an exit handler, so a crash still leaves a usable set. A tab without a history file is not remembered; closing a tab removes its entry. Entries not yet reopened this run are kept.
+- **Cold start.** The record stores the native process ID (`frontend_recovery_begin`). A different ID means a cold start; the same ID (a frontend-only reset, see [reset recovery](frontend-reset-recovery.md)) restores nothing. The record is claimed for the current process before any restore, so a document reload mid-restore cannot restore twice. Unknown versions fail closed with a notice.
+- **Restore.** `planSessionRestore` (domain) routes entries; `runSessionRestore` (application) opens up to four at a time. Ordinary, epic and creator entries use `openPiSession({ resumeSession, restore })`, so a creator entry is history only. Task entries use `resumeKanbanSchedulerDispatcher({ task, restore })`, which keeps Kanban eligibility, Stop/Pause and live-worker checks. Restored tabs open in the background: selection, focus and the visible cockpit panel are not changed, and the existing automatic grouping applies.
+- **Continue.** Only entries last seen `running` receive one `Continue from where you left off.`, after history is ready and only when [`deriveResumeContinueDecision`](../src/shared/piResumeContinue.ts) allows it (the same awaits-operator-input suppression as Kanban Resume). Idle entries get no input. Manual Kanban Resume is unchanged.
+- **Skips.** A missing file, an already-open or owned history, an ineligible task, another workspace's entry or a malformed entry skips that entry only, with a dismissible notice naming up to three. Each outcome is traced through `tracePerformance("sessionRestore")`.
+- **Setting off.** Nothing is restored or continued and the record is removed. Switching it on later restores nothing until the next cold start.
+
 ## Preference sampling compatibility
 
 Ordinary preference values are render-captured. Guided defaults are sampled at their

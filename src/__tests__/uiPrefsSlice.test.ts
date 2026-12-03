@@ -45,6 +45,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     kanbanStayInKanbanByWorkspace: {},
     newSessionEpic: null,
     guidedCreateAutostart: false,
+    restoreOpenSessions: true,
     ...overrides,
   };
 }

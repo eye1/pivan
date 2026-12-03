@@ -40,6 +40,7 @@ import task_retention_worktrees as worktrees
 import task_retention_scheduled as scheduled
 import task_completion as completion
 from task_worktree_owner import claim_new
+from retention_workspace import clear_provenance_caches
 from test_rh_kanban_remote_ci import canonical
 from task_closure import record
 NOW = datetime(2026, 10, 29, 12, tzinfo=timezone.utc)
@@ -299,7 +300,7 @@ original_parse = json.loads
 def loads(value, *a, **kw):
     accounting['jsonParse:' + phase()] += 1
     return original_parse(value, *a, **kw)
-provenance.committed_file.cache_clear()
+clear_provenance_caches(provenance)
 source_sha = (source / '.source-revision').read_text().strip() if (source / '.source-revision').exists() else git(source, 'rev-parse', 'HEAD')
 source_diff = 'immutable source archive' if (source / '.source-revision').exists() else git(source, 'diff', '--stat')
 with patch.object(branches, 'provider_repository', lambda _: 'fixture/demo'), patch.object(branches, 'run', provider_run), \
