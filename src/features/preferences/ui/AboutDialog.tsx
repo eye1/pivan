@@ -39,7 +39,6 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const [toolError, setToolError] = useState<string | null>(null);
   const [aboutInfo, setAboutInfo] = useState<AboutInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // Native uptime is sampled once per About open; the local clock only ticks the display.
   const [uptimeAnchor, setUptimeAnchor] = useState<{ baseMs: number; receivedAt: number } | null>(
     null,
   );

@@ -47,7 +47,6 @@ pub(crate) fn ui_reload_count() -> u64 {
     UI_DOCUMENTS.reload_count()
 }
 
-/// Milliseconds since this native process was configured, or `None` when unknown.
 pub(crate) fn process_uptime_ms() -> Option<u64> {
     uptime_ms_between(*PROCESS_STARTED_AT.get()?, SystemTime::now())
 }
@@ -58,7 +57,6 @@ fn uptime_ms_between(started: SystemTime, now: SystemTime) -> Option<u64> {
 
 static START: Once = Once::new();
 static CLOCK: OnceLock<Instant> = OnceLock::new();
-// Wall clock, not `CLOCK`: a monotonic `Instant` may not advance across system sleep.
 static PROCESS_STARTED_AT: OnceLock<SystemTime> = OnceLock::new();
 static OS_VERSION: OnceLock<[i64; 3]> = OnceLock::new();
 static BOOT: OnceLock<String> = OnceLock::new();
