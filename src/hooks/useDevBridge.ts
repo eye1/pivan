@@ -12,6 +12,7 @@ import {
   type DevBridgeResult,
 } from "../services/devBridgeEvents";
 import { getAboutInfo } from "../services/about";
+import { closeWindowWithoutConfirmation, devRequestQuit } from "../services/quitConfirmation";
 import { observeRenderingStatus } from "../lib/renderingStatus";
 import { readBundledPromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
 import { getMemorySnapshot, selectWorkspaceRoot } from "../services/workspace";
@@ -627,9 +628,17 @@ export function useDevBridge() {
         case "set-window-bounds":
           await setWindowBounds(command);
           return windowBoundsResult();
+        case "request-quit": {
+          const source = command.source ?? "menu";
+          if (source !== "menu" && source !== "dock" && source !== "close-button") {
+            throw new Error("Quit source must be menu, dock or close-button");
+          }
+          await devRequestQuit(source);
+          return { ok: true };
+        }
         case "close-window":
           window.setTimeout(() => {
-            void getCurrentWindow().close();
+            void closeWindowWithoutConfirmation();
           }, 50);
           return { ok: true };
         case "get-memory":

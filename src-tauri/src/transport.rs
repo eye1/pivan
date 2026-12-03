@@ -50,6 +50,25 @@ pub(crate) fn complete_dev_bridge_command(
 }
 
 #[tauri::command]
+pub(crate) fn resolve_quit_confirmation(
+    app: AppHandle,
+    request_id: u64,
+    action: String,
+) -> Result<(), String> {
+    crate::quit_confirmation::resolve(&app, request_id, &action)
+}
+
+#[tauri::command]
+pub(crate) fn close_window_without_confirmation(app: AppHandle) {
+    app.exit(0);
+}
+
+#[tauri::command]
+pub(crate) fn dev_request_quit(app: AppHandle, source: String) -> Result<(), String> {
+    crate::quit_confirmation::dev_request(&app, &source)
+}
+
+#[tauri::command]
 pub(crate) async fn get_memory_snapshot() -> Result<memory_ops::MemorySnapshot, String> {
     tauri::async_runtime::spawn_blocking(memory_ops::get_memory_snapshot)
         .await

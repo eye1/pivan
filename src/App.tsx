@@ -25,6 +25,7 @@ import { CreateEntryModal } from "./features/workspace/ui/CreateEntryModal";
 import { DeleteEntryModal } from "./features/workspace/ui/DeleteEntryModal";
 import { RecentsPickerModal } from "./features/editor/ui/RecentsPickerModal";
 import { GlobalErrorBanners } from "./components/GlobalErrorBanners";
+import { QuitConfirmation } from "./components/QuitConfirmation";
 import { useShellLayout } from "./hooks/useShellLayout";
 import { useAppLifecycle } from "./hooks/useAppLifecycle";
 import { useDevBridge } from "./hooks/useDevBridge";
@@ -176,6 +177,7 @@ function App() {
         <CreateEntryModal />
         <DeleteEntryModal />
         <RecentsPickerModal />
+        <QuitConfirmation />
       </div>
     </PiSessionShellProvider>
   );
