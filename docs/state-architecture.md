@@ -18,7 +18,7 @@ This is the canonical agent-facing guide for Pivan Redux/state work. Read Quick 
 7. **Controlled views sync one-way from Redux.** Libraries with internal state (react-arborist, Monaco) are projections of Redux, not alternate sources of truth.
 8. **Every kept field must have a reader.** Add or keep a slice field only with at least one selector/component reader.
 9. **Keep reducers/selectors cheap.** Anything likely to exceed a frame or trigger bursty filesystem/backend work needs throttling, debouncing, cancellation, or backend async work.
-10. **Tests stay typed and real.** Do not exclude tests from TypeScript or skip failures to land a state refactor.
+10. **Tests stay typed and real.** Fix broken tests or delete them and record why. See the [A12 checks](frontend-lint-enforcement.md#a12-frontend-test-enforcement).
 
 ## Read-on-demand source map
 
@@ -56,7 +56,7 @@ This document owns the slice/local ownership boundary at a stable level. It inte
 
 ### A12 — Tests are typed
 
-No `tsconfig` exclusion of `src/__tests__`. No `it.skip` to dodge breakage. If a test breaks during a refactor, fix it or delete it with rationale.
+Fix broken tests or delete them and record why in the task trace. The [A12 checks](frontend-lint-enforcement.md#a12-frontend-test-enforcement) enforce test execution and type checking.
 
 ### A13 — One action per logical event; derivation over orchestration
 
@@ -490,7 +490,7 @@ When investigating freezes or watcher/action storms, inspect the raw `perf/*` tr
 - Shared test setup fails Node and DOM tests on react-redux selector-stability diagnostics regardless of selector name, and on Reselect input-selector instability. It preserves the original diagnostic text and forwards unrelated warnings normally. Warning spies must forward through the guard rather than silently replace it. React-redux's equality function still defines stability; these Provider props do not configure Reselect's separate input checks. Identity-function checks retain their framework defaults and are not stability failures; intentional Reselect pass-through identity opt-outs remain valid. Production Provider settings are unchanged.
 - Connected Session and Cockpit regressions mount stable activity, then ingest a tool result carrying its inline `diffPayload` and unrelated store traffic. They exercise real selector wiring and assert that the raw log reference stays stable; direct selector tests alone do not protect this render-time failure mode.
 - Integration smoke: use app/dev bridge only for runtime behavior Redux-only tests cannot cover.
-- Never use skipped tests or TypeScript exclusions as state-refactor escape hatches.
+- Repair broken tests or delete them with a reason; the [A12 checks](frontend-lint-enforcement.md#a12-frontend-test-enforcement) enforce this boundary.
 
 ## Adding or changing state checklist
 

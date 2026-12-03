@@ -5,6 +5,24 @@
 exercises detection, valid controls and file routing through ESLint itself; the same tests run in the
 normal Vitest CI shards. A green source baseline alone does not prove rejection.
 
+## A12 frontend test enforcement
+
+In `src/__tests__/`, `no-restricted-syntax` rejects `skip`, `skipIf`, `runIf`, `todo`,
+`only` and `fails` as test or suite modifiers or keys in a literal options argument.
+Fix the test or delete it and record why in the task trace. Inline ESLint directives
+cannot waive the rule. Only `src/__tests__/bundledPiToolPromptWording.test.ts` may use
+`.skipIf` to run only when the Pi bundle is present; its other restrictions still apply.
+
+`@typescript-eslint/ban-ts-comment` rejects `@ts-nocheck` and `@ts-ignore`; fix the
+underlying types. Use a described `@ts-expect-error` only to assert an intentional type
+error. `frontendTestDiscovery.test.ts` checks that `tsconfig.json` includes test sources
+and keeps type checking enabled.
+
+The syntax check recognizes `it`, `test`, `describe` and `suite`, including static
+qualified names and their `concurrent`, `sequential` and `shuffle` chains. It does not
+resolve aliases or computed names, follow option variables or spreads, or inspect Vitest
+configuration.
+
 <a id="resolved-feature-ownership-t0977"></a>
 
 ## Resolved feature ownership
