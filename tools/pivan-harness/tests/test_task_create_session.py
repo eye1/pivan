@@ -27,7 +27,7 @@ def test_defaults_preserve_idea_as_data_without_implying_implementation(channel)
     assert not (channel / "nope").exists()
 
 
-@pytest.mark.parametrize("task_type", ["optimize-ci", "remove-dormant-code"])
+@pytest.mark.parametrize("task_type", ["optimize-ci", "remove-dormant-code", "improve-architectural-guardrails", "dependency-audit"])
 def test_built_in_type_identity_survives_immutable_request_readback_and_replay(channel, task_type):
     value = {"epicId": "E0005", "idea": "one investment\n`literal`", "taskType": task_type}
     request_id = "f" * 32

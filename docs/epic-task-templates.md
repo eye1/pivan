@@ -1,13 +1,13 @@
 # Epic-local task templates
 
-Create task always offers General and its six built-in types, including **Optimize CI** and **Remove dormant code**. An existing epic
+Create task always offers General and the built-in types, including **Optimize CI**, **Remove dormant code** and **Dependency audit**. An existing epic
 can add guidance-only presets from `epics/<E000N-slug>/task-templates/*.md`.
 These are workspace-authored content, not installed scaffold defaults. They do
 not replace the common guided-creation contract, add form fields, or grant
 execution/release consent. With a valid epic-local preset selected, **Rough idea
 is optional**: Proceed starts clarification from its guidance and asks for
 material missing details. Additional text and supported ready screenshots are
-preserved. General and the six built-in types still need text or supported
+preserved. General and the built-in types still need text or supported
 ready screenshots; pending/invalid attachments block Proceed for every type.
 
 The initial Create prompt groups supplied context separately from common creation

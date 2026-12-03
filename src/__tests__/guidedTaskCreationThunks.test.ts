@@ -83,8 +83,8 @@ const workspace: WorkspaceSummary = {
 };
 
 const intake: GuidedCreateTaskIntake = {
-  idea: "Add high ROI tests.",
-  category: "increase-test-coverage",
+  idea: "Find rules that only live in prose.",
+  category: "improve-architectural-guardrails",
   target: { mode: "existing", epicId: "E0007" },
 };
 
@@ -699,7 +699,7 @@ describe("startGuidedCreateTaskSession", () => {
       rpcSessionId: "guided-create-task-20260615-230000Z",
       cockpitSessionId: 42,
     });
-    expect(payload.prompt).toContain("Task template: increase test coverage");
+    expect(payload.prompt).toContain("Task template: Improve architectural guardrails");
     expect(payload.prompt).not.toContain("pivan-harness task-start");
     expect(configureTaskAutostart).not.toHaveBeenCalled();
     expect(payload.prompt).toContain("Existing epic E0007-repohub-gui");
@@ -713,13 +713,13 @@ describe("startGuidedCreateTaskSession", () => {
       "guided-create-task-20260615-230000Z",
       JSON.stringify({
         type: "set_session_name",
-        name: "Create task · increase test coverage",
+        name: "Create task · Improve architectural guardrails",
       }),
       ["set_session_name"],
     );
     expect(piRpcSendInputMock).toHaveBeenCalledWith(
       "guided-create-task-20260615-230000Z",
-      expect.stringContaining("```text\nAdd high ROI tests.\n```"),
+      expect.stringContaining("```text\nFind rules that only live in prose.\n```"),
     );
 
     const state = store.getState() as RootState;
@@ -732,7 +732,7 @@ describe("startGuidedCreateTaskSession", () => {
     ).toBe(true);
     expect(state.harness.piRpcSessionIdByCockpitId[42]).toBe("guided-create-task-20260615-230000Z");
     expect(state.harness.piRpcSessionLabelByCockpitId[42]).toBe(
-      "Create task · increase test coverage",
+      "Create task · Improve architectural guardrails",
     );
     expect(state.harness.piRpcSessionLaunchIdentityByCockpitId[42]).toEqual({
       role: "creator",
@@ -776,7 +776,7 @@ describe("startGuidedCreateTaskSession", () => {
     const state = store.getState();
     expect(state.harness.piRpcSessionIdByCockpitId[42]).toBe("guided-create-task-20260615-230000Z");
     expect(state.harness.piRpcSessionLabelByCockpitId[42]).toBe(
-      "Create task · increase test coverage",
+      "Create task · Improve architectural guardrails",
     );
     expect(state.harness.liveCockpitSessionId).toBe(42);
     expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);

@@ -20,16 +20,17 @@ New sessions can take a model and a thinking-level override. Left unset, they us
 ![The New AI Session dialog in Create task mode](images/create-task-dialog.webp)
 
 - **Epic.** An existing epic, or **New epic — clarify with AI**.
-- **Task type.** **General task (no template)**, or one of six built-in types that start from a prepared brief:
+- **Task type.** **General task (no template)**, or one of the built-in types that start from a prepared brief:
 
-  | Type                                 | What it looks for                                        |
-  | ------------------------------------ | -------------------------------------------------------- |
-  | Friction scan                        | Task ideas from trouble recorded in recent sessions      |
-  | Increase test coverage               | Tests worth adding where coverage is thin                |
-  | Improve code abstraction/refactoring | Bounded refactors that do not change behavior            |
-  | Improve documentation                | Small documentation fixes and drift from recent changes  |
-  | Optimize CI                          | One evidence-led change to make CI faster or more stable |
-  | Remove dormant code                  | Unused code, tools and CI jobs worth deleting            |
+  | Type                                 | What it looks for                                         |
+  | ------------------------------------ | --------------------------------------------------------- |
+  | Friction scan                        | Task ideas from trouble recorded in recent sessions       |
+  | Improve code abstraction/refactoring | Bounded refactors that do not change behavior             |
+  | Improve documentation                | Less documentation within size limits, easier to navigate |
+  | Improve architectural guardrails     | Rules that live only in prose, turned into failing checks |
+  | Optimize CI                          | One evidence-led change to make CI faster or more stable  |
+  | Remove dormant code                  | Unused code, tools and CI jobs worth deleting             |
+  | Dependency audit                     | A read-only dependency review and agreed upgrade tasks    |
 
   An epic can add its own types as Markdown files in its `task-templates` folder. See [epic task templates](epic-task-templates.md).
 
