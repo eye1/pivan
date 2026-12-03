@@ -234,7 +234,6 @@ def test_push_rust_ci_provisions_node_before_native_pi_stories():
     assert node_setup in steps, "Rust native Pi stories require their own external Node runtime"
     assert steps.index("actions/checkout@v6") < steps.index(node_setup)
     assert steps.index(node_setup) < steps.index("      - name: Run Rust check")
-    assert "cargo test --workspace" in rust_job
 
 
 def test_nightly_macos_validation_declares_os_scoped_rust_cache_contract():
@@ -288,20 +287,42 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "cargo clippy --workspace --all-targets" in text
     assert "cargo build" in text
     assert "GH_TOKEN: ${{ github.token }}" in text
-    assert "cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1" in text
 
 
-def test_rust_timing_wraps_the_unchanged_suite_exactly_once():
-    text = WORKFLOW.read_text()
-    rust = text.split('          - id: rust-tests\n', 1)[1].split('    steps:', 1)[0]
-    command = 'cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1'
-    assert f'python3 scripts/rust_test_timing.py -- {command}' in rust
-    assert 'rustflags: -D warnings -W unreachable-pub' in rust
-    assert 'cargo build -p pivan --bin Pivan --manifest-path src-tauri/Cargo.toml' in rust
-    assert text.count(command) == 1
-    assert '--no-capture' not in rust
-    assert '--report-time' not in rust
-    assert 'nightly' not in rust
+def test_hosted_rust_tests_build_binary_then_run_the_whole_suite_once():
+    job = WORKFLOW.read_text().split("  rust-checks:", 1)[1].split("  required-ci:", 1)[0]
+    member = job.split("          - id: rust-tests\n", 1)[1].split("    steps:", 1)[0]
+    commands = member.split("command: |\n", 1)[1].splitlines()
+    assert "runs-on: ubuntu-latest" in job
+    assert "name: Rust Tests" in member
+    assert [line.strip() for line in commands] == [
+        "cargo build -p pivan --bin Pivan --manifest-path src-tauri/Cargo.toml",
+        '"${NEXTEST_BIN:?Verified nextest binary was not set}" nextest run --workspace '
+        "--manifest-path src-tauri/Cargo.toml --profile ci",
+    ]
+    profile = (ROOT / "src-tauri/.config/nextest.toml").read_text().splitlines()
+    assert "[profile.ci]" in profile
+    assert 'test-threads = "num-cpus"' in profile
+    assert "retries = 0" in profile
+    assert 'final-status-level = "slow"' in profile
+
+
+def test_hosted_rust_tests_log_capacity_and_verify_the_prebuilt_before_use():
+    job = WORKFLOW.read_text().split("  rust-checks:", 1)[1].split("  required-ci:", 1)[0]
+    capacity = "      - name: Runner capacity\n"
+    install = "      - name: Install verified cargo-nextest\n"
+    run = "      - name: Run Rust check\n"
+    assert job.index("Compatible Git for isolated fixtures") < job.index(capacity) < job.index(install) < job.index(run)
+    assert job.count("run: nproc") == 1
+    for step in (capacity, install):
+        block = job.split(step, 1)[1].split("      - name:", 1)[0]
+        assert "if: ${{ matrix.id == 'rust-tests' }}" in block
+    setup = job.split(install, 1)[1].split(run, 1)[0]
+    assert re.search(r'^          NEXTEST_VERSION: "\d+\.\d+\.\d+"$', setup, re.M)
+    assert re.search(r"^          NEXTEST_SHA256: [0-9a-f]{64}$", setup, re.M)
+    assert "shell: bash" in setup
+    checks = ('curl --fail', '"$NEXTEST_SHA256"', 'sha256sum -c -', 'tar -xzf', '>> "$GITHUB_ENV"')
+    assert [setup.index(text) for text in checks] == sorted(setup.index(text) for text in checks)
 
 
 def test_push_ci_bounds_every_job_and_preserves_rust_setup():

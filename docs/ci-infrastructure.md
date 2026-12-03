@@ -19,7 +19,9 @@ Merge admission does not read workflow bytes or classifiers: it uses the [saved 
 
 ## Routine push topology and caches
 
-**Topology.** One Node member (version, formatting, ESLint, production knip, TypeScript, Vite build), three Vitest shards (`npm test -- --shard=N/3`), two Linux harness batches plus a status-only `Harness tooling (Linux)` gate, one Rust format/guardrails/Clippy member and one strict-warning serial Rust tests member (which also links the normal binary). Classification runs scaffold and release-fragment checks under their own flags. Fewer runners does not imply faster CI.
+**Topology.** One Node member (version, formatting, ESLint, production knip, TypeScript, Vite build), three Vitest shards (`npm test -- --shard=N/3`), two Linux harness batches plus a status-only `Harness tooling (Linux)` gate, one Rust format/guardrails/Clippy member and one strict-warning **Rust Tests** member. Classification runs scaffold and release-fragment checks under their own flags. Fewer runners does not imply faster CI.
+
+**Hosted Rust tests.** On standard `ubuntu-latest`, the job logs `nproc`, links the normal `Pivan` binary, then runs the full workspace with the [nextest CI profile](../src-tauri/.config/nextest.toml): one process per test, CPU-count concurrency and no retries. The job verifies the pinned prebuilt Linux archive before invoking its binary outside the Cargo cache. The test log shows population and outcome counts, per-test times, and a final list of slow tests. The workspace currently has no doctests; if added, enroll them separately with `cargo test --doc` since nextest does not run them.
 
 **Supersession.** Each branch, `main` included, is one concurrency group with `cancel-in-progress: true`: a newer push cancels that branch's older pending or running CI. A cancelled run is never a pass. Its `always()` jobs (`Harness tooling (Linux)`, `Required CI`) can still conclude `failure`; protected-branch monitoring reads the run conclusion, shows it as Unavailable rather than Failed, offers no Repair and lets the newer run replace it ([latest-run verdict](monitoring-workflows.md#current-revision-and-retained-failure)).
 
@@ -78,13 +80,13 @@ Fast/final/focused runs emit additive stderr lines such as `Local CI timing: sta
 
 For attribution, use the [isolated focused runner](development-testing.md#isolated-focused-checks-and-failure-recovery) with `python3 -m pytest tools/pivan-harness/tests -q --durations=30`. Compare the same revision/profile, toolchain, host load and cache warmth, and retain an independent whole-run measurement such as `/usr/bin/time -p npm run ci:local-full`. Pytest durations expose setup/call/teardown cost; a nested suite appears as one call, so profile its explicit child test modules when needed. A faster focused suite does not establish sufficient final coverage or whole-run gain by itself; use the [adaptive validation rationale](development-testing.md#adaptive-validation-and-parallel-worktrees), retaining any explicit full-profile gate.
 
-### Serial Rust test-cost attribution
+### Local serial Rust test-cost attribution
 
-Routine hosted **Rust Tests** wraps its existing complete, serial Cargo invocation
-once with `scripts/rust_test_timing.py`. It streams ordinary stdout/stderr and adds
-a bounded slow-window ranking to the log and Actions step summary. Stable libtest's
-native `--report-time` remains nightly-only; this helper does not enable it, change
-capture, rerun individual cases, or change local fast/full/nightly profiles.
+For local serial diagnosis, `scripts/rust_test_timing.py` streams ordinary
+stdout/stderr and adds a bounded slow-window ranking. Stable libtest's native
+`--report-time` remains nightly-only; this helper does not enable it, change capture,
+rerun individual cases, or change local fast/full/nightly profiles. For hosted
+per-test times, use the [Rust Tests job log](#routine-push-topology-and-caches).
 
 For an isolated compiler-writing diagnostic, [admit the checkout](development-testing.md#checkout-local-compiler-reuse-and-admission) first:
 
@@ -103,8 +105,7 @@ rustc --version
 Optional `--report <existing-directory>/timing.json` before `--` writes bounded
 machine-readable evidence (managed work uses canonical task scratch evidence).
 Keep source SHA plus dirty inputs, Rust version, OS/load/cache warmth and suite
-selection with the result. Hosted output includes source/run/attempt/platform;
-setup logs identify the toolchain. Unknown cache warmth is explicitly unavailable.
+selection with the result. Record unknown cache warmth as unavailable.
 
 **Read the ranking as serial output windows, not native test-body durations.**
 Monotonic time between observed completions includes dispatch and pipe/logging
@@ -128,7 +129,7 @@ unmatched whole-suite runs.
 Child failures retain their status; cancellation forwards to and reaps the owned
 process group. A successful child with unknown/mismatched/incomplete output or a
 report-write failure exits2, never silently certifying attribution. Raw diagnostics
-remain only in normal command/Actions logs; the new report repeats parsed identities
+remain only in normal command logs; the report repeats parsed identities
 and counts, not captured fixture output or environment dumps. Run direct fixtures
 with `python3 -m unittest scripts.tests.test_rust_test_timing`; they are also enrolled
 in the ordinary portable harness suite.

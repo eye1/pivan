@@ -250,7 +250,7 @@ Examples, not a whitelist:
 
 ## CI infrastructure reference
 
-Runner, classifier, environment-isolation, toolchain/preflight and hosted-job changes read the complete [CI infrastructure](ci-infrastructure.md) page, which also owns local timing diagnostics and serial Rust test-cost attribution. Inspect current source and tests before changing behavior; code is not authority to waive policy.
+Runner, classifier, environment-isolation, toolchain/preflight and hosted-job changes read the complete [CI infrastructure](ci-infrastructure.md) page, which also owns local timing diagnostics, including serial Rust test-cost attribution. Inspect current source and tests before changing behavior; code is not authority to waive policy.
 
 ## Isolated focused checks and failure recovery
 

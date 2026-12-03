@@ -1,0 +1,7 @@
+[profile.ci]
+test-threads = "num-cpus"
+retries = 0
+fail-fast = false
+status-level = "pass"
+final-status-level = "slow"
+slow-timeout = "2s"

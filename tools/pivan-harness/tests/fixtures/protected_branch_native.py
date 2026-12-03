@@ -20,6 +20,10 @@ REVISION = "9f8bdb3241f813f4037cb37d5d170b2ae6d13444"
 NOW = "2026-11-05T20:00:00Z"
 
 
+def fixture_git(root, *args):
+    subprocess.run(["git", "-C", str(root), *args], check=True, stdout=subprocess.DEVNULL)
+
+
 def setup(root, task_scoped=False, correction=False, current_report=False, incremental_monitor=False, *, semantic_monitor=False):
     if type(semantic_monitor) is not bool or (semantic_monitor and any((task_scoped, correction, current_report, incremental_monitor))):
         raise ValueError("semantic_monitor must be a boolean exclusive fixture mode")
@@ -30,6 +34,7 @@ def setup(root, task_scoped=False, correction=False, current_report=False, incre
         if not (root / name).exists():
             (root / name).write_text("# Disposable protected-branch fixture\n")
     assert (root / "AGENTS.md").read_text() == "# Disposable protected-branch fixture\n", "Never adopt a live workspace"
+    (root / ".gitignore").write_text("/.pivan-state-log/\n")
     os.environ["PIVAN_WORKSPACE_ROOT"] = str(root)
     (root / ".agents/skills").mkdir(parents=True, exist_ok=True)
     task = root / "epics/E0007-fixture/T0280-incident"
@@ -100,7 +105,7 @@ def setup_task_scoped(root, task):
         "ciExpectations": {"schemaVersion": 2, "repositories": [record]}}) + "\n")
     for args in (("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "."),
                  ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Synthetic monitoring fixture")):
-        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+        fixture_git(root, *args)
 
 
 def setup_correction(root, task, *, semantic_monitor=False):
@@ -132,7 +137,7 @@ def setup_correction(root, task, *, semantic_monitor=False):
                 "outcomes": {"workflow:2": failed}, "history": []}
     Store(root).update(legacy)
     for args in (("add", "."), ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Synthetic combined corrective fixture")):
-        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+        fixture_git(root, *args)
     (root / "provider-state").write_text("healthy")
 
 
@@ -158,7 +163,7 @@ def setup_current_report(root, task):
                 "current": True, "state": "unavailable", "revision": "c" * 40, "failures": {}, "outcomes": {}, "history": []}
     Store(root).update(large_history)
     for args in (("add", "."), ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Synthetic complete current report")):
-        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+        fixture_git(root, *args)
 
 
 def setup_incremental_monitor(root, task, *, semantic_monitor=False):
@@ -177,7 +182,7 @@ def setup_incremental_monitor(root, task, *, semantic_monitor=False):
     Store(root).update(finite)
     for args in (('add', '.'), ('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
                                'commit', '-qm', 'Synthetic semantic monitor' if semantic_monitor else 'Synthetic2340-reference monitor workload')):
-        subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True)
+        fixture_git(root, *args)
 
 
 class Github:

@@ -233,7 +233,7 @@ jobs:
             native-deps: true
             command: |
               cargo build -p pivan --bin Pivan --manifest-path src-tauri/Cargo.toml
-              python3 scripts/rust_test_timing.py -- cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+              "${NEXTEST_BIN:?Verified nextest binary was not set}" nextest run --workspace --manifest-path src-tauri/Cargo.toml --profile ci
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -273,6 +273,24 @@ jobs:
       - name: Compatible Git for isolated fixtures
         if: ${{ matrix.id == 'rust-tests' }}
         run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
+      - name: Runner capacity
+        if: ${{ matrix.id == 'rust-tests' }}
+        run: nproc
+      - name: Install verified cargo-nextest
+        if: ${{ matrix.id == 'rust-tests' }}
+        shell: bash
+        env:
+          NEXTEST_VERSION: "0.9.152"
+          NEXTEST_SHA256: d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a
+        run: |
+          tool_dir="$(mktemp -d "$RUNNER_TEMP/nextest.XXXXXX")"
+          tag="cargo-nextest-$NEXTEST_VERSION"
+          asset="$tag-x86_64-unknown-linux-gnu.tar.gz"
+          curl --fail --silent --show-error --location --max-time 60 \
+            --output "$tool_dir/$asset" "https://github.com/nextest-rs/nextest/releases/download/$tag/$asset"
+          printf '%s  %s\n' "$NEXTEST_SHA256" "$tool_dir/$asset" | sha256sum -c -
+          tar -xzf "$tool_dir/$asset" -C "$tool_dir" cargo-nextest
+          printf 'NEXTEST_BIN=%s\n' "$tool_dir/cargo-nextest" >> "$GITHUB_ENV"
       - name: Run Rust check
         env:
           GH_TOKEN: ${{ github.token }}
