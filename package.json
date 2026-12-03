@@ -2,7 +2,7 @@
   "name": "pivan",
   "private": true,
   "license": "FSL-1.1-ALv2",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "type": "module",
   "scripts": {
     "dev": "vite",
