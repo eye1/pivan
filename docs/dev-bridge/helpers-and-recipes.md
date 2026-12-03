@@ -6,7 +6,7 @@ Read this page for a ready-made helper script or one of the small recipes below.
 
 ## Quit confirmation (development only)
 
-Send `raw '{"type":"request-quit","source":"menu"}'` to exercise the native user-quit entry point. Sources are `menu` (the default), `dock` and `close-button`; the last requests a real Tauri window close. A second menu/Dock request confirms, while repeated close-button requests keep one dialog. These synthetic requests do not prove trusted ⌘Q, menu or Dock input, or macOS shutdown/logout handling. `raw '{"type":"close-window"}'` remains a no-prompt programmatic exit; supervisor `stop` remains signal-based.
+Send `raw '{"type":"request-quit","source":"menu"}'` to exercise the native user-quit entry point. Sources are `menu` (the default), `dock` and `close-button`; the last requests a real Tauri window close. A second menu/Dock request confirms, while repeated close-button requests keep one dialog. These synthetic requests do not prove trusted ⌘Q, menu or Dock input, or macOS shutdown/logout handling. `raw '{"type":"close-window"}'` remains a no-prompt programmatic exit; supervisor `stop` remains signal-based. After a scenario quits the app, finish with [`stop --expect-exit`](../dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures).
 
 ## Minimal Pi bridge smoke
 

@@ -22,6 +22,9 @@ REPO = Path(__file__).resolve().parent.parent
 SCHEMA = "pivan.disposable-dev.v1"
 DEMO_MARKER = "# Disposable Pivan demo workspace\n"
 DEMO_BASE_MOCK = REPO / "demo/mocks/base.ts"
+CLEANUP_CONFIRMED = "owned process group stopped; endpoints closed; evidence retained"
+TERMINAL = ("stopped", "exited", "failed")
+EXPECTED_EXIT_WAIT = 30
 
 
 def write_receipt(run: Path, receipt: dict) -> None:
@@ -233,7 +236,7 @@ def cleanup(child: subprocess.Popen | None, receipt: dict) -> None:
             if listening:
                 receipt["remainingEndpoints"] = listening
                 raise RuntimeError(f"owned group stopped but endpoints still listen: {listening}; no foreign process was killed")
-            receipt["cleanup"] = "owned process group stopped; endpoints closed; evidence retained"
+            receipt["cleanup"] = CLEANUP_CONFIRMED
             return
         time.sleep(0.1)
     receipt["remainingPids"] = remaining
@@ -293,7 +296,7 @@ def supervise(run: Path, timeout: float, build_fd: int) -> int:
                 if stopped or (run / "stop").exists():
                     raise RuntimeError("stop requested before readiness")
                 if child.poll() is not None:
-                    receipt["launchExitCode"] = child.returncode
+                    receipt.update(launchExitCode=child.returncode, exitPhase="before-readiness")
                     raise RuntimeError(f"launch exited before readiness: {child.returncode}; see launch.log")
                 if time.monotonic() > deadline:
                     raise RuntimeError("readiness deadline exceeded; see readiness.log")
@@ -309,6 +312,7 @@ def supervise(run: Path, timeout: float, build_fd: int) -> int:
             write_receipt(run, receipt)
             while not stopped and not (run / "stop").exists():
                 if child.poll() is not None:
+                    receipt.update(launchExitCode=child.returncode, exitPhase="after-readiness")
                     raise RuntimeError(f"launch exited after readiness: {child.returncode}; see launch.log")
                 time.sleep(0.2)
         receipt["status"] = "stopped"
@@ -605,19 +609,37 @@ def start_admitted(args, target: Path | None, build_fd: int) -> int:
         raise
 
 
-def stop(run_dir: str) -> int:
+def wait_terminal(run: Path, seconds: float) -> dict:
+    deadline = time.monotonic() + seconds
+    receipt = read_receipt(run)
+    while receipt["status"] not in TERMINAL and time.monotonic() < deadline:
+        time.sleep(0.1)
+        receipt = read_receipt(run)
+    return receipt
+
+
+def planned_clean_exit(receipt: dict) -> bool:
+    return (receipt["status"] == "failed" and receipt.get("exitPhase") == "after-readiness"
+            and receipt.get("launchExitCode") == 0 and receipt.get("cleanup") == CLEANUP_CONFIRMED)
+
+
+def stop(run_dir: str, expect_exit: bool = False) -> int:
     run = Path(run_dir).resolve(strict=True)
     receipt = read_receipt(run)
-    if receipt["status"] not in ("stopped", "failed"):
+    if expect_exit and receipt["status"] not in TERMINAL:
+        receipt = wait_terminal(run, EXPECTED_EXIT_WAIT)
+    if receipt["status"] not in TERMINAL:
         (run / "stop").touch(exist_ok=True)
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline:
-            receipt = read_receipt(run)
-            if receipt["status"] in ("stopped", "failed"):
-                break
-            time.sleep(0.1)
+        receipt = wait_terminal(run, 30)
+    if expect_exit and planned_clean_exit(receipt):
+        receipt.update(status="exited", exitObservation=receipt.pop("error"),
+                       expectedExit="declared by stop --expect-exit; clean exit after readiness")
+        write_receipt(run, receipt)
     print(json.dumps(receipt, indent=2))
-    return 0 if receipt["status"] == "stopped" else 1
+    if expect_exit and receipt["status"] != "exited":
+        print("ERROR: expected a clean app exit after readiness with confirmed cleanup; see receipt", file=sys.stderr)
+        return 1
+    return 0 if receipt["status"] in ("stopped", "exited") else 1
 
 
 def main() -> int:
@@ -651,9 +673,10 @@ def main() -> int:
     demo.add_argument("--timeout", type=float, default=180, help="readiness seconds (default 180)")
     shutdown = commands.add_parser("stop", help="request owned cleanup; retain all evidence")
     shutdown.add_argument("--run-dir", required=True)
+    shutdown.add_argument("--expect-exit", action="store_true", help="the scenario quits the app itself: wait for that exit and succeed only for exit 0 after readiness with confirmed cleanup")
     args = parser.parse_args()
     if args.command == "stop":
-        return stop(args.run_dir)
+        return stop(args.run_dir, args.expect_exit)
     if not 0 < args.timeout <= 1800:
         parser.error("timeout must be > 0 and <= 1800 seconds")
     if args.command == "demo-open":

@@ -51,6 +51,13 @@ if mode == 'ambient-call':
     assert call.returncode == 0 and call.stdout == 'pivan-harness 0.1.50\n', call
 subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"])
 (run / "app-pid").write_text(str(os.getpid()))
+if mode in ('exit-after-ready', 'crash-after-ready'):
+    import threading
+    def quit_when_asked():
+        while not (run / 'quit').exists():
+            time.sleep(0.05)
+        os._exit(0 if mode == 'exit-after-ready' else 3)
+    threading.Thread(target=quit_when_asked, daemon=True).start()
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args): pass
     def do_GET(self):
@@ -554,6 +561,72 @@ if __name__ == "__main__":'''))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(launcher.read_receipt(run), receipt)
         self.assertEqual((old_target / 'sentinel').read_text(), 'old compiled state')
+
+    def start_then_quit(self, instance, mode, settle=False):
+        result = self.start(instance, mode=mode)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run = self.scratch / instance
+        (run / 'quit').touch()
+        if settle:
+            self.assertEqual(launcher.wait_terminal(run, 20)['status'], 'failed', self.diagnostics(run))
+        return run
+
+    def test_expected_clean_exit_after_readiness_stops_successfully(self):
+        run = self.start_then_quit('quit', 'exit-after-ready')
+        result = self.invoke('stop', '--run-dir', str(run), '--expect-exit')
+        self.assertEqual(result.returncode, 0, result.stderr + self.diagnostics(run))
+        receipt = launcher.read_receipt(run)
+        self.assertEqual(receipt['status'], 'exited')
+        self.assertEqual((receipt['launchExitCode'], receipt['exitPhase']), (0, 'after-readiness'))
+        self.assertIn('launch exited after readiness: 0', receipt['exitObservation'])
+        self.assertNotIn('error', receipt)
+        self.assertEqual(receipt['cleanup'], launcher.CLEANUP_CONFIRMED)
+        self.assert_process_not_running(receipt['appPid'])
+        again = self.invoke('stop', '--run-dir', str(run), '--expect-exit')
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(launcher.read_receipt(run), receipt)
+
+    def test_unexpected_or_unclean_exit_after_readiness_still_fails(self):
+        for instance, mode, extra in (('undeclared', 'exit-after-ready', ()),
+                                      ('nonzero', 'crash-after-ready', ('--expect-exit',))):
+            with self.subTest(instance=instance):
+                run = self.start_then_quit(instance, mode, settle=not extra)
+                result = self.invoke('stop', '--run-dir', str(run), *extra)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                receipt = launcher.read_receipt(run)
+                self.assertEqual(receipt['status'], 'failed')
+                self.assertEqual(receipt['exitPhase'], 'after-readiness')
+                self.assertEqual(receipt['launchExitCode'], 0 if mode == 'exit-after-ready' else 3)
+                self.assertNotIn('expectedExit', receipt)
+
+    def test_expect_exit_refuses_exit_before_readiness(self):
+        self.assertEqual(self.start(mode='prep-failure').returncode, 42)
+        run = self.scratch / 'one'
+        result = self.invoke('stop', '--run-dir', str(run), '--expect-exit')
+        self.assertEqual(result.returncode, 1, result.stderr)
+        receipt = launcher.read_receipt(run)
+        self.assertEqual((receipt['status'], receipt['exitPhase']), ('failed', 'before-readiness'))
+
+    def test_expect_exit_without_app_exit_stops_but_fails(self):
+        result = self.start()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run = self.scratch / 'one'
+        with patch.object(launcher, 'EXPECTED_EXIT_WAIT', 0.3), patch('builtins.print'):
+            self.assertEqual(launcher.stop(str(run), expect_exit=True), 1)
+        receipt = launcher.read_receipt(run)
+        self.assertEqual(receipt['status'], 'stopped')
+        self.assert_process_not_running(receipt['appPid'])
+
+    def test_expect_exit_refuses_unconfirmed_cleanup(self):
+        run = self.scratch / 'uncertain'
+        run.mkdir()
+        receipt = dict(schema=launcher.SCHEMA, runDir=str(run), status='failed', launchExitCode=0,
+                       exitPhase='after-readiness', error='launch exited after readiness: 0; see launch.log',
+                       cleanup='cleanup incomplete; remaining owned PIDs: [12345]')
+        launcher.write_receipt(run, receipt)
+        result = self.invoke('stop', '--run-dir', str(run), '--expect-exit')
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(launcher.read_receipt(run), receipt)
 
     def test_presentation_is_explicit_scrubbed_and_recorded_without_credentials(self):
         self.env['PIVAN_DEV_PRESENT_WINDOW'] = '1'
