@@ -253,3 +253,18 @@ fn main_window_uses_supported_background_mitigation() {
         Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
     ));
 }
+
+#[test]
+fn process_uptime_measures_wall_clock_elapsed_and_refuses_backwards_clock() {
+    use std::time::UNIX_EPOCH;
+    let started = UNIX_EPOCH + Duration::from_secs(1_000);
+    assert_eq!(uptime_ms_between(started, started), Some(0));
+    assert_eq!(
+        uptime_ms_between(started, started + Duration::from_millis(312_999)),
+        Some(312_999)
+    );
+    assert_eq!(
+        uptime_ms_between(started, started - Duration::from_secs(1)),
+        None
+    );
+}

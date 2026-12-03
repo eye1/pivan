@@ -115,6 +115,7 @@ export interface AboutInfo {
   buildMode: string;
   commitSha: string | null;
   uiReloadCount: number;
+  processUptimeMs: number | null;
   workspaceRoot: string | null;
   devInstanceId: string | null;
   devPort: string | null;

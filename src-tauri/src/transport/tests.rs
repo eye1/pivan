@@ -64,6 +64,19 @@ fn about_projects_native_ui_reload_snapshot_as_camel_case_number() {
 }
 
 #[test]
+fn about_projects_native_process_uptime_as_camel_case_milliseconds_or_null() {
+    let _env = env_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let _roots = IsolatedWorkspaceRootGuard::set(dir.path(), dir.path());
+    let info = collect_about_info(None);
+    let expected = crate::lifecycle_diagnostics::process_uptime_ms();
+    assert_eq!(info.process_uptime_ms, expected);
+    let value = serde_json::to_value(info).unwrap();
+    assert_eq!(value["processUptimeMs"].as_u64(), expected);
+    assert!(value.get("process_uptime_ms").is_none());
+}
+
+#[test]
 fn cross_capability_commands_preserve_state_and_refuse_unowned_effects() {
     let _env = env_guard();
     let dir = tempfile::tempdir().unwrap();

@@ -47,6 +47,7 @@ describe("about service", () => {
       buildMode: "dev",
       commitSha: "abc1234",
       uiReloadCount: 2,
+      processUptimeMs: 312999,
       workspaceRoot: "/workspace",
       devInstanceId: "t0676",
       devPort: "15123",

@@ -29,6 +29,7 @@ pub(crate) struct AboutInfo {
     build_mode: String,
     commit_sha: Option<String>,
     ui_reload_count: u64,
+    process_uptime_ms: Option<u64>,
     workspace_root: Option<String>,
     dev_instance_id: Option<String>,
     dev_port: Option<String>,
@@ -149,6 +150,7 @@ fn collect_about_info(resource_dir: Option<std::path::PathBuf>) -> AboutInfo {
             .or(option_env!("VERGEN_GIT_SHA"))
             .map(str::to_string),
         ui_reload_count: crate::lifecycle_diagnostics::ui_reload_count(),
+        process_uptime_ms: crate::lifecycle_diagnostics::process_uptime_ms(),
         workspace_root,
         dev_instance_id,
         dev_port,

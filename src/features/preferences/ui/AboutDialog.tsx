@@ -9,6 +9,7 @@ import { getLatestStartupDiagnostics } from "../../onboarding/diagnostics";
 import { formatWorkspaceSelectionDiagnostics } from "../../onboarding/domain/workspaceSelectionDiagnostics";
 import {
   buildDiagnosticSummary,
+  formatProcessUptime,
   formatRuntimeTool,
   groupRuntimeTools,
   valueOrDash,
@@ -38,6 +39,10 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const [toolError, setToolError] = useState<string | null>(null);
   const [aboutInfo, setAboutInfo] = useState<AboutInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [uptimeAnchor, setUptimeAnchor] = useState<{ baseMs: number; receivedAt: number } | null>(
+    null,
+  );
+  const [nowMs, setNowMs] = useState(0);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const startupDiagnostics = getLatestStartupDiagnostics();
   const startupWarnings = startupDiagnostics.warnings;
@@ -50,7 +55,12 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
     void getAboutInfo()
       .then((info) => {
         if (!cancelled) {
+          const receivedAt = Date.now();
           setAboutInfo(info);
+          setUptimeAnchor(
+            info.processUptimeMs === null ? null : { baseMs: info.processUptimeMs, receivedAt },
+          );
+          setNowMs(receivedAt);
           setLoadError(null);
         }
       })
@@ -63,6 +73,12 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!uptimeAnchor) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [uptimeAnchor]);
 
   useEffect(() => {
     let cancelled = false;
@@ -160,6 +176,16 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
               <div className="about-build-reloads">
                 <dt>UI reloads</dt>
                 <dd>{aboutInfo ? aboutInfo.uiReloadCount : "Loading…"}</dd>
+              </div>
+              <div className="about-build-running-time">
+                <dt>Running time</dt>
+                <dd>
+                  {!aboutInfo
+                    ? "Loading…"
+                    : uptimeAnchor
+                      ? formatProcessUptime(uptimeAnchor.baseMs + (nowMs - uptimeAnchor.receivedAt))
+                      : "—"}
+                </dd>
               </div>
             </dl>
           </section>

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AboutInfo, RuntimeToolDiagnostic } from "../shared/diagnostics";
 import {
   buildDiagnosticSummary,
+  formatProcessUptime,
   formatRuntimeTool,
   groupRuntimeTools,
 } from "../features/preferences/domain/aboutSummary";
@@ -21,6 +22,7 @@ const ABOUT_INFO: AboutInfo = {
   buildMode: "development",
   commitSha: null,
   uiReloadCount: 0,
+  processUptimeMs: 0,
   workspaceRoot: "/ws",
   devInstanceId: null,
   devPort: null,
@@ -180,5 +182,23 @@ describe("About runtime tool presentation", () => {
     const npmIndex = groupLines.findIndex((line) => line.startsWith("  npm:"));
     expect(groupLines[npmIndex - 1]).toMatch(/^ {2}External Node:/);
     expect(groupLines[npmIndex]).toContain("not bundled with Pivan");
+  });
+});
+
+describe("formatProcessUptime", () => {
+  it.each([
+    [0, "0s"],
+    [59_999, "59s"],
+    [60_000, "1m 0s"],
+    [312_000, "5m 12s"],
+    [3_599_999, "59m 59s"],
+    [3_600_000, "1h 0m"],
+    [8_040_000, "2h 14m"],
+    [86_399_999, "23h 59m"],
+    [86_400_000, "1d 0h"],
+    [274_800_000, "3d 4h"],
+    [-5, "0s"],
+  ])("formats %i ms as %s", (ms, expected) => {
+    expect(formatProcessUptime(ms)).toBe(expected);
   });
 });
