@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/codexa-bh/pivan/blob/main/src-tauri/harness-skills/.agents/skills/task/kanban.schema.json",
+  "$id": "https://github.com/eye1/pivan/blob/main/src-tauri/harness-skills/.agents/skills/task/kanban.schema.json",
   "title": "Pivan Kanban operational state",
   "type": "object",
   "description": "Required known v1 fields remain validated; additional fields are retained opaque JSON, never authority.",

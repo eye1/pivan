@@ -46,7 +46,7 @@ Start consent. Stop/Pause, worker ownership and successor consent remain separat
 
 Genuine operator approval may authorize an exact-path workspace maintenance edit or supplied-package installation **and its publication** in the selected primary workspace without a new task, worktree or PR. Examples include an epic reference edit, a tracked `.gitkeep` removal or an existing custom skill installed unchanged, scripts included. Approval to edit or install alone is not publication approval. Judge suitability from the actual conversation and exact diff, not extensions, keywords, flags or a semantic tool classifier. Developing or changing source, scripts, configuration or workflows, policy/safety/visibility decisions and risky mutations retain ordinary task/PR/gates; this is not permission to label development as maintenance.
 
-Before publication or recovery, read the [workspace-publish command contract](https://github.com/codexa-bh/pivan/blob/main/docs/pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740)
+Before publication or recovery, read the [workspace-publish command contract](https://github.com/eye1/pivan/blob/main/docs/pivan-harness-cli.md#explicit-workspace-maintenance-publication-t1740)
 and `pivan-harness workspace-publish --help`. That contract owns exact-file selection,
 Git admission, result states and original-commit observation/resume. Review and
 report the exact files and diff, then use only the managed command. Preserve partial
@@ -112,7 +112,7 @@ You may deviate from the files, functions or local design a packet proposes when
 - Use the repository's established smoke recipe. Before establishing or materially changing smoke coverage, tooling or strategy (or when no recipe exists), read `smoke-testing/SKILL.md`.
 - Put task artifacts in task scratch via `pivan-harness task-scratch path <task> --category evidence|disposable --create`: compact logs, inspected captures and reproduction inputs are `evidence`; rebuildable app/binary/runtime bulk is `disposable`. Never infer a category from a name.
 - Never share mutable build output between worktrees. Before reusing a build, verify it matches the current source, config, dependencies and toolchain; otherwise rebuild. Before closing, keep only the failed or unknown reproduction data that cannot be rebuilt.
-- Retention periods, cleanup and recovery are owned by [task scratch docs](https://github.com/codexa-bh/pivan/blob/main/docs/task-scratch.md#automatic-terminal-task-retention); you never clean scratch yourself.
+- Retention periods, cleanup and recovery are owned by [task scratch docs](https://github.com/eye1/pivan/blob/main/docs/task-scratch.md#automatic-terminal-task-retention); you never clean scratch yourself.
 
 ## Worktree topology
 

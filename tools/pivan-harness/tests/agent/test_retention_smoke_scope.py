@@ -14,7 +14,7 @@ from worktree_paths import worktree_path
 def scoped(workspace, tmp_path, monkeypatch):
     branches, root, task, primary, _, metadata, provider = make_branch_fixture(
         workspace, tmp_path, monkeypatch, name="pivan")
-    monkeypatch.setattr(branches, "provider_repository", lambda _url: "codexa-bh/pivan")
+    monkeypatch.setattr(branches, "provider_repository", lambda _url: "eye1/pivan")
     def api(_budget, _primary, endpoint):
         if "/pulls?" in endpoint:
             return provider["prs"]
@@ -23,7 +23,7 @@ def scoped(workspace, tmp_path, monkeypatch):
         if "/branches/" in endpoint:
             return {"name": "t0001-feature", "protected": False,
                     "commit": {"sha": git(primary, "ls-remote", "origin", "refs/heads/t0001-feature").split()[0]}}
-        return {"id": 1397, "full_name": "codexa-bh/pivan", "default_branch": "main"}
+        return {"id": 1397, "full_name": "eye1/pivan", "default_branch": "main"}
     monkeypatch.setattr(branches, "api", api)
     manifest = root / "tmp/E0005/T0001/retention-smoke/allowlist.json"
     manifest.parent.mkdir(parents=True)

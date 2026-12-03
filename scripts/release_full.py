@@ -737,7 +737,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     publish = sub.add_parser("publish", help="Package unified installer PKG, tag, and create GitHub release")
     publish.add_argument("--version", required=True)
-    publish.add_argument("--repo", default="codexa-bh/pivan")
+    publish.add_argument("--repo", default="eye1/pivan")
     publish.add_argument("--base", default="main")
     publish.add_argument("--tag")
     sign_group = publish.add_mutually_exclusive_group()
@@ -754,7 +754,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     status = sub.add_parser("status", help="Summarize release readiness without mutating state")
     status.add_argument("--version", help="Release version to inspect; defaults to package.json version")
-    status.add_argument("--repo", default="codexa-bh/pivan")
+    status.add_argument("--repo", default="eye1/pivan")
     status.add_argument("--base", default="main")
     status.add_argument("--tag")
     status.add_argument("--json", action="store_true", help="Print machine-readable JSON instead of text")

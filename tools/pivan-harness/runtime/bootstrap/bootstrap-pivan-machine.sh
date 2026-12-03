@@ -2,7 +2,7 @@
 set -u
 
 ROOT_DIR="${PIVAN_WORKSPACE_ROOT:-$(pwd -P)}"
-GUI_REMOTE="${PIVAN_GUI_REMOTE:-git@github.com:codexa-bh/pivan.git}"
+GUI_REMOTE="${PIVAN_GUI_REMOTE:-git@github.com:eye1/pivan.git}"
 RUNTIME_ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 REPOSITORY_PATH_RESOLVER="$RUNTIME_ROOT/repository_paths.py"
 if [ -n "${PIVAN_GUI_PATH:-}" ]; then

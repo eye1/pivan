@@ -8,6 +8,9 @@ on:
     branches:
       - "**"
 
+permissions:
+  contents: read
+
 # Keep each branch isolated from the others while a newer push to the same branch,
 # main included, cancels its older pending or running CI. Main classification
 # covers every change since the last Required CI-green main commit, so a cancelled
