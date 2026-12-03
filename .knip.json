@@ -18,6 +18,8 @@
     "scripts/demo_mock_compose.mjs!",
     "scripts/demo_scene.mjs!",
     "scripts/check_no_demo_in_bundle.mjs!",
+    "scripts/check_notices_in_bundle.mjs!",
+    "scripts/generate-third-party-notices.mjs!",
     "demo/mocks/*.ts!",
     "src/demo/sceneFormat.ts!",
     "src/demo/sceneRunner.ts!",

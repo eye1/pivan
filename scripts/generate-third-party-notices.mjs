@@ -138,7 +138,7 @@ function rustNotices(pkg) {
 function rustComponents() {
   const target =
     process.env.TAURI_ENV_TARGET_TRIPLE ||
-    execFileSync("rustc", ["-vV"], { encoding: "utf8" }).match(/^host: (\S+)$/m)?.[1];
+    execFileSync("cargo", ["-vV"], { encoding: "utf8", cwd: native }).match(/^host: (\S+)$/m)?.[1];
   if (!target) throw new Error("Could not determine the Rust build target");
   const metadata = JSON.parse(
     execFileSync(
