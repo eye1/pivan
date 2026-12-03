@@ -286,9 +286,8 @@ headers and state-log failures. Native singleton process tests separately cover
 one-winner admission, stable inode identity, exit/crash/restart and fail-safe storage;
 see [production admission](../git-workflows.md#production-singleton-admission-t1471).
 Transport's connected diagnostic story samples memory and writes a fixture capture
-without modifying authored files. Dev bridge tests retain production allowlist and
-identity-bound Inspector refusal/revocation coverage. There are no cleanup/restart
-effects to test (removed by T1285).
+without modifying authored files. Dev bridge tests cover the production
+capture-only allowlist. There are no cleanup/restart effects to test.
 
 “Does a memory sample authorize killing a process?” No: `memory_ops`
 only observes and assembles diagnostics; the domain values classify display facts.

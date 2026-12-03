@@ -199,7 +199,6 @@
         "src/scheduler_observations",
         "src/screenshot_ops",
         "src/state_log",
-        "src/web_inspector_ops",
         "src/webview_origin"
       ]
     },
@@ -503,7 +502,7 @@
     {
       "capability": "dev-bridge",
       "layer": "outer",
-      "role": "Loopback development bridge transport: bounded request/result correlation and the two status/revoke-only inspection routes. No generic production invocation.",
+      "role": "Loopback development bridge transport: bounded request/result correlation. No generic production invocation.",
       "units": [
         "src/dev_bridge"
       ]
@@ -512,10 +511,6 @@
   "nativeOpsEdges": {
     "src/managed_git_tools.rs": {
       "workspace_ops": "Read selected workspace for canonical diagnostic store routing only; no Git mutation or task ownership admission."
-    },
-    "src/dev_bridge.rs": {
-      "memory_ops": "Fresh native app birth identity for the closed inspection status/revoke transport; no cached footprint or process discovery authorizes effects.",
-      "web_inspector_ops": "Direct main-WebView status and disable-only revocation without frontend/DOM mediation; no inspection-enable wire command."
     },
     "src/git_background.rs": {
       "git_ops": "Run fixed cleanup/pull effects behind the existing Git mutex, selected-root preference and resource admission."
@@ -537,7 +532,6 @@
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/lib.rs": {
-      "web_inspector_ops": "Registers the public main-WebView inspection adapter.",
       "ci_monitor_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "dev_process_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "epic_task_template_ops": "Static Tauri composition/registration/delegation to this native owner.",
@@ -577,7 +571,6 @@
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/transport.rs": {
-      "web_inspector_ops": "Maps typed inspection commands to the native main-WebView adapter.",
       "ci_monitor_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "dev_process_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "epic_task_template_ops": "Static Tauri composition/registration/delegation to this native owner.",
@@ -638,9 +631,6 @@
       "outer:task-start-commands": "Static registration of the task-start command adapter; composition is its only caller.",
       "outer:watching": "Static command/state/startup wiring to the named native owner (including resolved re-export origin).",
       "outer:workspace": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-    },
-    "outer:dev-bridge": {
-      "outer:native-platform": "The two status/revoke-only inspection routes: bind requests to fresh native app birth identity and delegate only main-WebView readback and explicit disable; no enable route, cached footprint or process discovery."
     },
     "outer:git": {
       "outer:native-platform": "Record bounded automatic sequence facts only after existing authoritative effect admission; reads never schedule Git.",

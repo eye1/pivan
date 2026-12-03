@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 
-from retention_workspace import retention, git, NOW, proven_close
+from retention_workspace import retention, git, NOW, proven_close, clear_provenance_caches
 import task_retention_provenance as provenance
 
 
@@ -24,7 +24,7 @@ def test_noisy_candidate_uses_one_object_child_not_one_per_revision(workspace, m
     def launch(args, *a, **kw):
         calls.append(args)
         return original(args, *a, **kw)
-    provenance.committed_file.cache_clear()
+    clear_provenance_caches(provenance)
     with monkeypatch.context() as m:
         m.setattr(subprocess, 'Popen', launch)
         first = provenance.snapshot(root, [task], scratch=True)
@@ -39,7 +39,7 @@ def test_noisy_candidate_uses_one_object_child_not_one_per_revision(workspace, m
 def test_head_change_during_batch_or_cached_snapshot_refuses(workspace, monkeypatch, warm):
     root, task, _ = workspace
     proven_close(root, task, NOW - timedelta(days=8))
-    provenance.committed_file.cache_clear()
+    clear_provenance_caches(provenance)
     if warm:
         provenance.snapshot(root, [task], scratch=True)
     original = provenance.prefetch

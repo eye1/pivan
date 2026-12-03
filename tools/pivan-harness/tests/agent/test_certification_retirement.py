@@ -60,7 +60,7 @@ def test_ordinary_public_creation_work_completion_preserves_optional_records(tmp
                          + "\nAccepted fixture completion; tests did not fail. No protected bypass performed.\n")
     created = json.loads((task / "kanban.json").read_text())
     if dispatcher:
-        metadata = {**gates.owner("kanban_transition").empty_metadata(), **created}
+        metadata = dict(created)
         metadata.update(currentLane="Coding", substate="Running")
         metadata["scheduler"] = gates.owner("kanban_transition").empty_scheduler()
         metadata["scheduler"].update(runState="failed", lastOutcome="Original failed engineering observation")

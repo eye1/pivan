@@ -140,7 +140,7 @@ def test_terminal_age_preserves_recent_scratch_and_red_history(resources):
     assert git(primary, "show-ref") == refs
 
 
-@pytest.mark.parametrize("protection", ["lock", "live", "reopened", "cancelled"])
+@pytest.mark.parametrize("protection", ["lock", "reopened", "cancelled"])
 def test_terminal_age_does_not_override_current_safety(resources, monkeypatch, protection):
     root, task, scratch, _, path, metadata = resources
     receipt_path = ownership.registration(path) / ownership.NAME
@@ -150,8 +150,6 @@ def test_terminal_age_does_not_override_current_safety(resources, monkeypatch, p
     retention.sweep(root, apply=True, now=NOW)
     if protection == "lock":
         (task / ".lock").write_text("{}")
-    elif protection == "live":
-        monkeypatch.setattr(retention, "worktree_live_use", lambda *_args: "fixture live use")
     elif protection == "cancelled":
         monkeypatch.setattr(retention, "_CANCELLED", True)
     else:
@@ -160,7 +158,7 @@ def test_terminal_age_does_not_override_current_safety(resources, monkeypatch, p
         save_task(root, task, metadata)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert scratch.exists(), result
-    if protection in ("lock", "live"):
+    if protection == "lock":
         assert not path.exists() and result["counts"]["deleted"] == 1, result
     else:
         assert path.exists() and result["counts"]["deleted"] == 0, result
@@ -182,8 +180,8 @@ def test_new_resource_uses_same_owner_closed_at_without_observation_grace(resour
     assert next(row for row in rows if row["target"] == str(second))["eligibleAt"] == policy.iso(NOW + timedelta(hours=6))
 
 
-@pytest.mark.parametrize("race", ["reopen", "owner", "cancel", "late-use", "head"])
-def test_apply_revalidates_lifecycle_ownership_and_live_use_at_boundary(resources, monkeypatch, race):
+@pytest.mark.parametrize("race", ["reopen", "owner", "cancel", "head"])
+def test_apply_revalidates_lifecycle_ownership_at_boundary(resources, monkeypatch, race):
     root, task, scratch, _, path, metadata = resources
     receipt_path = ownership.registration(path) / ownership.NAME
     receipt = ownership.owner(path)
@@ -191,8 +189,6 @@ def test_apply_revalidates_lifecycle_ownership_and_live_use_at_boundary(resource
     receipt_path.write_text(json.dumps(receipt))
     retention.sweep(root, apply=True, now=NOW)
     original = worktrees.remove
-    late = {"claimed": False}
-    monkeypatch.setattr(retention, "worktree_live_use", lambda *_args: "late target claim" if late["claimed"] else None)
     def racing_remove(*args, **kwargs):
         if race == "reopen":
             metadata["currentLane"] = "Coding"
@@ -206,13 +202,11 @@ def test_apply_revalidates_lifecycle_ownership_and_live_use_at_boundary(resource
         elif race == "head":
             (path / "source.txt").write_text("late commit")
             git(path, "commit", "-am", "late commit")
-        else:
-            late["claimed"] = True
         return original(*args, **kwargs)
     monkeypatch.setattr(worktrees, "remove", racing_remove)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
     assert scratch.exists(), result
-    if race in ("late-use", "head", "reopen"):
+    if race in ("head", "reopen"):
         assert not path.exists() and result["counts"]["deleted"] == 1, result
     else:
         assert path.exists() and result["counts"]["deleted"] == 0, result

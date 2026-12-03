@@ -18,13 +18,16 @@ def test_overdue_cleanup_ignores_activity_preserving_scratch(resources, monkeypa
     close(root, task, metadata, NOW)
     retention.sweep(root, apply=True, now=NOW)
     if activity == "receipt":
-        monkeypatch.setattr(retention, "participant_conflict", lambda *_: "recycled participant PGID")
-        monkeypatch.setattr(retention, "worktree_participant_conflict", lambda *_: "recycled participant PGID")
+        (root / "tmp/.pivan-maintenance/participant-unknown.json").write_text("{malformed activity receipt")
     elif activity == "probe":
-        def unavailable(*_):
-            raise OSError("process probe unavailable")
-        monkeypatch.setattr(retention, "participant_conflict", unavailable)
-        monkeypatch.setattr(retention, "worktree_live_use", unavailable)
+        original = retention.command
+
+        def no_activity_probe(args):
+            if args[0] in ("ps", "lsof"):
+                pytest.fail("scheduled worktree expiry probed activity")
+            return original(args)
+
+        monkeypatch.setattr(retention, "command", no_activity_probe)
     elif activity == "task-lock":
         (task / ".lock").write_text("retained lock")
     elif activity == "git-lock":

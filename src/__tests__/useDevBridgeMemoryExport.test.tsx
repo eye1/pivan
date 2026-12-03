@@ -84,9 +84,7 @@ describe("retained bridge memory export", () => {
         resolveMemory = resolve;
       }),
     );
-    act(() =>
-      bridge.handler!({ type: "memory-diagnostic-export", limit: 15, requestId: "memory-test" }),
-    );
+    act(() => bridge.handler!({ type: "memory-diagnostic-export", requestId: "memory-test" }));
     await waitFor(() => expect(getMemorySnapshot).toHaveBeenCalledOnce());
     act(() =>
       store.dispatch(
@@ -114,6 +112,7 @@ describe("retained bridge memory export", () => {
     expect(result.ok).toBe(true);
     expect(result.export.schemaVersion).toBe("pivan.memory-diagnostic.v2");
     expect(result.export.generatedVia).toBe("dev-bridge");
+    expect(result.export).not.toHaveProperty("profiler");
     expect(result.export.bounds.rawPromptContentIncluded).toBe(false);
     expect(result.export.dom.toolOutputViewports).toEqual([]);
     expect(result.export.dom.lifecycle).toMatchObject({

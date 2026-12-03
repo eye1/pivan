@@ -15,9 +15,9 @@ background only, not a required read; the guide owns current behavior.
 - `useDevBridgeMemoryExport.test.tsx` exercises the real bridge hook, store and v2
   sampler with About closed. It samples current review roots after native collection,
   excludes raw text and preserves state; native sampling failures stay explicit.
-- Shared memory export/ownership and Inspector suites protect schema/privacy bounds
-  and native opt-in truth. Settings, preference/storage, action-log and profiler tests
-  retain namespace, permissive defaults and disabled instrumentation coverage.
+- Shared memory export/ownership suites protect schema/privacy bounds. Settings,
+  preference/storage and action-log tests retain namespace, permissive defaults
+  and disabled instrumentation coverage.
 - `preferencesWorkflows`, `serviceInvokeWrappers` and `aboutService` protect retained
   clipboard, codec and typed native payload/error contracts.
 - `frontendFeatureBoundaries` enforces inward capability direction, private workflows
@@ -32,5 +32,5 @@ To add a diagnostic export field, start at
 `shared/diagnostics/memoryDiagnosticExport.ts` for schema/redaction/bounds, then the
 explicit bridge input and relevant outer sampler. Direct projection tests need
 fixture values; the connected bridge test covers sampling order and current store
-reads without an About modal. About's ordinary diagnostic summary and Inspector
-control remain separate owners, not alternate memory-export paths.
+reads without an About modal. About's ordinary diagnostic summary is not an
+alternate memory-export path.

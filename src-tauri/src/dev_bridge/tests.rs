@@ -98,71 +98,15 @@ fn capture_only_endpoint_list_is_narrow() {
             "GET /health",
             "POST /command capture-self",
             "POST /command memory-diagnostic-export",
-            "POST /command web-inspector-status",
-            "POST /command web-inspector-revoke",
-            "POST /command ui-profiler-*"
         ]
     );
 }
 
 #[test]
-fn inspection_contract_is_closed_identity_bound_and_cannot_enable() {
-    use serde_json::json;
-    for (command, expected) in [
-        ("web-inspector-status", None),
-        ("web-inspector-revoke", Some(false)),
-    ] {
-        let valid = json!({"type": command, "expectedAppIdentity": "123:456"});
-        assert_eq!(
-            super::inspection_action(&valid, "123:456").unwrap(),
-            expected
-        );
-        assert_eq!(
-            super::inspection_action(&valid, "123:999").unwrap_err().0,
-            409
-        );
-        for (field, value) in [
-            ("enabled", json!(true)),
-            ("enabled", json!(false)),
-            ("pid", json!(123)),
-            ("requestId", json!(123)),
-            ("responseTimeoutMs", json!(true)),
-            ("window", json!("other")),
-            ("expectedAppIdentity", json!(null)),
-            ("expectedAppIdentity", json!(123)),
-            ("type", json!("web-inspector-enable")),
-            ("type", json!("set_web_inspector_enabled")),
-        ] {
-            let mut invalid = valid.clone();
-            invalid[field] = value;
-            assert_eq!(
-                super::inspection_action(&invalid, "123:456").unwrap_err().0,
-                400
-            );
-        }
-        let mut missing = valid;
-        missing
-            .as_object_mut()
-            .unwrap()
-            .remove("expectedAppIdentity");
-        assert_eq!(
-            super::inspection_action(&missing, "123:456").unwrap_err().0,
-            400
-        );
-    }
-}
-
-#[test]
 fn capture_only_safe_commands_are_diagnostics_only() {
-    assert!(is_capture_only_safe_command("web-inspector-status"));
-    assert!(is_capture_only_safe_command("web-inspector-revoke"));
-    assert!(!is_capture_only_safe_command("web-inspector-enable"));
-    assert!(!is_capture_only_safe_command("set_web_inspector_enabled"));
+    assert!(is_capture_only_safe_command("capture-self"));
     assert!(is_capture_only_safe_command("memory-diagnostic-export"));
-    assert!(is_capture_only_safe_command("ui-profiler-enable"));
-    assert!(is_capture_only_safe_command("ui-profiler-disable"));
-    assert!(is_capture_only_safe_command("ui-profiler-reset"));
-    assert!(is_capture_only_safe_command("ui-profiler-summary"));
+    assert!(!is_capture_only_safe_command("unknown-command"));
     assert!(!is_capture_only_safe_command("dispatch"));
     assert!(!is_capture_only_safe_command("open-cockpit"));
     assert!(!is_capture_only_safe_command("get-rendering-status"));

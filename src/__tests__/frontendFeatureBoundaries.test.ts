@@ -181,7 +181,6 @@ describe("real-config resolved feature boundaries", () => {
       for (const code of [
         "export type { MemorySnapshot } from '../../../services/workspace';",
         "export * from '../../../lib/memoryDiagnosticExport';",
-        "export * from '../../../lib/uiResponsivenessProfiler';",
         "export * from '../hooks/useWorkspaceDriftCheck';",
         "import type { RootState } from '../../../store/store';",
       ])

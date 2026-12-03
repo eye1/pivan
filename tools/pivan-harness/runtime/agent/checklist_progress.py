@@ -65,7 +65,3 @@ def derived_progress_percent(content: str) -> int:
         return 0
     checked, total = summarize_phase_leaves(content)
     return (200 * checked + total) // (2 * total) if total else 0
-
-
-def has_unchecked_phase_items(content: str) -> bool:
-    return any(re.match(r"^\s*[-*+]\s+\[ \](?:\s|$)", line) for line in phase_lines(content))

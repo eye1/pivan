@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from checklist_progress import derived_progress_percent, summarize_phase_leaves, has_unchecked_phase_items
+from checklist_progress import derived_progress_percent, summarize_phase_leaves
 
 ROOT = Path(__file__).resolve().parents[4]
 FIXTURES = json.loads((ROOT / 'tooling/fixtures/checklist-progress.json').read_text())
@@ -50,9 +50,9 @@ Test.
 ```
 '''
     assert load('rh-checklist')._verify_content(content, tmp_path / 'checklist.md') == []
-    assert not has_unchecked_phase_items(content)
+    assert summarize_phase_leaves(content) == (1, 1)
     pending_child = content.replace('- [-] Removed', '- [-] Parent\n  - [ ] Child')
-    assert has_unchecked_phase_items(pending_child)
+    assert summarize_phase_leaves(pending_child) == (1, 2)
     assert load('rh-checklist')._verify_content(pending_child, tmp_path / 'checklist.md') == []
 
 
@@ -62,7 +62,6 @@ def test_finalizer_changes_only_lifecycle_and_never_adds_progress(tmp_path):
         path = tmp_path / 'checklist.md'
         content = f'## Status: 🟡 In progress\n{metadata}## Phases\n- [-] Removed\n'
         path.write_text(content)
-        assert not finalizer.checklist_has_unchecked_phase_items(path)
         assert finalizer.set_checklist_done(path)
         from task_closure import fact
         closed = path.read_text()
@@ -72,11 +71,9 @@ def test_finalizer_changes_only_lifecycle_and_never_adds_progress(tmp_path):
         assert closed == expected
         assert not finalizer.set_checklist_done(path)
         assert path.read_text() == closed
-    path.write_text('## Phases\n- [-] Parent\n  + [ ] Pending\n')
-    assert finalizer.checklist_has_unchecked_phase_items(path)
 
 
 def test_rounded_hundred_does_not_grant_readiness():
     content = next(case['content'] for case in FIXTURES if case['name'] == 'fraction-199-200')
     assert derived_progress_percent(content) == 100
-    assert has_unchecked_phase_items(content)
+    assert summarize_phase_leaves(content) == (199, 200)

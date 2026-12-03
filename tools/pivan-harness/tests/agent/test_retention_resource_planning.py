@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from retention_workspace import retention, proven_close, NOW, git
+from retention_workspace import retention, proven_close, NOW, git, clear_provenance_caches
 import task_retention_provenance as provenance
 import task_retention_scheduled as scheduled
 from test_terminal_worktree_retention import close
@@ -36,7 +36,7 @@ def test_resource_free_tasks_receive_no_lifecycle_probes(workspace, monkeypatch,
 
     monkeypatch.setattr(provenance, "git", probe)
     monkeypatch.setattr(retention, "read_task", read)
-    provenance.committed_file.cache_clear()
+    clear_provenance_caches(provenance)
     started = time.monotonic()
     result = retention.sweep(root, apply=True, now=NOW)
     measurement = {"catalog": size, "seconds": round(time.monotonic() - started, 3),

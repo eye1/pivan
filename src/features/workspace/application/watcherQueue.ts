@@ -9,20 +9,14 @@ interface WatcherTiming {
 }
 export interface WatcherQueueObserver {
   scheduled(timing: WatcherTiming): void;
-  dispatched(timing: WatcherTiming, durationMs: number, metadata: Record<string, unknown>): void;
+  dispatched(timing: WatcherTiming, durationMs: number): void;
 }
 
 export function createWatcherQueue(clock: WatcherClock, observer: WatcherQueueObserver) {
   const schedules = new Map<string, { cancel: () => void; firstScheduledAt: number }>();
   let disposed = false;
   return {
-    schedule(
-      targetName: string,
-      work: () => void,
-      delayMs = 50,
-      maxWaitMs: number | null = 250,
-      metadata?: () => Record<string, unknown>,
-    ) {
+    schedule(targetName: string, work: () => void, delayMs = 50, maxWaitMs: number | null = 250) {
       if (disposed) return;
       const previous = schedules.get(targetName);
       previous?.cancel();
@@ -36,9 +30,8 @@ export function createWatcherQueue(clock: WatcherClock, observer: WatcherQueueOb
         if (disposed) return;
         schedules.delete(targetName);
         const startedAt = clock.now();
-        const extraMetadata = metadata?.() ?? {};
         work();
-        observer.dispatched(timing, clock.now() - startedAt, extraMetadata);
+        observer.dispatched(timing, clock.now() - startedAt);
       }, timing.delayMs);
       schedules.set(targetName, { cancel, firstScheduledAt });
     },
