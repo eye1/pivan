@@ -4,11 +4,13 @@ import {
   useCallback,
   useEffect,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
   type ReactElement,
   type ReactNode,
+  type Ref,
 } from "react";
 import { createPortal } from "react-dom";
 
@@ -17,12 +19,18 @@ const DEFAULT_CLOSE_DELAY_MS = 1200;
 const COPY_FEEDBACK_RESET_MS = 1600;
 type CopyFeedbackState = "idle" | "copied" | "failed";
 
+export type CopyableStatusTooltipHandle = {
+  dismiss: () => void;
+  focusOpener: () => void;
+};
+
 type CopyableStatusTooltipProps = {
   hint: string;
   tooltip: string;
   children: ReactElement;
   trigger?: "separate" | "child";
   content?: ReactNode;
+  ref?: Ref<CopyableStatusTooltipHandle>;
   surfaceClassName?: string;
   copyLabel?: string;
   footerAction?: { label: string; onClick: () => void };
@@ -35,6 +43,7 @@ export function CopyableStatusTooltip({
   children,
   trigger = "separate",
   content,
+  ref,
   surfaceClassName,
   copyLabel = "Copy details",
   footerAction,
@@ -77,6 +86,7 @@ export function CopyableStatusTooltip({
     cancelClose();
     setOpen(false);
   }, [cancelOpen, cancelClose]);
+  useImperativeHandle(ref, () => ({ dismiss, focusOpener }), [dismiss, focusOpener]);
   const reveal = () => {
     cancelOpen();
     cancelClose();

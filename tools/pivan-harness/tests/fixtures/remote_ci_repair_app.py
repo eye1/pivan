@@ -35,6 +35,7 @@ def second_epic(workspace):
 
 def environment(run, workspace):
     assert (workspace / "AGENTS.md").read_text() == "# Disposable task-created smoke workspace\n"
+    prepare_model_catalog(run)
     source = run / "repositories/repair-fixture"; source.mkdir()
     git(source, "init", "-b", "main"); git(source, "config", "user.name", "Fixture"); git(source, "config", "user.email", "fixture@example.invalid")
     (source / "README.md").write_text("# Synthetic source; no real provider\n")
@@ -85,6 +86,27 @@ Lane/state: Done / Complete. Next action: independent observation, never automat
     (root / "provider.json").write_text(json.dumps({"sha": sha}))
     (root / "original-before.json").write_text(json.dumps({p.name: p.read_text() for p in task.iterdir()}))
     git(workspace, "add", "."); git(workspace, "commit", "-m", "Seed receipt-less isolated protected nightly"); git(workspace, "push", "origin", "HEAD:main")
+
+
+def prepare_model_catalog(run):
+    core = run / "core"
+    (core / "extensions").mkdir(parents=True)
+    (core / "package.json").write_text('{"type":"module"}\n')
+    (core / "extensions/loader.js").write_text(
+        'export function loadExtensions() { throw new Error("Fixture has no extensions"); }\n'
+    )
+    (core / "model-runtime.js").write_text('''
+export class ModelRuntime {
+  static async create({ allowModelNetwork, refreshOnCreate }) {
+    if (allowModelNetwork || refreshOnCreate) throw new Error("Fixture has no provider network");
+    return new ModelRuntime();
+  }
+  async getAvailable() {
+    return [{ provider: "fixture", id: "worker", reasoning: true, availableThinkingLevels: ["off", "high"] }];
+  }
+  isUsingOAuth() { return false; }
+}
+''')
 
 
 def query(workspace, args, timeout=None):

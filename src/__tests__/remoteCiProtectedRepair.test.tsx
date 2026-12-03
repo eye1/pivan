@@ -1,10 +1,14 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { renderWithProviders as render } from "./test-utils";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
+import { openIndicatorDetails, renderWithProviders as render } from "./test-utils";
 import type { BranchHealthSnapshot } from "../shared/monitoring";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
-import { RemoteCiRepairAction } from "../features/monitoring/ui/RemoteCiRepairAction";
-import type { RemoteCiRepairInspection, ProtectedRepairRun } from "../services/remoteCiRepair";
+import type {
+  RemoteCiRepairInspection,
+  RemoteCiRepairHandler,
+  ProtectedRepairRun,
+} from "../services/remoteCiRepair";
 import { inspectRemoteCiRepair } from "../services/remoteCiRepair";
 import { branchSnapshot, describeIndicator, protectedBranch } from "./factories/branchHealth";
 vi.mock("../services/remoteCiRepair", () => ({ inspectRemoteCiRepair: vi.fn() }));
@@ -87,6 +91,26 @@ function emptyInspection(): RemoteCiRepairInspection {
   };
 }
 
+const indicator = () => screen.getByRole("status", { name: /^Remote CI/ });
+const dialog = () => screen.getByRole("dialog", { name: "Repair Nightly macOS Validation" });
+function clickRepair() {
+  fireEvent.click(screen.getByRole("button", { name: "Repair Nightly macOS Validation" }));
+}
+function openRepair() {
+  openIndicatorDetails(indicator());
+  clickRepair();
+}
+function renderIndicator(onRepair: RemoteCiRepairHandler) {
+  return render(
+    <RemoteCiIndicator
+      snapshot={snapshot()}
+      inFlight={false}
+      lastError={null}
+      onRepair={onRepair}
+    />,
+  );
+}
+
 describe("explicit protected no-job repair", () => {
   it("shows honest run diagnosis, keeps exact explicit create gesture and Cancel focus", async () => {
     vi.mocked(inspectRemoteCiRepair).mockResolvedValue(emptyInspection());
@@ -99,9 +123,9 @@ describe("explicit protected no-job repair", () => {
       replayed: false,
       nextAction: "Observe current attempt",
     });
-    render(<RemoteCiRepairAction run={selectedRun} onRepair={onRepair} />);
-    fireEvent.click(screen.getByRole("button", { name: "Repair Nightly macOS Validation" }));
-    await screen.findByRole("combobox");
+    renderIndicator(onRepair);
+    openRepair();
+    await within(dialog()).findByRole("combobox");
     expect(screen.getByRole("status", { name: "Failed run diagnosis" }).textContent).toMatch(
       /Attempt 2 failed with no jobs. Cause unavailable/,
     );
@@ -110,9 +134,10 @@ describe("explicit protected no-job repair", () => {
     );
     expect(onRepair).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("button", { name: "Repair Nightly macOS Validation" })).toHaveFocus();
-    fireEvent.click(screen.getByRole("button", { name: "Repair Nightly macOS Validation" }));
-    await screen.findByRole("combobox");
+    expect(indicator()).toHaveFocus();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    openRepair();
+    await within(dialog()).findByRole("combobox");
     fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
     await screen.findByText(/current attempt 3 is running; task retained/);
     expect(onRepair).toHaveBeenCalledTimes(1);
@@ -136,8 +161,8 @@ describe("explicit protected no-job repair", () => {
       if (damage === "foreign-url") fresh.runFailure!.runUrl = "https://example.invalid";
       vi.mocked(inspectRemoteCiRepair).mockResolvedValue(fresh);
       const onRepair = vi.fn();
-      render(<RemoteCiRepairAction run={selectedRun} onRepair={onRepair} />);
-      fireEvent.click(screen.getByRole("button", { name: "Repair Nightly macOS Validation" }));
+      renderIndicator(onRepair);
+      openRepair();
       await screen.findByRole("alert");
       expect(screen.queryByRole("combobox")).toBeNull();
       expect(onRepair).not.toHaveBeenCalled();
@@ -150,8 +175,8 @@ describe("explicit protected no-job repair", () => {
       ),
     );
     const onRepair = vi.fn();
-    render(<RemoteCiRepairAction run={selectedRun} onRepair={onRepair} />);
-    fireEvent.click(screen.getByRole("button", { name: "Repair Nightly macOS Validation" }));
+    renderIndicator(onRepair);
+    openRepair();
     expect((await screen.findByRole("alert")).textContent).toMatch(/current attempt 3 is running/);
     expect(onRepair).not.toHaveBeenCalled();
   });
@@ -237,27 +262,34 @@ describe("exact failed protected-link repair projection", () => {
       destinationDiagnostics: [],
     });
     render(
-      <RemoteCiIndicator snapshot={value} inFlight={false} lastError={null} onRepair={onRepair} />,
+      <StrictMode>
+        <RemoteCiIndicator snapshot={value} inFlight={false} lastError={null} onRepair={onRepair} />
+      </StrictMode>,
     );
-    fireEvent.focus(screen.getByRole("status"));
+    openIndicatorDetails(indicator());
     expect(inspectRemoteCiRepair).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
     await waitFor(() => expect(copy).toHaveBeenCalledTimes(1));
     expect(copy.mock.calls[0][0]).toBe(
       describeIndicator({ snapshot: value, inFlight: false, lastError: null }).tooltip,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Repair Nightly macOS Validation" }));
-    await screen.findByRole("combobox");
-    expect(inspectRemoteCiRepair).toHaveBeenCalledTimes(1);
+    clickRepair();
+    expect(screen.queryByRole("dialog", { name: "Status indicator details" })).toBeNull();
+    expect(dialog()).toHaveAttribute("aria-modal", "true");
+    expect(dialog()).toHaveFocus();
+    await within(dialog()).findByRole("combobox");
+    expect(inspectRemoteCiRepair).toHaveBeenCalledExactlyOnceWith(selectedRun);
     fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
-    const filter = screen.getByRole("textbox", { name: "Filter Choose repair model" });
-    filter.focus();
-    fireEvent.keyDown(filter, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Choose repair model" })).toBeNull();
-    expect(screen.getByRole("combobox")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("combobox")).toBeNull();
-    fireEvent.keyDown(document, { key: "Escape" });
+    const picker = screen.getByRole("dialog", { name: "Choose repair model" });
+    const pickerCancel = within(picker).getByRole("button", { name: "Cancel" });
+    pickerCancel.focus();
+    fireEvent.keyDown(pickerCancel, { key: "Escape" });
+    expect(picker).not.toBeInTheDocument();
+    expect(dialog()).toHaveFocus();
+    expect(within(dialog()).getByRole("combobox")).toBeInTheDocument();
+    fireEvent.keyDown(dialog(), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(indicator()).toHaveFocus();
     expect(onRepair).not.toHaveBeenCalled();
   });
 });
