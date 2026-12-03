@@ -273,6 +273,28 @@ def record_root(env: dict | None = None) -> Path:
     return Path(workspace).resolve(strict=True) / ".pivan-state-log" / "git-operations"
 
 
+APP_SUPPORT = Path("Library/Application Support/com.pivan.app")
+
+
+def managed_roots(env: dict) -> list[Path]:
+    home = env.get("HOME", "")
+    support = Path(home) / APP_SUPPORT if home and Path(home).is_absolute() else None
+    candidates = [env.get("PIVAN_WORKSPACE_ROOT"),
+                  env.get("PIVAN_REPOSITORIES_ROOT") or (support and str(support / "repositories")),
+                  env.get("PIVAN_WORKTREE_ROOT") or (support and str(support / "worktrees"))]
+    return [Path(value).resolve() for value in candidates if value and Path(value).is_absolute()]
+
+
+def outside_managed_roots(repository: dict, env: dict) -> bool:
+    if repository.get("reason") is not None:
+        return False
+    paths = [repository.get("checkout")] + [(repository.get(key) or {}).get("path")
+                                             for key in ("gitDir", "commonDir")]
+    paths = [Path(path) for path in paths if isinstance(path, str)]
+    roots = managed_roots(env)
+    return bool(paths) and not any(path == root or root in path.parents for path in paths for root in roots)
+
+
 class OperationStore:
 
     def __init__(self, env: dict | None = None, *, create: bool = True):
@@ -1059,10 +1081,12 @@ def run_git(executable: str, args: list[str], *, producer: str = "managed-adapte
     try:
         store = OperationStore(env)
         prefix, category, supported = operation_prefix(args)
-        writer = store.begin(category, repository_identity(executable, prefix, supported, env),
-                             operation_context(env), env.get("PIVAN_GIT_PARENT_OPERATION"),
-                             producer=producer, operation_id=operation_id)
-        env["PIVAN_GIT_PARENT_OPERATION"] = writer.record["operationId"]
+        repository = repository_identity(executable, prefix, supported, env)
+        if not outside_managed_roots(repository, env):
+            writer = store.begin(category, repository, operation_context(env),
+                                 env.get("PIVAN_GIT_PARENT_OPERATION"),
+                                 producer=producer, operation_id=operation_id)
+            env["PIVAN_GIT_PARENT_OPERATION"] = writer.record["operationId"]
     except Exception:
         if store:
             store.unavailable()
