@@ -10,6 +10,7 @@ import type { ProjectTreeNode } from "./types";
 import { Sidebar } from "./surfaces/Sidebar";
 import { EditorArea } from "./surfaces/EditorArea";
 import { PiSessionShellProvider } from "./surfaces/PiSessionPanel";
+import { SessionRestore } from "./app/SessionRestore";
 import { WorkspaceSetupWizard } from "./features/onboarding/ui/WorkspaceSetupWizard";
 import { hydrateSelectedWorkspace } from "./features/workspace";
 
@@ -85,6 +86,7 @@ function App() {
 
   return (
     <PiSessionShellProvider>
+      <SessionRestore />
       <div
         className="app-shell"
         style={{

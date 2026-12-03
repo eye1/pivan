@@ -1,7 +1,10 @@
 import { formatTaskPiSessionLabel } from "../domain/sessionLabel";
 import { evaluateDispatcherEligibility as deriveSingleCardDispatcherEligibility } from "../domain/index";
 import type { KanbanMetadata } from "../../../shared/kanban";
-import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import {
+  RESUME_CONTINUE_INPUT,
+  deriveResumeContinueDecision,
+} from "../../../shared/piResumeContinue";
 import { PiRpcPreSpawnRejection } from "../../../shared/piRpcStartup";
 import type { KanbanTask as TaskSummary, TaskStartClaim } from "../domain/runContract";
 import type { KanbanStartRequest, KanbanRunCapabilities } from "./runCapabilities";
@@ -98,44 +101,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         "read current Pi model",
       )})`;
     }
-  }
-
-  type KanbanResumeAutoPromptDecision = {
-    shouldSend: boolean;
-    reason: string;
-  };
-
-  function meaningfulResumeActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry | null {
-    if (entry.type === "status") return null;
-    if (entry.type === "text" && entry.delta.trim().length === 0) return null;
-    if (entry.type === "thinking" && entry.delta.trim().length === 0) return null;
-    if (entry.type === "user-input" && entry.text.trim().length === 0) return null;
-    return entry;
-  }
-
-  function shouldSuppressResumeAutoPrompt(entry: PiRpcActivityEntry): boolean {
-    if (entry.type === "text") return true;
-    if (entry.type === "question") return true;
-    return entry.type === "compact" && entry.originalType === "text";
-  }
-
-  function deriveKanbanResumeAutoPromptDecision(
-    entries: PiRpcActivityEntry[],
-  ): KanbanResumeAutoPromptDecision {
-    const latestMeaningful = [...entries].reverse().find(meaningfulResumeActivityEntry);
-    if (!latestMeaningful) {
-      return { shouldSend: true, reason: "no meaningful preserved-session activity was available" };
-    }
-    if (shouldSuppressResumeAutoPrompt(latestMeaningful)) {
-      return {
-        shouldSend: false,
-        reason: `latest meaningful preserved-session activity is ${latestMeaningful.type}, so the session appears to be awaiting operator input`,
-      };
-    }
-    return {
-      shouldSend: true,
-      reason: `latest meaningful preserved-session activity is ${latestMeaningful.type}, so continuation input is still needed`,
-    };
   }
 
   async function writeKanbanAndTrace({
@@ -653,7 +618,13 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       if (claimToken && !launchAttempted) await kanbanStartClaim(task.path, claimToken);
     }
   }
-  async function resume({ task }: { task: TaskSummary }) {
+  async function resume({
+    task,
+    sendContinue = true,
+  }: {
+    task: TaskSummary;
+    sendContinue?: boolean;
+  }) {
     try {
       const kanbanPath = taskFilePath(task, "kanban.json");
       const tracePath = taskFilePath(task, "trace.md");
@@ -694,7 +665,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         timestamp,
         resumePrompt: interruptedResumePrompt,
       });
-      const resumeInput = "Continue from where you left off.";
+      const resumeInput = RESUME_CONTINUE_INPUT;
 
       await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       const history = await piRpcLoadSessionActivity(sessionPath);
@@ -710,7 +681,9 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         defaultModel: ports.preferences.defaultModel(),
         defaultThinking: ports.preferences.defaultThinking(),
       });
-      const autoPromptDecision = deriveKanbanResumeAutoPromptDecision(history.entries);
+      const autoPromptDecision = sendContinue
+        ? deriveResumeContinueDecision(history.entries)
+        : { shouldSend: false, reason: "the session was idle when it was last open" };
       let sessionName = await sessions.readSessionName(rpcSessionId);
       if (!sessionName) {
         sessionName = `Pi ${cockpitSessionId}`;
@@ -757,7 +730,9 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
             : `Resumed preserved AI session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} without auto-sending \`${resumeInput}\` because ${autoPromptDecision.reason}.`,
           nextAction: autoPromptDecision.shouldSend
             ? `Preserved AI session is resumed in a clean GUI Pi shell; continue from canonical task files after the short \`${resumeInput}\` input.`
-            : "Preserved AI session is resumed in the Cockpit Session tab and appears to be awaiting operator input; review the resumed session and provide the next operator input if needed.",
+            : sendContinue
+              ? "Preserved AI session is resumed in the Cockpit Session tab and appears to be awaiting operator input; review the resumed session and provide the next operator input if needed."
+              : "Preserved AI session is reopened in the Cockpit Session tab without new input; review it and continue from canonical task files when ready.",
           resumePrompt: await buildWorkspaceKanbanCleanSessionResumePrompt({
             taskId: task.id,
             rpcSessionId,

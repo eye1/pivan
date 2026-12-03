@@ -7,8 +7,11 @@ workspace and recover a small amount of prior navigation. This is **not Resume**
 no replacement worker, initial prompt, answer, abort, close, configuration write,
 worker admission or ownership/channel rebinding is part of attachment.
 
-A full native-app restart still starts blank. No checkpoint is written to disk or
-localStorage. Existing preferences and explicit Start/Resume behavior are unchanged.
+No checkpoint is written to disk or localStorage. A full native-app restart
+starts without any recovered navigation or live session; reopening the sessions
+that were open is a separate, explicit-Resume-based feature with its own setting
+([Reopen open AI sessions on launch](session-launch-workflows.md#reopening-open-sessions-on-launch)).
+Existing preferences and explicit Start/Resume behavior are unchanged.
 The independent [memory chart](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history-t1347)
 retains bounded numeric samples/reload markers in native process memory across
 replaced documents; memory observations are diagnostic only and cannot request replacement.
