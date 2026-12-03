@@ -504,3 +504,59 @@ fn native_sink_payload_contract_includes_deletion_and_suppression() {
         );
     }
 }
+
+#[test]
+fn terminal_task_folder_events_stay_live_with_fewer_descriptors() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let folder = root.join("epics/E0001-fixture/T0001-done");
+    fs::create_dir_all(&folder).unwrap();
+    let checklist = folder.join("checklist.md");
+    let kanban = folder.join("kanban.json");
+    let trace = folder.join("trace.md");
+    let plan = folder.join("plan.md");
+    fs::write(&checklist, "## Status: ✅ Done\n").unwrap();
+    for file in [&kanban, &trace, &plan] {
+        fs::write(file, "before").unwrap();
+    }
+    let (tx, rx) = channel();
+    let watcher = FileWatcher::start_with_interests(
+        WatchScope::new(root.clone(), None, None),
+        WatchInterests::default(),
+        move |name, payload| {
+            tx.send((name.into(), payload))
+                .map_err(|error| error.to_string())
+        },
+    )
+    .unwrap();
+    write_until_received(&rx, &kanban, "file-changed", "{\"x\":1}");
+    let replacement = folder.join(".plan.tmp");
+    fs::write(&replacement, "atomic").unwrap();
+    fs::rename(&replacement, &plan).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while !rx
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .map(|(name, payload)| {
+            assert_ne!(payload.path, plan.display().to_string());
+            name == "directory-changed" && payload.path == folder.display().to_string()
+        })
+        .unwrap()
+    {}
+    watcher
+        ._scoped
+        .update(WatchInterests {
+            live_workspace_files: vec![trace.clone()],
+            ..Default::default()
+        })
+        .unwrap();
+    write_until_received(&rx, &trace, "file-changed", "live in-place append");
+    watcher._scoped.update(WatchInterests::default()).unwrap();
+    write_until_received(
+        &rx,
+        &checklist,
+        "file-changed",
+        "## Status: 🟡 In progress\n",
+    );
+    write_until_received(&rx, &trace, "file-changed", "covered again after reopen");
+    drop(watcher);
+}

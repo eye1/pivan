@@ -14,6 +14,8 @@ import {
 } from "../store/slices/uiPrefsSlice";
 import { tabOpened, userTabClosed } from "../features/editor/state/tabsSlice";
 import { openFile, refreshOpenCleanTabsFromDisk } from "../features/editor/commands";
+import { piRpcSessionRegistered, piRpcSessionUnregistered } from "../store/slices/harnessSlice";
+import { cockpitContentLoaded } from "../store/slices/sessionsSlice";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const disposers: Array<() => void> = [];
@@ -417,4 +419,55 @@ it("retains a failed control result, then reconciles on a new state observation"
     interests: { gitLive: true, liveWorkspaceFiles: [] },
   });
   error.mockRestore();
+});
+
+it("keeps open task-folder tabs and loaded Cockpit artifacts live without unrelated paths", async () => {
+  const { store } = fixture();
+  await settle();
+  const task = "/ws/epics/E0001-demo/T0001-done";
+  store.dispatch(
+    tabOpened(makeProjectFileTab({ id: `project-file:${task}/plan.md`, path: `${task}/plan.md` })),
+  );
+  store.dispatch(
+    tabOpened(makeProjectFileTab({ id: "project-file:/ws/README.md", path: "/ws/README.md" })),
+  );
+  store.dispatch(
+    tabOpened(makeProjectFileTab({ id: "project-file:/elsewhere/x.md", path: "/elsewhere/x.md" })),
+  );
+  store.dispatch(piRpcSessionRegistered(7));
+  store.dispatch(
+    cockpitContentLoaded({
+      sessionId: 7,
+      checklistPath: `${task}/checklist.md`,
+      checklistContent: "",
+      tracePath: `${task}/trace.md`,
+      traceContent: null,
+      frictionPath: null,
+      frictionContent: null,
+      planPath: `${task}/plan.md`,
+      planContent: null,
+      techSpecPath: `${task}/tech-spec.md`,
+      techSpecContent: null,
+    }),
+  );
+  await settle();
+  expect(lastInterests()).toEqual({
+    workspaceRoot: "/ws",
+    interests: {
+      gitLive: false,
+      liveWorkspaceFiles: [
+        `${task}/checklist.md`,
+        `${task}/plan.md`,
+        `${task}/tech-spec.md`,
+        `${task}/trace.md`,
+      ],
+    },
+  });
+  store.dispatch(piRpcSessionUnregistered(7));
+  store.dispatch(userTabClosed(`project-file:${task}/plan.md`));
+  await settle();
+  expect(lastInterests()).toEqual({
+    workspaceRoot: "/ws",
+    interests: { gitLive: false, liveWorkspaceFiles: [] },
+  });
 });

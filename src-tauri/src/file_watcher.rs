@@ -326,8 +326,15 @@ fn validate_shallow_directory(workspace_root: &Path, directory: &Path) -> Result
     Ok(())
 }
 
+fn is_task_folder_file(workspace_root: &Path, file: &Path) -> bool {
+    file.strip_prefix(workspace_root.join("epics"))
+        .is_ok_and(|relative| relative.components().count() == 3)
+        && WatchScope::new(workspace_root.to_path_buf(), None, None)
+            .accepts_native_workspace_path(file)
+}
+
 fn validate_live_file(workspace_root: &Path, file: &Path) -> Result<(), String> {
-    if !file.starts_with(workspace_root.join("tmp"))
+    if !(file.starts_with(workspace_root.join("tmp")) || is_task_folder_file(workspace_root, file))
         || file.components().any(|part| {
             matches!(
                 part,
@@ -335,7 +342,9 @@ fn validate_live_file(workspace_root: &Path, file: &Path) -> Result<(), String> 
             )
         })
     {
-        return Err("Live file must be a lexical selected-workspace tmp path".into());
+        return Err(
+            "Live file must be a lexical selected-workspace tmp or task folder path".into(),
+        );
     }
     let mut chain = Vec::new();
     let mut ancestor = file;
