@@ -152,6 +152,7 @@ def main():
 
     bridge("get-about-info")
     bridge("dispatch", action={"type": "uiPrefs/guidedCreateAutostartChosen", "payload": False})
+    click('[aria-label="Epics (⌘4)"]')
     bridge("wait-for-text", text="E9999", timeoutMs=15000, responseTimeoutMs=16000)
     bridge("open-pi-session")
     plain, = startups(1)

@@ -100,7 +100,7 @@ fn prepared() -> Fixture {
         b"owned fixture",
     )
     .unwrap();
-    fs::remove_dir(f.workspace.join("tmp/E0005/T0001/disposable")).unwrap();
+    fs::remove_dir(f.workspace.join("scratch.noindex/E0005/T0001/disposable")).unwrap();
     let output = helper(&f, "prepare").output().unwrap();
     assert!(
         output.status.success(),
@@ -126,8 +126,8 @@ fn reference(f: &Fixture) -> [u64; 2] {
     }
     let mut entries = vec![];
     visit(
-        &f.workspace.join("tmp"),
-        &f.workspace.join("tmp/E0005/T0001/disposable"),
+        &f.workspace.join("scratch.noindex"),
+        &f.workspace.join("scratch.noindex/E0005/T0001/disposable"),
         &mut entries,
     );
     entries.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
@@ -160,7 +160,7 @@ fn real_cleanup_success_partial_refusal_and_lost_reply_reconcile_without_sweep_c
     use std::io::BufRead;
     for action in ["hold", "partial", "refused", "lost"] {
         let f = prepared();
-        let root = f.workspace.join("tmp/E0005/T0001");
+        let root = f.workspace.join("scratch.noindex/E0005/T0001");
         let child = root.join("disposable");
         let identities = (
             fs::metadata(&root).unwrap().ino(),
@@ -324,7 +324,7 @@ fn in_flight_walk_cannot_commit_fresh_across_mutation_and_task_lease_is_nonblock
     let f = prepared();
     let mut s = RootSession::default();
     warm(&f, &mut s);
-    let root = f.workspace.join("tmp/E0005/T0001");
+    let root = f.workspace.join("scratch.noindex/E0005/T0001");
     let key = s
         .records
         .values()
@@ -356,7 +356,7 @@ fn in_flight_walk_cannot_commit_fresh_across_mutation_and_task_lease_is_nonblock
 #[test]
 fn external_removal_recreation_and_tiny_budget_preserve_shared_transfer_and_reuse() {
     let f = prepared();
-    let root = f.workspace.join("tmp/E0005/T0001");
+    let root = f.workspace.join("scratch.noindex/E0005/T0001");
     let child = root.join("disposable");
     fs::hard_link(child.join("nested/gone"), root.join("evidence/link")).unwrap();
     let mut s = RootSession::default();

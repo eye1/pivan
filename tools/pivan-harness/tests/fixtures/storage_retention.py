@@ -20,7 +20,7 @@ def run(root, action, advance_hours=0):
     if not (root.parent / ".t1645-storage-fixture").is_file() or root.name != "workspace":
         raise ValueError("exclusive synthetic storage fixture required")
     task = root / "epics/E0005-test/T0001-task"
-    scratch = root / "tmp/E0005/T0001"
+    scratch = root / "scratch.noindex/E0005/T0001"
     if action == "prepare":
         task.mkdir(parents=True, exist_ok=True)
         (root / ".agents/skills").mkdir(parents=True, exist_ok=True)

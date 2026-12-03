@@ -39,8 +39,8 @@ def test_t1239_shaped_global_and_local_activity_cannot_veto(workspace, monkeypat
     (task / "kanban.json").write_text(json.dumps(metadata))
     (task / ".lock").write_text("active fixture lock")
     with state_directory(root, create=True):
-        (root / "tmp/.pivan-maintenance/participant-unknown.json").write_text("{malformed activity receipt")
-        (root / "tmp/.pivan-maintenance/workspace-generation.json").write_text("{unknown admission")
+        (root / "scratch.noindex/.pivan-maintenance/participant-unknown.json").write_text("{malformed activity receipt")
+        (root / "scratch.noindex/.pivan-maintenance/workspace-generation.json").write_text("{unknown admission")
     original = retention.command
 
     def no_activity_probe(args):
@@ -56,7 +56,7 @@ def test_t1239_shaped_global_and_local_activity_cannot_veto(workspace, monkeypat
     assert not scratch.exists()
     assert all(p.read_bytes() == raw for p, raw in before.items())
     assert git(root, "show-ref") == refs
-    assert (root / "tmp/.pivan-maintenance/participant-unknown.json").read_text() == "{malformed activity receipt"
+    assert (root / "scratch.noindex/.pivan-maintenance/participant-unknown.json").read_text() == "{malformed activity receipt"
 
 
 def test_shared_lease_open_cwd_file_and_orphan_group_survive_expiry(workspace):
@@ -126,7 +126,7 @@ def test_bookkeeping_and_old_ledger_never_renew_proven_closure(workspace):
               "clockAt": retention.iso(NOW), "clockSource": "first-observed grace",
               "firstObservedAt": retention.iso(NOW), "lastObservedAt": retention.iso(NOW)}
     ledger["tasks"][str(task.relative_to(root))] = legacy
-    (root / "tmp/.pivan-maintenance/retention-v1.json").write_text(json.dumps(ledger))
+    (root / "scratch.noindex/.pivan-maintenance/retention-v1.json").write_text(json.dumps(ledger))
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["deleted"] == 1, result
     assert retention.read_ledger(root)["tasks"][str(task.relative_to(root))] == legacy
@@ -183,7 +183,7 @@ def test_missing_actual_closure_is_diagnostic_not_first_seen_grace(workspace):
 def test_replaced_canonical_target_or_ancestor_is_not_adopted(workspace, monkeypatch, replacement):
     root, task, scratch, _ = closed(workspace)
     original = retention.remove_scratch
-    saved = root / "tmp/saved"
+    saved = root / "scratch.noindex/saved"
     def racing_remove(*args, **kwargs):
         if replacement == "parent":
             scratch.parent.rename(saved)
@@ -208,7 +208,7 @@ def test_replaced_canonical_target_or_ancestor_is_not_adopted(workspace, monkeyp
 def test_target_replacement_at_traversal_is_not_deleted(workspace, monkeypatch):
     root, _, scratch, _ = closed(workspace)
     original = retention.legacy_safety().remove_tree_at
-    saved = root / "tmp/saved"
+    saved = root / "scratch.noindex/saved"
     def racing_traversal(parent, name, device, **kwargs):
         if name == "T0001":
             scratch.rename(saved)
@@ -227,7 +227,7 @@ def test_partial_error_does_not_block_sibling_and_next_opportunity_retries(works
     sibling = task.parent / "T0002-sibling"
     sibling.mkdir()
     close(root, sibling, canonical(), NOW - timedelta(days=8))
-    other = root / "tmp/E0005/T0002"
+    other = root / "scratch.noindex/E0005/T0002"
     other.mkdir()
     (other / "temporary").write_text("expired")
     original = retention.legacy_safety().remove_tree_at

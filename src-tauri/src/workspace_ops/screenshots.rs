@@ -3,6 +3,7 @@ use pivan_domain::workspace::files::{
     screenshot_mime, screenshot_task_parts, TaskScreenshot, MAX_SCREENSHOT_BYTES,
     MAX_SCREENSHOT_ENTRIES,
 };
+use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 use std::ffi::{CStr, CString};
 use std::fs::File;
 use std::io::Read;
@@ -55,7 +56,7 @@ fn folder(
         return Err("Task checklist is not a regular file".into());
     }
     let mut current = root;
-    let mut parts = vec!["tmp", &epic[..5], &task[..5]];
+    let mut parts = vec![WORKSPACE_SCRATCH_DIR, &epic[..5], &task[..5]];
     if evidence {
         parts.push("evidence");
     }

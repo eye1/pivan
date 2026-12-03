@@ -397,7 +397,11 @@ fn test_python3_path() -> String {
 fn test_task_scratch(task: &Path) -> PathBuf {
     fs::create_dir_all(task).unwrap();
     fs::write(task.join("checklist.md"), "## Status: 🟡 In progress\n").unwrap();
-    let scratch = task.ancestors().nth(3).unwrap().join("tmp/E0005/T0825");
+    let scratch = task
+        .ancestors()
+        .nth(3)
+        .unwrap()
+        .join("scratch.noindex/E0005/T0825");
     fs::create_dir_all(&scratch).unwrap();
     scratch
 }
@@ -1974,7 +1978,7 @@ fn ordinary_sources_cross_native_send_guard_and_task_scratch_then_survive_dispos
     )
     .unwrap();
     fs::write(task.join("checklist.md"), "## Status: 🟡 In progress\n").unwrap();
-    fs::write(workspace.path().join(".gitignore"), "tmp/\n").unwrap();
+    fs::write(workspace.path().join(".gitignore"), "scratch.noindex/\n").unwrap();
     assert!(Command::new("git")
         .args(["init", "--quiet"])
         .arg(workspace.path())

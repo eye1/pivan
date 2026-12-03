@@ -1,6 +1,7 @@
 use super::{
     io_reason, open_at, physical_disposable, pin, Category, Directory, Node, MAX_BYTES, MAX_DEPTH,
 };
+use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 #[cfg(test)]
 use std::collections::HashSet;
 use std::ffi::CString;
@@ -103,7 +104,7 @@ impl Session {
             trees.clone(),
             Some(workspace.join("epics")),
             Some(workspace.join("artifacts")),
-            Some(workspace.join("tmp")),
+            Some(workspace.join(WORKSPACE_SCRATCH_DIR)),
         ]
         .into_iter()
         .zip([0, 1, 2, 3, 5])

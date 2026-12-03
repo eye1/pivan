@@ -32,7 +32,7 @@ def test_confirmed_removal_preserves_refs_primary_task_scratch_and_aliases(resou
     result = inspect(resources)
     assert result['state'] == 'eligible', result
     assert path.exists()
-    assert not (root / 'tmp/.pivan-maintenance/retention-v1.json').exists()
+    assert not (root / 'scratch.noindex/.pivan-maintenance/retention-v1.json').exists()
     removed = remove(resources, result['token'])
     assert removed['state'] == 'removed', removed
     assert not path.exists()

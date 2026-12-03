@@ -4,6 +4,8 @@ pub mod log_tail;
 pub mod task_templates;
 use serde::{Deserialize, Serialize};
 
+pub const WORKSPACE_SCRATCH_DIR: &str = "scratch.noindex";
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceSummary {

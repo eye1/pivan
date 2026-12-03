@@ -42,7 +42,7 @@ vi.mock("../features/workspace/hooks/useResolveGitHubUrl", () => ({
 const checkout = resourceCheckout();
 const primary = resourceCheckout("app", "primary");
 const other = resourceCheckout("other");
-const scratch = "/ws/tmp/E0001/T0001";
+const scratch = "/ws/scratch.noindex/E0001/T0001";
 const scrollIntoView = vi.fn();
 const dirty = (source = checkout) =>
   resourceGit(source, {
@@ -55,7 +55,7 @@ const entry = (path: string, directory = true): FileTreeEntry => ({
   isFile: !directory,
 });
 const listings: Record<string, FileTreeEntry[]> = {
-  "/ws": [entry("/ws/tmp"), entry("/ws/artifacts"), entry("/ws/epics")],
+  "/ws": [entry("/ws/scratch.noindex"), entry("/ws/artifacts"), entry("/ws/epics")],
   "/ws/artifacts": [entry("/ws/artifacts/E0001")],
   "/ws/artifacts/E0001": [entry("/ws/artifacts/E0001/T0001")],
   "/ws/artifacts/E0001/T0001": [],
@@ -65,8 +65,8 @@ const listings: Record<string, FileTreeEntry[]> = {
   "/ws/epics/E0001-test/T0001-test/content": [
     entry("/ws/epics/E0001-test/T0001-test/content/input.md", false),
   ],
-  "/ws/tmp": [entry("/ws/tmp/E0001")],
-  "/ws/tmp/E0001": [entry(scratch)],
+  "/ws/scratch.noindex": [entry("/ws/scratch.noindex/E0001")],
+  "/ws/scratch.noindex/E0001": [entry(scratch)],
   [scratch]: [entry(`${scratch}/smoke.log`, false)],
 };
 const task = makeTaskSummary({

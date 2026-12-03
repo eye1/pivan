@@ -244,7 +244,7 @@ fn ancestor_transaction_excludes_samples_and_descendant_owners_but_reuses_other_
 #[test]
 fn deleting_task_metadata_is_not_disappearance_of_its_surviving_scratch_root() {
     let f = Fixture::new();
-    let scratch = f.workspace.join("tmp/E0005/T0001");
+    let scratch = f.workspace.join("scratch.noindex/E0005/T0001");
     fs::write(scratch.join("disposable/payload"), vec![3; 8192]).unwrap();
     let mut s = RootSession::default();
     warm(&f, &mut s);

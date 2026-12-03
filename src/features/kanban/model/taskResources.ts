@@ -1,3 +1,4 @@
+import { WORKSPACE_SCRATCH_DIR } from "../../../shared/workspaceScratch";
 import type { TaskSummary, WorkspaceSummary } from "../../../types";
 import type { KanbanRepository } from "../../../shared/kanban";
 import type { GitRepoStatus } from "../../../shared/git";
@@ -45,7 +46,9 @@ export function taskScratchPath(
   task: TaskSummary,
 ): string | null {
   const location = canonicalTaskLocation(summary, task);
-  return location ? `${location.root}/tmp/${location.epicId}/${location.taskId}` : null;
+  return location
+    ? `${location.root}/${WORKSPACE_SCRATCH_DIR}/${location.epicId}/${location.taskId}`
+    : null;
 }
 
 export function projectTaskLocalFolders(
@@ -62,7 +65,7 @@ export function projectTaskLocalFolders(
       ? null
       : role === "Legacy content"
         ? `${location.taskPath}/content`
-        : `${location.root}/${role === "Scratch" ? "tmp" : "artifacts"}/${location.epicId}/${location.taskId}`,
+        : `${location.root}/${role === "Scratch" ? WORKSPACE_SCRATCH_DIR : "artifacts"}/${location.epicId}/${location.taskId}`,
     reason: location ? null : `Canonical task ${role.toLowerCase()} identity unavailable.`,
   }));
 }

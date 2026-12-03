@@ -155,7 +155,7 @@ fn native_checkpoint_process_smoke() {
         for path in [
             workspace.join("epics"),
             workspace.join("artifacts"),
-            workspace.join("tmp"),
+            workspace.join("scratch.noindex"),
             trees.clone(),
         ] {
             fs::create_dir_all(path).unwrap();
@@ -175,7 +175,7 @@ fn native_checkpoint_process_smoke() {
         .unwrap();
         fs::hard_link(
             repos.join("repo00/directory00/allocated"),
-            workspace.join("tmp/shared"),
+            workspace.join("scratch.noindex/shared"),
         )
         .unwrap();
     }

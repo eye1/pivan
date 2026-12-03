@@ -44,7 +44,7 @@ def seed(installed, repositories):
     value["scheduler"].update(stopRequested=True, pauseRequested=True)
     path.write_text(json.dumps(value))
     (task.parent / "INDEX.md").write_text("unchanged index\n")
-    maintenance = workspace / "tmp/.pivan-maintenance"
+    maintenance = workspace / "scratch.noindex/.pivan-maintenance"
     maintenance.mkdir(parents=True)
     for name in ("workspace-generation.json", "E9999-T0999-generation.json"):
         (maintenance / name).write_text(json.dumps({"token": "retained-token"}))

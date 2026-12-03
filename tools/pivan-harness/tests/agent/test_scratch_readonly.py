@@ -68,7 +68,7 @@ def test_real_partial_failure_preserves_report_and_sibling_hourly_progress(works
     sibling = task.parent / "T0002-sibling"
     sibling.mkdir()
     close(root, sibling, canonical(), NOW - timedelta(days=8))
-    other = root / "tmp/E0005/T0002"
+    other = root / "scratch.noindex/E0005/T0002"
     other.mkdir()
     (other / "temporary").write_text("expired")
     original_listdir = os.listdir

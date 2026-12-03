@@ -46,7 +46,7 @@ Then, as needed: `plan.md` for rationale; the epic `repos.json` and the reposito
 
 - Do the next unfinished checklist item directly. Apply `task` → Material scope changes at consequential choices: stop before material expansion and wait for scoped operator approval, even under A3. Small task-needed adaptations and bounded repairs stay autonomous.
 - For UI work, read the repository's UI guidance and the packet's presentation intent, and judge actual rendering (clarity, clutter, text length, duplication), not just presence.
-- Keep output bounded: save chatty logs under `tmp/<epic-id>/<task-id>/` and print the result, the log path and a short excerpt.
+- Keep output bounded: save chatty logs under `scratch.noindex/<epic-id>/<task-id>/` and print the result, the log path and a short excerpt.
 - Bash calls receive Pivan shell context: prefer `${PIVAN_TASK_PATH}`, `${PIVAN_EPIC_PATH}`, `${PIVAN_REPOSITORIES_ROOT}`, `${PIVAN_WORKTREE_ROOT}`, and after source setup `${PIVAN_SOURCE_WORKTREE}` / `${PIVAN_SOURCE_REPO}` (or indexed `${PIVAN_SOURCE_REPO_<N>_*}` for several repos). Unset means unknown; do not guess.
 - Source setup: `pivan-harness task-source-setup {{taskPath}}` (add `--repo <name>` for several repos). For `pivan-workspace` changes add `--repo pivan-workspace --repo-path <absolute workspace>`; keep the primary checkout on `main`.
 - Tick each `checklist.md` item as soon as it is finished, before starting the next; never batch ticks at the end. Append `trace.md` after each meaningful change. Checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled. Current lane, state, next action, repository and PR facts live only in `kanban.json`, written with:

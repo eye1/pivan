@@ -540,12 +540,13 @@ class ValidationTests(unittest.TestCase):
             root = Path(tmp)
             first = root / "epics/E0001-fixture/T0001-one/kanban.json"
             second = root / "epics/E0001-fixture/T0002-two/kanban.json"
-            ignored = root / "tmp/kanban.json"
+            ignored = root / "scratch.noindex/E0001/T0001/fixture/epics/E0001-example/T0001-task/kanban.json"
             for path in (first, second, ignored):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("{}\n")
             self.assertEqual(mod.paths_for(root), [first, second])
             self.assertEqual(mod.paths_for(first.parent), [first])
+            self.assertEqual(mod.paths_for(ignored), [])
 
     def test_task_local_scratch_kanban_files_are_excluded_from_canonical_scan(self):
         with tempfile.TemporaryDirectory() as tmp:

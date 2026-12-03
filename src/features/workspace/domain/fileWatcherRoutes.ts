@@ -1,3 +1,4 @@
+import { WORKSPACE_SCRATCH_DIR } from "../../../shared/workspaceScratch";
 import { isTaskDirectoryCandidate } from "../../../lib/taskIdentity";
 import {
   isScratchPath,
@@ -123,7 +124,12 @@ function isSummaryRelevantEpicDirectory(path: string, root: string | null | unde
 
 function isLocalHarnessCheckPath(path: string, root: string | null | undefined): boolean {
   const relative = relativeWorkspacePath(path, root);
-  if (!relative || relative.startsWith("repos/") || relative.startsWith("tmp/")) return false;
+  if (
+    !relative ||
+    relative.startsWith("repos/") ||
+    relative.startsWith(`${WORKSPACE_SCRATCH_DIR}/`)
+  )
+    return false;
   if (
     [
       "AGENTS.md",

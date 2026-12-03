@@ -5,6 +5,7 @@ use super::{emit_event_for_path, FileWatchEvent, WatchInterests, WatchRoot, DEBO
 use pivan_domain::watching::{
     is_git_metadata_path, is_git_watch_container as git_container, WatchScope,
 };
+use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -361,7 +362,7 @@ impl ScopedWatch {
                         topology |= paths
                             .iter()
                             .any(|path| checklist_task_folder(&scope, path).is_some());
-                        let scratch_root = scope.workspace_root.join("tmp");
+                        let scratch_root = scope.workspace_root.join(WORKSPACE_SCRATCH_DIR);
                         add_shallow_topology_hints(&mut paths, &plan, &scratch_root, topology);
                         let mut scratch_hints: BTreeMap<PathBuf, bool> = paths.iter()
                             .filter(|path| path.starts_with(&scratch_root) && plan.get(*path).is_some_and(|node| node.directory))

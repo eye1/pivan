@@ -1,3 +1,4 @@
+import { WORKSPACE_SCRATCH_DIR } from "../../../shared/workspaceScratch";
 import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
 
 type LocalCiHistorySeverity =
@@ -71,7 +72,9 @@ export function classifyLocalHarnessCheck(
 
   if (
     lower.includes("kanban.json") &&
-    (lower.includes("/tmp/") || lower.includes("tmp/smoke-workspace"))
+    (lower.includes("/tmp/") ||
+      lower.includes("tmp/smoke-workspace") ||
+      lower.includes(`${WORKSPACE_SCRATCH_DIR}/`))
   ) {
     return category({
       id: "ignored-scratch-kanban",

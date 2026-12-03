@@ -64,7 +64,7 @@ def test_orphan_discovered_and_reconciled_before_independent_origin_deletion(bra
     assert json.loads(task_bytes) == metadata
     again = retention.sweep(root, apply=True, now=NOW + timedelta(hours=7))
     assert not any(row.get("resource") == "worktree-registration" for row in again["items"])
-    assert not list((root / "tmp/.pivan-maintenance").glob("orphan-*.guard"))
+    assert not list((root / "scratch.noindex/.pivan-maintenance").glob("orphan-*.guard"))
 
 
 @pytest.mark.parametrize("change", ["missing-receipt", "shared", "foreign", "wrong-registration", "wrong-task", "head", "gitdir", "commondir", "target-symlink", "parent-symlink", "missing-parent", "admin-symlink", "receipt-symlink", "competitor"])
@@ -240,7 +240,7 @@ def test_interrupted_reservation_reconciles_exact_journal(branch_fixture, monkey
     next_report = retention.sweep(root, apply=True, now=NOW + timedelta(hours=7))
     assert not admin.exists() and not path.exists(), next_report
     assert not any(record.get("removalProof") for record in retention.read_ledger(root)["worktreeTerminals"].values())
-    assert not list((root / "tmp/.pivan-maintenance").glob("orphan-*.guard"))
+    assert not list((root / "scratch.noindex/.pivan-maintenance").glob("orphan-*.guard"))
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
     assert rows(branch_fixture, apply=True, now=NOW + timedelta(days=7))[0]["state"] == "deleted"
 

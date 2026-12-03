@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Create or reuse the task's source worktree (via task-worktree), record its repository and
-branch in Kanban, and add tmp/<epic>/<task>/source-worktree aliases. Prints the next git -C command."""
+branch in Kanban, and add {scratch}/<epic>/<task>/source-worktree aliases. Prints the next git -C command."""
 from __future__ import annotations
 
 import argparse
@@ -16,7 +16,7 @@ from typing import Sequence
 
 from kanban_transition import omit_legacy_scheduler_deadline
 from repo_catalog import LIMIT as CATALOG_LIMIT, parse as parse_catalog
-from task_scratch import task_scratch_path, no_symlink_components
+from task_scratch import WORKSPACE_SCRATCH_DIR, task_scratch_path, no_symlink_components
 from task_source_identity import source_alias_segment
 from worktree_paths import normalize_segment
 
@@ -309,7 +309,7 @@ def append_trace(
 
 
 def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(prog=CLI, description=__doc__)
+    root = argparse.ArgumentParser(prog=CLI, description=__doc__.format(scratch=WORKSPACE_SCRATCH_DIR))
     root.add_argument("task_path", help="canonical task directory containing checklist.md")
     root.add_argument("--repo", help="source repository name; required with --repo-path or when repos.json is missing/ambiguous")
     root.add_argument("--repo-path", help="explicit absolute primary checkout; requires --repo and retains task-worktree safeguards")

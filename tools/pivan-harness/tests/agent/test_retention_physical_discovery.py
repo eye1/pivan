@@ -144,7 +144,7 @@ def test_unsafe_drifted_targets_are_read_only_and_never_adopted(resources, chang
               for path in parent.rglob("*") if path.is_file() and not path.is_symlink()}
     inspected = retention.sweep(root, now=NOW)
     assert any(row["state"] == "skipped" for row in inspected["items"]), inspected
-    assert not (root / "tmp/.pivan-maintenance").exists()
+    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
     assert all(Path(path).read_bytes() == content for path, content in before.items())
     result = retention.sweep(root, apply=True, now=NOW)
     assert target.exists(), result

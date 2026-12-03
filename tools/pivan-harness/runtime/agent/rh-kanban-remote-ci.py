@@ -30,6 +30,7 @@ _PROVIDER_CACHE = None
 _OBSERVATION_BUDGET = None
 _VALIDATOR_CACHE = None
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from task_scratch import WORKSPACE_SCRATCH_DIR
 from remote_ci_details import ObservationBudgetExceeded, identity as detail_identity
 import remote_ci_attempts as attempts
 from remote_ci_receipt_compat import (
@@ -1453,7 +1454,7 @@ def operation_lock(path: Path, *, name: str = "remote-ci-operation.lock"):
     from task_scratch import no_symlink_components
     root = path.parents[3]
     with admission(root):
-        scratch = root / "tmp" / epic_id / task_id
+        scratch = root / WORKSPACE_SCRATCH_DIR / epic_id / task_id
         no_symlink_components(scratch, root)
         scratch.mkdir(parents=True, exist_ok=True)
         no_symlink_components(scratch, root)

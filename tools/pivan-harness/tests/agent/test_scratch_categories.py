@@ -26,7 +26,7 @@ def test_resolution_is_read_only_private_and_root_compatible(workspace):
     before = set(scratch.iterdir())
     assert resolve(task, "evidence") == scratch / "evidence"
     assert set(scratch.iterdir()) == before
-    assert not (root / "tmp/.pivan-maintenance").exists()
+    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
     scratch.chmod(0o700)
     for category in ("evidence", "disposable"):
         target = task_scratch_path(task, create=True, category=category)
@@ -96,7 +96,7 @@ def test_invalid_classification_never_shortens_age(workspace, damage, legacy):
     root, task, scratch, evidence, disposable = categories(workspace)
     if legacy:
         historical_marker(task, disposable)
-    receipt = root / "tmp/.pivan-maintenance" / receipt_name(task, "disposable")
+    receipt = root / "scratch.noindex/.pivan-maintenance" / receipt_name(task, "disposable")
     data = json.loads(receipt.read_text())
     if damage == "missing":
         receipt.unlink()
@@ -254,7 +254,7 @@ def test_historical_token_cannot_supply_or_weaken_proof(workspace, damage):
 def test_historical_marker_without_registration_is_not_adopted(workspace):
     root, task, _, _, disposable = categories(workspace)
     historical_marker(task, disposable)
-    (root / "tmp/.pivan-maintenance" / receipt_name(task, "disposable")).unlink()
+    (root / "scratch.noindex/.pivan-maintenance" / receipt_name(task, "disposable")).unlink()
     before = snapshot(root)
     with pytest.raises(FileNotFoundError):
         resolve(task, "disposable", create=True)
@@ -279,7 +279,7 @@ def test_submitted_images_use_real_resolver_and_configured_evidence_expiry(works
     (root / "README.md").write_text("# Disposable workspace\n")
     (root / "AGENTS.md").write_text("# Disposable guidance\n")
     (root / ".agents/skills").mkdir(parents=True)
-    (root / ".gitignore").write_text("/tmp/\n/artifacts/\n")
+    (root / ".gitignore").write_text("/scratch.noindex/\n/artifacts/\n")
     second = first.parent / "T0002-second"
     second.mkdir()
     tasks = [first, second]

@@ -242,7 +242,7 @@ unavailable state into the unchanged event name/kind; unavailable means no event
 The native delivery closure emits the existing `{path, kind}` payload and logs
 failures. Scope classification cannot register watchers or write files.
 
-Explicit shallow physical `tmp` directory interests default to empty
+Explicit shallow physical `scratch.noindex` directory interests default to empty
 on the existing typed control boundary. Parent-first admission refuses aliases,
 non-directories and foreign/traversal paths; missing targets contribute only surviving
 lexical ancestor inodes for recreation. `collect_plan` shares exact directory/ancestor
@@ -378,8 +378,8 @@ Root/immediate-child external changes converge through normal opportunities;
 arbitrary deeper external changes retain lifecycle refresh. See the exact
 [cost and boundary contract](workspace-browsing.md#files-storage-estimates-t1512).
 
-Scratch display recognizes only opened physical `tmp/Edddd/Tdddd/disposable`
-directories within the admitted tmp traversal, independently of registrations,
+Scratch display recognizes only opened physical `scratch.noindex/Edddd/Tdddd/disposable`
+directories within the admitted scratch traversal, independently of registrations,
 recovery holds or deletion eligibility. Other scratches is the complement;
 shared blocks prefer Disposable over Other after earlier non-scratch categories.
 The worker does not call Python's category proof. The legacy read-only

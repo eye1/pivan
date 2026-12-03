@@ -1480,11 +1480,14 @@ fn test_create_workspace_scaffold_validates_and_uses_local_git_only() {
     assert!(validate_workspace_candidate(&target).valid);
     assert!(summary.epics.iter().any(|epic| epic.id == "E0001"));
 
-    let marker = target.join("tmp/.metadata_never_index");
+    let marker = target.join("scratch.noindex/.gitkeep");
     let metadata = fs::symlink_metadata(&marker).unwrap();
     assert!(metadata.is_file());
     assert_eq!(metadata.len(), 0);
-    assert!(!target.join(".metadata_never_index").exists());
+    assert!(!target.join("tmp").exists());
+    assert!(!target
+        .join("scratch.noindex/.metadata_never_index")
+        .exists());
     assert!(target.join("artifacts").is_dir());
     assert_eq!(fs::read_dir(target.join("artifacts")).unwrap().count(), 0);
     fs::write(target.join("artifacts/example.pdf"), b"retained output").unwrap();
@@ -1498,12 +1501,12 @@ fn test_create_workspace_scaffold_validates_and_uses_local_git_only() {
         .unwrap()
         .is_empty());
     assert_eq!(
-        run_git_command(&target, &["check-ignore", "tmp/.metadata_never_index"])
+        run_git_command(&target, &["check-ignore", "scratch.noindex/.gitkeep"])
             .unwrap()
             .trim(),
-        "tmp/.metadata_never_index"
+        "scratch.noindex/.gitkeep"
     );
-    assert!(run_git_command(&target, &["ls-files", "tmp"])
+    assert!(run_git_command(&target, &["ls-files", "scratch.noindex"])
         .unwrap()
         .is_empty());
     assert!(run_git_command(&target, &["status", "--porcelain"])

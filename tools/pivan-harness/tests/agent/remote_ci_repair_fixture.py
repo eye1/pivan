@@ -42,7 +42,7 @@ def incident(tmp_path, monkeypatch):
     task.mkdir()
     (ws / "AGENTS.md").write_text("# Fixture workspace\n")
     with (ws / ".gitignore").open("a") as handle:
-        handle.write("tmp/\n")
+        handle.write("scratch.noindex/\n")
     (task.parent / "epic.md").write_text("# Fixture epic\n\n**Status:** 🔵 Active — ongoing\n")
     (task.parent / "repos.json").write_text(saved_catalog())
     (task / "checklist.md").write_text("# Task T0001 — Original\n\n## Status: ✅ Done\n**Closed at:** 2026-10-01T00:00:00Z\n")

@@ -186,7 +186,7 @@ def prepare(root: Path) -> None:
     epic = workspace / "epics/E9999-capture"
     epic.mkdir(parents=True)
     (workspace / "AGENTS.md").write_text(MARKER)
-    (workspace / ".gitignore").write_text("/.pivan-state-log/\n/tmp/.pivan-maintenance/\n")
+    (workspace / ".gitignore").write_text("/.pivan-state-log/\n/scratch.noindex/\n")
     (workspace / "README.md").write_text("# Disposable capture workspace\n\n[E9999](epics/E9999-capture/INDEX.md)\n")
     (epic / "epic.md").write_text("# E9999 — Capture fixture\n\n**Status:** 🟡 In progress\n")
     (epic / "INDEX.md").write_text("# E9999 — Capture fixture\n\n| # | Slug | Progress | Status |\n|---|---|---|---|\n")

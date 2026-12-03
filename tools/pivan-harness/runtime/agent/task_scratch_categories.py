@@ -8,7 +8,7 @@ import time
 import uuid
 
 from task_resource_fence import DIRECTORY_FLAGS, admission, state_directory, verify_admission
-from task_scratch import no_symlink_components, task_scratch_path, task_workspace
+from task_scratch import WORKSPACE_SCRATCH_DIR, no_symlink_components, task_scratch_path, task_workspace
 import task_retention_identity as identities
 
 CATEGORIES = ("evidence", "disposable")
@@ -51,7 +51,7 @@ def paths(task, category, workspace=None):
     workspace = task_workspace(task, workspace)
     root = task_scratch_path(task, workspace)
     return dict(workspace=workspace, task=task, root=root, target=root / category,
-                tmp=workspace / "tmp", epic=root.parent)
+                tmp=workspace / WORKSPACE_SCRATCH_DIR, epic=root.parent)
 
 
 def private_directory(path, *, container=False):

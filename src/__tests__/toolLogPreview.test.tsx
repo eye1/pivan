@@ -33,11 +33,14 @@ vi.mock("../services/window", () => ({ isWindowDisplayed: windowDisplayed }));
 const origin: ToolLogOrigin = {
   workspaceRoot: "/ws",
   cwd: "/repos/project",
-  values: { PIVAN_TASK_SCRATCH: "/ws/tmp/E0005/T1185" },
+  values: { PIVAN_TASK_SCRATCH: "/ws/scratch.noindex/E0005/T1185" },
   sessionId: "actual-pi-session",
   toolCallId: "call",
 };
-const snapshot = (text = "first\nlast", path = "/ws/tmp/E0005/T1185/log.txt"): LogTailSnapshot => ({
+const snapshot = (
+  text = "first\nlast",
+  path = "/ws/scratch.noindex/E0005/T1185/log.txt",
+): LogTailSnapshot => ({
   state: "ready",
   message: null,
   path,
@@ -212,7 +215,7 @@ describe("production tool event → shared rendering → editor command", () => 
       fireEvent.click(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log.txt"' }));
       await act(flush);
       expect(invoke).toHaveBeenCalledWith("read_workspace_file", {
-        path: "/ws/tmp/E0005/T1185/log.txt",
+        path: "/ws/scratch.noindex/E0005/T1185/log.txt",
       });
       const tab = selectActiveTab(result.getState());
       expect(tab).toMatchObject({
@@ -253,12 +256,14 @@ describe("production tool event → shared rendering → editor command", () => 
       expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log.txt"' })).toBeTruthy();
       expect(screen.getByRole("button", { name: "/tmp/independent.log" })).toBeTruthy();
       await act(async () => {
-        await result.dispatch(openFile({ path: "/ws/tmp/E0005/T1185/log.txt", source: "project" }));
+        await result.dispatch(
+          openFile({ path: "/ws/scratch.noindex/E0005/T1185/log.txt", source: "project" }),
+        );
       });
       expect(result.getState().tabs.order).toHaveLength(2);
       expect(selectActiveTab(result.getState())?.id).toBe(tab?.id);
       expect(invoke.mock.calls).toEqual([
-        ["read_workspace_file", { path: "/ws/tmp/E0005/T1185/log.txt" }],
+        ["read_workspace_file", { path: "/ws/scratch.noindex/E0005/T1185/log.txt" }],
         ["read_log_tail", { request: { workspace: "/ws", path: "/tmp/independent.log" } }],
         [
           "pi_rpc_send_raw",
@@ -311,13 +316,13 @@ describe("production tool event → shared rendering → editor command", () => 
       expect(invoke).not.toHaveBeenCalled();
       invoke.mockImplementation(async (name: string) =>
         name === "read_log_tail"
-          ? snapshot("ordinary input", "/ws/tmp/E0005/T1185/input.log")
+          ? snapshot("ordinary input", "/ws/scratch.noindex/E0005/T1185/input.log")
           : undefined,
       );
       fireEvent.click(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/input.log"' }));
       await act(flush);
       expect(invoke).toHaveBeenCalledWith("read_log_tail", {
-        request: { workspace: "/ws", path: "/ws/tmp/E0005/T1185/input.log" },
+        request: { workspace: "/ws", path: "/ws/scratch.noindex/E0005/T1185/input.log" },
       });
       expect(selectActiveTab(result.getState())).toMatchObject({
         kind: "log-preview",
@@ -364,11 +369,11 @@ describe("production tool event → shared rendering → editor command", () => 
         'some-new-cli > "$PIVAN_TASK_SCRATCH/captures.log"; result=$?; another-new-cli "$PIVAN_TASK_SCRATCH/captures.log"';
       const firstPaths =
         pattern === "reported"
-          ? Array(2).fill("/ws/tmp/E0005/T1185/hosted-clippy-repair-1.log")
+          ? Array(2).fill("/ws/scratch.noindex/E0005/T1185/hosted-clippy-repair-1.log")
           : [
-              "/ws/tmp/E0005/T1185/format.log",
-              "/ws/tmp/E0005/T1185/lint.log",
-              "/ws/tmp/E0005/T1185/lint.log",
+              "/ws/scratch.noindex/E0005/T1185/format.log",
+              "/ws/scratch.noindex/E0005/T1185/lint.log",
+              "/ws/scratch.noindex/E0005/T1185/lint.log",
             ];
       const firstOrigin = {
         ...origin,
@@ -377,7 +382,7 @@ describe("production tool event → shared rendering → editor command", () => 
       const secondOrigin = {
         ...origin,
         toolCallId: "call-b",
-        values: { PIVAN_TASK_SCRATCH: "/ws/tmp/E0005/T1267" },
+        values: { PIVAN_TASK_SCRATCH: "/ws/scratch.noindex/E0005/T1267" },
       };
       const view = () => {
         const log = result.getState().piRpc.sessions.rpc.activityLog;
@@ -444,8 +449,8 @@ describe("production tool event → shared rendering → editor command", () => 
       const links = [...container.querySelectorAll<HTMLButtonElement>(".tool-log-link")];
       const paths = [
         ...firstPaths,
-        "/ws/tmp/E0005/T1267/captures.log",
-        "/ws/tmp/E0005/T1267/captures.log",
+        "/ws/scratch.noindex/E0005/T1267/captures.log",
+        "/ws/scratch.noindex/E0005/T1267/captures.log",
       ];
       expect(links.map((link) => link.title)).toEqual(paths.map((path) => `Open file: ${path}`));
       expect(invoke.mock.calls.filter(([name]) => name !== "pi_rpc_send_raw")).toEqual([]);
@@ -535,7 +540,7 @@ describe("production tool event → shared rendering → editor command", () => 
       const command =
         'command > "$PIVAN_TASK_SCRATCH/file.py:26:message.log" | tee "/tmp/file.py:26:8:matched text.log"';
       const content = [
-        "/Users/eye1/work/pivan-workspace/tmp/E0005/T1200/source-worktrees/pivan/tools/pivan-harness/runtime/agent/rh-task-finalize.py:265:",
+        "/Users/eye1/work/pivan-workspace/scratch.noindex/E0005/T1200/source-worktrees/pivan/tools/pivan-harness/runtime/agent/rh-task-finalize.py:265:",
         "'/Users/eye1/Library/Application Support/com.pivan.app/repositories/pivan'",
         '/tmp/file.py:265:8: "/tmp/file.py":265:',
         "/tmp/parent.dot/pivan /tmp/.env /tmp/name. /tmp/folder/",

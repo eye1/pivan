@@ -103,7 +103,7 @@ assert.equal(result.status, 0, result.stderr);
 const scratch = result.stdout.trim();
 assert.equal(
   realpathSync(scratch),
-  realpathSync(join(workspace, "tmp/E0005/T0001", ...(guided ? ["evidence"] : []))),
+  realpathSync(join(workspace, "scratch.noindex/E0005/T0001", ...(guided ? ["evidence"] : []))),
 );
 componentSafe(scratch);
 const root = join(scratch, "input-images");

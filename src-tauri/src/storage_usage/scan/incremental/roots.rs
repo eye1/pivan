@@ -8,6 +8,7 @@ use accounting::{
 };
 pub(super) use accounting::{DirectoryIndex, DirectorySet, SharedMap, SharedRecognition};
 use catalog::{Catalog, Descriptor};
+use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 use policy::{Life, Policy};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -405,11 +406,9 @@ impl RootSession {
         {
             return Err("catalog-error");
         }
-        let Some((_, task)) = self
-            .task_paths
-            .iter()
-            .find(|((epic, task), _)| desc.path == workspace.join("tmp").join(epic).join(task))
-        else {
+        let Some((_, task)) = self.task_paths.iter().find(|((epic, task), _)| {
+            desc.path == workspace.join(WORKSPACE_SCRATCH_DIR).join(epic).join(task)
+        }) else {
             return Ok(None);
         };
         let file = pin(task).map_err(|error| {
@@ -620,7 +619,7 @@ impl RootSession {
         let mut walker = Session {
             binding: Some(binding.clone()),
             retain_completed: true,
-            scratch_root: Some(binding.0.join("tmp")),
+            scratch_root: Some(binding.0.join(WORKSPACE_SCRATCH_DIR)),
             rows: std::array::from_fn(|_| Category::empty()),
             frame_limit: Some(frames),
             directory_limit: Some(directories),
@@ -781,7 +780,7 @@ impl RootSession {
         let roots: Vec<_> = [
             Some(workspace.join("epics")),
             Some(workspace.join("artifacts")),
-            Some(workspace.join("tmp")),
+            Some(workspace.join(WORKSPACE_SCRATCH_DIR)),
             repositories.map(Path::to_owned),
             worktrees.map(Path::to_owned),
         ]

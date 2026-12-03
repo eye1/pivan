@@ -77,7 +77,9 @@ it("derives balanced shared Git ownership without Sources observation or UI inte
 });
 it("retains only exact open Workspace scratch files, never external source tabs", async () => {
   const { store } = fixture();
-  store.dispatch(tabOpened(makeProjectFileTab({ id: "scratch", path: "/ws/tmp/task/view.md" })));
+  store.dispatch(
+    tabOpened(makeProjectFileTab({ id: "scratch", path: "/ws/scratch.noindex/task/view.md" })),
+  );
   store.dispatch(
     tabOpened(
       makeProjectFileTab({
@@ -89,7 +91,7 @@ it("retains only exact open Workspace scratch files, never external source tabs"
   await settle();
   expect(lastInterests()).toEqual({
     workspaceRoot: "/ws",
-    interests: { gitLive: false, liveWorkspaceFiles: ["/ws/tmp/task/view.md"] },
+    interests: { gitLive: false, liveWorkspaceFiles: ["/ws/scratch.noindex/task/view.md"] },
   });
   store.dispatch(userTabClosed("scratch"));
   await settle();
@@ -188,7 +190,7 @@ it("does not publish an older same-root rejection after a newer desired scope", 
 it.each(["source-worktree", "source-worktrees/assessment-workflow"])(
   "opens a %s alias through real document commands without misleading observation errors",
   async (alias) => {
-    const path = `/ws/tmp/E0009/T0008/${alias}/local-code-word.md`;
+    const path = `/ws/scratch.noindex/E0009/T0008/${alias}/local-code-word.md`;
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === "read_workspace_file")
         return (args as { path: string }).path === path
@@ -215,7 +217,7 @@ it.each(["source-worktree", "source-worktrees/assessment-workflow"])(
     expect(
       vi.mocked(invoke).mock.calls.filter(([command]) => command === "set_file_watcher_interests"),
     ).toHaveLength(scopeCalls);
-    const scratch = "/ws/tmp/E0009/T0008/real.md";
+    const scratch = "/ws/scratch.noindex/E0009/T0008/real.md";
     store.dispatch(
       tabOpened(
         makeProjectFileTab({ id: "real", path: scratch, content: "old", savedContent: "old" }),
@@ -267,7 +269,9 @@ it("discards an obsolete rejection after A/B/A scope changes", async () => {
 it("registers visible shallow scratch interest before its gap-closing read, and retires browsing without losing tabs", async () => {
   const { store } = fixture(true);
   await settle();
-  store.dispatch(tabOpened(makeProjectFileTab({ id: "open", path: "/ws/tmp/a/open.md" })));
+  store.dispatch(
+    tabOpened(makeProjectFileTab({ id: "open", path: "/ws/scratch.noindex/a/open.md" })),
+  );
   store.dispatch(sidebarViewChanged("project"));
   store.dispatch(filesSubtabChanged("workspace"));
   store.dispatch(sidebarHiddenSet(false));
@@ -282,7 +286,13 @@ it("registers visible shallow scratch interest before its gap-closing read, and 
         }),
     )
     .mockResolvedValue([]);
-  store.dispatch(expandedPathsSet(["/ws/tmp", "/ws/tmp/a", "/ws/tmp/collapsed/remembered"]));
+  store.dispatch(
+    expandedPathsSet([
+      "/ws/scratch.noindex",
+      "/ws/scratch.noindex/a",
+      "/ws/scratch.noindex/collapsed/remembered",
+    ]),
+  );
   await settle();
   expect(vi.mocked(invoke).mock.calls).toEqual([
     [
@@ -291,8 +301,8 @@ it("registers visible shallow scratch interest before its gap-closing read, and 
         workspaceRoot: "/ws",
         interests: {
           gitLive: false,
-          liveWorkspaceFiles: ["/ws/tmp/a/open.md"],
-          shallowWorkspaceDirectories: ["/ws/tmp", "/ws/tmp/a"],
+          liveWorkspaceFiles: ["/ws/scratch.noindex/a/open.md"],
+          shallowWorkspaceDirectories: ["/ws/scratch.noindex", "/ws/scratch.noindex/a"],
         },
       },
     ],
@@ -305,14 +315,14 @@ it("registers visible shallow scratch interest before its gap-closing read, and 
       .mock.calls.slice(1)
       .map((call) => call[1]),
   ).toEqual([
-    { path: "/ws/tmp", physicalOnly: true },
-    { path: "/ws/tmp/a", physicalOnly: true },
+    { path: "/ws/scratch.noindex", physicalOnly: true },
+    { path: "/ws/scratch.noindex/a", physicalOnly: true },
   ]);
   store.dispatch(sidebarHiddenSet(true));
   await settle();
   expect(lastInterests()).toEqual({
     workspaceRoot: "/ws",
-    interests: { gitLive: false, liveWorkspaceFiles: ["/ws/tmp/a/open.md"] },
+    interests: { gitLive: false, liveWorkspaceFiles: ["/ws/scratch.noindex/a/open.md"] },
   });
 });
 
@@ -322,7 +332,7 @@ it("rereads re-registered A/B/A directories even when their lexical names match 
   store.dispatch(sidebarViewChanged("project"));
   store.dispatch(filesSubtabChanged("workspace"));
   store.dispatch(sidebarHiddenSet(false));
-  store.dispatch(expandedPathsSet(["/ws/tmp"]));
+  store.dispatch(expandedPathsSet(["/ws/scratch.noindex"]));
   await settle();
   expect(
     vi.mocked(invoke).mock.calls.filter((call) => call[0] === "read_workspace_directory"),
@@ -330,11 +340,11 @@ it("rereads re-registered A/B/A directories even when their lexical names match 
   vi.mocked(invoke).mockClear();
   store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws-b" })));
   store.dispatch(workspaceLoaded(makeWorkspaceSummary()));
-  store.dispatch(expandedPathsSet(["/ws/tmp"]));
+  store.dispatch(expandedPathsSet(["/ws/scratch.noindex"]));
   await settle();
   expect(
     vi.mocked(invoke).mock.calls.filter((call) => call[0] === "read_workspace_directory"),
-  ).toEqual([["read_workspace_directory", { path: "/ws/tmp", physicalOnly: true }]]);
+  ).toEqual([["read_workspace_directory", { path: "/ws/scratch.noindex", physicalOnly: true }]]);
 });
 
 it("keeps a gap-closing read alive across unrelated Git interest changes", async () => {
@@ -350,13 +360,13 @@ it("keeps a gap-closing read alive across unrelated Git interest changes", async
   store.dispatch(sidebarViewChanged("project"));
   store.dispatch(filesSubtabChanged("workspace"));
   store.dispatch(sidebarHiddenSet(false));
-  store.dispatch(expandedPathsSet(["/ws/tmp"]));
+  store.dispatch(expandedPathsSet(["/ws/scratch.noindex"]));
   await settle();
   store.dispatch(tabOpened(makeGitDiffTab()));
   await settle();
   finish([]);
   await settle();
-  expect(store.getState().workspace.directoryEntries["/ws/tmp"]).toEqual([]);
+  expect(store.getState().workspace.directoryEntries["/ws/scratch.noindex"]).toEqual([]);
   expect(
     vi.mocked(invoke).mock.calls.filter((call) => call[0] === "read_workspace_directory"),
   ).toHaveLength(1);
@@ -368,7 +378,7 @@ it("rereads after a visibility gap even if the native hide update was superseded
   store.dispatch(sidebarViewChanged("project"));
   store.dispatch(filesSubtabChanged("workspace"));
   store.dispatch(sidebarHiddenSet(false));
-  store.dispatch(expandedPathsSet(["/ws/tmp"]));
+  store.dispatch(expandedPathsSet(["/ws/scratch.noindex"]));
   await settle();
   vi.mocked(invoke).mockClear();
   store.dispatch(sidebarHiddenSet(true));
@@ -376,7 +386,7 @@ it("rereads after a visibility gap even if the native hide update was superseded
   await settle();
   expect(
     vi.mocked(invoke).mock.calls.filter((call) => call[0] === "read_workspace_directory"),
-  ).toEqual([["read_workspace_directory", { path: "/ws/tmp", physicalOnly: true }]]);
+  ).toEqual([["read_workspace_directory", { path: "/ws/scratch.noindex", physicalOnly: true }]]);
 });
 
 it("does not read an obsolete newly registered directory after collapse", async () => {
@@ -396,7 +406,7 @@ it("does not read an obsolete newly registered directory after collapse", async 
         }),
     )
     .mockResolvedValue(undefined);
-  store.dispatch(expandedPathsSet(["/ws/tmp"]));
+  store.dispatch(expandedPathsSet(["/ws/scratch.noindex"]));
   await settle();
   store.dispatch(expandedPathsSet([]));
   finish();
