@@ -138,7 +138,12 @@
 .pi-session-tab-status-busy .pi-session-tab-status-dot {
   display: block;
   background: #3b82f6;
-  animation: status-pulse 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-presentation-active] .pi-session-tab-status-busy .pi-session-tab-status-dot {
+    animation: status-pulse 1.2s ease-in-out infinite;
+  }
 }
 
 .pi-session-tab-status-idle .pi-session-tab-status-dot {

@@ -1432,75 +1432,94 @@ describe("usePiRpcEvents", () => {
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
   });
 
-  it("coalesces high-frequency text, thinking, and tool-call update bursts per frame", async () => {
-    vi.useFakeTimers();
-    const dispatch = makeDispatch();
-    const setters = makeSetters();
+  it.each([true, false])(
+    "coalesces text, thinking, and tool arguments in order (focused=%s)",
+    async (focused) => {
+      vi.useFakeTimers();
+      const focus = vi.spyOn(document, "hasFocus").mockReturnValue(focused);
+      const requestFrame = vi.spyOn(window, "requestAnimationFrame");
+      const dispatch = makeDispatch();
+      const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
-    await flush();
+      renderHook(() => usePiRpcEvents("sid-1", 3, dispatch as never, setters));
+      await flush();
 
-    act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "a" });
-      handlers.text?.({ sessionId: "sid-1", delta: "b" });
-      handlers.text?.({ sessionId: "sid-1", delta: "c" });
-      handlers.thinking?.({ sessionId: "sid-1", delta: "x" });
-      handlers.thinking?.({ sessionId: "sid-1", delta: "y" });
-      handlers.toolCallUpdate?.({
-        sessionId: "sid-1",
-        id: "tool-1",
-        name: "bash",
-        input: '{"command"',
+      act(() => {
+        handlers.text?.({ sessionId: "sid-1", delta: "a" });
+        handlers.text?.({ sessionId: "sid-1", delta: "b" });
+        handlers.text?.({ sessionId: "sid-1", delta: "c" });
+        handlers.thinking?.({ sessionId: "sid-1", delta: "x" });
+        handlers.thinking?.({ sessionId: "sid-1", delta: "y" });
+        handlers.toolCallUpdate?.({
+          sessionId: "sid-1",
+          id: "tool-1",
+          name: "bash",
+          input: '{"command"',
+        });
+        handlers.toolCallUpdate?.({
+          sessionId: "sid-1",
+          id: "tool-1",
+          name: "bash",
+          input: '{"command":"npm test"}',
+        });
       });
-      handlers.toolCallUpdate?.({
-        sessionId: "sid-1",
-        id: "tool-1",
-        name: "bash",
-        input: '{"command":"npm test"}',
-      });
-    });
 
-    expect(dispatch).not.toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "abc" }));
+      expect(dispatch).not.toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "abc" }));
 
-    act(() => {
-      vi.advanceTimersByTime(20);
-    });
+      act(() => vi.advanceTimersByTime(20));
+      if (focused) {
+        expect(requestFrame).toHaveBeenCalled();
+      } else {
+        expect(requestFrame).not.toHaveBeenCalled();
+        expect(dispatch).not.toHaveBeenCalledWith(
+          toolCallUpdate({
+            sessionId: "sid-1",
+            id: "tool-1",
+            name: "bash",
+            input: '{"command":"npm test"}',
+          }),
+        );
+        act(() => vi.advanceTimersByTime(230));
+      }
+      focus.mockRestore();
+      requestFrame.mockRestore();
 
-    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "a" }));
-    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "bc" }));
-    expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "x" }));
-    expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "y" }));
-    expect(dispatch).toHaveBeenCalledWith(
-      toolCallUpdate({
-        sessionId: "sid-1",
-        id: "tool-1",
-        name: "bash",
-        input: '{"command":"npm test"}',
-      }),
-    );
-    expect(
-      dispatch.mock.calls.filter(([action]) => action.type === textReceived.type),
-    ).toHaveLength(2);
-    expect(
-      dispatch.mock.calls.filter(([action]) => action.type === thinkingReceived.type),
-    ).toHaveLength(2);
-    expect(
-      dispatch.mock.calls.filter(([action]) => action.type === toolCallUpdate.type),
-    ).toHaveLength(2);
-    const streamActionTypes = dispatch.mock.calls
-      .map(([action]) => action.type)
-      .filter((type) =>
-        [textReceived.type, thinkingReceived.type, toolCallUpdate.type].includes(type),
+      expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "a" }));
+      expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "bc" }));
+      expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "x" }));
+      expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "y" }));
+      expect(dispatch).toHaveBeenCalledWith(
+        toolCallUpdate({
+          sessionId: "sid-1",
+          id: "tool-1",
+          name: "bash",
+          input: '{"command":"npm test"}',
+        }),
       );
-    expect(streamActionTypes).toEqual([
-      textReceived.type,
-      textReceived.type,
-      thinkingReceived.type,
-      thinkingReceived.type,
-      toolCallUpdate.type,
-      toolCallUpdate.type,
-    ]);
-  });
+      expect(
+        dispatch.mock.calls.filter(([action]) => action.type === textReceived.type),
+      ).toHaveLength(2);
+      expect(
+        dispatch.mock.calls.filter(([action]) => action.type === thinkingReceived.type),
+      ).toHaveLength(2);
+      expect(
+        dispatch.mock.calls.filter(([action]) => action.type === toolCallUpdate.type),
+      ).toHaveLength(2);
+      const streamActionTypes = dispatch.mock.calls
+        .map(([action]) => action.type)
+        .filter((type) =>
+          [textReceived.type, thinkingReceived.type, toolCallUpdate.type].includes(type),
+        );
+      expect(streamActionTypes).toEqual([
+        textReceived.type,
+        textReceived.type,
+        thinkingReceived.type,
+        thinkingReceived.type,
+        toolCallUpdate.type,
+        toolCallUpdate.type,
+      ]);
+    },
+  );
 
   it("settles a completed turn idle promptly on pi-rpc done", async () => {
     const dispatch = makeDispatch();

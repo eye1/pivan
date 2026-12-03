@@ -5,6 +5,7 @@ import type { CommandEntry, SessionClock, SessionEventContext } from "../applica
 import { createSessionEffects } from "./effectsAdapter";
 import { createSessionFacts } from "./factsAdapter";
 import { createSessionPresentation, type PiRpcEventSetters } from "./presentationAdapter";
+import { scheduleStreamFlush } from "./streamFlush";
 
 const browserClock: SessionClock = {
   now: () => Date.now(),
@@ -12,7 +13,7 @@ const browserClock: SessionClock = {
   clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   interval: (callback, delay) => setInterval(callback, delay),
   clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
-  cancelFrame: (handle) => window.cancelAnimationFrame(handle as number),
+  scheduleStreamFlush,
 };
 
 export function createSessionEventContext(options: {
@@ -44,11 +45,6 @@ export function createSessionEventContext(options: {
     facts: createSessionFacts(dispatch),
     effects: createSessionEffects(dispatch, workspaceRoot),
     present: createSessionPresentation(setters, setRpcCommands, setWorkspaceCommands),
-    clock: {
-      ...browserClock,
-      ...(typeof window.requestAnimationFrame === "function"
-        ? { frame: (callback: () => void) => window.requestAnimationFrame(callback) }
-        : {}),
-    },
+    clock: browserClock,
   };
 }

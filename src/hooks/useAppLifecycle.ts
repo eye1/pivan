@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { bindPresentationActivityToRoot } from "../shared/rendering/presentationActivity";
 import { installNativeEditMenu } from "./nativeEditMenu";
 import { retireSchedulerWorkspace } from "../lib/schedulerObservations";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
@@ -136,6 +137,8 @@ export function useAppLifecycle() {
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const sidebarHidden = useAppSelector((s: RootState) => s.uiPrefs.sidebarHidden);
+
+  useEffect(bindPresentationActivityToRoot, []);
 
   useEffect(() => {
     setPerformanceTraceWorkspaceRoot(workspaceRoot);

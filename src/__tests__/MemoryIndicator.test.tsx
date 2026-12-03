@@ -82,6 +82,7 @@ async function advance(ms = 60_000) {
 describe("MemoryIndicator", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     vi.setSystemTime(new Date("2026-07-10T12:00:00Z"));
     mockGetMemorySnapshot.mockReset();
     resetMemoryChartMock();
@@ -93,8 +94,29 @@ describe("MemoryIndicator", () => {
   afterEach(() => {
     vi.clearAllTimers();
     vi.useRealTimers();
+    vi.mocked(document.hasFocus).mockRestore();
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
   });
+  it("freezes presentation on blur, catches up on focus, and continues native collection", async () => {
+    mockGetMemorySnapshot.mockResolvedValue(snapshot());
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    expect(indicator()).toHaveAccessibleName(/measured 0s ago/);
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    act(() => window.dispatchEvent(new Event("blur")));
+    expect(vi.getTimerCount()).toBe(1);
+    await advance(5000);
+    expect(indicator()).toHaveAccessibleName(/measured 0s ago/);
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    act(() => window.dispatchEvent(new Event("focus")));
+    expect(indicator()).toHaveAccessibleName(/measured 5s ago/);
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    act(() => window.dispatchEvent(new Event("blur")));
+    await advance(MEMORY_TREND_CONSTANTS.pollMs - 5000);
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
   it("opens directly from the native memory button and returns focus without a separate icon", async () => {
     mockGetMemorySnapshot.mockResolvedValue(snapshot());
     const view = render(<MemoryIndicator />);

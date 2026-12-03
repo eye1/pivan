@@ -38,7 +38,11 @@ class Clock implements SessionClock {
     this.jobs.delete(id as number);
   };
   clearInterval = this.clearTimeout;
-  cancelFrame = this.clearTimeout;
+  flushDelay = 16;
+  scheduleStreamFlush = (callback: () => void) => {
+    const id = this.add(callback, this.flushDelay);
+    return () => this.clearTimeout(id);
+  };
   add(callback: () => void, delay: number, repeat?: number) {
     const id = ++this.nextId;
     this.jobs.set(id, { at: this.time + delay, callback, repeat });
@@ -427,11 +431,11 @@ describe("compaction-only context usage validity", () => {
   });
 });
 
-async function timingFixture(frame: boolean) {
+async function timingFixture(mode: "foreground" | "background" = "foreground") {
   const f = fixture();
   f.clock.time = 0;
+  f.clock.flushDelay = mode === "foreground" ? 16 : 250;
   vi.spyOn(Date, "now").mockImplementation(f.clock.now);
-  if (frame) f.context.clock.frame = (callback) => f.clock.add(callback, 16);
   const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
   store.dispatch(sessionConnecting("s1"));
   f.context.facts = createSessionFacts(store.dispatch as AppDispatch);
@@ -475,7 +479,7 @@ function reply(f: ReturnType<typeof fixture>, responseId: unknown, data: unknown
 
 describe("session event application workflow", () => {
   it("invalidates the activity identity epoch on confirmed same-path Resume, never cancelled navigation", async () => {
-    const f = await timingFixture(false);
+    const f = await timingFixture();
     f.store.dispatch(
       piRpcSlice.actions.activityHistoryRequested({
         sessionId: "s1",
@@ -578,7 +582,7 @@ describe("session event application workflow", () => {
   );
 
   it("settled cancellation uses the existing abort projection once and flushes once", async () => {
-    const f = await timingFixture(false);
+    const f = await timingFixture();
     f.handlers.handleDone!({ sessionId: "s2", aborted: true });
     expect(f.session().isRunning).toBe(true);
     f.handlers.handleDone!({ sessionId: "s1", aborted: true });
@@ -737,52 +741,57 @@ describe("session event application workflow", () => {
   });
 
   it.each([
-    ["text", false],
-    ["thinking", false],
-    ["tool-arguments", false],
-    ["text", true],
-    ["thinking", true],
-    ["tool-arguments", true],
+    ["text", "foreground"],
+    ["thinking", "foreground"],
+    ["tool-arguments", "foreground"],
+    ["text", "background"],
+    ["thinking", "background"],
+    ["tool-arguments", "background"],
   ] as const)(
-    "retains three covered stream seconds across %s batches (frame=%s)",
-    async (kind, frame) => {
-      const f = await timingFixture(frame);
-      await f.clock.advance(984);
+    "retains three covered stream seconds across %s batches in the %s",
+    async (kind, mode) => {
+      const f = await timingFixture(mode);
+      const flushDelay = f.clock.flushDelay;
+      const receiptOffset = 1000 - flushDelay;
+      await f.clock.advance(receiptOffset);
       f.measurement(1);
       streamChunk(f, kind);
-      await f.clock.advance(16);
+      await f.clock.advance(flushDelay);
       expect(f.session().responseMeasurement).toEqual({
         measurement: measurementFixture(),
-        receivedAt: 984,
+        receivedAt: receiptOffset,
       });
       expect(responseMeasurementLabels(f.session().responseMeasurement!, 1000)).toEqual(
-        responseMeasurementLabels({ measurement: measurementFixture(), receivedAt: 984 }, 1000),
+        responseMeasurementLabels(
+          { measurement: measurementFixture(), receivedAt: receiptOffset },
+          1000,
+        ),
       );
-      await f.clock.advance(984);
+      await f.clock.advance(receiptOffset);
       streamChunk(f, kind);
       f.measurement(2);
       f.measurement(3);
-      await f.clock.advance(16);
+      await f.clock.advance(flushDelay);
       expect(f.session().responseMeasurement?.measurement.sequence).toBe(3);
-      expect(f.session().responseMeasurement?.receivedAt).toBe(1984);
-      await f.clock.advance(984);
+      expect(f.session().responseMeasurement?.receivedAt).toBe(1000 + receiptOffset);
+      await f.clock.advance(receiptOffset);
       streamChunk(f, kind);
-      await f.clock.advance(16);
+      await f.clock.advance(flushDelay);
       await f.clock.advance(1000);
       f.handlers.handleMessageEnd!({ sessionId: "s1", data: { role: "assistant", content: [] } });
       expect(f.session().sessionTiming).toMatchObject({
         phase: "wait",
         boundaryAt: 4000,
-        totals: { idle: 0, wait: 984, stream: 3016, tool: 0 },
+        totals: { idle: 0, wait: receiptOffset, stream: 3000 + flushDelay, tool: 0 },
       });
 
       f.handlers.handleAgentStart!({ sessionId: "s1", eventType: "turn_start" });
-      await f.clock.advance(984);
+      await f.clock.advance(receiptOffset);
       f.measurement(4);
       streamChunk(f, kind);
-      await f.clock.advance(16);
+      await f.clock.advance(flushDelay);
       await f.clock.advance(2000);
-      expect(f.totals()?.stream).toBe(5032);
+      expect(f.totals()?.stream).toBe(5000 + 2 * flushDelay);
       f.handlers.handleToolUse!({ sessionId: "s1", id: "one", name: "read", input: {} });
       await f.clock.advance(500);
       f.handlers.handleToolUse!({ sessionId: "s1", id: "two", name: "read", input: {} });
@@ -804,21 +813,22 @@ describe("session event application workflow", () => {
       });
       f.handlers.handleToolUse!({ sessionId: "s1", id: "one", name: "read", input: {} });
       expect(f.session().sessionTiming?.phase).toBe("wait");
-      await f.clock.advance(484);
+      await f.clock.advance(500 - flushDelay);
       streamChunk(f, kind);
       f.measurement(5);
-      await f.clock.advance(16);
+      await f.clock.advance(flushDelay);
       await f.clock.advance(1000);
       f.handlers.handleDone!({ sessionId: "s1" });
+      const stream = 6000 + 3 * flushDelay;
       expect(f.totals()).toEqual({
         idle: 0,
-        wait: 2452,
-        stream: 6048,
+        wait: 2500 - 3 * flushDelay,
+        stream,
         tool: 1500,
         split: {
-          thinking: kind === "thinking" ? 6048 : 0,
-          text: kind === "text" ? 6048 : 0,
-          arguments: kind === "tool-arguments" ? 6048 : 0,
+          thinking: kind === "thinking" ? stream : 0,
+          text: kind === "text" ? stream : 0,
+          arguments: kind === "tool-arguments" ? stream : 0,
         },
       });
       expect(f.session().isRunning).toBe(false);
@@ -828,7 +838,7 @@ describe("session event application workflow", () => {
   it.each(["message-end", "tool-start", "tool-result", "done", "dispose"])(
     "drains accepted timing once before immediate %s and rejects late callbacks",
     async (boundary) => {
-      const f = await timingFixture(true);
+      const f = await timingFixture("background");
       await f.clock.advance(984);
       streamChunk(f, "text");
       await f.clock.advance(16);
@@ -877,7 +887,7 @@ describe("session event application workflow", () => {
   );
 
   it("distinguishes delayed receipts from real application-clock reversal and invalid clocks", async () => {
-    const f = await timingFixture(false);
+    const f = await timingFixture();
     await f.clock.advance(984);
     streamChunk(f, "text");
     f.measurement(1);
@@ -904,7 +914,7 @@ describe("session event application workflow", () => {
   });
 
   it("preserves acceptance, identity and non-liveness controls at the real timing seam", async () => {
-    const f = await timingFixture(false);
+    const f = await timingFixture();
     await f.clock.advance(984);
     f.measurement(10);
     streamChunk(f, "text");

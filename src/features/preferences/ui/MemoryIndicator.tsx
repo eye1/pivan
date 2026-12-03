@@ -9,6 +9,7 @@ import {
 import { MEMORY_TREND_CONSTANTS, formatMemoryKb } from "../../../shared/diagnostics/memoryTrend";
 import { getMemorySnapshot } from "../../../services/workspace";
 import type { PiMemoryUnavailableReason } from "../../../shared/diagnostics";
+import { startPresentationInterval } from "../../../shared/rendering/presentationActivity";
 import { MemoryDetailsDialog } from "./MemoryDetailsDialog";
 import { MemoryHistoryChart } from "./MemoryHistoryChart";
 
@@ -72,7 +73,7 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
     let cancelled = false;
     const observer = observeJob("memory", null, "app");
     let timer: number | null = null;
-    const clock = window.setInterval(() => {
+    const stopClock = startPresentationInterval(() => {
       const time = Date.now();
       setNow(time);
       setMemory((previous) => pruneMemoryDisplay(previous, time));
@@ -105,7 +106,7 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
       cancelled = true;
       observer.dispose();
       if (timer !== null) window.clearTimeout(timer);
-      window.clearInterval(clock);
+      stopClock();
     };
   }, []);
 

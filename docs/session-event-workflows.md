@@ -42,9 +42,11 @@ and retains pre-reset publication/ready exclusions across panel remounts.
 
 ## Streams and quiet settlement
 
-Text/thinking and cumulative tool arguments retain frame batching (with a 16ms
-fallback); boundary events flush accepted streams first. Streaming measurements
-remain latest-only with original receipt calibration. The session timing owner
+Text/thinking and cumulative tool arguments batch on a frame (16 ms fallback)
+while Pivan is visible and focused. Otherwise the browser adapter coalesces them on
+a 250 ms timer, subject to WebView throttling; a pending frame switches to a timer
+when presentation becomes inactive. Boundary events still flush accepted streams
+first. Streaming measurements remain latest-only with original receipt calibration. The session timing owner
 observes accepted phases at reducer application time, consistently with stream/tool
 actions, rather than replaying buffered receipt timestamps as backwards-clock
 evidence. The actual wall-clock reversal guard remains intact. Agent-end remains
