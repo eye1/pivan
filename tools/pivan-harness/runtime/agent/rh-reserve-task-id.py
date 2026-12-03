@@ -13,9 +13,10 @@ import sys
 from pathlib import Path
 
 from task_ids import TASK_DIR_RE, validate_epic_ids
+from task_scratch import WORKSPACE_SCRATCH_DIR
 
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
-LOCK_ROOT = WORKSPACE / "tmp" / "task-id-reservation-locks"
+LOCK_ROOT = WORKSPACE / WORKSPACE_SCRATCH_DIR / "task-id-reservation-locks"
 INDEX_ROW_RE = re.compile(r"^\|\s*(T(?!0000)[0-9]{4})\s*\|")
 SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
 

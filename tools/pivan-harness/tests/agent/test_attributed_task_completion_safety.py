@@ -60,7 +60,7 @@ def test_bookkeeping_stale_snapshot_refuses_before_invalidation(completion_task,
     workspace, task = completion_task
     closed = public_finalize(workspace, task, "--close-authorized")
     assert closed.returncode == 0, closed.stdout + closed.stderr
-    state = workspace / "tmp/.pivan-maintenance"
+    state = workspace / "scratch.noindex/.pivan-maintenance"
     state.mkdir(parents=True, exist_ok=True)
     generation = state / "E9999-T0999-generation.json"
     generation.write_text('{"token":"original"}')

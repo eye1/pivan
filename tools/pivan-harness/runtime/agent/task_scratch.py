@@ -6,7 +6,8 @@ import stat
 
 EPIC_ID = re.compile(r"^E[0-9]{4}-.+$")
 TASK_ID = re.compile(r"^T(?!0000)[0-9]{4}-.+$")
-EXCEPTIONS = "tmp/task-scratch-legacy.json"
+WORKSPACE_SCRATCH_DIR = "scratch.noindex"
+EXCEPTIONS = Path(WORKSPACE_SCRATCH_DIR) / "task-scratch-legacy.json"
 
 
 def no_symlink_components(path, root):
@@ -41,7 +42,7 @@ def task_scratch_path(task, workspace=None, create=False, *, category=None):
         return resolve(task, category, workspace, create=create)
     task = Path(os.path.abspath(task))
     root = task_workspace(task, workspace)
-    scratch = root / "tmp" / task.parent.name[:5] / task.name[:5]
+    scratch = root / WORKSPACE_SCRATCH_DIR / task.parent.name[:5] / task.name[:5]
     no_symlink_components(scratch, root)
     if create:
         scratch.mkdir(mode=0o700, parents=True, exist_ok=True)

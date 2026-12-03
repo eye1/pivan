@@ -50,7 +50,7 @@
       "ownership": "workspace-mutable-seed"
     },
     {
-      "path": "tmp/.gitkeep",
+      "path": "scratch.noindex/.gitkeep",
       "ownership": "workspace-mutable-seed"
     }
   ]

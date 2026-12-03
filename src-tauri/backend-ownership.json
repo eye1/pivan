@@ -606,6 +606,12 @@
     "domain:ci_monitor": {
       "domain:local_ci_history": "CI observation embeds retained local-check evidence without storage authority."
     },
+    "domain:local_ci_history": {
+      "domain:workspace": "Recognize the canonical selected-workspace scratch directory in retained diagnostics; no filesystem authority."
+    },
+    "domain:watching": {
+      "domain:workspace": "Exclude the canonical selected-workspace scratch directory from recursive discovery; no filesystem authority."
+    },
     "domain:workspace": {
       "domain:task": "Canonical task identity/metadata values for read-only workspace summary assembly."
     },

@@ -20,7 +20,7 @@ def prepare(root, completed):
     (root / "epics/E0005-fixture").mkdir(parents=True)
     (root / "AGENTS.md").write_text("Disposable timeout fixture\n")
     (root / "README.md").write_text("Disposable timeout fixture\n")
-    (root / ".gitignore").write_text("tmp/\n.test-bin/\n")
+    (root / ".gitignore").write_text("scratch.noindex/\n.test-bin/\n")
     def git(*args):
         subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
     git("init", "-b", "main")
@@ -34,7 +34,7 @@ def prepare(root, completed):
         (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
         (task / "kanban.json").write_text(json.dumps(metadata))
         tasks.append((task, metadata))
-        scratch = root / f"tmp/E0005/T{number:04d}"
+        scratch = root / f"scratch.noindex/E0005/T{number:04d}"
         scratch.mkdir(parents=True)
         (scratch / "sentinel").write_text("disposable")
     git("add", ".")

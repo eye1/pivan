@@ -9,7 +9,7 @@ import os
 import stat
 import sys
 
-from task_scratch import task_scratch_path, task_workspace
+from task_scratch import WORKSPACE_SCRATCH_DIR, task_scratch_path, task_workspace
 
 
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -89,7 +89,7 @@ def remove_tree_at(parent_fd, name, expected_device, *, allow_repository_markers
 def main():
     parser = argparse.ArgumentParser(
         prog="pivan-harness task-scratch", formatter_class=argparse.RawDescriptionHelpFormatter,
-        description="Resolve a task's scratch folder under <workspace>/tmp/<epic>/<task>/, or report its hygiene.\n\n"
+        description=f"Resolve a task's scratch folder under <workspace>/{WORKSPACE_SCRATCH_DIR}/<epic>/<task>/, or report its hygiene.\n\n"
                     "  pivan-harness task-scratch path \"$PIVAN_TASK_PATH\" --create\n"
                     "  pivan-harness task-scratch path \"$PIVAN_TASK_PATH\" --category evidence --create\n"
                     "  pivan-harness task-scratch hygiene \"$PIVAN_TASK_PATH\" [--json]\n\n"

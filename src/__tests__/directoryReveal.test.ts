@@ -24,7 +24,7 @@ vi.mock("../services/workspace");
 vi.mock("../services/git");
 const checkout = resourceCheckout();
 const primary = resourceCheckout("app", "primary");
-const scratch = "/ws/tmp/E0001/T0001";
+const scratch = "/ws/scratch.noindex/E0001/T0001";
 const file = (path: string, directory = true): FileTreeEntry => ({
   name: path.slice(path.lastIndexOf("/") + 1),
   path,
@@ -32,9 +32,9 @@ const file = (path: string, directory = true): FileTreeEntry => ({
   isFile: !directory,
 });
 const listings: Record<string, FileTreeEntry[]> = {
-  "/ws": [file("/ws/tmp")],
-  "/ws/tmp": [file("/ws/tmp/E0001")],
-  "/ws/tmp/E0001": [file(scratch)],
+  "/ws": [file("/ws/scratch.noindex")],
+  "/ws/scratch.noindex": [file("/ws/scratch.noindex/E0001")],
+  "/ws/scratch.noindex/E0001": [file(scratch)],
   [scratch]: [file(`${scratch}/log.txt`, false)],
 };
 const setup = () => {
@@ -107,7 +107,11 @@ describe("connected explicit directory reveal", () => {
       sidebarView: "project",
       filesSubtab: "workspace",
     });
-    expect(store.getState().workspace.expandedPaths).toEqual(["/ws/tmp", "/ws/tmp/E0001", scratch]);
+    expect(store.getState().workspace.expandedPaths).toEqual([
+      "/ws/scratch.noindex",
+      "/ws/scratch.noindex/E0001",
+      scratch,
+    ]);
     expect(store.getState().workspace.projectSelectedPath).toBe(scratch);
     expect(store.getState().workspace.directoryEntries).toEqual(listings);
     expect(sourceService.readSourceCatalog).not.toHaveBeenCalled();
@@ -190,18 +194,20 @@ describe("connected explicit directory reveal", () => {
       expect(store.getState().sourceBrowser.expanded).toEqual([]);
     },
   );
-  it.each(["/ws-other/tmp/x", "/ws/tmp/../foreign", "/ws/tmp//x", "/ws/tmp/missing"])(
-    "rejects invalid/missing Workspace target %s",
-    async (path) => {
-      const store = setup();
-      await expect(
-        store.dispatch(revealDirectoryInFileBrowser({ workspaceRoot: "/ws", path })).unwrap(),
-      ).rejects.toBeDefined();
-      expect(store.getState().workspace.projectSelectedPath).toBeNull();
-      expect(store.getState().workspace.directoryEntries).toEqual({});
-      expect(store.getState().uiPrefs.sidebarHidden).toBe(true);
-    },
-  );
+  it.each([
+    "/ws-other/scratch.noindex/x",
+    "/ws/scratch.noindex/../foreign",
+    "/ws/scratch.noindex//x",
+    "/ws/scratch.noindex/missing",
+  ])("rejects invalid/missing Workspace target %s", async (path) => {
+    const store = setup();
+    await expect(
+      store.dispatch(revealDirectoryInFileBrowser({ workspaceRoot: "/ws", path })).unwrap(),
+    ).rejects.toBeDefined();
+    expect(store.getState().workspace.projectSelectedPath).toBeNull();
+    expect(store.getState().workspace.directoryEntries).toEqual({});
+    expect(store.getState().uiPrefs.sidebarHidden).toBe(true);
+  });
   it("rejects a target absent from its parent even if its alias can be read", async () => {
     const store = setup();
     vi.mocked(workspaceService.readWorkspaceDirectory).mockResolvedValue([]);
@@ -248,7 +254,7 @@ describe("connected explicit directory reveal", () => {
         sourceBrowserSlice.actions.expansionChanged({ path: "pivan:repository:app", open: false }),
       );
     if (change === "workspace-collapse")
-      store.dispatch(directoryExpandedStateSynced({ path: "/ws/tmp", isOpen: true }));
+      store.dispatch(directoryExpandedStateSynced({ path: "/ws/scratch.noindex", isOpen: true }));
     if (change === "abort") pending.abort();
     finish([]);
     await expect(pending.unwrap()).rejects.toBeDefined();

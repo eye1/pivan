@@ -369,7 +369,7 @@ def test_busy_enrollment_public_close_and_explicit_recovery(completion_task, loc
     path.write_text(json.dumps(before))
     (channel / "start-context.json").write_text(json.dumps(binding))
     env = {"PIVAN_TASK_START_CHANNEL": str(channel)}
-    scratch = workspace / "tmp/E9999/T0999"
+    scratch = workspace / "scratch.noindex/E9999/T0999"
     scratch.mkdir(parents=True, exist_ok=True)
     lock = scratch / lock_name
     with lock.open("a+") as holder:

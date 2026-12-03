@@ -134,7 +134,7 @@ def test_invalid_transition_does_not_write(transition_workspace, monkeypatch, ca
     if isinstance(error.value, SystemExit):
         assert error.value.code not in (None, 0)
     assert path.read_bytes() == before
-    assert not (workspace / "tmp/.pivan-maintenance").exists()
+    assert not (workspace / "scratch.noindex/.pivan-maintenance").exists()
 
 
 @pytest.mark.parametrize("case", ["bad-json", "missing-field"])
@@ -147,7 +147,7 @@ def test_packaged_transition_failure_propagates_without_invalidation(installed, 
               command(installed, "kanban-transition", installed[2], "--phase", "qa"))
     assert result.returncode != 0
     assert path.read_bytes() == before
-    assert not (installed[1] / "tmp/.pivan-maintenance").exists()
+    assert not (installed[1] / "scratch.noindex/.pivan-maintenance").exists()
 
 
 def test_transition_rejects_foreign_workspace_and_exclusive_admission(installed, tmp_path):
@@ -195,7 +195,7 @@ def test_packaged_assets_use_canonical_local_storage_and_unique_runs(installed, 
         assert result.returncode == 0, result.stderr
         record = json.loads(next(line.split(": ", 1)[1] for line in result.stdout.splitlines() if line.startswith("Local smoke evidence: ")))
         image = installed[1] / record["screenshot"]
-        assert image.parent == installed[1] / "tmp/E9999/T0999/evidence/screenshots"
+        assert image.parent == installed[1] / "scratch.noindex/E9999/T0999/evidence/screenshots"
         assert image.read_bytes() == (source / "screen shot.png").read_bytes()
         assert record["task"] == "epics/E9999-fixture/T0999-fixture"
         assert record["inspection"] == "passed" and record["sha256"]
@@ -214,7 +214,7 @@ def test_packaged_assets_dry_run_and_repo_slug(installed, source):
     assert "Deprecated remote-ref options ignored" in result.stderr
     assert "Local smoke evidence:" not in result.stdout
     assert not (source / ".github").exists()
-    assert not (installed[1] / "tmp/E9999/T0999/evidence").exists()
+    assert not (installed[1] / "scratch.noindex/E9999/T0999/evidence").exists()
 
 
 @pytest.mark.parametrize("case", ["unset", "missing", "relative", "nested", "workspace", "bad-id", "missing-image", "extension", "dangling-label"])
@@ -249,7 +249,7 @@ def test_assets_refuse_invalid_context_or_arguments(installed, source, case):
 def test_assets_refuse_symlink_output(installed, source, tmp_path, redirect):
     outside = tmp_path / "outside"
     outside.mkdir()
-    scratch = installed[1] / "tmp/E9999/T0999"
+    scratch = installed[1] / "scratch.noindex/E9999/T0999"
     scratch.mkdir(parents=True)
     if redirect == "directory":
         allocated = command(installed, "task-scratch", "path", installed[2], "--category", "evidence", "--create")

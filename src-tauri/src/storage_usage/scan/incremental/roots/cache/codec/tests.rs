@@ -27,7 +27,7 @@ fn record() -> Record {
     Record {
         content_revision: 0,
         desc: Descriptor {
-            path: "/fixture/tmp/root".into(),
+            path: "/fixture/scratch.noindex/root".into(),
             category: 5,
             container: false,
             identity: node,

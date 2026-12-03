@@ -38,7 +38,7 @@ def workspace(tmp_path, monkeypatch, workspace_seed):
     monkeypatch.setenv("PIVAN_REPOSITORIES_ROOT", str(tmp_path / "repositories"))
     shutil.copytree(workspace_seed, root)
     task = root / "epics/E0005-demo/T0001-example"
-    scratch = root / "tmp/E0005/T0001"
+    scratch = root / "scratch.noindex/E0005/T0001"
     scratch.mkdir(parents=True)
     (scratch / "evidence.log").write_text("intentional temporary evidence")
     monkeypatch.setattr(retention, "_CANCELLED", False)

@@ -144,7 +144,7 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
                 Some(&cancelled),
             )
             .unwrap();
-            let state = workspace.join("tmp/.pivan-maintenance");
+            let state = workspace.join("scratch.noindex/.pivan-maintenance");
             let ledger: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(state.join("retention-v1.json")).unwrap())
                     .unwrap();
@@ -288,11 +288,11 @@ fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_a
         .iter()
         .any(|row| row["target"] == before["paths"]["live"] && row["state"] == "deleted"));
     assert!(workspace
-        .join("tmp/.pivan-maintenance/participant-fixture.json")
+        .join("scratch.noindex/.pivan-maintenance/participant-fixture.json")
         .exists());
     for number in 1..=6 {
         assert!(workspace
-            .join(format!("tmp/E0005/T{number:04}/evidence.txt"))
+            .join(format!("scratch.noindex/E0005/T{number:04}/evidence.txt"))
             .exists());
     }
     assert_eq!(
@@ -743,7 +743,7 @@ fn source_native_orphan_registration_scope_preserves_exclusions() {
     }
     for number in 1..=7 {
         assert!(workspace
-            .join(format!("tmp/E0005/T{number:04}/evidence.txt"))
+            .join(format!("scratch.noindex/E0005/T{number:04}/evidence.txt"))
             .exists());
     }
     for (task, bytes) in before["tasks"].as_object().unwrap() {
@@ -889,7 +889,7 @@ fn source_native_configured_periods_preserve_independent_categories() {
     );
     Command::new("chflags")
         .arg("nouchg")
-        .arg(workspace.join("tmp/E0005/T0011/evidence.txt"))
+        .arg(workspace.join("scratch.noindex/E0005/T0011/evidence.txt"))
         .status()
         .unwrap();
     println!(

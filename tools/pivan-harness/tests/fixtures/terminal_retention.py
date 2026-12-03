@@ -32,7 +32,7 @@ def prepare(root):
     (workspace / ".agents/skills").mkdir(parents=True)
     (workspace / "README.md").write_text("Disposable native retention fixture\n")
     (workspace / "AGENTS.md").write_text("Fixture only; no worker launches.\n")
-    (workspace / ".gitignore").write_text("tmp/\n.lock\n.test-bin/\n")
+    (workspace / ".gitignore").write_text("scratch.noindex/\n.lock\n.test-bin/\n")
     repositories = root / "repositories"
     primary = repositories / "demo"
     primary.mkdir(parents=True)
@@ -107,7 +107,7 @@ def prepare(root):
             (registration(path) / NAME).write_text(json.dumps(receipt))
         elif label == "failure":
             os.chflags(path / "source.txt", stat.UF_IMMUTABLE)
-        scratch = workspace / f"tmp/E0005/T{number:04d}"
+        scratch = workspace / f"scratch.noindex/E0005/T{number:04d}"
         scratch.mkdir(parents=True)
         (scratch / "evidence.txt").write_text("scratch younger than seven days preserved\n")
         (scratch / "source-worktree").symlink_to(path)
@@ -151,7 +151,7 @@ def prepare(root):
                 (task / "kanban.json").write_text(json.dumps(metadata))
             git(workspace, "add", ".")
             git(workspace, "commit", "-m", "reopened scratch control")
-        scratch = workspace / f"tmp/E0005/T{number:04d}"
+        scratch = workspace / f"scratch.noindex/E0005/T{number:04d}"
         scratch.mkdir(parents=True)
         (scratch / "evidence.txt").write_text("disposable scratch evidence\n")
         (scratch / "source-worktree").symlink_to(paths["unsafe"])
@@ -173,7 +173,7 @@ def prepare(root):
         task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
         task.mkdir()
         (task / "checklist.md").write_text("## Status: ✅ Done\n**Closed at:** " + iso(now - timedelta(hours=hours)) + "\n")
-        scratch = workspace / f"tmp/E0005/T{number:04d}"
+        scratch = workspace / f"scratch.noindex/E0005/T{number:04d}"
         scratch.mkdir(parents=True, mode=0o700)
         evidence = resolve(task, "evidence", create=True)
         if number == 20:
@@ -210,7 +210,7 @@ def prepare(root):
     from task_resource_fence import state_directory
     from task_scratch import path_identity
     with state_directory(workspace, create=True):
-        (workspace / "tmp/.pivan-maintenance/participant-fixture.json").write_text(json.dumps({
+        (workspace / "scratch.noindex/.pivan-maintenance/participant-fixture.json").write_text(json.dumps({
             "schemaVersion": 2, "workspaceIdentity": path_identity(workspace)[:2],
             "processGroup": os.getpgrp(), "leaderStart": "stale historical leader",
             "idle": True, "tasks": [{"path": "epics/E0005-fixture/T0001-expired",

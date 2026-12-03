@@ -2,7 +2,7 @@
 
 The selected primary workspace's `artifacts/E000N/TNNNN/` holds retained task
 inputs, attachments and outputs, including small Markdown/text.
-It is Git-ignored retained storage, **not** expiring `tmp/` scratch. Resolve the
+It is Git-ignored retained storage, **not** expiring `scratch.noindex/` scratch. Resolve the
 primary workspace and exact canonical task; never retain copies only in a disposable
 source/workspace feature worktree. Ordinary artifact writes need no Git commit,
 feature worktree, PR or close-time durability inspection. Source/docs/config and

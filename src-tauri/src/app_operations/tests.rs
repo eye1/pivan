@@ -1,7 +1,7 @@
 use super::*;
 #[test]
 fn retention_smoke_contract_is_narrow_and_portable() {
-    let manifest = "/ws/tmp/E0005/T0001/retention-smoke/allowlist.json";
+    let manifest = "/ws/scratch.noindex/E0005/T0001/retention-smoke/allowlist.json";
     for apply in [false, true] {
         let (name, payload, deadline) = Operation::RetentionSmoke { manifest, apply }.contract();
         assert_eq!(
@@ -321,7 +321,7 @@ fn retention_timeout_preserves_real_checkpoint_and_partial_effects() {
         )
         .unwrap_err();
         assert!(error.contains("timed out"), "{error}");
-        let state = root.path().join("tmp/.pivan-maintenance");
+        let state = root.path().join("scratch.noindex/.pivan-maintenance");
         let ledger: Value =
             serde_json::from_slice(&std::fs::read(state.join("retention-v1.json")).unwrap())
                 .unwrap();
@@ -353,8 +353,14 @@ fn retention_timeout_preserves_real_checkpoint_and_partial_effects() {
                 "started"
             );
         }
-        assert_eq!(root.path().join("tmp/E0005/T0001").exists(), completed == 0);
-        assert!(root.path().join("tmp/E0005/T0002/sentinel").exists());
+        assert_eq!(
+            root.path().join("scratch.noindex/E0005/T0001").exists(),
+            completed == 0
+        );
+        assert!(root
+            .path()
+            .join("scratch.noindex/E0005/T0002/sentinel")
+            .exists());
         assert_eq!(std::fs::read(&task).unwrap(), before);
         println!(
             "Native timeout smoke: {}",
@@ -429,7 +435,7 @@ print(json.dumps({'version': 1, 'id': request['id'], 'operation': request['opera
     let native: Value = serde_json::from_slice(
         &std::fs::read(
             root.path()
-                .join("tmp/.pivan-maintenance/retention-native-v1.json"),
+                .join("scratch.noindex/.pivan-maintenance/retention-native-v1.json"),
         )
         .unwrap(),
     )

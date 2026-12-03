@@ -118,7 +118,7 @@ def test_stale_associations_spend_no_live_candidate_slots(branch_fixture, monkey
     assert git(primary, "show-ref") == local
     assert git(root, "rev-parse", "HEAD") == history
     assert all(path.read_bytes() == data for path, data in before.items())
-    assert not (root / "tmp/.pivan-maintenance").exists()
+    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
     assert any(row.get("ref") == "refs/heads/t0001-feature" and row["state"] == "eligible"
                for row in result), result
     assert not any("already absent" in row.get("reason", "") for row in result), result
@@ -139,7 +139,7 @@ def test_replaced_feature_keeps_committed_positive_ownership(branch_fixture, mon
     probes.report("historical-replacement", associations=1, liveTaskCandidates=2,
                   eligible=sum(row["state"] == "eligible" for row in result))
     assert (task / "kanban.json").read_bytes() == before
-    assert not (root / "tmp/.pivan-maintenance").exists()
+    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
     assert {row["ref"] for row in result if row["state"] == "eligible"} == {
         "refs/heads/t0001-feature", "refs/heads/t0001-followup"}, result
 

@@ -57,7 +57,7 @@ def test_legacy_physical_records_preserved_but_never_inherited(resources):
         "createdAt": policy.iso(NOW - timedelta(days=30)), "clockSource": "physical creation",
         "firstObservedAt": policy.iso(NOW - timedelta(days=20)),
         "lastObservedAt": policy.iso(NOW - timedelta(days=10)), "target": str(path)}}
-    state = root / "tmp/.pivan-maintenance"
+    state = root / "scratch.noindex/.pivan-maintenance"
     state.mkdir(exist_ok=True)
     ledger_path = state / "retention-v1.json"
     grace = {"task": str(task.relative_to(root)), "target": str(path),
@@ -115,7 +115,7 @@ def test_effect_revalidates_planned_head_and_generation(resources, monkeypatch, 
         elif change == "reclose":
             close(root, task, metadata, NOW)
         else:
-            state = root / "tmp/.pivan-maintenance/E0005-T0001-generation.json"
+            state = root / "scratch.noindex/.pivan-maintenance/E0005-T0001-generation.json"
             state.write_text(json.dumps({"at": policy.iso(NOW + timedelta(hours=1)), "token": "new"}))
         return original(*args, **kwargs)
     monkeypatch.setattr(scheduled, "apply", racing_apply)

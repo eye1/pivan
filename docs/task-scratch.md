@@ -2,7 +2,7 @@
 
 Keep meaningful conclusions, decisions, validation results and durable evidence references in their existing task files/PRs/code owners. Do not stage duplicate trace/sweep narratives or evidence certificates in scratch: prefer [safe explicit trace stdin](pivan-harness-cli.md#trace-append) when the installed helper supports it. Supporting raw logs, submitted attachments, inspected captures, necessary provider JSON/receipts and reproduction inputs remain legitimate scratch; existing file-consuming interfaces and necessary older-helper transport remain supported. This changes no artifact category, retention, evidence-quality or adoption gate.
 
-New task scratch belongs only under `<workspace>/tmp/<epic-id>/<task-id>/`, independent of slugs, CWD and source-repository location. Example: `tmp/E0005/T0898/`. Root `tmp/` remains ignored; task state and tracked `content/` remain in the task folder. Atomic state-file replacement temporaries and OS/build-tool internals are not task scratch; do not change global `TMPDIR`.
+New task scratch belongs only under `<workspace>/scratch.noindex/<epic-id>/<task-id>/`, independent of slugs, CWD and source-repository location. Example: `scratch.noindex/E0005/T0898/`. The `.noindex` suffix excludes the directory from Spotlight on macOS, and Git ignores it; task state and tracked `content/` remain in the task folder. Atomic state-file replacement temporaries and OS/build-tool internals are not task scratch; do not change global `TMPDIR`.
 
 ```bash
 PIVAN_TASK_SCRATCH=$(pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create)
@@ -16,7 +16,7 @@ Updated Pi Bash context exports `PIVAN_TASK_SCRATCH` without creating it. Source
 
 ## Explicit recovery and disposable categories
 
-Root resolution/exports and source aliases remain compatible. Matching tooling adds finite categories, without moving or adopting existing data:
+Matching app and harness versions share the same scratch root and export it through the same shell variable. Upgrading does not move or adopt data from a previous root. The CLI exposes two finite categories:
 
 ```bash
 pivan-harness task-scratch path "$PIVAN_TASK_PATH" --category evidence --create
@@ -154,7 +154,7 @@ can affect associated ref disposal.
 
 ## Scratch deletion safeguards
 
-**Scratch:** only physical canonical `<workspace>/tmp/<epic-id>/<task-id>` directories uniquely mapped to selected-workspace tasks are candidates. Pin workspace, ancestors and target; reject symlink/redirect/replacement/mount boundaries. Descriptor-relative no-follow traversal unlinks contained aliases without following them, including dangling source aliases, nested repositories, FIFO/socket and tracked disposable contents. Never traverse into task state/content, primary clones or external alias targets. Registered disposable effects pin their observed category registration/marker and canonical ancestors again before traversal; replacement or malformed proof refuses early deletion; an exact genuine historical marker does not. Logs, screenshots and downloads expire with their evidence/default seven-day root without archiving. Preserve necessary evidence in durable task/PR text; do not commit or upload new screenshots.
+**Scratch:** only physical canonical `<workspace>/scratch.noindex/<epic-id>/<task-id>` directories uniquely mapped to selected-workspace tasks are candidates. Pin workspace, ancestors and target; reject symlink/redirect/replacement/mount boundaries. Descriptor-relative no-follow traversal unlinks contained aliases without following them, including dangling source aliases, nested repositories, FIFO/socket and tracked disposable contents. Never traverse into task state/content, primary clones or external alias targets. Registered disposable effects pin their observed category registration/marker and canonical ancestors again before traversal; replacement or malformed proof refuses early deletion; an exact genuine historical marker does not. Logs, screenshots and downloads expire with their evidence/default seven-day root without archiving. Preserve necessary evidence in durable task/PR text; do not commit or upload new screenshots.
 
 Scheduled scratch traversal may add only the owner-write bit to an already opened, identity-verified same-user read-only directory, so owned copied-package probes with `0555` parents and `0444` files can expire. This is preparation under existing exact disposal authority, not a chmod-on-EACCES retry: regular files are never made writable, aliases are not followed, and mount/replacement checks remain. Foreign ownership, attached ACLs (including Linux default ACLs), filesystem flags, special mode bits or unavailable protection inspection refuse preparation; no ACL/flag clearing or privilege fallback exists. Earlier removals or prepared directories can survive a later failure: reports stay failed/partial, not rolled back or fully reclaimed. Siblings continue and only the next ordinary hourly opportunity may reconsider surviving resources under fresh proof. A missing/replaced category marker or invalid content still refuses early category deletion; failure never grants reclassification. Shared manual/legacy cleanup and worktree-residual traversal do not opt into permission preparation.
 

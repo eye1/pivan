@@ -135,7 +135,7 @@ def test_unsafe_root_refuses_before_state_allocation(workspace):
     with pytest.raises(ValueError, match="private"):
         resolve(task, "evidence", create=True)
     assert snapshot(root) == before
-    assert not (root / "tmp/.pivan-maintenance").exists()
+    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
 
 
 def test_permanent_lock_error_is_not_retried_or_written(workspace, monkeypatch):
@@ -291,7 +291,7 @@ def test_real_cli_and_git_setup_and_direct_wrapper_progress(tmp_path, holder):
             result = subprocess.run(cli + ["task-source-setup", str(other)], cwd=root, env=env,
                                     text=True, capture_output=True, timeout=30)
             assert result.returncode == 0, result.stderr
-        alias = root / "tmp/E0005/T0002/source-worktrees/pivan"
+        alias = root / "scratch.noindex/E0005/T0002/source-worktrees/pivan"
         assert alias.is_symlink() and (alias / "source.txt").read_text() == "committed source\n"
         result = subprocess.run(["/bin/bash", str(ROOT / "tools/pivan-harness/runtime/agent/rh-task-worktree.sh"), "--harness-root", str(root),
                                  "--task", str(task), "--repo-path", str(repo), "--base", "origin/main", "--no-fetch"],

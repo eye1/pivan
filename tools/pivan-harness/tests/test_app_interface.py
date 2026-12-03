@@ -60,7 +60,7 @@ def test_storage_api_historical_marker_requires_full_proof_and_never_writes(tmp_
     proof = verify(task, "disposable")
     marker = target / (".pivan-category-" + proof["marker"]["name"])
     marker.write_bytes(b"preserve-recovery-v1\n")
-    receipt = root / "tmp/.pivan-maintenance" / receipt_name(task, "disposable")
+    receipt = root / "scratch.noindex/.pivan-maintenance" / receipt_name(task, "disposable")
     if damage == "content":
         marker.write_bytes(b"preserve-recovery-v1")
     elif damage == "foreign":

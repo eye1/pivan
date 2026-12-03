@@ -131,7 +131,9 @@ fn classify_history_event(event: &LocalCiHistoryEvent) -> LocalCiHistoryClassifi
         );
     }
     if lower.contains("kanban.json")
-        && (lower.contains("/tmp/") || lower.contains("tmp/smoke-workspace"))
+        && (lower.contains("/tmp/")
+            || lower.contains("tmp/smoke-workspace")
+            || lower.contains(&format!("{}/", crate::workspace::WORKSPACE_SCRATCH_DIR)))
     {
         return LocalCiHistoryClassification::new(
             LocalCiHistoryCategory::IgnoredScratchKanban,

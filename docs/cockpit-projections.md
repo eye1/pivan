@@ -303,7 +303,7 @@ Typed `list_task_screenshots` / `read_task_screenshot` transport runs blocking n
 work off the UI thread. Each request checks the selected workspace and canonical
 `epics/Edddd-slug/Tdddd-slug` identity, validates a regular task checklist and opens
 scratch components/files descriptor-relative with no-follow flags. Only the task's
-legacy `tmp/Edddd/Tdddd/screenshots/` and categorized `evidence/screenshots/`
+legacy-layout `scratch.noindex/Edddd/Tdddd/screenshots/` and categorized `evidence/screenshots/`
 directories are enumerated, never source aliases or disposable runtime folders.
 Categorized list/read names use the finite `evidence/screenshots/<filename>`
 namespace; legacy names/bookmarks remain unchanged and equal basenames cannot

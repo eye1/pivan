@@ -34,7 +34,7 @@ const entries: PiRpcActivityEntry[] = [
     id: "edit",
     name: "edit",
     input: {
-      path: "tmp/E0005/T1179/source-worktree/src/example.ts",
+      path: "scratch.noindex/E0005/T1179/source-worktree/src/example.ts",
       edits: [{ oldText: "old", newText: "new" }],
     },
     ts: 1001,
@@ -52,7 +52,10 @@ const entries: PiRpcActivityEntry[] = [
     type: "tool-use",
     id: "write",
     name: "write",
-    input: { path: "tmp/E0005/T1179/source-worktree/src/created.ts", content: "created content" },
+    input: {
+      path: "scratch.noindex/E0005/T1179/source-worktree/src/created.ts",
+      content: "created content",
+    },
     ts: 1003,
   },
   {
@@ -83,7 +86,7 @@ const entries: PiRpcActivityEntry[] = [
     id: "failed",
     name: "edit",
     input: {
-      path: "tmp/E0005/T1179/source-worktree/src/failed.ts",
+      path: "scratch.noindex/E0005/T1179/source-worktree/src/failed.ts",
       oldText: "bad",
       newText: "wrong",
     },
@@ -101,7 +104,10 @@ const entries: PiRpcActivityEntry[] = [
     type: "tool-use",
     id: "unfinished",
     name: "write",
-    input: { path: "tmp/E0005/T1179/source-worktree/src/unfinished.ts", content: "unfinished" },
+    input: {
+      path: "scratch.noindex/E0005/T1179/source-worktree/src/unfinished.ts",
+      content: "unfinished",
+    },
     ts: 1009,
   },
 ];

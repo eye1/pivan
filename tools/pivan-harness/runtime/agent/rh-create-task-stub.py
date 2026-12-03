@@ -22,6 +22,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from task_scratch import WORKSPACE_SCRATCH_DIR
+
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 RUNTIME_ROOT = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1])).resolve()
 RESERVE_SCRIPT = RUNTIME_ROOT / "agent" / "rh-reserve-task-id.py"
@@ -338,7 +340,7 @@ def ensure_on_main() -> None:
 
 
 def is_reservation_lock_path(path: str) -> bool:
-    return path.startswith("tmp/task-id-reservation-locks/")
+    return path.startswith(f"{WORKSPACE_SCRATCH_DIR}/task-id-reservation-locks/")
 
 
 def is_target_task_path(path: str, epic_rel: str, slug: str) -> bool:

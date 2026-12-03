@@ -1,3 +1,5 @@
+use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
+use std::ffi::CString;
 use std::fs::File;
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -252,7 +254,9 @@ pub(crate) fn admit(workspace: &Path) -> Result<AdmissionLease, String> {
 fn state_directory(root: &File) -> Result<File, String> {
     let device = root.metadata().map_err(|error| error.to_string())?.dev();
     let mut directory = root.try_clone().map_err(|error| error.to_string())?;
-    for name in [c"tmp", c".pivan-maintenance"] {
+    let scratch = CString::new(WORKSPACE_SCRATCH_DIR)
+        .map_err(|error| format!("Invalid admission directory name: {error}"))?;
+    for name in [scratch.as_c_str(), c".pivan-maintenance"] {
         let made = unsafe { libc::mkdirat(directory.as_raw_fd(), name.as_ptr(), 0o700) };
         if made < 0 && std::io::Error::last_os_error().raw_os_error() != Some(libc::EEXIST) {
             return Err(format!(

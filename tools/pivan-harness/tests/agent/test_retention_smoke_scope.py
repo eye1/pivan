@@ -25,7 +25,7 @@ def scoped(workspace, tmp_path, monkeypatch):
                     "commit": {"sha": git(primary, "ls-remote", "origin", "refs/heads/t0001-feature").split()[0]}}
         return {"id": 1397, "full_name": "eye1/pivan", "default_branch": "main"}
     monkeypatch.setattr(branches, "api", api)
-    manifest = root / "tmp/E0005/T0001/retention-smoke/allowlist.json"
+    manifest = root / "scratch.noindex/E0005/T0001/retention-smoke/allowlist.json"
     manifest.parent.mkdir(parents=True)
     data = {"schemaVersion": 1, "workspace": str(root), "workspaceIdentity": path_identity(root),
             "repository": {"name": "pivan", "primary": str(primary), "identity": path_identity(primary),
@@ -69,7 +69,7 @@ def test_scope_refuses_unknown_or_rebound_input_before_effects(scoped, bad):
         manifest.symlink_to(saved)
     with pytest.raises((ValueError, OSError)):
         Scope(root, str(manifest))
-    assert not (root / "tmp/.pivan-maintenance").exists()
+    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
 
@@ -88,7 +88,7 @@ def test_scope_excludes_scratch_other_repo_and_unlisted_refs(scoped):
     refs = git(primary, "show-ref")
     result = retention.sweep(root, apply=True, now=NOW, smoke_scope=scope)
     assert any(row.get("resource") == "origin-branch" and row["state"] == "deleted" for row in result["items"]), result
-    assert (root / "tmp/E0005/T0001/evidence.log").exists()
+    assert (root / "scratch.noindex/E0005/T0001/evidence.log").exists()
     assert git(primary, "show-ref") == refs
 
 

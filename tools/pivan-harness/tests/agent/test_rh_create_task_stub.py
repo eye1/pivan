@@ -19,6 +19,7 @@ SCRIPT_NAMES = [
     "workspace_mutation.py",
     "rh-reserve-task-id.py",
     "task_ids.py",
+    "task_scratch.py",
     "checklist_progress.py",
     "checklist_dependencies.py",
     "rh-checklist.py",
@@ -394,7 +395,7 @@ def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, sou
     wrapper_dir.mkdir()
     wrapper = wrapper_dir / "git"
     with (ws / ".git/info/exclude").open("a") as exclude:
-        exclude.write("\n/tmp/\n")
+        exclude.write("\n/scratch.noindex/\n")
     fixture = HARNESS_ROOT / "tests/fixtures/task_publication_race.py"
     wrapper.write_text(
         '#!/bin/sh\n'
@@ -808,7 +809,8 @@ class TestCreateTaskStub(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             ws, _ = init_repo_with_remote(Path(name).resolve())
             stub = load_stub_module()
-            with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
+            with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"), \
+                 mock.patch.dict(os.environ, {"PIVAN_WORKSPACE_ROOT": str(ws)}):
                 real_run = stub.run
                 def command(args, **kwargs):
                     if args[:2] == ["git", "push"]:
@@ -1653,7 +1655,7 @@ class TestInitialSyncRecovery(unittest.TestCase):
         self.assertEqual(git(self.ws, "rev-parse", "HEAD").stdout.strip(), self.before)
         self.assertFalse(marker.exists())
         self.assertFalse(list((self.ws / "epics/E9999-test-epic").glob("T*")))
-        self.assertFalse((self.ws / "tmp/task-id-reservation-locks").exists())
+        self.assertFalse((self.ws / "scratch.noindex/task-id-reservation-locks").exists())
         self.assertEqual(list(channel.glob("receipt-*.json")), [])
 
     def test_supported_source_cli_recovers_once_with_receipt_and_hook(self):

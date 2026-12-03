@@ -7,7 +7,7 @@ const origin: ToolLogOrigin = {
   sessionId: "session-a",
   toolCallId: "call-a",
   values: {
-    PIVAN_TASK_SCRATCH: "/workspace/tmp/E0005/T1185",
+    PIVAN_TASK_SCRATCH: "/workspace/scratch.noindex/E0005/T1185",
     PIVAN_SOURCE_WORKTREE: "/worktrees/pivan/task",
     PIVAN_SOURCE_REPO_1_WORKTREE: "/worktrees/one/task",
     PIVAN_WORKSPACE_ROOT: "/workspace",
@@ -15,7 +15,7 @@ const origin: ToolLogOrigin = {
 };
 describe("tool log references", () => {
   it.each([
-    "/Users/eye1/work/pivan-workspace/tmp/E0005/T1200/source-worktrees/pivan/tools/pivan-harness/runtime/agent/rh-task-finalize.py:265:",
+    "/Users/eye1/work/pivan-workspace/scratch.noindex/E0005/T1200/source-worktrees/pivan/tools/pivan-harness/runtime/agent/rh-task-finalize.py:265:",
     "'/Users/eye1/Library/Application Support/com.pivan.app/repositories/pivan'",
     "/tmp/file.py:265",
     "/tmp/file.py:265:",
@@ -128,11 +128,11 @@ describe("tool log references", () => {
   it.each([
     [
       'npm test > "$PIVAN_TASK_SCRATCH/test-output.log" 2>&1',
-      ["/workspace/tmp/E0005/T1185/test-output.log"],
+      ["/workspace/scratch.noindex/E0005/T1185/test-output.log"],
     ],
     [
       'LOG="${PIVAN_TASK_SCRATCH}/build output.log"; command >> "$LOG"',
-      ["/workspace/tmp/E0005/T1185/build output.log"],
+      ["/workspace/scratch.noindex/E0005/T1185/build output.log"],
     ],
     ['cd "$PIVAN_SOURCE_WORKTREE" && command 2> errors.out', ["/worktrees/pivan/task/errors.out"]],
     ['command | tee -a "${PIVAN_SOURCE_REPO_1_WORKTREE}/run.log"', ["/worktrees/one/task/run.log"]],
@@ -140,7 +140,7 @@ describe("tool log references", () => {
     ["command | tee /tmp/out.log 2>&1", ["/tmp/out.log"]],
     [
       'command > "${PIVAN_TASK_SCRATCH:-/unknown}/output.log"',
-      ["/workspace/tmp/E0005/T1185/output.log"],
+      ["/workspace/scratch.noindex/E0005/T1185/output.log"],
     ],
     ['command > /tmp/"a directory"/out.log', ["/tmp/a directory/out.log"]],
     ['LOG=/tmp/out.log\ncommand > "$LOG"', ["/tmp/out.log"]],
@@ -177,7 +177,7 @@ describe("tool log references", () => {
     ["tail -n 65 /tmp/remaining-validation.log", ["/tmp/remaining-validation.log"]],
     [
       'rg --max-columns 180 passed "$PIVAN_TASK_SCRATCH/run.log"',
-      ["/workspace/tmp/E0005/T1185/run.log"],
+      ["/workspace/scratch.noindex/E0005/T1185/run.log"],
     ],
     [
       "tail ./validation.log validation.log",
@@ -187,7 +187,7 @@ describe("tool log references", () => {
     ["tail /tmp/a\\ directory/run.log", ["/tmp/a directory/run.log"]],
     [
       'LOG="${PIVAN_TASK_SCRATCH}/validation.log"; tail "$LOG"',
-      ["/workspace/tmp/E0005/T1185/validation.log"],
+      ["/workspace/scratch.noindex/E0005/T1185/validation.log"],
     ],
     [
       'cd "$PIVAN_SOURCE_WORKTREE" && tail ./validation.log',

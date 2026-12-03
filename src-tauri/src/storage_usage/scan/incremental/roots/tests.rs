@@ -32,7 +32,7 @@ impl Fixture {
         };
         for p in [
             f.workspace.join("epics/E0005-test/T0001-task"),
-            f.workspace.join("tmp/E0005/T0001/disposable"),
+            f.workspace.join("scratch.noindex/E0005/T0001/disposable"),
             f.workspace.join("artifacts"),
             f.repos.join("main/.git"),
             f.trees.join("repo/task/.git"),
@@ -72,7 +72,7 @@ impl Fixture {
 #[test]
 fn closed_scratch_child_deletion_remeasures_surviving_evidence_before_ttl() {
     let f = Fixture::new();
-    let root = f.workspace.join("tmp/E0005/T0001");
+    let root = f.workspace.join("scratch.noindex/E0005/T0001");
     let disposable = root.join("disposable");
     fs::write(disposable.join("payload"), vec![1; 32768]).unwrap();
     fs::create_dir(root.join("evidence")).unwrap();
@@ -97,8 +97,8 @@ fn closed_scratch_child_deletion_remeasures_surviving_evidence_before_ttl() {
     assert_eq!(after.outcome, "success");
     assert_eq!(after.rows[4].allocated_bytes, Some(0));
     let expected_other: u64 = [
-        f.workspace.join("tmp"),
-        f.workspace.join("tmp/E0005"),
+        f.workspace.join("scratch.noindex"),
+        f.workspace.join("scratch.noindex/E0005"),
         root.clone(),
         root.join("evidence"),
         root.join("evidence/keep"),
@@ -114,17 +114,27 @@ fn root_coverage_reuse_removal_and_shared_transfer_match_reference() {
     let f = Fixture::new();
     let source = f.repos.join("main/shared");
     fs::write(&source, vec![1; 8192]).unwrap();
-    fs::hard_link(&source, f.workspace.join("tmp/E0005/T0001/disposable/link")).unwrap();
-    fs::write(f.workspace.join("tmp/loose"), vec![2; 4096]).unwrap();
-    fs::create_dir_all(f.workspace.join("tmp/noncanonical/build")).unwrap();
-    fs::write(f.workspace.join("tmp/noncanonical/build/f"), vec![3; 4096]).unwrap();
+    fs::hard_link(
+        &source,
+        f.workspace
+            .join("scratch.noindex/E0005/T0001/disposable/link"),
+    )
+    .unwrap();
+    fs::write(f.workspace.join("scratch.noindex/loose"), vec![2; 4096]).unwrap();
+    fs::create_dir_all(f.workspace.join("scratch.noindex/noncanonical/build")).unwrap();
+    fs::write(
+        f.workspace.join("scratch.noindex/noncanonical/build/f"),
+        vec![3; 4096],
+    )
+    .unwrap();
     let mut s = RootSession::default();
     let cold = f.finish(&mut s, 1_000_000, 7);
     f.finish(&mut s, 1_000_000, 4096);
-    let disposable_directory = fs::metadata(f.workspace.join("tmp/E0005/T0001/disposable"))
-        .unwrap()
-        .blocks()
-        * 512;
+    let disposable_directory =
+        fs::metadata(f.workspace.join("scratch.noindex/E0005/T0001/disposable"))
+            .unwrap()
+            .blocks()
+            * 512;
     assert_eq!(cold.rows[4].allocated_bytes, Some(disposable_directory));
     let shared_bytes = fs::metadata(&source).unwrap().blocks() * 512;
     let warm = f.finish(&mut s, 1_001_000, 4096);
@@ -253,7 +263,7 @@ fn cache_reload_preserves_times_and_corruption_contention_and_aliases_are_bounde
 #[test]
 fn stable_closed_cost_is_catalog_only_and_active_nested_changes_are_eventually_measured() {
     let f = Fixture::new();
-    let scratch = f.workspace.join("tmp/E0005/T0001/disposable");
+    let scratch = f.workspace.join("scratch.noindex/E0005/T0001/disposable");
     for i in 0..4096 {
         fs::write(scratch.join(format!("f{i}")), b"allocated").unwrap();
     }

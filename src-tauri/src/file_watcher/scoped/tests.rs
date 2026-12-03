@@ -4,26 +4,26 @@ use super::*;
 fn portable_shallow_child_topology_uses_only_admitted_parent_facts() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    let directory = root.join("tmp/expanded");
+    let directory = root.join("scratch.noindex/expanded");
     fs::create_dir_all(&directory).unwrap();
     let mut plan = Plan::new();
     plan.insert(directory.clone(), node(&directory).unwrap().unwrap());
     let child = directory.join("missing-or-alias-child");
     let mut paths = BTreeSet::from([child.clone()]);
-    add_shallow_topology_hints(&mut paths, &plan, &root.join("tmp"), false);
+    add_shallow_topology_hints(&mut paths, &plan, &root.join("scratch.noindex"), false);
     assert_eq!(paths, BTreeSet::from([child.clone()]));
-    add_shallow_topology_hints(&mut paths, &plan, &root.join("tmp"), true);
+    add_shallow_topology_hints(&mut paths, &plan, &root.join("scratch.noindex"), true);
     assert!(paths.contains(&directory));
     assert_eq!(plan.len(), 1, "hints do not register children");
     let mut foreign = BTreeSet::from([root.join("foreign/child")]);
-    add_shallow_topology_hints(&mut foreign, &plan, &root.join("tmp"), true);
+    add_shallow_topology_hints(&mut foreign, &plan, &root.join("scratch.noindex"), true);
     assert_eq!(foreign.len(), 1);
     #[cfg(unix)]
     {
         let outside = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink(outside.path(), &child).unwrap();
         let mut aliases = BTreeSet::from([child.clone()]);
-        add_shallow_topology_hints(&mut aliases, &plan, &root.join("tmp"), true);
+        add_shallow_topology_hints(&mut aliases, &plan, &root.join("scratch.noindex"), true);
         assert!(aliases.contains(&directory));
         assert!(!plan.contains_key(&child));
     }
@@ -33,7 +33,7 @@ fn portable_shallow_child_topology_uses_only_admitted_parent_facts() {
 fn shallow_scratch_plan_is_bounded_shared_and_no_follow() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    let browsed = root.join("tmp/task/expanded");
+    let browsed = root.join("scratch.noindex/task/expanded");
     fs::create_dir_all(browsed.join("target/deep")).unwrap();
     for index in 0..1000 {
         fs::write(browsed.join(format!("entry-{index}")), "fixture").unwrap();
@@ -49,7 +49,7 @@ fn shallow_scratch_plan_is_bounded_shared_and_no_follow() {
     let plan = collect_plan(&scope, &roots, &interests.paths()).unwrap();
     assert_eq!(
         plan.keys()
-            .filter(|path| path.starts_with(root.join("tmp")))
+            .filter(|path| path.starts_with(root.join("scratch.noindex")))
             .count(),
         3
     );
@@ -71,14 +71,15 @@ fn shallow_scratch_plan_is_bounded_shared_and_no_follow() {
     #[cfg(unix)]
     {
         fs::create_dir_all(foreign.join("child")).unwrap();
-        std::os::unix::fs::symlink(&foreign, root.join("tmp/alias")).unwrap();
-        let aliased = collect_plan(&scope, &roots, &[root.join("tmp/alias/child")]).unwrap();
+        std::os::unix::fs::symlink(&foreign, root.join("scratch.noindex/alias")).unwrap();
+        let aliased =
+            collect_plan(&scope, &roots, &[root.join("scratch.noindex/alias/child")]).unwrap();
         assert!(!aliased
             .keys()
-            .any(|path| path.starts_with(root.join("tmp/alias"))));
+            .any(|path| path.starts_with(root.join("scratch.noindex/alias"))));
         assert!(!aliased.keys().any(|path| path.starts_with(&foreign)));
     }
-    fs::rename(&browsed, root.join("tmp/task/removed")).unwrap();
+    fs::rename(&browsed, root.join("scratch.noindex/task/removed")).unwrap();
     #[cfg(unix)]
     std::os::unix::fs::symlink(&foreign, &browsed).unwrap();
     let replaced = collect_plan(&scope, &roots, &shared.paths()).unwrap();
@@ -91,7 +92,7 @@ fn native_plan_excludes_descendants_not_just_events() {
     let root = temp.path().canonicalize().unwrap();
     for dir in [
         "epics/E0001/T0001",
-        "tmp/build",
+        "scratch.noindex/build",
         "target/debug",
         ".git/objects/pack",
         ".git/refs/heads",
@@ -104,7 +105,7 @@ fn native_plan_excludes_descendants_not_just_events() {
     for file in [
         "README.md",
         "epics/E0001/T0001/checklist.md",
-        "tmp/build/noise",
+        "scratch.noindex/build/noise",
         "artifacts/build/target/tmp/retained.data",
         ".pivan/artifact-backup/rclone.conf",
         ".pivan/ordinary.json",
@@ -130,7 +131,7 @@ fn native_plan_excludes_descendants_not_just_events() {
     assert!(plan.contains_key(&root.join(".git/HEAD")));
     assert!(plan.contains_key(&root.join(".git/refs/heads/main")));
     for path in [
-        "tmp",
+        "scratch.noindex",
         "target",
         "repos",
         ".git/objects",
@@ -160,7 +161,7 @@ fn actual_vnode_registration_excludes_churn_and_reports_partial_failure() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     for dir in [
-        "tmp/task",
+        "scratch.noindex/task",
         "target/debug",
         ".git/objects/pack",
         ".git/refs/heads",
@@ -180,7 +181,7 @@ fn actual_vnode_registration_excludes_churn_and_reports_partial_failure() {
     let mut native = Native::new().unwrap();
     native.reconcile(&Plan::new(), &plan).unwrap();
     assert_eq!(native.registered_paths(), plan.keys().cloned().collect());
-    for excluded in ["tmp", "target", ".git/objects", "artifacts"] {
+    for excluded in ["scratch.noindex", "target", ".git/objects", "artifacts"] {
         assert!(!native
             .registered_paths()
             .iter()
@@ -240,18 +241,18 @@ fn representative_vnode_scope_preserves_child_stdio_spawn() {
 fn live_scratch_files_never_expand_scratch_or_follow_aliases() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    fs::create_dir_all(root.join("tmp/task")).unwrap();
-    fs::write(root.join("tmp/task/open.txt"), "live").unwrap();
-    fs::write(root.join("tmp/task/unrelated.txt"), "noise").unwrap();
+    fs::create_dir_all(root.join("scratch.noindex/task")).unwrap();
+    fs::write(root.join("scratch.noindex/task/open.txt"), "live").unwrap();
+    fs::write(root.join("scratch.noindex/task/unrelated.txt"), "noise").unwrap();
     let scope = WatchScope::new(root.clone(), None, None);
     let plan = collect_plan(
         &scope,
         &[WatchRoot::recursive(root.clone(), false)],
-        &[root.join("tmp/task/open.txt")],
+        &[root.join("scratch.noindex/task/open.txt")],
     )
     .unwrap();
-    assert!(plan.contains_key(&root.join("tmp/task/open.txt")));
-    assert!(!plan.contains_key(&root.join("tmp/task/unrelated.txt")));
+    assert!(plan.contains_key(&root.join("scratch.noindex/task/open.txt")));
+    assert!(!plan.contains_key(&root.join("scratch.noindex/task/unrelated.txt")));
 }
 
 fn task_folder(root: &Path, name: &str, status: &str) -> PathBuf {

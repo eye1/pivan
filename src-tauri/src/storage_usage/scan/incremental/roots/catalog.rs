@@ -2,6 +2,7 @@ use super::{
     io_reason, open_at, pin, Directory, Membership, Node, Sample, SharedMap, SharedRecognition,
     MAX_BYTES, MAX_IDENTITIES, MAX_PATH, MAX_ROOTS,
 };
+use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -85,7 +86,7 @@ impl Catalog {
     ) -> Self {
         Self {
             queue: vec![
-                (workspace.join("tmp"), 5),
+                (workspace.join(WORKSPACE_SCRATCH_DIR), 5),
                 (workspace.join("artifacts"), 3),
                 (workspace.join("epics"), 2),
             ]

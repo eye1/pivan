@@ -96,7 +96,7 @@ def test_six_hour_disposable_expiry_preserves_default_and_origin(branch_fixture)
     disposable = resolve(task, "disposable", create=True)
     refs = git(primary, "show-ref")
     result = retention.sweep(root, apply=True, now=NOW)
-    assert (root / "tmp/E0005/T0001").exists() and not disposable.exists(), result
+    assert (root / "scratch.noindex/E0005/T0001").exists() and not disposable.exists(), result
     origin = [row for row in result["items"] if row.get("resource") == "origin-branch"]
     assert len(origin) == 1 and origin[0]["state"] == "retained", result
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")

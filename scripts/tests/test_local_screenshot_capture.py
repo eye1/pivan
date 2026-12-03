@@ -36,7 +36,7 @@ else:
                 result = subprocess.run(["/bin/bash", str(ROOT / "scripts/capture_app_window.sh")], env=env, text=True, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 path = Path(result.stdout.strip())
-                self.assertEqual(path.parent, workspace / "tmp/E0005/T1180/evidence/screenshots")
+                self.assertEqual(path.parent, workspace / "scratch.noindex/E0005/T1180/evidence/screenshots")
                 self.assertEqual(path.suffix, ".png")
                 captures.append(path)
             self.assertNotEqual(captures[0], captures[1])

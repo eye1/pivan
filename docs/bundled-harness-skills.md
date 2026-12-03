@@ -271,13 +271,11 @@ mutable seed. Scaffold drift still protects `AGENTS.md` and `.gitignore`; missin
 changed legacy skill or command copies are not required drift. Do not infer scaffold
 ownership from historical workspace paths.
 
-Confirmed **Create new workspace** also creates an empty, Git-ignored
-`tmp/.metadata_never_index` using exclusive, no-follow scratch materialization.
-This is a best-effort macOS Spotlight hint, not a guarantee of exclusion or reduced
-CPU use. It is not an embedded owned asset or a workspace-root marker. Unsafe tmp
-paths, marker collisions and I/O failures return a creation error and retain earlier
-scaffold artifacts. Clone/open/select do not backfill or repair this marker; existing
-workspaces require a separately authorized addition.
+Confirmed **Create new workspace** also creates the Git-ignored `scratch.noindex/`
+root with an exclusive, no-follow `.gitkeep` seed. Unsafe scratch paths, seed collisions
+and I/O failures return a creation error and retain earlier scaffold artifacts.
+Clone/open/select do not backfill the scaffold seed. See [task scratch](task-scratch.md)
+for the root and its retention contract.
 
 Rollback of a prompt or scaffold change requires a reviewed source revert and a
 rebuilt older runtime; a prompt-free workspace may need that older runtime's matching

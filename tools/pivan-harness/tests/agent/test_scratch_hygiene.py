@@ -71,7 +71,7 @@ def test_positive_generated_content_and_classification(allocation, monkeypatch, 
         proof = verify(task, "disposable")
         (parent / (".pivan-category-" + proof["marker"]["name"])).write_bytes(b"preserve-recovery-v1\n")
     if category == "broken":
-        (root / "tmp/.pivan-maintenance" / receipt_name(task, "disposable")).write_text("malformed")
+        (root / "scratch.noindex/.pivan-maintenance" / receipt_name(task, "disposable")).write_text("malformed")
     inject_bulk(monkeypatch)
     before = snapshot(root)
     report = hygiene.inspect(task, root)
@@ -268,7 +268,7 @@ def test_category_proof_damage_is_unknown_not_refusal(allocation, monkeypatch, d
     root, task, scratch = allocation
     target = resolve(task, "disposable", create=True)
     cargo(target / "target/debug")
-    receipt = root / "tmp/.pivan-maintenance" / receipt_name(task, "disposable")
+    receipt = root / "scratch.noindex/.pivan-maintenance" / receipt_name(task, "disposable")
     data = json.loads(receipt.read_text())
     marker = target / (".pivan-category-" + data["marker"]["name"])
     if damage == "missing":

@@ -163,7 +163,7 @@ def test_zero_resources_launch_no_lifecycle_git(workspace, monkeypatch, size):
     monkeypatch.setattr(retention, "snapshot", unexpected)
     result = retention.sweep(root, now=NOW)
     assert sum(result["counts"].values()) == 0
-    assert not (root / "tmp/.pivan-maintenance").exists()
+    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
 
 
 def test_budget_refusal_does_not_strand_scratch_sibling(workspace, monkeypatch):
@@ -193,7 +193,7 @@ def test_progress_is_bounded_nonmutating_on_inspect_and_contender(workspace):
     root, task, scratch = workspace
     proven_close(root, task, NOW - timedelta(days=8))
     retention.sweep(root, now=NOW)
-    state = root / "tmp/.pivan-maintenance"
+    state = root / "scratch.noindex/.pivan-maintenance"
     assert not state.exists()
     with maintenance(root) as fd:
         ledger = retention.read_ledger(root)
@@ -220,7 +220,7 @@ def test_corrupt_progress_preserves_ledger_and_resources(workspace):
     root, task, scratch = workspace
     proven_close(root, task)
     retention.sweep(root, apply=True, now=NOW)
-    state = root / "tmp/.pivan-maintenance/retention-v1.json"
+    state = root / "scratch.noindex/.pivan-maintenance/retention-v1.json"
     value = json.loads(state.read_text())
     value["sweepProgress"]["effects"] = [{}] * 17
     state.write_text(json.dumps(value))

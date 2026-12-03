@@ -117,7 +117,7 @@ def test_historical_null_needs_committed_settled_nonownership(resources, conditi
     elif condition == 'modern':
         data['schemaVersion'] = 3
     elif condition == 'alias':
-        other_scratch = root / 'tmp/E0005/T0002'
+        other_scratch = root / 'scratch.noindex/E0005/T0002'
         other_scratch.mkdir(parents=True)
         (other_scratch / 'source-worktree').symlink_to(os.path.relpath(path, other_scratch))
     (other / 'kanban.json').write_text(json.dumps(data))
@@ -157,7 +157,7 @@ def test_changes_during_final_live_use_invalidate_confirmation(resources, monkey
                 other_task(resources, [{'name': 'demo', 'featureBranch': path.name}])
             elif mutation == 'alias':
                 other_task(resources, [])
-                other_scratch = root / 'tmp/E0005/T0002'
+                other_scratch = root / 'scratch.noindex/E0005/T0002'
                 other_scratch.mkdir(parents=True)
                 (other_scratch / 'source-worktree').symlink_to(path)
             elif mutation == 'receipt':

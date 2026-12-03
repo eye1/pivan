@@ -3,7 +3,7 @@
 
 # Pivan related
 epics/*/*/tmp/
-tmp/
+/scratch.noindex/
 /.pivan-state-log/
 
 # Retained outputs (not disposable scratch) and dedicated private Drive credentials.

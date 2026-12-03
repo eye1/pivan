@@ -6,7 +6,7 @@ fn fixture(root: &Path) -> (String, std::path::PathBuf) {
     std::fs::write(task.join("checklist.md"), "task").unwrap();
     (
         task.display().to_string(),
-        root.join("tmp/E0005/T1180/screenshots"),
+        root.join("scratch.noindex/E0005/T1180/screenshots"),
     )
 }
 #[test]

@@ -8,8 +8,8 @@ import re
 import stat
 import uuid
 
-from task_resource_fence import DIRECTORY_FLAGS
-from task_scratch import no_symlink_components, path_identity
+from task_resource_fence import DIRECTORY_FLAGS, STATE_DIRECTORY
+from task_scratch import WORKSPACE_SCRATCH_DIR, no_symlink_components, path_identity
 from task_worktree_owner import NAME, git_path
 from worktree_paths import canonical_root, worktree_path
 import task_retention_identity as identities
@@ -189,7 +189,7 @@ def discover(root, task, repo, inventory=None):
 
 def guard_matches(resource, guard):
     source = Path(guard["source"])
-    if (source.parent != resource["workspace"] / "tmp/.pivan-maintenance"
+    if (source.parent != resource["workspace"] / WORKSPACE_SCRATCH_DIR / STATE_DIRECTORY
             or not re.fullmatch(r"orphan-[a-f0-9]{32}\.guard", source.name)
             or not re.fullmatch(r"[a-f0-9]{32}\n", guard["token"])):
         raise ValueError("invalid orphan transaction guard binding")
@@ -330,7 +330,7 @@ def remove(root, task, resource, proof, tasks, fd, persist, before_remove):
             os.fsync(guard_fd)
         finally:
             os.close(guard_fd)
-        source = root / "tmp/.pivan-maintenance" / name
+        source = root / WORKSPACE_SCRATCH_DIR / STATE_DIRECTORY / name
         proof["guard"] = {"source": str(source), "identity": identities.current(source), "token": token}
         persist()
     guard = proof["guard"]

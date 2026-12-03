@@ -1,6 +1,7 @@
 mod scoped;
 use pivan_application::watching::route;
 use pivan_domain::watching::{PathState, WatchScope};
+use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -84,7 +85,7 @@ fn admit_live_files(
         .retain(|file| match validate_live_file(workspace_root, file) {
             Ok(()) => true,
             Err(error) => {
-                let preview_only = file.starts_with(workspace_root.join("tmp"))
+                let preview_only = file.starts_with(workspace_root.join(WORKSPACE_SCRATCH_DIR))
                     && !file.components().any(|part| {
                         matches!(
                             part,
@@ -294,7 +295,7 @@ impl FileWatcherState {
 
 fn validate_shallow_directory(workspace_root: &Path, directory: &Path) -> Result<(), String> {
     if !directory.is_absolute()
-        || !directory.starts_with(workspace_root.join("tmp"))
+        || !directory.starts_with(workspace_root.join(WORKSPACE_SCRATCH_DIR))
         || directory.components().any(|part| {
             !matches!(
                 part,
@@ -302,7 +303,7 @@ fn validate_shallow_directory(workspace_root: &Path, directory: &Path) -> Result
             )
         })
     {
-        return Err("Shallow interest must be a lexical selected-workspace tmp directory".into());
+        return Err(format!("Shallow interest must be a lexical selected-workspace {WORKSPACE_SCRATCH_DIR} directory"));
     }
     let relative = directory
         .strip_prefix(workspace_root)
@@ -334,7 +335,8 @@ fn is_task_folder_file(workspace_root: &Path, file: &Path) -> bool {
 }
 
 fn validate_live_file(workspace_root: &Path, file: &Path) -> Result<(), String> {
-    if !(file.starts_with(workspace_root.join("tmp")) || is_task_folder_file(workspace_root, file))
+    if !(file.starts_with(workspace_root.join(WORKSPACE_SCRATCH_DIR))
+        || is_task_folder_file(workspace_root, file))
         || file.components().any(|part| {
             matches!(
                 part,
@@ -343,7 +345,7 @@ fn validate_live_file(workspace_root: &Path, file: &Path) -> Result<(), String> 
         })
     {
         return Err(
-            "Live file must be a lexical selected-workspace tmp or task folder path".into(),
+            format!("Live file must be a lexical selected-workspace {WORKSPACE_SCRATCH_DIR} or task folder path"),
         );
     }
     let mut chain = Vec::new();

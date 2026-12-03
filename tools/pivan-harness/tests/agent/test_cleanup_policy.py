@@ -116,7 +116,7 @@ def test_reversed_periods_preserve_ambiguous_category(workspace, fault):
     if fault == "marker":
         (disposable / (".pivan-category-" + proof["marker"]["name"])).write_text("bad")
     elif fault == "registration":
-        (root / "tmp/.pivan-maintenance/scratch-category-E0005-T0001-disposable.json").write_text("bad")
+        (root / "scratch.noindex/.pivan-maintenance/scratch-category-E0005-T0001-disposable.json").write_text("bad")
     else:
         disposable.rename(scratch / "original")
         disposable.symlink_to(scratch / "original")

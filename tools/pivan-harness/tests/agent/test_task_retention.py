@@ -33,7 +33,7 @@ def test_historical_receipt_sweep_preserves_resources_and_outcomes(workspace, mo
     git(root, "commit", "-m", "protect nonterminal fixture")
     group = os.getpgrp() + 1000000
     with state_directory(root, create=True):
-        path = root / "tmp/.pivan-maintenance/participant-v2.json"
+        path = root / "scratch.noindex/.pivan-maintenance/participant-v2.json"
         data = {"schemaVersion": 2, "workspaceIdentity": retention.path_identity(root)[:2],
                 "processGroup": group, "idle": True, "leaderStart": "historical leader",
                 "tasks": [{"path": str(task.relative_to(root)), "identity": retention.path_identity(task)[:2]}]}
@@ -68,7 +68,7 @@ def test_inspection_neither_persists_grace_nor_deletes(workspace):
     result = retention.sweep(root, now=NOW)
     assert result["counts"]["skipped"] == 1
     assert "closure timestamp unavailable" in result["items"][0]["reason"]
-    assert not (root / "tmp/.pivan-maintenance").exists()
+    assert not (root / "scratch.noindex/.pivan-maintenance").exists()
     assert (scratch / "evidence.log").exists()
 
 
@@ -84,8 +84,8 @@ def test_closure_then_expiry_preserves_durable_documents_and_branches(workspace)
     assert not scratch.exists()
     assert (task / "checklist.md").is_file()
     assert git(root, "show-ref") == branches
-    assert (root / "tmp/.pivan-maintenance/retention-v1.json").exists()
-    assert not (root / "tmp/.pivan-maintenance/admission-v1.lock").exists()
+    assert (root / "scratch.noindex/.pivan-maintenance/retention-v1.json").exists()
+    assert not (root / "scratch.noindex/.pivan-maintenance/admission-v1.lock").exists()
 
 
 def test_reopen_and_reclose_invalidates_grace(workspace):
@@ -151,7 +151,7 @@ def test_symlink_parent_swap_and_partial_failure_preserve_truth(workspace, monke
     safety = retention.legacy_safety()
     identity, ancestors = retention.scratch_preflight(root, scratch, safety)
     original = scratch.parent
-    moved = root / "tmp/moved"
+    moved = root / "scratch.noindex/moved"
     original.rename(moved)
     original.symlink_to(moved, target_is_directory=True)
     with pytest.raises(OSError):
@@ -162,7 +162,7 @@ def test_symlink_parent_swap_and_partial_failure_preserve_truth(workspace, monke
 def test_corrupt_ledger_never_restarts_grace_or_deletes(workspace):
     root, _, scratch = workspace
     retention.sweep(root, apply=True, now=NOW)
-    path = root / "tmp/.pivan-maintenance/retention-v1.json"
+    path = root / "scratch.noindex/.pivan-maintenance/retention-v1.json"
     path.write_text("{broken")
     with pytest.raises(json.JSONDecodeError):
         retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
@@ -219,7 +219,7 @@ def test_owner_closed_at_not_git_commit_time(workspace):
 def test_corrupt_grace_record_cannot_expire_early(workspace):
     root, _, scratch = workspace
     retention.sweep(root, apply=True, now=NOW)
-    path = root / "tmp/.pivan-maintenance/retention-v1.json"
+    path = root / "scratch.noindex/.pivan-maintenance/retention-v1.json"
     ledger = json.loads(path.read_text())
     ledger["tasks"]["legacy"] = {"generation": "a" * 64, "terminalAt": None,
         "clockAt": retention.iso(NOW - timedelta(days=100)), "clockSource": "first-observed grace",
@@ -234,7 +234,7 @@ def test_parent_loss_preserves_resources(workspace, monkeypatch):
     root, _, scratch = workspace
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["skipped"] == 1
-    assert (root / "tmp/.pivan-maintenance/retention-v1.json").exists()
+    assert (root / "scratch.noindex/.pivan-maintenance/retention-v1.json").exists()
     assert "closure timestamp unavailable" in result["items"][0]["reason"]
     monkeypatch.setattr(retention.os, "getppid", lambda: 42)
     result = retention.sweep(root, apply=True, now=NOW, app_pid=43)

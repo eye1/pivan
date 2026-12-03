@@ -137,7 +137,7 @@ describe("computeFileWatchRoutes", () => {
 
     it("does NOT set refreshGitData for deleted files", () => {
       expect(
-        computeFileWatchRoutes(fileEvent(`${ROOT}/tmp/notes.txt`, "deleted"), state())
+        computeFileWatchRoutes(fileEvent(`${ROOT}/scratch.noindex/notes.txt`, "deleted"), state())
           .refreshGitData,
       ).toBe(false);
     });
@@ -281,9 +281,9 @@ describe("computeFileWatchRoutes", () => {
       ).toEqual(noop());
     });
 
-    it("does not request local harness checks for tmp churn", () => {
+    it("does not request local harness checks for scratch churn", () => {
       expect(
-        computeFileWatchRoutes(fileEvent(`${ROOT}/tmp/scratch.txt`), state())
+        computeFileWatchRoutes(fileEvent(`${ROOT}/scratch.noindex/scratch.txt`), state())
           .requestLocalHarnessCheck,
       ).toBe(false);
     });
@@ -343,11 +343,14 @@ describe("computeFileWatchRoutes", () => {
 
     it("reloads parent directory for deleted files too", () => {
       const s = state({
-        workspace: { summary: { root: ROOT }, expandedPaths: [`${ROOT}/tmp`] },
+        workspace: { summary: { root: ROOT }, expandedPaths: [`${ROOT}/scratch.noindex`] },
         uiPrefs: { sidebarView: "project", filesSubtab: "workspace" },
       });
-      const routes = computeFileWatchRoutes(fileEvent(`${ROOT}/tmp/notes.txt`, "deleted"), s);
-      expect(routes.reloadDirectory).toBe(`${ROOT}/tmp`);
+      const routes = computeFileWatchRoutes(
+        fileEvent(`${ROOT}/scratch.noindex/notes.txt`, "deleted"),
+        s,
+      );
+      expect(routes.reloadDirectory).toBe(`${ROOT}/scratch.noindex`);
       expect(routes.refreshGitData).toBe(false);
     });
   });
@@ -407,9 +410,10 @@ describe("computeFileWatchRoutes", () => {
       expect(
         computeFileWatchRoutes(dirEvent(`${ROOT}/repos`), state()).refreshWorkspaceSummary,
       ).toBe(false);
-      expect(computeFileWatchRoutes(dirEvent(`${ROOT}/tmp`), state()).refreshWorkspaceSummary).toBe(
-        false,
-      );
+      expect(
+        computeFileWatchRoutes(dirEvent(`${ROOT}/scratch.noindex`), state())
+          .refreshWorkspaceSummary,
+      ).toBe(false);
     });
 
     it("combines reloadDirectory + refreshWorkspaceSummary for expanded epics dir", () => {
@@ -424,12 +428,12 @@ describe("computeFileWatchRoutes", () => {
 
     it("reloads parent when a new subdirectory is created inside an expanded dir", () => {
       const s = state({
-        workspace: { summary: { root: ROOT }, expandedPaths: [`${ROOT}/tmp`] },
+        workspace: { summary: { root: ROOT }, expandedPaths: [`${ROOT}/scratch.noindex`] },
         uiPrefs: { sidebarView: "project", filesSubtab: "workspace" },
       });
-      expect(computeFileWatchRoutes(dirEvent(`${ROOT}/tmp/newfolder`), s).reloadDirectory).toBe(
-        `${ROOT}/tmp`,
-      );
+      expect(
+        computeFileWatchRoutes(dirEvent(`${ROOT}/scratch.noindex/newfolder`), s).reloadDirectory,
+      ).toBe(`${ROOT}/scratch.noindex`);
     });
   });
 

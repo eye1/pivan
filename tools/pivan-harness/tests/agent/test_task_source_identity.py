@@ -44,7 +44,7 @@ def test_contradictory_or_incomplete_established_identity_refuses(source, record
     with pytest.raises(ValueError):
         identity.resolve(workspace, str(task), "", "demo", primary, "", None)
     assert (task / "kanban.json").read_bytes() == before
-    assert not (workspace / "tmp").exists()
+    assert not (workspace / "scratch.noindex").exists()
 
 
 def test_saved_custom_feature_is_not_replaced_by_a_new_default_or_prefix(source):

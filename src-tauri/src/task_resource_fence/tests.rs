@@ -9,7 +9,7 @@ fn retention_transport_is_bounded_and_refuses_corrupt_or_redirected_state() {
     lease.record_retention_transport(&value).unwrap();
     let path = root
         .path()
-        .join("tmp/.pivan-maintenance/retention-native-v1.json");
+        .join("scratch.noindex/.pivan-maintenance/retention-native-v1.json");
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&std::fs::read(&path).unwrap()).unwrap(),
         value
@@ -65,7 +65,7 @@ fn pi_group_receipt_survives_session_lease_for_orphan_detection() {
     lease.record_process_group(child.id()).unwrap();
     drop(lease);
     child.wait().unwrap();
-    let entries = std::fs::read_dir(root.path().join("tmp/.pivan-maintenance"))
+    let entries = std::fs::read_dir(root.path().join("scratch.noindex/.pivan-maintenance"))
         .unwrap()
         .collect::<Result<Vec<_>, _>>()
         .unwrap();
@@ -83,7 +83,7 @@ fn pi_group_receipt_survives_session_lease_for_orphan_detection() {
 fn generation_write_rejects_symlinked_state() {
     let root = tempfile::tempdir().unwrap();
     let elsewhere = tempfile::tempdir().unwrap();
-    std::os::unix::fs::symlink(elsewhere.path(), root.path().join("tmp")).unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), root.path().join("scratch.noindex")).unwrap();
     assert!(admit(root.path())
         .unwrap()
         .invalidate(root.path(), None)
@@ -99,9 +99,9 @@ fn generation_records_are_outside_task_scratch() {
     lease.invalidate(root.path(), Some(&task)).unwrap();
     let path = root
         .path()
-        .join("tmp/.pivan-maintenance/E0005-T0001-generation.json");
+        .join("scratch.noindex/.pivan-maintenance/E0005-T0001-generation.json");
     let first = std::fs::read(&path).unwrap();
     lease.invalidate(root.path(), Some(&task)).unwrap();
     assert_ne!(first, std::fs::read(path).unwrap());
-    assert!(!root.path().join("tmp/E0005/T0001").exists());
+    assert!(!root.path().join("scratch.noindex/E0005/T0001").exists());
 }

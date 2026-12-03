@@ -34,9 +34,9 @@ def probes():
 def test_resolution_is_id_only_and_isolated(tmp_path):
     one = task(tmp_path, "E0005-first/T0001-task with spaces")
     two = task(tmp_path, "E0006-second/T0001-other slug")
-    assert policy.task_scratch_path(one) == tmp_path / "tmp/E0005/T0001"
-    assert policy.task_scratch_path(two) == tmp_path / "tmp/E0006/T0001"
-    assert not (tmp_path / "tmp").exists()
+    assert policy.task_scratch_path(one) == tmp_path / "scratch.noindex/E0005/T0001"
+    assert policy.task_scratch_path(two) == tmp_path / "scratch.noindex/E0006/T0001"
+    assert not (tmp_path / "scratch.noindex").exists()
     with pytest.raises(ValueError):
         policy.task_scratch_path(one, tmp_path / "other")
     with pytest.raises(ValueError):
@@ -49,7 +49,7 @@ def test_new_leaf_and_public_cli_are_private_without_changing_umask(tmp_path, ma
     path = task(ws)
     (ws / "AGENTS.md").write_text("# Fixture rules\n")
     (ws / "README.md").write_text("# Fixture workspace\n")
-    scratch = ws / "tmp/E0005/T0001"
+    scratch = ws / "scratch.noindex/E0005/T0001"
     script = """
 import os, stat, sys
 from pathlib import Path
@@ -75,6 +75,7 @@ print(scratch)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == str(scratch)
     assert stat.S_IMODE(scratch.stat().st_mode) == 0o700
+    assert not (ws / "tmp").exists()
 
 
 @pytest.mark.parametrize("mode", [0o755, 0o700])
@@ -117,7 +118,7 @@ def test_redirected_scratch_preserves_external_mode_and_contents(tmp_path, compo
     sentinel = outside / "sentinel"
     sentinel.write_bytes(b"unchanged")
     before = outside.stat(), sentinel.stat()
-    link = {"tmp": ws / "tmp", "epic": ws / "tmp/E0005", "leaf": ws / "tmp/E0005/T0001"}[component]
+    link = {"tmp": ws / "scratch.noindex", "epic": ws / "scratch.noindex/E0005", "leaf": ws / "scratch.noindex/E0005/T0001"}[component]
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(outside, target_is_directory=True)
     with pytest.raises(ValueError, match="symlink"):
@@ -205,7 +206,7 @@ def test_missing_or_symlinked_checklist_refuses_creation(tmp_path):
     checklist.symlink_to(outside)
     with pytest.raises(ValueError, match="symlinked task checklist"):
         policy.task_scratch_path(path, create=True)
-    assert not (tmp_path / "tmp").exists()
+    assert not (tmp_path / "scratch.noindex").exists()
 
 
 def test_root_and_task_symlink_escapes_rejected(tmp_path):
@@ -213,11 +214,11 @@ def test_root_and_task_symlink_escapes_rejected(tmp_path):
     path = task(ws)
     outside = tmp_path / "outside"
     outside.mkdir()
-    (ws / "tmp").symlink_to(outside, target_is_directory=True)
+    (ws / "scratch.noindex").symlink_to(outside, target_is_directory=True)
     with pytest.raises(ValueError, match="symlink"):
         policy.task_scratch_path(path, create=True)
     assert list(outside.iterdir()) == []
-    (ws / "tmp").unlink()
+    (ws / "scratch.noindex").unlink()
     original = path.with_name("T0001-original")
     path.rename(original)
     path.symlink_to(original, target_is_directory=True)
@@ -243,7 +244,7 @@ def test_recorded_legacy_alias_is_read_only_until_replaced_or_unprotected(tmp_pa
     (path / "kanban.json").write_text(json.dumps({"schemaVersion": 1, "repositories": [
         {"name": "pivan", "baseBranch": "main", "featureBranch": "task/one"},
     ]}))
-    registry = tmp_path / "tmp/task-scratch-legacy.json"
+    registry = tmp_path / "scratch.noindex/task-scratch-legacy.json"
     registry.parent.mkdir()
     identity = policy.path_identity(legacy)
     identity[0] += 1

@@ -145,7 +145,7 @@ fn four_category_surviving_child_changes_converge_at_real_owner_opportunities() 
 #[test]
 fn warm_external_deletion_converges_through_real_owner_cooldown_and_passive_reads() {
     let f = Fixture::new();
-    let scratch = f.workspace.join("tmp/E0005/T0001");
+    let scratch = f.workspace.join("scratch.noindex/E0005/T0001");
     fs::write(scratch.join("disposable/data"), vec![1; 32768]).unwrap();
     fs::create_dir(scratch.join("evidence")).unwrap();
     fs::write(scratch.join("evidence/keep"), vec![2; 8192]).unwrap();

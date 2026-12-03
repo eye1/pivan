@@ -445,7 +445,9 @@ describe("Pivan task helper scripts", () => {
       .find((value) => value.startsWith("Local smoke evidence: "));
     expect(line).toBeTruthy();
     const record = JSON.parse(line!.slice("Local smoke evidence: ".length));
-    expect(record.screenshot).toMatch(/^tmp\/E9999\/T0256\/evidence\/screenshots\/.*\.png$/);
+    expect(record.screenshot).toMatch(
+      /^scratch\.noindex\/E9999\/T0256\/evidence\/screenshots\/.*\.png$/,
+    );
     expect(existsSync(resolve(workspace, record.screenshot))).toBe(true);
     expect(record.analysis).toContain("navigation controls");
     expect(result.stdout).toContain("not remotely viewable");
