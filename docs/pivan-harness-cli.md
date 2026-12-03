@@ -62,6 +62,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | `task-scratch`   | Resolve a task's scratch folder (path) or report its contents (hygiene).    |
 | `task-retention` | Show which closed tasks' resources the scheduler will clean up (read-only). |
 | `storage-report` | Report storage cleanup candidates and kept items per category (read-only).  |
+| `storage-remove` | Remove exact named storage-report candidates after fresh checks.            |
 
 **Setup, testing and hygiene**
 
@@ -1618,7 +1619,7 @@ handling and mixed-version adoption; root exports/source aliases remain compatib
 
 `task-scratch hygiene <task> [--json] [--recovery-justification <JSON>]` is bounded read-only exact-task inspection. Exit 0 allows warnings, 2 identifies positively proven substantial generated misplacement, and 3 reports unknown/incomplete scope or proof, not a blanket close veto. It never allocates, follows source aliases, clears historical markers or cleans data. See [warning-first hygiene](task-scratch.md#warning-first-pre-close-hygiene) for Cargo/Node tree and corroborated Mach-O exact-member group proof, shared budgets, placement-separated accounting and invocation-scoped recovery bindings. Declared binary hashes are not independently verified byte equality; unsupported or incomplete proof remains nonblocking unknown.
 
-## Storage cleanup report
+## Storage cleanup report and removal
 
 `storage-report [--json] [--top N]` is the read-only report behind the [Files storage cleanup wrench](workspace-browsing.md#files-storage-estimates). It writes no files, stamps, locks or journals; it takes only the shared workspace admission that other inspectors use.
 
@@ -1630,6 +1631,12 @@ handling and mixed-version adoption; root exports/source aliases remain compatib
 - **Closed but untracked worktrees** lists Done or Cancelled owners' worktrees that scheduler retention does not track or will not remove, with its reason.
 
 Exit 0 on a report, 1 when the report cannot be built, 2 on usage errors. JSON carries `schemaVersion: 1`.
+
+`storage-remove <exact-path>... [--dry-run] [--json]` removes only the exact paths named, each checked fresh with the report's classifier. It is the narrow operator-named exception to [scheduler-owned disposal](task-scratch.md#activity-coordination-and-manual-separation) and changes no retention period; there is no override flag.
+
+- **Admission.** A path must be absolute and normalized (no globs, `..` or trailing slash), inside a resolved root, with no symlinked component and on its root's device. Roots and category roots, `epics/`, Git metadata, files tracked by the workspace, Main repos checkouts, epic scratch containers, Pivan's own scratch state, `artifacts/README.md`, listed shared artifacts and their ancestors are kept. A target must still be a report candidate, contain no linked worktree (or, outside task scratch, nested repository) and be fully traversable within bounds.
+- **Effects.** Under the workspace admission and the maintenance directory (a running retention sweep refuses), and for task scratch also the task's scratch lease, the command re-verifies the candidate, process use and the identities of the target and its ancestors. It then takes the native storage-change lease: ancestors `LOCK_SH`, the measured root `LOCK_EX` (both nonblocking), a same-owner writable check, an mtime advance of at least 1 ns and `fsync`, held through the effect. When the target is itself a measured root, its container is stamped. Worktrees go through the confirmed worktree-only removal (non-forced `git worktree remove`; branches, refs and scratch stay); everything else through descriptor-relative no-follow removal from the pinned parent. Lease contention or a changed identity keeps the path with no effect.
+- **Result.** Each path is `removed`, `kept` (with reason), `partial` (error and what survives) or `absent` (never counted as removed); removed paths name the stamped measured root. `df` free bytes before and after are reported for affected volumes. `--dry-run` runs every check up to the lease and reports `wouldRemove`, with no lease, stamp or effect. Exit 0 when everything was removed, absent or would be removed, 1 when anything was kept or partial, 2 on usage errors.
 
 ## Attributed task completion
 
@@ -1743,13 +1750,14 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                                   | `task-pr`                                                        |
 | Pivan-native command                           | `runtime/agent/rh-task-retention.py`                                            | `task-retention`                                                 |
 | Pivan-native command                           | `runtime/agent/rh-storage-report.py`                                            | `storage-report`                                                 |
+| Pivan-native command                           | `runtime/agent/rh-storage-remove.py`                                            | `storage-remove`                                                 |
 | Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                                              | `task-scratch`                                                   |
 | New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                         | `task-source-setup`                                              |
 | Pivan-native command                           | `runtime/agent/rh-task-start.py`                                                | `task-start`                                                     |
 | Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                     | `trace`                                                          |
 | `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                                | `validate-harness`                                               |
 | Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/workspace_mutation.py` | `workspace-publish`                                              |
-| `scripts/hygiene/rh-worktree-audit.py`         | `runtime/rh-worktree-audit.py`                                          | `worktree-audit`                                                 |
+| `scripts/hygiene/rh-worktree-audit.py`         | `runtime/rh-worktree-audit.py`                                                  | `worktree-audit`                                                 |
 
 ## Caller and dependency cutover
 

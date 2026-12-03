@@ -43,6 +43,7 @@ COMMANDS = {
     "task-scratch": "agent/rh-task-scratch.py",
     "task-retention": "agent/rh-task-retention.py",
     "storage-report": "agent/rh-storage-report.py",
+    "storage-remove": "agent/rh-storage-remove.py",
     "trace": "agent/rh-trace.py",
     "bootstrap": "bootstrap/bootstrap-pivan-machine.sh",
     "validate-harness": "ci/validate-harness.sh",
@@ -85,6 +86,7 @@ HELP_GROUPS = (
         ("task-scratch", "Resolve a task's scratch folder (path) or report its contents (hygiene)."),
         ("task-retention", "Show which closed tasks' resources the scheduler will clean up (read-only)."),
         ("storage-report", "Report storage cleanup candidates and kept items per category (read-only)."),
+        ("storage-remove", "Remove exact named storage-report candidates after fresh checks."),
     )),
     ("Setup, testing and hygiene", (
         ("bootstrap", "Bootstrap or check a Pivan workstation."),
