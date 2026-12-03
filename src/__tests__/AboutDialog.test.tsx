@@ -120,6 +120,7 @@ const ABOUT_INFO: AboutInfo = {
   buildMode: "development",
   commitSha: null,
   uiReloadCount: 0,
+  processUptimeMs: 0,
   workspaceRoot: "/ws",
   devInstanceId: "t0196",
   devPort: "15196",
@@ -224,13 +225,45 @@ describe("AboutDialog", () => {
       assertSnapshot();
       expect(mockGetAboutInfo).toHaveBeenCalledTimes(2);
       expect(appCssSource).toMatch(
-        /\.about-build-grid \.about-build-commit \{[^}]*grid-column: 1 \/ 3;/,
+        /\.about-build-grid \.about-build-commit \{[^}]*grid-column: 1;/,
       );
       expect(appCssSource).toMatch(
-        /\.about-build-grid \.about-build-reloads \{[^}]*grid-column: 3;/,
+        /\.about-build-grid \.about-build-reloads \{[^}]*grid-column: 2;/,
+      );
+      expect(appCssSource).toMatch(
+        /\.about-build-grid \.about-build-running-time \{[^}]*grid-column: 3;/,
       );
     },
   );
+
+  it("shows Running time third in the Build row and ticks locally without extra native calls", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-03T10:00:00Z"));
+      mockGetAboutInfo.mockResolvedValue({ ...ABOUT_INFO, processUptimeMs: 312_000 });
+      const { unmount } = renderAboutDialog();
+      await act(async () => {});
+      const row = screen.getByText("Running time").parentElement!;
+      expect(row).toHaveClass("about-build-running-time");
+      expect(row.previousElementSibling).toBe(screen.getByText("UI reloads").parentElement);
+      expect(within(row).getByRole("definition")).toHaveTextContent("5m 12s");
+      act(() => vi.advanceTimersByTime(3_000));
+      expect(within(row).getByRole("definition")).toHaveTextContent("5m 15s");
+      expect(mockGetAboutInfo).toHaveBeenCalledTimes(1);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows a dash, not zero, when native uptime is unavailable", async () => {
+    mockGetAboutInfo.mockResolvedValue({ ...ABOUT_INFO, processUptimeMs: null });
+    renderAboutDialog();
+    await screen.findByText("Running time");
+    const row = screen.getByText("Running time").parentElement!;
+    expect(within(row).getByRole("definition")).toHaveTextContent("—");
+  });
 
   it("never invents zero while the native snapshot is pending or failed", async () => {
     let reject!: (error: Error) => void;
@@ -408,7 +441,14 @@ describe("AboutDialog", () => {
     const buildLabels = Array.from(buildSection?.querySelectorAll("dt") ?? []).map(
       (element) => element.textContent,
     );
-    expect(buildLabels).toEqual(["Version", "Mode", "Runtime", "Commit", "UI reloads"]);
+    expect(buildLabels).toEqual([
+      "Version",
+      "Mode",
+      "Runtime",
+      "Commit",
+      "UI reloads",
+      "Running time",
+    ]);
     expect(buildSection?.querySelector(".about-build-commit dd")?.textContent).toBe("—");
     expect(buildSection?.querySelector(".about-build-reloads dd")?.textContent).toBe("0");
     expect(

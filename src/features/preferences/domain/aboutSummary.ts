@@ -14,6 +14,19 @@ export function valueOrDash(value: string | null | undefined) {
   return value && value.trim() ? value : "—";
 }
 
+/** Compact elapsed time: `42s`, `5m 12s`, `2h 14m`, `3d 4h`. Negative input clamps to zero. */
+export function formatProcessUptime(elapsedMs: number): string {
+  const totalSeconds = Math.floor(Math.max(0, elapsedMs) / 1000);
+  const days = Math.floor(totalSeconds / 86_400);
+  const hours = Math.floor((totalSeconds % 86_400) / 3_600);
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  const seconds = totalSeconds % 60;
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+}
+
 export function warningDetails(warning: DiagnosticWarning) {
   return [
     warning.outputSummary ? `Details: ${warning.outputSummary}` : null,

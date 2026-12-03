@@ -4,7 +4,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, Once, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 const MAX_BYTES: u64 = 1024 * 1024;
 const MAX_RECORD_BYTES: usize = 4096;
@@ -47,8 +47,19 @@ pub(crate) fn ui_reload_count() -> u64 {
     UI_DOCUMENTS.reload_count()
 }
 
+/// Milliseconds since this native process was configured, or `None` when unknown.
+pub(crate) fn process_uptime_ms() -> Option<u64> {
+    uptime_ms_between(*PROCESS_STARTED_AT.get()?, SystemTime::now())
+}
+
+fn uptime_ms_between(started: SystemTime, now: SystemTime) -> Option<u64> {
+    u64::try_from(now.duration_since(started).ok()?.as_millis()).ok()
+}
+
 static START: Once = Once::new();
 static CLOCK: OnceLock<Instant> = OnceLock::new();
+// Wall clock, not `CLOCK`: a monotonic `Instant` may not advance across system sleep.
+static PROCESS_STARTED_AT: OnceLock<SystemTime> = OnceLock::new();
 static OS_VERSION: OnceLock<[i64; 3]> = OnceLock::new();
 static BOOT: OnceLock<String> = OnceLock::new();
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -255,6 +266,7 @@ pub(crate) fn configure<R: tauri::Runtime>(
         let _ = ROOT.set(support_root.join("diagnostics"));
     }
     let _ = CLOCK.set(Instant::now());
+    let _ = PROCESS_STARTED_AT.set(SystemTime::now());
     let builder = builder.on_page_load(|webview, payload| {
         let event = match payload.event() {
             tauri::webview::PageLoadEvent::Started => Event::DocumentLoadStarted,

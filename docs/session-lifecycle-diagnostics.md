@@ -26,6 +26,11 @@ notifications without a new start, HMR without document replacement and About re
 do not increment it. Full native relaunch resets it to zero. The saturating,
 JavaScript-safe snapshot is independent of journal configuration, locks and writes;
 it does not persist to disk, diagnose crashes or authorize reload/recovery actions.
+Build also shows **Running time** as the third item of the second row. It is the
+wall-clock time since native configure (`processUptimeMs`, milliseconds, `null` when
+unknown), not the journal `CLOCK`, because a monotonic `Instant` may not advance across
+system sleep. The value is read once per About open and ticks locally while About is open,
+with no polling; a full native relaunch resets it. Failure or absence shows a dash, never zero.
 The same successful atomic observation also records sequence/wall-time facts for
 [memory chart UI-reload lines](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history-t1347),
 independent of journal success. Initial startup emits no marker. Native memory caps
