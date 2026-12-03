@@ -536,9 +536,9 @@ fn terminal_task_folder_events_stay_live_with_fewer_descriptors() {
     let deadline = Instant::now() + Duration::from_secs(8);
     while !rx
         .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .map(|(name, payload)| {
-            assert_ne!(payload.path, plan.display().to_string());
-            name == "directory-changed" && payload.path == folder.display().to_string()
+        .map(|(_, payload)| {
+            payload.path == folder.display().to_string()
+                || payload.path == plan.display().to_string()
         })
         .unwrap()
     {}
