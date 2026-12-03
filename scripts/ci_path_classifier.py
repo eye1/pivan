@@ -55,8 +55,15 @@ def normalize_paths(paths: Iterable[str]) -> list[str]:
     return sorted(normalized)
 
 
+RUST_EXACT_PATHS = frozenset((
+    "scripts/check-rust-backend-guardrails.py",
+    "scripts/tests/test_rust_backend_guardrails.py",
+    "docs/adr/0005-unsafe-ffi-invariants.md",
+))
+
+
 def is_docs_or_release_asset(path: str) -> bool:
-    return (
+    return path not in RUST_EXACT_PATHS and (
         path.endswith(".md")
         or path.startswith("docs/")
         or path.startswith("release-notes/")
@@ -82,10 +89,7 @@ def is_frontend_path(path: str) -> bool:
 
 
 def is_rust_path(path: str) -> bool:
-    return path.startswith("src-tauri/") or path in {
-        "scripts/check-rust-backend-guardrails.py",
-        "scripts/tests/test_rust_backend_guardrails.py",
-    }
+    return path.startswith("src-tauri/") or path in RUST_EXACT_PATHS
 
 
 def is_harness_path(path: str) -> bool:

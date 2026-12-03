@@ -46,6 +46,13 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         )
         self.assertTrue(result.release_notes_changed)
 
+    def test_unsafe_invariant_record_selects_rust_guardrails_but_other_adrs_stay_exempt(self):
+        result = self.assert_decision(["docs/adr/0005-unsafe-ffi-invariants.md"], profile="rust", domains=("rust",))
+        for tier in ("fast", "final"):
+            self.assertIn("Rust backend guardrails", result.stages_for(tier))
+        self.assert_decision(["docs/adr/0004-file-watching-ownership.md", "docs/adr/README.md"],
+                             profile="exempt", required=False)
+
     def test_docs_plus_one_domain_stays_narrow(self):
         self.assert_decision(["docs/pivan-overview.md", "src/App.tsx"], profile="frontend", domains=("frontend",))
         self.assert_decision(["README.md", "src-tauri/src/lib.rs"], profile="rust", domains=("rust",))
@@ -88,6 +95,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         ownership = {
             "scripts/check-rust-backend-guardrails.py": ("rust", "src-tauri/crates/pivan-domain/src/lib.rs"),
             "scripts/tests/test_rust_backend_guardrails.py": ("rust", "src-tauri/crates/pivan-domain/src/lib.rs"),
+            "docs/adr/0005-unsafe-ffi-invariants.md": ("rust", "src-tauri/crates/pivan-domain/src/lib.rs"),
             "scripts/coverage.sh": ("frontend", "src/App.tsx"),
         }
         for path, (domain, source) in ownership.items():
