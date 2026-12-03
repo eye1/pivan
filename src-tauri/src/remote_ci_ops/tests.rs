@@ -1,6 +1,7 @@
 use super::*;
 use pivan_application::remote_ci::REMOTE_CI_OBSERVER_MAX_ATTEMPTS;
 use pivan_domain::remote_ci::is_exact_concurrent_kanban_overwrite_error;
+use std::process::Command;
 use std::sync::atomic::Ordering;
 
 fn source_fixture(task_scoped: bool) -> tempfile::TempDir {

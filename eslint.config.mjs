@@ -58,6 +58,33 @@ const noAppTsxPropRelay = {
   },
 };
 
+const testApiNames = "^(it|test|describe|suite)$";
+const restrictedTestModes = "^(skip|skipIf|runIf|todo|only|fails)$";
+const a12Message = "A12: Repair the test, or delete it and record why in the task trace.";
+
+function staticName(field, names) {
+  return `:matches([computed=false][${field}.name=/${names}/], [${field}.value=/${names}/])`;
+}
+
+const testApi = `:matches(Identifier[name=/${testApiNames}/], MemberExpression${staticName("property", testApiNames)})`;
+const chainedTestApi = `MemberExpression${staticName("property", "^(concurrent|sequential|shuffle)$")}:has(> ${testApi}.object)`;
+const testOrSuite = `:matches(${testApi}, ${chainedTestApi})`;
+
+function restrictedTestMember(names) {
+  return {
+    selector: `MemberExpression${staticName("property", names)}:has(> ${testOrSuite}.object)`,
+    message: a12Message,
+  };
+}
+
+const a12Restrictions = [
+  restrictedTestMember("^(skip|runIf|todo|only|fails)$"),
+  {
+    selector: `CallExpression:has(> ${testOrSuite}.callee) > ObjectExpression > Property${staticName("key", restrictedTestModes)}`,
+    message: a12Message,
+  },
+];
+
 export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -80,9 +107,23 @@ export default tseslint.config(
     },
   },
   {
+    name: "frontend-tests/a12",
+    files: ["src/__tests__/**/*.{ts,tsx,js,mjs,cjs}"],
+    linterOptions: { noInlineConfig: true },
+    rules: {
+      "no-restricted-syntax": ["error", ...a12Restrictions, restrictedTestMember("^skipIf$")],
+    },
+  },
+  {
+    name: "frontend-tests/a12-skip-if-exception",
+    files: ["src/__tests__/bundledPiToolPromptWording.test.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...a12Restrictions],
+    },
+  },
+  {
     files: ["src/__tests__/**/*.ts", "src/__tests__/**/*.tsx"],
     rules: {
-      "@typescript-eslint/ban-ts-comment": "off",
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-unsafe-function-type": "off",
       "max-lines": ["error", { max: 3000, skipBlankLines: true, skipComments: true }],

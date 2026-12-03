@@ -887,14 +887,14 @@ not the retired workspace-overlap coordination.
 
 Explicit outer-only owners (not incomplete inner migrations):
 
-| Module                       | Why it stays outer / lifetime and authority                                                                                                                                                                                                                                                   |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dev_process_ops.rs`         | Environment/root/runtime admission and v1 cleanup transport/result presentation. Safe stale-group eligibility and execution belong to the external harness, not a duplicate Rust policy. Disabled/missing-root/runtime skips, partial errors and RSS report fields remain unchanged.          |
+| Module                       | Why it stays outer / lifetime and authority                                                                                                                                                                                                                                                                       |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dev_process_ops.rs`         | Environment/root/runtime admission and v1 cleanup transport/result presentation. Safe stale-group eligibility and execution belong to the external harness, not a duplicate Rust policy. Disabled/missing-root/runtime skips, partial errors and RSS report fields remain unchanged.                              |
 | `screenshot_ops.rs`          | Development-only main-WebView snapshot and shared PNG signature check/atomic publication, with no independent business use case. For DOM data URLs, parent creation precedes validation and signature-only bytes remain accepted. Existing output is preserved on refusal; neither method changes path authority. |
-| `state_log.rs`               | Diagnostic filesystem adapter: real date, environment routing, 10 MiB rotation, ten-file pruning, append/flush lock and release/force exposure. Rotation-before-write-lock ordering and partial failures remain unchanged; no new persistence abstraction.                                    |
-| `webview_origin.rs`          | Tauri asset resolver and HTTP/CSP/header encoding. Framework resolver owns asset path handling; fixed origin, missing 404 and invalid-header omission stay unchanged. No new filesystem asset reader or permission policy.                                                                    |
-| `dev_bridge.rs`              | Loopback HTTP, bounded request/result correlation, Tauri events and debug/full/capture-only exposure are transport mechanics. No additional command or production exposure.                                                                                                                   |
-| `dock_icon.m`, `../build.rs` | Objective-C/AppKit icon lifetime, native compilation and build resource wiring; no domain policy. `lib.rs` owns registration/composition.                                                                                                                                                     |
+| `state_log.rs`               | Diagnostic filesystem adapter: real date, environment routing, 10 MiB rotation, ten-file pruning, append/flush lock and release/force exposure. Rotation-before-write-lock ordering and partial failures remain unchanged; no new persistence abstraction.                                                        |
+| `webview_origin.rs`          | Tauri asset resolver and HTTP/CSP/header encoding. Framework resolver owns asset path handling; fixed origin, missing 404 and invalid-header omission stay unchanged. No new filesystem asset reader or permission policy.                                                                                        |
+| `dev_bridge.rs`              | Loopback HTTP, bounded request/result correlation, Tauri events and debug/full/capture-only exposure are transport mechanics. No additional command or production exposure.                                                                                                                                       |
+| `dock_icon.m`, `../build.rs` | Objective-C/AppKit icon lifetime, native compilation and build resource wiring; no domain policy. `lib.rs` owns registration/composition.                                                                                                                                                                         |
 
 `dev_bridge` is an outer transport capability called only by composition. The
 production capture-only bridge delegates the two admitted commands (DOM capture
@@ -1154,7 +1154,22 @@ duplicate or non-top-level units, wrong crate layers and the capability pairs
 described in [Capability reference enforcement](#capability-reference-enforcement-t1022);
 composition rejects new root policy functions/value definitions and native domain
 re-export facades. Cargo workspace members/defaults must match the three reviewed
-packages, preventing uninspected extra members or silently omitted default tests. The script checks
+packages, preventing uninspected extra members or silently omitted default tests.
+
+Two production-source checks enforce decisions about native effects and provider secrets:
+
+- [ADR 0002](adr/0002-executable-resolution-and-path.md): `Command::new` with a
+  single string or raw string as the first argument must start with `/`. This
+  includes qualified `Command` paths and `build.rs`. Resolve other programs
+  before spawning; build-time Git uses the build host's `PATH`. This is a
+  literal check, not variable tracing, argument analysis, or macro expansion.
+- [ADR 0019](adr/0019-provider-secrets-are-borrowed.md): `Login` and `Request` in
+  `pivan-application/src/pi_auth/mod.rs` must not directly derive `Debug` or
+  `Serialize`; explicit impls of either trait for those names are checked across
+  the application crate. The check matches spelled names (including qualified
+  paths), not aliases, generated impls, or secret types in other crates.
+
+The script also checks
 resolved Cargo edges of all kinds/targets, so renaming an external dependency or
 introducing it transitively does not hide it. The inner dependency
 allowlist permits application → domain and the reviewed registry parsing closure;

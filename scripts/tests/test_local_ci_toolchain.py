@@ -411,6 +411,13 @@ class TestLocalCiToolchain(unittest.TestCase):
                 self.assertFalse(any(c['name'] in ('npm', 'cargo', 'rustup') for c in self.commands()))
                 (self.root / "commands.jsonl").unlink()
 
+    def test_adr_check_failure_blocks_docs_only_profile(self):
+        output = self.run_ci(profile="exempt", scenario="adr-locations", success=False)
+        self.assertEqual(self.last_result.returncode, 47)
+        self.assertIn("stage=ADR code locations", output)
+        self.assertNotIn("━━━ Release-note fragments", output)
+        self.assertNotIn("profile not applicable", output)
+
     def test_declared_stages_match_dispatch_and_keep_profiles_isolated(self):
         for tier, profiles in (("fast", FAST_STAGES), ("final", FINAL_STAGES)):
             for profile, expected in profiles.items():
@@ -421,7 +428,11 @@ class TestLocalCiToolchain(unittest.TestCase):
                     stages = re.findall(r"^━━━ (.*?) ━━━$", output, re.M)
                     if tier == "final" and profile not in ("none", "exempt"):
                         expected = ("Python dead code",) + expected
+                    if profile != "none":
+                        expected = ("ADR code locations",) + expected
                     self.assertEqual(stages, ["Classification", *expected])
+                    adr_checks = [c for c in self.commands() if c["args"] == ["scripts/check_adr_code_locations.py"]]
+                    self.assertEqual(len(adr_checks), int(profile != "none"))
                     checks = self.selected_checks()
                     self.assertEqual(len(checks), len(set(checks)), checks)
                     backend = ("python3", ("scripts/check-rust-backend-guardrails.py",))

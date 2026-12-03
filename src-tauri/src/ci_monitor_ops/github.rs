@@ -5,19 +5,7 @@ use std::process::{Command, Output, Stdio};
 const GH_INSTALL_AUTH_COMMAND: &str = "brew install gh && gh auth login";
 const GH_AUTH_COMMAND: &str = "gh auth login";
 pub(super) fn now_iso_string() -> String {
-    Command::new("date")
-        .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
-        .output()
-        .ok()
-        .and_then(|output| {
-            if output.status.success() {
-                Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
-            } else {
-                None
-            }
-        })
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "unknown".to_string())
+    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
 pub(super) fn gh_not_found_message(action: &str) -> String {

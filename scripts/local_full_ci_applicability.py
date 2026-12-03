@@ -155,6 +155,8 @@ class LocalCiDecision:
             stages += ("Tauri app build (no raw DMG)",)
         if tier == "final" and self.required:
             stages = ("Python dead code",) + stages
+        if self.profile != "none":
+            stages = ("ADR code locations",) + stages
         return (("Scaffold ownership",) + stages) if has_scaffold_changes(self.files) else stages
 
     def to_payload(self, tier: str) -> dict[str, object]:

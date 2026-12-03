@@ -363,6 +363,30 @@ def verify_build_binding(receipt: dict) -> None:
     receipt["buildBinding"] = current
 
 
+def alias_matches_source(alias: Path, source: Path) -> bool:
+    try:
+        return alias.is_symlink() and alias.resolve(strict=True) == source
+    except (OSError, RuntimeError):
+        return False
+
+
+def managed_source_matches_alias(scratch: Path, branch: str, source: Path) -> bool:
+    from task_scratch import no_symlink_components
+    from task_source_identity import source_alias_segment
+    from worktree_paths import normalize_segment
+
+    segment = source_alias_segment("pivan")
+    try:
+        secondary = scratch / "source-allocations" / segment / normalize_segment(branch)
+        no_symlink_components(secondary.parent, scratch)
+    except (OSError, ValueError):
+        pass
+    else:
+        if alias_matches_source(secondary, source):
+            return True
+    return alias_matches_source(scratch / "source-worktrees" / segment, source)
+
+
 def managed_target(task: str) -> Path:
     sys.path.insert(0, str(REPO / "tools/pivan-harness/runtime/agent"))
     from task_scratch import no_symlink_components, path_identity, task_scratch_path, task_workspace
@@ -382,8 +406,8 @@ def managed_target(task: str) -> Path:
     records = [item for item in metadata.get("repositories", [])
                if item.get("featureBranch") == branch and item.get("name") == "pivan"
                and item.get("baseBranch") in ("main", "origin/main")]
-    alias = task_scratch_path(task_path) / "source-worktrees/pivan"
-    if len(records) != 1 or not alias.is_symlink() or alias.resolve(strict=True) != source:
+    scratch = task_scratch_path(task_path)
+    if len(records) != 1 or not managed_source_matches_alias(scratch, branch, source):
         raise ValueError("managed source does not match the current task repository/alias")
     target = source / "src-tauri/target"
     no_symlink_components(target, source)

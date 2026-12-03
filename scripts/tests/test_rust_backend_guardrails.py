@@ -826,6 +826,120 @@ class CoreBoundaryTests(unittest.TestCase):
             self.assertEqual(guard.nested_test_modules(), set())
 
 
+class ProcessAndSecretGuardrailTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.core = self.root / 'src-tauri/crates'
+        for name, value in (('ROOT', self.root), ('CORE', self.core)):
+            patcher = patch.object(guard, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def source(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def test_spawn_flags_bare_first_argument_including_build_scripts(self):
+        build = self.source('src-tauri/build.rs', '''fn main() {
+    std::process::Command::new("ps");
+    process::Command::new(r"open");
+    tokio::process::Command::new(
+        r##"date"##,
+    );
+    Command::new("relative/program");
+}
+''')
+        placement = guard.TestPlacement([build], [build])
+        violations = guard.check_spawn_literals([build], placement)
+        self.assertEqual(len(violations), 4)
+        for violation, (line, program) in zip(violations, ((2, 'ps'), (3, 'open'), (4, 'date'), (7, 'relative/program'))):
+            self.assertIn(f'src-tauri/build.rs:{line}: Command::new("{program}")', violation)
+            self.assertIn('resolve it through exec_env or use an absolute system path (ADR 0002)', violation)
+
+    def test_spawn_ignores_nonliteral_absolute_comments_strings_and_test_calls(self):
+        entry = self.source('src-tauri/src/lib.rs', r'''#[cfg(test)]
+mod fixtures;
+#[cfg(test)] fn test_only_hook() { Command::new("git"); }
+#[cfg(all(test, unix))] mod inline_test { fn helper() { Command::new(r"git"); } }
+fn main() {
+    Command::new(program);
+    Command::new(&path);
+    Command::new("/bin/sh");
+    Command::new(r#"/bin/ps"#);
+    Command::new("foo".to_owned());
+    let _ = "Command::new(\"ps\")";
+    let _ = r#"Command::new("date")"#;
+    /* Command::new("ignored"); */
+}
+''')
+        fixtures = self.source('src-tauri/src/fixtures.rs', 'fn example() { Command::new("git"); }')
+        paths = [entry, fixtures]
+        placement = guard.TestPlacement(paths, [entry])
+        self.assertEqual(placement.tests - placement.production, {fixtures})
+        production = [p for p in paths if p not in placement.tests - placement.production]
+        self.assertEqual(guard.check_spawn_literals(production, placement), [])
+
+    def test_test_cfg_does_not_hide_production_on_the_same_line_or_in_literals(self):
+        entry = self.source('src-tauri/src/lib.rs', '''#[cfg(test)] fn helper() { Command::new("git"); } fn native() { Command::new("open"); }
+const CONFIG: &str = r#"
+#[cfg(test)]
+Command::new("not code")
+"#;
+#[cfg(any(test, unix))] fn platform() { Command::new("ps"); }
+''')
+        placement = guard.TestPlacement([entry], [entry])
+        violations = guard.check_spawn_literals([entry], placement)
+        self.assertEqual(len(violations), 2)
+        self.assertIn('lib.rs:1: Command::new("open")', violations[0])
+        self.assertIn('lib.rs:6: Command::new("ps")', violations[1])
+
+    def test_secret_derives_on_either_request_type_are_rejected(self):
+        path = self.source('src-tauri/crates/pivan-application/src/pi_auth/mod.rs', '''
+#[derive(Clone, Debug)]
+#[allow(dead_code)]
+pub(crate) struct Login<'a>(&'a str);
+#[derive(serde::Serialize, Clone)]
+pub enum Request<'a> { Login(Login<'a>) }
+''')
+        self.assertEqual(guard.check_secret_requests([path], guard.TestPlacement([path], [path])), [
+            f'{path.relative_to(self.root)}: {name} must not implement Debug/Serialize '
+            '— it carries a provider secret (ADR 0019)' for name in ('Login', 'Request')
+        ])
+
+    def test_secret_manual_impls_are_rejected_across_the_application_crate(self):
+        path = self.source('src-tauri/crates/pivan-application/src/adapter.rs', '''
+impl std::fmt::Debug for crate::pi_auth::Login<'_> {}
+impl<'a, T: Wrapper<U>, U> ::serde::Serialize for Request<'a> where U: Clone {}
+''')
+        violations = guard.check_secret_requests([path], guard.TestPlacement([path], [path]))
+        self.assertEqual(len(violations), 2)
+        self.assertTrue(any('Login must not implement' in violation for violation in violations))
+        self.assertTrue(any('Request must not implement' in violation for violation in violations))
+
+    def test_secret_rules_allow_other_derives_traits_files_and_crates(self):
+        auth = self.source('src-tauri/crates/pivan-application/src/pi_auth/mod.rs', r'''
+#[derive(Clone)]
+pub struct Login<'a>(&'a str);
+pub enum Request<'a> { Login(Login<'a>) }
+#[derive(Debug, serde::Serialize)] struct Reply;
+#[derive(Clone)] struct Other;
+impl<T: Debug> OtherTrait for Request<'_> {}
+impl Debug for Other<Login<'_>> {}
+impl Request<'_> { fn example() { let _ = "impl Debug for Login<'_> {}"; } }
+#[cfg(test)] impl Debug for Login<'_> {}
+''')
+        other = self.source('src-tauri/crates/pivan-domain/src/pi_auth/mod.rs', '''
+#[derive(Debug)] struct Login;
+impl serde::Serialize for Request {}
+''')
+        paths = [auth, other]
+        self.assertEqual(guard.check_secret_requests(paths, guard.TestPlacement(paths, paths)), [])
+
+
 class UnsafeInvariantTests(unittest.TestCase):
     ADR = Path('docs/adr/0005-unsafe.md')
 
