@@ -250,10 +250,6 @@ def build(workspace, *, top=DEFAULT_TOP, now=None, policy=None, classifier=None,
             collect(report, roots)
         except OSError as exc:
             report.notes.append(f"{collect.__name__}: {exc}"[:300])
-    legacy = roots.workspace / "tmp"
-    if physical_directory(legacy):
-        report.notes.append(f"{legacy} is a legacy scratch root outside {WORKSPACE_SCRATCH_DIR}/; "
-                            "it is not measured or reported here")
     tracked = None
     if scheduler:
         try:

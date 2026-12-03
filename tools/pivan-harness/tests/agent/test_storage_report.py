@@ -248,11 +248,6 @@ def test_cli_json_and_usage(resources):
     assert set(report["categories"]) == {"mainRepos", "worktrees", "artifacts", "disposableScratch", "otherScratch"}
     assert "Allocated bytes are not reclaimable" in report["allocatedBytesNote"]
     assert not any("scheduler worktree retention view unavailable" in note for note in report["notes"])
-    assert not any("legacy scratch root" in note for note in report["notes"])
-    (root / "tmp").mkdir()
-    legacy = subprocess.run([sys.executable, str(CLI), "storage-report", "--json"],
-                            capture_output=True, text=True, env=env, timeout=300)
-    assert any("legacy scratch root" in note for note in json.loads(legacy.stdout)["notes"])
     usage = subprocess.run([sys.executable, str(CLI), "storage-report", "--top", "0"],
                            capture_output=True, text=True, env=env, timeout=60)
     assert usage.returncode == 2 and "--top must be between 1 and 50" in usage.stderr
