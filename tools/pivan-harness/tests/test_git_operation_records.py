@@ -714,3 +714,50 @@ def test_pre_store_failure_preserves_exact_streams_and_exit(tmp_path):
     assert (result.returncode, result.stdout, result.stderr) == (23, b"out", b"err")
     assert not (namespace / "git-operations").exists()
     assert tools.recording_health(env)["category"] == "unsafe-storage"
+
+
+def test_outside_managed_roots_is_not_recorded_but_managed_roots_are(tmp_path):
+    workspace = tmp_path / "workspace"
+    repositories = tmp_path / "repositories"
+    worktrees = tmp_path / "worktrees"
+    foreign = tmp_path / "os-temp"
+    for path in (workspace, repositories, worktrees, foreign):
+        path.mkdir()
+    env = adapters(tmp_path, environment(workspace))
+    env.update(PIVAN_REPOSITORIES_ROOT=str(repositories), PIVAN_WORKTREE_ROOT=str(worktrees))
+    checkouts = {name: root / "checkout" for name, root in
+                 (("workspace", workspace), ("repositories", repositories), ("worktrees", worktrees), ("foreign", foreign))}
+    for checkout in checkouts.values():
+        assert git(env, "init", str(checkout)).returncode == 0
+    before = {r["operationId"] for r in snapshots(workspace)}
+    for checkout in checkouts.values():
+        result = git(env, "-C", str(checkout), "status", "--porcelain")
+        assert result.returncode == 0, result.stderr
+    foreign_add = git(env, "-C", str(checkouts["foreign"]), "add", "--all")
+    assert foreign_add.returncode == 0, foreign_add.stderr
+    recorded = [r for r in snapshots(workspace) if r["operationId"] not in before]
+    assert sorted(r["repository"]["checkout"] for r in recorded) == sorted(
+        str(checkouts[name].resolve()) for name in ("workspace", "repositories", "worktrees"))
+    assert tools.recording_health(env)["availability"] == "available"
+
+
+def test_default_managed_roots_follow_home_when_not_exported(tmp_path):
+    env = environment(tmp_path / "workspace")
+    env.pop("PIVAN_REPOSITORIES_ROOT", None)
+    env.pop("PIVAN_WORKTREE_ROOT", None)
+    support = tmp_path / "workspace" / tools.APP_SUPPORT
+    inside = {"reason": None, "checkout": str(support / "worktrees/pivan/branch"),
+              "gitDir": {"path": str(support / "repositories/pivan/.git/worktrees/branch")}}
+    outside = {"reason": None, "checkout": "/private/var/folders/x/T/tmp123",
+               "gitDir": {"path": "/private/var/folders/x/T/tmp123/.git"}}
+    assert not tools.outside_managed_roots(inside, env)
+    assert tools.outside_managed_roots(outside, env)
+    assert not tools.outside_managed_roots({"reason": "unsupported-routing"}, env)
+    assert not tools.outside_managed_roots({"reason": "not-resolved"}, env)
+
+
+def test_store_stays_inside_a_spotlight_skipped_directory(tmp_path):
+    store = tools.record_root(environment(tmp_path))
+    skipped = [part for part in store.relative_to(tmp_path.resolve()).parts
+               if part.startswith(".") or part.endswith(".noindex")]
+    assert skipped == [".pivan-state-log"]

@@ -253,3 +253,112 @@ fn live_scratch_files_never_expand_scratch_or_follow_aliases() {
     assert!(plan.contains_key(&root.join("tmp/task/open.txt")));
     assert!(!plan.contains_key(&root.join("tmp/task/unrelated.txt")));
 }
+
+fn task_folder(root: &Path, name: &str, status: &str) -> PathBuf {
+    let folder = root.join("epics/E0001-fixture").join(name);
+    fs::create_dir_all(folder.join("evidence")).unwrap();
+    fs::write(
+        folder.join("checklist.md"),
+        format!("# Task\n\n## Status: {status}\n"),
+    )
+    .unwrap();
+    for file in [
+        "kanban.json",
+        ".lock",
+        "trace.md",
+        "plan.md",
+        "evidence/log.txt",
+    ] {
+        fs::write(folder.join(file), "fixture").unwrap();
+    }
+    folder
+}
+
+#[test]
+fn terminal_task_folders_register_only_status_files_and_live_interests() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let done = task_folder(&root, "T0001-done", "✅ Done");
+    let cancelled = task_folder(&root, "T0002-cancelled", "❌ Cancelled");
+    let active = task_folder(&root, "T0003-active", "🟡 In progress");
+    let scope = WatchScope::new(root.clone(), None, None);
+    let roots = [WatchRoot::recursive(root.clone(), false)];
+    let plan = collect_plan(&scope, &roots, &[]).unwrap();
+    for folder in [&done, &cancelled] {
+        let registered: BTreeSet<_> = plan
+            .keys()
+            .filter(|path| path.starts_with(folder))
+            .map(|path| path.strip_prefix(folder).unwrap().to_path_buf())
+            .collect();
+        assert_eq!(
+            registered,
+            ["", "checklist.md", "kanban.json", ".lock"]
+                .into_iter()
+                .map(PathBuf::from)
+                .collect::<BTreeSet<_>>(),
+            "{}",
+            folder.display()
+        );
+    }
+    for file in ["trace.md", "plan.md", "evidence", "evidence/log.txt"] {
+        assert!(plan.contains_key(&active.join(file)), "{file}");
+    }
+    let live = done.join("trace.md");
+    let with_live = collect_plan(&scope, &roots, std::slice::from_ref(&live)).unwrap();
+    assert!(with_live.contains_key(&live));
+    assert!(!with_live.contains_key(&done.join("plan.md")));
+    assert_eq!(with_live.len(), plan.len() + 1);
+}
+
+#[test]
+fn unreadable_or_aliased_checklists_keep_full_task_coverage() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let missing = task_folder(&root, "T0004-missing", "✅ Done");
+    fs::remove_file(missing.join("checklist.md")).unwrap();
+    let not_task = root.join("epics/E0001-fixture/content");
+    fs::create_dir_all(&not_task).unwrap();
+    fs::write(not_task.join("checklist.md"), "## Status: ✅ Done\n").unwrap();
+    fs::write(not_task.join("notes.md"), "notes").unwrap();
+    let scope = WatchScope::new(root.clone(), None, None);
+    let plan = collect_plan(&scope, &[WatchRoot::recursive(root.clone(), false)], &[]).unwrap();
+    assert!(plan.contains_key(&missing.join("trace.md")));
+    assert!(plan.contains_key(&not_task.join("notes.md")));
+    #[cfg(unix)]
+    {
+        let aliased = task_folder(&root, "T0005-aliased", "🟡 In progress");
+        let target = root.join("done-checklist.md");
+        fs::write(&target, "## Status: ✅ Done\n").unwrap();
+        fs::remove_file(aliased.join("checklist.md")).unwrap();
+        std::os::unix::fs::symlink(&target, aliased.join("checklist.md")).unwrap();
+        let plan = collect_plan(&scope, &[WatchRoot::recursive(root.clone(), false)], &[]).unwrap();
+        assert!(plan.contains_key(&aliased.join("trace.md")));
+    }
+}
+
+#[test]
+fn checklist_status_flip_replans_only_that_folder() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let folder = task_folder(&root, "T0006-closing", "🟡 In progress");
+    let other = task_folder(&root, "T0007-other", "🟡 In progress");
+    let scope = WatchScope::new(root.clone(), None, None);
+    let mut plan = collect_plan(&scope, &[WatchRoot::recursive(root.clone(), false)], &[]).unwrap();
+    assert!(plan.contains_key(&folder.join("trace.md")));
+    assert_eq!(
+        checklist_task_folder(&scope, &folder.join("checklist.md")),
+        Some(folder.clone())
+    );
+    assert_eq!(
+        checklist_task_folder(&scope, &folder.join("trace.md")),
+        None
+    );
+    fs::write(folder.join("checklist.md"), "## Status: ✅ Done\n").unwrap();
+    replan_task_folders(&mut plan, &scope, &BTreeSet::from([folder.clone()])).unwrap();
+    assert!(!plan.contains_key(&folder.join("trace.md")));
+    assert!(plan.contains_key(&folder.join("kanban.json")));
+    assert!(plan.contains_key(&other.join("trace.md")));
+    fs::write(folder.join("checklist.md"), "## Status: 🟡 In progress\n").unwrap();
+    replan_task_folders(&mut plan, &scope, &BTreeSet::from([folder.clone()])).unwrap();
+    assert!(plan.contains_key(&folder.join("evidence/log.txt")));
+}

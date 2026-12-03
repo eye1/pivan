@@ -778,8 +778,23 @@ not enter the caller's private Trace2 stream. Requested Git keeps its Trace2.
 The store is `<selected-workspace>/.pivan-state-log/git-operations/`, or
 `$PIVAN_STATE_LOG_DIR/git-operations` when explicitly routed. The shipped workspace
 ignores `.pivan-state-log/`; synthetic/legacy workspaces must retain that namespace
-ignore or explicitly route diagnostics outside their Git inputs. No producer adds
-Git ignores/configuration or changes the target repository. No global discovery,
+ignore or explicitly route diagnostics outside their Git inputs. The default store
+keeps its dot-named namespace because Spotlight skips hidden directories, so
+record churn never reaches `mds`; a guard test fails if the store path loses its
+only hidden (or `.noindex`) component.
+
+The recorder skips an operation whose resolved repository (checkout, Git directory
+and common directory) lies entirely outside the selected workspace, the
+repositories root and the worktrees root (`PIVAN_REPOSITORIES_ROOT` /
+`PIVAN_WORKTREE_ROOT`, else their Application Support defaults). Throwaway
+repositories such as test fixtures in the OS temp folder therefore produce no
+record and cannot evict useful ones. Git still runs unchanged; the skip is not a
+store failure. Unresolved identities (unsupported routing, clone/init, non-repository
+commands) are still recorded with their uncertainty. Pivan's harness pytest
+sessions route their own store into session temp, so an inherited real workspace
+is never written.
+
+No producer adds Git ignores/configuration or changes the target repository. No global discovery,
 hooks, daemon, content logging or Git-lock mutation is introduced.
 
 The shared namespace may already be owner-controlled 0755 (for example from
@@ -987,6 +1002,7 @@ historical private-index reconciliation retain their actual effect facts; retire
 | Native image/object/streaming, workspace initialization, task publication checks                       | Existing native Command boundary; publication supplies its known task                                          |
 | Content status/commit and finalizer/dry-run/refused/partial helper intervals                           | One helper interval across distinct Git children, explicit object/process facts and candidate-only correlation |
 | Selection/version/internal identity probes                                                             | Intentionally excluded; no recursion or caller Trace2 pollution                                                |
+| Repositories resolved entirely outside the workspace, repositories and worktrees roots                 | Deliberately not recorded; Git runs unchanged                                                                  |
 | External Git, explicit executable, replaced/scrubbed PATH, hook exec-path bypass                       | No guaranteed record; missing provenance is unknown                                                            |
 | Unsupported routing, absent context/start/boot/holder inspection, pruned/corrupt/full/unwritable store | Explicit uncertainty/unavailable; neither exhaustive tracing nor creator/release authority                     |
 
