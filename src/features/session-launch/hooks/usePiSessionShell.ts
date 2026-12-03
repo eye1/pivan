@@ -27,6 +27,7 @@ export interface PiSessionShellContextValue {
     launchIdentity?: PiSessionLaunchIdentity;
     openResumePicker?: boolean;
     resumeSession?: PiResumeSessionSummary;
+    restore?: { sendContinue: boolean };
   }) => string | null;
   selectPiSession: (sessionId: string, options?: { showSession?: boolean }) => void;
   setSessionListInteraction: (held: boolean, safeRelease?: boolean) => void;

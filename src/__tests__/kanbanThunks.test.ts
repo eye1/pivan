@@ -1046,6 +1046,40 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
     });
 
+    it("reopens a restored task session in the background without input when asked not to continue", async () => {
+      const store = createTestStore();
+      store.dispatch(sidebarViewChanged("project"));
+      store.dispatch(userTabActivated("project-file:/ws/README.md"));
+
+      await (store.dispatch as AppDispatch)(
+        resumeKanbanSchedulerDispatcher({ task: task(), restore: { sendContinue: false } }),
+      ).unwrap();
+
+      const state = store.getState();
+      expect(piRpcStartSession).toHaveBeenCalledTimes(1);
+      expect(piRpcSendInput).not.toHaveBeenCalled();
+      expect(state.harness.piRpcSessionIds).toEqual([12]);
+      expect(state.harness.liveCockpitSessionId).toBeNull();
+      expect(state.uiPrefs.sidebarView).toBe("project");
+      expect(state.tabs.activeTabId).toBe("project-file:/ws/README.md");
+    });
+
+    it("sends exactly one continue for a restored running task session and keeps the view", async () => {
+      const store = createTestStore();
+      store.dispatch(sidebarViewChanged("project"));
+
+      await (store.dispatch as AppDispatch)(
+        resumeKanbanSchedulerDispatcher({ task: task(), restore: { sendContinue: true } }),
+      ).unwrap();
+
+      expect(piRpcSendInput).toHaveBeenCalledTimes(1);
+      expect(piRpcSendInput).toHaveBeenCalledWith(
+        "kanban-task-workflow-1-resume-2",
+        "Continue from where you left off.",
+      );
+      expect(store.getState().uiPrefs.sidebarView).toBe("project");
+    });
+
     it("persists a generated Pi N name when a resumed legacy session is unnamed", async () => {
       vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockResolvedValue({
         sessionId: "kanban-task-workflow-1-resume-2",

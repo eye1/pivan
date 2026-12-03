@@ -71,6 +71,10 @@ compatibility is exercised by `KanbanStartTaskDialog.test.tsx` and
 `KanbanBoardPane.test.tsx`. No live-worker catalog, launch verification or task-chain
 authority is derived from prepared choices.
 
+### Reopen AI sessions on launch
+
+App Settings → AI sessions holds the **Reopen AI sessions on launch** toggle, on by default and stored as `pivan.restore-open-sessions`. Its behavior, record and skip rules are owned by [session launch workflows](session-launch-workflows.md#reopening-open-sessions-on-launch).
+
 <a id="deliberate-toolbar-details-t1530"></a>
 
 ## Deliberate toolbar details
