@@ -49,7 +49,7 @@ writeFileSync(
   join(cwd, ".pi/settings.json"),
   JSON.stringify({ shellCommandPrefix: "export PIVAN_ORIGIN_COMPAT_PROBE=project-prefix" }),
 );
-const capture = readFileSync(join(repo, "src-tauri/src/pi_rpc_ops.rs"), "utf8").match(
+const capture = readFileSync(join(repo, "src-tauri/src/pi_rpc_ops/shell_context.rs"), "utf8").match(
   /const LOG_ORIGIN_CAPTURE: &str = r#"([\s\S]*?)"#;/,
 )?.[1];
 assert.ok(capture, "Capture the exact native materialized function, not a replacement fixture");

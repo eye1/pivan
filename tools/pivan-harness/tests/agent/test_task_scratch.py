@@ -227,7 +227,7 @@ def test_root_and_task_symlink_escapes_rejected(tmp_path):
 
 
 def embedded_context(path, ws):
-    rust = (ROOT / "src-tauri/src/pi_rpc_ops.rs").read_text()
+    rust = (ROOT / "src-tauri/src/pi_rpc_ops/shell_context.rs").read_text()
     section = rust.split("const SOURCE_CONTEXT_PYTHON:", 1)[1].split("\n);", 1)[0]
     script = (AGENT / "task_scratch.py").read_text() + section.split('r#"', 1)[1].rsplit('"#', 1)[0]
     env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws)}
