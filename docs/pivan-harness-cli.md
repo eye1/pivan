@@ -61,6 +61,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | ---------------- | --------------------------------------------------------------------------- |
 | `task-scratch`   | Resolve a task's scratch folder (path) or report its contents (hygiene).    |
 | `task-retention` | Show which closed tasks' resources the scheduler will clean up (read-only). |
+| `storage-report` | Report storage cleanup candidates and kept items per category (read-only).  |
 
 **Setup, testing and hygiene**
 
@@ -1617,6 +1618,19 @@ handling and mixed-version adoption; root exports/source aliases remain compatib
 
 `task-scratch hygiene <task> [--json] [--recovery-justification <JSON>]` is bounded read-only exact-task inspection. Exit 0 allows warnings, 2 identifies positively proven substantial generated misplacement, and 3 reports unknown/incomplete scope or proof, not a blanket close veto. It never allocates, follows source aliases, clears historical markers or cleans data. See [warning-first hygiene](task-scratch.md#warning-first-pre-close-hygiene) for Cargo/Node tree and corroborated Mach-O exact-member group proof, shared budgets, placement-separated accounting and invocation-scoped recovery bindings. Declared binary hashes are not independently verified byte equality; unsupported or incomplete proof remains nonblocking unknown.
 
+## Storage cleanup report
+
+`storage-report [--json] [--top N]` is the read-only report behind the [Files storage cleanup wrench](workspace-browsing.md#files-storage-estimates). It writes no files, stamps, locks or journals; it takes only the shared workspace admission that other inspectors use.
+
+- **Scope.** The five categories match the Storage footer: Main repos (only ignored, untracked `target`, `node_modules`, `.next` and `dist` subtrees; a busy `target/` is split into its children), Worktrees, Artifacts, Disposable scratches and Other scratches. Task files (`epics/`) are excluded. Roots are the selected workspace plus the configured repositories and worktree roots.
+- **Items.** Each has `path`, `category`, `kind` (`worktree`, `task-scratch`, `scratch-bulk`, `unowned-scratch`, `build-output`, `artifact`), `allocatedBytes`, `complete`, `owner` (epic, task, status, Closed at, age) or `unowned` (`no-epic`, `no-task`), `verdict` (`candidate` or `kept`), `reasons` and `inUse` (process IDs and commands from one `lsof` pass, or `unknown`). Each category lists the top N candidates and large kept items (default 5, at most 50).
+- **Verdicts.** Worktrees need a terminal owner proven by their ownership receipt, a Closed at older than `effectivePolicy.worktreeSeconds`, a clean checkout, merged proof (the remote base contains HEAD, or a merged PR has that head) and no process use. Task scratch needs a terminal, unlocked owner without a live scheduler record: rebuildable bulk inside it (`node_modules`, `.next`, `target`, `dist`, `build`, `DerivedData`, `*.app` bundles, Python venvs) qualifies immediately, `disposable/` after its expiry and the rest after the evidence expiry. Unowned entries of the workspace scratch root (`scratch.noindex/`) qualify when no process uses them; Pivan's own state there is always kept. Artifacts listed in `artifacts/README.md`, or containing a listed entry, are kept as shared resources.
+- **Gain.** Per-category and overall `gainBytes` count each candidate inode once and exclude artifacts and inodes also held by kept items. Allocated bytes are not reclaimable bytes.
+- **Bounds.** Traversal is no-follow and same-device with per-item and total time and entry caps. A capped item is `complete: false`, listed in `incomplete[]` and shown with `+`; its size is a lower bound, never a complete total.
+- **Closed but untracked worktrees** lists Done or Cancelled owners' worktrees that scheduler retention does not track or will not remove, with its reason.
+
+Exit 0 on a report, 1 when the report cannot be built, 2 on usage errors. JSON carries `schemaVersion: 1`.
+
 ## Attributed task completion
 
 `task-finalize --capabilities` reports supported attributed lifecycle semantics.
@@ -1728,6 +1742,7 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                                             | `task-pr-merge`                                                  |
 | `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                                   | `task-pr`                                                        |
 | Pivan-native command                           | `runtime/agent/rh-task-retention.py`                                            | `task-retention`                                                 |
+| Pivan-native command                           | `runtime/agent/rh-storage-report.py`                                            | `storage-report`                                                 |
 | Pivan-native command                           | `runtime/agent/rh-task-scratch.py`                                              | `task-scratch`                                                   |
 | New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                         | `task-source-setup`                                              |
 | Pivan-native command                           | `runtime/agent/rh-task-start.py`                                                | `task-start`                                                     |
