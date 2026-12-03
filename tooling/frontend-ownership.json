@@ -239,6 +239,7 @@
         "src/shared/piToolEvidence.ts",
         "src/shared/rendering/diffRows.ts",
         "src/shared/rendering/diffRowCache.ts",
+        "src/shared/rendering/presentationActivity.ts",
         "src/shared/rendering/syntaxHighlight.ts",
         "src/shared/taskArtifacts.ts",
         "src/shared/taskCreation.ts",

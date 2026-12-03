@@ -232,6 +232,7 @@ describe("AboutDialog", () => {
 
   it("shows Running time third in the Build row and ticks locally without extra native calls", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
     try {
       vi.setSystemTime(new Date("2026-12-03T10:00:00Z"));
       mockGetAboutInfo.mockResolvedValue({ ...ABOUT_INFO, processUptimeMs: 312_000 });
@@ -243,10 +244,18 @@ describe("AboutDialog", () => {
       expect(within(row).getByRole("definition")).toHaveTextContent("5m 12s");
       act(() => vi.advanceTimersByTime(3_000));
       expect(within(row).getByRole("definition")).toHaveTextContent("5m 15s");
+      focus.mockReturnValue(false);
+      act(() => window.dispatchEvent(new Event("blur")));
+      act(() => vi.advanceTimersByTime(7_000));
+      expect(within(row).getByRole("definition")).toHaveTextContent("5m 15s");
+      focus.mockReturnValue(true);
+      act(() => window.dispatchEvent(new Event("focus")));
+      expect(within(row).getByRole("definition")).toHaveTextContent("5m 22s");
       expect(mockGetAboutInfo).toHaveBeenCalledTimes(1);
       unmount();
       expect(vi.getTimerCount()).toBe(0);
     } finally {
+      focus.mockRestore();
       vi.useRealTimers();
     }
   });

@@ -7,6 +7,7 @@ import { callStatisticsFixture } from "./factories/piResponseMeasurement";
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 const components = (wait: number, stream = 0, tool = 0, idle = 0) => ({ wait, stream, tool, idle });
@@ -144,6 +145,7 @@ describe("Cockpit timing presentation", () => {
   });
   it("omits provenance and samples the timing note without moving metrics", () => {
     vi.useFakeTimers();
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     const statistics = callStatisticsFixture();
     const props = { statistics, compactionCount: 2, userMessageCount: 4 };
     const timing = {

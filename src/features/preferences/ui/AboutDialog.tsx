@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { startPresentationInterval } from "../../../shared/rendering/presentationActivity";
 import {
   getAboutInfo,
   getRuntimeCliTools,
@@ -75,8 +76,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     if (!uptimeAnchor) return;
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(timer);
+    return startPresentationInterval(() => setNowMs(Date.now()), 1000);
   }, [uptimeAnchor]);
 
   useEffect(() => {

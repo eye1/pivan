@@ -74,8 +74,7 @@ export interface SessionClock {
   clearTimeout(handle: unknown): void;
   interval(callback: () => void, delayMs: number): unknown;
   clearInterval(handle: unknown): void;
-  frame?: (callback: () => void) => unknown;
-  cancelFrame(handle: unknown): void;
+  scheduleStreamFlush(callback: () => void): () => void;
 }
 
 export function createSessionEventMemory() {

@@ -26,6 +26,7 @@ import { ResponseMeasurementIndicators } from "../features/session-interaction/u
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   vi.setSystemTime(100_000);
 });
 afterEach(() => {
@@ -171,7 +172,7 @@ describe("shared presentation-only execution clock", () => {
     render(<ResponseMeasurementIndicators execution={execution} />);
     expect(screen.getByText("Executing 627s")).toBeTruthy();
   });
-  it("stops hidden clocks and cleans observer/listeners on unmount", () => {
+  it("stops blurred, hidden, and off-screen clocks, catches up, and cleans up", () => {
     let intersection: IntersectionObserverCallback = () => {};
     const disconnect = vi.fn();
     vi.stubGlobal(
@@ -197,14 +198,21 @@ describe("shared presentation-only execution clock", () => {
       ),
     );
     expect(vi.getTimerCount()).toBe(1);
-    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
-    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    act(() => window.dispatchEvent(new Event("blur")));
     expect(vi.getTimerCount()).toBe(0);
     act(() => vi.advanceTimersByTime(3000));
+    expect(screen.getByText("Executing 0s")).toBeTruthy();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    act(() => window.dispatchEvent(new Event("focus")));
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => vi.advanceTimersByTime(2000));
     hidden.mockReturnValue(false);
     act(() => document.dispatchEvent(new Event("visibilitychange")));
     expect(vi.getTimerCount()).toBe(1);
-    expect(screen.getByText("Executing 3s")).toBeTruthy();
+    expect(screen.getByText("Executing 5s")).toBeTruthy();
     act(() =>
       intersection(
         [{ isIntersecting: false } as IntersectionObserverEntry],

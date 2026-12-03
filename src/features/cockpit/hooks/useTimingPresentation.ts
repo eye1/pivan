@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  isPresentationActive,
+  subscribePresentationActivity,
+} from "../../../shared/rendering/presentationActivity";
 import {
   sampleTimingPresentation,
   timingPresentationKey,
@@ -11,7 +15,10 @@ export function useTimingPresentation(input: TimingPresentationInput) {
   const element = useRef<HTMLElement>(null);
   const [sample, setSample] = useState(() => sampleTimingPresentation(input, Date.now()));
   const [visible, setVisible] = useState(typeof IntersectionObserver === "undefined");
-  const [pageVisible, setPageVisible] = useState(!document.hidden);
+  const presentationActive = useSyncExternalStore(
+    subscribePresentationActivity,
+    isPresentationActive,
+  );
   const [interacting, setInteracting] = useState(false);
   const nextAt = useRef(sample.sampledAt + TIMING_REFRESH_MS);
   const suspended = useRef(false);
@@ -27,16 +34,11 @@ export function useTimingPresentation(input: TimingPresentationInput) {
         ? null
         : new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
     if (element.current) observer?.observe(element.current);
-    const update = () => setPageVisible(!document.hidden);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      observer?.disconnect();
-      document.removeEventListener("visibilitychange", update);
-    };
+    return () => observer?.disconnect();
   }, []);
 
   useEffect(() => {
-    if (!visible || !pageVisible) {
+    if (!visible || !presentationActive) {
       suspended.current = true;
       return;
     }
@@ -58,7 +60,7 @@ export function useTimingPresentation(input: TimingPresentationInput) {
     if (!live && !changed) return;
     const timer = setTimeout(publish, Math.max(0, nextAt.current - Date.now()));
     return () => clearTimeout(timer);
-  }, [input, key, sample, visible, pageVisible, interacting]);
+  }, [input, key, sample, visible, presentationActive, interacting]);
 
   return { element, sample, onInteractionChange };
 }

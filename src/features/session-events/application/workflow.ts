@@ -229,26 +229,15 @@ export function createSessionEventWorkflow(
     | { kind: "tool-call"; sessionId: string; id: string; name: string; input: string };
   const bufferedStreamUpdates: BufferedStreamUpdate[] = [];
   let streamKind: BufferedStreamUpdate["kind"] | null = null;
-  let streamFrame: unknown | null = null;
-  let streamTimer: unknown | null = null;
+  let cancelStreamFlush: (() => void) | null = null;
   let pendingMeasurement: {
     payload: Parameters<typeof router.handleProgress>[0];
     receivedAt: number;
   } | null = null;
 
-  const clearScheduledStreamFlush = () => {
-    if (streamFrame !== null) {
-      clock.cancelFrame(streamFrame);
-      streamFrame = null;
-    }
-    if (streamTimer !== null) {
-      clock.clearTimeout(streamTimer);
-      streamTimer = null;
-    }
-  };
-
   const flushBufferedStreams = () => {
-    clearScheduledStreamFlush();
+    cancelStreamFlush?.();
+    cancelStreamFlush = null;
     const updates = bufferedStreamUpdates.splice(0, bufferedStreamUpdates.length);
     for (const update of updates) {
       if (update.kind === "text") {
@@ -268,18 +257,10 @@ export function createSessionEventWorkflow(
   };
 
   const scheduleBufferedStreamFlush = () => {
-    if (streamFrame !== null || streamTimer !== null) return;
-    if (clock.frame) {
-      streamFrame = clock.frame(() => {
-        streamFrame = null;
-        flushBufferedStreams();
-      });
-      return;
-    }
-    streamTimer = clock.timeout(() => {
-      streamTimer = null;
+    cancelStreamFlush ??= clock.scheduleStreamFlush(() => {
+      cancelStreamFlush = null;
       flushBufferedStreams();
-    }, 16);
+    });
   };
 
   const enqueueText = (payload: { sessionId: string; delta: string }) => {
@@ -577,7 +558,6 @@ export function createSessionEventWorkflow(
     }
     if (receiptRetry !== null) clock.clearTimeout(receiptRetry);
     receiptRetry = null;
-    clearScheduledStreamFlush();
     cleanupListeners();
   };
 

@@ -17,7 +17,10 @@ function read(id: string, path: string, bytes: number): PiRpcActivityEntry {
   };
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 describe("CockpitGeneralWidgets complete file list", () => {
   it("renders exactly five header wrenches with own-list guards, hiding them without source", () => {
@@ -98,6 +101,7 @@ describe("CockpitGeneralWidgets complete file list", () => {
   });
   it("projects complete session Total on the sampled cadence, preserving Unknown and real overcoverage", () => {
     vi.useFakeTimers();
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     vi.setSystemTime(60_000_000);
     const activity: PiRpcActivityEntry[] = [
       { type: "user-input", text: "tail", ts: 47_318_803 },

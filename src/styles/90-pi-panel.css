@@ -181,7 +181,13 @@
 .pi-status-dot.connecting,
 .pi-status-dot.running {
   background: #3b82f6;
-  animation: agent-dot-pulse 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-presentation-active] .pi-status-dot.connecting,
+  :root[data-presentation-active] .pi-status-dot.running {
+    animation: agent-dot-pulse 1.2s ease-in-out infinite;
+  }
 }
 
 .pi-status-dot.connected,

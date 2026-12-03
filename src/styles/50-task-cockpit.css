@@ -668,18 +668,17 @@ button.task-inline-link {
 
 .task-cockpit-comparison-activity[aria-busy="true"] svg {
   visibility: visible;
-  animation: task-git-activity 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-presentation-active] .task-cockpit-comparison-activity[aria-busy="true"] svg {
+    animation: task-git-activity 1s linear infinite;
+  }
 }
 
 @keyframes task-git-activity {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .task-cockpit-comparison-activity[aria-busy="true"] svg {
-    animation: none;
   }
 }
 

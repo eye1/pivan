@@ -113,11 +113,13 @@ saved boolean `false` hides it; absent, malformed or unreadable storage defaults
 shown. Storage write failure leaves the session-local choice effective.
 
 EditorArea keeps MemoryIndicator mounted even when hidden and across body navigation.
-Its existing immediate/completion-delayed minute sampling and one-second age/pruning
-clock continue; toggling visibility never restarts requests, clears history or adds
-polls. Hiding disposes the modal and its focus target; re-showing starts closed.
-Completed samples are diagnostic facts only, independent of visibility. Neither
-sampling nor presentation/history authorizes a reset or substitutes stale last-good values.
+Its immediate/completion-delayed minute sampling continues regardless of window or
+indicator visibility. The one-second age/pruning clock runs while the app window is
+visible and focused and catches up on return. Toggling indicator visibility never
+restarts requests, clears history or adds polls. Hiding disposes the modal and its
+focus target; re-showing starts closed. Completed samples are diagnostic facts only,
+independent of visibility. Neither sampling nor presentation/history authorizes a
+reset or substitutes stale last-good values.
 
 History is memory-only for the current app run: up to a rolling six hours, inclusive
 at the cutoff, capped at 361 minute-cadence points. Slow collection, failures and
@@ -150,8 +152,9 @@ actual main-document starts after initial startup, on the same scale, with
 retained for the inclusive six-hour window, capped at the newest 2,048
 reload sequences; overflow/expiry never reduces About's cumulative count. An event
 can extend a short-run axis earlier but never fabricates measurements: empty or stale
-sample geometry remains suppressed. Native read/write and frontend age ticks prune
-both sets even when presentation is hidden or collection is failed/pending.
+sample geometry remains suppressed. Native read/write prunes both sets independently
+of frontend presentation; foreground age ticks and refocus prune the displayed history,
+including during failed/pending collection.
 
 The chart redraws for changed sample data (including the component split), reload or
 minute, never for the one-second clock alone, and is disposed with the modal.

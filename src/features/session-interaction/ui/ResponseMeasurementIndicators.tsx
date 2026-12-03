@@ -4,6 +4,7 @@ import {
   responseMeasurementLabels,
   type PiResponseObservation,
 } from "../../../shared/piResponseMeasurement";
+import { startPresentationInterval } from "../../../shared/rendering/presentationActivity";
 
 export function ResponseMeasurementIndicators({
   observation,
@@ -23,30 +24,21 @@ export function ResponseMeasurementIndicators({
     observation?.measurement.phase === "streaming";
   useEffect(() => {
     if (!ticking) return;
-    let visible = typeof IntersectionObserver === "undefined";
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const updateTimer = () => {
-      clearInterval(timer);
-      timer = undefined;
-      if (visible && !document.hidden) {
-        setNow(Date.now());
-        timer = setInterval(() => setNow(Date.now()), 250);
+    const startClock = () => startPresentationInterval(() => setNow(Date.now()), 250);
+    if (typeof IntersectionObserver === "undefined") return startClock();
+    let stopClock: (() => void) | undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        stopClock ??= startClock();
+      } else {
+        stopClock?.();
+        stopClock = undefined;
       }
-    };
-    const observer =
-      typeof IntersectionObserver === "undefined"
-        ? null
-        : new IntersectionObserver(([entry]) => {
-            visible = entry.isIntersecting;
-            updateTimer();
-          });
-    if (element.current) observer?.observe(element.current);
-    document.addEventListener("visibilitychange", updateTimer);
-    updateTimer();
+    });
+    if (element.current) observer.observe(element.current);
     return () => {
-      clearInterval(timer);
-      observer?.disconnect();
-      document.removeEventListener("visibilitychange", updateTimer);
+      observer.disconnect();
+      stopClock?.();
     };
   }, [ticking, executionStart]);
   const labels = observation
