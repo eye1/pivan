@@ -101,7 +101,7 @@ Save automatic screenshots in task scratch `evidence/screenshots/` (resolve with
 Git assets or uploads. After inspecting the image, record it:
 
 ```bash
-pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE" --task <TNNNN> \
+pivan-harness smoke-evidence --source-worktree "$PIVAN_SOURCE_WORKTREE" --task <TNNNN> \
   --task-path "$PIVAN_TASK_PATH" --label "<scenario>" --screenshot <absolute-path> \
   --analysis "<what you actually saw and why it passes or fails>"
 ```
