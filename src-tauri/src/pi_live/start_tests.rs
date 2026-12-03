@@ -229,7 +229,7 @@ fn native_start_commands_release_registry_before_channel_work_and_pin_wire_shape
         },
     )
     .unwrap();
-    let authority: crate::transport::StartAuthority = serde_json::from_value(json!({
+    let authority: crate::transport::pi_rpc::StartAuthority = serde_json::from_value(json!({
         "successorRequestId":"successor", "taskStartClaim":{"sessionId":"caller","requestId":"request"}
     })).unwrap();
     assert_eq!(
@@ -237,7 +237,8 @@ fn native_start_commands_release_registry_before_channel_work_and_pin_wire_shape
         json!({"sessionId":"caller","requestId":"request"})
     );
     assert!(
-        serde_json::from_value::<crate::transport::StartAuthority>(json!({"extra":true})).is_err()
+        serde_json::from_value::<crate::transport::pi_rpc::StartAuthority>(json!({"extra":true}))
+            .is_err()
     );
     assert!(serde_json::from_value::<crate::task_start::StartClaim>(
         json!({"sessionId":"caller","requestId":"request","approved":true})

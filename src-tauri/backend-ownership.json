@@ -589,10 +589,14 @@
       "prompt_template_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "remote_ci_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "screenshot_ops": "Static Tauri composition/registration/delegation to this native owner.",
-      "session_id_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "source_browser_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "task_retention_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "workspace_ops": "Static Tauri composition/registration/delegation to this native owner."
+    },
+    "src/transport/pi_rpc.rs": {
+      "pi_rpc_ops": "Delegates Pi commands to the native session owner.",
+      "session_id_ops": "Registers and removes cockpit identifiers during Pi session start and close.",
+      "workspace_ops": "Resolves the current workspace for task receipts, workspace commands and session grouping."
     },
     "src/workspace_scan.rs": {
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
