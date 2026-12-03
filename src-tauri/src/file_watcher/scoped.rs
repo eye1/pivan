@@ -51,6 +51,73 @@ fn workspace_path_allowed(scope: &WatchScope, path: &Path) -> bool {
     scope.accepts_native_workspace_path(path)
 }
 
+const TERMINAL_TASK_FILES: [&str; 3] = ["checklist.md", "kanban.json", ".lock"];
+
+fn is_task_folder(scope: &WatchScope, path: &Path) -> bool {
+    let Ok(relative) = path.strip_prefix(&scope.workspace_root) else {
+        return false;
+    };
+    let parts: Vec<_> = relative
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect();
+    parts.len() == 3
+        && parts[0] == "epics"
+        && parts[1].len() > 6
+        && parts[1].starts_with('E')
+        && parts[1][1..5].bytes().all(|byte| byte.is_ascii_digit())
+        && parts[1].as_bytes()[5] == b'-'
+        && parts[2].starts_with('T')
+}
+
+fn is_terminal_task_folder(scope: &WatchScope, path: &Path) -> bool {
+    if !is_task_folder(scope, path) {
+        return false;
+    }
+    let checklist = path.join("checklist.md");
+    let Ok(metadata) = fs::symlink_metadata(&checklist) else {
+        return false;
+    };
+    if !metadata.is_file() {
+        return false;
+    }
+    use std::io::Read;
+    let mut head = Vec::new();
+    let Ok(file) = fs::File::open(&checklist) else {
+        return false;
+    };
+    if file
+        .take(STATUS_PREFIX_BYTES)
+        .read_to_end(&mut head)
+        .is_err()
+    {
+        return false;
+    }
+    let (status, _, _) =
+        pivan_domain::task::metadata::parse_task_status(&String::from_utf8_lossy(&head));
+    pivan_domain::task::metadata::is_terminal_task_status(status.as_deref())
+}
+
+const STATUS_PREFIX_BYTES: u64 = 16 * 1024;
+
+fn checklist_task_folder(scope: &WatchScope, path: &Path) -> Option<PathBuf> {
+    let folder = path.parent()?;
+    (path.file_name()? == "checklist.md" && is_task_folder(scope, folder))
+        .then(|| folder.to_path_buf())
+}
+
+fn replan_task_folders(
+    plan: &mut Plan,
+    scope: &WatchScope,
+    folders: &BTreeSet<PathBuf>,
+) -> Result<(), String> {
+    for folder in folders {
+        plan.retain(|path, _| !path.starts_with(folder));
+        collect_tree(plan, scope, folder, true)?;
+    }
+    Ok(())
+}
+
 fn collect_tree(
     plan: &mut Plan,
     scope: &WatchScope,
@@ -69,6 +136,15 @@ fn collect_tree(
     };
     let directory = value.directory;
     plan.insert(path.to_path_buf(), value);
+    if directory && workspace && is_terminal_task_folder(scope, path) {
+        for name in TERMINAL_TASK_FILES {
+            let file = path.join(name);
+            if let Some(value) = node(&file)?.filter(|value| !value.directory) {
+                plan.insert(file, value);
+            }
+        }
+        return Ok(());
+    }
     if directory {
         let entries = match fs::read_dir(path) {
             Ok(entries) => entries,
@@ -215,6 +291,15 @@ impl ScopedWatch {
                                 .filter(|(path, _)| workspace_path_allowed(&scope, path))
                                 .map(|(path, value)| (path.clone(), value.clone()))
                                 .collect();
+                            let released: BTreeSet<_> = interests
+                                .live_workspace_files
+                                .iter()
+                                .filter(|path| !requested.live_workspace_files.contains(path))
+                                .filter_map(|path| path.parent())
+                                .filter(|folder| is_task_folder(&scope, folder))
+                                .map(Path::to_path_buf)
+                                .collect();
+                            replan_task_folders(&mut next, &scope, &released)?;
                             let metadata_roots: Vec<_> = roots(requested.git_live)?
                                 .into_iter()
                                 .filter(|root| root.path != scope.workspace_root)
@@ -273,6 +358,9 @@ impl ScopedWatch {
                         if !running.load(Ordering::Acquire) {
                             return Ok(());
                         }
+                        topology |= paths
+                            .iter()
+                            .any(|path| checklist_task_folder(&scope, path).is_some());
                         let scratch_root = scope.workspace_root.join("tmp");
                         add_shallow_topology_hints(&mut paths, &plan, &scratch_root, topology);
                         let mut scratch_hints: BTreeMap<PathBuf, bool> = paths.iter()

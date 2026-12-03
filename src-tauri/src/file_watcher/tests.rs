@@ -107,6 +107,19 @@ fn live_scratch_admission_rejects_aliases_foreign_paths_and_directories() {
     assert!(validate_live_file(&root, &root.join("tmp/task")).is_err());
     assert!(validate_live_file(&root, &root.join("tmp/../foreign.md")).is_err());
     assert!(validate_live_file(&root, Path::new("/foreign/file.md")).is_err());
+    assert!(validate_live_file(&root, &root.join("epics/E0001-a/T0001-b/plan.md")).is_ok());
+    for rejected in [
+        "epics/E0001-a/T0001-b",
+        "epics/E0001-a/T0001-b/evidence/log.txt",
+        "epics/E0001-a/T0001-b/.git/HEAD",
+        "README.md",
+    ] {
+        fs::create_dir_all(root.join("epics/E0001-a/T0001-b")).unwrap();
+        assert!(
+            validate_live_file(&root, &root.join(rejected)).is_err(),
+            "{rejected}"
+        );
+    }
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(root.join("foreign-target"), root.join("tmp/source-alias"))

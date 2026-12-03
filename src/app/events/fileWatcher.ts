@@ -45,6 +45,34 @@ import {
   resetStaleDevProcessCleanupScheduler,
 } from "../../store/staleDevProcessCleanupScheduler";
 
+const TASK_FOLDER_FILE = /^epics\/E\d{4}-[^/]+\/T[^/]+\/[^/]+$/;
+
+function isLiveCandidate(path: string, root: string): boolean {
+  if (path.startsWith(`${root}/tmp/`)) return true;
+  return path.startsWith(`${root}/`) && TASK_FOLDER_FILE.test(path.slice(root.length + 1));
+}
+
+function liveWorkspaceFiles(state: RootState, root: string): string[] {
+  const paths = Object.values(state.tabs.byId)
+    .filter((tab) => tab.kind === "project-file" || tab.kind === "task-artifact")
+    .map((tab) => tab.path);
+  const sessionIds = [state.harness.liveCockpitSessionId, ...state.harness.piRpcSessionIds];
+  for (const sessionId of sessionIds) {
+    const session = sessionId === null ? undefined : state.sessions.byId[sessionId];
+    if (!session) continue;
+    paths.push(
+      ...[
+        session.cockpitChecklistPath,
+        session.cockpitTracePath,
+        session.cockpitFrictionPath,
+        session.cockpitPlanPath,
+        session.cockpitTechSpecPath,
+      ].filter((path): path is string => Boolean(path)),
+    );
+  }
+  return [...new Set(paths.filter((path) => isLiveCandidate(path, root)))].sort();
+}
+
 let scopeOwner: AbortController | null = null;
 let scopeUpdates: Promise<void> = Promise.resolve();
 
@@ -77,17 +105,7 @@ export function startFileWatcherScope(
     const interests: FileWatcherInterests = {
       gitLive: isGitSurfaceLive(state),
       ...(shallowDirectories.length ? { shallowWorkspaceDirectories: shallowDirectories } : {}),
-      liveWorkspaceFiles: [
-        ...new Set(
-          Object.values(state.tabs.byId)
-            .filter(
-              (tab) =>
-                (tab.kind === "project-file" || tab.kind === "task-artifact") &&
-                tab.path.startsWith(`${root}/tmp/`),
-            )
-            .map((tab) => tab.path),
-        ),
-      ].sort(),
+      liveWorkspaceFiles: liveWorkspaceFiles(state, root),
     };
     const key = JSON.stringify([root, generation, interests]);
     if (key === previous) return;

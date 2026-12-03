@@ -20,11 +20,23 @@ PIVAN_ROOT_ENV_KEYS = (
     "PIVAN_WORKSPACE_ROOT",
     "PIVAN_WORKTREE_ROOT",
     "PIVAN_REPOSITORIES_ROOT",
+    "PIVAN_STATE_LOG_DIR",
 )
 
 
 @pytest.fixture(scope="session", autouse=True)
-def select_fixture_git(tmp_path_factory):
+def isolate_session_git_operation_store(tmp_path_factory):
+    inherited = {key: os.environ.pop(key) for key in PIVAN_ROOT_ENV_KEYS if key in os.environ}
+    os.environ["PIVAN_STATE_LOG_DIR"] = str(tmp_path_factory.mktemp("session-state-log"))
+    try:
+        yield
+    finally:
+        os.environ.pop("PIVAN_STATE_LOG_DIR", None)
+        os.environ.update(inherited)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def select_fixture_git(isolate_session_git_operation_store, tmp_path_factory):
     with fixture_git_path(os.environ), repository_seed_cache(tmp_path_factory.mktemp("empty-git-seeds")):
         yield
 
