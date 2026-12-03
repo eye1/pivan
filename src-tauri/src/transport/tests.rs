@@ -1,6 +1,13 @@
+use super::pi_rpc::{
+    pi_rpc_close_session_inner, pi_rpc_get_settings_snapshot, pi_rpc_list_sessions_snapshot,
+    pi_rpc_send_abort, pi_rpc_send_answer, pi_rpc_send_input, pi_rpc_send_raw_inner,
+    pi_rpc_start_session_inner, StartAuthority,
+};
 use super::*;
 use crate::main_window_state_flags;
+use crate::pi_attachments;
 use crate::pi_rpc_ops::PiRpcSessionHandle;
+use crate::session_id_ops::SessionIdState;
 use crate::test_support::{env_guard, HomeGuard, IsolatedWorkspaceRootGuard};
 use base64::Engine;
 use pivan_domain::pi_history::attachments::PiRpcPromptImageInput;

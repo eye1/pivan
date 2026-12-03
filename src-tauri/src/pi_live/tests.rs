@@ -436,12 +436,12 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         .unwrap();
     let state = app.state::<RpcGlobalState>();
     let start = |id: &str| {
-        crate::transport::pi_rpc_start_session_inner(
+        crate::transport::pi_rpc::pi_rpc_start_session_inner(
             id.into(),
             None,
             None,
             None,
-            crate::transport::StartAuthority::default(),
+            crate::transport::pi_rpc::StartAuthority::default(),
             None,
             app.handle().clone(),
             app.state::<RpcGlobalState>(),
@@ -499,7 +499,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
     };
     let numeric = start("story").unwrap();
     assert_eq!(state.tool_boundary_guard("story", None), Ok(true));
-    crate::transport::pi_rpc_send_raw_inner(
+    crate::transport::pi_rpc::pi_rpc_send_raw_inner(
         "story".into(),
         r#"{"type":"get_state","id":"guard-first"}"#.into(),
         app.handle().clone(),
@@ -513,12 +513,12 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
     assert!(state.tool_boundary_guard("foreign", Some(false)).is_err());
     let resumed_path = root.join("resumed.jsonl");
     fs::write(&resumed_path, format!("{}\n", serde_json::json!({"type":"session", "version":3,"id":"resumed-fixture","cwd":workspace}))).unwrap();
-    crate::transport::pi_rpc_start_session_inner(
+    crate::transport::pi_rpc::pi_rpc_start_session_inner(
         "resumed".into(),
         None,
         Some(resumed_path.to_string_lossy().into_owned()),
         None,
-        crate::transport::StartAuthority::default(),
+        crate::transport::pi_rpc::StartAuthority::default(),
         None,
         app.handle().clone(),
         app.state(),
@@ -549,7 +549,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         false
     );
     assert_eq!(state.tool_boundary_guard("story", None), Ok(false));
-    crate::transport::pi_rpc_send_raw_inner(
+    crate::transport::pi_rpc::pi_rpc_send_raw_inner(
         "resumed".into(),
         r#"{"type":"get_state","id":"guard-ready"}"#.into(),
         app.handle().clone(),
@@ -572,7 +572,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         );
     }
     assert_ne!(processes[0]["guardPath"], processes[1]["guardPath"]);
-    crate::transport::pi_rpc_close_session_inner(
+    crate::transport::pi_rpc::pi_rpc_close_session_inner(
         "resumed".into(),
         app.handle().clone(),
         app.state(),
@@ -588,7 +588,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         (handle.child_pid, handle.shell_context_path.clone().unwrap())
     };
     assert!(!exclusive_available());
-    crate::transport::pi_rpc_send_input(
+    crate::transport::pi_rpc::pi_rpc_send_input(
         "story".into(),
         "lifecycle".into(),
         None,
@@ -609,7 +609,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
             .iter()
             .any(|(name, value)| *name == "pi-rpc:done" || value["status"] == "idle"));
     }
-    crate::transport::pi_rpc_send_raw_inner(
+    crate::transport::pi_rpc::pi_rpc_send_raw_inner(
         "story".into(),
         r#"{"type":"prompt","message":"rejected","id":"active-rejection"}"#.into(),
         app.handle().clone(),
@@ -629,7 +629,7 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
         !exclusive_available(),
         "idle session released admission early"
     );
-    crate::transport::pi_rpc_send_input(
+    crate::transport::pi_rpc::pi_rpc_send_input(
         "story".into(),
         "hold".into(),
         None,
@@ -642,11 +642,12 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
     wait("held retry", &|name, value| {
         name == "pi-rpc:progress" && value["eventType"] == "auto_retry_start"
     });
-    crate::transport::pi_rpc_send_abort("story".into(), app.state::<RpcGlobalState>()).unwrap();
+    crate::transport::pi_rpc::pi_rpc_send_abort("story".into(), app.state::<RpcGlobalState>())
+        .unwrap();
     wait("abort settlement", &|name, value| {
         name == "pi-rpc:status" && value["status"] == "idle"
     });
-    crate::transport::pi_rpc_close_session_inner(
+    crate::transport::pi_rpc::pi_rpc_close_session_inner(
         "story".into(),
         app.handle().clone(),
         app.state::<RpcGlobalState>(),
@@ -830,7 +831,7 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
         .unwrap();
     let session = root.join("owned.jsonl");
     let start = |id: &str, path: &Path, task: Option<&Path>| {
-        crate::transport::pi_rpc_start_session_inner(
+        crate::transport::pi_rpc::pi_rpc_start_session_inner(
             id.into(),
             None,
             Some(path.to_string_lossy().into_owned()),
@@ -838,7 +839,7 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
                 task_path: Some(path.to_string_lossy().into_owned()),
                 ..Default::default()
             }),
-            crate::transport::StartAuthority::default(),
+            crate::transport::pi_rpc::StartAuthority::default(),
             None,
             app.handle().clone(),
             app.state(),
@@ -911,7 +912,7 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
         .unwrap_err()
         .contains("already has"));
     let pid = state.0.lock().unwrap().get("incumbent").unwrap().child_pid;
-    crate::transport::pi_rpc_close_session_inner(
+    crate::transport::pi_rpc::pi_rpc_close_session_inner(
         "incumbent".into(),
         app.handle().clone(),
         app.state(),
@@ -936,8 +937,12 @@ fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead
         "Resume must not rewrite retained history"
     );
     for id in ["replacement", "unrelated"] {
-        crate::transport::pi_rpc_close_session_inner(id.into(), app.handle().clone(), app.state())
-            .unwrap();
+        crate::transport::pi_rpc::pi_rpc_close_session_inner(
+            id.into(),
+            app.handle().clone(),
+            app.state(),
+        )
+        .unwrap();
     }
 }
 
