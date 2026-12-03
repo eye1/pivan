@@ -304,7 +304,7 @@ fn terminal_task_folders_register_only_status_files_and_live_interests() {
         assert!(plan.contains_key(&active.join(file)), "{file}");
     }
     let live = done.join("trace.md");
-    let with_live = collect_plan(&scope, &roots, &[live.clone()]).unwrap();
+    let with_live = collect_plan(&scope, &roots, std::slice::from_ref(&live)).unwrap();
     assert!(with_live.contains_key(&live));
     assert!(!with_live.contains_key(&done.join("plan.md")));
     assert_eq!(with_live.len(), plan.len() + 1);
