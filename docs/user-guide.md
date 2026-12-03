@@ -143,6 +143,8 @@ If a session ends before the task is done, or you closed it, there are two ways 
 - **Resume task** on the task's card.
 - ⌘⇧N → **Resume existing session**, then pick the session from the list.
 
+When you quit and reopen Pivan, the sessions that were open in that workspace come back on their own, each with its history. Ones that were running get one "Continue from where you left off." message; the rest wait for you. A session whose history file is gone, or a task that can no longer be resumed, is skipped with a short notice. Turn this off in App Settings → AI sessions → **Reopen AI sessions on launch**.
+
 ## Checking the result
 
 Pivan does not decide that the work is good. You do. Before you rely on a finished task:

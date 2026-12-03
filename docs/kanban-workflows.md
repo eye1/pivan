@@ -51,6 +51,10 @@ No startup, scan or render migration exists. Byte-exact backups outside task
 discovery are not executable metadata. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery);
 no worker replacement or other-workspace migration is authorized.
 
+Launch-time [session restore](session-launch-workflows.md#reopening-open-sessions-on-launch)
+reuses this Resume path with a background, optionally input-free `restore` option;
+manual Resume is unchanged.
+
 Selected HITL gates, Stop/Pause, ownership, actual PR checks and destructive-action
 safeguards remain independent. Native ownership guards reject competing workers
 and Resume opens the exact saved transcript without a second session switch.

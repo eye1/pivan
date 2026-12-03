@@ -90,3 +90,5 @@ export const listFrontendRecovery = (lease: RecoveryLease) =>
   invoke<RecoverySession[]>("frontend_recovery_inventory", { lease });
 export const attachFrontendRecovery = (lease: RecoveryLease, sessionId: string) =>
   invoke<RecoveryAttachment>("frontend_recovery_attach", { lease, sessionId });
+export const readNativeProcessId = () =>
+  beginFrontendRecovery().then((bootstrap) => bootstrap.backendId);

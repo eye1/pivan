@@ -153,6 +153,7 @@ interface UiPrefsState {
   kanbanStayInKanbanByWorkspace: Record<string, boolean>;
   newSessionEpic: NewSessionEpicPreference | null;
   guidedCreateAutostart: boolean;
+  restoreOpenSessions: boolean;
 }
 
 function clearMismatchedWorkspaceIntent(
@@ -196,6 +197,7 @@ const initialState: UiPrefsState = {
   kanbanStayInKanbanByWorkspace: {},
   newSessionEpic: null,
   guidedCreateAutostart: false,
+  restoreOpenSessions: true,
   sidebarView: "pi-sessions" as SidebarView,
   filesSubtab: "workspace",
   sidebarWidth: loadPref<number>("sidebar-width", 310),
@@ -230,6 +232,7 @@ export const uiPrefsSlice = createSlice({
     kanbanStayInKanbanByWorkspace: loadKanbanStayPreferences(),
     newSessionEpic: loadNewSessionEpic(),
     guidedCreateAutostart: loadPref<unknown>("guided-create-autostart", false) === true,
+    restoreOpenSessions: loadPref<unknown>("restore-open-sessions", true) !== false,
   }),
   reducers: {
     memoryIndicatorVisibleSet(state, action: PayloadAction<boolean>) {
@@ -309,6 +312,10 @@ export const uiPrefsSlice = createSlice({
       if (state.workspaceAutoSync.requestId !== action.payload.requestId) return;
       state.workspaceAutoSync.applying = false;
       state.workspaceAutoSync.error = action.payload.error;
+    },
+    restoreOpenSessionsSet(state, action: PayloadAction<boolean>) {
+      state.restoreOpenSessions = action.payload;
+      persistPref("restore-open-sessions", action.payload);
     },
     guidedCreateAutostartChosen(state, action: PayloadAction<boolean>) {
       state.guidedCreateAutostart = action.payload;
@@ -557,6 +564,7 @@ export const uiPrefsSlice = createSlice({
 
 export const {
   memoryIndicatorVisibleSet,
+  restoreOpenSessionsSet,
   appSettingsOpened,
   appSettingsClosed,
   claudeCodeRequested,

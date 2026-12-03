@@ -185,51 +185,54 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, KanbanStart
     }
   },
 );
-export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: TaskSummary }>(
-  "kanban/resumeSchedulerDispatcher",
-  async (input, { dispatch, getState, rejectWithValue }) => {
-    try {
-      const workspace = await scanCurrentWorkspace();
-      const task = workspace?.epics
-        .flatMap((epic) => epic.tasks)
-        .find((task) => task.path === input.task.path);
-      if (!task) throw new Error("Task is no longer available to resume.");
-      const assertResumable = () => {
-        const state = getState() as RootState;
-        if (
-          !deriveKanbanSessionTraceability(
-            task,
-            selectActivePiRpcCockpitSessionIds(state),
-            {
-              localSessionPath: "candidate",
-            },
-            state.harness.piRpcSessionIdByCockpitId,
-            selectKanbanSessionPaths(state),
-          ).resumeAvailable
-        ) {
-          throw new Error(
-            "Task is finalized, cancelled, already live, or has no recorded session to resume.",
-          );
-        }
-      };
+export const resumeKanbanSchedulerDispatcher = createAsyncThunk<
+  void,
+  { task: TaskSummary; restore?: { sendContinue: boolean } }
+>("kanban/resumeSchedulerDispatcher", async (input, { dispatch, getState, rejectWithValue }) => {
+  try {
+    const workspace = await scanCurrentWorkspace();
+    const task = workspace?.epics
+      .flatMap((epic) => epic.tasks)
+      .find((task) => task.path === input.task.path);
+    if (!task) throw new Error("Task is no longer available to resume.");
+    const assertResumable = () => {
+      const state = getState() as RootState;
+      if (
+        !deriveKanbanSessionTraceability(
+          task,
+          selectActivePiRpcCockpitSessionIds(state),
+          {
+            localSessionPath: "candidate",
+          },
+          state.harness.piRpcSessionIdByCockpitId,
+          selectKanbanSessionPaths(state),
+        ).resumeAvailable
+      ) {
+        throw new Error(
+          "Task is finalized, cancelled, already live, or has no recorded session to resume.",
+        );
+      }
+    };
+    assertResumable();
+    const capabilities = createRunCapabilities(
+      dispatch as AppDispatch,
+      () => getState() as RootState,
+      Boolean(input.restore),
+    );
+    const start = capabilities.sessions.start;
+    capabilities.sessions.start = (...args) => {
       assertResumable();
-      const capabilities = createRunCapabilities(
-        dispatch as AppDispatch,
-        () => getState() as RootState,
-        false,
-      );
-      const start = capabilities.sessions.start;
-      capabilities.sessions.start = (...args) => {
-        assertResumable();
-        return start(...args);
-      };
-      await createKanbanRunWorkflows(capabilities).resume({ task });
-    } catch (error) {
-      if (typeof error === "string") return rejectWithValue(error);
-      throw error;
-    }
-  },
-);
+      return start(...args);
+    };
+    await createKanbanRunWorkflows(capabilities).resume({
+      task,
+      sendContinue: input.restore?.sendContinue ?? true,
+    });
+  } catch (error) {
+    if (typeof error === "string") return rejectWithValue(error);
+    throw error;
+  }
+});
 async function readOptionalWorkspaceFile(path: string) {
   try {
     return await readWorkspaceFile(path);

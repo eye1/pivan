@@ -442,7 +442,7 @@ This same-native checkpoint adds no disk/localStorage state or measurement accum
 A separate numeric timing sidecar restores trustworthy saved-session coverage on
 explicit Resume, not navigation; Unknown remains a derived session-activity-Total remainder.
 No drafts or physical file tabs reopen, no replacement worker is
-started, and full native restart remains blank. Recovery also suppresses automatic
+started, and no live worker survives a full native restart (see [reopening open sessions](session-launch-workflows.md#reopening-open-sessions-on-launch)). Recovery also suppresses automatic
 naming and pre-reset publication/start effects; native authority stays unchanged.
 
 Memory-chart diagnostics have a separate native-process-memory owner: bounded numeric
