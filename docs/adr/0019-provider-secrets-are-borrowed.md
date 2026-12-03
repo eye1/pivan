@@ -11,7 +11,7 @@ Pi owns credential and provider semantics. Pivan only moves login and logout tra
 
 ## Consequences
 
-- Adding a derive to these types is a security change.
+- Adding `Debug` or `Serialize` to either request type is a security change. The [backend guardrail](../backend-architecture.md#enforcement-and-validation) rejects direct derives and manual implementations.
 
 ## Code location
 

@@ -40,6 +40,19 @@ fn write_fake_gh(path: &Path, body: &str) {
 }
 
 #[test]
+fn checked_at_uses_utc_seconds_with_literal_z() {
+    let checked_at = github::now_iso_string();
+    let parsed = chrono::NaiveDateTime::parse_from_str(&checked_at, "%Y-%m-%dT%H:%M:%SZ")
+        .expect("checkedAt must be YYYY-MM-DDTHH:MM:SSZ");
+    assert_eq!(
+        parsed
+            .and_utc()
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        checked_at
+    );
+}
+
+#[test]
 fn local_check_story_retains_failure_recovery_and_authored_bytes() {
     let workspace = tempfile::tempdir().unwrap();
     let root = workspace.path().to_str().unwrap();

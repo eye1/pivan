@@ -280,7 +280,7 @@ fn process_summary(row: &Row, usage: Option<&Usage>) -> MemoryProcessSummary {
 }
 fn read_process_rows() -> Result<Vec<Row>, String> {
     let raw = footprint::run_bounded(
-        Command::new("ps").args(["-axo", "pid=,ppid=,etime=,stat=,command="]),
+        Command::new("/bin/ps").args(["-axo", "pid=,ppid=,etime=,stat=,command="]),
         footprint::TIMEOUT,
     )?;
     checked_ps_rows(&raw)
@@ -483,7 +483,7 @@ pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
     let rows = read_process_rows()?;
     let pi_memory = collect_pi_memory(&rows, app_pid, &app_before, footprint::usage, || {
         let raw = footprint::run_bounded(
-            Command::new("ps").args(["-axo", "pid=,ppid=,etime=,stat=,command="]),
+            Command::new("/bin/ps").args(["-axo", "pid=,ppid=,etime=,stat=,command="]),
             Duration::from_secs(2),
         )?;
         checked_ps_rows(&raw)

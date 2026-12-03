@@ -18,12 +18,19 @@ struct ScaffoldOwnershipRecord {
 }
 
 fn git_output(args: &[&str]) -> Option<String> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg("..")
-        .args(args)
-        .output()
-        .ok()?;
+    let path = std::env::var_os("PATH")?;
+    let executable = if cfg!(windows) { "git.exe" } else { "git" };
+    let output = std::env::split_paths(&path)
+        .filter_map(|directory| std::path::absolute(directory.join(executable)).ok())
+        .filter(|candidate| candidate.is_file())
+        .find_map(|git| {
+            Command::new(git)
+                .arg("-C")
+                .arg("..")
+                .args(args)
+                .output()
+                .ok()
+        })?;
     if !output.status.success() {
         return None;
     }
