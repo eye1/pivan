@@ -33,6 +33,8 @@ elif args[0] == "-":
     record("decision", {"path": str(decision), "payload": json.loads(decision.read_text()),
                         "mode": decision.stat().st_mode & 0o777})
     os.execv(sys.executable, [sys.executable, *args])
+elif args[0] == "scripts/check_adr_code_locations.py":
+    sys.exit(0)
 elif args[0] == "scripts/collect_release_note_fragments.py":
     if os.environ.get("NESTED") == "1":
         result = subprocess.run(["/bin/bash", "scripts/local-full-ci.sh", "--final"],

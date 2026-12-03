@@ -26,7 +26,8 @@ What this makes easy, what it makes hard, and what a change must keep true.
 
 Rules:
 
-- Code location names paths and symbols, never line numbers.
+- In each Code location bullet, put the repository-relative path in backticks first, then any symbols in backticks. Use paths and symbols, never line numbers.
+- Include exactly one index row per ADR. [`scripts/check_adr_code_locations.py`](../../scripts/check_adr_code_locations.py) enforces the index and Code location rules.
 - Link an existing guide section instead of repeating it.
 - A hack is not a decision. Track it as a task in the workspace and leave it out of an ADR.
 - Related decisions share one ADR. A new decision gets the next free number; an ADR is edited in place when its decision changes.

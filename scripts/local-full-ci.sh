@@ -473,6 +473,11 @@ if [ "$scaffold_changed" = "true" ]; then
   python3 scripts/check_workspace_scaffold_drift.py --check-manifest
 fi
 
+if [ "$profile" != "none" ]; then
+  step "ADR code locations"
+  python3 scripts/check_adr_code_locations.py
+fi
+
 if [ "$applicable" != "true" ]; then
   if [ "$profile" = "exempt" ]; then
     run_release_note_check

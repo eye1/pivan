@@ -17,6 +17,7 @@ case "$scenario:$name:$*" in
   *frontend-tests*:npm:test) echo 'intentional frontend-tests failure' >&2; exit 44 ;;
   *app-build*:npm:'fixture-app-build --bundles app') echo 'intentional app-build failure' >&2; exit 45 ;;
   *python-analysis*:python3:scripts/check_python_dead_code.py) echo 'intentional python-analysis failure' >&2; exit 46 ;;
+  *adr-locations*:python3:scripts/check_adr_code_locations.py) echo 'intentional adr-locations failure' >&2; exit 47 ;;
 esac
 case "$name" in
   python3)
