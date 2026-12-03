@@ -65,6 +65,71 @@ const intentNames = [
   "inspectCockpitAiTool",
 ];
 
+describe("A12 frontend test enforcement", () => {
+  const testFile = "src/__tests__/nested/probe.test.tsx";
+  const bundleTest = "src/__tests__/bundledPiToolPromptWording.test.ts";
+  const rule = "no-restricted-syntax";
+  const error = expect.objectContaining({
+    severity: 2,
+    message: "A12: Repair the test, or delete it and record why in the task trace.",
+  });
+
+  it.each(["skip", "skipIf", "runIf", "todo", "only", "fails"])(
+    "rejects %s on tests, suites, and option objects",
+    async (mode) => {
+      const args = "('probe', () => {})";
+      const condition = mode.endsWith("If") ? "(true)" : "";
+      const members = `import { it, describe } from 'vitest';
+        it.${mode}${condition}${args};
+        describe['${mode}']${condition}${args};`;
+      const options = `import { test, suite } from 'vitest';
+        test('probe', { ${mode}: true }, () => {});
+        suite('probe', { '${mode}': true }, () => {});`;
+      expect(await findings(members, testFile, rule)).toEqual([error, error]);
+      expect(await findings(options, testFile, rule)).toEqual([error, error]);
+      expect(await findings(members, bundleTest, rule)).toEqual(
+        mode === "skipIf" ? [] : [error, error],
+      );
+      expect(await findings(options, bundleTest, rule)).toEqual([error, error]);
+    },
+  );
+
+  it("rejects chained and namespace forms even with an inline disable", async () => {
+    const code = `/* eslint-disable no-restricted-syntax */
+      import * as vitest from 'vitest';
+      vitest.test.concurrent.only('probe', () => {});
+      vitest.suite.sequential('probe', { ['skip']: true }, () => {});`;
+    expect(await findings(code, testFile, rule)).toEqual([error, error]);
+  });
+
+  it.each(["@ts-nocheck", "@ts-ignore"])("rejects %s in frontend tests", async (directive) => {
+    const code = `// ${directive}\nimport 'vitest';`;
+    const [result] = await findings(code, testFile, "@typescript-eslint/ban-ts-comment");
+    expect(result).toMatchObject({ severity: 2, message: expect.stringContaining(directive) });
+  });
+
+  it("allows an ordinary typed test with unrelated skip data", async () => {
+    const code = `import { it, expect } from 'vitest';
+      it('keeps test data', { timeout: 100 }, () => {
+        const fixture = { skip: true };
+        expect(fixture.skip).toBe(true);
+      });`;
+    const [result] = await eslint.lintText(code, { filePath: testFile });
+    expect(result.messages).toEqual([]);
+  });
+
+  it("lists only the exact bundled Pi test as a skipIf exception", async () => {
+    const { default: config } = await import(
+      new URL("../../eslint.config.mjs", import.meta.url).href
+    );
+    expect(
+      config
+        .filter((entry: { name?: string }) => entry.name === "frontend-tests/a12-skip-if-exception")
+        .map((entry: { files?: string[] }) => entry.files),
+    ).toEqual([[bundleTest]]);
+  });
+});
+
 describe("frontend architecture flat config", () => {
   it("makes effect-state updates errors while retaining reasoned local exceptions", async () => {
     const rule = "react-hooks/set-state-in-effect";
