@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import repository_paths
 import worktree_paths
+from task_scratch import WORKSPACE_SCRATCH_DIR
 
 CATEGORY_ORDER = ("mainRepos", "worktrees", "artifacts", "disposableScratch", "otherScratch")
 CATEGORY_LABELS = {
@@ -37,7 +38,7 @@ class Roots:
     def category_roots(self):
         return (("mainRepos", self.repositories), ("worktrees", self.worktrees),
                 ("taskFiles", self.workspace / "epics"), ("artifacts", self.workspace / "artifacts"),
-                ("otherScratch", self.workspace / "tmp"))
+                ("otherScratch", self.workspace / WORKSPACE_SCRATCH_DIR))
 
 
 @dataclass(frozen=True)

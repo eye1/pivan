@@ -13,6 +13,7 @@ from storage_measure import SKIP, Budget, measure
 from storage_roots import CATEGORY_LABELS, CATEGORY_ORDER, EPIC_CONTAINER, TASK_SCRATCH, checkout_marker, \
     physical_directory, resolve_roots
 from task_retention_policy import iso
+from task_scratch import WORKSPACE_SCRATCH_DIR
 
 SCHEMA_VERSION = 1
 DEFAULT_TOP = 5
@@ -124,7 +125,7 @@ def artifacts(report, roots):
 
 
 def scratch(report, roots):
-    root = roots.workspace / "tmp"
+    root = roots.workspace / WORKSPACE_SCRATCH_DIR
     for entry in entries(root):
         if entry.name in INTERNAL_SCRATCH:
             continue
@@ -249,6 +250,10 @@ def build(workspace, *, top=DEFAULT_TOP, now=None, policy=None, classifier=None,
             collect(report, roots)
         except OSError as exc:
             report.notes.append(f"{collect.__name__}: {exc}"[:300])
+    legacy = roots.workspace / "tmp"
+    if physical_directory(legacy):
+        report.notes.append(f"{legacy} is a legacy scratch root outside {WORKSPACE_SCRATCH_DIR}/; "
+                            "it is not measured or reported here")
     tracked = None
     if scheduler:
         try:

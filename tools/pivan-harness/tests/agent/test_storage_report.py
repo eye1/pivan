@@ -96,19 +96,19 @@ def test_task_scratch_bulk_is_kept_for_active_locked_or_unproven_owners(workspac
 
 def test_unowned_and_internal_scratch(workspace):
     root, _, _ = workspace
-    blob(root / "tmp/loose-run/output.bin")
-    blob(root / "tmp/E0005/T0999/output.bin")
-    blob(root / "tmp/E0099/T0001/output.bin")
-    (root / "tmp/.pivan-maintenance").mkdir()
+    blob(root / "scratch.noindex/loose-run/output.bin")
+    blob(root / "scratch.noindex/E0005/T0999/output.bin")
+    blob(root / "scratch.noindex/E0099/T0001/output.bin")
+    (root / "scratch.noindex/.pivan-maintenance").mkdir()
     check = classifier(root)
-    assert check.classify(root / "tmp/loose-run")["unowned"] == "no-epic"
-    assert check.classify(root / "tmp/E0005/T0999")["unowned"] == "no-task"
-    assert check.classify(root / "tmp/E0099/T0001")["unowned"] == "no-epic"
-    assert check.classify(root / "tmp/.pivan-maintenance")["verdict"] == "kept"
-    used = classifier(root, uses=[root / "tmp/loose-run/output.bin"]).classify(root / "tmp/loose-run")
+    assert check.classify(root / "scratch.noindex/loose-run")["unowned"] == "no-epic"
+    assert check.classify(root / "scratch.noindex/E0005/T0999")["unowned"] == "no-task"
+    assert check.classify(root / "scratch.noindex/E0099/T0001")["unowned"] == "no-epic"
+    assert check.classify(root / "scratch.noindex/.pivan-maintenance")["verdict"] == "kept"
+    used = classifier(root, uses=[root / "scratch.noindex/loose-run/output.bin"]).classify(root / "scratch.noindex/loose-run")
     assert used["verdict"] == "kept" and used["inUse"] == [{"pid": 42, "command": "fake-holder"}]
     unknown = storage_classify.Classifier(resolve_roots(root), LATER, POLICY, processes=Uses(error="lsof unavailable"),
-                                          merged=NoPullRequests()).classify(root / "tmp/loose-run")
+                                          merged=NoPullRequests()).classify(root / "scratch.noindex/loose-run")
     assert unknown["verdict"] == "kept" and unknown["inUse"] == "unknown"
 
 
@@ -180,30 +180,30 @@ def test_unmerged_worktree_is_kept_and_closed_untracked_worktrees_are_listed(res
 def test_gain_counts_each_inode_once_and_respects_kept_links(workspace):
     root, task, scratch = workspace
     close(task)
-    blob(root / "tmp/first/payload.bin", 256 * 1024)
-    (root / "tmp/second").mkdir()
-    os.link(root / "tmp/first/payload.bin", root / "tmp/second/payload.bin")
+    blob(root / "scratch.noindex/first/payload.bin", 256 * 1024)
+    (root / "scratch.noindex/second").mkdir()
+    os.link(root / "scratch.noindex/first/payload.bin", root / "scratch.noindex/second/payload.bin")
     report = build(root)
-    first, second = (items(report)[str(root / f"tmp/{name}")] for name in ("first", "second"))
+    first, second = (items(report)[str(root / f"scratch.noindex/{name}")] for name in ("first", "second"))
     assert first["allocatedBytes"] >= 256 * 1024 and second["allocatedBytes"] >= 256 * 1024
     total = sum(item["allocatedBytes"] for item in items(report).values()
                 if item["category"] == "otherScratch" and item["verdict"] == "candidate")
-    assert report["categories"]["otherScratch"]["gainBytes"] == total - os.lstat(root / "tmp/first/payload.bin").st_blocks * 512
+    assert report["categories"]["otherScratch"]["gainBytes"] == total - os.lstat(root / "scratch.noindex/first/payload.bin").st_blocks * 512
     blob(root / "artifacts/E0005/T0001/keep.bin", 10)
-    os.link(root / "tmp/first/payload.bin", root / "artifacts/E0005/T0001/pinned.bin")
+    os.link(root / "scratch.noindex/first/payload.bin", root / "artifacts/E0005/T0001/pinned.bin")
     pinned = build(root)["categories"]["otherScratch"]["gainBytes"]
-    assert pinned == total - 2 * os.lstat(root / "tmp/first/payload.bin").st_blocks * 512
+    assert pinned == total - 2 * os.lstat(root / "scratch.noindex/first/payload.bin").st_blocks * 512
 
 
 def test_bounded_measurement_reports_incomplete_lower_bounds(workspace, monkeypatch):
     root, _, _ = workspace
     for index in range(storage_measure.CHECK_EVERY * 2):
-        blob(root / f"tmp/many/{index}.txt", 10)
+        blob(root / f"scratch.noindex/many/{index}.txt", 10)
     monkeypatch.setattr(storage_report, "ITEM_ENTRIES", 10)
     report = build(root)
-    item = items(report)[str(root / "tmp/many")]
+    item = items(report)[str(root / "scratch.noindex/many")]
     assert item["complete"] is False and "lower bound" in item["incompleteReasons"][0]
-    assert report["incomplete"][0]["path"] == str(root / "tmp/many")
+    assert report["incomplete"][0]["path"] == str(root / "scratch.noindex/many")
     assert report["categories"]["otherScratch"]["gainComplete"] is False
     assert "+" in storage_report.render(report)
 
@@ -212,7 +212,7 @@ def test_report_is_read_only_and_tolerates_disappearing_items(workspace, monkeyp
     root, task, scratch = workspace
     close(task)
     blob(scratch / "disposable/build.bin")
-    blob(root / "tmp/vanishing/file.bin")
+    blob(root / "scratch.noindex/vanishing/file.bin")
 
     def snapshot():
         return sorted((str(path), path.lstat().st_mtime_ns) for path in root.rglob("*") if ".git" not in path.parts)
@@ -221,15 +221,15 @@ def test_report_is_read_only_and_tolerates_disappearing_items(workspace, monkeyp
     original = storage_report.Report.measure
 
     def vanish(self, path, split=None):
-        if path == root / "tmp/vanishing":
+        if path == root / "scratch.noindex/vanishing":
             (path / "file.bin").unlink()
             path.rmdir()
         return original(self, path, split)
 
     monkeypatch.setattr(storage_report.Report, "measure", vanish)
     report = build(root, top=1)
-    assert str(root / "tmp/vanishing") not in items(report)
-    changed_by_test = {str(root / "tmp")}
+    assert str(root / "scratch.noindex/vanishing") not in items(report)
+    changed_by_test = {str(root / "scratch.noindex")}
     after = [entry for entry in before if "vanishing" not in entry[0] and entry[0] not in changed_by_test]
     assert [entry for entry in snapshot() if entry[0] not in changed_by_test] == after
     assert all(len(category["candidates"]) <= 1 for category in report["categories"].values())
@@ -248,6 +248,11 @@ def test_cli_json_and_usage(resources):
     assert set(report["categories"]) == {"mainRepos", "worktrees", "artifacts", "disposableScratch", "otherScratch"}
     assert "Allocated bytes are not reclaimable" in report["allocatedBytesNote"]
     assert not any("scheduler worktree retention view unavailable" in note for note in report["notes"])
+    assert not any("legacy scratch root" in note for note in report["notes"])
+    (root / "tmp").mkdir()
+    legacy = subprocess.run([sys.executable, str(CLI), "storage-report", "--json"],
+                            capture_output=True, text=True, env=env, timeout=300)
+    assert any("legacy scratch root" in note for note in json.loads(legacy.stdout)["notes"])
     usage = subprocess.run([sys.executable, str(CLI), "storage-report", "--top", "0"],
                            capture_output=True, text=True, env=env, timeout=60)
     assert usage.returncode == 2 and "--top must be between 1 and 50" in usage.stderr

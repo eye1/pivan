@@ -4,10 +4,12 @@ from pathlib import Path
 import pytest
 
 import storage_roots
+from task_scratch import WORKSPACE_SCRATCH_DIR
 
 SOURCE = Path(__file__).resolve().parents[4] / "src-tauri/src/storage_usage"
 CATALOG = SOURCE / "scan/incremental/roots/catalog.rs"
 SCAN = SOURCE / "scan.rs"
+DOMAIN = SOURCE.parents[1] / "crates/pivan-domain/src/workspace/mod.rs"
 
 
 def squash(text):
@@ -21,15 +23,15 @@ def layout(tmp_path):
         "repositories/checkout/.git", "repositories/plain-directory",
         "worktrees/repo/checkout", "worktrees/repo/not-a-checkout",
         "workspace/epics/E0005-demo/T0001-task", "workspace/artifacts/E0005/T0001",
-        "workspace/tmp/E0005/T0001/disposable/nested/target", "workspace/tmp/E0005/T0001/evidence",
-        "workspace/tmp/E0005-pivan/session", "workspace/tmp/loose-directory/deep",
+        "workspace/scratch.noindex/E0005/T0001/disposable/nested/target", "workspace/scratch.noindex/E0005/T0001/evidence",
+        "workspace/scratch.noindex/E0005-pivan/session", "workspace/scratch.noindex/loose-directory/deep",
     ]
     for directory in directories:
         (tmp_path / directory).mkdir(parents=True)
     (tmp_path / "worktrees/repo/checkout/.git").write_text("gitdir: elsewhere\n")
     (tmp_path / "worktrees/stray.log").write_text("x")
     (tmp_path / "workspace/artifacts/loose-file.txt").write_text("x")
-    (tmp_path / "workspace/tmp/loose-file.log").write_text("x")
+    (tmp_path / "workspace/scratch.noindex/loose-file.log").write_text("x")
     return tmp_path, roots
 
 
@@ -44,13 +46,13 @@ CONTRACT = [
     ("workspace/epics/E0005-demo/T0001-task/plan.md", "taskFiles", "workspace/epics/E0005-demo/T0001-task"),
     ("workspace/artifacts/E0005/T0001", "artifacts", "workspace/artifacts/E0005"),
     ("workspace/artifacts/loose-file.txt", "artifacts", None),
-    ("workspace/tmp/E0005/T0001", "otherScratch", "workspace/tmp/E0005/T0001"),
-    ("workspace/tmp/E0005/T0001/disposable/nested/target", "disposableScratch", "workspace/tmp/E0005/T0001"),
-    ("workspace/tmp/E0005/T0001/evidence", "otherScratch", "workspace/tmp/E0005/T0001"),
-    ("workspace/tmp/E0005", "otherScratch", None),
-    ("workspace/tmp/E0005-pivan/session", "otherScratch", "workspace/tmp/E0005-pivan"),
-    ("workspace/tmp/loose-directory/deep", "otherScratch", "workspace/tmp/loose-directory"),
-    ("workspace/tmp/loose-file.log", "otherScratch", None),
+    ("workspace/scratch.noindex/E0005/T0001", "otherScratch", "workspace/scratch.noindex/E0005/T0001"),
+    ("workspace/scratch.noindex/E0005/T0001/disposable/nested/target", "disposableScratch", "workspace/scratch.noindex/E0005/T0001"),
+    ("workspace/scratch.noindex/E0005/T0001/evidence", "otherScratch", "workspace/scratch.noindex/E0005/T0001"),
+    ("workspace/scratch.noindex/E0005", "otherScratch", None),
+    ("workspace/scratch.noindex/E0005-pivan/session", "otherScratch", "workspace/scratch.noindex/E0005-pivan"),
+    ("workspace/scratch.noindex/loose-directory/deep", "otherScratch", "workspace/scratch.noindex/loose-directory"),
+    ("workspace/scratch.noindex/loose-file.log", "otherScratch", None),
 ]
 
 
@@ -86,8 +88,10 @@ def test_deliberately_broken_mapping_fails_the_contract(layout, monkeypatch):
 
 def test_native_catalog_rules_this_mapping_mirrors_are_unchanged():
     catalog = squash(CATALOG.read_text())
-    assert ('(workspace.join("tmp"), 5), (workspace.join("artifacts"), 3), (workspace.join("epics"), 2),'
-            in catalog)
+    assert ('(workspace.join(WORKSPACE_SCRATCH_DIR), 5), (workspace.join("artifacts"), 3), '
+            '(workspace.join("epics"), 2),') in catalog
+    domain = squash(DOMAIN.read_text())
+    assert f'pub const WORKSPACE_SCRATCH_DIR: &str = "{WORKSPACE_SCRATCH_DIR}";' in domain
     assert ("let discover = match category { 0 => false, 1 => frame.level == 0, 2 => frame.level == 0, "
             "5 => frame.level == 0 && selector(&name, b'E', false).is_some(), _ => false, };") in catalog
     assert 'if category == 0 { 1 } else { 2 }' in catalog
