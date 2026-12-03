@@ -8,7 +8,7 @@ Hosted CI runs only the jobs a change needs. Treating a skipped job or an unclas
 
 ## Decision
 
-- `scripts/ci_path_classifier.py` decides which domains a change touches. Unknown discovery, unknown versions and unknown topologies fail the required lightweight job rather than emit a green classification that silently drops conditional note or ownership checks. Feature branches classify the whole branch delta; only main uses the pushed range.
+- `scripts/ci_path_classifier.py` decides which domains a change touches. Unknown discovery, unknown versions and unknown topologies fail the required lightweight job rather than emit a green classification that silently drops conditional note or ownership checks. Feature branches classify the whole branch delta. Main classifies everything since its last Required CI-green ancestor, so superseded runs can be cancelled without losing coverage; when that base cannot be proven, main runs every domain and the classification still succeeds.
 - Hosted and local CI share the source classifier. The required hosted verdict expects actual success for every applicable job and accepts skips only for positively inactive groups.
 - Checked merge reads fresh, exact-head provider results from trusted producers. Saved receipts and workflow fingerprints are not a substitute; current merge checks do not infer missing job coverage from old runs.
 

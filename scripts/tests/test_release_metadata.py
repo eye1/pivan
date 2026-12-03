@@ -143,24 +143,28 @@ class TestReleaseGitDispatch(unittest.TestCase):
         self.git("commit", "-qm", "fixture")
         return self.git("rev-parse", "HEAD")
 
-    def dispatch(self, before, after, ref="refs/heads/feature"):
+    def dispatch(self, after, ref="refs/heads/feature"):
         output, summary = self.root / "outputs", self.root / "summary"
         output.write_text("")
         summary.write_text("")
         result = subprocess.run([sys.executable, str(ROOT / "scripts/ci_path_classifier.py"), "--push",
                                  "--github-output", str(output), "--summary", str(summary)], cwd=self.root,
-                                env={**os.environ, "BEFORE": before, "AFTER": after, "REF": ref}, capture_output=True, text=True)
+                                env={**{key: value for key, value in os.environ.items() if key not in {"GH_TOKEN", "GITHUB_REPOSITORY"}},
+                                     "AFTER": after, "REF": ref}, capture_output=True, text=True)
         values = dict(line.split("=", 1) for line in output.read_text().splitlines())
         return result, values
 
     def test_actual_branch_and_main_dispatch_skip_heavy_commands(self):
         self.write(metadata("0.3.3"))
         after = self.commit()
-        for ref in ("refs/heads/feature", "refs/heads/main"):
-            result, outputs = self.dispatch(self.before, after, ref)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(outputs["release_metadata_only"], "true")
-            self.assertEqual([outputs[key] for key in ("node_ci", "rust_ci", "harness_ci")], ["false"] * 3)
+        result, outputs = self.dispatch(after)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(outputs["release_metadata_only"], "true")
+        self.assertEqual([outputs[key] for key in ("node_ci", "rust_ci", "harness_ci")], ["false"] * 3)
+        result, outputs = self.dispatch(after, "refs/heads/main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(outputs["release_metadata_only"], "false")
+        self.assertEqual([outputs[key] for key in ("node_ci", "rust_ci", "harness_ci")], ["true"] * 3)
         workflow = (ROOT / ".github/workflows/ci.yaml").read_text()
         self.assertIn('python3 scripts/ci_path_classifier.py --push', workflow)
         for job, domain in (("node-checks", "node_ci"), ("harness-batch-1", "harness_ci"), ("harness-batch-2", "harness_ci"), ("rust-checks", "rust_ci")):
@@ -171,23 +175,22 @@ class TestReleaseGitDispatch(unittest.TestCase):
         self.assertNotIn("cargo ", classification)
         self.assertNotIn("continue-on-error", classification)
 
-    def test_source_cannot_hide_behind_followup_and_main_uses_full_push_range(self):
+    def test_source_cannot_hide_behind_followup_on_a_branch(self):
         self.write({**metadata("0.3.3"), "src/source.ts": "substantive"})
-        source = self.commit()
+        self.commit()
         self.write({"release-notes/new.md": "followup"})
         followup = self.commit()
-        for ref in ("refs/heads/feature", "refs/heads/main"):
-            result, outputs = self.dispatch(source if ref.endswith("feature") else self.before, followup, ref)
-            self.assertEqual(result.returncode, 0)
-            self.assertEqual(outputs["release_metadata_only"], "false")
-            self.assertEqual(outputs["node_ci"], "true")
+        result, outputs = self.dispatch(followup)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(outputs["release_metadata_only"], "false")
+        self.assertEqual(outputs["node_ci"], "true")
 
     def test_git_blob_line_endings_remain_significant(self):
         after = metadata("0.3.3")
         after["src-tauri/Cargo.toml"] = after["src-tauri/Cargo.toml"].replace("\n", "\r\n")
         self.write(after)
         head = self.commit()
-        result, outputs = self.dispatch(self.before, head)
+        result, outputs = self.dispatch(head)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(outputs["release_metadata_only"], "false")
         self.assertEqual(outputs["node_ci"], "true")
@@ -197,11 +200,11 @@ class TestReleaseGitDispatch(unittest.TestCase):
         after["package-lock.json"] = after["package-lock.json"].replace('"version": "0.3.3"', '"version": "0.3.4"', 1)
         self.write(after)
         head = self.commit()
-        result, outputs = self.dispatch(self.before, head)
+        result, outputs = self.dispatch(head)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(outputs["release_metadata_only"], "false")
-        for before, after, ref in (("0" * 40, head, "refs/heads/main"), (self.before, "f" * 40, "refs/heads/feature")):
-            result, outputs = self.dispatch(before, after, ref)
+        for after, ref in (("f" * 40, "refs/heads/feature"), ("f" * 40, "refs/heads/main"), ("bad", "refs/heads/main")):
+            result, outputs = self.dispatch(after, ref)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(outputs["node_ci"], "true")
             self.assertEqual(outputs["release_metadata_only"], "false")

@@ -141,6 +141,24 @@ def test_latest_non_green_replaces_old_red_without_debt(workspace, conclusion, s
     assert current(result)[0]['failures'] == {} and result['summary']['attention'] == 0
 
 
+def test_superseded_cancelled_main_run_is_never_failed_repairable_or_passed(workspace):
+    enroll(workspace); github = LatestGithub()
+    github.runs = [execution(10, conclusion='cancelled')]
+    cancelled = health.observe(workspace, provider=Provider(github), now=NOW)
+    assert current(cancelled)[0]['state'] == 'unavailable'
+    assert current(cancelled)[0]['failures'] == {} and cancelled['summary']['attention'] == 0
+    github.runs.append(execution(11, head_sha='b'*40, conclusion=None, status='in_progress'))
+    pending = health.observe(workspace, provider=Provider(github), now=NOW)
+    assert current(pending)[0]['state'] == 'pending' and current(pending)[0]['failures'] == {}
+    github.runs[-1].update(status='completed', conclusion='success')
+    passed = health.observe(workspace, provider=Provider(github), now=NOW)
+    assert current(passed)[0]['state'] == 'passed' and passed['summary']['attention'] == 0
+    github.runs.append(execution(12, head_sha='c'*40, conclusion='failure'))
+    failed = health.observe(workspace, provider=Provider(github), now=NOW)
+    assert current(failed)[0]['state'] == 'failed' and current(failed)[0]['failures']
+    assert all('/jobs' not in call for call in github.calls)
+
+
 def test_refresh_rename_retirement_and_no_run_are_current_not_history(workspace):
     enroll(workspace); github = LatestGithub()
     health.observe(workspace, provider=Provider(github), now=NOW)

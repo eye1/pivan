@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, replace
+from http.client import HTTPException
 import json
 import os
 import re
 import subprocess
-from pathlib import Path
-from typing import Callable, Iterable
+import time
+from pathlib import Path, PurePosixPath
+from typing import Callable, Iterable, Mapping
+from urllib.request import Request, urlopen
 
 
 @dataclass(frozen=True)
@@ -313,20 +316,137 @@ def git_blob(sha: str) -> str:
                           stderr=subprocess.PIPE, timeout=60).stdout.decode("utf-8")
 
 
-def classify_push(before: str, after: str, ref: str) -> tuple[CiClassification, str]:
-    if not re.fullmatch(r"[0-9a-f]{40}", after):
+SHA = re.compile(r"[0-9a-f]{40}")
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+MAIN_REF = "refs/heads/main"
+REQUIRED_CI_JOB = "Required CI"
+GREEN_RUNS_PER_PAGE = 10
+GREEN_RUN_PAGES = 2
+LOOKUP_SECONDS = 60
+REQUEST_SECONDS = 10
+MAX_PROVIDER_BYTES = 4 * 1024 * 1024
+SUMMARY_FILE_LIMIT = 100
+ProviderQuery = Callable[[str], object]
+
+
+class BaseUnavailable(Exception):
+    pass
+
+
+def github_query(repository: str, token: str, deadline: float) -> ProviderQuery:
+    def query(path: str) -> object:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise BaseUnavailable("provider lookup deadline exceeded")
+        request = Request(f"https://api.github.com/repos/{repository}/{path}",
+                          headers={"Authorization": "Bearer " + token,
+                                   "Accept": "application/vnd.github+json",
+                                   "X-GitHub-Api-Version": "2022-11-28"})
+        try:
+            with urlopen(request, timeout=min(REQUEST_SECONDS, remaining)) as response:
+                raw = response.read(MAX_PROVIDER_BYTES + 1)
+            if len(raw) > MAX_PROVIDER_BYTES:
+                raise BaseUnavailable("provider response exceeds supported bound")
+            return json.loads(raw)
+        except (OSError, ValueError, HTTPException) as exc:
+            raise BaseUnavailable("provider request failed: " + type(exc).__name__) from exc
+    return query
+
+
+def workflow_path(workflow_ref: str) -> str:
+    match = re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml)@\S+",
+                         workflow_ref)
+    if not match:
+        raise BaseUnavailable("workflow identity unavailable")
+    return match[1]
+
+
+def green_candidate(run: object, workflow: str) -> bool:
+    return (isinstance(run, dict) and type(run.get("id")) is int and run["id"] > 0
+            and isinstance(run.get("head_sha"), str) and bool(SHA.fullmatch(run["head_sha"]))
+            and type(run.get("run_attempt")) is int and run["run_attempt"] > 0
+            and run.get("head_branch") == "main" and run.get("event") == "push"
+            and run.get("path") == workflow and run.get("status") == "completed"
+            and run.get("conclusion") == "success")
+
+
+def required_ci_passed(run: dict, query: ProviderQuery) -> bool:
+    raw = query(f"actions/runs/{run['id']}/jobs?filter=latest&per_page=100")
+    jobs = raw.get("jobs") if isinstance(raw, dict) else None
+    count = raw.get("total_count") if isinstance(raw, dict) else None
+    if (not isinstance(jobs, list) or type(count) is not int or len(jobs) != count
+            or not all(isinstance(job, dict) for job in jobs)):
+        raise BaseUnavailable("malformed job response")
+    verdicts = [job for job in jobs if job.get("name") == REQUIRED_CI_JOB]
+    return (len(verdicts) == 1 and verdicts[0].get("status") == "completed"
+            and verdicts[0].get("conclusion") == "success" and verdicts[0].get("run_id") == run["id"]
+            and verdicts[0].get("run_attempt") == run["run_attempt"]
+            and verdicts[0].get("head_sha") == run["head_sha"])
+
+
+def last_green_base(after: str, query: ProviderQuery, workflow: str,
+                    is_ancestor: Callable[[str, str], bool]) -> tuple[str, int]:
+    name = PurePosixPath(workflow).name
+    for page in range(1, GREEN_RUN_PAGES + 1):
+        raw = query(f"actions/workflows/{name}/runs?branch=main&event=push&status=success"
+                    f"&per_page={GREEN_RUNS_PER_PAGE}&page={page}")
+        runs = raw.get("workflow_runs") if isinstance(raw, dict) else None
+        if (not isinstance(runs, list) or len(runs) > GREEN_RUNS_PER_PAGE
+                or not all(green_candidate(run, workflow) for run in runs)):
+            raise BaseUnavailable("malformed workflow-run response")
+        for run in runs:
+            if run["head_sha"] == after or not required_ci_passed(run, query):
+                continue
+            if not is_ancestor(run["head_sha"], after):
+                raise BaseUnavailable(f"last green {run['head_sha'][:12]} (run {run['id']}) is not an ancestor of head")
+            return run["head_sha"], run["id"]
+        if len(runs) < GREEN_RUNS_PER_PAGE:
+            break
+    raise BaseUnavailable(f"no earlier Required CI-green main run among the newest "
+                          f"{GREEN_RUNS_PER_PAGE * GREEN_RUN_PAGES} successful runs")
+
+
+def git_is_ancestor(ancestor: str, descendant: str) -> bool:
+    try:
+        result = subprocess.run(["git", "merge-base", "--is-ancestor", ancestor, descendant],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BaseUnavailable("ancestry check failed") from exc
+    if result.returncode not in (0, 1):
+        raise BaseUnavailable("ancestry check failed")
+    return result.returncode == 0
+
+
+def main_base(after: str, environ: Mapping[str, str]) -> tuple[str, str]:
+    repository, token = environ.get("GITHUB_REPOSITORY", ""), environ.get("GH_TOKEN", "")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) or not token:
+        raise BaseUnavailable("GitHub repository or token unavailable")
+    workflow = workflow_path(environ.get("GITHUB_WORKFLOW_REF", ""))
+    query = github_query(repository, token, time.monotonic() + LOOKUP_SECONDS)
+    base, run_id = last_green_base(after, query, workflow, git_is_ancestor)
+    return base, f"last-green run {run_id}"
+
+
+def classify_push(after: str, ref: str, environ: Mapping[str, str]) -> tuple[CiClassification, str, str]:
+    if not SHA.fullmatch(after):
         raise ValueError("unusable head SHA")
-    if ref != "refs/heads/main":
+    if ref != MAIN_REF:
         git_output("fetch", "--no-tags", "origin", "main")
-        base = git_output("merge-base", "origin/main", after).strip()
+        base, source = git_output("merge-base", "origin/main", after).strip(), "merge-base with origin/main"
     else:
-        base = before
-    if not re.fullmatch(r"[0-9a-f]{40}", base or "") or set(base) == {"0"}:
+        try:
+            base, source = main_base(after, environ)
+        except BaseUnavailable as exc:
+            reason = str(exc)
+            everything = fail_closed(git_tree(after), f"Main last-green base unavailable ({reason}); validate all domains.")
+            return everything, EMPTY_TREE, "fallback: " + reason
+    if not SHA.fullmatch(base or "") or set(base) == {"0"}:
         raise ValueError("unusable base SHA")
-    return classify_trees(git_tree(base), git_tree(after), git_blob), base
+    return classify_trees(git_tree(base), git_tree(after), git_blob), base, source
 
 
-def write_github_outputs(classification: CiClassification, output_path: Path, summary_path: Path) -> None:
+def write_github_outputs(classification: CiClassification, output_path: Path, summary_path: Path,
+                         comparison: tuple[str, str] | None = None) -> None:
     with output_path.open("a", encoding="utf-8") as output:
         for key, value in classification.as_github_outputs().items():
             output.write(f"{key}={value}\n")
@@ -340,32 +460,41 @@ def write_github_outputs(classification: CiClassification, output_path: Path, su
         summary.write(f"- Rust jobs: `{'yes' if classification.rust_ci else 'no'}`\n")
         summary.write(f"- Harness tooling job: `{'yes' if classification.harness_ci else 'no'}`\n")
         summary.write(f"- Release metadata only (all-five mirrors checked): `{classification.release_metadata_only}`\n")
+        if comparison:
+            summary.write(f"- Comparison: `{comparison[0]}`\n")
+            summary.write(f"- Base source: {comparison[1]}\n")
         summary.write(f"- Reason: {classification.reason}\n")
         if classification.files:
             summary.write("\nChanged files:\n")
-            for path in classification.files:
+            for path in classification.files[:SUMMARY_FILE_LIMIT]:
                 summary.write(f"- `{path}`\n")
+            if len(classification.files) > SUMMARY_FILE_LIMIT:
+                summary.write(f"- … {len(classification.files) - SUMMARY_FILE_LIMIT} more\n")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", nargs="*", help="Changed files to classify")
-    parser.add_argument("--push", action="store_true", help="Classify exact BEFORE/AFTER/REF Git inputs, including content proof")
+    parser.add_argument("--push", action="store_true", help="Classify exact AFTER/REF Git inputs, including content proof")
     parser.add_argument("--github-output", type=Path, help="Append GitHub Actions outputs to this file")
     parser.add_argument("--summary", type=Path, help="Append a GitHub Actions step summary to this file")
     args = parser.parse_args()
 
     status = 0
+    comparison = None
     classification = classify_paths(args.files)
     if args.push:
         try:
-            classification, base = classify_push(os.environ.get("BEFORE", ""), os.environ.get("AFTER", ""), os.environ.get("REF", ""))
-            print(f"CI comparison: {base}..{os.environ.get('AFTER', '')}")
+            after = os.environ.get("AFTER", "")
+            classification, base, source = classify_push(after, os.environ.get("REF", ""), os.environ)
+            comparison = (f"{base}..{after}", source)
+            print(f"CI comparison: {comparison[0]}")
+            print(f"CI base source: {source}")
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             classification = fail_closed([], "Git/content proof unavailable: " + type(exc).__name__ + "; fail closed to all domains.")
             status = 1
     if args.github_output and args.summary:
-        write_github_outputs(classification, args.github_output, args.summary)
+        write_github_outputs(classification, args.github_output, args.summary, comparison)
     else:
         for key, value in classification.as_github_outputs().items():
             print(f"{key}={value}")

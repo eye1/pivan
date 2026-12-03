@@ -44,6 +44,27 @@ def test_real_failure_incremental_repair_composes_without_fictional_jobs(tmp_pat
     assert [check["conclusion"] for check in history[-1]["checks"] if check["name"] in CONDITIONAL] == ["skipped", "skipped"]
 
 
+@pytest.mark.parametrize("gates", [True, False])
+@pytest.mark.parametrize("newer", ["success", "in_progress"])
+def test_superseded_cancelled_main_run_resolves_only_through_newer_success(tmp_path, newer, gates):
+    _, request, runs, _, repair = fixture(tmp_path)
+    runs[0]["conclusion"] = "cancelled"
+    if newer == "in_progress":
+        runs[1].update(status="in_progress", conclusion=None)
+    cancelled = [job("Classify changed paths"), *(job(name, "cancelled") for name in RUST)]
+    if gates:
+        cancelled += [job("Harness tooling (Linux)", "failure"), job("Required CI", "failure")]
+    action, updated, history = observe(request, runs, cancelled, repair)
+    if newer == "success":
+        assert action == "success-cleared" and updated is None
+        assert [entry["conclusion"] for entry in history] == ["cancelled", "success"]
+        assert history[0]["checks"] == cancelled
+    else:
+        assert action == "retained"
+        assert updated["state"] == ("failed" if gates else "pending")
+        assert updated["lastObservation"]["conclusion"] != "success"
+
+
 @pytest.mark.parametrize("replacement", [None, "skipped", "neutral", "cancelled", "failure"])
 def test_alarm_uses_current_outcome_not_historical_job_enumeration(tmp_path, replacement):
     _, request, runs, original, repair = fixture(tmp_path)

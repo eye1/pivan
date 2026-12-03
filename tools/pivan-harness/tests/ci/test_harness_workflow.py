@@ -146,9 +146,26 @@ def test_push_ci_keeps_branch_only_trigger_and_safe_concurrency():
 
     assert branch_push_patterns() == ["**"]
     assert "pull_request:" not in text
-    assert "concurrency:" in text
-    assert "group: ${{ github.workflow }}-${{ github.ref }}" in text
-    assert "cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}" in text
+    concurrency = re.search(r"^concurrency:\n((?:  .*\n)+)", text, re.MULTILINE)
+    assert concurrency, "missing workflow concurrency"
+    assert concurrency.group(1) == (
+        "  group: ${{ github.workflow }}-${{ github.ref }}\n"
+        "  cancel-in-progress: true\n"
+    )
+    assert text.count("concurrency:") == 1
+
+
+def test_main_classification_reads_last_green_runs_with_read_only_token():
+    text = WORKFLOW.read_text()
+    classify = text.split("  classify-changes:", 1)[1].split("  node-checks:", 1)[0]
+    permissions = classify.split("    permissions:\n", 1)[1].split("    outputs:", 1)[0]
+    assert permissions == "      contents: read\n      actions: read\n"
+    step = classify.split("      - id: classify\n", 1)[1].split("      - name:", 1)[0]
+    assert "GH_TOKEN: ${{ github.token }}" in step
+    assert "AFTER: ${{ github.sha }}" in step
+    assert "REF: ${{ github.ref }}" in step
+    assert "github.event.before" not in text
+    assert "continue-on-error" not in step
 
 
 @pytest.mark.parametrize("ref,expected", [

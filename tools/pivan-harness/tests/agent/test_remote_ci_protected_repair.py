@@ -97,3 +97,20 @@ def test_protected_repair_requires_fresh_valid_tip_on_both_reads(repair, inciden
     with pytest.raises(ValueError, match='protected branch tip unavailable'):
         repair.inspect_protected(ws, locator(), query=malformed_tip)
     assert reads == bad_read
+
+
+@pytest.mark.parametrize('conclusion', ['cancelled', 'skipped', 'neutral', 'success'])
+def test_non_failed_protected_run_is_not_repairable(repair, incident, conclusion):
+    ws, task, _ = incident
+    def superseded(args):
+        value = protected_provider(args)
+        if '/actions/runs/' in args[1] and '/jobs?' not in args[1]:
+            value['conclusion'] = conclusion
+        if '/jobs?' in args[1]:
+            value['jobs'][0]['conclusion'] = 'failure'
+            value['jobs'][0]['name'] = 'Required CI'
+        return value
+    with mock.patch.object(repair, 'repair_epics', return_value=([], {}, [])), \
+            pytest.raises(ValueError, match='changed: current attempt 2 is'):
+        repair.inspect_protected(ws, locator(), query=superseded)
+    assert len(list(task.parent.glob('T*'))) == 1
