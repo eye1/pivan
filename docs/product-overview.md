@@ -180,7 +180,7 @@ This is a summary. The [user guide](user-guide.md) walks through a first task st
 
 - **Sidebar.** Four tabs: Epics (your projects and their tasks), Files, Diff and AI Sessions. Files browses the workspace, the source repositories and task worktrees, and the bundled skills.
 - **Kanban board.** Five columns: Intake, Implementation, Validation, Delivery and Done. Cards show progress and session state. Filters narrow the board by project, column, age and owner, and an analytics view charts completed tasks and median execution time by day or week.
-- **Create task.** Type or paste a rough idea, optionally pick a task type (friction scan, test coverage, refactoring, documentation, CI optimisation, or a template of your own), choose the planning model, and answer the questions that follow.
+- **Create task.** Type or paste a rough idea, optionally pick a task type (friction scan, refactoring, documentation, architectural guardrails, CI optimisation, dependency audit, or a template of your own), choose the planning model, and answer the questions that follow.
 - **Cockpit.** One task and its session, in eleven tabs: Session, Indicators, Plan, Tech Spec, Checklist, Trace, Friction, Smoke, Git, Debug and Details.
 - **Friction.** When a session hits avoidable process trouble it notes it in the task's friction file. You can turn a note into a proposed improvement task with one click; nothing is created without your approval.
 - **Editor.** Any file opens in a tab, and you can change it by hand when you want to.

@@ -1729,18 +1729,18 @@ describe("EditorArea component", () => {
 
     fireEvent.change(taskTypeInput, { target: { value: "documentation" } });
     expect(
-      within(taskTypeList).getByRole("option", { name: "improve documentation" }),
+      within(taskTypeList).getByRole("option", { name: "Improve documentation" }),
     ).toBeTruthy();
-    expect(within(taskTypeList).queryByRole("option", { name: "friction scan" })).toBeNull();
-    fireEvent.click(within(taskTypeList).getByRole("option", { name: "improve documentation" }));
+    expect(within(taskTypeList).queryByRole("option", { name: "Friction scan" })).toBeNull();
+    fireEvent.click(within(taskTypeList).getByRole("option", { name: "Improve documentation" }));
     expect(categoryHelp).toHaveTextContent(
-      "Find compact docs improvements and recent-change drift.",
+      "Shrink documentation within size limits so sessions read less.",
     );
 
     await waitFor(() =>
       expect(screen.queryByRole("listbox", { name: "Task type options" })).toBeNull(),
     );
-    expect(taskTypeInput).toHaveValue("improve documentation");
+    expect(taskTypeInput).toHaveValue("Improve documentation");
 
     fireEvent.click(taskTypeInput);
     fireEvent.change(taskTypeInput, { target: { value: "optimize" } });
@@ -1774,7 +1774,7 @@ describe("EditorArea component", () => {
     fireEvent.click(within(epicList).getByRole("option", { name: "E0007 — repohub-gui" }));
     expect(within(dialog).queryByLabelText("Recent AI session lookback")).toBeNull();
     fireEvent.click(taskTypeInput);
-    fireEvent.click(await screen.findByRole("option", { name: "friction scan" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Friction scan" }));
     const lookbackInput = within(dialog).getByLabelText("Recent AI session lookback");
     expect(
       epicInput.compareDocumentPosition(taskTypeInput) & Node.DOCUMENT_POSITION_FOLLOWING,

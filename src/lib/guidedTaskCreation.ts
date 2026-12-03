@@ -4,7 +4,8 @@ import {
   type EpicTaskTemplate,
 } from "../features/session-launch/domain/epicTaskTemplates";
 import frictionScanGuidance from "../features/session-launch/prompts/categories/friction-scan.md?raw";
-import testCoverageGuidance from "../features/session-launch/prompts/categories/increase-test-coverage.md?raw";
+import dependencyAuditGuidance from "../features/session-launch/prompts/categories/dependency-audit.md?raw";
+import guardrailsGuidance from "../features/session-launch/prompts/categories/improve-architectural-guardrails.md?raw";
 import refactoringGuidance from "../features/session-launch/prompts/categories/improve-code-abstraction-refactoring.md?raw";
 import documentationGuidance from "../features/session-launch/prompts/categories/improve-documentation.md?raw";
 import optimizeCiGuidance from "../features/session-launch/prompts/categories/optimize-ci.md?raw";
@@ -14,10 +15,11 @@ type GuidedCreateTaskTarget =
 
 const GUIDED_CREATE_TASK_CATEGORY_IDS = [
   "friction-scan",
-  "increase-test-coverage",
   "improve-code-abstraction-refactoring",
   "improve-documentation",
+  "improve-architectural-guardrails",
   "optimize-ci",
+  "dependency-audit",
 ] as const;
 
 type GuidedCreateTaskCategoryId = (typeof GUIDED_CREATE_TASK_CATEGORY_IDS)[number];
@@ -45,35 +47,41 @@ const fillLookback = (text: string, sessions?: number) =>
 export const GUIDED_CREATE_TASK_CATEGORIES = [
   {
     id: "friction-scan",
-    label: "friction scan",
+    label: "Friction scan",
     description: "Find task ideas from recent AI-session friction.",
     requiresFrictionLookback: true,
     guidance: ({ frictionLookbackSessions }) =>
       fillLookback(frictionScanGuidance, frictionLookbackSessions),
   },
   {
-    id: "increase-test-coverage",
-    label: "increase test coverage",
-    description: "Identify high-ROI additive tests from coverage gaps.",
-    guidance: () => fillLookback(testCoverageGuidance),
-  },
-  {
     id: "improve-code-abstraction-refactoring",
-    label: "improve code abstraction/refactoring",
+    label: "Improve code abstraction/refactoring",
     description: "Find bounded behavior-preserving refactor candidates.",
     guidance: () => fillLookback(refactoringGuidance),
   },
   {
     id: "improve-documentation",
-    label: "improve documentation",
-    description: "Find compact docs improvements and recent-change drift.",
+    label: "Improve documentation",
+    description: "Shrink documentation within size limits so sessions read less.",
     guidance: () => fillLookback(documentationGuidance),
+  },
+  {
+    id: "improve-architectural-guardrails",
+    label: "Improve architectural guardrails",
+    description: "Turn rules that live only in prose into checks that fail the build.",
+    guidance: () => fillLookback(guardrailsGuidance),
   },
   {
     id: "optimize-ci",
     label: "Optimize CI",
     description: "Choose one evidence-led CI investment for fast, reliable feedback.",
     guidance: () => fillLookback(optimizeCiGuidance),
+  },
+  {
+    id: "dependency-audit",
+    label: "Dependency audit",
+    description: "Audit dependencies and agree small, safe upgrade tasks.",
+    guidance: () => fillLookback(dependencyAuditGuidance),
   },
 ] as const satisfies readonly GuidedCreateTaskCategorySpec[];
 

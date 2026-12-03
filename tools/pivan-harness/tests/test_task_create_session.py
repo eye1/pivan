@@ -43,6 +43,12 @@ def test_optimize_ci_identity_survives_immutable_request_readback_and_replay(cha
     assert not list(channel.glob("epics/*"))
 
 
+@pytest.mark.parametrize("task_type", ["improve-architectural-guardrails", "dependency-audit"])
+def test_new_built_in_types_are_accepted(task_type, channel):
+    value = {"epicId": "E0005", "idea": "one investment", "taskType": task_type}
+    assert creator.request(value, "d" * 32, wait=0)["status"] == "unknown"
+
+
 def test_exact_replay_returns_retained_outcome_and_changed_payload_refuses(channel):
     value = {"epicId": "E0005", "idea": "idea"}
     creator.request(value, "b" * 32, wait=0)

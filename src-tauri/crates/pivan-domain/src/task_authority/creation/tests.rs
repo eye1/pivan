@@ -23,10 +23,11 @@ fn built_in_types_survive_serialized_request_round_trip_without_execution_consen
     for category in [
         "general",
         "friction-scan",
-        "increase-test-coverage",
         "improve-code-abstraction-refactoring",
         "improve-documentation",
+        "improve-architectural-guardrails",
         "optimize-ci",
+        "dependency-audit",
     ] {
         let mut input = serde_json::json!({"epicId":"E0005","idea":"one investment\n`literal`","taskType":category});
         if category == "friction-scan" {
@@ -59,6 +60,7 @@ fn rejects_invalid_schema_type_preset_and_implicit_execution() {
         serde_json::json!({"idea":" "}),
         serde_json::json!({"epicId":"E99999"}),
         serde_json::json!({"taskType":"unknown"}),
+        serde_json::json!({"taskType":"increase-test-coverage"}),
         serde_json::json!({"taskType":"epic:E0006:foreign"}),
         serde_json::json!({"taskType":"friction-scan"}),
         serde_json::json!({"implementationOverrides":{}}),

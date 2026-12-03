@@ -557,7 +557,7 @@ function expectTechnicalSpecGuidance(prompt: string) {
 }
 
 function expectRefactoringEngineeringPrereads(prompt: string) {
-  expect(prompt).toContain("Category-specific analysis: improve code abstraction/refactoring");
+  expect(prompt).toContain("Category-specific analysis: Improve code abstraction/refactoring");
   expect(prompt).toContain("Before proposing scope or drafting the ticket");
   expect(prompt).toContain(
     "explicitly read `.agents/skills/clean-code/SKILL.md` and `.agents/skills/delivery-engineering/SKILL.md` with the read tool",
@@ -871,7 +871,7 @@ describe("guided task creation prompt", () => {
     });
 
     expect(prompt).not.toContain("Operator confirmation to create the final ticket");
-    expect(prompt).toContain("Task template: friction scan");
+    expect(prompt).toContain("Task template: Friction scan");
     expect(prompt).toContain("```text\nFind recent process friction.\n```");
     expect(prompt).not.toContain("Pivan questionnaire block");
     expect(prompt).not.toContain('"style":"confirmation"');
@@ -966,7 +966,7 @@ describe("guided task creation prompt", () => {
       },
     });
 
-    expect(prompt).toContain("Task template: friction scan");
+    expect(prompt).toContain("Task template: Friction scan");
     expect(prompt).toContain("Friction lookback: 10 recent Pi sessions maximum");
     expect(prompt).toContain("Existing epic E0007-repohub-gui");
     expect(prompt).toContain(
@@ -1138,9 +1138,10 @@ describe("guided task creation prompt", () => {
 
   it.each([
     "general",
-    "increase-test-coverage",
     "improve-code-abstraction-refactoring",
     "improve-documentation",
+    "improve-architectural-guardrails",
+    "dependency-audit",
   ] as const)("keeps friction-only instructions out of both %s prompts", async (category) => {
     const input = {
       workspace,
@@ -1179,9 +1180,10 @@ describe("guided task creation prompt", () => {
     const categories: GuidedCreateTaskIntake["category"][] = [
       "general",
       "friction-scan",
-      "increase-test-coverage",
       "improve-code-abstraction-refactoring",
       "improve-documentation",
+      "improve-architectural-guardrails",
+      "dependency-audit",
     ];
 
     for (const category of categories) {
@@ -1261,11 +1263,11 @@ describe("guided task creation prompt", () => {
 
     const expectedBlocks = [
       "Started: 2026-06-15T12:20:00.000Z",
-      "Task template: improve code abstraction/refactoring",
+      "Task template: Improve code abstraction/refactoring",
       "Existing epic E0007-repohub-gui",
       "Workspace root: /workspace",
       "```text\nImprove repeated guided task prompt construction without behavior changes.\n```",
-      "Category-specific analysis: improve code abstraction/refactoring",
+      "Category-specific analysis: Improve code abstraction/refactoring",
     ];
     for (const heading of [
       "## Operator override",
@@ -1284,20 +1286,56 @@ describe("guided task creation prompt", () => {
     expect(workspacePrompt).not.toContain("undefined");
   });
 
-  it("builds coverage prompt guidance without friction lookback noise", () => {
+  it("builds guardrail prompt guidance that turns prose-only rules into failing checks", () => {
     const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
       workspace,
       intake: {
-        idea: "Find useful tests for the guided task modal.",
-        category: "increase-test-coverage",
+        idea: "Make the metered-wrapper rule fail the build.",
+        category: "improve-architectural-guardrails",
         target: { mode: "existing", epicId: "E0007" },
       },
     });
 
-    expect(prompt).toContain("Task template: increase test coverage");
-    expect(prompt).toContain("Inspect relevant coverage reports, existing test layout");
-    expect(prompt).toContain("high-ROI additive tests");
+    expect(prompt).toContain("Task template: Improve architectural guardrails");
+    expect(prompt).toContain("Category-specific analysis: Improve architectural guardrails");
+    expect(prompt).toContain("rules that exist only as prose");
+    expect(prompt).toContain("Use the repository's existing mechanism first");
+    expect(prompt).toContain("allowlist that can only shrink");
+    expect(prompt).toContain("selecting this type grants no Start");
     expect(prompt).not.toContain("Friction lookback:");
+  });
+
+  it("builds dependency-audit prompt guidance without repository-specific paths", () => {
+    const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
+      workspace,
+      intake: {
+        idea: "Audit the dependencies.",
+        category: "dependency-audit",
+        target: { mode: "existing", epicId: "E0007" },
+      },
+    });
+
+    expect(prompt).toContain("Task template: Dependency audit");
+    expect(prompt).toContain("Category-specific analysis: Dependency audit");
+    expect(prompt).toContain("Never install, regenerate a lock, upgrade");
+    expect(prompt).toContain("Version lag alone is not a vulnerability");
+    expect(prompt).toContain("exact source SHA");
+    expect(prompt).toContain("declare no chain and no automatic start");
+    expect(prompt).not.toContain("src-tauri");
+    expect(prompt).not.toContain("T1437");
+    expect(prompt).not.toContain("Friction lookback:");
+  });
+
+  it("offers the built-in types in order with capitalized labels and no test-coverage type", () => {
+    expect(GUIDED_CREATE_TASK_CATEGORIES.map((spec) => [spec.id, spec.label])).toEqual([
+      ["friction-scan", "Friction scan"],
+      ["improve-code-abstraction-refactoring", "Improve code abstraction/refactoring"],
+      ["improve-documentation", "Improve documentation"],
+      ["improve-architectural-guardrails", "Improve architectural guardrails"],
+      ["optimize-ci", "Optimize CI"],
+      ["dependency-audit", "Dependency audit"],
+    ]);
+    expect(guidedCreateTaskCategorySpec("increase-test-coverage" as never)).toBeNull();
   });
 
   it("builds refactoring prompt guidance with category-specific engineering skill prereads", () => {
@@ -1310,7 +1348,7 @@ describe("guided task creation prompt", () => {
       },
     });
 
-    expect(prompt).toContain("Task template: improve code abstraction/refactoring");
+    expect(prompt).toContain("Task template: Improve code abstraction/refactoring");
     expect(prompt).toContain("Inspect code hotspots, ownership boundaries, and architecture docs");
     expect(prompt).toContain("behavior-preserving");
     expect(prompt).toContain("specific abstraction boundary or repeated pattern");
@@ -1321,8 +1359,9 @@ describe("guided task creation prompt", () => {
     const categories: GuidedCreateTaskIntake["category"][] = [
       "general",
       "friction-scan",
-      "increase-test-coverage",
       "improve-documentation",
+      "improve-architectural-guardrails",
+      "dependency-audit",
     ];
 
     for (const category of categories) {
@@ -1340,7 +1379,7 @@ describe("guided task creation prompt", () => {
     }
   });
 
-  it("builds documentation-improvement prompt guidance with compact docs principles", () => {
+  it("builds documentation-improvement prompt guidance that shrinks and bounds documentation", () => {
     const prompt = buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), {
       workspace,
       intake: {
@@ -1360,31 +1399,14 @@ describe("guided task creation prompt", () => {
         workspace,
       ).errors,
     ).toEqual([]);
-    expect(prompt).toContain("Task template: improve documentation");
-    expect(prompt).toContain("Category-specific analysis: improve documentation");
-    expect(prompt).toContain(
-      "Derive the documentation corpus from the selected epic and its repo context",
-    );
-    expect(prompt).toContain("epic.md and repos.json when present");
-    expect(prompt).toContain(
-      "use a bounded grep/scan of the epic INDEX.md for relevant task/doc references",
-    );
-    expect(prompt).toContain("instead of loading the full task index into context");
-    expect(prompt).toContain(
-      "repo-local docs such as README.md, docs/*, and release-note docs when they match the idea",
-    );
-    expect(prompt).toContain(
-      "recent code, product, or workflow changes in the selected repo context are reflected accurately",
-    );
-    expect(prompt).not.toContain("Pivan repo docs");
-    expect(prompt).not.toContain("recent GUI/workflow changes");
-    expect(prompt).toContain("compact agent-facing documentation");
-    expect(prompt).toContain(
-      "brief useful codebase summary plus high-value read-on-demand routing",
-    );
-    expect(prompt).toContain("avoids expensive whole-codebase parsing");
-    expect(prompt).toContain("without adding excessive mandatory context");
-    expect(prompt).toContain("Check duplicate or overlapping documentation tasks");
+    expect(prompt).toContain("Task template: Improve documentation");
+    expect(prompt).toContain("Category-specific analysis: Improve documentation");
+    expect(prompt).toContain("less documentation, within size limits");
+    expect(prompt).toContain("Measure before proposing");
+    expect(prompt).toContain("change-history and delta paragraphs");
+    expect(prompt).toContain("Compressing prose into shorthand is not a reduction");
+    expect(prompt).toContain("can only shrink");
+    expect(prompt).toContain("add no document that describes the change");
     expect(prompt).not.toContain("Friction lookback:");
   });
 
@@ -1398,7 +1420,7 @@ describe("guided task creation prompt", () => {
       },
     });
 
-    expect(prompt).toContain("Task template: improve code abstraction/refactoring");
+    expect(prompt).toContain("Task template: Improve code abstraction/refactoring");
     expect(prompt).toContain("behavior-preserving");
     expectRefactoringEngineeringPrereads(prompt);
     expect(prompt).toContain("New epic intent");

@@ -70,10 +70,11 @@ impl Request {
             category,
             "general"
                 | "friction-scan"
-                | "increase-test-coverage"
                 | "improve-code-abstraction-refactoring"
                 | "improve-documentation"
+                | "improve-architectural-guardrails"
                 | "optimize-ci"
+                | "dependency-audit"
         ) && !preset.is_some_and(|name| {
             !name.is_empty()
                 && name.len() <= 80
