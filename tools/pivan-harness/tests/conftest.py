@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -22,6 +23,39 @@ PIVAN_ROOT_ENV_KEYS = (
     "PIVAN_REPOSITORIES_ROOT",
     "PIVAN_STATE_LOG_DIR",
 )
+
+
+RESERVATION_LOCK_BASELINE = pytest.StashKey[set[str]]()
+SOURCE_CHECKOUT = Path(__file__).resolve().parents[3]
+
+
+def untracked_reservation_locks() -> set[str]:
+    paths = subprocess.check_output(
+        ["git", "ls-files", "--others", "--exclude-standard", "-z", "--",
+         "scratch.noindex/task-id-reservation-locks/"],
+        cwd=SOURCE_CHECKOUT,
+    )
+    return {os.fsdecode(path) for path in paths.split(b"\0") if path}
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_sessionstart(session: pytest.Session) -> None:
+    if not hasattr(session.config, "workerinput"):
+        session.config.stash[RESERVATION_LOCK_BASELINE] = untracked_reservation_locks()
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    baseline = session.config.stash.get(RESERVATION_LOCK_BASELINE, None)
+    if baseline is None:
+        return
+    leaked = untracked_reservation_locks() - baseline
+    if leaked:
+        print("\nReservation locks leaked into the source checkout:", file=sys.stderr)
+        for path in sorted(leaked):
+            print(f"  {path}", file=sys.stderr)
+        if session.exitstatus == pytest.ExitCode.OK:
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 @pytest.fixture(scope="session", autouse=True)

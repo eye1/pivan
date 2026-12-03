@@ -888,8 +888,9 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
             attempt_path = retain_creation_attempt(value, base_sha, admitted_head, creator, created_at)
             if repair_packet is not None:
                 repair_packet.bind(value, attempt_path)
-        reservation = (reservation_module.reserve(epic_dir, slug, before_create=bind_allocation)
-                       if allow_pending else reservation_module.reserve(epic_dir, slug))
+        reservation = reservation_module.reserve(
+            epic_dir, slug, workspace=WORKSPACE, before_create=bind_allocation if allow_pending else None,
+        )
         if attempt_path:
             info = Path(reservation["task_dir"]).stat()
             retain_publication_json(attempt_path.with_name(attempt_path.stem + "-bound.json"),

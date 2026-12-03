@@ -156,20 +156,23 @@ def test_mismatch_and_crash_stages_never_adopt_or_publish(attempt_workspace, mod
 
 def test_attempt_is_durable_before_directory_exposure(attempt_workspace):
     stub, ws, _, channel = attempt_workspace
-    reservation = stub.load_reservation_module()
+    with mock.patch.dict(os.environ, {"PIVAN_WORKSPACE_ROOT": str(ws.parent)}):
+        reservation = stub.load_reservation_module()
     original = reservation.reserve
-    def reserve(epic, slug, *, before_create):
+    def reserve(epic, slug, *, workspace, before_create):
         def observe(value):
             before_create(value)
             records = list((channel / "creation-attempts").glob("attempt-*.json"))
             assert len(records) == 1
             assert json.loads(records[0].read_text())["reservation"] == value
             assert not Path(value["task_dir"]).exists()
-        return original(epic, slug, before_create=observe)
+        return original(epic, slug, workspace=workspace, before_create=observe)
     with mock.patch.object(stub, "load_reservation_module", return_value=reservation), \
          mock.patch.object(reservation, "reserve", side_effect=reserve):
         result = stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, allow_pending=True)
     assert result["publication"]["state"] == "published"
+    assert len(list((ws / "scratch.noindex/task-id-reservation-locks").glob("E9999-test-epic-*.lock"))) == 1
+    assert not (ws.parent / "scratch.noindex/task-id-reservation-locks").exists()
 
 
 def test_simultaneous_different_origins_share_one_mutation_interval(attempt_workspace):

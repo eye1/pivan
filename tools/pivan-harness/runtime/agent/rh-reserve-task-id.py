@@ -16,7 +16,6 @@ from task_ids import TASK_DIR_RE, validate_epic_ids
 from task_scratch import WORKSPACE_SCRATCH_DIR
 
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
-LOCK_ROOT = WORKSPACE / WORKSPACE_SCRATCH_DIR / "task-id-reservation-locks"
 INDEX_ROW_RE = re.compile(r"^\|\s*(T(?!0000)[0-9]{4})\s*\|")
 SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
 
@@ -122,16 +121,17 @@ def next_task_id(epic_dir: Path) -> str:
     return f"T{next_number:04d}"
 
 
-def lock_path_for(epic_dir: Path) -> Path:
-    LOCK_ROOT.mkdir(parents=True, exist_ok=True)
+def lock_path_for(epic_dir: Path, workspace: Path) -> Path:
+    lock_root = workspace / WORKSPACE_SCRATCH_DIR / "task-id-reservation-locks"
+    lock_root.mkdir(parents=True, exist_ok=True)
     digest = hashlib.sha256(str(epic_dir).encode("utf-8")).hexdigest()[:24]
-    return LOCK_ROOT / f"{epic_dir.name}-{digest}.lock"
+    return lock_root / f"{epic_dir.name}-{digest}.lock"
 
 
-def reserve(epic_path: Path, slug: str, *, before_create=None) -> dict[str, str]:
+def reserve(epic_path: Path, slug: str, *, workspace: Path = WORKSPACE, before_create=None) -> dict[str, str]:
     slug = validate_slug(slug)
     epic_dir = validate_epic_path(epic_path)
-    lock_path = lock_path_for(epic_dir)
+    lock_path = lock_path_for(epic_dir, workspace)
 
     with lock_path.open("a+") as lock_file:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
