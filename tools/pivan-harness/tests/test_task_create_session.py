@@ -27,8 +27,9 @@ def test_defaults_preserve_idea_as_data_without_implying_implementation(channel)
     assert not (channel / "nope").exists()
 
 
-def test_optimize_ci_identity_survives_immutable_request_readback_and_replay(channel):
-    value = {"epicId": "E0005", "idea": "one investment\n`literal`", "taskType": "optimize-ci"}
+@pytest.mark.parametrize("task_type", ["optimize-ci", "remove-dormant-code"])
+def test_built_in_type_identity_survives_immutable_request_readback_and_replay(channel, task_type):
+    value = {"epicId": "E0005", "idea": "one investment\n`literal`", "taskType": task_type}
     request_id = "f" * 32
     result = creator.request(value, request_id, wait=0)
     assert result["status"] == "unknown"

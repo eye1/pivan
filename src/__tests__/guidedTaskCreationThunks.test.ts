@@ -196,33 +196,39 @@ describe("startGuidedCreateTaskSession", () => {
       JSON.stringify({ type: "set_session_name", name: "Create task · general task" }),
     );
   });
-  it("dispatches a re-read Optimize CI request through the ordinary background guided launcher", async () => {
-    const store = createTestStore();
-    store.dispatch(workspaceLoaded(workspace));
-    store.dispatch(guidedCreateAutostartChosen(true));
-    const request = JSON.parse(
-      JSON.stringify({
-        ...delegatedRequest,
-        input: { ...delegatedRequest.input, taskType: "optimize-ci" },
-      }),
-    );
-    pendingCreatorMock.mockResolvedValue([request]);
-    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
-    expect(piRpcSendInputMock).toHaveBeenCalledTimes(1);
-    expect(piRpcSendInputMock).toHaveBeenCalledWith(
-      "guided-create-task-request-abc",
-      expect.stringContaining("Task template: Optimize CI"),
-    );
-    const prompt = piRpcSendInputMock.mock.calls[0][1] as string;
-    expect(prompt).toContain("Category-specific analysis: Optimize CI");
-    expect(prompt).toContain(delegatedRequest.input.idea);
-    expect(prompt).not.toContain("Autostart implementation — captured operator opt-in");
-    expect(configureTaskAutostart).not.toHaveBeenCalled();
-    expect(creatorOperationMock).toHaveBeenLastCalledWith(
-      { sessionId: "caller", requestId: request.id },
-      "started",
-    );
-  });
+  it.each([
+    ["optimize-ci", "Optimize CI"],
+    ["remove-dormant-code", "Remove dormant code"],
+  ])(
+    "dispatches a re-read %s request through the ordinary background guided launcher",
+    async (taskType, label) => {
+      const store = createTestStore();
+      store.dispatch(workspaceLoaded(workspace));
+      store.dispatch(guidedCreateAutostartChosen(true));
+      const request = JSON.parse(
+        JSON.stringify({
+          ...delegatedRequest,
+          input: { ...delegatedRequest.input, taskType },
+        }),
+      );
+      pendingCreatorMock.mockResolvedValue([request]);
+      await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+      expect(piRpcSendInputMock).toHaveBeenCalledTimes(1);
+      expect(piRpcSendInputMock).toHaveBeenCalledWith(
+        "guided-create-task-request-abc",
+        expect.stringContaining(`Task template: ${label}`),
+      );
+      const prompt = piRpcSendInputMock.mock.calls[0][1] as string;
+      expect(prompt).toContain(`Category-specific analysis: ${label}`);
+      expect(prompt).toContain(delegatedRequest.input.idea);
+      expect(prompt).not.toContain("Autostart implementation — captured operator opt-in");
+      expect(configureTaskAutostart).not.toHaveBeenCalled();
+      expect(creatorOperationMock).toHaveBeenLastCalledWith(
+        { sessionId: "caller", requestId: request.id },
+        "started",
+      );
+    },
+  );
 
   it("settles multiple successful requests quietly without removing existing warnings", async () => {
     const store = createTestStore();

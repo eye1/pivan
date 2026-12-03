@@ -74,6 +74,7 @@ impl Request {
                 | "improve-code-abstraction-refactoring"
                 | "improve-documentation"
                 | "optimize-ci"
+                | "remove-dormant-code"
         ) && !preset.is_some_and(|name| {
             !name.is_empty()
                 && name.len() <= 80
