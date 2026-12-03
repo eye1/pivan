@@ -93,7 +93,7 @@ describe("quit confirmation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(mocks.resolve).toHaveBeenLastCalledWith(1, "cancel");
-    expect(underlying).toHaveFocus();
+    await waitFor(() => expect(underlying).toHaveFocus());
     await request(2);
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(mocks.resolve).toHaveBeenLastCalledWith(2, "acknowledge");
