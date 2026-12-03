@@ -55,7 +55,8 @@ Assistants read notes only when relevant or requested and tolerate missing or em
   its disposer: an old disposer cannot unsubscribe its replacement. Partially
   registered transport subscriptions are released if registration fails.
   Transient native scope derives from existing Git consumers, open Workspace
-  scratch files and visibly expanded physical scratch directories; Sources never supplies interest. Serialized control lifetime
+  scratch files, open task-folder tabs and loaded Cockpit artifacts, and visibly
+  expanded physical scratch directories; Sources never supplies interest. Serialized control lifetime
   rejects obsolete requests/cleanup, and macOS explicit vnode registration excludes
   generated/source descendants before delivery. Native typed partial admission
   excludes supported bounded alias previews from watch planning without an error;
