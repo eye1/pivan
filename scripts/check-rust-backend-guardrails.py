@@ -541,6 +541,107 @@ def production_lines(path: Path) -> list[tuple[int, str]]:
     return result
 
 
+def check_spawn_literals(paths: list[Path], placement: TestPlacement) -> list[str]:
+    violations = []
+    for path in paths:
+        tokens, offsets, newlines = placement.production_tokens(path)
+        for i in range(len(tokens) - 5):
+            if tokens[i:i+4] != ['Command', '::', 'new', '('] or tokens[i+5] not in (')', ','):
+                continue
+            literal = tokens[i+4]
+            if not re.match(r'(?:r#*)?"', literal):
+                continue
+            name = literal[literal.index('"')+1:literal.rindex('"')]
+            if not name.startswith('/'):
+                number = bisect_left(newlines, offsets[i]) + 1
+                violations.append(f'{path.relative_to(ROOT)}:{number}: Command::new({json.dumps(name)}) '
+                                  'spawns by bare name — resolve it through exec_env or use an absolute '
+                                  'system path (ADR 0002)')
+    return violations
+
+
+SECRET_REQUEST_TYPES = {'Login', 'Request'}
+SECRET_REQUEST_TRAITS = {'Debug', 'Serialize'}
+
+
+def protected_derives(tokens: list[str]):
+    i = 0
+    while i < len(tokens):
+        if tokens[i:i+2] != ['#', '[']:
+            i += 1
+            continue
+        derives = set()
+        while tokens[i:i+2] == ['#', '[']:
+            end = group_end(tokens, i+1)
+            if tokens[i+2:i+4] == ['derive', '(']:
+                traits = tokens[i+4:end-1]
+                derives.update(trait for j, trait in enumerate(traits)
+                               if trait in SECRET_REQUEST_TRAITS and traits[j+1:j+2] in ([], [',']))
+            i = end + 1
+        if tokens[i:i+1] == ['pub']:
+            i += 1
+            if tokens[i:i+1] == ['(']:
+                i = group_end(tokens, i) + 1
+        if (derives and i+1 < len(tokens) and tokens[i] in ('struct', 'enum')
+                and tokens[i+1] in SECRET_REQUEST_TYPES):
+            yield tokens[i+1]
+
+
+def after_generic_parameters(tokens: list[str], start: int) -> int:
+    if tokens[start:start+1] != ['<']:
+        return start
+    depth = 1
+    i = start + 1
+    while i < len(tokens):
+        if tokens[i] in ('{', '(', '['):
+            i = group_end(tokens, i) + 1
+            continue
+        if tokens[i] == '<':
+            depth += 1
+        if tokens[i] == '>' and tokens[i-1] != '-':
+            depth -= 1
+            if not depth:
+                return i + 1
+        i += 1
+    return i
+
+
+def path_tail(tokens: list[str], start: int) -> tuple[str, int]:
+    i = start + (tokens[start:start+1] == ['::'])
+    if i == len(tokens) or not re.fullmatch(r'[^\W\d]\w*', tokens[i]):
+        return '', i
+    while tokens[i+1:i+2] == ['::'] and i+2 < len(tokens) and re.fullmatch(r'[^\W\d]\w*', tokens[i+2]):
+        i += 2
+    return tokens[i], i+1
+
+
+def protected_impls(tokens: list[str]):
+    for i, token in enumerate(tokens):
+        if token != 'impl':
+            continue
+        trait, end = path_tail(tokens, after_generic_parameters(tokens, i+1))
+        if trait in SECRET_REQUEST_TRAITS and tokens[end:end+1] == ['for']:
+            target, _ = path_tail(tokens, end+1)
+            if target in SECRET_REQUEST_TYPES:
+                yield target
+
+
+def check_secret_requests(paths: list[Path], placement: TestPlacement) -> list[str]:
+    application = CORE / 'pivan-application' / 'src'
+    violations = []
+    for path in paths:
+        if not path.is_relative_to(application):
+            continue
+        tokens, _, _ = placement.production_tokens(path)
+        protected = set(protected_impls(tokens))
+        if path == application / 'pi_auth' / 'mod.rs':
+            protected.update(protected_derives(tokens))
+        for name in sorted(protected):
+            violations.append(f'{path.relative_to(ROOT)}: {name} must not implement Debug/Serialize '
+                              '— it carries a provider secret (ADR 0019)')
+    return violations
+
+
 def check_forbidden_production_patterns(paths: list[Path]) -> list[str]:
     violations: list[str] = []
     for path in paths:
@@ -671,6 +772,7 @@ class TestPlacement:
         self.tests = set()
         self.violations = set()
         self.parsed = {}
+        self.test_only_items = {}
         for path in roots:
             if path in self.sources:
                 self.load(path, path.parent, False)
@@ -710,6 +812,30 @@ class TestPlacement:
         _, offsets, newlines = self.parsed[path]
         line = bisect_left(newlines, offsets[index]) + 1
         self.violations.add(f'{path}:{line}: {message}')
+
+    def production_tokens(self, path: Path):
+        tokens, offsets, newlines = self.parsed.get(path, ([], [], []))
+        ranges = self.test_only_items.get(path)
+        if not ranges:
+            return tokens, offsets, newlines
+        filtered = tokens.copy()
+        for start, end in ranges:
+            filtered[start:end] = [''] * (end - start)
+        return filtered, offsets, newlines
+
+    def exclude_test_item(self, path, tokens, start, head, end):
+        i = head
+        while i < end:
+            if tokens[i] in ('(', '['):
+                i = group_end(tokens, i) + 1
+                continue
+            if tokens[i] == '{':
+                i = group_end(tokens, i)
+                break
+            if tokens[i] == ';':
+                break
+            i += 1
+        self.test_only_items.setdefault(path, set()).add((start, min(i + 1, end)))
 
     def external_module(self, directory, literal_directory, name, attributes):
         paths = [a for a in attributes if a[:1] == ['path']]
@@ -758,6 +884,8 @@ class TestPlacement:
                 return
             token = tokens[i]
             gated = any(cfg_test_only(a) for a in attributes)
+            if gated and not test_only and (token in TEST_ITEM_KINDS or token == 'mod'):
+                self.exclude_test_item(path, tokens, item, i, end)
             if any(a[:1] == ['cfg_attr'] and {'path', 'cfg'}.intersection(a) for a in attributes):
                 self.report(path, item, 'conditional cfg/path attributes are unsupported for test placement')
             if not test_only and any(test_attribute(a) for a in attributes):
@@ -1062,8 +1190,10 @@ def main() -> int:
     placement = test_placement(rust_paths)
     violations.extend(sorted(placement.violations))
     test_modules = placement.tests - placement.production
-    violations.extend(check_forbidden_production_patterns(
-        [p for p in rust_paths if p not in test_modules]))
+    production_paths = [p for p in rust_paths if p not in test_modules]
+    violations.extend(check_forbidden_production_patterns(production_paths))
+    violations.extend(check_spawn_literals(production_paths, placement))
+    violations.extend(check_secret_requests(production_paths, placement))
     try:
         inventory = load_inventory(OWNERSHIP.read_text())
         violations.extend(check_ownership(inventory, rust_paths))

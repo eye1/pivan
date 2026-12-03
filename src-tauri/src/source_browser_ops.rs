@@ -184,14 +184,13 @@ impl SourceAccess for NativeSource {
     }
     fn open(&self, path: &Path) -> Result<(), String> {
         let status = if cfg!(target_os = "macos") {
-            Command::new("open").arg(path).status()
+            Command::new("/usr/bin/open").arg(path).status()
         } else if cfg!(target_os = "windows") {
-            Command::new("cmd")
-                .args(["/C", "start", ""])
-                .arg(path)
-                .status()
+            return Err("Opening in the default app is unsupported on Windows".into());
         } else {
-            Command::new("xdg-open").arg(path).status()
+            let opener = crate::exec_env::resolved_path("xdg-open")
+                .ok_or_else(|| "xdg-open could not be found".to_string())?;
+            Command::new(opener).arg(path).status()
         }
         .map_err(|e| e.to_string())?;
         if !status.success() {

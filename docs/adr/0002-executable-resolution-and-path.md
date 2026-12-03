@@ -19,7 +19,8 @@ A macOS app started from Finder or launchd inherits a minimal `PATH` (`/usr/bin:
 
 - Automatic checks never block on, or run, a slow or hanging shell profile.
 - A tool installed only through profile code can appear missing to automatic checks and found for explicit actions.
-- A change that adds a new automatic probe must use the prompt-safe builder.
+- New automatic probes use the prompt-safe builder. Use an absolute system path for fixed OS tools; build scripts resolve tools using the build host's environment.
+- The [backend guardrail](../backend-architecture.md#enforcement-and-validation) rejects non-absolute string literals passed directly to `Command::new`.
 
 ## Code location
 
