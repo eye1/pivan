@@ -77,11 +77,6 @@ export function SelectPickerModal({
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      onClose();
-      return;
-    }
     if (e.key === "ArrowDown" && filtered.length > 0) {
       e.preventDefault();
       focusOption(0);
@@ -108,9 +103,6 @@ export function SelectPickerModal({
       if (idx >= 0 && idx < filtered.length) {
         handleSelect(filtered[idx]);
       }
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      onClose();
     }
   };
 
@@ -119,6 +111,12 @@ export function SelectPickerModal({
       <div
         className="modal-card pi-select-picker"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

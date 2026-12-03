@@ -11,8 +11,15 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools/pivan-harness/tests/fixtures"))
 from remote_ci_repair_app import second_epic
 
-GROUP = ".remote-ci-repair-picker"
+DIALOG = '.remote-ci-repair-dialog[role="dialog"][aria-modal="true"]'
+BODY = DIALOG + " .remote-ci-repair-body"
+INDICATOR = ".workspace-ci-indicator--remote"
 ACTION = '.remote-ci-run-entry button[aria-label="Repair Nightly macOS Validation"]'
+CLOSE = DIALOG + ' [data-repair-action="cancel"]'
+CREATE = DIALOG + ' [data-repair-action="create-and-start"]'
+MODEL = DIALOG + ' button[aria-label="Choose model override"]'
+THINKING = DIALOG + ' button[aria-label="Choose thinking override"]'
+PICKER = DIALOG + ' .pi-select-picker[role="dialog"]'
 
 
 def verify(root, output):
@@ -33,6 +40,7 @@ def verify(root, output):
     assert config["scheduler"]["runState"] == "running"
     workers = [json.loads(line) for line in (root / "implementation.jsonl").read_text().splitlines()]
     assert len(workers) == 1 and str(repair) in workers[0]["prompt"]
+    assert (workers[0]["model"], workers[0]["thinking"]) == ("worker", "high")
     assert record["start"]["state"] == "uncertain"
     assert record["start"]["rpcSessionId"] in config["scheduler"]["piSession"]
     assert record["start"]["sessionPath"] == config["scheduler"]["piSessionPath"]
@@ -79,52 +87,86 @@ def main():
         subprocess.run(["git", "-C", str(ws), "add", "--", "epics"], check=True, capture_output=True)
         subprocess.run(["git", "-C", str(ws), "commit", "-m", message], check=True, capture_output=True)
         subprocess.run(["git", "-C", str(ws), "push", "origin", "HEAD:main"], check=True, capture_output=True)
-    def inspect():
-        bridge("focus-selector", ".workspace-ci-indicator--remote")
+    def assert_focused(selector):
+        bridge("raw", json.dumps({"type": "press-arrow-selector", "selector": selector,
+                                  "key": "ArrowDown", "requireFocus": True}))
+    def assert_report_closed():
+        bridge("assert-selector", "body:not(:has(.remote-ci-details))")
+    def open_repair():
+        bridge("click-selector", INDICATOR)
         bridge("focus-selector", ACTION)
         bridge("click-selector", ACTION)
-        bridge("wait-for-selector", GROUP + " select", "15000")
-        bridge("focus-selector", GROUP + " select")
+        assert_focused(DIALOG)
+        assert_report_closed()
+    def close_repair():
+        bridge("click-selector", CLOSE)
+        assert_focused(INDICATOR)
+        assert_report_closed()
+    def inspect():
+        open_repair()
+        bridge("wait-for-selector", DIALOG + " select", "15000")
+    def select_overrides():
+        bridge("click-selector", MODEL)
+        bridge("press-escape-selector", PICKER + " input")
+        bridge("assert-selector", DIALOG + ":not(:has(.pi-select-picker))")
+        bridge("click-selector", MODEL)
+        bridge("wait-for-text", "fixture/worker", "15000", PICKER + ' [role="option"]')
+        bridge("click-selector", PICKER + ' [role="option"]')
+        bridge("assert-text", "fixture/worker", MODEL)
+        bridge("click-selector", THINKING)
+        bridge("assert-text", "high", PICKER + ' [role="option"]:last-child')
+        bridge("click-selector", PICKER + ' [role="option"]:last-child')
+        bridge("assert-text", "high", THINKING)
+    def capture_layout(name, viewport_width):
+        card = bridge("assert-selector", DIALOG)["result"]["bounds"]
+        body = bridge("assert-selector", BODY)["result"]
+        actions = bridge("assert-selector", DIALOG + " > .modal-actions")["result"]["bounds"]
+        assert 0 < card["x"] < card["x"] + card["width"] < viewport_width, card
+        assert body["scrollWidth"] <= body["clientWidth"], body
+        assert body["bounds"]["y"] + body["bounds"]["height"] <= actions["y"], (body, actions)
+        assert actions["y"] + actions["height"] <= card["y"] + card["height"], (actions, card)
+        capture(name)
     about = bridge("get-about-info")["result"]["about"]
     assert Path(about["workspaceRoot"]) == ws and about["buildMode"] == "development"
     (args.evidence / "about.json").write_text(json.dumps(about, indent=2) + "\n")
     if not args.verify_only:
-        bridge("focus-selector", ".workspace-ci-indicator--remote")
+        bridge("focus-selector", INDICATOR)
         bridge("wait-for-text", "Nightly macOS Validation — Failed", "15000", ".remote-ci-details")
         bridge("assert-text", "CI — Passed", ".remote-ci-details")
         report = bridge("raw", json.dumps({"type": "protected-report-smoke", "expectedInstance": about["devInstanceId"]}))
         (args.evidence / "report-copy.json").write_text(json.dumps(report, indent=2) + "\n")
+        capture("report-before-repair")
         inspect()
         original_epic = ws / "epics/E9999-test-epic"
         assert "**Status:** ✅ Done" in (original_epic / "epic.md").read_text()
-        bridge("assert-selector", GROUP + ' select option[value="' + str(original_epic) + '"]:checked')
-        bridge("assert-selector", GROUP + ' select:not(:has(option[value$="E7777-unrelated"]))')
+        bridge("assert-selector", DIALOG + ' select option[value="' + str(original_epic) + '"]:checked')
+        bridge("assert-selector", DIALOG + ' select:not(:has(option[value$="E7777-unrelated"]))')
         capture("single-done-owner")
-        bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
+        close_repair()
         if args.no_jobs:
             provider = root / "provider.json"
             original_provider = provider.read_bytes()
             for inventory, expected in (("unavailable", "inventory unavailable"), ("oversize", "bounded page/job limits")):
                 provider.write_text(json.dumps({**json.loads(original_provider), "inventory": inventory}))
-                bridge("click-selector", ACTION)
-                bridge("wait-for-text", expected, "15000", GROUP)
-                bridge("assert-text", "Inspection created no task or worker", GROUP)
+                open_repair()
+                bridge("wait-for-text", expected, "15000", DIALOG)
+                bridge("assert-text", "Inspection created no task or worker", DIALOG)
                 capture("inventory-" + inventory)
-                bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
+                close_repair()
                 assert not list((ws / ".git/pivan-remote-ci-repairs").glob("*.json"))
             provider.write_text(json.dumps({**json.loads(original_provider), "noJobs": True}))
             inspect()
-            bridge("assert-text", "Attempt 2 failed with no jobs. Cause unavailable.", GROUP)
-            bridge("assert-text", "run diagnostics", GROUP)
+            bridge("assert-text", "Attempt 2 failed with no jobs. Cause unavailable.", DIALOG)
+            bridge("assert-text", "run diagnostics", DIALOG)
             capture("no-jobs-diagnosis")
-            bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
+            close_repair()
         assert not (root / "implementation.jsonl").exists()
         assert len(list((ws / "epics/E9999-test-epic").glob("T*"))) == 1
         original_epic = ws / "epics/E9999-test-epic"; second = second_epic(ws)
         catalog = (original_epic / "repos.json").read_text()
         commit("Fixture second explicit destination")
         inspect(); capture("multiple-epics")
-        bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
+        close_repair()
         for name, body, expected in (
             ("no-owner", catalog.replace("repair-fixture", "unrelated"), "No matching owning epic"),
             ("missing-base", catalog.replace('"base": "main"', '"base": "release/x"'), "saved CI setup absent for exact repository/base"),
@@ -134,45 +176,67 @@ def main():
             for epic in (original_epic, second): (epic / "repos.json").write_text(body)
             commit("Fixture routing contrast " + name)
             inspect()
-            bridge("wait-for-text", expected, "15000", GROUP)
-            bridge("assert-selector", GROUP + ' [data-repair-action="create-and-start"]:disabled')
-            bridge("assert-selector", GROUP + ' select:not(:has(option[value]:not([value=""])))')
+            bridge("wait-for-text", expected, "15000", DIALOG)
+            bridge("assert-selector", CREATE + ":disabled")
+            bridge("assert-selector", DIALOG + ' select:not(:has(option[value]:not([value=""])))')
             capture(name)
-            bridge("scroll-selector", ".status-details-text", "10000")
+            bridge("scroll-selector", BODY, "10000")
             capture(name + "-scrolled")
-            bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
+            close_repair()
             assert "**Status:** ✅ Done" in (second / "epic.md").read_text()
             assert not (root / "implementation.jsonl").exists()
             assert not list((ws / ".git/pivan-remote-ci-repairs").glob("*.json"))
         for epic in (original_epic, second): (epic / "repos.json").write_text(catalog)
         commit("Fixture restore explicit setup")
-        inspect(); bridge("set-input-value", GROUP + " select", str(second))
-        bridge("assert-selector", GROUP + ' [data-repair-action="create-and-start"]:enabled')
+        inspect(); bridge("set-input-value", DIALOG + " select", str(second))
+        bridge("assert-selector", CREATE + ":enabled")
         assert "**Status:** ✅ Done" in (second / "epic.md").read_text()
-        bridge("raw", json.dumps({"type": "set-window-bounds", "width": 1100, "height": 1000}))
-        capture("constrained-picker")
-        bridge("scroll-selector", ".status-details-text", "10000")
-        capture("constrained-picker-scrolled")
-        bridge("click-selector", GROUP + ' [data-repair-action="create-and-start"]')
-        bridge("wait-for-text", "confirmed", "30000", GROUP); capture("confirmed")
-        bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
-        inspect(); bridge("set-input-value", GROUP + " select", str(original_epic))
-        bridge("click-selector", GROUP + ' [data-repair-action="create-and-start"]')
-        bridge("wait-for-text", "uncertain", "15000", GROUP); capture("duplicate-retained")
-        bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
+        select_overrides()
+        default = bridge("raw", '{"type":"get-window-bounds"}')["result"]["layout"]
+        capture_layout("modal-overrides-default", default["viewportWidth"])
+        dpr = default["devicePixelRatio"]
+        bridge("raw", json.dumps({"type": "set-window-bounds", "width": round(1080 * dpr), "height": round(720 * dpr)}))
+        narrow = bridge("raw", '{"type":"get-window-bounds"}')["result"]["layout"]
+        assert narrow["viewportWidth"] < default["viewportWidth"], (default, narrow)
+        capture_layout("modal-overrides-narrow", narrow["viewportWidth"])
+        bridge("click-selector", CREATE)
+        bridge("wait-for-text", "confirmed", "30000", DIALOG); capture("confirmed")
+        close_repair()
+        inspect(); bridge("set-input-value", DIALOG + " select", str(original_epic))
+        bridge("click-selector", CREATE)
+        bridge("wait-for-text", "uncertain", "15000", DIALOG); capture("duplicate-retained")
+        close_repair()
         provider = root / "provider.json"; original_provider = provider.read_bytes()
         try:
             changed = json.loads(original_provider); changed.update(attempt=3, status="in_progress", conclusion=None); provider.write_text(json.dumps(changed))
-            bridge("click-selector", ACTION)
-            bridge("wait-for-text", "current attempt 3 is running", "15000", GROUP); capture("stale-attempt")
-            bridge("click-selector", GROUP + ' [data-repair-action="cancel"]')
+            open_repair()
+            bridge("wait-for-text", "current attempt 3 is running", "15000", DIALOG); capture("stale-attempt")
+            close_repair()
             changed = json.loads(original_provider); changed["conclusion"] = "success"; provider.write_text(json.dumps(changed))
-            bridge("click-selector", ACTION)
-            bridge("wait-for-text", "recovered", "15000", GROUP)
-            bridge("scroll-selector", ".status-details-text", "10000")
+            open_repair()
+            bridge("wait-for-text", "recovered", "15000", DIALOG)
+            bridge("scroll-selector", BODY, "10000")
             capture("recovered-refusal")
+            close_repair()
         finally:
             provider.write_bytes(original_provider)
+        if args.no_jobs:
+            incomplete = json.dumps({"schemaVersion": 1, "repositories": json.loads(catalog)["repositories"]})
+            for index in range(18):
+                extra = ws / "epics" / f"E{8800 + index}-missing-setup"
+                extra.mkdir()
+                (extra / "epic.md").write_text("# Missing saved CI setup\n\n**Status:** ✅ Done\n")
+                (extra / "repos.json").write_text(incomplete)
+            commit("Fixture long destination diagnostics")
+            inspect()
+            bridge("assert-text", "E8817-missing-setup", DIALOG)
+            actions_before = bridge("assert-selector", DIALOG + " > .modal-actions")["result"]["bounds"]
+            capture_layout("modal-diagnostics-top", narrow["viewportWidth"])
+            scrolled = bridge("scroll-selector", BODY, "10000")["result"]
+            assert scrolled["scrollTop"] > 0 and scrolled["scrollHeight"] > scrolled["clientHeight"], scrolled
+            assert bridge("assert-selector", DIALOG + " > .modal-actions")["result"]["bounds"] == actions_before
+            capture_layout("modal-diagnostics-scrolled", narrow["viewportWidth"])
+            close_repair()
     proof = verify(root, args.evidence / "proof.json")
     print(json.dumps({key: proof[key] for key in ("result", "taskPath", "workerCount", "failedJobs", "limits")}, indent=2))
 

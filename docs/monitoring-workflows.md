@@ -462,17 +462,19 @@ Repair is an explicit ordinary owning task, not a branch-monitor effect. It is
 offered as an adjacent Repair action on each exact failed protected-run link,
 in place of receipt-bound Task Details/feature repair. Passed/pending/unavailable
 links get none; parent/job entries positively bound to one run lead to its whole-run
-owner. Preserve each link's verdict/order/href and complete report Copy; action/picker
+owner. Preserve each link's verdict/order/href and complete report Copy; repair
 status never enters copied report data. No action occurs on hover, focus, polling,
-Copy or dismissal. The small picker names the workflow and repository/base, explicitly
-selects a verified owning epic and offers optional model/thinking controls for the
-repair worker, one final Create and start gesture, Cancel and honest local status.
-The shared picker keeps its existing default/auth/uncertainty semantics; choices
-reset on a fresh inspection and never change global settings. They remain live GUI
-intent, forwarded only to normal Kanban Start before its initial prompt, not part of
-the inspection token, publication payload or deterministic repair key. Nested picker
-Escape returns to repair selection without dismissing the report; cancelling repair
-before the final gesture publishes/starts nothing. Canonical Done owners are admissible without
+Copy or dismissal. Clicking **Repair** closes the report and opens a centered dialog
+naming the workflow and repository/base. Select a verified owning epic, optionally
+choose the repair worker's model and thinking, then **Create and start repair** or
+**Cancel**. Diagnostics scroll within the dialog without moving the actions. The
+shared pickers keep their default/auth/uncertainty semantics; choices reset on a
+fresh inspection and never change global settings. They remain live GUI intent,
+forwarded only to normal Kanban Start before its initial prompt, not part of the
+inspection token, publication payload or deterministic repair key. Escape closes
+an open model/thinking picker first. Escape or Cancel before the final gesture
+publishes/starts nothing; creation cannot be dismissed. Close returns focus to the
+Remote CI indicator without reopening the report. Canonical Done owners are admissible without
 reopening them during inspection; unrelated active epics are not options. Exact failed branch selects
 the saved base, including slash-containing branches, never a default-main fallback.
 Single verified catalog candidate may preselect; multiple/zero never default to an
@@ -487,7 +489,7 @@ No original task/receipt is required or fabricated. PR/feature/unprotected, stal
 recovered, ambiguous, partial or incompatible input refuses before affected effects.
 A complete empty job inventory on an adverse run is distinct from unavailable
 inventory: an explicit bounded no-job run failure (cause unavailable) can form the
-ordinary owning task. The existing picker names the failed attempt, links exact run
+ordinary owning task. The dialog names the failed attempt, links exact run
 diagnostics and offers the same explicit epic/Create and start/Cancel controls. No
 startup cause, job identity, passing result or rerun authority is invented. Newer
 running/provider-success attempts get current-state/refresh refusals without replacing

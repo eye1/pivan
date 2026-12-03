@@ -193,12 +193,16 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
   --run-dir "$PIVAN_TASK_SCRATCH/disposable/repairsmoke"
 ```
 
-Use fresh fixture/instance/ports for another run. The script opens the actual Remote CI report and exact failed nightly action,
-asserts report-only Copy, single/multiple/zero verified candidate selection with Done
-owners and an excluded active unrelated epic, Cancel/no mutation, distinct no-owner,
+Run once without `--no-jobs` and once with it, using a fresh fixture, instance and
+ports for each run. The script opens the Remote CI report, asserts report-only
+Copy, then opens the exact failed nightly Repair dialog and confirms the report
+closes. It checks single/multiple/zero verified candidates with Done owners and an
+excluded active unrelated epic, Cancel/no mutation, and the distinct no-owner,
 missing exact-base (`release/x` versus failed `main`), missing setup and unavailable
-verification states with creation disabled, constrained/scrolled picker, create-and-start into the explicitly
-chosen second epic and normal positive prompt ACK. A duplicate gesture choosing a
+verification states with creation disabled. It selects a fixture model and
+thinking level, captures the dialog at default and minimum supported width, and
+confirms the explicitly chosen second epic and overrides reach normal Start and
+positive prompt ACK. A duplicate gesture choosing a
 different epic retains the same owner without another worker. Stale/higher-attempt
 and recovered-after-observation inputs refuse rather than manufacture new failure
 or Start authority. The default scenario's complete emitted packets retain duplicate-label job IDs and the
@@ -217,10 +221,13 @@ Bounded bridge evidence, real Git/private-record/scheduler identities and unique
 captures are retained. The unrelated observation-reference packet/controls/history
 must remain byte-identical and receipt-less. Local Check has no visible badge when
 there is no reportable result; its independent unchanged owner/connected tests remain
-separate. Focus moves into the stable picker group during inspection/creation/results
-so disabled initiating controls cannot abandon/dismiss the nonmodal report. Cancellation
-before normal dispatch retains publication without a fallback worker. `--verify-only` observes the retained same fixture without replaying effects.
-Read the images and record local smoke assets; source fixtures prove neither real
+separate. Inspection focuses the dialog; nested picker Escape closes only the
+picker, and closing Repair returns focus to the indicator without reopening the
+report. The `--no-jobs` run also scrolls a long destination diagnostic list and
+checks that the action row stays in place. Cancellation
+before normal dispatch retains publication without a fallback worker. `--verify-only`
+observes the retained same fixture without replaying effects.
+Inspect the captures for overlap and clipping and record local smoke evidence; source fixtures prove neither real
 GitHub/Pi behavior, trusted native input nor installed adoption. Separate disposable
 resource fixtures prove owning receipts/categories/closure and nonexclusive reuse
 refusal without live resource deletion.
