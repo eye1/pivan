@@ -23,8 +23,6 @@ from checklist_dependencies import blocker_refs, status_with_blockers
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = WORKSPACE / "README.md"
 
-COL_PROGRESS = 3
-COL_STATUS = 4
 TASK_TABLE_HEADER = "| # | Slug | Progress | Status |"
 TASK_TABLE_SEPARATOR = "|---|---|---|---|"
 TASK_TABLE_HEADER_RE = re.compile(

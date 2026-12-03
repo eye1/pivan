@@ -143,7 +143,7 @@ def command(args):
     return result.stdout
 
 
-def read_task(root, task, now=None, provenance=None, *, scheduled=False, full_repositories=False, scratch=False):
+def read_task(root, task, now=None, provenance=None, *, scheduled=False, scratch=False):
     task_workspace(task, root)
     no_symlink_components(task / "checklist.md", root)
     from task_completion import read_regular
@@ -196,36 +196,6 @@ def protected(task, metadata):
         return "live or unresolved session/scheduler"
     if (metadata.get("remoteCi") or {}).get("activeRequests"):
         return "unresolved Remote CI work"
-    return None
-
-
-def participant_conflict(app_pid, root):
-    from task_retention_processes import conflict
-    return conflict(root, command, app_pid)
-
-
-def worktree_participant_conflict(app_pid, root, resources=()):
-    from task_retention_processes import conflict
-    return conflict(root, command, app_pid, paths=[root, *resources])
-
-
-def worktree_live_use(root, task, resources, app_pid=None):
-    from task_retention_processes import file_use
-    return (worktree_participant_conflict(app_pid, root, resources)
-            or file_use(command, [task, *resources]))
-
-
-def live_use(root, task, resources, app_pid=None):
-    conflict = participant_conflict(app_pid, root)
-    if conflict:
-        return conflict
-    prefixes = [str(task), *(str(path) for path in resources)]
-    files = command(["lsof", "-nP", "-F", "n"]).splitlines()
-    if f"p{os.getpid()}" not in files:
-        raise ValueError("incomplete open-file ownership probe")
-    for line in files:
-        if line.startswith("n/") and any(line[1:] == prefix or line[1:].startswith(prefix + "/") for prefix in prefixes):
-            return "live process file/cwd use"
     return None
 
 

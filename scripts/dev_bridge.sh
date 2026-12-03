@@ -16,7 +16,7 @@ Usage:
   scripts/dev_bridge.sh get-dom-stats
   scripts/dev_bridge.sh get-about-info
   scripts/dev_bridge.sh get-rendering-status <expected-about-json-file> [sample-ms]
-  scripts/dev_bridge.sh memory-diagnostic-export [profiler-limit]
+  scripts/dev_bridge.sh memory-diagnostic-export
   scripts/dev_bridge.sh open-about
   scripts/dev_bridge.sh open-cockpit
   scripts/dev_bridge.sh toggle-cockpit
@@ -288,20 +288,18 @@ HELP
       ;;
     memory-diagnostic-export)
       cat <<'HELP'
-Usage: scripts/dev_bridge.sh memory-diagnostic-export [profiler-limit]
+Usage: scripts/dev_bridge.sh memory-diagnostic-export
 
 Export bounded, redacted memory diagnostics: build identity, footprint buckets, process
-summaries, DOM and session counters, and a UI-profiler summary. Read-only.
+summaries, and DOM, session and ownership counters. Read-only.
 
-Arguments:
-  profiler-limit  integer number of profiler rows; the app uses 15 when omitted.
 Mode: full bridge or production capture-only. This is the supported way to observe an
   already-running production app without restarting it.
 Result: result.export (schema pivan.memory-diagnostic.v2). The wrapper waits up to 20000 ms.
 Limit: no prompts, transcripts, tool bodies, file contents or secrets are included. It is not
   a heap snapshot. Interpretation: docs/dev-bridge/diagnostics.md
 Example:
-  scripts/dev_bridge.sh memory-diagnostic-export 15 > "$OUT/memory-diagnostic-export.json"
+  scripts/dev_bridge.sh memory-diagnostic-export > "$OUT/memory-diagnostic-export.json"
 HELP
       ;;
     open-about)
@@ -815,10 +813,8 @@ except (ValueError, TypeError, KeyError, AttributeError, OSError) as error:
     sys.exit(2)' "$2" "${3-250}" | while IFS= read -r json; do post_json "$json"; done
     ;;
   memory-diagnostic-export)
-    if [ $# -gt 2 ]; then usage >&2; exit 2; fi
-    pivan_python -c 'import json,sys; payload={"type":"memory-diagnostic-export","responseTimeoutMs":20000};
-if len(sys.argv) > 1 and sys.argv[1]: payload["limit"] = int(sys.argv[1])
-print(json.dumps(payload))' "${2:-}" | while IFS= read -r json; do post_json "$json"; done
+    if [ $# -ne 1 ]; then usage >&2; exit 2; fi
+    post_json '{"type":"memory-diagnostic-export","responseTimeoutMs":20000}'
     ;;
   close-pi-session)
     if [ $# -gt 2 ]; then usage >&2; exit 2; fi

@@ -253,13 +253,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     generate_workspace_scaffold_manifest()?;
 
     println!("cargo:rerun-if-changed=src/dock_icon.m");
-    println!("cargo:rerun-if-changed=src/web_inspector.m");
     println!("cargo:rerun-if-changed=src/webkit_snapshot.m");
     println!("cargo:rerun-if-changed=src/lifecycle_observers.m");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         let mut build = cc::Build::new();
         build.file("src/dock_icon.m");
-        build.file("src/web_inspector.m");
         build.file("src/webkit_snapshot.m");
         build.file("src/lifecycle_observers.m");
         build.flag("-fobjc-arc");

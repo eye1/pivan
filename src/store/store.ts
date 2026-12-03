@@ -13,7 +13,6 @@ import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { ciMonitorSlice } from "../features/monitoring/state/ciMonitorSlice";
 import { remoteCiMonitorSlice } from "../features/monitoring/state/remoteCiMonitorSlice";
 import { actionLogMiddleware } from "./middleware/actionLog";
-import { uiProfilerMiddleware } from "./middleware/uiProfiler";
 import { getPivanStorageItem } from "../lib/pivanStorage";
 import { cockpitReadModelLifetimeMiddleware } from "../features/cockpit/state/readModelLifetime";
 
@@ -38,7 +37,7 @@ export const store = configureStore({
     const override = getPivanStorageItem("state-log");
     const defaultOverride = import.meta.env.VITE_PIVAN_STATE_LOG_DEFAULT;
     const devDefaultEnabled = import.meta.env.DEV && defaultOverride !== "off";
-    chain.push(cockpitReadModelLifetimeMiddleware, uiProfilerMiddleware);
+    chain.push(cockpitReadModelLifetimeMiddleware);
     if ((devDefaultEnabled && override !== "force-off") || override === "force-on") {
       chain.push(actionLogMiddleware);
     }

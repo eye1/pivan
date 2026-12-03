@@ -27,7 +27,6 @@ def test_helper_does_not_duplicate_native_automatic_cadence(workspace, monkeypat
 @pytest.mark.parametrize("outcome", ["quiescent", "live", "malformed", "cancelled"])
 def test_historical_receipt_sweep_preserves_resources_and_outcomes(workspace, monkeypatch, outcome):
     from task_resource_fence import state_directory
-    from task_retention_processes import conflict
     root, task, scratch = workspace
     (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
     git(root, "add", ".")
@@ -52,7 +51,6 @@ def test_historical_receipt_sweep_preserves_resources_and_outcomes(workspace, mo
         return original_command(args)
 
     monkeypatch.setattr(retention, "command", command)
-    monkeypatch.setattr(retention, "participant_conflict", lambda app_pid, root: conflict(root, command, app_pid))
     if outcome == "cancelled":
         monkeypatch.setattr(retention, "_CANCELLED", True)
     result = retention.sweep(root, apply=True, now=NOW)
@@ -117,8 +115,8 @@ def test_unobserved_reopen_reclose_changes_committed_generation(workspace):
     assert scratch.exists()
 
 
-@pytest.mark.parametrize("protection", ["lock", "repository", "tracked", "live"])
-def test_expired_scratch_ignores_removed_activity_content_vetoes(workspace, monkeypatch, protection):
+@pytest.mark.parametrize("protection", ["lock", "repository", "tracked"])
+def test_expired_scratch_ignores_removed_activity_content_vetoes(workspace, protection):
     root, task, scratch = workspace
     proven_close(root, task)
     retention.sweep(root, apply=True, now=NOW)
@@ -129,8 +127,6 @@ def test_expired_scratch_ignores_removed_activity_content_vetoes(workspace, monk
     elif protection == "tracked":
         git(root, "add", "-f", str(scratch / "evidence.log"))
         git(root, "commit", "-m", "durable evidence")
-    else:
-        monkeypatch.setattr(retention, "live_use", lambda *_args: "active process")
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
     assert result["counts"]["deleted"] == 1, result
     assert not scratch.exists()
@@ -234,14 +230,12 @@ def test_corrupt_grace_record_cannot_expire_early(workspace):
     assert scratch.exists()
 
 
-def test_parent_loss_and_incompatible_participant_preserve_resources(workspace, monkeypatch):
+def test_parent_loss_preserves_resources(workspace, monkeypatch):
     root, _, scratch = workspace
-    monkeypatch.setattr(retention, "participant_conflict", lambda *_args: "older participant")
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["skipped"] == 1
     assert (root / "tmp/.pivan-maintenance/retention-v1.json").exists()
     assert "closure timestamp unavailable" in result["items"][0]["reason"]
-    monkeypatch.setattr(retention, "participant_conflict", lambda *_args: None)
     monkeypatch.setattr(retention.os, "getppid", lambda: 42)
     result = retention.sweep(root, apply=True, now=NOW, app_pid=43)
     assert result["counts"]["cancelled"] == 1

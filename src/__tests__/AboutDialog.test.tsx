@@ -34,12 +34,6 @@ vi.mock("../services/taskRetention", () => ({
 vi.mock("../services/about", () => ({
   getAboutInfo: mockGetAboutInfo,
   getRuntimeCliTools: mockGetRuntimeCliTools,
-  getWebInspectorStatus: vi.fn(async () => ({ available: true, enabled: false, reason: null })),
-  setWebInspectorEnabled: vi.fn(async (enabled: boolean) => ({
-    available: true,
-    enabled,
-    reason: null,
-  })),
 }));
 
 vi.mock("../services/workspace", () => ({
@@ -497,16 +491,9 @@ describe("AboutDialog", () => {
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
     expect(screen.getByText(/Build mode: development/)).toBeTruthy();
-    const diagnostics = screen.getByRole("heading", { name: "Diagnostics" }).closest("section");
-    expect(diagnostics).toContainElement(screen.getByRole("group", { name: "Web Inspector" }));
-    expect(diagnostics).toContainElement(
-      screen.getByRole("heading", { level: 4, name: "Web Inspector memory capture" }),
-    );
     expect(screen.queryByText("No startup warnings")).toBeNull();
     expect(screen.queryByLabelText("Startup diagnostics")).toBeNull();
     expect(screen.queryByText(/Warning-only readiness findings/)).toBeNull();
-    expect(screen.queryByText("Inspection disabled.")).toBeNull();
-    expect(screen.getByRole("button", { name: "Enable Web Inspector" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
     await waitFor(() =>
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
@@ -623,7 +610,6 @@ describe("AboutDialog", () => {
         }),
       ).not.toBeInTheDocument();
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Enable Web Inspector" })).toBeInTheDocument();
       if (action === "Escape") fireEvent.keyDown(window, { key: "Escape" });
       else if (action === "backdrop") fireEvent.click(screen.getByRole("presentation"));
       else fireEvent.click(screen.getByRole("button", { name: action }));

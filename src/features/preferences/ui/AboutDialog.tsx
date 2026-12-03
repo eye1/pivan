@@ -17,7 +17,6 @@ import {
 } from "../domain/aboutSummary";
 import { useAppSelector } from "../../../store/hooks";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
-import { WebInspectorControl } from "./WebInspectorControl";
 import { WorkspaceDriftIndicator } from "./WorkspaceDriftIndicator";
 
 import { copyDiagnosticText } from "./copyDiagnosticText";
@@ -300,7 +299,6 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
               </span>
             )}
           </div>
-          <WebInspectorControl />
           <div id="about-diagnostics-body" className="about-diagnostics-panel">
             {startupWarnings.length > 0 && (
               <div className="about-startup-diagnostics" aria-label="Startup diagnostics">

@@ -6,7 +6,6 @@ import pytest
 from fixtures import async_ci_native
 from fixtures.async_ci_workspace import fixture
 import test_rh_task_finalize as lifecycle
-import test_rh_kanban_remote_ci as remote
 import test_rh_kanban_terminal_state as terminal
 
 
@@ -50,17 +49,6 @@ def test_lifecycle_inspection_cannot_clear_or_certify_saved_action_facts(tmp_pat
     before = (task / "kanban.json").read_bytes()
     result = terminal.mod.verify(task / "kanban.json", task / "checklist.md", [terminal.mod.parse_pr_item(pr)])
     assert result.outcome == "close-eligible"
-    assert (task / "kanban.json").read_bytes() == before
-    request = {"requiredSha": "exact-head"}
-    with pytest.raises(RuntimeError, match="explicit grant missing"):
-        remote.mod.validate_delegation_authority(raw, request)
-    request["mergeDelegation"] = {"state": "granted", "generation": 1,
-                                  "headSha": "exact-head", "executionStartedAt": None}
-    if observation in {"pause", "stop"}:
-        with pytest.raises(RuntimeError, match="Stop/Pause"):
-            remote.mod.validate_delegation_authority(raw, request, 1)
-    else:
-        remote.mod.validate_delegation_authority(raw, request, 1)
     assert (task / "kanban.json").read_bytes() == before
 
 

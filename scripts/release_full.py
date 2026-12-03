@@ -19,7 +19,6 @@ from datetime import date
 from typing import Any, Iterable
 
 CATEGORIES = ["Added", "Changed", "Fixed", "Removed", "Security", "Internal"]
-APP_NAME = "Pivan.app"
 RELEASES_DIR = pathlib.Path("release-notes/releases")
 VERSION_HEADING_PATTERN = re.compile(r"^## (?P<version>\d+\.\d+\.\d+) — (?P<date>\d{4}-\d{2}-\d{2})$", re.MULTILINE)
 
