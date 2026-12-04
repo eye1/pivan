@@ -9,14 +9,14 @@ import pytest
 from workspace_publish_fixture import PACKAGE, REF, git, invoke, repository as repository
 
 
-@pytest.mark.parametrize("endpoint", ["source", "destination"])
-def test_unstaged_rename_requires_both_endpoints(repository, endpoint):
-    root, _ = repository
+def test_unstaged_rename_requires_both_endpoints(repository):
+    root, remote = repository
     (root / REF).rename(root / "moved.md")
     before = git(root, "rev-parse", "HEAD")
-    _, refused = invoke(root, "--message", "Rename", "--path", REF if endpoint == "source" else "moved.md")
-    assert refused["state"] == "refused" and "rename" in refused["failure"].lower(), refused
-    assert git(root, "rev-parse", "HEAD") == before
+    for endpoint in (REF, "moved.md"):
+        _, refused = invoke(root, "--message", "Rename", "--path", endpoint)
+        assert refused["state"] == "refused" and "rename" in refused["failure"].lower(), refused
+        assert git(root, "rev-parse", "HEAD") == before == git(remote, "rev-parse", "refs/heads/main")
     result, accepted = invoke(root, "--message", "Rename both", "--path", REF, "--path", "moved.md")
     assert result.returncode == 0 and accepted["state"] == "published", accepted
 

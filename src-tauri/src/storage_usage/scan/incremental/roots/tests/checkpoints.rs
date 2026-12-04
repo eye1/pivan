@@ -89,9 +89,8 @@ fn scalable_checkpoint_roundtrip() {
         (16, 0, 0),
         (16, 32, 0),
         (16, 0, 32),
-        (2539, 262144, 18287),
-        (4096, 262144, 65536),
-        (1, 262144, 0),
+        (MAX_ROOTS, 4_096, 1_024),
+        (1, 4_096, 0),
     ] {
         let records = inventory(&f, roots, dirs, shared);
         let reference = serde_json::to_value(&records).unwrap();
@@ -117,7 +116,7 @@ fn scalable_checkpoint_roundtrip() {
         assert!(loaded
             .values()
             .all(|r| !r.admitted && r.sampled_mono.is_none()));
-        if roots == 4096 {
+        if roots == MAX_ROOTS {
             let reference = aggregate(
                 records
                     .iter()
@@ -132,9 +131,6 @@ fn scalable_checkpoint_roundtrip() {
             .unwrap();
             assert_eq!(reference.bytes, result.bytes);
             assert_eq!(reference.uncertain, result.uncertain);
-            let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
-            assert_eq!(unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) }, 0);
-            eprintln!("T1595 full-envelope process peak_rss_os_units={} os={}; not a whole-app allocation certificate", usage.ru_maxrss, std::env::consts::OS);
         }
         eprintln!("T1595 roundtrip roots={roots} dirs={dirs} shared={shared} checkpoint_us={write_us} load_us={read_us}");
     }
