@@ -277,7 +277,6 @@
         "src/types.ts",
         "src/types/gitPreview.ts",
         "src/types/mark.js.d.ts",
-        "src/types/mjs-modules.d.ts",
         "src/types/piRpc.ts",
         "src/types/piRpcDiff.ts",
         "src/types/workspaceSelectionDiagnostics.ts",
