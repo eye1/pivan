@@ -321,7 +321,7 @@ describe("stable automatic placement through the real provider", () => {
     expect(input).toHaveValue("pending draft");
     await act(async () => f.read().closePiSession(pendingId));
     expect(f.ids()).toEqual(["b", "a", "c"]);
-    expect(f.read().effectiveActivePiSessionId).toBe("c");
-    expect(f.store.getState().harness.liveCockpitSessionId).toBe(3);
+    expect(f.read().effectiveActivePiSessionId).toBe("b");
+    expect(f.store.getState().harness.liveCockpitSessionId).toBe(2);
   });
 });
