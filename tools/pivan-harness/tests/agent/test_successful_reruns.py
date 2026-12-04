@@ -7,6 +7,7 @@ import pytest
 import test_rh_kanban_remote_ci as remote
 from fixtures import real_ci_incidents, successful_reruns
 import remote_ci_attempts as attempts
+import remote_ci_observation as observation
 
 mod = remote.mod
 
@@ -22,7 +23,7 @@ def test_captured_rerun_legacy_proof_keeps_original_packet_bytes(tmp_path, task_
     path = task / "kanban.json"
     before = path.read_bytes()
     responses = successful_reruns.load()["responses"]
-    with patch.object(mod, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, responses)):
+    with patch.object(observation, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, responses)):
         results = proof_actions(json.loads(before))
     assert len(results) == count and all(action == "success-cleared" for action, _, _ in results)
     assert path.read_bytes() == before
@@ -54,7 +55,7 @@ def test_captured_rerun_insufficient_legacy_proof_never_clears(tmp_path, fault):
         if "/attempts/1/jobs?" in args[-1] and fault == "foreign-legacy": raw["jobs"][0]["html_url"] += "foreign"
         if "/git/trees/" in args[-1] and fault == "unsupported-tree":
             next(i for i in raw["tree"] if i["path"] == ".github/workflows/ci.yaml")["sha"] = "unknown"
-    with patch.object(mod, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, responses)):
+    with patch.object(observation, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, responses)):
         results = proof_actions(json.loads(before))
     recovered = fault in {"skip-failed", "unsupported-tree"}
     assert sum(action == "success-cleared" for action, _, _ in results) == (2 if recovered else 0)
@@ -129,7 +130,7 @@ def test_failed_only_legacy_proof_uses_actual_prior_passes_not_synthetic_jobs(tm
                 data["responses"][json.dumps([args[0], args[-1].replace("/attempts/2", "/attempts/3")], separators=(",", ":"))] = {"data": replacement}
     task = current_ci_cohort.setup(tmp_path, dataset=data)["T1372"]
     before = (task / "kanban.json").read_bytes()
-    with patch.object(mod, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, data["responses"])):
+    with patch.object(observation, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, data["responses"])):
         results = proof_actions(json.loads(before))
     recovered = fault in {None, "missing-failed-replacement", "changed-input"}
     assert sum(action == "success-cleared" for action, _, _ in results) == (2 if recovered else 0)
@@ -186,7 +187,7 @@ def test_retained_later_attempt_failure_cannot_borrow_older_success(tmp_path):
     before = json.loads((task / "kanban.json").read_text())
     responses = successful_reruns.load()["responses"]
     after = copy.deepcopy(before)
-    with patch.object(mod, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, responses)):
+    with patch.object(observation, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, responses)):
         for action, _, proof in proof_actions(before):
             assert action == "success-cleared"
             after["remoteCi"]["runHistory"].extend(proof if isinstance(proof, list) else [proof])

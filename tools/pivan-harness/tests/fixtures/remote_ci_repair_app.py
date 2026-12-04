@@ -176,15 +176,8 @@ def main():
     from branch_health_provider import Provider
     branch_health.Provider = lambda: Provider(query=lambda endpoint: query(workspace, ["api", endpoint]))
     branch_health.now_iso = lambda: "2026-11-03T00:02:00Z"
-    actual_load = app.load_domain
-    def load(relative):
-        value = actual_load(relative)
-        if relative == "agent/remote_ci_repair_tasks.py":
-            value.module("rh-kanban-remote-ci")._run_gh_json = lambda args, timeout: query(workspace, args, timeout)
-        elif relative == "agent/rh-kanban-remote-ci.py":
-            value._run_gh_json = lambda args, timeout: query(workspace, args, timeout)
-        return value
-    app.load_domain = load
+    import remote_ci_observation as observation
+    observation._run_gh_json = lambda args, timeout: query(workspace, args, timeout)
     assert sys.argv[1:] == ["app"]
     return app.main([], json.loads((REPO / "package.json").read_text())["version"])
 
