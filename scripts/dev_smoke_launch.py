@@ -425,13 +425,18 @@ def start(args) -> int:
         return start_admitted(args, target, build_fd)
 
 
+def write_interpreter_launcher(path: Path, interpreter: str, body: Path) -> None:
+    path.write_text(f"#!/bin/sh\nexec {shlex.quote(interpreter)} {shlex.quote(str(body))} \"$@\"\n", encoding="utf-8")
+    path.chmod(0o700)
+
+
 def install_comparison_provider(run: Path, fixture: Path, env: dict[str, str]) -> None:
     provider = fixture / ".comparison-provider.json"
     if provider.is_symlink() or not provider.is_file():
         raise ValueError("Git comparison provider fixture missing or redirected")
-    adapter = run / "bin/gh"
-    adapter.write_text(
-        f"#!{sys.executable}\nimport json,pathlib,sys,subprocess\n"
+    body = run / "gh-comparison.py"
+    body.write_text(
+        "import json,pathlib,sys,subprocess\n"
         "if sys.argv[1:] == ['--version']:\n print('gh version 2.98.0 (synthetic comparison fixture)'); sys.exit(0)\n"
         "if sys.argv[1:3] != ['api','graphql']:\n sys.exit('Unsupported fixture provider command')\n"
         f"data=json.loads(pathlib.Path({str(provider)!r}).read_text())\n"
@@ -448,7 +453,7 @@ def install_comparison_provider(run: Path, fixture: Path, env: dict[str, str]) -
         "ref=None if data.get('unpublished') else {'target':{'oid':head,'associatedPullRequests':{'pageInfo':{'hasNextPage':data.get('hasNextPage',False)},'nodes':nodes}}}\n"
         "print(json.dumps({'data':{'repository':{'ref':ref}}}))\n"
     )
-    adapter.chmod(0o700)
+    write_interpreter_launcher(run / "bin/gh", sys.executable, body)
     env["PIVAN_MANAGED_GIT_TOOLS_ROOT"] = str(run / "fixture-git-tools")
 
 

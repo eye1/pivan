@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -13,7 +14,8 @@ def recover_attempt(command, workspace, root, env):
     shim = root / "attempt-git"
     shim.mkdir()
     wrapper = shim / "git"
-    wrapper.write_text("#!" + sys.executable + "\n" +
+    body = shim / "git-body.py"
+    body.write_text(
         "import os,subprocess,sys\nfrom pathlib import Path\n" +
         f"real={real_git!r}\nmarker=Path({str(root / 'attempt-interference')!r})\n" +
         "args=sys.argv[1:]\n" +
@@ -23,6 +25,7 @@ def recover_attempt(command, workspace, root, env):
         "    subprocess.run([real,'commit','-m','Fixture external operational commit'],check=True)\n" +
         "    raise SystemExit(0)\n" +
         "os.execv(real,[real,*args])\n")
+    wrapper.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable) + " " + shlex.quote(str(body)) + ' "$@"\n')
     wrapper.chmod(0o755)
     result = subprocess.run([*command, "--allow-pending"], cwd=workspace,
                             env={**env, "PATH": str(shim) + os.pathsep + env["PATH"]},
