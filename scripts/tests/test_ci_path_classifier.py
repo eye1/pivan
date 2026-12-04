@@ -55,6 +55,14 @@ class TestCiPathClassifier(unittest.TestCase):
         )
         self.assertIn("skip heavyweight CI", result.reason)
 
+    def test_unsafe_invariant_record_selects_rust_but_other_adrs_stay_docs(self):
+        self.assert_jobs(["docs/adr/0005-unsafe-ffi-invariants.md"], full=True, docs=False, rust=True)
+        for path in ("docs/adr/0004-file-watching-ownership.md", "docs/adr/README.md",
+                     "docs/adr/0005-unsafe-ffi-invariants.md.bak", "other/docs/adr/0005-unsafe-ffi-invariants.md"):
+            with self.subTest(path=path):
+                result = classify_paths([path])
+                self.assertFalse(result.rust_ci, result)
+
     def test_release_notes_only_runs_fragment_validation_without_heavy_jobs(self):
         self.assert_jobs(
             ["release-notes/unreleased/T0612-no-cost-ci-speed-alternatives.md"],
@@ -152,6 +160,7 @@ class TestCiPathClassifier(unittest.TestCase):
         ownership = {
             "scripts/check-rust-backend-guardrails.py": ("rust", "src-tauri/src/lib.rs"),
             "scripts/tests/test_rust_backend_guardrails.py": ("rust", "src-tauri/src/lib.rs"),
+            "docs/adr/0005-unsafe-ffi-invariants.md": ("rust", "src-tauri/src/lib.rs"),
             "scripts/coverage.sh": ("node", "src/App.tsx"),
         }
         for path, (domain, source) in ownership.items():

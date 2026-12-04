@@ -114,7 +114,8 @@ class WorkspaceCoverageTests(unittest.TestCase):
                      'src-tauri/crates/pivan-domain/src/task/metadata.rs',
                      'src-tauri/crates/pivan-application/src/task_authority/start.rs',
                      'scripts/check-rust-backend-guardrails.py',
-                     'scripts/tests/test_rust_backend_guardrails.py'):
+                     'scripts/tests/test_rust_backend_guardrails.py',
+                     'docs/adr/0005-unsafe-ffi-invariants.md'):
             self.assertTrue(classify_paths([path]).rust_ci, path)
             self.assertEqual(evaluate([path]).profile, 'rust', path)
 
@@ -939,6 +940,123 @@ impl serde::Serialize for Request {}
         self.assertEqual(guard.check_secret_requests(paths, guard.TestPlacement(paths, paths)), [])
 
 
+class UnsafeInvariantTests(unittest.TestCase):
+    ADR = Path('docs/adr/0005-unsafe.md')
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.src = self.root / 'src-tauri/src'
+
+    def file(self, name, text):
+        path = self.src / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def record(self, *entries):
+        path = self.root / self.ADR
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lines = ['- `src-tauri/src/' + name + '`' + ''.join(
+            (' — ' if i == 0 else ', ') + f'`{call}`' for i, call in enumerate(calls))
+            for name, *calls in entries]
+        path.write_text('# 0005. Unsafe\n\n## Decision\n\n- `flock` must hold.\n\n'
+                        '## Code location\n\n' + '\n'.join(lines) + '\n\n## Notes\n\n- `src-tauri/src/x.rs` — `ignored`\n')
+
+    def check(self):
+        paths = list(self.src.rglob('*.rs'))
+        placement = guard.TestPlacement(paths, [self.src / 'lib.rs'])
+        production = [p for p in paths if p not in placement.tests - placement.production]
+        return guard.check_unsafe_invariants(production, self.root, (self.ADR,))
+
+    def lock_file(self):
+        self.file('lib.rs', 'mod lock;\n')
+        return self.file('lock.rs', '''fn lock(file: &File) -> bool {
+    let fd = file.as_raw_fd();
+    unsafe { libc::flock(fd, libc::LOCK_EX) } == 0 && unsafe { libc::flock(fd, 0) } == 0
+}
+fn generic() -> Item { unsafe { std::mem::zeroed::<Item>() } }
+''')
+
+    def test_listed_calls_strings_comments_and_test_code_pass(self):
+        lock = self.lock_file()
+        lock.write_text(lock.read_text() + '''const TEXT: &str = "unsafe { libc::kill(0, 9) }";
+const RAW: &str = r#"unsafe { libc::kill(0, 9) }"#;
+/* unsafe { libc::kill(0, 9) } */
+#[cfg(test)]
+mod inline {
+    fn probe() { unsafe { libc::kill(0, 9) }; }
+}
+#[cfg(test)]
+mod tests;
+''')
+        self.file('lock/tests.rs', 'fn probe() { unsafe { libc::getpid() }; }\n')
+        self.record(('lock.rs', 'flock', 'zeroed'))
+        self.assertEqual(self.check(), [])
+
+    def test_dereference_and_extern_block_are_recorded_names(self):
+        self.file('lib.rs', 'mod native;\n')
+        self.file('native.rs', '''unsafe extern "C" { fn probe(value: *mut i32); }
+fn reset(errno: *mut i32) { unsafe { *errno = 0 }; let ok = unsafe { probe(errno) }; }
+''')
+        self.record(('native.rs', 'probe', '*errno', 'extern "C"'))
+        self.assertEqual(self.check(), [])
+        self.record(('native.rs', 'probe'))
+        self.assertEqual(sorted(e.split(': unsafe call ')[1].split(' has')[0] for e in self.check()),
+                         ['*errno', 'extern "C"'])
+
+    def test_new_call_in_a_listed_file_and_new_file_need_a_reason(self):
+        lock = self.lock_file()
+        lock.write_text(lock.read_text() + 'fn pid() -> i32 { unsafe { libc::getpid() } }\n')
+        self.file('lib.rs', 'mod lock;\nmod signal;\n')
+        self.file('signal.rs', 'fn stop(pid: i32) { unsafe { libc::kill(pid, 15) }; }\n')
+        self.record(('lock.rs', 'flock', 'zeroed'))
+        self.assertEqual(self.check(), [
+            'src-tauri/src/lock.rs: unsafe call getpid has no recorded invariant — add it to '
+            'docs/adr/0005-unsafe.md (pattern section and Code location) or remove the unsafe use',
+            'src-tauri/src/signal.rs: unsafe call kill has no recorded invariant — add it to '
+            'docs/adr/0005-unsafe.md (pattern section and Code location) or remove the unsafe use',
+        ])
+
+    def test_stale_call_and_deleted_or_safe_file_are_reported(self):
+        self.lock_file()
+        self.file('safe.rs', 'const NOTE: &str = "unsafe";\n')
+        self.record(('lock.rs', 'flock', 'zeroed', 'kill'), ('gone.rs', 'kill'), ('safe.rs',))
+        self.assertEqual(self.check(), [
+            'docs/adr/0005-unsafe.md: Code location src-tauri/src/gone.rs does not exist or has no unsafe code '
+            '— remove that entry',
+            'docs/adr/0005-unsafe.md: Code location src-tauri/src/lock.rs lists unsafe call kill that the file '
+            'no longer makes — remove kill from that entry',
+            'docs/adr/0005-unsafe.md: Code location src-tauri/src/safe.rs does not exist or has no unsafe code '
+            '— remove that entry',
+        ])
+
+    def test_unsupported_unsafe_forms_fail_with_location(self):
+        self.file('lib.rs', 'mod forms;\n')
+        self.file('forms.rs', '\npub unsafe fn raw() {}\nunsafe impl Send for Raw {}\n')
+        self.record(('forms.rs',))
+        errors = self.check()
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn('src-tauri/src/forms.rs:2: unsupported unsafe form `unsafe fn raw`', errors[0])
+        self.assertIn('src-tauri/src/forms.rs:3: unsupported unsafe form `unsafe impl Send`', errors[1])
+
+    def test_method_calls_and_constructors_are_not_names(self):
+        self.file('lib.rs', 'mod spawn;\n')
+        self.file('spawn.rs', '''fn inherit(command: &mut Command, fd: i32) {
+    unsafe { command.pre_exec(move || if libc::fcntl(fd, 1) < 0 { Err(last()) } else { Ok(()) }); }
+}
+''')
+        self.record(('spawn.rs', 'fcntl', 'last'))
+        self.assertEqual(self.check(), [])
+
+    def test_real_tree_records_every_production_unsafe_call(self):
+        paths = rust_paths()
+        placement = guard.test_placement(paths)
+        production = [p for p in paths if p not in placement.tests - placement.production]
+        self.assertEqual(guard.check_unsafe_invariants(production), [])
+
+
 class TestPlacementTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -1023,6 +1141,8 @@ fn run() -> bool {
             shutil.copytree(tauri / name, self.root / 'src-tauri' / name)
         for name in ('Cargo.toml', 'Cargo.lock', 'build.rs', 'backend-ownership.json'):
             self.source('src-tauri/' + name, (tauri / name).read_text())
+        for adr in guard.UNSAFE_ADRS:
+            self.source(str(adr), (root / adr).read_text())
         owner = self.root / 'src-tauri/src/app_paths.rs'
         with owner.open('a') as stream:
             stream.write('\nmod placement_probe;\n')

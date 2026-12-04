@@ -655,6 +655,125 @@ def check_forbidden_production_patterns(paths: list[Path]) -> list[str]:
     return violations
 
 
+UNSAFE_ADRS = (Path('docs/adr/0005-unsafe-ffi-invariants.md'),)
+NOT_CALLS = {'if', 'while', 'match', 'return', 'in', 'as', 'for', 'loop', 'move', 'let',
+             'else', 'fn', 'impl', 'dyn', 'where', 'mut', 'ref', 'unsafe', 'break', 'continue',
+             'Some', 'Ok', 'Err'}
+IDENTIFIER = re.compile(r'[^\W\d]\w*')
+
+
+def called_name(tokens: list[str], paren: int) -> tuple[str, bool] | None:
+    i = paren - 1
+    if tokens[i] == '>':
+        depth = 0
+        while i > 0:
+            depth += {'>': 1, '<': -1}.get(tokens[i], 0)
+            if not depth:
+                break
+            i -= 1
+        if depth or i < 2 or tokens[i - 1] != '::':
+            return None
+        i -= 2
+    if not IDENTIFIER.fullmatch(tokens[i]) or tokens[i] in NOT_CALLS:
+        return None
+    return tokens[i], i > 0 and tokens[i - 1] == '.'
+
+
+def dereferenced(tokens: list[str], star: int) -> bool:
+    previous = tokens[star - 1] if star else ''
+    return (star + 1 < len(tokens) and bool(IDENTIFIER.fullmatch(tokens[star + 1]))
+            and tokens[star + 1] not in ('mut', 'const')
+            and not re.search(r'[\w)\]]$', previous))
+
+
+def unsafe_block_names(tokens: list[str]) -> set[str]:
+    calls = [call for i, token in enumerate(tokens) if token == '(' and i
+             if (call := called_name(tokens, i))]
+    free = {name for name, method in calls if not method}
+    derefs = {'*' + tokens[i + 1] for i, token in enumerate(tokens)
+              if token == '*' and dereferenced(tokens, i)}
+    return free or derefs or {name for name, _ in calls}
+
+
+def unsafe_uses(path: Path) -> tuple[set[str], list[str]]:
+    kept = dict(production_lines(path))
+    text = '\n'.join(kept.get(number, '') for number in range(1, max(kept, default=0) + 1))
+    offsets: list[int] = []
+    tokens = rust_tokens(text, offsets)
+    names: set[str] = set()
+    unsupported = []
+    for i, token in enumerate(tokens):
+        if token != 'unsafe':
+            continue
+        found = set()
+        if tokens[i + 1:i + 2] == ['{']:
+            found = unsafe_block_names(tokens[i + 2:group_end(tokens, i + 1)])
+        elif tokens[i + 1:i + 4] == ['extern', '"C"', '{']:
+            found = {'extern "C"'}
+        if not found:
+            line = text.count('\n', 0, offsets[i]) + 1
+            unsupported.append(f'{line}: unsupported unsafe form `{" ".join(tokens[i:i + 3])}`')
+        names |= found
+    return names, unsupported
+
+
+def recorded_unsafe_calls(root: Path, adrs: tuple[Path, ...]) -> tuple[dict[str, tuple[Path, set[str]]], list[str]]:
+    recorded: dict[str, tuple[Path, set[str]]] = {}
+    errors = []
+    for adr in adrs:
+        text = (root / adr).read_text()
+        section = re.search(r'^## Code location\n(.*?)(?=^#{1,2} |\Z)', text, re.S | re.M)
+        if not section:
+            errors.append(f'{adr}: missing Code location section for unsafe invariants')
+            continue
+        for line in section[1].splitlines():
+            tokens = re.findall(r'`([^`]+)`', line) if line.startswith('- ') else []
+            if not tokens or not tokens[0].endswith('.rs'):
+                continue
+            if tokens[0] in recorded:
+                errors.append(f'{adr}: Code location lists {tokens[0]} twice — keep one entry per file')
+            recorded[tokens[0]] = (adr, set(tokens[1:]))
+    return recorded, errors
+
+
+def check_unsafe_invariants(paths: list[Path], root: Path = ROOT,
+                            adrs: tuple[Path, ...] = UNSAFE_ADRS) -> list[str]:
+    try:
+        recorded, violations = recorded_unsafe_calls(root, adrs)
+    except OSError as error:
+        return [f'cannot read unsafe invariants: {error}']
+    used = {}
+    for path in paths:
+        rel = path.relative_to(root).as_posix()
+        try:
+            names, unsupported = unsafe_uses(path)
+        except (OSError, ValueError) as error:
+            violations.append(f'{rel}: cannot verify unsafe uses: {error}')
+            continue
+        violations.extend(f'{rel}:{problem} — use an `unsafe {{ … }}` block whose calls '
+                          f'{adrs[0]} can list, or extend this check first' for problem in unsupported)
+        if names:
+            used[rel] = names
+    for rel, names in sorted(used.items()):
+        adr, listed = recorded.get(rel, (adrs[0], set()))
+        violations.extend(f'{rel}: unsafe call {name} has no recorded invariant — add it to {adr} '
+                          '(pattern section and Code location) or remove the unsafe use'
+                          for name in sorted(names - listed))
+    for rel, (adr, names) in sorted(recorded.items()):
+        path = root / rel
+        try:
+            exists = path.is_file() and 'unsafe' in rust_tokens(path.read_text())
+        except (OSError, ValueError):
+            exists = False
+        if not exists:
+            violations.append(f'{adr}: Code location {rel} does not exist or has no unsafe code — remove that entry')
+            continue
+        violations.extend(f'{adr}: Code location {rel} lists unsafe call {name} that the file no longer makes '
+                          f'— remove {name} from that entry'
+                          for name in sorted(names - used.get(rel, set())))
+    return violations
+
+
 def check_app_support_literal(paths: list[Path]) -> list[str]:
     tests = nested_test_modules()
     violations = []
@@ -1192,6 +1311,7 @@ def main() -> int:
     test_modules = placement.tests - placement.production
     production_paths = [p for p in rust_paths if p not in test_modules]
     violations.extend(check_forbidden_production_patterns(production_paths))
+    violations.extend(check_unsafe_invariants(production_paths))
     violations.extend(check_spawn_literals(production_paths, placement))
     violations.extend(check_secret_requests(production_paths, placement))
     try:

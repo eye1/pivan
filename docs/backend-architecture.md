@@ -1143,7 +1143,9 @@ all workspace members. Tauri packaging still builds the existing outer app.
 `scripts/check-rust-backend-guardrails.py` recursively discovers Rust source and
 retains production unsafe-pattern checks and enforces the single-location rule:
 production outer Rust may contain `com.pivan.app` only in `src/app_paths.rs`;
-explicit test modules remain exempt. It also enforces the exact native ops edges
+explicit test modules remain exempt. Every name called inside a production `unsafe`
+block must be listed for its file in [ADR 0005](adr/0005-unsafe-ffi-invariants.md),
+which states the invariant, and stale entries fail. It also enforces the exact native ops edges
 in `src-tauri/backend-ownership.json`, including grouped, aliased and qualified
 references. There is no blanket `workspace_ops` exception. Explicit `cfg(test)`
 module declarations, including top-level support, not filenames, provide test context.

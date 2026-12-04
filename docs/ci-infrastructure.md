@@ -33,7 +33,7 @@ Merge admission does not read workflow bytes or classifiers: it uses the [saved 
 
 ## Exact-path domain exceptions
 
-`scripts/check-rust-backend-guardrails.py` and `scripts/tests/test_rust_backend_guardrails.py` are Rust-domain; `scripts/coverage.sh` is frontend-domain. These are exact paths, not prefixes. Cross-domain local changes select full; hosted recognized changes select the job union (`full_ci=true` means source-impacting, not all jobs). Unknown scripts, classifier/runner changes and discovery failures stay conservative.
+`scripts/check-rust-backend-guardrails.py`, `scripts/tests/test_rust_backend_guardrails.py` and `docs/adr/0005-unsafe-ffi-invariants.md` (which that check reads) are Rust-domain; `scripts/coverage.sh` is frontend-domain. These are exact paths, not prefixes. Cross-domain local changes select full; hosted recognized changes select the job union (`full_ci=true` means source-impacting, not all jobs). Unknown scripts, classifier/runner changes and discovery failures stay conservative.
 
 ## Local validation environment
 
