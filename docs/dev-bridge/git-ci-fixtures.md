@@ -200,7 +200,8 @@ Copy, then opens the exact failed nightly Repair dialog and confirms the report
 closes. It checks single/multiple/zero verified candidates with Done owners and an
 excluded active unrelated epic, Cancel/no mutation, and the distinct no-owner,
 missing exact-base (`release/x` versus failed `main`), missing setup and unavailable
-verification states with creation disabled. It selects a fixture model and
+verification states with creation disabled; the reasons sit behind a closed disclosure
+that the script opens, while a verified owner shows none. It selects a fixture model and
 thinking level, captures the dialog at default and minimum supported width, and
 confirms the explicitly chosen second epic and overrides reach normal Start and
 positive prompt ACK. A duplicate gesture choosing a
@@ -224,8 +225,8 @@ must remain byte-identical and receipt-less. Local Check has no visible badge wh
 there is no reportable result; its independent unchanged owner/connected tests remain
 separate. Inspection focuses the dialog; nested picker Escape closes only the
 picker, and closing Repair returns focus to the indicator without reopening the
-report. The `--no-jobs` run also scrolls a long destination diagnostic list and
-checks that the action row stays in place. Cancellation
+report. The `--no-jobs` run, with no verified owner, opens the reasons disclosure,
+scrolls its long list and checks that the action row stays in place. Cancellation
 before normal dispatch retains publication without a fallback worker. `--verify-only`
 observes the retained same fixture without replaying effects.
 Inspect the captures for overlap and clipping and record local smoke evidence; source fixtures prove neither real

@@ -543,6 +543,39 @@ button.harness-divergence-indicator--repair:focus-visible {
   gap: 4px;
 }
 
+.remote-ci-repair-reasons {
+  display: grid;
+  gap: 6px;
+}
+
+.remote-ci-repair-reasons summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.remote-ci-repair-reasons summary::before {
+  content: "▸ ";
+}
+
+.remote-ci-repair-reasons details[open] > summary::before {
+  content: "▾ ";
+}
+
+.remote-ci-repair-reasons ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.remote-ci-repair-reasons details:not([open]) > ul {
+  display: none;
+}
+
+.remote-ci-repair-reasons li {
+  overflow-wrap: anywhere;
+}
+
 .remote-ci-repair-body .kanban-start-overrides,
 .remote-ci-repair-epic select {
   min-width: 0;

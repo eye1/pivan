@@ -247,21 +247,26 @@ describe("explicit protected whole-run repair", () => {
       await inspect();
       expect(screen.queryByRole("option", { name: second.label })).toBeNull();
       expect(screen.getByText("example/source · main")).toBeVisible();
-      expect(
-        screen.getByText(
-          kind === "none"
-            ? /No matching owning epic/
-            : kind === "setup-required"
-              ? /Configure repository\/base/
-              : /Verification unavailable/,
-        ),
-      ).toBeVisible();
+      if (kind === "none") {
+        expect(screen.getByText(/No matching owning epic/)).toBeVisible();
+        expect(screen.queryByText(/Why no epic is verified/)).toBeNull();
+      } else {
+        expect(screen.getByText(/No epic is verified to own this repair/)).toBeVisible();
+        const reasons = screen.getByText(/Why no epic is verified \(1\)/);
+        expect(reasons.closest("details")).not.toHaveAttribute("open");
+        fireEvent.click(reasons);
+        expect(
+          screen.getByText(
+            kind === "setup-required" ? /Configure repository\/base/ : /Verification unavailable/,
+          ),
+        ).toBeVisible();
+      }
       fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
       expect(screen.getByRole("button", { name: "Create and start repair" })).toBeDisabled();
       expect(onRepair).not.toHaveBeenCalled();
     },
   );
-  it("shows matching setup diagnostics beside a verified owner without offering diagnostics", async () => {
+  it("hides destination diagnostics when a verified owner is available", async () => {
     vi.mocked(inspectRemoteCiRepair).mockResolvedValue({
       ...snapshot,
       destinationDiagnostics: [
@@ -275,7 +280,8 @@ describe("explicit protected whole-run repair", () => {
     });
     render(indicatorView(vi.fn()));
     await inspect();
-    expect(screen.getByText(/Configure exact-base/)).toBeVisible();
+    expect(screen.queryByText(/Configure exact-base/)).toBeNull();
+    expect(screen.queryByText(/Why no epic is verified/)).toBeNull();
     expect(screen.queryByRole("option", { name: second.label })).toBeNull();
     expect(screen.getByRole("combobox")).toHaveValue(epic.path);
   });
@@ -318,6 +324,32 @@ describe("explicit protected whole-run repair", () => {
       "Complete protected-run evidence unavailable",
     );
     expect(screen.queryByRole("combobox")).toBeNull();
+    expect(onRepair).not.toHaveBeenCalled();
+  });
+  it("keeps the blocked-reason disclosure keyboard reachable and Escape still closes", async () => {
+    vi.mocked(inspectRemoteCiRepair).mockResolvedValue({
+      ...snapshot,
+      epics: [],
+      availableEpics: [],
+      destinationDiagnostics: [
+        {
+          epicPath: second.path,
+          label: second.label,
+          kind: "unavailable",
+          message: "Check catalog.",
+        },
+      ],
+    });
+    const onRepair = vi.fn();
+    render(indicatorView(onRepair));
+    await inspect();
+    const summary = screen.getByText(/Why no epic is verified/);
+    expect(summary.tagName).toBe("SUMMARY");
+    summary.focus();
+    expect(summary).toHaveFocus();
+    expect(fireEvent.keyDown(dialog(), { key: "Tab" })).toBe(false);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(onRepair).not.toHaveBeenCalled();
   });
   it("provider/capability refusal has no fallback", async () => {

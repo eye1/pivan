@@ -467,7 +467,8 @@ status never enters copied report data. No action occurs on hover, focus, pollin
 Copy or dismissal. Clicking **Repair** closes the report and opens a centered dialog
 naming the workflow and repository/base. Select a verified owning epic, optionally
 choose the repair worker's model and thinking, then **Create and start repair** or
-**Cancel**. Diagnostics scroll within the dialog without moving the actions. The
+**Cancel**. Destination diagnostics appear only when no epic is verified; then one next-step line
+and a closed disclosure list the reasons, which scrolls within the dialog without moving the actions. The
 shared pickers keep their default/auth/uncertainty semantics; choices reset on a
 fresh inspection and never change global settings. They remain live GUI intent,
 forwarded only to normal Kanban Start before its initial prompt, not part of the
@@ -479,7 +480,7 @@ reopening them during inspection; unrelated active epics are not options. Exact 
 the saved base, including slash-containing branches, never a default-main fallback.
 Single verified catalog candidate may preselect; multiple/zero never default to an
 arbitrary epic. Matching incomplete/ambiguous setup and unavailable verification are
-separate nonselectable diagnostics; no owner has distinct setup guidance. No catalog write.
+separate nonselectable diagnostics, shown only when no owner is verified; a verified owner shows none. No catalog write.
 
 Native/helper inspection freshly binds selected workspace/directory, provider numeric
 repository/workflow/event/ref/head/run/current positive attempt, actual protection

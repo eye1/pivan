@@ -176,6 +176,10 @@ def main():
             for epic in (original_epic, second): (epic / "repos.json").write_text(body)
             commit("Fixture routing contrast " + name)
             inspect()
+            if name != "no-owner":
+                bridge("wait-for-text", "No epic is verified to own this repair", "15000", DIALOG)
+                capture(name + "-collapsed")
+                bridge("click-selector", DIALOG + " summary")
             bridge("wait-for-text", expected, "15000", DIALOG)
             bridge("assert-selector", CREATE + ":disabled")
             bridge("assert-selector", DIALOG + ' select:not(:has(option[value]:not([value=""])))')
@@ -227,8 +231,11 @@ def main():
                 extra.mkdir()
                 (extra / "epic.md").write_text("# Missing saved CI setup\n\n**Status:** ✅ Done\n")
                 (extra / "repos.json").write_text(incomplete)
+            for epic in (original_epic, second): (epic / "repos.json").write_text(incomplete)
             commit("Fixture long destination diagnostics")
             inspect()
+            bridge("assert-text", "No epic is verified to own this repair", DIALOG)
+            bridge("click-selector", DIALOG + " summary")
             bridge("assert-text", "E8817-missing-setup", DIALOG)
             actions_before = bridge("assert-selector", DIALOG + " > .modal-actions")["result"]["bounds"]
             capture_layout("modal-diagnostics-top", narrow["viewportWidth"])
