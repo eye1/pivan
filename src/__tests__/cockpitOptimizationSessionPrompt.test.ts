@@ -11,7 +11,10 @@ import {
   deriveLongestLastingToolCalls,
 } from "../features/cockpit/domain/cockpitGeneral";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
-import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
+import {
+  restoreHydrateRefsFromDurableActivity,
+  trimAndCompactActivity,
+} from "../shared/piRpcActivityLog";
 
 const raw = "/exact/Pi sessions/source [1];'literal'.jsonl";
 function activity(): PiRpcActivityEntry[] {
@@ -288,6 +291,54 @@ describe("complete targeted widget analysis", () => {
     expect(row.inputRef).toBeNull();
     expect(row.resultRef).toBeNull();
     expect(model("largestToolResults", entries).prompt).not.toContain("ui-fallback");
+  });
+  it("keeps restored input and result refs independent and exact-ID fallback honest", () => {
+    const sessionPath = "/saved/raw.jsonl";
+    const toolUseId = "call_7f|fc_0f";
+    const call: PiRpcActivityEntry = {
+      type: "tool-use",
+      id: toolUseId,
+      name: "bash",
+      input: { command: "pivan-harness --help" },
+      ts: 100,
+    };
+    const result: PiRpcActivityEntry = {
+      type: "tool-result",
+      toolUseId,
+      toolName: "bash",
+      content: "x".repeat(3558),
+      isError: false,
+      ts: 200,
+      exactResultBytes: 3558,
+    };
+    const liveLog = trimAndCompactActivity([
+      call,
+      result,
+      ...Array.from({ length: 300 }, (_, index): PiRpcActivityEntry => ({
+        type: "status",
+        status: `s${index}`,
+        ts: 300 + index,
+      })),
+    ]);
+    const savedRefs: PiRpcActivityEntry[] = [
+      {
+        ...call,
+        hydrateRef: { sessionPath, lineNumber: 8, messageId: "7d152fb0", blockIndex: 0, toolUseId },
+      },
+      {
+        ...result,
+        hydrateRef: { sessionPath, lineNumber: 10, messageId: "aebeea25", toolUseId },
+      },
+    ];
+    const restored = restoreHydrateRefsFromDurableActivity(liveLog, savedRefs);
+    const withRefs = packet(model("largestToolResults", restored).prompt).targetRows[0];
+    expect(withRefs).toMatchObject({
+      toolUseId,
+      inputRef: { sessionPath, lineNumber: 8, messageId: "7d152fb0", blockIndex: 0 },
+      resultRef: { sessionPath, lineNumber: 10, messageId: "aebeea25" },
+    });
+    const unavailable = packet(model("largestToolResults", liveLog).prompt).targetRows[0];
+    expect(unavailable).toMatchObject({ toolUseId, inputRef: null, resultRef: null });
   });
   it("keeps foreign refs distinct and pending context reads honest", () => {
     const entries: PiRpcActivityEntry[] = [
