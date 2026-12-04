@@ -9,6 +9,7 @@ import type {
 } from "../../../lib/guidedTaskCreation";
 import {
   GUIDED_CREATE_TASK_CATEGORIES,
+  roughIdeaOptional,
   validateGuidedCreateTaskIntake,
 } from "../../../lib/guidedTaskCreation";
 import type { NewPiSessionMode } from "../../../lib/newPiSessionModes";
@@ -429,7 +430,7 @@ export function NewPiSessionModeDialog({
             targetMode={targetMode}
             createTaskEpicId={existingEpicId}
             createTaskIdea={createTaskIdea}
-            roughIdeaOptional={Boolean(activeTemplate)}
+            roughIdeaOptional={roughIdeaOptional(createTaskIntake, workspace)}
             createTaskIdeaRef={createTaskIdeaRef}
             onCreateTaskPaste={starting ? undefined : images.paste}
             imageDraft={

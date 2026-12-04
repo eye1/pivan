@@ -43,7 +43,9 @@ function setup(frictionScan = false) {
     fireEvent.click(screen.getByLabelText("Task type"));
     fireEvent.click(screen.getByRole("option", { name: "Friction scan" }));
   }
-  fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "Separate choices" } });
+  fireEvent.change(screen.getByLabelText(frictionScan ? "Rough idea (optional)" : "Rough idea"), {
+    target: { value: "Separate choices" },
+  });
   return { ...view, store, onStart, onCancel, dialog };
 }
 const group = (name: "Planning session overrides" | "Implementation autostart overrides") =>
