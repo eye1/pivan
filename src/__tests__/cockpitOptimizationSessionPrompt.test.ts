@@ -11,7 +11,10 @@ import {
   deriveLongestLastingToolCalls,
 } from "../features/cockpit/domain/cockpitGeneral";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
-import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
+import {
+  restoreHydrateRefsFromDurableActivity,
+  trimAndCompactActivity,
+} from "../shared/piRpcActivityLog";
 
 const raw = "/exact/Pi sessions/source [1];'literal'.jsonl";
 function activity(): PiRpcActivityEntry[] {
@@ -289,6 +292,90 @@ describe("complete targeted widget analysis", () => {
     expect(row.resultRef).toBeNull();
     expect(model("largestToolResults", entries).prompt).not.toContain("ui-fallback");
   });
+  it.each([
+    ["call_7f|fc_0f", 3558, 8, 0, 10],
+    ["toolu_01Les", 6954, 8, 6, 14],
+  ] as const)(
+    "keeps restored refs and exact-ID fallback for %s",
+    (toolUseId, bytes, inputLine, blockIndex, resultLine) => {
+      const call: PiRpcActivityEntry = {
+        type: "tool-use",
+        id: toolUseId,
+        name: "bash",
+        input: { command: "pivan-harness --help" },
+        ts: 100,
+      };
+      const result: PiRpcActivityEntry = {
+        type: "tool-result",
+        toolUseId,
+        toolName: "bash",
+        content: `λ${"x".repeat(bytes - 2)}`,
+        isError: false,
+        ts: 200,
+        durationMs: 100,
+        durationBasis: "native-execution",
+      };
+      const liveLog = trimAndCompactActivity([
+        call,
+        result,
+        ...Array.from({ length: 300 }, (_, index): PiRpcActivityEntry => ({
+          type: "status",
+          status: `s${index}`,
+          ts: 300 + index,
+        })),
+      ]);
+      const inputRef = {
+        sessionPath: raw,
+        lineNumber: inputLine,
+        messageId: "input",
+        blockIndex,
+        toolUseId,
+      };
+      const resultRef = {
+        sessionPath: raw,
+        lineNumber: resultLine,
+        messageId: "result",
+        toolUseId,
+      };
+      const savedCall = { ...call, hydrateRef: inputRef };
+      const savedResult = { ...result, hydrateRef: resultRef };
+      const measurement = {
+        toolUseId,
+        durationMs: 100,
+        durationBasis: "native-execution",
+      };
+      for (const [entries, input, output] of [
+        [[call, result], null, null],
+        [liveLog, null, null],
+        [[savedCall, savedResult], inputRef, resultRef],
+        [
+          restoreHydrateRefsFromDurableActivity(liveLog, [savedCall, savedResult]),
+          inputRef,
+          resultRef,
+        ],
+        [restoreHydrateRefsFromDurableActivity(liveLog, [savedCall]), inputRef, null],
+        [restoreHydrateRefsFromDurableActivity(liveLog, [savedResult]), null, resultRef],
+      ] as const) {
+        const log = [...entries];
+        const [row] = deriveLargestExactToolResults(log, null).rows;
+        expect(row).toMatchObject({
+          bytes,
+          name: "bash",
+          evidence: { ...measurement, inputRef: input, resultRef: output },
+        });
+        const data = packet(model("largestToolResults", log).prompt);
+        expect(data.targetRows).toMatchObject([
+          {
+            ...measurement,
+            exactResultBytes: bytes,
+            sessionPath: raw,
+            inputRef: input && { ...input, selectedFileMatch: true },
+            resultRef: output && { ...output, selectedFileMatch: true },
+          },
+        ]);
+      }
+    },
+  );
   it("keeps foreign refs distinct and pending context reads honest", () => {
     const entries: PiRpcActivityEntry[] = [
       {
