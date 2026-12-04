@@ -101,12 +101,19 @@ describe("quit confirmation", () => {
 
   it("Escape cancels only the quit dialog, leaving the underlying modal intact", async () => {
     const { onClose } = setup();
+    const underlying = screen.getByRole("button", { name: "Underlying action" });
+    underlying.focus();
     await request();
-    fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "Escape" });
+    });
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(underlying).toHaveFocus();
     expect(onClose).not.toHaveBeenCalled();
     expect(mocks.resolve).toHaveBeenLastCalledWith(1, "cancel");
-    fireEvent.keyDown(window, { key: "Escape" });
+
+    fireEvent.keyDown(underlying, { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
   });
 

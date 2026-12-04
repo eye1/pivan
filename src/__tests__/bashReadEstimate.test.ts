@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,7 +30,11 @@ async function reads(root: string, command: string) {
 }
 
 describe("inferBashReads estimation", () => {
-  it("measures whole files, line ranges, heads and tails", async () => {
+  it("measures whole files, line ranges, heads and tails", async ({ onTestFinished }) => {
+    const parserClock = vi.spyOn(performance, "now").mockReturnValue(0);
+    onTestFinished(() => {
+      parserClock.mockRestore();
+    });
     const root = fixture();
     const path = join(root, "ten.txt");
     const result = await reads(
