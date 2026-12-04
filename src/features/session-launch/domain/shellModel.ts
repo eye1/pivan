@@ -300,7 +300,6 @@ export function planPiSessionClose(
   const closingTab = closingIndex === -1 ? null : displayedTabs[closingIndex];
   const remainingLocalTabs = localTabs.filter((tab) => tab.sessionId !== sessionId);
   const wasActive = effectiveActivePiSessionId === sessionId;
-  // Keep the operator in place: the row below in displayed order wins, then the row above.
   const nextActiveTab =
     wasActive && closingIndex !== -1
       ? (displayedTabs[closingIndex + 1] ?? displayedTabs[closingIndex - 1] ?? null)
