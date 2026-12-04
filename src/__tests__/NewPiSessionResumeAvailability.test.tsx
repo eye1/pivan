@@ -133,7 +133,8 @@ describe("New AI Session Resume open-file availability", () => {
     fireEvent.click(screen.getByRole("button", { name: "Previous" }));
     await screen.findByText("1–100 · More available");
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
-    fireEvent.click(await screen.findByRole("radio", { name: /Page 1 item 0/ }));
+    await screen.findByText("101–200 · End of results");
+    fireEvent.click(within(group()).getByRole("radio", { name: /Page 1 item 0/ }));
     fireEvent.click(screen.getByRole("button", { name: "Start resume existing session" }));
     await waitFor(() =>
       expect(mocks.start).toHaveBeenCalledWith(
