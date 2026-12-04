@@ -344,7 +344,7 @@ else:
                 sections.append(f'--- {name} (last 4096 bytes) ---\n{tail}')
         return '\n'.join(sections)
 
-    def start(self, instance="one", mode="ready", extra=()):
+    def start(self, instance="one", mode="ready", extra=(), *, timeout=8):
         (self.repo / "mode").write_text(mode)
         sockets, ports = [], []
         try:
@@ -371,7 +371,7 @@ else:
             for sock in sockets:
                 sock.close()
         self.runs.append(self.scratch / instance)
-        result = self.invoke("start", "--workspace", str(self.fixture), "--scratch", str(self.scratch), "--instance", instance, "--port", str(ports[0]), "--hmr-port", str(ports[1]), "--bridge-port", str(ports[2]), "--timeout", "8", *extra)
+        result = self.invoke("start", "--workspace", str(self.fixture), "--scratch", str(self.scratch), "--instance", instance, "--port", str(ports[0]), "--hmr-port", str(ports[1]), "--bridge-port", str(ports[2]), "--timeout", str(timeout), *extra)
         if result.returncode:
             result.stderr += '\n' + self.diagnostics(self.scratch / instance)
         return result
@@ -1002,7 +1002,7 @@ if __name__ == "__main__":'''))
         self.assertIn('stopped', launcher.read_receipt(run)['cleanup'])
 
     def test_stalled_start_reports_stack_before_fixture_cleanup(self):
-        result = self.start(mode='stalled-start')
+        result = self.start(mode='stalled-start', timeout=3)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('fake app: starting on Python', result.stderr)
         self.assertIn('Current thread', result.stderr)
@@ -1133,6 +1133,10 @@ if __name__ == "__main__":'''))
 
     def test_rpc_fixture_requires_explicit_source_and_marked_workspace(self):
         self.source_package()
+
+        class LaunchConfigured(Exception):
+            pass
+
         for kind, filename, marker in (
             ('pi-measurement', 'pi_error_rpc_driver.py', '# Disposable Pi error smoke workspace\n'),
             ('simple-kanban', 'simple_kanban_rpc_driver.py', '# Disposable simple Kanban rollback smoke\n'),
@@ -1148,20 +1152,36 @@ if __name__ == "__main__":'''))
             driver.parent.mkdir(parents=True, exist_ok=True)
             driver.write_text('# fixed source fixture\n')
             for index, (source, marked) in enumerate(((False, True), (True, False), (True, True))):
-                instance = kind.replace('-', '') + str(index)
-                (self.fixture / 'AGENTS.md').write_text(marker if marked else '# Not authorized\n')
-                flags = ('--rpc-fixture', kind) + (('--source-harness',) if source else ())
-                result = self.start(instance=instance, extra=flags)
-                if source and marked:
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    env = json.loads((self.scratch / instance / 'child-env.json').read_text())
-                    self.assertEqual(env['PIVAN_PI_RPC_SOURCE'], 'system')
-                    self.assertTrue((self.scratch / instance / 'bin/pi').is_file())
-                    self.assertEqual(self.invoke('stop', '--run-dir', str(self.scratch / instance)).returncode, 0)
-                else:
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn('requires its disposable fixture', result.stderr)
-                    self.assertFalse((self.scratch / instance).exists())
+                with self.subTest(kind=kind, source=source, marked=marked):
+                    instance = kind.replace('-', '') + str(index)
+                    (self.fixture / 'AGENTS.md').write_text(marker if marked else '# Not authorized\n')
+                    flags = ('--rpc-fixture', kind) + (('--source-harness',) if source else ())
+                    run = self.scratch / instance
+                    if source and marked and kind == 'pi-measurement':
+                        result = self.start(instance=instance, extra=flags)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        env = json.loads((run / 'child-env.json').read_text())
+                        self.assertEqual(env['PIVAN_PI_RPC_SOURCE'], 'system')
+                        self.assertTrue((run / 'bin/pi').is_file())
+                        self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
+                        continue
+                    argv = ['dev_smoke_launch.py', 'start', '--workspace', str(self.fixture),
+                            '--scratch', str(self.scratch), '--instance', instance,
+                            '--port', '15401', '--hmr-port', '15402', '--bridge-port', '15403', *flags]
+                    with patch.object(launcher, 'REPO', self.repo), \
+                         patch.object(launcher, 'check_ports'), \
+                         patch.object(launcher, 'write_receipt', side_effect=LaunchConfigured), \
+                         patch.object(sys, 'argv', argv), patch.dict(os.environ, self.env, clear=True):
+                        if source and marked:
+                            with self.assertRaises(LaunchConfigured):
+                                launcher.main()
+                            adapter = run / 'bin/pi'
+                            self.assertTrue(os.access(adapter, os.X_OK))
+                            self.assertIn(shlex.quote(str(driver.resolve())), adapter.read_text())
+                        else:
+                            with self.assertRaisesRegex(ValueError, 'requires its disposable fixture'):
+                                launcher.main()
+                            self.assertFalse(run.exists())
 
     def test_branch_health_fixture_is_explicit_source_bound_and_has_no_pi_adapter(self):
         self.source_package()

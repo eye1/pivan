@@ -141,7 +141,7 @@ Pivan is source-available under the [Functional Source License 1.1, Apache 2.0 F
 
 ## Contribute
 
-We are not accepting pull requests for now. See [CONTRIBUTING.md](CONTRIBUTING.md). To work on your own fork, start with [GUI contributor setup](docs/development-testing.md#gui-contributor-setup) and [Development/testing](docs/development-testing.md). You do not need to install Pivan or use a Pivan workspace.
+Interested in contributing? See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. To work on your own fork, start with [GUI contributor setup](docs/development-testing.md#gui-contributor-setup) and [Development/testing](docs/development-testing.md). You do not need to install Pivan or use a Pivan workspace.
 
 Pivan is built with Tauri 2, React 19, TypeScript, Redux Toolkit, Vite and Rust. The [component diagram](docs/components-overview.md) shows how the parts fit together.
 

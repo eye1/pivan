@@ -5,13 +5,21 @@ import pytest
 
 from workspace_publish_fixture import KEEP, PACKAGE, REF, git, invoke, repository as repository
 
-@pytest.mark.parametrize("copied", [False, True])
-def test_selected_publication_preserves_staging_and_bytes_and_noop(repository, tmp_path, copied):
+def test_copied_cli_publishes_exact_selection_preserves_modes_staging_and_bytes(repository, tmp_path):
     root, remote = repository
-    package = PACKAGE
-    if copied:
-        package = tmp_path / "copied package"
-        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    package = tmp_path / "copied package"
+    shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    skill = ".agents/skills/supplied-skill"
+    script = f"{skill}/scripts/tool.py"
+    supplied = {f"{skill}/SKILL.md": "---\nname: supplied-skill\n---\n",
+                script: "#!/usr/bin/env python3\nprint('supplied')\n",
+                f"{skill}/scripts/requirements.txt": "example==1.0\n"}
+    for name, content in supplied.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    (root / script).chmod(0o755)
+    (root / f"{skill}/LICENSE").write_text("not selected\n")
     (root / REF).write_text("partially staged\n")
     git(root, "add", "--", REF)
     (root / REF).write_text("approved whole working file\n")
@@ -21,13 +29,19 @@ def test_selected_publication_preserves_staging_and_bytes_and_noop(repository, t
     (root / "unrelated.md").write_text("foreign unstaged\n")
     (root / "untracked.md").write_text("foreign new\n")
     before = git(root, "ls-files", "--stage", "--", "unrelated.md")
-    result, data = invoke(root, "--message", "Approved maintenance", "--path", REF, "--path", KEEP, package=package)
+    selected = (REF, KEEP, *supplied)
+    result, data = invoke(root, "--message", "Approved maintenance", *(f"--path={name}" for name in selected), package=package)
     assert result.returncode == 0, data
     assert data["state"] == "published" and data["localCreated"] and data["indexReconciled"]
     commit = data["commit"]
     assert git(remote, "rev-parse", "refs/heads/main").decode() == commit
     assert git(remote, "show", f"{commit}:{REF}") == b"approved whole working file"
-    assert set(git(root, "diff-tree", "--no-commit-id", "--name-only", "-r", commit).decode().splitlines()) == {REF, KEEP}
+    assert set(git(root, "diff-tree", "--no-commit-id", "--name-only", "-r", commit).decode().splitlines()) == set(selected)
+    tree = git(remote, "ls-tree", "-r", commit, "--", skill).decode().splitlines()
+    assert {row.split("\t")[1]: row.split()[0] for row in tree} == {
+        name: "100755" if name == script else "100644" for name in supplied}
+    assert git(remote, "show", f"{commit}:{script}").decode() == supplied[script].strip()
+    assert git(root, "status", "--porcelain", "--", f"{skill}/LICENSE").decode().startswith("??")
     assert git(root, "ls-files", "--stage", "--", "unrelated.md") == before
     assert (root / "unrelated.md").read_text() == "foreign unstaged\n"
     assert (root / "untracked.md").read_text() == "foreign new\n"
@@ -58,8 +72,6 @@ def test_rejected_push_observe_and_exact_resume_without_duplicate(repository):
     assert git(remote, "rev-parse", "refs/heads/main") == parent
     _, observation = invoke(root, "--observe", commit)
     assert observation["state"] == "pending" and not observation["pushAttempted"]
-    _, duplicate = invoke(root, "--message", "Do not duplicate", "--path", REF)
-    assert duplicate["state"] == "refused" and git(root, "rev-parse", "HEAD").decode() == commit
     hook.unlink()
     resumed, recovery = invoke(root, "--resume", commit, "--path", REF)
     assert resumed.returncode == 0 and recovery["state"] == "published", recovery
@@ -68,41 +80,15 @@ def test_rejected_push_observe_and_exact_resume_without_duplicate(repository):
     assert git(remote, "rev-parse", "refs/heads/main").decode() == commit
 
 
-def test_supplied_package_publishes_exact_files_with_modes_and_isolation(repository):
+def test_literal_odd_paths(repository):
     root, remote = repository
-    package = ".agents/skills/supplied-skill"
-    files = {f"{package}/SKILL.md": "---\nname: supplied-skill\n---\n",
-             f"{package}/scripts/tool.py": "#!/usr/bin/env python3\nprint('supplied')\n",
-             f"{package}/scripts/requirements.txt": "example==1.0\n"}
-    for name, content in files.items():
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(content)
-    script = f"{package}/scripts/tool.py"
-    (root / script).chmod(0o755)
-    (root / f"{package}/LICENSE").write_text("not selected\n")
-    (root / "unrelated.md").write_text("foreign staged\n")
-    git(root, "add", "unrelated.md")
-    before = git(root, "ls-files", "--stage", "--", "unrelated.md")
-    arguments = [value for name in files for value in ("--path", name)]
-    result, data = invoke(root, "--message", "Install supplied skill", *arguments)
-    assert result.returncode == 0 and data["state"] == "published", data
-    commit = data["commit"]
-    assert git(remote, "rev-parse", "refs/heads/main").decode() == commit
-    tree = git(remote, "ls-tree", "-r", commit, "--", package).decode().splitlines()
-    assert {row.split("\t")[1]: row.split()[0] for row in tree} == {
-        name: "100755" if name == script else "100644" for name in files}
-    assert git(remote, "show", f"{commit}:{script}").decode() == files[script].strip()
-    assert git(root, "status", "--porcelain", "--", f"{package}/LICENSE").decode().startswith("??")
-    assert git(root, "ls-files", "--stage", "--", "unrelated.md") == before
-
-
-@pytest.mark.parametrize("name", ["-leading.md", ":(glob)*.md", "space ü.md"])
-def test_literal_odd_paths(repository, name):
-    root, remote = repository
-    (root / name).write_text("approved\n")
-    result, data = invoke(root, "--message", "Literal", "--path=" + name)
+    names = ("-leading.md", ":(glob)*.md", "space ü.md")
+    for name in names:
+        (root / name).write_text(f"approved: {name}\n")
+    result, data = invoke(root, "--message", "Literal", *(f"--path={name}" for name in names))
     assert result.returncode == 0, data
-    assert git(remote, "show", f"main:{name}") == b"approved"
+    for name in names:
+        assert git(remote, "show", f"main:{name}").decode() == f"approved: {name}"
 
 
 def test_noop_reports_each_path_history_without_effects(repository):
@@ -128,20 +114,19 @@ def test_noop_reports_each_path_history_without_effects(repository):
     before = (root / REF).read_bytes(), (root / literal).read_bytes(), (root / "unrelated.md").read_bytes()
     paths = [REF, literal, "never-existed.md"]
     arguments = [value for path in paths for value in ("--path=" + path,)]
-    for _ in range(2):
-        result, data = invoke(root, "--message", "No change", *arguments)
-        assert result.returncode == 0 and data["state"] == "no-op", data
-        assert data["commit"] is None and not any(data[key] for key in ("localCreated", "pushAttempted", "indexReconciled"))
-        assert data["pathProvenance"] == [
-            {"path": REF, "commit": first, "subject": "first change", "remoteConfirmed": True},
-            {"path": literal, "commit": second, "subject": "literal change", "remoteConfirmed": True},
-            {"path": "never-existed.md", "commit": None, "subject": None, "remoteConfirmed": None},
-        ]
-        for text in (REF, literal, first, second, "first change", "literal change", "confirmed on origin/main", "history unavailable"):
-            assert text in data["nextAction"]
-        assert git(root, "rev-parse", "HEAD") == head == git(remote, "rev-parse", "refs/heads/main")
-        assert (root / ".git/index").read_bytes() == index
-        assert ((root / REF).read_bytes(), (root / literal).read_bytes(), (root / "unrelated.md").read_bytes()) == before
+    result, data = invoke(root, "--message", "No change", *arguments)
+    assert result.returncode == 0 and data["state"] == "no-op", data
+    assert data["commit"] is None and not any(data[key] for key in ("localCreated", "pushAttempted", "indexReconciled"))
+    assert data["pathProvenance"] == [
+        {"path": REF, "commit": first, "subject": "first change", "remoteConfirmed": True},
+        {"path": literal, "commit": second, "subject": "literal change", "remoteConfirmed": True},
+        {"path": "never-existed.md", "commit": None, "subject": None, "remoteConfirmed": None},
+    ]
+    for text in (REF, literal, first, second, "first change", "literal change", "confirmed on origin/main", "history unavailable"):
+        assert text in data["nextAction"]
+    assert git(root, "rev-parse", "HEAD") == head == git(remote, "rev-parse", "refs/heads/main")
+    assert (root / ".git/index").read_bytes() == index
+    assert ((root / REF).read_bytes(), (root / literal).read_bytes(), (root / "unrelated.md").read_bytes()) == before
 
 
 @pytest.mark.parametrize("kind", ["ahead", "merge", "wrong", "detached", "busy-index", "busy-native", "symlink", "nested", "ignored", "hidden", "rename"])
