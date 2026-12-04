@@ -7,6 +7,7 @@ import pytest
 import required_hosted_checks as gate
 from test_rh_task_pr_merge import POLICY, Fixture
 from test_rh_kanban_remote_ci import mod, canonical
+import remote_ci_observation as observation
 
 HEAD = "a" * 40
 PR = dict(number=42, url="https://github.com/example/fixture/pull/42", state="OPEN", isDraft=False,
@@ -166,7 +167,7 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     data = canonical()
     path.write_text(json.dumps(data))
     assert not hasattr(mod, "gh_command")
-    monkeypatch.setattr(mod, "_gh_json", provider.query)
+    monkeypatch.setattr(observation, "_gh_json", provider.query)
     monkeypatch.setattr(mod, "pr_view_for_request", lambda _: current)
     before = path.read_bytes()
     assert not hasattr(mod, "process_merge_pending_request")
@@ -465,7 +466,7 @@ def test_paginated_evidence_requires_complete_counts_and_unique_ids():
 
 def test_merge_evaluation_never_uses_observer_cached_dtos(tmp_path, monkeypatch, capsys):
     provider = Provider("pending")
-    monkeypatch.setattr(mod, "gh_json", lambda _: pytest.fail("merge admission reused observer cache"))
+    monkeypatch.setattr(observation, "gh_json", lambda _: pytest.fail("merge admission reused observer cache"))
     monkeypatch.setattr(mod, "observe_workspace_result", lambda *_: pytest.fail("branch health used as merge approval"))
     assert not hasattr(mod, "merge_check_summary")
     exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, "pending")

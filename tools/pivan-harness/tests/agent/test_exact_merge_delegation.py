@@ -14,6 +14,7 @@ from test_attributed_task_completion import completion_task, public_finalize
 import branch_health
 from branch_health_provider import Provider
 from branch_health_store import Store
+import remote_ci_observation as observation
 
 
 @pytest.fixture
@@ -33,7 +34,7 @@ def queued(tmp_path, monkeypatch):
     path.write_text(json.dumps(data, indent=2) + "\n")
     pr = {"number": 42, "url": request["pullRequest"]["url"], "state": "OPEN", "headRefName": "feature",
           "headRefOid": request["requiredSha"], "baseRefName": "main", "isDraft": False, "statusCheckRollup": []}
-    monkeypatch.setattr(mod, "_gh_json", lambda *_: pytest.fail("unexpected unmocked provider query"))
+    monkeypatch.setattr(observation, "_gh_json", lambda *_: pytest.fail("unexpected unmocked provider query"))
     return path, request, pr
 
 

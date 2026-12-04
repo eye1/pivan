@@ -18,6 +18,7 @@ mod = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = mod
 assert SPEC.loader
 SPEC.loader.exec_module(mod)
+import remote_ci_observation as observation
 
 
 def canonical():
@@ -150,7 +151,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
         self.assertEqual(mod.request_target_branch({"targetRef": "refs/heads/release/foo"}), "release/foo")
         request = {"targetRef": "refs/heads/release/foo", "targetBranch": None,
                    "repository": {"owner": "example", "name": "source"}, "workflow": {"name": "CI"}}
-        with patch.object(mod, "gh_json", return_value=[]) as provider:
+        with patch.object(observation, "gh_json", return_value=[]) as provider:
             mod.candidate_runs(request)
         args = provider.call_args.args[0]
         self.assertEqual(args[args.index("--branch") + 1], "release/foo")
@@ -181,7 +182,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                     if head == required: return True
                     if case == "compare-error": raise RuntimeError("compare unavailable")
                     return case not in ("behind", "diverged")
-                with patch.object(mod, "candidate_runs", return_value=runs), patch.object(mod, "base_sha_covered", side_effect=covered), patch.object(mod, "relevant_checks", side_effect=checks):
+                with patch.object(observation, "candidate_runs", return_value=runs), patch.object(observation, "base_sha_covered", side_effect=covered), patch.object(observation, "relevant_checks", side_effect=checks):
                     _, updated, _ = mod.observe_request(request)
                 self.assertEqual(updated["state"], "failed")
 
@@ -195,7 +196,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 elif case == "same-run-retry":
                     runs = runs[1:]
                     runs[0].update(databaseId=100, url=request["lastObservation"]["runUrl"])
-                with patch.object(mod, "candidate_runs", return_value=runs), patch.object(mod, "gh_json", side_effect=RuntimeError("historical witness unavailable")), patch.object(mod, "base_sha_covered", return_value=True), patch.object(mod, "relevant_checks", side_effect=RuntimeError("jobs unavailable") if case == "jobs-error" else None, return_value=[]):
+                with patch.object(observation, "candidate_runs", return_value=runs), patch.object(observation, "gh_json", side_effect=RuntimeError("historical witness unavailable")), patch.object(observation, "base_sha_covered", return_value=True), patch.object(observation, "relevant_checks", side_effect=RuntimeError("jobs unavailable") if case == "jobs-error" else None, return_value=[]):
                     _, updated, _ = mod.observe_request(request)
                 self.assertEqual(updated["state"], "failed")
                 self.assertEqual(updated["lastObservation"]["runId"], 100)
@@ -207,7 +208,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             runs[0]["conclusion"] = "success"
             def jobs(_repo, run, _required):
                 return [{"name": "Lint / Format / TS Build", "status": "completed", "conclusion": "failure" if run["databaseId"] == 101 else "success", "detailsUrl": None}]
-            with patch.object(mod, "candidate_runs", return_value=sorted(runs, key=mod.run_sort_key, reverse=True)), patch.object(mod, "base_sha_covered", return_value=True), patch.object(mod, "relevant_checks", side_effect=jobs):
+            with patch.object(observation, "candidate_runs", return_value=sorted(runs, key=mod.run_sort_key, reverse=True)), patch.object(observation, "base_sha_covered", return_value=True), patch.object(observation, "relevant_checks", side_effect=jobs):
                 action, updated, _ = mod.observe_request(request)
             self.assertEqual(action, "retained")
             self.assertEqual(updated["state"], "failed")
@@ -234,7 +235,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                     return [{"name": "CI", "status": "in_progress" if case == "pending-job" else "completed",
                              "conclusion": "failure" if run["databaseId"] == 100 or case == "failed-job" else
                              None if case == "pending-job" else "success", "detailsUrl": None}]
-                with patch.object(mod, "candidate_runs", return_value=sorted(runs, key=mod.run_sort_key, reverse=True)), patch.object(mod, "gh_json", side_effect=RuntimeError("historical witness unavailable")), patch.object(mod, "base_sha_covered", side_effect=lambda _repo, required, head: head == required or case != "not-covered"), patch.object(mod, "relevant_checks", side_effect=jobs):
+                with patch.object(observation, "candidate_runs", return_value=sorted(runs, key=mod.run_sort_key, reverse=True)), patch.object(observation, "gh_json", side_effect=RuntimeError("historical witness unavailable")), patch.object(observation, "base_sha_covered", side_effect=lambda _repo, required, head: head == required or case != "not-covered"), patch.object(observation, "relevant_checks", side_effect=jobs):
                     action, updated, entries = mod.observe_request(request)
                 if case == "valid":
                     self.assertEqual(action, "success-cleared")
@@ -246,7 +247,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                     self.assertEqual(updated["state"], "failed")
 
     def test_candidate_order_ignores_late_cancellation_update(self):
-        with patch.object(mod, "gh_json", return_value=self.replacement_runs("main")):
+        with patch.object(observation, "gh_json", return_value=self.replacement_runs("main")):
             request = {"repository": {"owner": "example-org", "name": "repohub-gui"},
                        "workflow": {"path": ".github/workflows/ci.yaml"}, "targetBranch": "main"}
             self.assertEqual([mod.run_id(run) for run in mod.candidate_runs(request)], [101, 100])

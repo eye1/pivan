@@ -11,6 +11,7 @@ import pytest
 import test_rh_kanban_remote_ci as remote
 import branch_health
 from branch_health_provider import Provider
+import remote_ci_observation as observation
 
 mod = remote.mod
 RUNTIME = remote.HARNESS_ROOT / "runtime"
@@ -49,7 +50,7 @@ def test_explicit_registration_reuses_code_but_always_validates_fresh_records(tm
     task = helper.make_task(tmp_path, hosted_gate=True)
     path = task / "kanban.json"
     request = helper.make_base_request(task)
-    with count_validator() as counts, patch.object(mod, "_gh_json", side_effect=AssertionError("unexpected provider query")):
+    with count_validator() as counts, patch.object(observation, "_gh_json", side_effect=AssertionError("unexpected provider query")):
         assert mod.upsert_request(path, request)["changed"]
         first = counts["validations"]
         assert not mod.upsert_request(path, request)["changed"]

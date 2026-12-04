@@ -7,6 +7,7 @@ PACKAGE = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(PACKAGE), str(PACKAGE / "runtime/agent"), str(PACKAGE / "tests/agent")]
 import app_interface as app
 from test_rh_kanban_remote_ci import mod, canonical
+import remote_ci_observation as observation
 from terminal_gate_facts import owner
 from hosted_check_fixtures import no_workflows
 
@@ -51,7 +52,7 @@ def main():
         with (root / "provider-reads.jsonl").open("a") as out:
             out.write(json.dumps(args) + "\n")
         return provider(args)
-    mod._gh_json = query
+    observation._gh_json = query
     def merge(args):
         assert "--match-head-commit" in args and "--admin" not in args
         with (root / "merges.jsonl").open("a") as out: out.write(json.dumps(args) + "\n")
