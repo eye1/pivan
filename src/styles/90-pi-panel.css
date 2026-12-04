@@ -630,10 +630,10 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   color: var(--text-main);
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
@@ -661,16 +661,16 @@
 .pi-questionnaire-questions {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .pi-questionnaire-question {
   display: flex;
   min-inline-size: 0;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   margin: 0;
-  padding: 12px;
+  padding: 10px;
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.025);
@@ -698,7 +698,7 @@
 .pi-questionnaire-options {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
 }
 
 .pi-questionnaire-option {
@@ -738,8 +738,8 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px;
+  gap: 10px;
+  padding: 10px;
   border: 1px solid rgba(53, 116, 240, 0.28);
   border-radius: 10px;
   background: rgba(53, 116, 240, 0.08);
