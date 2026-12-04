@@ -150,10 +150,13 @@ describe("TaskCockpitHeader", () => {
       const task = makeTaskSummary({ goalText: goal });
       render(<TaskCockpitHeader epic={null} task={task} isPlanning={false} />);
       const trigger = screen.getByRole("button", { name: "Task brief" });
-      expect(trigger.textContent).toBe(deriveTaskBrief(task, null));
+      expect(trigger.textContent).toBe("");
+      expect(trigger.closest(".task-cockpit-title-row")).not.toBeNull();
       expect(screen.queryByRole("dialog")).toBeNull();
       fireEvent.click(trigger);
-      expect(screen.getByRole("dialog", { name: "Full task brief" }).textContent).toBe(goal);
+      expect(screen.getByRole("dialog", { name: "Task brief" }).textContent).toBe(
+        deriveTaskBrief(task, null),
+      );
       expect(trigger.getAttribute("aria-expanded")).toBe("true");
     });
 
@@ -212,9 +215,8 @@ describe("TaskCockpitHeader", () => {
           isPlanning={false}
         />,
       );
-      expect(screen.getByRole("button", { name: "Task brief" }).textContent).toBe(
-        "Updated brief for the operator.",
-      );
+      fireEvent.click(screen.getByRole("button", { name: "Task brief" }));
+      expect(screen.getByRole("dialog").textContent).toBe("Updated brief for the operator.");
       rerender(<TaskCockpitHeader epic={null} task={makeTaskSummary()} isPlanning={false} />);
       expect(screen.queryByRole("button", { name: "Task brief" })).toBeNull();
       rerender(<TaskCockpitHeader epic={null} task={null} isPlanning={false} />);

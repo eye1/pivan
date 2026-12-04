@@ -40,6 +40,7 @@ export function TaskCockpitHeader({
           <div className="task-cockpit-title">
             {task ? `${task.id} — ${task.slug}` : "No live task"}
           </div>
+          {brief && brief.source !== "task slug" ? <TaskCockpitBrief text={brief.text} /> : null}
           {task ? (
             <TaskStatusCockpitMeta
               task={task}
@@ -50,7 +51,6 @@ export function TaskCockpitHeader({
             planningChip
           )}
         </div>
-        {brief && brief.source !== "task slug" ? <TaskCockpitBrief text={brief.text} /> : null}
       </div>
       {sessionControl}
     </section>
