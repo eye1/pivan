@@ -7,20 +7,26 @@ import {
 import { packCockpitTabs } from "./cockpitTabLayout";
 import type { EpicSummary, TaskSummary } from "../../../types";
 import { TaskStatusCockpitMeta } from "../../../shared/ui/StructuredChecklistPane";
+import { deriveTaskBriefSelection } from "../../kanban/model/kanbanBoard";
+import type { KanbanMetadata } from "../../../types";
+import { TaskCockpitBrief } from "./TaskCockpitBrief";
 
 export function TaskCockpitHeader({
   epic,
   task,
   isPlanning,
   kanbanLaneTitle,
+  kanbanMetadata = null,
   sessionControl,
 }: {
   epic: EpicSummary | null;
   task: TaskSummary | null;
   isPlanning: boolean;
   kanbanLaneTitle?: string | null;
+  kanbanMetadata?: KanbanMetadata | null;
   sessionControl?: ReactNode;
 }) {
+  const brief = task ? deriveTaskBriefSelection(task, kanbanMetadata) : null;
   const planningChip = isPlanning ? (
     <span className="task-cockpit-planning-chip" aria-label="Guided task planning session">
       Planning
@@ -44,6 +50,7 @@ export function TaskCockpitHeader({
             planningChip
           )}
         </div>
+        {brief && brief.source !== "task slug" ? <TaskCockpitBrief text={brief.text} /> : null}
       </div>
       {sessionControl}
     </section>

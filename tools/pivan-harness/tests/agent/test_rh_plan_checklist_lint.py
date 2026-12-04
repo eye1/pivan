@@ -116,3 +116,39 @@ def test_missing_pair_returns_usage_error(tmp_path: Path):
     result = _lint(plan)
     assert result.returncode == 2
     assert "missing required file" in result.stderr
+
+
+def _checklist_with_goal(words: int) -> str:
+    return CHECKLIST.replace("Exercise the lint helper.", " ".join(["word"] * words))
+
+
+def test_goal_of_fifty_words_has_no_warning(tmp_path: Path):
+    result = _lint(_write_pair(tmp_path, checklist=_checklist_with_goal(50)))
+    assert result.returncode == 0, result.stderr
+    assert "warning" not in result.stderr
+
+
+def test_goal_above_fifty_words_warns_without_changing_exit_status(tmp_path: Path):
+    result = _lint(_write_pair(tmp_path, checklist=_checklist_with_goal(51)))
+    assert result.returncode == 0
+    assert "warning: checklist Goal has 51 words; keep the brief ≤ 50" in result.stderr
+    assert "plan/checklist action-step split valid" in result.stdout
+
+
+def test_goal_warning_accompanies_duplicate_step_failure(tmp_path: Path):
+    version = _write_pair(tmp_path, plan=PLAN_DUPLICATED, checklist=_checklist_with_goal(51))
+    result = _lint(version)
+    assert result.returncode == 1
+    assert "RPL1" in result.stderr
+    assert "51 words" in result.stderr
+
+
+def test_goal_link_targets_do_not_count_and_missing_goal_is_silent(tmp_path: Path):
+    linked = CHECKLIST.replace(
+        "Exercise the lint helper.", "[" + " ".join(["word"] * 50) + "](https://example.com/a/b c)"
+    )
+    result = _lint(_write_pair(tmp_path, checklist=linked))
+    assert "warning" not in result.stderr
+    no_goal = CHECKLIST.replace("## Goal\n\nExercise the lint helper.\n\n", "")
+    result = _lint(_write_pair(tmp_path / "b", checklist=no_goal))
+    assert result.returncode == 0 and "warning" not in result.stderr

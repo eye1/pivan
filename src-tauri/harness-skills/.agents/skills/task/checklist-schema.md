@@ -47,7 +47,7 @@ What's left is retired: do not create, update or synchronize it. Historical sect
 
 ## Goal
 
-Under exact `## Goal`, write one paragraph of plain Markdown, no checklist.
+Under exact `## Goal`, write one paragraph of plain Markdown, no checklist. Keep it a short outcome brief ([documentation → Task packet](../documentation/SKILL.md#task-packet)); `plan-checklist-lint` warns above 50 words.
 
 ## Phases
 
