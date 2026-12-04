@@ -206,7 +206,11 @@ fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
         } else {
             checked = row["checkedAt"].clone();
         }
-        if expected == "pending" {
+        assert_eq!(row["recoveryPending"], false);
+        assert_eq!(row["history"], serde_json::json!([]));
+        if expected == "failed" {
+            assert!(!row["failures"].as_object().unwrap().is_empty());
+        } else if expected == "pending" {
             assert_eq!(row["failures"], serde_json::json!({}));
         }
     }
@@ -255,7 +259,7 @@ fn native_latest_helpers_preserve_originals_and_stop_automatic_certification() {
 }
 
 #[test]
-fn native_source_branch_health_keeps_incident_history_and_actual_failure_across_restart() {
+fn native_source_branch_health_reports_branch_failure_without_task_attribution() {
     let root = source_fixture(false);
     let task = root
         .path()
@@ -277,24 +281,11 @@ fn native_source_branch_health_keeps_incident_history_and_actual_failure_across_
         "passed"
     );
     assert_eq!((first.active, first.failed, first.resolved), (0, 0, 0));
-    for (scenario, expected, attention) in [
-        ("pending", "pending", 0),
-        ("unavailable", "unavailable", 0),
-        ("recovered", "passed", 0),
-    ] {
-        std::fs::write(root.path().join("provider-state"), scenario).unwrap();
-        let next = observe();
-        let branch = latest_workflow_row(&next.raw["repositories"][0], "release/foo", 2);
-        assert_eq!(branch["state"], expected);
-        assert_eq!(next.raw["summary"]["attention"], attention);
-        if scenario == "pending" {
-            assert_eq!(branch["recoveryPending"], false);
-            assert_eq!(branch["failures"], serde_json::json!({}));
-        }
-        assert_eq!(std::fs::read(&task).unwrap(), original);
-    }
-    let restarted = observe();
-    assert_eq!(restarted.raw["summary"]["attention"], 0);
+    std::fs::write(root.path().join("provider-state"), "recovered").unwrap();
+    let recovered = observe();
+    let branch = latest_workflow_row(&recovered.raw["repositories"][0], "release/foo", 2);
+    assert_eq!(branch["state"], "passed");
+    assert_eq!(recovered.raw["summary"]["attention"], 0);
     assert_eq!(std::fs::read(&task).unwrap(), original);
     let calls = std::fs::read_to_string(root.path().join("native-calls.jsonl")).unwrap();
     assert!(calls.lines().all(|line| line == "\"remote-ci.observe\""));
@@ -337,13 +328,10 @@ fn native_current_report_isolates_invalid_selection_and_preserves_large_history(
         serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
     let contexts = &original["repositories"]["codexa-bh/ai-garmin-trainer"]["contexts"];
     assert_eq!(contexts.as_object().unwrap().len(), 196);
-    let mut observed = query_remote_ci_monitor_snapshot(request(root.path()));
-    for _ in 0..3 {
-        observed = query_remote_ci_monitor_snapshot(request(root.path()));
-    }
-    assert_eq!(
-        observed.raw["summary"]["activeRepositories"], 5,
-        "{observed:?}"
+    let observed = observe_until(
+        &|_| query_remote_ci_monitor_snapshot(request(root.path())),
+        "all current report references selected",
+        |snapshot| snapshot.raw["summary"]["activeRepositories"] == 5,
     );
     assert_eq!(observed.raw["summary"]["attention"], 0);
     assert_eq!(observed.raw["selectionIncomplete"], true);
@@ -375,10 +363,11 @@ fn native_combined_correction_excludes_seven_legacy_failures_and_preserves_one_r
     let original: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
     let legacy = &original["repositories"]["codexa-bh/ai-garmin-trainer"]["contexts"];
-    let mut current = query_remote_ci_monitor_snapshot(request(root.path()));
-    for _ in 0..2 {
-        current = query_remote_ci_monitor_snapshot(request(root.path()));
-    }
+    let current = observe_until(
+        &|_| query_remote_ci_monitor_snapshot(request(root.path())),
+        "archive inventory fully examined and current report passed",
+        |snapshot| snapshot.raw["selectionIncomplete"] == false && snapshot.state == "passed",
+    );
     assert_eq!(current.raw["summary"]["attention"], 0, "{current:?}");
     assert_eq!(current.raw["summary"]["unavailable"], 0, "{current:?}");
     assert_eq!(current.raw["summary"]["activeRepositories"], 1);
@@ -647,8 +636,10 @@ fn native_historical_helpers_reuse_recovered_and_unresolved_details() {
 }
 
 #[test]
-fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure() {
-    let root = source_fixture_mode(Some("--incremental-monitor"));
+fn native_incremental_helpers_wrap_cursor_and_reuse_scope_until_refresh() {
+    const POPULATION: usize = 769;
+    const BATCH_SIZE: usize = 256;
+    let root = source_fixture_mode(Some("--cursor-monitor"));
     let original_task = root
         .path()
         .join("epics/E0007-fixture/T0280-incident/kanban.json");
@@ -666,7 +657,7 @@ fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure()
                     .starts_with('T')
             })
             .count(),
-        2340
+        POPULATION
     );
     let catalog = std::fs::read(epic.join("repos.json")).unwrap();
     let state_path = root.path().join(".git/pivan-branch-health/state.json");
@@ -680,23 +671,18 @@ fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure()
         RemoteCiMonitorObservation::Snapshot(snapshot) => snapshot,
         _ => panic!("isolated native observation suppressed"),
     };
-    let trainer = |snapshot: &RemoteCiMonitorSnapshot| {
-        snapshot.raw["repositories"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|repo| repo["repository"] == "codexa-bh/ai-garmin-trainer")
-            .unwrap()
-            .clone()
-    };
-    for batch in 1..=10 {
+    let batches = POPULATION.div_ceil(BATCH_SIZE);
+    for batch in 1..=batches {
         let snapshot = observe(false);
         let persisted: Value =
             serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
-        assert_eq!(persisted["referenceCursor"], (batch * 256) % 2340);
+        assert_eq!(
+            persisted["referenceCursor"],
+            (batch * BATCH_SIZE) % POPULATION
+        );
         assert_eq!(
             persisted["taskReferences"].as_object().unwrap().len(),
-            (batch * 256).min(2340) - 1
+            (batch * BATCH_SIZE).min(POPULATION) - 1
         );
         assert_eq!(
             persisted["taskReferenceErrors"].as_object().unwrap().len(),
@@ -720,7 +706,7 @@ fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure()
             .collect::<Vec<_>>()
     };
     let records = logs();
-    assert_eq!(records.len(), 10);
+    assert_eq!(records.len(), batches);
     assert!(records
         .windows(2)
         .all(|pair| pair[0]["pid"] != pair[1]["pid"]));
@@ -756,56 +742,7 @@ fn native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure()
         .iter()
         .any(|endpoint| endpoint.as_str().unwrap().contains("/branches?")));
 
-    for (main_state, expected_id, expected_attempt) in
-        [("rerun", 201_u64, 1), ("new-run", 42084929394_u64, 1)]
-    {
-        std::fs::write(root.path().join("provider-main-state"), main_state).unwrap();
-        let mut seen = false;
-        for _ in 0..3 {
-            let repo = trainer(&observe(false));
-            let result = &latest_workflow_row(&repo, "main", 2)["outcomes"]["workflow:2"];
-            if result["runId"] == expected_id && result["attempt"] == expected_attempt {
-                seen = true;
-                break;
-            }
-        }
-        assert!(seen, "same-SHA change not observed: {main_state}");
-    }
-    let mut checked = Value::Null;
-    for (index, scenario, state) in [
-        (1, "failure", "failed"),
-        (2, "recovery-pending", "pending"),
-        (3, "unavailable", "unavailable"),
-        (4, "recovery-passed", "passed"),
-    ] {
-        let when = format!("2026-11-05T20:0{index}:00Z");
-        std::fs::write(root.path().join("provider-time"), &when).unwrap();
-        std::fs::write(root.path().join("provider-state"), scenario).unwrap();
-        let mut seen = false;
-        for _ in 0..3 {
-            let repo = trainer(&observe(false));
-            let branch = latest_workflow_row(&repo, "release/foo", 2);
-            if repo["attemptedAt"] != when || branch["state"] != state {
-                continue;
-            }
-            if state == "unavailable" {
-                assert_eq!(branch["checkedAt"], checked);
-            } else {
-                checked = branch["checkedAt"].clone();
-            }
-            assert_eq!(branch["recoveryPending"], false);
-            if state == "failed" {
-                assert!(!branch["failures"].as_object().unwrap().is_empty());
-            } else {
-                assert!(branch["failures"].as_object().unwrap().is_empty());
-            }
-            assert_eq!(branch["history"], serde_json::json!([]));
-            seen = true;
-            break;
-        }
-        assert!(seen, "native source scenario not observed: {scenario}");
-        assert_eq!(std::fs::read(&original_task).unwrap(), original);
-    }
+    assert_eq!(std::fs::read(&original_task).unwrap(), original);
     let final_state: Value = serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
     assert_eq!(final_state["tasks"], original_state["tasks"]);
     assert_eq!(

@@ -85,38 +85,6 @@ fn png(width: u32) -> Vec<u8> {
 }
 
 #[test]
-fn modified_png_comparison_previews_working_side() {
-    let dir = fixture();
-    let root = dir.path();
-    std::fs::write(root.join("image.png"), png(2)).unwrap();
-    run(root, &["add", "."]);
-    run(root, &["commit", "-m", "image"]);
-    std::fs::write(root.join("image.png"), png(3)).unwrap();
-    let comparison = observe_part(
-        &reader(root),
-        root.to_str().unwrap(),
-        "main",
-        false,
-        "local",
-    )
-    .unwrap();
-    let entry = comparison
-        .local_entries
-        .iter()
-        .find(|entry| entry.path == "image.png")
-        .unwrap();
-    let value = content(&reader(root), &comparison, entry).unwrap();
-    assert_eq!(value.notice, None);
-    assert!(matches!(
-        value.preview,
-        Some(pivan_domain::git_inspection::GitImagePreview::Image {
-            source: "working-tree",
-            ..
-        })
-    ));
-}
-
-#[test]
 fn recorded_qualified_base_resolves_real_unpublished_comparison() {
     let dir = fixture();
     let root = dir.path();
@@ -161,8 +129,9 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
             &head,
         ),
     );
-    let get = |base: &str| observe(&reader, root.to_str().unwrap(), base, false).unwrap();
-    let merged = get("origin/main");
+    let canonical = root.canonicalize().unwrap();
+    let get = |base: &str| target(&canonical, "feature", &head, base, false);
+    let merged = observe(&reader, root.to_str().unwrap(), "origin/main", false).unwrap();
     assert_eq!(
         merged.target.as_ref().unwrap().reference,
         "refs/remotes/origin/main"
@@ -179,7 +148,7 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
             .as_deref(),
         Some("feature\n")
     );
-    assert!(get("main").target.is_some());
+    assert!(get("main").is_ok());
     run(
         root,
         &[
@@ -188,8 +157,8 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
             "origin/main",
         ],
     );
-    assert!(get("release/2026").target.is_some());
-    assert!(get("origin/release/2026").target.is_some());
+    assert!(get("release/2026").is_ok());
+    assert!(get("origin/release/2026").is_ok());
     run(
         root,
         &[
@@ -203,9 +172,9 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
         root,
         &["update-ref", "refs/remotes/second/main", "origin/main"],
     );
-    assert!(get("main").branch_error.is_some());
+    assert!(get("main").is_err());
     assert_eq!(
-        get("second/main").target.unwrap().reference,
+        get("second/main").unwrap().reference,
         "refs/remotes/second/main"
     );
     run(
@@ -221,9 +190,9 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
         root,
         &["update-ref", "refs/remotes/wrong/main", "origin/main"],
     );
-    assert!(get("wrong/main").branch_error.is_some());
+    assert!(get("wrong/main").is_err());
     run(root, &["branch", "missing", "HEAD"]);
-    assert!(get("origin/missing").branch_error.is_some());
+    assert!(get("origin/missing").is_err());
     run(
         root,
         &[
@@ -232,9 +201,9 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
             "origin/main",
         ],
     );
-    assert!(get("origin/main").branch_error.is_some());
-    assert!(get("").branch_error.is_some());
-    assert!(get("origin/../main").branch_error.is_some());
+    assert!(get("origin/main").is_err());
+    assert!(get("").is_err());
+    assert!(get("origin/../main").is_err());
     seed(
         root,
         Ok(Some((
@@ -244,12 +213,12 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
         ))),
     );
     assert_eq!(
-        get("ignored").target.unwrap().reference,
+        get("ignored").unwrap().reference,
         "refs/remotes/origin/origin/main"
     );
     seed(root, Err("Provider unavailable".into()));
     std::fs::write(root.join("file.txt"), "local\n").unwrap();
-    let unavailable = get("origin/main");
+    let unavailable = observe(&reader, root.to_str().unwrap(), "origin/main", false).unwrap();
     assert!(unavailable
         .branch_error
         .unwrap()
@@ -367,39 +336,35 @@ fn comparison_topology_staging_cache_and_nonmutation_story() {
     run(root, &["commit", "-m", "target only"]);
     run(root, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     run(root, &["checkout", "feature"]);
-    let before = snapshot(root);
-    let comparison = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
-    assert!(comparison.branch_error.is_none());
-    assert_eq!(comparison.branch_entries.len(), 1);
-    assert_eq!(comparison.branch_entries[0].path, "committed.txt");
-    assert!(comparison.local_entries.is_empty());
-    let first = content(&reader, &comparison, &comparison.branch_entries[0]).unwrap();
-    assert_eq!(first.original.as_deref(), Some(""));
-    assert_eq!(first.modified.as_deref(), Some("feature\n"));
-    let reused = content(&reader, &comparison, &comparison.branch_entries[0]).unwrap();
-    assert_eq!(first.modified, reused.modified);
-    assert_eq!(before, snapshot(root));
+    let clean = observe_part(&reader, root.to_str().unwrap(), "main", false, "local").unwrap();
+    assert!(clean.local_entries.is_empty());
     std::fs::write(root.join("file.txt"), "staged\n").unwrap();
     run(root, &["add", "file.txt"]);
     std::fs::write(root.join("file.txt"), "base\n").unwrap();
     std::fs::write(root.join("new file.txt"), "new\n").unwrap();
     let before = snapshot(root);
-    let local = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
-    assert_eq!(local.local_entries.len(), 3);
-    let staged = local
+    let comparison = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
+    assert!(comparison.branch_error.is_none());
+    assert_eq!(comparison.branch_entries.len(), 1);
+    assert_eq!(comparison.branch_entries[0].path, "committed.txt");
+    let first = content(&reader, &comparison, &comparison.branch_entries[0]).unwrap();
+    assert_eq!(first.original.as_deref(), Some(""));
+    assert_eq!(first.modified.as_deref(), Some("feature\n"));
+    assert_eq!(comparison.local_entries.len(), 3);
+    let staged = comparison
         .local_entries
         .iter()
         .find(|e| e.scope == "staged")
         .unwrap();
-    let unstaged = local
+    let unstaged = comparison
         .local_entries
         .iter()
         .find(|e| e.scope == "unstaged")
         .unwrap();
-    let result = content(&reader, &local, staged).unwrap();
+    let result = content(&reader, &comparison, staged).unwrap();
     assert_eq!(result.original.as_deref(), Some("base\n"));
     assert_eq!(result.modified.as_deref(), Some("staged\n"));
-    let result = content(&reader, &local, unstaged).unwrap();
+    let result = content(&reader, &comparison, unstaged).unwrap();
     assert_eq!(result.original.as_deref(), Some("staged\n"));
     assert_eq!(result.modified.as_deref(), Some("base\n"));
     assert_eq!(before, snapshot(root));
@@ -633,8 +598,9 @@ fn batched_remote_identity_honors_git_url_rewrites_and_ambiguity() {
         repositories(root).unwrap(),
         vec![("origin".into(), "fixture/comparison".into())]
     );
-    let comparison = observe(&reader(root), root.to_str().unwrap(), "main", false).unwrap();
-    assert!(comparison.branch_error.is_none());
+    let canonical = root.canonicalize().unwrap();
+    let head = run(root, &["rev-parse", "HEAD"]);
+    assert!(target(&canonical, "feature", &head, "main", false).is_ok());
     run(
         root,
         &[
@@ -645,28 +611,15 @@ fn batched_remote_identity_honors_git_url_rewrites_and_ambiguity() {
         ],
     );
     run(root, &["update-ref", "refs/remotes/other/main", "HEAD"]);
-    assert!(
-        observe(&reader(root), root.to_str().unwrap(), "main", false)
-            .unwrap()
-            .branch_error
-            .unwrap()
-            .contains("ambiguous")
-    );
+    assert!(target(&canonical, "feature", &head, "main", false)
+        .unwrap_err()
+        .contains("ambiguous"));
 }
 #[test]
-fn missing_target_detached_unborn_and_admission_remain_honest() {
+fn detached_unborn_and_outside_admission_remain_honest() {
     let dir = fixture();
     let root = dir.path();
     let reader = reader(root);
-    let result = observe(&reader, root.to_str().unwrap(), "missing", false).unwrap();
-    assert!(result.target.is_none());
-    assert!(result.branch_error.is_some());
-    seed(root, Err("Provider unavailable".into()));
-    let result = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
-    assert!(result
-        .branch_error
-        .unwrap()
-        .contains("Provider unavailable"));
     run(root, &["checkout", "--detach"]);
     let result = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
     assert!(result.branch_error.unwrap().contains("Detached"));

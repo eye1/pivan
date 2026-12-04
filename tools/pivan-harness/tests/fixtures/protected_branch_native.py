@@ -20,10 +20,12 @@ REVISION = "9f8bdb3241f813f4037cb37d5d170b2ae6d13444"
 NOW = "2026-11-05T20:00:00Z"
 
 
-def setup(root, task_scoped=False, correction=False, current_report=False, incremental_monitor=False, *, semantic_monitor=False):
-    if type(semantic_monitor) is not bool or (semantic_monitor and any((task_scoped, correction, current_report, incremental_monitor))):
+def setup(root, task_scoped=False, correction=False, current_report=False, incremental_monitor=False, *, semantic_monitor=False, cursor_monitor=False):
+    if type(semantic_monitor) is not bool or (semantic_monitor and any((task_scoped, correction, current_report, incremental_monitor, cursor_monitor))):
         raise ValueError("semantic_monitor must be a boolean exclusive fixture mode")
-    current_report = current_report or incremental_monitor or semantic_monitor
+    if type(cursor_monitor) is not bool or (cursor_monitor and any((task_scoped, correction, current_report, incremental_monitor))):
+        raise ValueError("cursor_monitor must be a boolean exclusive fixture mode")
+    current_report = current_report or incremental_monitor or semantic_monitor or cursor_monitor
     if not (root / ".git").exists():
         subprocess.run(["git", "init", "-q", str(root)], check=True)
     for name in ("AGENTS.md", "README.md"):
@@ -69,8 +71,9 @@ def setup(root, task_scoped=False, correction=False, current_report=False, incre
         setup_correction(root, task, semantic_monitor=semantic_monitor)
     if current_report:
         setup_current_report(root, task)
-    if incremental_monitor or semantic_monitor:
-        setup_incremental_monitor(root, task, semantic_monitor=semantic_monitor)
+    if incremental_monitor or semantic_monitor or cursor_monitor:
+        population = 769 if cursor_monitor else 2340
+        setup_incremental_monitor(root, task, population=None if semantic_monitor else population)
     return task
 
 
@@ -161,11 +164,11 @@ def setup_current_report(root, task):
         subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 
 
-def setup_incremental_monitor(root, task, *, semantic_monitor=False):
+def setup_incremental_monitor(root, task, *, population):
     from branch_health_store import Store
     (root / 'incremental-monitor-fixture').write_text('synthetic incremental monitoring\n')
     existing = len(list(task.parent.glob('T*')))
-    for number in range(0 if semantic_monitor else 2340 - existing):
+    for number in range(0 if population is None else population - existing):
         target = task.parent / f'T{3000 + number:04d}-undated'
         target.mkdir()
         (target / 'checklist.md').write_text('## Status: ✅ Done\n')
@@ -176,7 +179,7 @@ def setup_incremental_monitor(root, task, *, semantic_monitor=False):
                                 'revision': REVISION, 'kind': 'requested-revision'})
     Store(root).update(finite)
     for args in (('add', '.'), ('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-                               'commit', '-qm', 'Synthetic semantic monitor' if semantic_monitor else 'Synthetic2340-reference monitor workload')):
+                               'commit', '-qm', 'Synthetic semantic monitor' if population is None else f'Synthetic {population}-reference monitor workload')):
         subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True)
 
 
@@ -456,10 +459,11 @@ def main():
         print(json.dumps(Github(scenario, (root / "task-scoped-fixture").exists(), (root / "correction-fixture").exists(), (root / "current-report-fixture").exists())(args[1])))
         return
     if len(sys.argv) > 1 and sys.argv[1] == "setup":
-        modes = {"--task-scoped", "--correction", "--current-report", "--incremental-monitor", "--semantic-monitor"}
+        modes = {"--task-scoped", "--correction", "--current-report", "--incremental-monitor", "--semantic-monitor", "--cursor-monitor"}
         if len(sys.argv) not in {3, 4} or any(flag not in modes for flag in sys.argv[3:]):
             raise ValueError("setup requires one disposable root and at most one known fixture mode")
-        setup(Path(sys.argv[2]).resolve(), "--task-scoped" in sys.argv[3:], "--correction" in sys.argv[3:], "--current-report" in sys.argv[3:], "--incremental-monitor" in sys.argv[3:], semantic_monitor="--semantic-monitor" in sys.argv[3:])
+        options = {flag.removeprefix("--").replace("-", "_"): True for flag in sys.argv[3:]}
+        setup(Path(sys.argv[2]).resolve(), **options)
         return
     assert sys.argv[1:] == ["app"]
     request = json.load(sys.stdin)

@@ -127,9 +127,10 @@ list, job, identity or canonical-name reads. Advance `provider-time` through
 full metadata acquisition. Existing higher-attempt/same-SHA/failure/pending/refusal/
 ordered-recovery selectors are unchanged. Verify all original packet/catalog/history
 hashes and truthful `selectionIncomplete`; actual helper counts exclude unrelated
-native validation/process/retention operations. The native source integration test
-`native_incremental_helpers_reuse_scope_refresh_and_preserve_ordered_failure` crosses
-real native app transport/helper/store with these scenarios and fresh PIDs. Pair it
+native validation/process/retention operations. `--cursor-monitor` uses 769 packets
+for the same cursor-wrap and metadata-refresh proof across fresh helpers in
+`native_incremental_helpers_wrap_cursor_and_reuse_scope_until_refresh`. The native
+latest-execution test above owns the ordered provider verdict transitions. Pair this
 with deterministic injected monotonic scheduler tests and an actual unseeded Scheduler
 capture showing 180s start spacing; do not add needless live nine-minute sleeps.
 Synthetic executable gh/curl measurements remain separate from this injected native

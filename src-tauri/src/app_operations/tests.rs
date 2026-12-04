@@ -317,7 +317,7 @@ fn retention_timeout_preserves_real_checkpoint_and_partial_effects() {
             root.path(),
             Operation::RetentionSweep,
             None,
-            Some(Duration::from_secs(3)),
+            Some(Duration::from_secs(2)),
         )
         .unwrap_err();
         assert!(error.contains("timed out"), "{error}");

@@ -4,21 +4,21 @@ import math
 import pytest
 
 FAMILY_COSTS = {
-    "agent/test_workspace_operational_publish.py": 242.63,
-    "agent/test_workspace_publish_recovery.py": 215.73,
-    "ci/test_local_ci_regressions.py": 117.73,
-    "test_cargo_smoke.py": 86.43,
-    "agent/test_rh_create_task_stub.py": 76.39,
-    "test_task_worktree_wrapper.py": 65.01,
-    "agent/test_rh_task_source_setup.py": 62.61,
-    "agent/test_source_allocations.py": 53.37,
-    "ci/test_ci_linux_dependencies.py": 48.01,
-    "test_pr_update_identity.py": 41.85,
-    "agent/test_attributed_task_completion.py": 36.93,
-    "test_cli.py": 36.38,
-    "agent/test_scratch_closure.py": 33.34,
-    "agent/test_task_stub_pending.py": 32.54,
-    "agent/test_rh_task_pr.py": 31.00,
+    "agent/test_workspace_publish_recovery.py": 99.86,
+    "ci/test_local_ci_regressions.py": 69.08,
+    "agent/test_workspace_operational_publish.py": 68.73,
+    "test_cargo_smoke.py": 61.38,
+    "test_task_worktree_wrapper.py": 34.98,
+    "agent/test_rh_task_source_setup.py": 34.47,
+    "agent/test_rh_create_task_stub.py": 28.66,
+    "agent/test_source_allocations.py": 26.84,
+    "test_pr_update_identity.py": 24.58,
+    "ci/test_ci_linux_dependencies.py": 20.48,
+    "agent/test_attributed_task_completion.py": 17.47,
+    "agent/test_scratch_closure.py": 17.34,
+    "test_cli.py": 14.96,
+    "agent/test_task_stub_pending.py": 14.36,
+    "agent/test_rh_task_pr.py": 14.23,
 }
 COSTS = {"tools/pivan-harness/tests/" + name: value for name, value in FAMILY_COSTS.items()}
 
