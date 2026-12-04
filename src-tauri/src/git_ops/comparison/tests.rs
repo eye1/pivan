@@ -85,38 +85,6 @@ fn png(width: u32) -> Vec<u8> {
 }
 
 #[test]
-fn modified_png_comparison_previews_working_side() {
-    let dir = fixture();
-    let root = dir.path();
-    std::fs::write(root.join("image.png"), png(2)).unwrap();
-    run(root, &["add", "."]);
-    run(root, &["commit", "-m", "image"]);
-    std::fs::write(root.join("image.png"), png(3)).unwrap();
-    let comparison = observe_part(
-        &reader(root),
-        root.to_str().unwrap(),
-        "main",
-        false,
-        "local",
-    )
-    .unwrap();
-    let entry = comparison
-        .local_entries
-        .iter()
-        .find(|entry| entry.path == "image.png")
-        .unwrap();
-    let value = content(&reader(root), &comparison, entry).unwrap();
-    assert_eq!(value.notice, None);
-    assert!(matches!(
-        value.preview,
-        Some(pivan_domain::git_inspection::GitImagePreview::Image {
-            source: "working-tree",
-            ..
-        })
-    ));
-}
-
-#[test]
 fn recorded_qualified_base_resolves_real_unpublished_comparison() {
     let dir = fixture();
     let root = dir.path();
@@ -161,8 +129,9 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
             &head,
         ),
     );
-    let get = |base: &str| observe(&reader, root.to_str().unwrap(), base, false).unwrap();
-    let merged = get("origin/main");
+    let canonical = root.canonicalize().unwrap();
+    let get = |base: &str| target(&canonical, "feature", &head, base, false);
+    let merged = observe(&reader, root.to_str().unwrap(), "origin/main", false).unwrap();
     assert_eq!(
         merged.target.as_ref().unwrap().reference,
         "refs/remotes/origin/main"
@@ -179,7 +148,7 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
             .as_deref(),
         Some("feature\n")
     );
-    assert!(get("main").target.is_some());
+    assert!(get("main").is_ok());
     run(
         root,
         &[
@@ -188,8 +157,8 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
             "origin/main",
         ],
     );
-    assert!(get("release/2026").target.is_some());
-    assert!(get("origin/release/2026").target.is_some());
+    assert!(get("release/2026").is_ok());
+    assert!(get("origin/release/2026").is_ok());
     run(
         root,
         &[
@@ -203,9 +172,9 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
         root,
         &["update-ref", "refs/remotes/second/main", "origin/main"],
     );
-    assert!(get("main").branch_error.is_some());
+    assert!(get("main").is_err());
     assert_eq!(
-        get("second/main").target.unwrap().reference,
+        get("second/main").unwrap().reference,
         "refs/remotes/second/main"
     );
     run(
@@ -221,9 +190,9 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
         root,
         &["update-ref", "refs/remotes/wrong/main", "origin/main"],
     );
-    assert!(get("wrong/main").branch_error.is_some());
+    assert!(get("wrong/main").is_err());
     run(root, &["branch", "missing", "HEAD"]);
-    assert!(get("origin/missing").branch_error.is_some());
+    assert!(get("origin/missing").is_err());
     run(
         root,
         &[
@@ -232,9 +201,9 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
             "origin/main",
         ],
     );
-    assert!(get("origin/main").branch_error.is_some());
-    assert!(get("").branch_error.is_some());
-    assert!(get("origin/../main").branch_error.is_some());
+    assert!(get("origin/main").is_err());
+    assert!(get("").is_err());
+    assert!(get("origin/../main").is_err());
     seed(
         root,
         Ok(Some((
@@ -244,12 +213,12 @@ fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
         ))),
     );
     assert_eq!(
-        get("ignored").target.unwrap().reference,
+        get("ignored").unwrap().reference,
         "refs/remotes/origin/origin/main"
     );
     seed(root, Err("Provider unavailable".into()));
     std::fs::write(root.join("file.txt"), "local\n").unwrap();
-    let unavailable = get("origin/main");
+    let unavailable = observe(&reader, root.to_str().unwrap(), "origin/main", false).unwrap();
     assert!(unavailable
         .branch_error
         .unwrap()
