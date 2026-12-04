@@ -311,9 +311,16 @@ function deriveCardSummary(task: TaskSummary, metadata: KanbanMetadata | null) {
   );
 }
 
-export function deriveTaskBrief(task: TaskSummary, metadata: KanbanMetadata | null) {
+export function deriveTaskBriefSelection(task: TaskSummary, metadata: KanbanMetadata | null) {
   const selected = deriveCardSummary(task, metadata);
-  return tidyCardText("fullText" in selected ? selected.fullText : selected.text, Infinity);
+  return {
+    text: tidyCardText("fullText" in selected ? selected.fullText : selected.text, Infinity),
+    source: selected.source,
+  };
+}
+
+export function deriveTaskBrief(task: TaskSummary, metadata: KanbanMetadata | null) {
+  return deriveTaskBriefSelection(task, metadata).text;
 }
 
 function taskStatusCategory(task: TaskSummary): KanbanCardStatus {
