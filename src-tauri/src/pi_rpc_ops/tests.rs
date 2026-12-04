@@ -125,6 +125,8 @@ fn pi_rpc_command_args_disable_extension_discovery_and_load_pivan_guard() {
             "--append-system-prompt".to_string(),
             "/pivan/skill package/pivan-skill-context.txt".to_string(),
             "--append-system-prompt".to_string(),
+            OPERATOR_STOP_MESSAGES.to_string(),
+            "--append-system-prompt".to_string(),
             QUESTIONNAIRE_CLARIFICATION.to_string(),
         ]
     );
