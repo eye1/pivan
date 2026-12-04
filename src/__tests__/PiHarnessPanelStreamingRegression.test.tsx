@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PiHarnessPanel } from "../features/session-interaction/ui/PiHarnessPanel";
@@ -479,7 +479,7 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
       await flushPiEventSetup();
       act(() => handlers.agentStart?.({ sessionId: "s1", eventType: "agent_start" }));
       expect(store.getState().piRpc.sessions.s1.isRunning).toBe(true);
-      const textarea = () => screen.getByPlaceholderText("Type a message for pi...");
+      const textarea = () => screen.getByPlaceholderText("Enter to queue · Option+Enter to steer");
       const type = (value: string) => fireEvent.change(textarea(), { target: { value } });
       const sentRequestId = () => vi.mocked(piRpcSendInput).mock.calls.at(-1)?.[4] as string;
       const transcriptInputs = () =>
@@ -541,7 +541,24 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
         expect.any(String),
         "steer",
       );
-      expect(screen.getByText("Steer")).toBeInTheDocument();
+      expect(within(screen.getByRole("status")).getByText("Steer")).toBeInTheDocument();
+    });
+
+    it("queues with the visible Queue and Steer buttons", async () => {
+      const { type, textarea } = await renderRunningPanel();
+      type("via button");
+      fireEvent.click(screen.getByRole("button", { name: "Steer" }));
+      expect(piRpcSendInput).toHaveBeenLastCalledWith(
+        "s1",
+        "via button",
+        undefined,
+        true,
+        expect.any(String),
+        "steer",
+      );
+      expect(textarea()).toHaveValue("");
+      expect(screen.getByRole("button", { name: "Queue" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Steer" })).toBeDisabled();
     });
 
     it("first Esc restores the text above a draft without aborting; the next Esc aborts", async () => {

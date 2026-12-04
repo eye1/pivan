@@ -491,6 +491,60 @@ fn pi_rpc_send_input_forwards_streaming_behavior_only_when_present() {
 }
 
 #[test]
+fn pi_rpc_send_input_keeps_images_id_and_streaming_behavior_together() {
+    let app = test_app();
+    let capture = insert_capture_session(&app, "s1");
+    let attachment = pi_attachments::create_temp_image_attachment(
+        Some("clip.png".to_string()),
+        "image/png".to_string(),
+        base64::engine::general_purpose::STANDARD.encode(b"image-bytes"),
+    )
+    .unwrap();
+
+    for (id, behavior) in [("follow", "followUp"), ("steer", "steer")] {
+        pi_rpc_send_input(
+            "s1".to_string(),
+            "look".to_string(),
+            Some(vec![PiRpcPromptImageInput {
+                temp_path: attachment.temp_path.clone(),
+                mime_type: attachment.mime_type.clone(),
+            }]),
+            Some(true),
+            Some(id.into()),
+            Some(behavior.into()),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+    }
+    assert!(
+        std::path::Path::new(&attachment.temp_path).exists(),
+        "the composer-owned source must survive a queued send"
+    );
+
+    let output = finish_capture(&app, capture);
+    let lines: Vec<serde_json::Value> = output
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 2);
+    for (line, id, behavior) in [
+        (&lines[0], "follow", "followUp"),
+        (&lines[1], "steer", "steer"),
+    ] {
+        assert_eq!(line["type"], "prompt");
+        assert_eq!(line["id"], id);
+        assert_eq!(line["streamingBehavior"], behavior);
+        assert_eq!(line["images"].as_array().unwrap().len(), 1);
+        assert_eq!(line["images"][0]["data"], "aW1hZ2UtYnl0ZXM=");
+        assert!(line["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("look\n\nPivan local image sources"));
+    }
+    assert!(pi_attachments::delete_temp_image_attachment(&attachment.temp_path).unwrap());
+}
+
+#[test]
 fn pi_rpc_send_input_answer_and_abort_error_when_session_missing() {
     let app = test_app();
 
