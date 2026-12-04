@@ -166,24 +166,6 @@ export default tseslint.config(
   },
   {
     files: [
-      "src/features/session-interaction/ui/ActivityFeed.tsx",
-      "src/features/session-interaction/ui/PiActivityEntry.tsx",
-    ],
-    rules: {
-      complexity: ["error", { max: 110 }],
-    },
-  },
-  {
-    files: [
-      "src/features/session-interaction/ui/ActivityFeed.tsx",
-      "src/features/session-interaction/ui/PiActivityEntry.tsx",
-    ],
-    rules: {
-      "sonarjs/cognitive-complexity": ["error", 220],
-    },
-  },
-  {
-    files: [
       "src/components/**/*.tsx",
       "src/surfaces/**/*.tsx",
       "src/features/*/ui/**/*.tsx",
