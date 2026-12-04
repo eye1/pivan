@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
 import shlex
 import subprocess
 import sys
-import time
+from threading import Event
 
 SOURCE = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(SOURCE / "tools/pivan-harness"))
@@ -54,6 +55,14 @@ def prepare(root, completed):
     adapter.chmod(0o700)
 
 
+def await_termination():
+    ready = Path(".test-bin/retention-timeout-ready")
+    pending = ready.with_suffix(".pending")
+    pending.write_text(str(os.getpid()))
+    pending.replace(ready)
+    Event().wait()
+
+
 def run(completed):
     import app_interface
     from task_retention_progress import Progress
@@ -61,8 +70,7 @@ def run(completed):
     def pause(self, name, resource=None):
         original(self, name, resource)
         if name == "scratch-planning" and f"T{completed + 1:04d}" in str(resource):
-            while True:
-                time.sleep(1)
+            await_termination()
     Progress.stage = pause
     if completed == 2:
         original_load = app_interface.load_domain
@@ -72,8 +80,7 @@ def run(completed):
                 remove = module.remove_scratch
                 def interrupted(*args, **kwargs):
                     remove(*args, **kwargs)
-                    while True:
-                        time.sleep(1)
+                    await_termination()
                 module.remove_scratch = interrupted
             return module
         app_interface.load_domain = load
