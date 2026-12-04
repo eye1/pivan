@@ -477,14 +477,14 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
         assert name in collected.stdout
 
     assert 'include: ["src/__tests__/**/*.test.ts", "src/__tests__/**/*.test.tsx"]' in (ROOT / "vitest.config.ts").read_text()
-    assert (ROOT / "src/__tests__/coverageScript.test.ts").is_file()
     frontend_final = local.split("run_frontend_final_checks() {", 1)[1].split("\n}", 1)[0]
     assert "run_isolated_pivan_root_tests npm test" in frontend_final
     for index in (1, 2, 3):
         assert f"npm test -- --shard={index}/3" in hosted
     package = json.loads((ROOT / "package.json").read_text())
     assert package["scripts"]["test"] == "vitest run"
-    assert "scripts/coverage.sh" not in local and "scripts/coverage.sh" not in hosted
+    assert package["scripts"]["test:coverage"] == "vitest run --coverage"
+    assert "npm run test:coverage" not in local and "npm run test:coverage" not in hosted
 
 
 def test_local_full_ci_root_isolation_helper_drops_sentinel_pivan_roots(tmp_path):

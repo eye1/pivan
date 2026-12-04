@@ -161,7 +161,7 @@ class TestCiPathClassifier(unittest.TestCase):
             "scripts/check-rust-backend-guardrails.py": ("rust", "src-tauri/src/lib.rs"),
             "scripts/tests/test_rust_backend_guardrails.py": ("rust", "src-tauri/src/lib.rs"),
             "docs/adr/0005-unsafe-ffi-invariants.md": ("rust", "src-tauri/src/lib.rs"),
-            "scripts/coverage.sh": ("node", "src/App.tsx"),
+            "vitest.config.ts": ("node", "src/App.tsx"),
         }
         for path, (domain, source) in ownership.items():
             for spelling in (path, "./" + path, path.replace("/", "\\")):
@@ -180,17 +180,17 @@ class TestCiPathClassifier(unittest.TestCase):
 
     def test_owned_scripts_do_not_exempt_ambiguous_neighbors(self):
         for unknown in (
-            "scripts/coverage.sh.bak", "scripts/coverage.py",
+            "vitest.config.ts.bak", "vitest.config.py",
             "scripts/check-rust-backend-guardrails-extra.py",
             "scripts/tests/test_rust_backend_guardrails_extra.py",
-            "other/coverage.sh", "scripts/new-rust-helper.py",
+            "other/vitest.config.ts", "scripts/new-rust-helper.py",
             "scripts/ci_path_classifier.py", "scripts/local_full_ci_applicability.py",
             "scripts/local-full-ci.sh", "package.json", "package-lock.json",
             ".github/workflows/ci.yaml", "unknown.config",
         ):
             with self.subTest(path=unknown):
                 result = self.assert_jobs(
-                    ["scripts/coverage.sh", unknown], full=True, docs=False,
+                    ["vitest.config.ts", unknown], full=True, docs=False,
                     node=True, rust=True, harness=True,
                 )
                 self.assertIn("fail closed", result.reason)

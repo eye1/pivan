@@ -16,7 +16,6 @@
     "demo:open": "env -u BASH_ENV -u ENV bash scripts/launch_dev_smoke.sh demo-open",
     "demo:scene": "node scripts/demo_scene.mjs",
     "tauri": "tauri",
-    "dev-process:audit": "node scripts/dev_process_audit.mjs",
     "version:check": "node scripts/check-version-consistency.mjs",
     "test": "vitest run",
     "ci:local-fast": "bash scripts/local-full-ci.sh --fast",

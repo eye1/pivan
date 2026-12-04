@@ -304,10 +304,10 @@ Pi session tab/list state is local React state in `PiSessionShellProvider`, so n
 
 ## Owned development processes
 
-For read-only leftovers inventory use `node scripts/dev_process_audit.mjs inventory`.
-`node scripts/dev_process_audit.mjs cleanup` is dry-run; `cleanup --execute` sends
-explicit TERM only for separately authorized owned processes. Never broadly kill
-apps or delete directories; Git worktrees and children containing `.git` are preserved.
+For a read-only inventory of leftover dev processes, use `pivan-harness dev-process-audit`
+(add `--json` for machine-readable output). Pivan automatically stops only safe stale
+processes; the audit does not stop anything. Never broadly kill apps or delete
+directories; Git worktrees and children containing `.git` are preserved.
 For task resources use [scheduler ownership](task-scratch.md#automatic-terminal-task-retention),
 not model-initiated worktree removal/retention apply. Read-only worktree inventory is
 available through `pivan-harness worktree-audit` (read-only; no removal options).
