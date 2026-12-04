@@ -296,13 +296,15 @@ export function planPiSessionClose(
   displayedTabs: PiSessionTabInfo[],
   effectiveActivePiSessionId: string | null,
 ) {
-  const closingTab = displayedTabs.find((tab) => tab.sessionId === sessionId) ?? null;
+  const closingIndex = displayedTabs.findIndex((tab) => tab.sessionId === sessionId);
+  const closingTab = closingIndex === -1 ? null : displayedTabs[closingIndex];
   const remainingLocalTabs = localTabs.filter((tab) => tab.sessionId !== sessionId);
-  const remainingDisplayedTabs = displayedTabs.filter((tab) => tab.sessionId !== sessionId);
   const wasActive = effectiveActivePiSessionId === sessionId;
-  const nextActiveTab = wasActive
-    ? (remainingDisplayedTabs[remainingDisplayedTabs.length - 1] ?? null)
-    : null;
+  // Keep the operator in place: the row below in displayed order wins, then the row above.
+  const nextActiveTab =
+    wasActive && closingIndex !== -1
+      ? (displayedTabs[closingIndex + 1] ?? displayedTabs[closingIndex - 1] ?? null)
+      : null;
 
   return { closingTab, remainingLocalTabs, wasActive, nextActiveTab };
 }
