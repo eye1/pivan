@@ -1,9 +1,11 @@
 use super::*;
+use scoped::{expects_high_vnodes, fixture_ceiling};
 use std::os::fd::AsRawFd;
 use std::process::Command;
 use std::sync::mpsc::channel;
 
 const CHILD_MODE: &str = "PIVAN_WATCH_CAPACITY_TEST_CHILD";
+const SPAWN_DESCRIPTOR_BOUNDARY: libc::c_int = 10_240;
 
 fn limits() -> libc::rlimit {
     let mut limit = unsafe { std::mem::zeroed() };
@@ -48,20 +50,30 @@ fn adequate_soft_limit_is_unchanged_by_watcher_startup() {
 }
 
 #[test]
+fn capped_ceiling_supports_finder_and_adequate_startup() {
+    run_child("capped-finder");
+    run_child("capped-adequate");
+}
+
+#[test]
 fn capacity_child_fixture() {
     let Ok(mode) = std::env::var(CHILD_MODE) else {
         return;
     };
-    let original = limits();
-    let mut limit = libc::rlimit {
-        rlim_cur: 256,
-        rlim_max: original.rlim_max,
+    let inherited_hard = limits().rlim_max;
+    let (hard, adequate) = match mode.as_str() {
+        "finder" => (inherited_hard, false),
+        "adequate" => (inherited_hard, true),
+        "hard-bound" => (256, false),
+        "capped-finder" => (inherited_hard.min(SPAWN_DESCRIPTOR_BOUNDARY as _), false),
+        "capped-adequate" => (inherited_hard.min(SPAWN_DESCRIPTOR_BOUNDARY as _), true),
+        _ => panic!("unknown capacity fixture mode: {mode}"),
     };
-    if mode == "hard-bound" {
-        limit.rlim_max = 256;
-    } else if mode == "adequate" {
-        limit.rlim_cur = 32_768;
-    }
+    let ceiling = fixture_ceiling(hard);
+    let limit = libc::rlimit {
+        rlim_cur: if adequate { ceiling.min(32_768) } else { 256 },
+        rlim_max: hard,
+    };
     assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) }, 0);
     let temp = tempfile::tempdir().unwrap();
     let workspace = temp.path().canonicalize().unwrap();
@@ -88,15 +100,26 @@ fn capacity_child_fixture() {
     }
     result.unwrap();
     let raised = limits();
-    assert_eq!(raised.rlim_max, original.rlim_max);
-    if mode == "adequate" {
-        assert_eq!(raised.rlim_cur, 32_768);
+    assert_eq!(raised.rlim_max, hard);
+    if adequate {
+        assert_eq!(raised.rlim_cur, limit.rlim_cur);
     } else {
-        assert!(raised.rlim_cur > 256);
+        assert!(raised.rlim_cur > limit.rlim_cur);
     }
-    let vnode_flags = unsafe { libc::fcntl(10_240, libc::F_GETFD) };
-    assert!(vnode_flags >= 0, "high vnode descriptor must be open");
-    assert_eq!(vnode_flags & libc::FD_CLOEXEC, libc::FD_CLOEXEC);
+    let vnode_flags = unsafe { libc::fcntl(SPAWN_DESCRIPTOR_BOUNDARY, libc::F_GETFD) };
+    if expects_high_vnodes(ceiling) {
+        assert!(vnode_flags >= 0, "high vnode descriptor must be open");
+        assert_eq!(vnode_flags & libc::FD_CLOEXEC, libc::FD_CLOEXEC);
+    } else {
+        assert_eq!(
+            vnode_flags, -1,
+            "low-range watcher must not open high vnodes"
+        );
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::EBADF)
+        );
+    }
     let artifact = workspace.join("fixture-0.md");
     super::integration_tests::write_until_received(&rx, &artifact, "file-changed", "after");
 
@@ -118,7 +141,7 @@ fn capacity_child_fixture() {
         ._scoped
         .is_active());
 
-    if mode == "finder" {
+    if !adequate {
         assert!(
             limits().rlim_cur > raised.rlim_cur,
             "growth must admit its larger plan budget"
@@ -131,19 +154,24 @@ fn capacity_child_fixture() {
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    assert!(child.stdout.as_ref().unwrap().as_raw_fd() < 10_240);
-    assert!(child.stderr.as_ref().unwrap().as_raw_fd() < 10_240);
+    assert!(child.stdout.as_ref().unwrap().as_raw_fd() < SPAWN_DESCRIPTOR_BOUNDARY);
+    assert!(child.stderr.as_ref().unwrap().as_raw_fd() < SPAWN_DESCRIPTOR_BOUNDARY);
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success());
     assert_eq!(output.stdout, b"child-stdio-ok");
     let soft_before_stop = limits().rlim_cur;
     state.stop().unwrap();
     assert!(state.watcher.get_mut().unwrap().is_none());
-    assert_eq!(unsafe { libc::fcntl(10_240, libc::F_GETFD) }, -1);
-    assert_eq!(
-        std::io::Error::last_os_error().raw_os_error(),
-        Some(libc::EBADF)
-    );
+    if expects_high_vnodes(ceiling) {
+        assert_eq!(
+            unsafe { libc::fcntl(SPAWN_DESCRIPTOR_BOUNDARY, libc::F_GETFD) },
+            -1
+        );
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::EBADF)
+        );
+    }
     assert_eq!(limits().rlim_cur, soft_before_stop);
-    assert_eq!(limits().rlim_max, original.rlim_max);
+    assert_eq!(limits().rlim_max, hard);
 }
