@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -97,7 +98,9 @@ def test_retired_backup_dispatch_and_payload_have_no_effects(tmp_path, copied_pa
     bin_dir.mkdir()
     marker = tmp_path / "provider-was-called"
     provider = bin_dir / "rclone"
-    provider.write_text(f'#!{sys.executable}\nfrom pathlib import Path\nPath({str(marker)!r}).touch()\n')
+    body = bin_dir / "rclone-fixture.py"
+    body.write_text(f'from pathlib import Path\nPath({str(marker)!r}).touch()\n')
+    provider.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(body))} \"$@\"\n")
     provider.chmod(0o700)
     env = {**os.environ, "HOME": str(home), "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", "")}
     argv = [sys.executable, str(package / "cli.py"), "--workspace", str(ws)]

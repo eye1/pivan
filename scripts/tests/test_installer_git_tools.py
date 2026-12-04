@@ -22,7 +22,8 @@ def installation(tmp_path):
     python.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable) + ' "$@"\n')
     python.chmod(0o755)
     brew = root / "brew"
-    brew.write_text("#!" + sys.executable + "\n" + '''import os, pathlib, sys
+    brew_body = root / "brew.py"
+    brew_body.write_text('''import os, pathlib, sys
 root = pathlib.Path(os.environ['FIXTURE_ROOT'])
 with (root / 'actions').open('a') as stream: stream.write(' '.join(sys.argv[1:]) + '\\n')
 if sys.argv[1] == '--prefix': print(root / 'backing')
@@ -36,6 +37,7 @@ elif sys.argv[1] in ('upgrade', 'install'):
     target.chmod(0o755)
 else: sys.exit(10)
 ''')
+    brew.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable) + " " + shlex.quote(str(brew_body)) + ' "$@"\n')
     brew.chmod(0o755)
     prefix = (ROOT / "scripts/pivan_prereq_setup.sh").read_text().split('log "Pivan prerequisite setup starting')[0]
     script = root / "setup.sh"

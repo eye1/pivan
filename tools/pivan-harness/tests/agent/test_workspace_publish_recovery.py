@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -68,8 +69,8 @@ def test_remote_accepted_but_client_unknown_is_observed_without_repush(repositor
     real_git = subprocess.check_output(["which", "git"], text=True).strip()
     wrapper = bin_dir / "git"
     marker = bin_dir / "pushed"
-    wrapper.write_text(f'''#!{sys.executable}
-import os, subprocess, sys
+    body = tmp_path / "git-fixture.py"
+    body.write_text(f'''import os, subprocess, sys
 from pathlib import Path
 args = sys.argv[1:]
 marker = Path({str(marker)!r})
@@ -81,6 +82,7 @@ if "push" in args and result.returncode == 0:
     marker.touch()
 sys.exit(result.returncode)
 ''')
+    wrapper.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(body))} \"$@\"\n")
     wrapper.chmod(0o700)
     package = tmp_path / "fixture package"
     shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))

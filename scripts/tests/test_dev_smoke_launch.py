@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -102,7 +103,7 @@ class SmokeLaunchTests(unittest.TestCase):
         for name in ("launch-dev.sh", "scripts/launch_dev_smoke.sh", "scripts/dev_smoke_launch.py", "scripts/dev_bridge.sh", "scripts/python_runtime.sh", "scripts/cargo_worktree.py", "scripts/cargo_worktree.sh"):
             shutil.copy2(SOURCE / name, self.repo / name)
         self.executable("npm", '#!/bin/bash\n[ "$(<mode)" != prep-failure ] || exit 42\necho prepared\n')
-        self.executable("npx", f'#!{sys.executable}\n' + FAKE_APP)
+        launcher.write_interpreter_launcher(self.repo / "bin/npx", sys.executable, self.write_body("npx-fake.py", FAKE_APP))
         for name in ("node", "cargo", "rustc"):
             self.executable(name, '#!/bin/bash\nexit 0\n')
         self.home = self.root / "operator home"
@@ -125,6 +126,11 @@ class SmokeLaunchTests(unittest.TestCase):
         path = self.repo / "bin" / name
         path.write_text(body)
         path.chmod(0o755)
+
+    def write_body(self, name, text):
+        body = self.repo / "bin" / name
+        body.write_text(text)
+        return body
 
     def test_git_comparison_provider_is_explicit_marked_and_fails_closed(self):
         result = self.start("comparisonrefused", extra=("--git-comparison-fixture",))
@@ -161,6 +167,43 @@ class SmokeLaunchTests(unittest.TestCase):
         with patch.dict(os.environ, {**self.env, "PIVAN_MANAGED_GIT_TOOLS_ROOT": "/hostile/tools"}, clear=True):
             env = launcher.child_environment(self.fixture, run, "gate", [1234, 1235, 1236])
             self.assertNotIn("PIVAN_MANAGED_GIT_TOOLS_ROOT", env)
+
+    def test_generated_launchers_exec_spaced_interpreter_path_with_exact_argv_stdin_status_and_signal(self):
+        interpreter_dir = self.root / "spaced interpreter" / "bin"
+        interpreter_dir.mkdir(parents=True)
+        interpreter = interpreter_dir / "python3"
+        interpreter.symlink_to(sys.executable)
+        body = self.root / "argv probe.py"
+        body.write_text(
+            "import os, signal, sys\n"
+            "if sys.argv[1:2] == ['signal']:\n os.kill(os.getpid(), signal.SIGTERM)\n"
+            "print(repr(sys.argv[1:-1]))\n"
+            "sys.stdout.write(sys.stdin.read())\n"
+            "sys.exit(int(sys.argv[-1]))\n"
+        )
+        launcher_path = self.root / "probe-launcher"
+        launcher.write_interpreter_launcher(launcher_path, str(interpreter), body)
+        self.assertTrue(os.access(launcher_path, os.X_OK))
+        args = ['', 'quoted "value" $HOME', 'x y']
+        result = subprocess.run([str(launcher_path), *args, '7'], input='stdin kept\n', text=True, capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual(result.stdout, repr(args) + '\nstdin kept\n')
+        signalled = subprocess.run([str(launcher_path), 'signal', '0'], text=True, capture_output=True, timeout=30)
+        self.assertEqual(signalled.returncode, -signal.SIGTERM)
+        provider = self.fixture / ".comparison-provider.json"
+        provider.write_text('{"oid":"abc","pulls":[]}')
+        run = self.scratch / "spaced-provider"
+        (run / "bin").mkdir(parents=True)
+        env = {}
+        with patch.object(sys, "executable", str(interpreter)):
+            launcher.install_comparison_provider(run, self.fixture, env)
+        gh = run / "bin/gh"
+        version = subprocess.run([str(gh), "--version"], text=True, capture_output=True, timeout=30)
+        self.assertEqual(version.returncode, 0, version.stderr)
+        self.assertIn("gh version 2.98.0", version.stdout)
+        graphql = subprocess.run([str(gh), "api", "graphql"], text=True, capture_output=True, timeout=30)
+        self.assertEqual(graphql.returncode, 0, graphql.stderr)
+        self.assertEqual(json.loads(graphql.stdout)["data"]["repository"]["ref"]["target"]["oid"], "abc")
 
     def demo_checkout(self, marker=True):
         for name in ("scripts/demo_mock_compose.mjs", "src/demo/mockFormat.ts"):
