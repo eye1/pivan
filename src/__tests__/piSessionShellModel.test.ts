@@ -545,4 +545,34 @@ describe("piSessionShellModel", () => {
     expect(localTabs).toHaveLength(2);
     expect(displayed).toHaveLength(3);
   });
+
+  it("activates the row below a closed active row in displayed order, then the row above at the bottom", () => {
+    const tab = (
+      sessionId: string,
+      groupId: string | null,
+    ): PiSessionTabInfo & { groupId: string | null } => ({
+      sessionId,
+      cockpitSessionId: null,
+      label: sessionId,
+      groupId,
+    });
+    const rows = [
+      tab("top", "E0001"),
+      tab("middle", "E0001"),
+      tab("bottom", "E0002"),
+      tab("other", null),
+    ];
+    const plan = (sessionId: string, active: string | null, list = rows) =>
+      planPiSessionClose(sessionId, list, list, active);
+
+    expect(plan("middle", "middle").nextActiveTab?.sessionId).toBe("bottom");
+    expect(plan("middle", "other").nextActiveTab).toBeNull();
+    expect(plan("bottom", "bottom").nextActiveTab?.sessionId).toBe("other");
+    expect(plan("other", "other").nextActiveTab?.sessionId).toBe("bottom");
+    expect(plan("top", "top").nextActiveTab?.sessionId).toBe("middle");
+    expect(plan("top", "other").nextActiveTab).toBeNull();
+    expect(plan("top", "top", [rows[0]]).nextActiveTab).toBeNull();
+    expect(plan("missing", "top").closingTab).toBeNull();
+    expect(rows).toHaveLength(4);
+  });
 });
