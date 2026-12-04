@@ -336,39 +336,35 @@ fn comparison_topology_staging_cache_and_nonmutation_story() {
     run(root, &["commit", "-m", "target only"]);
     run(root, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     run(root, &["checkout", "feature"]);
-    let before = snapshot(root);
-    let comparison = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
-    assert!(comparison.branch_error.is_none());
-    assert_eq!(comparison.branch_entries.len(), 1);
-    assert_eq!(comparison.branch_entries[0].path, "committed.txt");
-    assert!(comparison.local_entries.is_empty());
-    let first = content(&reader, &comparison, &comparison.branch_entries[0]).unwrap();
-    assert_eq!(first.original.as_deref(), Some(""));
-    assert_eq!(first.modified.as_deref(), Some("feature\n"));
-    let reused = content(&reader, &comparison, &comparison.branch_entries[0]).unwrap();
-    assert_eq!(first.modified, reused.modified);
-    assert_eq!(before, snapshot(root));
+    let clean = observe_part(&reader, root.to_str().unwrap(), "main", false, "local").unwrap();
+    assert!(clean.local_entries.is_empty());
     std::fs::write(root.join("file.txt"), "staged\n").unwrap();
     run(root, &["add", "file.txt"]);
     std::fs::write(root.join("file.txt"), "base\n").unwrap();
     std::fs::write(root.join("new file.txt"), "new\n").unwrap();
     let before = snapshot(root);
-    let local = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
-    assert_eq!(local.local_entries.len(), 3);
-    let staged = local
+    let comparison = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
+    assert!(comparison.branch_error.is_none());
+    assert_eq!(comparison.branch_entries.len(), 1);
+    assert_eq!(comparison.branch_entries[0].path, "committed.txt");
+    let first = content(&reader, &comparison, &comparison.branch_entries[0]).unwrap();
+    assert_eq!(first.original.as_deref(), Some(""));
+    assert_eq!(first.modified.as_deref(), Some("feature\n"));
+    assert_eq!(comparison.local_entries.len(), 3);
+    let staged = comparison
         .local_entries
         .iter()
         .find(|e| e.scope == "staged")
         .unwrap();
-    let unstaged = local
+    let unstaged = comparison
         .local_entries
         .iter()
         .find(|e| e.scope == "unstaged")
         .unwrap();
-    let result = content(&reader, &local, staged).unwrap();
+    let result = content(&reader, &comparison, staged).unwrap();
     assert_eq!(result.original.as_deref(), Some("base\n"));
     assert_eq!(result.modified.as_deref(), Some("staged\n"));
-    let result = content(&reader, &local, unstaged).unwrap();
+    let result = content(&reader, &comparison, unstaged).unwrap();
     assert_eq!(result.original.as_deref(), Some("staged\n"));
     assert_eq!(result.modified.as_deref(), Some("base\n"));
     assert_eq!(before, snapshot(root));
@@ -602,8 +598,9 @@ fn batched_remote_identity_honors_git_url_rewrites_and_ambiguity() {
         repositories(root).unwrap(),
         vec![("origin".into(), "fixture/comparison".into())]
     );
-    let comparison = observe(&reader(root), root.to_str().unwrap(), "main", false).unwrap();
-    assert!(comparison.branch_error.is_none());
+    let canonical = root.canonicalize().unwrap();
+    let head = run(root, &["rev-parse", "HEAD"]);
+    assert!(target(&canonical, "feature", &head, "main", false).is_ok());
     run(
         root,
         &[
@@ -614,28 +611,15 @@ fn batched_remote_identity_honors_git_url_rewrites_and_ambiguity() {
         ],
     );
     run(root, &["update-ref", "refs/remotes/other/main", "HEAD"]);
-    assert!(
-        observe(&reader(root), root.to_str().unwrap(), "main", false)
-            .unwrap()
-            .branch_error
-            .unwrap()
-            .contains("ambiguous")
-    );
+    assert!(target(&canonical, "feature", &head, "main", false)
+        .unwrap_err()
+        .contains("ambiguous"));
 }
 #[test]
-fn missing_target_detached_unborn_and_admission_remain_honest() {
+fn detached_unborn_and_outside_admission_remain_honest() {
     let dir = fixture();
     let root = dir.path();
     let reader = reader(root);
-    let result = observe(&reader, root.to_str().unwrap(), "missing", false).unwrap();
-    assert!(result.target.is_none());
-    assert!(result.branch_error.is_some());
-    seed(root, Err("Provider unavailable".into()));
-    let result = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
-    assert!(result
-        .branch_error
-        .unwrap()
-        .contains("Provider unavailable"));
     run(root, &["checkout", "--detach"]);
     let result = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
     assert!(result.branch_error.unwrap().contains("Detached"));

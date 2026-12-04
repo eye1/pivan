@@ -328,13 +328,10 @@ fn native_current_report_isolates_invalid_selection_and_preserves_large_history(
         serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
     let contexts = &original["repositories"]["codexa-bh/ai-garmin-trainer"]["contexts"];
     assert_eq!(contexts.as_object().unwrap().len(), 196);
-    let mut observed = query_remote_ci_monitor_snapshot(request(root.path()));
-    for _ in 0..3 {
-        observed = query_remote_ci_monitor_snapshot(request(root.path()));
-    }
-    assert_eq!(
-        observed.raw["summary"]["activeRepositories"], 5,
-        "{observed:?}"
+    let observed = observe_until(
+        &|_| query_remote_ci_monitor_snapshot(request(root.path())),
+        "all current report references selected",
+        |snapshot| snapshot.raw["summary"]["activeRepositories"] == 5,
     );
     assert_eq!(observed.raw["summary"]["attention"], 0);
     assert_eq!(observed.raw["selectionIncomplete"], true);
@@ -366,10 +363,11 @@ fn native_combined_correction_excludes_seven_legacy_failures_and_preserves_one_r
     let original: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&state_path).unwrap()).unwrap();
     let legacy = &original["repositories"]["codexa-bh/ai-garmin-trainer"]["contexts"];
-    let mut current = query_remote_ci_monitor_snapshot(request(root.path()));
-    for _ in 0..2 {
-        current = query_remote_ci_monitor_snapshot(request(root.path()));
-    }
+    let current = observe_until(
+        &|_| query_remote_ci_monitor_snapshot(request(root.path())),
+        "archive inventory fully examined and current report passed",
+        |snapshot| snapshot.raw["selectionIncomplete"] == false && snapshot.state == "passed",
+    );
     assert_eq!(current.raw["summary"]["attention"], 0, "{current:?}");
     assert_eq!(current.raw["summary"]["unavailable"], 0, "{current:?}");
     assert_eq!(current.raw["summary"]["activeRepositories"], 1);
