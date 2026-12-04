@@ -22,8 +22,8 @@ function NoOwnerGuidance({
   return (
     <div className="remote-ci-repair-reasons">
       <span>
-        No epic is verified to own this repair, so it cannot start. Fix a listed reason, then
-        reopen Repair.
+        No epic is verified to own this repair, so it cannot start. Fix a listed reason, then reopen
+        Repair.
       </span>
       <details>
         <summary>Why no epic is verified ({diagnostics.length})</summary>

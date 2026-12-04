@@ -257,9 +257,7 @@ describe("explicit protected whole-run repair", () => {
         fireEvent.click(reasons);
         expect(
           screen.getByText(
-            kind === "setup-required"
-              ? /Configure repository\/base/
-              : /Verification unavailable/,
+            kind === "setup-required" ? /Configure repository\/base/ : /Verification unavailable/,
           ),
         ).toBeVisible();
       }
@@ -334,7 +332,12 @@ describe("explicit protected whole-run repair", () => {
       epics: [],
       availableEpics: [],
       destinationDiagnostics: [
-        { epicPath: second.path, label: second.label, kind: "unavailable", message: "Check catalog." },
+        {
+          epicPath: second.path,
+          label: second.label,
+          kind: "unavailable",
+          message: "Check catalog.",
+        },
       ],
     });
     const onRepair = vi.fn();
