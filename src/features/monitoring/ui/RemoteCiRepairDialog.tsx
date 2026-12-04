@@ -12,6 +12,33 @@ import {
   type PiSessionOverridesFieldsetHandle,
 } from "../../session-interaction/ui/PiSessionOverridesFieldset";
 
+function NoOwnerGuidance({
+  diagnostics,
+}: {
+  diagnostics: RemoteCiRepairInspection["destinationDiagnostics"];
+}) {
+  if (!diagnostics.length)
+    return <span>No matching owning epic. Configure an epic for this repository and base.</span>;
+  return (
+    <div className="remote-ci-repair-reasons">
+      <span>
+        No epic is verified to own this repair, so it cannot start. Fix a listed reason, then
+        reopen Repair.
+      </span>
+      <details>
+        <summary>Why no epic is verified ({diagnostics.length})</summary>
+        <ul>
+          {diagnostics.map((item) => (
+            <li key={item.epicPath}>
+              {item.label}: {item.message}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
 export function RemoteCiRepairDialog({
   run,
   pendingInspection,
@@ -112,7 +139,7 @@ export function RemoteCiRepairDialog({
     const activeDialog = card.querySelector('[aria-modal="true"]') ?? card;
     const controls = Array.from(
       activeDialog.querySelectorAll<HTMLElement>(
-        "button:not(:disabled), select:not(:disabled), input:not(:disabled), a[href]",
+        "button:not(:disabled), select:not(:disabled), input:not(:disabled), a[href], summary",
       ),
     ).filter((control) => control.tabIndex >= 0);
     const current = controls.indexOf(document.activeElement as HTMLElement);
@@ -201,16 +228,9 @@ export function RemoteCiRepairDialog({
                   ))}
                 </select>
               </label>
-              {!inspection.epics.length && !inspection.destinationDiagnostics.length && (
-                <span>
-                  No matching owning epic. Configure an epic for this repository and base.
-                </span>
+              {!inspection.epics.length && (
+                <NoOwnerGuidance diagnostics={inspection.destinationDiagnostics} />
               )}
-              {inspection.destinationDiagnostics.map((item) => (
-                <span key={item.epicPath} role="status">
-                  {item.label}: {item.message}
-                </span>
-              ))}
               <PiSessionOverridesFieldset
                 ref={overridesRef}
                 disabled={busy === "create"}
