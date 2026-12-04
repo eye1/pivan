@@ -85,32 +85,6 @@ fn png(width: u32) -> Vec<u8> {
 }
 
 #[test]
-fn recorded_qualified_base_resolves_real_unpublished_comparison() {
-    let dir = fixture();
-    let root = dir.path();
-    seed_outcome(
-        root,
-        bind_provider(
-            br#"{"data":{"repository":{"ref":null}}}"#,
-            "fixture/comparison",
-            "feature",
-            &run(root, &["rev-parse", "HEAD"]),
-        ),
-    );
-    let before = snapshot(root);
-    let comparison = observe(&reader(root), root.to_str().unwrap(), "origin/main", false).unwrap();
-    assert_eq!(comparison.branch_error, None);
-    assert_eq!(
-        comparison.target.as_ref().unwrap().reference,
-        "refs/remotes/origin/main"
-    );
-    assert_eq!(comparison.branch_entries[0].path, "committed.txt");
-    let value = content(&reader(root), &comparison, &comparison.branch_entries[0]).unwrap();
-    assert_eq!(value.original.as_deref(), Some(""));
-    assert_eq!(value.modified.as_deref(), Some("feature\n"));
-    assert_eq!(before, snapshot(root));
-}
-#[test]
 fn recorded_bases_bind_remote_and_provider_fallback_without_guessing() {
     let dir = fixture();
     let root = dir.path();
@@ -241,8 +215,6 @@ fn unpublished_local_base_is_not_no_pr_and_keeps_metadata_and_nonmutation_bounds
     let dir = fixture();
     let root = dir.path();
     let reader = reader(root);
-    run(root, &["reset", "--hard", "origin/main"]);
-    std::fs::write(root.join("file.txt"), "local edit\n").unwrap();
     let absent = || {
         bind_provider(
             br#"{"data":{"repository":{"ref":null}}}"#,
@@ -251,6 +223,22 @@ fn unpublished_local_base_is_not_no_pr_and_keeps_metadata_and_nonmutation_bounds
             &run(root, &["rev-parse", "HEAD"]),
         )
     };
+    seed_outcome(root, absent());
+    let before = snapshot(root);
+    let qualified = observe(&reader, root.to_str().unwrap(), "origin/main", false).unwrap();
+    assert_eq!(qualified.branch_error, None);
+    let target = qualified.target.as_ref().unwrap();
+    assert_eq!(target.reference, "refs/remotes/origin/main");
+    assert_eq!(target.source, "Recorded base · unpublished branch");
+    assert!(!target.confirmed);
+    assert_eq!(qualified.branch_entries[0].path, "committed.txt");
+    let value = content(&reader, &qualified, &qualified.branch_entries[0]).unwrap();
+    assert_eq!(value.original.as_deref(), Some(""));
+    assert_eq!(value.modified.as_deref(), Some("feature\n"));
+    assert_eq!(before, snapshot(root));
+
+    run(root, &["reset", "--hard", "origin/main"]);
+    std::fs::write(root.join("file.txt"), "local edit\n").unwrap();
     seed_outcome(root, absent());
     let before = snapshot(root);
     let comparison = observe(&reader, root.to_str().unwrap(), "main", false).unwrap();
