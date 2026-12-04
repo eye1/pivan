@@ -95,4 +95,6 @@ pub(super) fn ensure_capacity(paths: usize, floor: libc::c_int) -> Result<(), St
 }
 
 #[cfg(test)]
+pub(super) mod test_support;
+#[cfg(test)]
 mod tests;

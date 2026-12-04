@@ -1,5 +1,7 @@
 #[cfg(target_os = "macos")]
 mod descriptor_capacity;
+#[cfg(all(test, target_os = "macos"))]
+pub(super) use descriptor_capacity::test_support::{expects_high_vnodes, fixture_ceiling};
 
 use super::{emit_event_for_path, FileWatchEvent, WatchInterests, WatchRoot, DEBOUNCE_WINDOW_MS};
 use pivan_domain::watching::{

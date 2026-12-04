@@ -211,18 +211,26 @@ fn actual_vnode_registration_excludes_churn_and_reports_partial_failure() {
 #[cfg(target_os = "macos")]
 #[test]
 fn representative_vnode_scope_preserves_child_stdio_spawn() {
+    use descriptor_capacity::{test_support::representative_path_count, SPAWN_DESCRIPTOR_BOUNDARY};
+    use std::os::fd::AsRawFd;
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
+    let paths = representative_path_count();
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    for index in 0..11_000 {
+    for index in 0..paths - 1 {
         fs::write(root.join(format!("artifact-{index}")), "required").unwrap();
     }
     let scope = WatchScope::new(root.clone(), None, None);
     let plan = collect_plan(&scope, &[WatchRoot::recursive(root, false)], &[]).unwrap();
+    assert_eq!(plan.len(), paths);
     let mut native = Native::new().unwrap();
     native.reconcile(&Plan::new(), &plan).unwrap();
-    assert_eq!(native.registered_paths().len(), 11_001);
+    assert_eq!(native.registered_paths(), plan.keys().cloned().collect());
+    for fd in native.registered_descriptors() {
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+        assert!(flags >= 0 && flags & libc::FD_CLOEXEC != 0, "vnode fd {fd}");
+    }
     let mut command = Command::new("/usr/bin/true");
     command
         .stdin(Stdio::piped())
@@ -232,6 +240,13 @@ fn representative_vnode_scope_preserves_child_stdio_spawn() {
     let mut child = command
         .spawn()
         .expect("vnode scope must not consume Darwin child stdio range");
+    for fd in [
+        child.stdin.as_ref().unwrap().as_raw_fd(),
+        child.stdout.as_ref().unwrap().as_raw_fd(),
+        child.stderr.as_ref().unwrap().as_raw_fd(),
+    ] {
+        assert!(fd < SPAWN_DESCRIPTOR_BOUNDARY, "child stdio fd {fd}");
+    }
     drop(child.stdin.take());
     assert!(child.wait().unwrap().success());
     drop(native);
