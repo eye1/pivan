@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import subprocess
@@ -43,6 +44,16 @@ def repository(tmp_path):
     root, remote = tmp_path / "selected workspace", tmp_path / "origin.git"
     git(root, "remote", "set-url", "origin", str(remote))
     return root, remote
+
+
+@pytest.fixture(scope="module")
+def publish_module():
+    spec = importlib.util.spec_from_file_location(
+        "workspace_publish", PACKAGE / "runtime/agent/rh-workspace-publish.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def invoke(root, *args, package=PACKAGE, env=None):
