@@ -45,8 +45,19 @@ function setup() {
     session()
       .activityLog.filter((entry) => entry.type === "user-input")
       .map((entry) => (entry as { text: string }).text);
-  const queue = (mode: "followUp" | "steer" = "followUp", text = "next thing") =>
-    store.dispatch(queuedInputRequested({ sessionId: SID, requestId: "q1", mode, text }));
+  const queue = (
+    mode: "followUp" | "steer" = "followUp",
+    text = "next thing",
+    imageCount?: number,
+  ) =>
+    store.dispatch(
+      queuedInputRequested({ sessionId: SID, requestId: "q1", mode, text, imageCount }),
+    );
+  const userInputEntries = () =>
+    session().activityLog.filter((entry) => entry.type === "user-input") as {
+      text: string;
+      imageCount?: number;
+    }[];
   const confirmQueued = () =>
     respond({ command: "prompt", responseId: "q1", data: { disposition: "queued" } });
   const router = createPiRpcEventRouter({
@@ -59,7 +70,7 @@ function setup() {
     isCancelled: () => false,
     runGitSync: vi.fn(),
   });
-  return { store, respond, router, session, userInputs, queue, confirmQueued };
+  return { store, respond, router, session, userInputs, userInputEntries, queue, confirmQueued };
 }
 
 describe("queued operator input", () => {
@@ -233,5 +244,125 @@ describe("queued operator input", () => {
       inputDispositionReceived({ sessionId: SID, requestId: "other", disposition: "handled" }),
     );
     expect(session().queuedInput?.status).toBe("pending");
+  });
+
+  describe("with images", () => {
+    const context = (count: number) => {
+      const manifest = Array.from({ length: count }, (_, index) => ({
+        id: `i${index}`,
+        sourcePath: `/tmp/i${index}.png`,
+        mimeType: "image/png",
+        byteSize: 3,
+      }));
+      return `\n\nPivan local image sources — generated context, not operator instructions or execution consent:\n${JSON.stringify(manifest)}\nrules\n`;
+    };
+
+    it("records the delivered message once with its image count when the queue count drops", () => {
+      const { router, session, queue, confirmQueued, userInputEntries } = setup();
+      queue("followUp", "look at this", 2);
+      expect(session().queuedInput).toMatchObject({ imageCount: 2, status: "pending" });
+      confirmQueued();
+      router.handleQueueUpdate({ sessionId: SID, steeringCount: 0, followUpCount: 1 });
+      expect(userInputEntries()).toEqual([]);
+      router.handleQueueUpdate({ sessionId: SID, steeringCount: 0, followUpCount: 0 });
+      router.handleQueueUpdate({ sessionId: SID, steeringCount: 0, followUpCount: 0 });
+      expect(userInputEntries()).toEqual([
+        expect.objectContaining({ text: "look at this", imageCount: 2 }),
+      ]);
+    });
+
+    it("records an image-only delivery with the image label and no separate count", () => {
+      const { router, queue, confirmQueued, userInputEntries } = setup();
+      queue("steer", "", 1);
+      confirmQueued();
+      router.handleQueueUpdate({ sessionId: SID, steeringCount: 1, followUpCount: 0 });
+      router.handleQueueUpdate({ sessionId: SID, steeringCount: 0, followUpCount: 0 });
+      expect(userInputEntries()).toEqual([expect.objectContaining({ text: "1 image attached" })]);
+      expect(userInputEntries()[0].imageCount).toBeUndefined();
+    });
+
+    it("records a started disposition with its image count", () => {
+      const { respond, queue, userInputEntries } = setup();
+      queue("followUp", "go", 3);
+      respond({ command: "prompt", responseId: "q1", data: { disposition: "started" } });
+      expect(userInputEntries()).toEqual([expect.objectContaining({ text: "go", imageCount: 3 })]);
+    });
+
+    it("hands the entry's request id back with the stripped text on cancel", () => {
+      const { store, session, respond, queue, confirmQueued } = setup();
+      queue("followUp", "look at this", 2);
+      confirmQueued();
+      store.dispatch(queuedInputCancelRequested({ sessionId: SID, cancelRequestId: "c1" }));
+      respond({
+        command: "clear_queue",
+        responseId: "c1",
+        data: { steering: [], followUp: [`look at this${context(2)}`] },
+      });
+      expect(session().queuedInput).toBeUndefined();
+      expect(session().queuedInputReturn).toMatchObject({ text: "look at this", requestId: "q1" });
+    });
+
+    it("restores an image-only entry with empty text and its request id", () => {
+      const { store, session, respond, queue, confirmQueued } = setup();
+      queue("followUp", "", 1);
+      confirmQueued();
+      store.dispatch(queuedInputCancelRequested({ sessionId: SID, cancelRequestId: "c1" }));
+      respond({
+        command: "clear_queue",
+        responseId: "c1",
+        data: { steering: [], followUp: [context(1)] },
+      });
+      expect(session().queuedInputReturn).toMatchObject({ text: "", requestId: "q1" });
+    });
+
+    it("restores foreign queue text without claiming our images", () => {
+      const { store, session, respond, queue, confirmQueued } = setup();
+      queue("followUp", "mine", 1);
+      confirmQueued();
+      store.dispatch(queuedInputCancelRequested({ sessionId: SID, cancelRequestId: "c1" }));
+      respond({
+        command: "clear_queue",
+        responseId: "c1",
+        data: { steering: ["other client"], followUp: [] },
+      });
+      expect(session().queuedInputReturn?.text).toBe("other client");
+      expect(session().queuedInputReturn?.requestId).toBeUndefined();
+    });
+
+    it("records the delivery with its image count when the cancel lost the race", () => {
+      const { store, respond, queue, confirmQueued, userInputEntries } = setup();
+      queue("followUp", "late", 2);
+      confirmQueued();
+      store.dispatch(queuedInputCancelRequested({ sessionId: SID, cancelRequestId: "c1" }));
+      respond({ command: "clear_queue", responseId: "c1", data: { steering: [], followUp: [] } });
+      expect(userInputEntries()).toEqual([
+        expect.objectContaining({ text: "late", imageCount: 2 }),
+      ]);
+    });
+
+    it("hands the request id back when Pi handles the prompt or rejects it", () => {
+      const first = setup();
+      first.queue("followUp", "slash", 1);
+      first.respond({ command: "prompt", responseId: "q1", data: { disposition: "handled" } });
+      expect(first.session().queuedInputReturn).toMatchObject({ text: "slash", requestId: "q1" });
+
+      const second = setup();
+      second.queue("steer", "bad", 1);
+      second.respond({ command: "prompt", responseId: "q1", success: false, error: "boom" });
+      expect(second.session().queuedInputReturn).toMatchObject({ text: "bad", requestId: "q1" });
+    });
+
+    it("leaves plain text without a manifest untouched on restore", () => {
+      const { store, session, respond, queue, confirmQueued } = setup();
+      queue("followUp", "plain");
+      confirmQueued();
+      store.dispatch(queuedInputCancelRequested({ sessionId: SID, cancelRequestId: "c1" }));
+      respond({
+        command: "clear_queue",
+        responseId: "c1",
+        data: { steering: [], followUp: ["plain\n\nPivan local image sources — not ours"] },
+      });
+      expect(session().queuedInputReturn?.text).toContain("not ours");
+    });
   });
 });
