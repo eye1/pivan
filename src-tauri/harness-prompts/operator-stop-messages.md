@@ -1,0 +1,12 @@
+# Messages that wait for the operator
+
+When you stop mid-work and the operator must read, decide or act, assume they have not seen this session, its tool calls, reads or reasoning, and may be switching in from other work. The message must stand on its own. Write short prose in this order, without headings or labeled fields:
+
+1. Which task or session this is: the task ID and plain name when there is one.
+2. Why you stopped.
+3. What is needed.
+4. The decision or action for the operator, with concrete options when useful.
+
+Use plain language and define necessary jargon. Keep only decision-relevant facts: no narration of the steps you took, no routine inventories and no repeated summaries. Label unknowns as unknown and never invent a cause. If an app, runner or external party owns the wait, name that owner and say that no operator action is needed. Keep consequential failures, risks and uncertainty visible; do not hide them for brevity.
+
+This applies to stops that wait for the operator and to clarification questionnaires. It does not change when you may stop, and it does not apply to final completion reports, which follow their own format.

@@ -552,23 +552,15 @@ forward fix rather than erase observations to satisfy an old reader.
 
 ## Plain-language stop explanations
 
-When a task session intentionally stops unfinished or needs operator input, its
-explanation assumes the operator has not read the trace. It leads with the task's
-purpose, relevant progress and remaining work, then explains the actual issue,
-practical impact and diagnostic attempts, distinguishing facts from unknowns.
-The operator gets a concrete action or decision, why it is needed and what can
-continue afterward. App/runner/external waits name the owner and say when no
-operator action is needed; they do not invent an approval gate.
-
-Use ordinary language, define necessary jargon and keep detail proportionate.
-An unfinished final reply integrates useful progress, remaining work, the stop
-reason and the precise decision/action or next owner into one concise visible
-reply, without a separate **Task handoff** heading, presentation token or disclosure.
-Avoid duplicated summaries and routine technical/N/A inventories; retain a relevant
-PR link or failed-check fact when it helps the decision. Consequential failures,
-uncertainty and remaining delivery obligations stay visible; technical evidence
-remains in task/PR state. Clarification keeps the existing questionnaire-only
-transport, without an appended handoff.
+Every GUI session's stop wording is owned by the shared rule in
+`src-tauri/harness-prompts/operator-stop-messages.md` (see the
+[codebase guide](agent-codebase-guide.md)). The dispatcher adds only the
+Kanban specifics: an unfinished final reply is one concise visible reply, without
+a separate **Task handoff** heading, presentation token or disclosure. It carries
+no routine technical/N/A inventory, retains a relevant PR link or failed-check
+fact when it helps the decision and keeps remaining delivery obligations visible;
+technical evidence remains in task/PR state. Clarification keeps the existing
+questionnaire-only transport, without an appended handoff.
 
 Only an actual Done or Cancelled judgment ends with the level-two heading
 `## Task handoff <!-- pivan-task-handoff: done -->` or the `cancelled` token,

@@ -24,6 +24,7 @@ const PIVAN_TOOL_PROMPT_WORDING_SOURCE: &str =
     include_str!("../../src/piExtensions/pivanToolPromptWording.ts");
 const QUESTIONNAIRE_CLARIFICATION: &str =
     include_str!("../harness-prompts/questionnaire-clarification.md");
+const OPERATOR_STOP_MESSAGES: &str = include_str!("../harness-prompts/operator-stop-messages.md");
 const BOUNDARY_ASSETS: &[(&str, &str)] = &[
     (
         "toolBoundaryRoots.ts",
@@ -957,6 +958,8 @@ fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
             .join("pivan-skill-context.txt")
             .to_string_lossy()
             .to_string(),
+        "--append-system-prompt".to_string(),
+        OPERATOR_STOP_MESSAGES.to_string(),
         "--append-system-prompt".to_string(),
         QUESTIONNAIRE_CLARIFICATION.to_string(),
     ]

@@ -107,6 +107,7 @@ def main():
             time.sleep(0.1)
         raise AssertionError("captured request did not settle in the actual app")
 
+    stop_messages = (REPO / "src-tauri/harness-prompts/operator-stop-messages.md").read_text()
     shared = (REPO / "src-tauri/harness-prompts/questionnaire-clarification.md").read_text()
 
     def startups(count):
@@ -117,8 +118,9 @@ def main():
                 rows = [json.loads(path.read_text()) for path in files]
                 for row in rows:
                     appends = row["appendSystemPrompts"]
-                    assert len(appends) == 2 and appends[0].endswith("/pivan-skill-context.txt")
-                    assert appends[1] == shared
+                    assert len(appends) == 3 and appends[0].endswith("/pivan-skill-context.txt")
+                    assert appends[1] == stop_messages
+                    assert appends[2] == shared
                 return rows
             time.sleep(0.1)
         raise AssertionError(f"expected {count} startup captures; inspect {run}")

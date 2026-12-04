@@ -23,6 +23,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const root = "src-tauri/harness-prompts";
 const ids = [
   "questionnaire-clarification",
+  "operator-stop-messages",
   "guided-create-task",
   "guided-create-image-retention",
   "guided-create-autostart-handoff",
@@ -75,6 +76,32 @@ describe("app-owned prompt corpus", () => {
     });
     expect(parsed?.confirmation).toBeUndefined();
     expect(parsed?.questions[0].multiSelect).toBeUndefined();
+  });
+  it("serves one standalone stop-message rule that excludes final reports", async () => {
+    const rule = await readBundledPromptTemplate("operator-stop-messages");
+    const text = rule.content;
+    expect(text).toContain("have not seen this session");
+    expect(text).toContain("switching in from other work");
+    const order = [
+      "Which task or session",
+      "Why you stopped",
+      "What is needed",
+      "decision or action",
+    ];
+    const positions = order.map((phrase) => text.indexOf(phrase));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    expect(text).toContain("without headings or labeled fields");
+    expect(text).toContain("never invent a cause");
+    expect(text).toContain("no operator action is needed");
+    expect(text).toContain("do not hide them for brevity");
+    expect(text).toContain("does not apply to final completion reports");
+    expect(text.length).toBeLessThan(2000);
+  });
+  it("asks questionnaires for a brief orientation anchor that is not repeated background", async () => {
+    const shared = await readBundledPromptTemplate("questionnaire-clarification");
+    expect(shared.content).toContain("briefly name the task or session");
+    expect(shared.content).toContain("this anchor is not repeated background");
   });
   it("documents the explicit multi-select example with the production parser", async () => {
     const shared = await readBundledPromptTemplate("questionnaire-clarification");
