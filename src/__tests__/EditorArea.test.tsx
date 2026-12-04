@@ -1826,7 +1826,7 @@ describe("EditorArea component", () => {
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
 
     expect(mockOpenPiSession).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Rough idea")).toHaveValue(roughIdea);
+    expect(screen.getByLabelText("Rough idea (optional)")).toHaveValue(roughIdea);
   });
 
   it("starts Create task mode with New epic selected from the Epic picker", async () => {

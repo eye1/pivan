@@ -205,17 +205,6 @@ describe("epic template prompt snapshots", () => {
         workspace,
       ).valid,
     ).toBe(false);
-    for (const category of [
-      "general",
-      ...GUIDED_CREATE_TASK_CATEGORIES.map((spec) => spec.id),
-    ] as const) {
-      expect(
-        validateGuidedCreateTaskIntake(
-          { idea: " \n ", category, frictionLookbackSessions: 10, target: custom.target },
-          workspace,
-        ).valid,
-      ).toBe(false);
-    }
   });
   it("rejects absent/foreign snapshots, new-epic targets and mismatched IDs even with blank input", () => {
     const invalid: GuidedCreateTaskIntake[] = [
@@ -353,7 +342,6 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
       target: custom.target,
     };
     expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(true);
-    expect(validateGuidedCreateTaskIntake({ ...intake, idea: " " }, workspace).valid).toBe(false);
     expect(guidedCreateTaskCategorySpec(intake.category)?.requiresFrictionLookback).not.toBe(true);
     const prompt = await render(intake);
     const { template, operator } = sections(prompt);
@@ -402,7 +390,6 @@ describe.each(["direct", "compiled asset"] as const)("input provenance — %s", 
       target: custom.target,
     };
     expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(true);
-    expect(validateGuidedCreateTaskIntake({ ...intake, idea: " " }, workspace).valid).toBe(false);
     expect(guidedCreateTaskCategorySpec(intake.category)?.requiresFrictionLookback).not.toBe(true);
     const prompt = await render(intake);
     const { template, operator } = sections(prompt);
@@ -866,6 +853,33 @@ describe("guided task creation prompt", () => {
       }
     },
   );
+
+  it.each(GUIDED_CREATE_TASK_CATEGORIES)(
+    "allows blank $label intake only on an existing epic",
+    ({ id }) => {
+      for (const idea of ["", " \n\t "]) {
+        const intake: GuidedCreateTaskIntake = {
+          idea,
+          category: id,
+          frictionLookbackSessions: id === "friction-scan" ? 10 : undefined,
+          target: { mode: "existing", epicId: "E0007" },
+        };
+        expect(validateGuidedCreateTaskIntake(intake, workspace).errors).toEqual([]);
+        expect(
+          validateGuidedCreateTaskIntake({ ...intake, target: { mode: "new" } }, workspace).errors,
+        ).toEqual(["Describe the task idea before starting clarification."]);
+      }
+    },
+  );
+
+  it("still requires a bounded lookback when friction scan has no idea", () => {
+    expect(
+      validateGuidedCreateTaskIntake(
+        { idea: "", category: "friction-scan", target: { mode: "existing", epicId: "E0007" } },
+        workspace,
+      ).errors,
+    ).toEqual(["Choose a bounded recent-session lookback for the friction scan."]);
+  });
 
   it("validates idea and existing epic selection", () => {
     const intake: GuidedCreateTaskIntake = {

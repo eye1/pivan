@@ -115,6 +115,7 @@ function buildGuidedCreateTaskPromptValues({
       idea: intake.idea,
       categoryGuidance,
       hasEpicTemplate: Boolean(intake.epicTemplate),
+      hasScreenshots: Boolean(intake.images?.length),
     }),
   };
 }
