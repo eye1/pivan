@@ -7,19 +7,40 @@ import sys
 
 import pytest
 
-from workspace_publish_fixture import PACKAGE, REF, git, invoke, repository as repository
+from workspace_publish_fixture import PACKAGE, REF, git, invoke
+from workspace_publish_fixture import publish_module as publish_module, repository as repository
 
 
-def test_unstaged_rename_requires_both_endpoints(repository):
+def test_unstaged_rename_requires_both_endpoints(repository, publish_module):
     root, remote = repository
     (root / REF).rename(root / "moved.md")
-    before = git(root, "rev-parse", "HEAD")
+    publisher = publish_module.Publisher(root)
+    head = git(root, "rev-parse", "HEAD")
+    index = root / ".git/index"
+    original_index = index.read_bytes()
+
+    def assert_unchanged():
+        assert git(root, "rev-parse", "HEAD") == head == git(remote, "rev-parse", "refs/heads/main")
+        assert index.read_bytes() == original_index
+        assert not list(index.parent.glob("pivan-rename-probe-*"))
+
     for endpoint in (REF, "moved.md"):
-        _, refused = invoke(root, "--message", "Rename", "--path", endpoint)
-        assert refused["state"] == "refused" and "rename" in refused["failure"].lower(), refused
-        assert git(root, "rev-parse", "HEAD") == before == git(remote, "rev-parse", "refs/heads/main")
+        with pytest.raises(publish_module.Refusal, match="Unstaged rename requires both exact endpoints"):
+            publisher.paths([endpoint])
+        assert_unchanged()
+    assert publisher.paths([REF, "moved.md"]) == [REF, "moved.md"]
+    assert_unchanged()
+
+
+def test_unstaged_rename_publishes_both_endpoints(repository):
+    root, remote = repository
+    (root / REF).rename(root / "moved.md")
     result, accepted = invoke(root, "--message", "Rename both", "--path", REF, "--path", "moved.md")
     assert result.returncode == 0 and accepted["state"] == "published", accepted
+    assert git(remote, "rev-parse", "refs/heads/main").decode() == accepted["commit"]
+    assert git(remote, "diff-tree", "--no-commit-id", "--name-status", "-r", "-M", "main").split() == [
+        b"R100", REF.encode(), b"moved.md"
+    ]
 
 
 @pytest.mark.parametrize("mutation", ["file", "head", "private-index"])
