@@ -161,6 +161,27 @@ describe("app-owned prompt corpus", () => {
     );
   });
 
+  it("keeps the costly friction bar and record-only improvement entries in the task-state owner", () => {
+    const state = readFileSync(
+      "src-tauri/harness-skills/.agents/skills/task/task-state.md",
+      "utf8",
+    );
+    const definition = state.split("### What counts as friction\n")[1].split("\n### Recurrence")[0];
+    expect(definition).toContain("A finding passes all four tests");
+    expect(definition).toMatch(/\*\*Costly:\*\*[^\n]*operator interruption or correction/);
+    expect(definition).toMatch(/\*\*Costly:\*\*[^\n]*correctness, safety, privacy or data risk/);
+    expect(definition).toMatch(/tidiness or placement issues where nothing was lost/);
+    expect(state).toMatch(/- Type: [^\n]*\| improvement\n/);
+    expect(state).toMatch(
+      /`improvement`[^\n]*skips the Avoidable and Costly tests[^\n]*name a Layer/,
+    );
+    expect(state).toMatch(/carry on: do not stop, implement it inline or create a ticket/);
+    const cockpit = readFileSync(join(root, "cockpit-friction-proposal.md"), "utf8");
+    expect(cockpit).toMatch(
+      /`Type: improvement`[^\n]*judge it on value[^\n]*"no ticket" is a normal result/,
+    );
+  });
+
   it("keeps automatic worktree disposal scheduler-owned in rendered guidance", () => {
     const template = asset("kanban-dispatcher");
     const keys = [

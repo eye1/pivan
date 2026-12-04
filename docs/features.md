@@ -151,7 +151,7 @@ The **Git** tab shows how the task's branch differs from its base as a whole, fi
 
 ### Friction
 
-When a session meets avoidable process trouble, it records it in the task's friction file. Each entry has a **Propose ticket** action that drafts an improvement task. Nothing is created until you approve it.
+When a session meets avoidable process trouble that costs time or effort or poses a real risk, it records it in the task's friction file. Ideas for improvement with no trouble behind them go in the same file as `improvement` entries. Each entry has a **Propose ticket** action that drafts an improvement task. Nothing is created until you approve it.
 
 ### Tool boundary guard
 

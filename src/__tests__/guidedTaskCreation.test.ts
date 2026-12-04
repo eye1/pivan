@@ -1066,6 +1066,9 @@ describe("guided task creation prompt", () => {
       "summarize the actual scan as a concise ranked findings/recommendations list",
     );
     expect(prompt).toContain("likely time/cost waste");
+    expect(prompt).toMatch(
+      /`Type: improvement` entries[^\n]*judge them on value[^\n]*without asking for evidence of drag[^\n]*Rank them below real friction[^\n]*by topic/,
+    );
     expect(prompt).toContain("Prefer 1–2 coherent follow-up tasks");
     expect(prompt).toContain("Do not default to scanner/tooling improvements");
     expect(prompt).toContain(
@@ -1166,7 +1169,7 @@ describe("guided task creation prompt", () => {
           "scanner counts/snippets and historical friction entries as candidate evidence, not proven friction",
           "do not rewrite scanner output or historical records",
           "Before ranking or grouping, qualify each candidate against canonical Step 0",
-          "evidenced avoidable harness/process drag and a plausible reusable harness/workflow improvement",
+          "evidenced avoidable harness/process drag that cost something and a plausible reusable harness/workflow improvement",
           "not a completed fix",
           "Do not infer friction merely from operator input, corrective keywords or retries",
           "Only qualified findings enter the ranked list and substantive-finding dispositions",
