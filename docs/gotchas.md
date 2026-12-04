@@ -113,13 +113,7 @@ lsof -ti:<vite-port> | xargs kill -9
 PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
 ```
 
-**Accumulated stale smoke/dev servers:** Review the process audit before cleanup. The helper groups Pivan npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, current-task/locked/non-closed task groups, and refuses ambiguous groups. Cleanup requires an explicit execute flag and never uses broad repository-name `pkill` patterns.
-
-```bash
-node scripts/dev_process_audit.mjs inventory
-node scripts/dev_process_audit.mjs cleanup          # dry-run kill plan
-node scripts/dev_process_audit.mjs cleanup --execute # TERM classified stale PIDs only
-```
+**Accumulated stale smoke/dev servers:** Run `pivan-harness dev-process-audit` (`--json` for machine-readable output) to see which processes are kept, stale or ambiguous. The audit is read-only. Pivan automatically stops safe stale processes; see [Owned development processes](dev-bridge.md#owned-development-processes).
 
 After process cleanup, use `pivan-harness worktree-audit` (read-only; disposal is scheduler-owned) to review task worktrees. Unregistered or ambiguous entries require explicit review before deletion.
 
