@@ -4,11 +4,11 @@ Create task always offers General and the built-in types, including **Optimize C
 can add guidance-only presets from `epics/<E000N-slug>/task-templates/*.md`.
 These are workspace-authored content, not installed scaffold defaults. They do
 not replace the common guided-creation contract, add form fields, or grant
-execution/release consent. With a valid epic-local preset selected, **Rough idea
-is optional**: Proceed starts clarification from its guidance and asks for
-material missing details. Additional text and supported ready screenshots are
-preserved. General and the built-in types still need text or supported
-ready screenshots; pending/invalid attachments block Proceed for every type.
+execution/release consent. On an existing epic, **Rough idea is optional** for
+any built-in type or valid epic-local preset. With no additions, Proceed starts
+clarification from the selected guidance and asks for material missing details.
+General task and new-epic requests still need text or a supported screenshot.
+Pending or invalid attachments block Proceed for every type.
 
 The initial Create prompt groups supplied context separately from common creation
 requirements and conditional attachment/handoff requirements. App-provided launch

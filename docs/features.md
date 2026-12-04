@@ -34,7 +34,7 @@ New sessions can take a model and a thinking-level override. Left unset, they us
 
   An epic can add its own types as Markdown files in its `task-templates` folder. See [epic task templates](epic-task-templates.md).
 
-- **Rough idea.** Free text. It is optional when you pick one of an epic's own types.
+- **Rough idea.** Optional for built-in types and epic templates on an existing epic. For General task or a new epic, enter an idea or paste a screenshot.
 - **Screenshots.** Paste up to eight images (PNG, JPEG, GIF or WebP, 50 MiB each) into the same box. They are kept locally with the task's temporary files and are not uploaded to GitHub.
 - **Planning session overrides.** Model and thinking level for the session that plans the task.
 - **Implementation autostart overrides.** Model and thinking level for the session that builds it, used when autostart is on.

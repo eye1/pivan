@@ -323,7 +323,8 @@ def fixture_module(relative):
     return module
 
 
-def remote_fixture(tmp_path):
+def remote_fixture(tmp_path, monkeypatch):
+    import remote_ci_observation as observation
     spec = importlib.util.spec_from_file_location("remote_contract", PACKAGE / "runtime/agent/rh-kanban-remote-ci.py")
     remote = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(remote)
@@ -347,12 +348,12 @@ def remote_fixture(tmp_path):
     metadata = json.loads(path.read_text())
     req = metadata["remoteCi"]["activeRequests"][0]
     provider = fixture_module("agent/hosted_check_fixtures.py")
-    remote._gh_json = lambda args: provider.no_workflows(pr)(args)
+    monkeypatch.setattr(observation, "_gh_json", lambda args: provider.no_workflows(pr)(args))
     return remote, path, req, metadata, pr
 
 
-def test_removed_background_merge_executor_is_not_an_app_capability(tmp_path):
-    remote, path, *_ = remote_fixture(tmp_path)
+def test_removed_background_merge_executor_is_not_an_app_capability(tmp_path, monkeypatch):
+    remote, path, *_ = remote_fixture(tmp_path, monkeypatch)
     before = path.read_bytes()
     for name in ("process_merge_pending_request", "gh_command", "observe_kanban"):
         assert not hasattr(remote, name)
@@ -360,18 +361,18 @@ def test_removed_background_merge_executor_is_not_an_app_capability(tmp_path):
     assert not result["ok"] and path.read_bytes() == before
 
 
-def test_duplicate_operation_lock_refuses_without_mutation(tmp_path):
-    remote, path, *_ = remote_fixture(tmp_path)
+def test_duplicate_operation_lock_refuses_without_mutation(tmp_path, monkeypatch):
+    remote, path, *_ = remote_fixture(tmp_path, monkeypatch)
     with remote.operation_lock(path):
         with pytest.raises(RuntimeError, match="already in progress"):
             with remote.operation_lock(path):
                 pytest.fail("duplicate operation acquired lock")
 
 
-def test_public_observation_is_versioned_preserves_legacy_and_isolates_bad_seed(tmp_path):
+def test_public_observation_is_versioned_preserves_legacy_and_isolates_bad_seed(tmp_path, monkeypatch):
     import branch_health
     from branch_health_provider import Provider
-    remote, path, *_ = remote_fixture(tmp_path)
+    remote, path, *_ = remote_fixture(tmp_path, monkeypatch)
     root = path.parents[3]
     bad = root / "epics/E0001-demo/T0002-bad/kanban.json"
     bad.parent.mkdir()

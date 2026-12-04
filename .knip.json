@@ -38,8 +38,6 @@
     "src/piExtensions/pivanLogOrigin.mjs",
     "src-tauri/target/**",
     "scripts/check-version-consistency.mjs",
-    "scripts/dev_process_audit.mjs",
-    "scripts/dev_process_audit_lib.mjs",
     "tooling/eslint/architecture.mjs",
     "tooling/frontend-boundaries.mjs",
     "tooling/vitest-node-tests.ts",

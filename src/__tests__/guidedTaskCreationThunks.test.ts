@@ -589,6 +589,23 @@ describe("startGuidedCreateTaskSession", () => {
     expect(configureTaskAutostart).not.toHaveBeenCalled();
     expect(payload.prompt).not.toContain("pivan-harness task-start");
   });
+  it("dispatches type guidance for a blank built-in idea without images or autostart", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const payload = await store
+      .dispatch(
+        startGuidedCreateTaskSession({
+          intake: { ...intake, idea: "", category: "remove-dormant-code" },
+        }),
+      )
+      .unwrap();
+    expect(payload.prompt).toContain(
+      "Use the selected task type's guidance to begin clarification",
+    );
+    expect(payload.prompt).not.toContain("Inspect the attached screenshots");
+    expect(piRpcSendInputMock).toHaveBeenCalledWith(payload.rpcSessionId, payload.prompt);
+    expect(configureTaskAutostart).not.toHaveBeenCalled();
+  });
   it("rejects a foreign pilot before creating a session or configuring consent", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));

@@ -5,6 +5,7 @@ import pytest
 import repo_ci_expectations as setup
 from test_required_hosted_checks import HEAD, Provider, exercise_merge_entrypoints
 from test_exact_merge_delegation import queued, stored, execute, mod, seed
+import remote_ci_observation as observation
 
 REPOSITORY = "codexa-bh/ai-garmin-trainer"
 
@@ -63,7 +64,7 @@ def test_legacy_trainer_handoff_never_executes(queued, monkeypatch, outcome):
     pr.update(provider.pr)
     saved = seed(queued, 2)
     assert saved["version"] == 2 and saved["history"][0]["action"] == "handoff"
-    monkeypatch.setattr(mod, "_gh_json", lambda _: pytest.fail("retired execution queried provider"))
+    monkeypatch.setattr(observation, "_gh_json", lambda _: pytest.fail("retired execution queried provider"))
     monkeypatch.setattr(mod, "pr_view_for_request", lambda *args, **kwargs: pr)
     assert not hasattr(mod, "gh_command")
     before = path.read_bytes()
