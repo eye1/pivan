@@ -5,7 +5,7 @@
 This guide owns repository preparation, validation and the contributor PR path. CI
 internals and local-CI diagnostics live in [CI infrastructure](ci-infrastructure.md).
 Nothing here requires Pivan installation, a control workspace, task IDs or a scheduler.
-Use an ordinary feature branch and PR; never push directly to protected/base branches.
+For contributions, see [CONTRIBUTING.md](../CONTRIBUTING.md) before opening a PR. Use an ordinary feature branch; never push directly to protected/base branches.
 Optional managed task/helper contracts live in [the CLI reference](pivan-harness-cli.md).
 Workspace/epic approvals apply only to work managed under them, not standalone contributors.
 
@@ -279,6 +279,8 @@ For managed tasks, the advertised [task skill](../src-tauri/harness-skills/.agen
 **Smoke recovery.** First apply the [risk-selected recipe](dev-bridge.md#risk-selected-smoke-recipe): review changed invariants, incoming impact and source-qualified retained evidence. Prefer supported quiet assertions and inspected captures when they prove the required behavior; optional hidden, zero-frame or unavailable telemetry alone does not justify a blocker, a broad repeat smoke, a relaunch or a presentation question. For a failed required invariant, use [hidden-WebView diagnosis and recovery](dev-bridge/live-rendering.md#hidden-webview-diagnosis-and-recovery); its [bounded rendering observation](dev-bridge/live-rendering.md#bounded-rendering-observation-development-only) applies only when real frame progress is required or scheduling is a useful failure hypothesis. Readiness and screenshots do not prove a live frame clock, and nonzero callbacks do not prove scenario success. Preserve the original assertions and inspect changed and adjacent captures. Keep build, transport/identity, DOM reconstruction, live behavior, synthetic/native interaction and production-artifact limits separate in the [task/PR summary](dev-bridge.md#taskpr-evidence-summary). Smoke recovery implies no default presentation, provider start, permission or installed-app effect.
 
 ## Propose a change
+
+Before opening a PR, see the contribution policy in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 Apply [Validation](#validation), its [sequencing preference](#early-behavior-feedback-and-stable-head-validation)
 and [adaptive impact review](#adaptive-validation-and-parallel-worktrees). At final delivery:
