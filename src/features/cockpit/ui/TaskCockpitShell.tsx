@@ -8,7 +8,7 @@ import { packCockpitTabs } from "./cockpitTabLayout";
 import type { EpicSummary, TaskSummary } from "../../../types";
 import { TaskStatusCockpitMeta } from "../../../shared/ui/StructuredChecklistPane";
 import { deriveTaskBriefSelection } from "../../kanban/model/kanbanBoard";
-import type { KanbanMetadata } from "../../../types";
+import type { KanbanMetadata } from "../../../shared/kanban";
 import { TaskCockpitBrief } from "./TaskCockpitBrief";
 
 export function TaskCockpitHeader({
