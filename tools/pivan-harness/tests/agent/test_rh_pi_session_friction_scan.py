@@ -509,6 +509,36 @@ class TestFrictionFormatAndRecentEntries(unittest.TestCase):
             self.assertEqual(data["friction_layers"], {"cli": 1})
             self.assertEqual(data["friction_types"], {"tooling-breakdown": 1})
 
+    def test_improvement_entry_parses_next_to_an_old_format_entry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            f = self._write(root, "epics/E0005-pivan/T1966-bar/friction.md", """# Friction
+
+### 2026-06-23 12:00 — old
+
+- Scope: task
+- Category: retry
+- Finding: x
+
+### 2026-12-04 12:00 — reusable smoke recipe
+
+- Scope: harness
+- Type: improvement
+- Layer: repo-recipe
+- Finding: One documented smoke command would cover both apps.
+- Evidence: smoke run in session 22.
+- Recurs: none
+""")
+            summary = mod.parse_friction_file(f, root)
+            old, idea = summary.entries
+            self.assertEqual(old["category"], "retry")
+            self.assertEqual(idea["type"], "improvement")
+            self.assertEqual(idea["layer"], "repo-recipe")
+            agg = mod.summarize([], Path("/tmp/sessions"), root, friction_files=[summary])
+            data = json.loads(mod.render_json(agg))
+            self.assertEqual(data["friction_types"], {"improvement": 1})
+            self.assertEqual(agg.friction_entries, 2)
+
     def test_new_format_fields_are_redacted(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -4,7 +4,7 @@ Run before switching tasks, ending a session or releasing a lock, after signific
 
 ## 0. Friction + learning scan (mandatory)
 
-Record **evidenced, avoidable harness or process drag whose remedy has a named layer**. The remedy does not have to be built, but it must be concrete enough for a later triage to judge whether it is worth a task.
+Record **evidenced, avoidable harness or process drag that cost something and whose remedy has a named layer**. The remedy does not have to be built, but it must be concrete enough for a later triage to judge whether it is worth a task.
 
 ### Gather signals from evidence, not memory
 
@@ -18,17 +18,18 @@ Scan counts and snippets are signals, not findings: a search that matched nothin
 
 ### What counts as friction
 
-A finding passes all three tests; otherwise keep consequential failures and decisions in ordinary task state.
+A finding passes all four tests; otherwise keep consequential failures and decisions in ordinary task state.
 
 1. **Avoidable:** a better tool, instruction or recipe would have prevented it. The work's own difficulty does not count.
-2. **Reusable:** it would recur for another session or task, not only this one.
-3. **Layer named:** you can say where the remedy lives (`Layer` below). If you cannot, it is not yet a finding.
+2. **Costly:** it caused an operator interruption or correction, a failed or retried step, a wrong result, or noticeable rework or waiting; or it poses a real correctness, safety, privacy or data risk.
+3. **Reusable:** it would recur for another session or task, not only this one.
+4. **Layer named:** you can say where the remedy lives (`Layer` below). If you cannot, it is not yet a finding.
 
 For repeated shell failures, record the unsafe construction and the safer form (see `bash-cli`).
 
 ### Non-examples
 
-Requests and preferences, deliberate scope changes, normal clarification, ordinary coding or debugging uncertainty, bounded validation, one-off typos and transient external failures are not findings by themselves. A simple failure to apply guidance already loaded in the session belongs in ordinary trace, not friction. An operator preference about this task's content belongs in its plan or trace; it qualifies only as a behavior rule every session should follow, with Layer `skill` or `prompt`. A finding may still qualify when it exposes a concrete gap, contradiction, or usability problem in guidance or tooling; describe that problem rather than restating existing guidance. Repetition or a correction alone proves no reusable defect.
+Requests and preferences, deliberate scope changes, normal clarification, ordinary coding or debugging uncertainty, bounded validation, one-off typos and transient external failures are not findings by themselves. Neither are tidiness or placement issues where nothing was lost, such as a file landing in a slightly wrong folder with no failure, risk or operator time spent. A simple failure to apply guidance already loaded in the session belongs in ordinary trace, not friction. An operator preference about this task's content belongs in its plan or trace; it qualifies only as a behavior rule every session should follow, with Layer `skill` or `prompt`. A finding may still qualify when it exposes a concrete gap, contradiction, or usability problem in guidance or tooling; describe that problem rather than restating existing guidance. Repetition or a correction alone proves no reusable defect.
 
 ### Recurrence and owners
 
@@ -48,7 +49,7 @@ Append findings only to the task's `friction.md`, creating it on the first findi
 ### YYYY-MM-DD HH:MM — <short label naming the tool or guidance>
 
 - Scope: task | epic | harness
-- Type: tooling-breakdown | operator-disruption | hidden-overhead | duplicated-work | stale-assumption | reusable-learning
+- Type: tooling-breakdown | operator-disruption | hidden-overhead | duplicated-work | stale-assumption | reusable-learning | improvement
 - Layer: cli | skill | prompt | app | repo-recipe | domain-docs
 - Finding: <one or two sentences: the avoidable drag, then the remedy in that layer>
 - Evidence: <one line: command, error, file or session reference; no secrets>
@@ -63,6 +64,8 @@ Append findings only to the task's `friction.md`, creating it on the first findi
 - `app`: the Pivan desktop app, dev bridge or tool guard.
 - `repo-recipe`: a source repository's setup, validation or smoke recipe.
 - `domain-docs`: product or domain knowledge for the epic's repository docs or epic content.
+
+`improvement` records an idea with no drag behind it, such as a better recipe noticed while work went well. It skips the Avoidable and Costly tests but must still be concrete and reusable, and name a Layer. Write it briefly and carry on: do not stop, implement it inline or create a ticket.
 
 Keep an entry to about seven short lines. State evidence once, and leave out what you did not do (no guard disabled, no path rewritten) unless that is itself the evidence.
 
