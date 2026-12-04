@@ -51,6 +51,16 @@ pub(super) fn report(message: &str) {
     std::io::stdout().flush().unwrap();
 }
 
+pub(super) fn advance_restart_deadline() -> bool {
+    if std::env::var("PIVAN_SINGLETON_TEST_ACTION").as_deref() != Ok("expire-restart") {
+        return false;
+    }
+    let mut byte = [0];
+    std::io::stdin().read_exact(&mut byte).unwrap();
+    assert_eq!(byte, *b"x");
+    true
+}
+
 fn read_decision<R: Read + AsRawFd>(
     reader: &mut BufReader<R>,
     timeout: Duration,
@@ -235,7 +245,12 @@ fn process_fixture() {
     };
     report("ADMITTED");
     if action == "restart" || action == "live-parent" {
-        let mut replacement = child(&path, "try");
+        let replacement_action = if action == "restart" {
+            "try"
+        } else {
+            "expire-restart"
+        };
+        let mut replacement = child(&path, replacement_action);
         let mut reader = BufReader::new(replacement.stdout.take().unwrap());
         expect_start(&decision(&mut reader));
         assert_eq!(decision(&mut reader), "WAITING");
@@ -243,7 +258,11 @@ fn process_fixture() {
             drop(guard);
             assert_eq!(decision(&mut reader), "ADMITTED");
         } else {
-            assert!(decision(&mut reader).starts_with("REFUSED"));
+            replacement.stdin.take().unwrap().write_all(b"x").unwrap();
+            assert_eq!(
+                decision(&mut reader),
+                "REFUSED: another production Pivan owns admission (restart wait is bounded)"
+            );
             drop(guard);
         }
         assert!(wait(&mut replacement).success());
@@ -330,6 +349,7 @@ fn actual_parent_restart_reacquires_without_stealing() {
 
 #[test]
 fn live_parent_is_not_stolen_after_restart_deadline() {
+    assert_eq!(RESTART_WAIT, Duration::from_secs(5));
     let root = tempfile::tempdir().unwrap();
     let mut parent = child(&root.path().join("production"), "live-parent");
     let (_reader, result) = admitted(&mut parent);

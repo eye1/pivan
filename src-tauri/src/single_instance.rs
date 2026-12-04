@@ -4,6 +4,8 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+const RESTART_WAIT: Duration = Duration::from_secs(5);
+
 pub struct Guard {
     _file: File,
 }
@@ -65,7 +67,9 @@ fn acquire(directory: &Path) -> Result<Guard, String> {
         return Err("unsafe production admission inode permissions/identity".into());
     }
     let predecessor = unsafe { libc::getppid() };
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + RESTART_WAIT;
+    #[cfg(test)]
+    let mut deadline = deadline;
     #[cfg(test)]
     let mut waiting_reported = false;
     loop {
@@ -101,6 +105,10 @@ fn acquire(directory: &Path) -> Result<Guard, String> {
         if !waiting_reported {
             tests::report("WAITING");
             waiting_reported = true;
+            if tests::advance_restart_deadline() {
+                deadline = Instant::now();
+                continue;
+            }
         }
         std::thread::sleep(Duration::from_millis(20));
     }

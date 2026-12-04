@@ -290,6 +290,10 @@ fn process_timeout_cancellation_and_inherited_pipe_are_bounded() {
     );
 }
 
+pub(super) fn timeout_marker(workspace: &Path) -> PathBuf {
+    workspace.join(".test-bin/retention-timeout-ready")
+}
+
 #[test]
 fn retention_timeout_preserves_real_checkpoint_and_partial_effects() {
     use crate::test_support::env_guard;
@@ -317,10 +321,25 @@ fn retention_timeout_preserves_real_checkpoint_and_partial_effects() {
             root.path(),
             Operation::RetentionSweep,
             None,
-            Some(Duration::from_secs(2)),
+            Some(Duration::from_secs(10)),
         )
         .unwrap_err();
         assert!(error.contains("timed out"), "{error}");
+        #[cfg(unix)]
+        {
+            let pid: libc::pid_t = std::fs::read_to_string(timeout_marker(root.path()))
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert_eq!(
+                unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG) },
+                -1
+            );
+            assert_eq!(
+                std::io::Error::last_os_error().raw_os_error(),
+                Some(libc::ECHILD)
+            );
+        }
         let state = root.path().join("scratch.noindex/.pivan-maintenance");
         let ledger: Value =
             serde_json::from_slice(&std::fs::read(state.join("retention-v1.json")).unwrap())

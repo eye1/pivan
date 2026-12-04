@@ -48,15 +48,21 @@ impl Fixture {
         let mut child = Command::new("python3").args(["-u", "-c", r#"
 import json,sys,pathlib
 root=pathlib.Path(sys.argv[1])
+dead_after_prompt=False
 for line in sys.stdin:
     request=json.loads(line)
     with (root/'requests.jsonl').open('a') as f: f.write(line)
     kind=request['type']; mode=(root/'mode').read_text()
+    if dead_after_prompt:
+        assert kind=='get_state'
+        sys.exit(0)
     if kind=='get_state':
         data={'sessionFile':str(root/('other.jsonl' if mode=='history-change' else 'history.jsonl')),'isStreaming':mode=='active','isCompacting':False,'pendingMessageCount':0,'model':{'provider':'fixture','id':'other' if mode=='model-change' else 'smoke'}}
         if mode=='incomplete': data.pop('pendingMessageCount')
     else: data={}
-    if kind=='prompt' and mode=='dead': sys.exit(0)
+    if kind=='prompt' and mode=='dead':
+        dead_after_prompt=True
+        continue
     if kind=='prompt' and mode=='uncertain': continue
     print(json.dumps({'type':'response','command':kind,'id':'foreign','success':True,'data':{}}),flush=True)
     print(json.dumps({'type':'response','command':kind,'id':request.get('id'),'success':not(kind=='prompt' and mode=='reject'),'data':data}),flush=True)
@@ -121,6 +127,7 @@ for line in sys.stdin:
         let manual_race = mode == "manual-race";
         let closed = mode == "closed";
         let context_changed = mode == "context-change";
+        let dead_transport = mode == "dead";
         let reader = std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
                 let line = line.unwrap();
@@ -140,6 +147,9 @@ for line in sys.stdin:
                 }
                 live.observe_with_measurement(value, line.len(), None);
             }
+            if dead_transport {
+                reader_identity.lock().unwrap().disconnect_fixture_read();
+            }
         });
         Self {
             root,
@@ -154,11 +164,16 @@ for line in sys.stdin:
     fn sweep(&self) {
         sweep_session(self.app.handle(), "rpc-1");
     }
-    fn prompts(&self) -> Vec<Value> {
+    fn requests(&self) -> Vec<Value> {
         std::fs::read_to_string(self.workspace.join("requests.jsonl"))
             .unwrap_or_default()
             .lines()
             .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect()
+    }
+    fn prompts(&self) -> Vec<Value> {
+        self.requests()
+            .into_iter()
             .filter(|value| value["type"] == "prompt")
             .collect()
     }
@@ -292,6 +307,22 @@ fn uncertain_refused_and_dead_transport_attempts_are_never_resent() {
             live.connection.acknowledgment,
             if mode == "reject" { Some(false) } else { None }
         );
+        if mode == "dead" {
+            let requests = fixture.requests();
+            assert_eq!(
+                requests
+                    .iter()
+                    .map(|request| request["type"].as_str().unwrap())
+                    .collect::<Vec<_>>(),
+                ["get_state", "prompt", "get_state"]
+            );
+            assert_ne!(requests[0]["id"], requests[2]["id"]);
+            assert!(live
+                .connection
+                .notice
+                .unwrap()
+                .contains("could not be confirmed"));
+        }
     }
 }
 

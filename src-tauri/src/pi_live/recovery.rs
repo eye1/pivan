@@ -8,6 +8,7 @@ use std::time::Duration;
 
 pub(crate) type Shared = Arc<Mutex<LiveRecovery>>;
 const REQUEST_PREFIX: &str = "pivan-recovery-";
+const READ_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 pub(crate) struct LiveRecovery {
@@ -482,7 +483,7 @@ fn read_cut(
         }
         recovery
     };
-    let received = receiver.recv_timeout(Duration::from_secs(5));
+    let received = receiver.recv_timeout(READ_TIMEOUT);
     {
         let mut live = recovery.lock().map_err(|e| e.to_string())?;
         if live

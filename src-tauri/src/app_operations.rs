@@ -609,6 +609,15 @@ fn call_process(
         let _ = error_tx.send((2, bounded_read(stderr)));
     });
     let started = Instant::now();
+    #[cfg(test)]
+    let checkpoint = (name == "retention.sweep").then(|| tests::timeout_marker(workspace));
+    let deadline_reached = || {
+        #[cfg(test)]
+        if checkpoint.as_ref().is_some_and(|path| path.is_file()) {
+            return true;
+        }
+        started.elapsed() >= timeout
+    };
     let mut interrupted = None;
     let mut cancellation_sent = false;
     let status = loop {
@@ -617,8 +626,8 @@ fn call_process(
             parent_stream.take();
             cancellation_sent = true;
         }
-        if started.elapsed() >= timeout || (cancel_requested && !graceful_cancellation) {
-            interrupted = Some(if started.elapsed() >= timeout {
+        if deadline_reached() || (cancel_requested && !graceful_cancellation) {
+            interrupted = Some(if deadline_reached() {
                 "timed out"
             } else {
                 "cancelled"
@@ -644,7 +653,7 @@ fn call_process(
     let mut received = 0;
     let mut output_error = None;
     while received < 3 && interrupted.is_none() {
-        if started.elapsed() >= timeout
+        if deadline_reached()
             || (!graceful_cancellation
                 && cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)))
         {
