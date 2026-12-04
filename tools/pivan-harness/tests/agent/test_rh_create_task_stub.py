@@ -1628,7 +1628,10 @@ class TestInitialSyncRecovery(unittest.TestCase):
         self.assertEqual(self.clock.delays, [0.1])
         self.assertTrue((linked / ".git").is_file())
 
-    def test_supported_source_cli_persistent_lock_has_no_publication_effects(self):
+    def test_persistent_lock_command_has_no_publication_effects(self):
+        from contextlib import redirect_stderr, redirect_stdout
+        from io import StringIO
+
         self.advance_remote()
         (self.ws / "AGENTS.md").write_text("# Isolated CLI fixture\n")
         (self.ws / "foreign staged").write_text("preserved\n")
@@ -1644,12 +1647,17 @@ class TestInitialSyncRecovery(unittest.TestCase):
         hook.write_text(f"#!/bin/sh\nprintf 'hook\\n' >> {shlex.quote(str(marker))}\n")
         hook.chmod(0o755)
         self.hold()
-        env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(self.ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
-        result = run([sys.executable, str(HARNESS_ROOT / "cli.py"), "create-task-stub", "epics/E9999-test-epic",
-                      "new-task", "--title", "New Task", "--json"], cwd=self.ws, env=env)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("initial sync recovery exhausted", result.stderr)
-        self.assertIn("no reservation", result.stderr)
+        stderr, stdout = StringIO(), StringIO()
+        with mock.patch.dict(os.environ, {"PIVAN_WORKSPACE_ROOT": str(self.ws.resolve()), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}), \
+             mock.patch.object(self.stub, "WORKSPACE", self.ws.resolve()), \
+             mock.patch.object(self.stub, "IndexLockRecovery", return_value=self.recovery), \
+             redirect_stderr(stderr), redirect_stdout(stdout):
+            status = self.stub.main([str(self.ws / "epics/E9999-test-epic"), "new-task", "--title", "New Task", "--json"])
+        self.assertEqual(status, 1)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("initial sync recovery exhausted", stderr.getvalue())
+        self.assertIn("no reservation", stderr.getvalue())
+        self.assertEqual(self.clock.now, 10)
         self.assertEqual(self.lock.read_bytes(), b"foreign fixture bytes\n")
         self.assertEqual(self.index.read_bytes(), index)
         self.assertEqual(git(self.ws, "rev-parse", "HEAD").stdout.strip(), self.before)

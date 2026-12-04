@@ -15,13 +15,13 @@ spec.loader.exec_module(fixture)
 @pytest.mark.parametrize("options,count", [
     ({}, 1), ({"task_scoped": True}, 5), ({"correction": True}, 275),
     ({"current_report": True}, 279), ({"incremental_monitor": True}, 2340),
-    ({"semantic_monitor": True}, 11),
+    ({"semantic_monitor": True}, 11), ({"cursor_monitor": True}, 769),
 ])
 def test_explicit_mode_population_and_unchanged_defaults(tmp_path, monkeypatch, options, count):
     monkeypatch.setenv("PIVAN_WORKSPACE_ROOT", str(tmp_path))
     task = fixture.setup(tmp_path, **options)
     assert len(list(task.parent.glob("T*"))) == count
-    if options.get("semantic_monitor") or options.get("incremental_monitor"):
+    if any(options.get(mode) for mode in ("semantic_monitor", "incremental_monitor", "cursor_monitor")):
         state = json.loads((tmp_path / ".git/pivan-branch-health/state.json").read_text())
         assert len(state["tasks"]) == 6
         assert all(item["result"] is None for item in state["tasks"].values())
@@ -61,7 +61,8 @@ def test_semantic_roots_are_independent_and_keep_live_root_refusal(tmp_path, mon
 
 
 @pytest.mark.parametrize("flags", [["--unknown"], ["--semantic-monitor", "--incremental-monitor"],
-                                    ["--semantic-monitor=0"], ["--semantic-monitor", "--semantic-monitor"]])
+                                    ["--semantic-monitor=0"], ["--semantic-monitor", "--semantic-monitor"],
+                                    ["--cursor-monitor", "--incremental-monitor"]])
 def test_cli_rejects_invalid_modes_before_creating_root(tmp_path, flags):
     root = tmp_path / "never-created"
     result = subprocess.run([sys.executable, str(FIXTURE), "setup", str(root), *flags], capture_output=True, text=True)
