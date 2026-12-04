@@ -36,11 +36,11 @@ export function TaskCockpitHeader({
     <section className="task-cockpit-header">
       <div className="task-cockpit-title-block">
         <div className="task-cockpit-title-row">
+          {brief && brief.source !== "task slug" ? <TaskCockpitBrief text={brief.text} /> : null}
           {epic ? <span className="task-cockpit-epic-chip">{epic.id}</span> : null}
           <div className="task-cockpit-title">
             {task ? `${task.id} — ${task.slug}` : "No live task"}
           </div>
-          {brief && brief.source !== "task slug" ? <TaskCockpitBrief text={brief.text} /> : null}
           {task ? (
             <TaskStatusCockpitMeta
               task={task}

@@ -197,7 +197,7 @@ button.task-inline-link {
 
 .task-cockpit-title-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   margin-top: 0;
   flex-wrap: wrap;
@@ -378,10 +378,9 @@ button.task-inline-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  align-self: center;
   width: 24px;
   height: 24px;
-  margin: 0 -4px;
+  margin: 0 -6px 0 -5px;
   padding: 0;
   border: 0;
   border-radius: 6px;
