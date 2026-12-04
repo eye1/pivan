@@ -209,6 +209,10 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     );
     vi.clearAllMocks();
     persistedFiles.clear();
+    persistedFiles.set(
+      `${task().path}/kanban.json`,
+      JSON.stringify(metadata({ scheduler: null, substate: "Ready" })),
+    );
     vi.mocked(piRpcSendInput).mockReset().mockResolvedValue(undefined);
     vi.mocked(readWorkspaceFile).mockImplementation(async (path: string) => {
       if (persistedFiles.has(path)) return persistedFiles.get(path)!;
@@ -262,6 +266,17 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     ).rejects.toContain("Startup already claimed");
     expect(piRpcStartSession).not.toHaveBeenCalled();
     expect(kanbanStartClaim).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses Start without an existing classified record before starting a worker", async () => {
+    persistedFiles.delete(`${task().path}/kanban.json`);
+    const store = createTestStore();
+    await expect(
+      store.dispatch(startKanbanSchedulerDispatcher({ task: task() })).unwrap(),
+    ).rejects.toContain("requires an existing, readable kanban.json with task classification");
+    expect(piRpcStartSession).not.toHaveBeenCalled();
+    expect(createWorkspaceFile).not.toHaveBeenCalled();
+    expect(writeWorkspaceFile).not.toHaveBeenCalled();
   });
 
   it("does not mistake a superseded UI refresh for a missing task", async () => {
@@ -439,7 +454,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(vi.mocked(writeWorkspaceFile).mock.calls[0][0]).not.toContain("trace.md");
   });
 
-  it("initializes missing kanban.json for guided Create planning cost in Intake", async () => {
+  it("does not create missing kanban.json for guided Create planning cost", async () => {
     vi.mocked(readWorkspaceFile).mockImplementation(async (path: string) => {
       if (path.endsWith("kanban.json")) throw new Error("missing");
       if (path.endsWith("trace.md")) return "# Trace\n";
@@ -471,29 +486,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       }),
     );
 
-    expect(createWorkspaceFile).toHaveBeenCalledWith(
-      taskPath,
-      "kanban.json",
-      expect.stringContaining('"planningSessionCostUsd": 0'),
-    );
-    const created = JSON.parse(
-      vi.mocked(createWorkspaceFile).mock.calls[0][2] as string,
-    ) as KanbanMetadata;
-    expect(created.currentLane).toBe("Intake");
-    expect(created.substate).toBe("Ready");
-    expect(created.modeType).toBe("Dispatcher-managed");
-    expect(created.autonomyLevel).toBe("A3");
-    expect(created.hitlGates).toEqual({
-      qaManualSmoke: false,
-      reviewPr: false,
-      deployRelease: false,
-    });
-    expect(created.scheduler).toBeNull();
-    expect(created.ownerSession).toBeNull();
-    expect(created.repositories).toEqual([]);
-    expect(created.transitions).toEqual([]);
+    expect(createWorkspaceFile).not.toHaveBeenCalled();
     expect(writeWorkspaceFile).not.toHaveBeenCalled();
-    expect(scanCurrentWorkspace).toHaveBeenCalledTimes(1);
+    expect(scanCurrentWorkspace).not.toHaveBeenCalled();
     expect(piRpcStartSession).not.toHaveBeenCalled();
     expect(piRpcSendInput).not.toHaveBeenCalled();
   });
@@ -588,10 +583,10 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     ).unwrap();
 
     const kanbanWrites = vi
-      .mocked(createWorkspaceFile)
-      .mock.calls.filter(([, fileName]) => fileName === "kanban.json");
+      .mocked(writeWorkspaceFile)
+      .mock.calls.filter(([path]) => path.endsWith("/kanban.json"));
     expect(kanbanWrites.length).toBeGreaterThan(0);
-    for (const [, , content] of kanbanWrites) {
+    for (const [, content] of kanbanWrites) {
       expect(JSON.parse(content).scheduler).not.toHaveProperty("deadline");
     }
     const persisted = JSON.parse(latestKanbanCreateContent());

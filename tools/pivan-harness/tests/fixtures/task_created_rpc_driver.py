@@ -205,7 +205,7 @@ def rpc():
                 assert not hook.exists()
                 hook.write_text("#!/bin/sh\necho 'pending smoke refusal' >&2\nexit 1\n")
                 hook.chmod(0o755)
-            result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-create-task-stub.py"), "epics/E9999-test-epic", "smoke-created", "--title", "Receipt smoke task"] +
+            result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-create-task-stub.py"), "epics/E9999-test-epic", "smoke-created", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "Receipt smoke task"] +
                                     (["--allow-pending", "--json"] if pending else []),
                                     cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
             (channel / "producer.log").write_text(result.stdout + result.stderr)

@@ -390,12 +390,26 @@ pub struct KanbanRemoteCi {
     pub run_history: Vec<KanbanRemoteCiRunHistory>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KanbanClassification {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
+    pub work_type: String,
+    pub area: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KanbanMetadata {
     #[serde(flatten)]
     pub extensions: KanbanExtensions,
     pub schema_version: u32,
+    #[serde(
+        deserialize_with = "deserialize_classification",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub classification: Option<KanbanClassification>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -456,6 +470,37 @@ pub struct KanbanMetadata {
     pub remote_ci: Option<KanbanRemoteCi>,
 }
 
+const CLASSIFICATION_HELP: &str = "see docs/kanban-workflows.md#classify-existing-tasks";
+
+fn deserialize_classification<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<KanbanClassification>, D::Error> {
+    let serde_json::Value::Object(mut object) = serde_json::Value::deserialize(deserializer)?
+    else {
+        return Err(serde::de::Error::custom(format!(
+            "classification must be an object with workType and area; {CLASSIFICATION_HELP}"
+        )));
+    };
+    fn take_value<E: serde::de::Error>(
+        object: &mut serde_json::Map<String, serde_json::Value>,
+        key: &str,
+    ) -> Result<String, E> {
+        match object.remove(key) {
+            Some(serde_json::Value::String(value)) if !value.trim().is_empty() => Ok(value),
+            _ => Err(E::custom(format!(
+                "classification.{key} must be a non-empty string; {CLASSIFICATION_HELP}"
+            ))),
+        }
+    }
+    let work_type = take_value(&mut object, "workType")?;
+    let area = take_value(&mut object, "area")?;
+    Ok(Some(KanbanClassification {
+        work_type,
+        area,
+        extensions: object.into_iter().collect(),
+    }))
+}
+
 fn deserialize_successor<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error> {
@@ -473,6 +518,7 @@ impl KanbanMetadata {
         Self {
             extensions: KanbanExtensions::new(),
             schema_version: 1,
+            classification: None,
             successor: None,
             mode_type: None,
             autonomy_level: None,
@@ -510,6 +556,21 @@ impl KanbanMetadata {
     pub fn validate_schema_v1(&self) -> Result<(), String> {
         if self.schema_version != 1 {
             return Err(format!("unsupported schemaVersion {}", self.schema_version));
+        }
+        let classification = self.classification.as_ref().ok_or_else(|| {
+            format!(
+                "classification must be an object with workType and area; {CLASSIFICATION_HELP}"
+            )
+        })?;
+        for (key, value) in [
+            ("workType", &classification.work_type),
+            ("area", &classification.area),
+        ] {
+            if value.trim().is_empty() {
+                return Err(format!(
+                    "classification.{key} must be a non-empty string; {CLASSIFICATION_HELP}"
+                ));
+            }
         }
         if !matches!(
             self.current_lane.as_deref(),
@@ -1187,8 +1248,13 @@ pub fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
         },
         Err(error) => {
             let mut metadata = KanbanMetadata::empty();
+            let help = if error.to_string().contains("missing field `classification`") {
+                format!("; {CLASSIFICATION_HELP}")
+            } else {
+                String::new()
+            };
             metadata.warnings.push(format!(
-                "Could not parse schemaVersion 1 kanban.json: {error}"
+                "Could not parse schemaVersion 1 kanban.json: {error}{help}"
             ));
             metadata
         }

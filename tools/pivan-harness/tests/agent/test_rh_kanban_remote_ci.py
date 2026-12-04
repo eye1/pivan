@@ -23,7 +23,7 @@ import remote_ci_observation as observation
 
 def canonical():
     return {
-        "schemaVersion": 1, "modeType": "Dispatcher-managed", "autonomyLevel": "A3", "ownerSession": None,
+        "schemaVersion": 1, "classification": {"workType": "test", "area": "kanban"}, "modeType": "Dispatcher-managed", "autonomyLevel": "A3", "ownerSession": None,
         "lastUpdated": "2026-07-10T09:00:00Z", "allowedActions": [], "forbiddenActions": [], "timeBudget": None,
         "stopConditions": [], "lanePersona": None,
         "hitlGates": {"qaManualSmoke": False, "reviewPr": False, "deployRelease": False},

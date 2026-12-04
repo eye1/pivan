@@ -118,7 +118,7 @@ def test_retries_reuse_exact_snapshot_before_later_model_switch():
          mock.patch.object(stub, "fresh_remote_publication", return_value=("new", False)), \
          mock.patch.object(stub, "run", return_value=stub.CommandResult([], 0, "new", "")), \
          mock.patch.object(stub, "reset_unpublished"), mock.patch.object(stub, "notify_task_created"):
-        stub.publish_with_retries(Path("epic"), "slug", "Title", 2)
+        stub.publish_with_retries(Path("epic"), "slug", "Title", 2, classification={"workType": "test", "area": "kanban"})
         assert capture.call_count == 1
         assert [call.kwargs["planner_model"] for call in publish.call_args_list] == ["p/original", "p/original"]
 
@@ -134,7 +134,7 @@ def test_publication_delayed_delivery_replay_and_independent_tickets(tmp_path):
     stub = load_stub_module()
     with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.dict(os.environ, env):
         stub.notify_task_created(first)
-    second = run([os.sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "second-task", "--title", "Second", "--json"], cwd=ws, env=env)
+    second = run([os.sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "second-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "Second", "--json"], cwd=ws, env=env)
     assert second.returncode == 0, second.stderr
     second = json.loads(second.stdout)
     for result, model in [(first, "actual/model"), (second, "p/later")]:
@@ -150,7 +150,7 @@ def test_pending_original_object_survives_new_session_model_and_reconciliation(t
     hook.write_text("#!/bin/sh\nexit 1\n")
     hook.chmod(0o755)
     env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
-    process = run([os.sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "new-task", "--title", "Pending", "--json", "--allow-pending", "--max-retries", "1"], cwd=ws, env=env)
+    process = run([os.sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "Pending", "--json", "--allow-pending", "--max-retries", "1"], cwd=ws, env=env)
     assert process.returncode == 2, process.stderr
     result = json.loads(process.stdout)
     assert not list(channel.glob("receipt-*.json"))

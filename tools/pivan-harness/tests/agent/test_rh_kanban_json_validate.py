@@ -25,6 +25,7 @@ SPEC.loader.exec_module(mod)
 def canonical(**overrides):
     value = {
         "schemaVersion": 1,
+        "classification": {"workType": "test", "area": "kanban"},
         "modeType": "Dispatcher-managed",
         "autonomyLevel": "A3",
         "ownerSession": None,
@@ -150,7 +151,7 @@ def test_creation_check_refuses_customized_invalid_configuration(creation_task, 
     assert {p.name: p.read_bytes() for p in creation_task.iterdir()} == before
 
 
-@pytest.mark.parametrize("field", ["modeType", "autonomyLevel"])
+@pytest.mark.parametrize("field", ["modeType", "autonomyLevel", "classification"])
 def test_creation_check_validates_full_schema_first(creation_task, field):
     path = creation_task / "kanban.json"
     data = json.loads(path.read_text())
@@ -158,6 +159,17 @@ def test_creation_check_validates_full_schema_first(creation_task, field):
     path.write_text(json.dumps(data))
     with pytest.raises(mod.ValidationError, match=field):
         mod.validate_creation_configuration(creation_task)
+
+
+def test_creation_check_rejects_blank_classification_with_repair_hint(creation_task):
+    path = creation_task / "kanban.json"
+    data = json.loads(path.read_text())
+    data["classification"]["area"] = "\u00a0\n"
+    path.write_text(json.dumps(data))
+    before = path.read_bytes()
+    with pytest.raises(mod.ValidationError, match=r"classification\.area.*#classify-existing-tasks"):
+        mod.validate_creation_configuration(creation_task)
+    assert path.read_bytes() == before
 
 
 @pytest.mark.parametrize("autonomy", ["A1", "A2", "A3", "A4", "legacy a10"])

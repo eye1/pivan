@@ -43,7 +43,7 @@ def create_tickets(workspace, root, message):
     created = []
     for _ in range(2 if "multi" in idea else 1):
         persist_fixture(workspace)
-        command = [sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-create-task-stub.py"), f"epics/{epic}", "ready-smoke", "--title", "Ready smoke", "--json"]
+        command = [sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-create-task-stub.py"), f"epics/{epic}", "ready-smoke", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "Ready smoke", "--json"]
         if "attempt-recovery" in idea:
             from task_creation_attempt_fixture import recover_attempt
             result = recover_attempt(command, workspace, root, env)

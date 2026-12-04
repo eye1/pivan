@@ -769,6 +769,11 @@ fn test_shared_completion_evidence_native_scan_preserves_bytes_and_maintenance_s
         fs::create_dir_all(&task).unwrap();
         let mut record = serde_json::to_value(pivan_domain::task::metadata::KanbanMetadata {
             schema_version: 1,
+            classification: Some(pivan_domain::task::metadata::KanbanClassification {
+                work_type: "test".into(),
+                area: "kanban".into(),
+                extensions: Default::default(),
+            }),
             current_lane: Some("Done".into()),
             substate: Some("Complete".into()),
             ..Default::default()
@@ -817,6 +822,11 @@ fn test_shared_migrated_v1_timing_fixture_wire_parity_and_input_bytes() {
         fs::create_dir_all(&task).unwrap();
         let mut record = serde_json::to_value(pivan_domain::task::metadata::KanbanMetadata {
             schema_version: 1,
+            classification: Some(pivan_domain::task::metadata::KanbanClassification {
+                work_type: "test".into(),
+                area: "kanban".into(),
+                extensions: Default::default(),
+            }),
             current_lane: Some("Done".into()),
             substate: Some("Complete".into()),
             ..Default::default()

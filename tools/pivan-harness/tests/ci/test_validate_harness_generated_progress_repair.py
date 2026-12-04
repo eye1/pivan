@@ -74,6 +74,7 @@ def write_kanban(task: Path, *, lane: str = "Coding", run_state: str = "running"
         json.dumps(
             {
                 "schemaVersion": 1,
+                "classification": {"workType": "test", "area": "kanban"},
                 "modeType": "Dispatcher-managed",
                 "autonomyLevel": "A3",
                 "ownerSession": None,
@@ -154,6 +155,7 @@ def write_workspace(ws: Path) -> None:
         "repo_ci_expectations.py",
         "rh-checklist.py",
         "rh-kanban-json-validate.py",
+        "kanban_classification.py",
     ]:
         shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, ws / "scripts" / "agent" / name)
 
@@ -307,6 +309,23 @@ def test_help_precedes_workspace_access_and_operational_subprocesses(tmp_path, a
     assert not result.stderr
     assert not calls.exists()
     assert {p.name: p.read_bytes() for p in ws.iterdir()} == before
+
+
+@pytest.mark.parametrize("flags", [[], ["--local-check-noise-policy"]])
+def test_aggregate_rejects_unclassified_active_record(tmp_path, flags):
+    ws = prepare_workspace(tmp_path)
+    task = ws / "epics/E9999-test-epic/T0001-one"
+    write_kanban(task)
+    path = task / "kanban.json"
+    value = json.loads(path.read_text())
+    del value["classification"]
+    path.write_text(json.dumps(value))
+    before = path.read_bytes()
+    result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic", *flags], cwd=ws)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "classification must be an object with workType and area" in result.stdout
+    assert "#classify-existing-tasks" in result.stdout
+    assert path.read_bytes() == before
 
 
 def test_clean_validation_is_noop(tmp_path):

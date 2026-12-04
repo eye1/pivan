@@ -98,7 +98,7 @@ def create_chain(workspace, root, message):
     tasks = []
     for _ in range(3):
         persist_fixture(workspace)
-        result = cli(workspace, root, Path("T0000-planner"), "create-task-stub", "epics/E9999-test-epic", "planner-chain", "--title", "Planner chain", "--json")
+        result = cli(workspace, root, Path("T0000-planner"), "create-task-stub", "epics/E9999-test-epic", "planner-chain", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "Planner chain", "--json")
         if result.returncode:
             raise RuntimeError("Planner publication failed")
         channel = Path(os.environ["PIVAN_TASK_CREATED_CHANNEL"])

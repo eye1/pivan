@@ -32,7 +32,7 @@ def test_supported_cli_recovered_publication_handoff(tmp_path, mode, refusal):
     cli = [sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"),
            str(HARNESS_ROOT), "--workspace", str(ws)]
     published = run([*cli, "create-task-stub", "epics/E9999-test-epic", "new-task",
-                     "--title", "New Task", "--json", "--max-retries", "1"], cwd=ws, env=env)
+                     "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--json", "--max-retries", "1"], cwd=ws, env=env)
     assert published.returncode == 0, published.stderr
     publication = json.loads(published.stdout)
     original = (tmp_path / "attempted").read_text().strip()

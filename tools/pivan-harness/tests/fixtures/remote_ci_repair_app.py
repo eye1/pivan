@@ -53,7 +53,7 @@ def environment(run, workspace):
     sys.path.insert(0, str(PACKAGE / "runtime/agent"))
     from remote_ci_repair_tasks import module
     publisher = module("rh-create-task-stub")
-    publisher.write_stub_files(epic, {"task_id": "T0001", "task_dir": str(task), "version_dir": str(task)}, "Observation reference", "original-failure", "Fixture", "2026-11-01T00:00:00Z")
+    publisher.write_stub_files(epic, {"task_id": "T0001", "task_dir": str(task), "version_dir": str(task)}, "Observation reference", "original-failure", "Fixture", "2026-11-01T00:00:00Z", classification={"workType": "test", "area": "kanban"})
     (task / "checklist.md").write_text("""# Task T0001 — Observation reference
 ← [epic](../INDEX.md)
 → [plan](plan.md) · [trace](trace.md)

@@ -20,7 +20,7 @@ def pending_workspace():
 def create(ws, env):
     import sys
     return run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
-                "new-task", "--title", "New Task", "--json", "--allow-pending", "--max-retries", "1"], cwd=ws, env=env)
+                "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--json", "--allow-pending", "--max-retries", "1"], cwd=ws, env=env)
 
 
 @pytest.mark.parametrize("mode", ["local-head", "local-edit", "local-staged", "local-summary", "local-untracked", "local-ignored"])
@@ -98,6 +98,8 @@ def test_native_single_effect_preserves_preparation_and_reconciles_same_request(
         assert json.loads((task / "kanban.json").read_text())["createdWithPivanVersion"] == "2.7.0-creator"
         remote_metadata = json.loads(git(remote, "show", f"main:{task.relative_to(ws).as_posix()}/kanban.json").stdout)
         assert remote_metadata["createdWithPivanVersion"] == "2.7.0-creator"
+        assert remote_metadata["classification"] == {"workType": "  Fixture change  ", "area": "Kanban & CI"}
+        assert json.loads((task / "kanban.json").read_text())["classification"] == remote_metadata["classification"]
         assert "firstImplementationPivanVersion" not in remote_metadata
     receipts = [json.loads(p.read_text()) for p in (root / "channel").glob("receipt-*.json")]
     assert [r["eventId"] for r in receipts] == [result["commit"]]
@@ -140,7 +142,7 @@ def test_unknown_commit_is_not_safe_pending(pending_workspace):
                 raise OSError("commit response lost")
             return result
         with mock.patch.object(stub, "run", side_effect=lost_commit), mock.patch.object(stub, "notify_task_created") as notify:
-            result = stub.publish_with_retries(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, allow_pending=True)
+            result = stub.publish_with_retries(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"}, allow_pending=True)
         assert result["publication"]["state"] == "uncertain"
         assert result["commit"] is None
         notify.assert_not_called()
@@ -154,7 +156,7 @@ def test_lost_publication_snapshot_retains_known_commit_without_pushing(pending_
     with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"), \
          mock.patch.object(stub, "verify_publication_snapshot", side_effect=stub.CommitSafetyError("snapshot changed")), \
          mock.patch.object(stub, "notify_task_created") as notify:
-        result = stub.publish_with_retries(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, allow_pending=True)
+        result = stub.publish_with_retries(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"}, allow_pending=True)
     assert result["publication"]["state"] == "uncertain"
     assert result["commit"] == result["publication"]["requestId"] == git(ws, "rev-parse", "HEAD").stdout.strip()
     assert git(remote, "rev-parse", "main").stdout == before

@@ -13,7 +13,7 @@ def test_supported_start_refuses_pending_then_uses_one_reconciled_publication(tm
     env = publication_race_environment(tmp_path, ws, "rejected", source_cli=True)
     cli = [sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"),
            str(HARNESS_ROOT), "--workspace", str(ws)]
-    pending = run([*cli, "create-task-stub", "epics/E9999-test-epic", "new-task", "--title", "New Task",
+    pending = run([*cli, "create-task-stub", "epics/E9999-test-epic", "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task",
                    "--json", "--allow-pending", "--max-retries", "1"], cwd=ws, env=env)
     assert pending.returncode == 2, pending.stderr
     retained = json.loads(pending.stdout)

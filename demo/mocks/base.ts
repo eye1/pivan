@@ -221,6 +221,7 @@ function kanban(now: number, epic: { id: string; slug: string }, task: Fictional
   const started = task.hoursOfWork ? now - task.createdDaysAgo * DAY + 2 * HOUR : null;
   return {
     schemaVersion: 1,
+    classification: { workType: "test", area: "kanban" },
     modeType: "Dispatcher-managed",
     autonomyLevel: "A3",
     ownerSession: null,

@@ -119,10 +119,11 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     const kanbanPath = taskFilePath(task, "kanban.json");
     const tracePath = taskFilePath(task, "trace.md");
     if (existingKanbanContent === null) {
-      await createWorkspaceFile(task.path, "kanban.json", kanbanContent);
-    } else {
-      await writeWorkspaceFile(kanbanPath, kanbanContent, existingKanbanContent);
+      throw new Error(
+        "This action requires an existing, readable kanban.json with task classification.",
+      );
     }
+    await writeWorkspaceFile(kanbanPath, kanbanContent, existingKanbanContent);
     await writeWorkspaceFile(tracePath, traceContent);
     if (verifyFinalization) {
       assertKanbanFinalizationState(await readWorkspaceFile(kanbanPath));

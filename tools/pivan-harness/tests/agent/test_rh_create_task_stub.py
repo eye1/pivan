@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT_NAMES = [
     "rh-create-task-stub.py",
+    "kanban_classification.py",
     "workspace_mutation.py",
     "rh-reserve-task-id.py",
     "task_ids.py",
@@ -37,7 +38,7 @@ def run(args, cwd=None, check=False, env=None):
 def create_stub(ws: Path, *, env=None, epic="E9999-test-epic", status=None):
     return run(
         [sys.executable, "scripts/agent/rh-create-task-stub.py", f"epics/{epic}",
-         "new-task", "--title", "New Task", "--json"] +
+         "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--json"] +
         ([] if status is None else ["--status", status]),
         cwd=ws, env=env,
     )
@@ -45,6 +46,23 @@ def create_stub(ws: Path, *, env=None, epic="E9999-test-epic", status=None):
 
 def git(cwd: Path, *args: str, check: bool = True):
     return run(["git", *args], cwd=cwd, check=check)
+
+
+def test_missing_or_blank_classification_refuses_before_mutation(tmp_path):
+    ws, remote = init_repo_with_remote(tmp_path)
+    before = git(ws, "rev-parse", "HEAD").stdout
+    env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws)}
+    for options, field in [([], "workType"), (["--area", "kanban"], "workType"),
+                           (["--work-type", "fix"], "area"),
+                           (["--work-type", "\u0085\u00a0", "--area", "kanban"], "workType"),
+                           (["--work-type", "fix", "--area", ""], "area")]:
+        process = run([sys.executable, "-B", "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
+                       "new-task", "--title", "New Task", *options], cwd=ws, env=env)
+        assert process.returncode == 1, process.stderr
+        assert f"classification.{field} must be a non-empty string" in process.stderr
+        assert git(ws, "rev-parse", "HEAD").stdout == git(remote, "rev-parse", "main").stdout == before
+        assert not list((ws / "epics/E9999-test-epic").glob("T*-new-task"))
+        assert not git(ws, "status", "--porcelain").stdout
 
 
 def write_workspace_skeleton(ws: Path, epic_slug="E9999-test-epic") -> None:
@@ -324,7 +342,7 @@ class TestIndexLockRecovery(unittest.TestCase):
                      mock.patch.object(self.stub, "publish_once", side_effect=failed), \
                      mock.patch.object(self.stub, "fresh_remote_publication", side_effect=self.stub.StubError("fetch unavailable")):
                     with self.assertRaisesRegex(self.stub.StubError, "original push error") as caught:
-                        self.stub.publish_with_retries(Path("epic"), "slug", "Title", 1)
+                        self.stub.publish_with_retries(Path("epic"), "slug", "Title", 1, classification={"workType": "test", "area": "kanban"})
                 for evidence in ("git push origin HEAD:main", "/retained/task", "retained-commit", "remote=unknown",
                                  "fetch unavailable", "no new reservation", "inspect before another invocation"):
                     self.assertIn(evidence, str(caught.exception))
@@ -351,7 +369,7 @@ class TestIndexLockRecovery(unittest.TestCase):
              mock.patch.object(self.stub, "fresh_remote_publication", return_value=("new", False)), \
              mock.patch.object(self.stub, "reset_unpublished"), \
              mock.patch.object(self.stub, "notify_task_created") as notify:
-            result = self.stub.publish_with_retries(Path("epic"), "slug", "Title", 2)
+            result = self.stub.publish_with_retries(Path("epic"), "slug", "Title", 2, classification={"workType": "test", "area": "kanban"})
         self.assertIs(seen[0], seen[1])
         self.assertEqual(len(result["attempts"]), 2)
         notify.assert_called_once()
@@ -458,7 +476,7 @@ class TestCreateTaskStub(unittest.TestCase):
                     mock.patch.object(stub.Path, "open") as channel:
                 with self.assertRaises(stub.StubError):
                     stub.create_and_publish(Path("epics/E0001-harness-improvements"),
-                                            "new-task", "New Task", 3, status=status)
+                                            "new-task", "New Task", 3, classification={"workType": "test", "area": "kanban"}, status=status)
                 command.assert_not_called()
                 channel.assert_not_called()
 
@@ -707,7 +725,7 @@ class TestCreateTaskStub(unittest.TestCase):
                 ws, _ = init_repo_with_remote(root)
                 env = publication_race_environment(root, ws)
                 result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
-                              "new-task", "--title", "New Task", "--json", "--max-retries", str(attempts)],
+                              "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--json", "--max-retries", str(attempts)],
                              cwd=ws, env=env)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 payload = json.loads(result.stdout)
@@ -763,7 +781,7 @@ class TestCreateTaskStub(unittest.TestCase):
                 ws, _ = init_repo_with_remote(root)
                 env = publication_race_environment(root, ws, "unlanded")
                 result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
-                              "new-task", "--title", "New Task", "--json", "--max-retries", str(attempts)], cwd=ws, env=env)
+                              "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--json", "--max-retries", str(attempts)], cwd=ws, env=env)
                 if attempts == 1:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(git(ws, "rev-parse", "HEAD").stdout.strip(), (root / "attempted").read_text())
@@ -821,7 +839,7 @@ class TestCreateTaskStub(unittest.TestCase):
                      mock.patch.object(stub, "cleanup_helper_changes") as cleanup, \
                      mock.patch.object(stub, "notify_task_created") as notify:
                     with self.assertRaisesRegex(stub.CommitSafetyError, "push outcome could not be observed"):
-                        stub.publish_with_retries(ws / "epics/E9999-test-epic", "new-task", "New Task", 3)
+                        stub.publish_with_retries(ws / "epics/E9999-test-epic", "new-task", "New Task", 3, classification={"workType": "test", "area": "kanban"})
                 cleanup.assert_not_called()
                 notify.assert_not_called()
                 self.assertTrue((ws / "epics/E9999-test-epic/T0001-new-task/checklist.md").is_file())
@@ -846,7 +864,7 @@ class TestCreateTaskStub(unittest.TestCase):
                 if mode == "ordinary":
                     env["PATH"] = os.environ["PATH"]
                 result = run([sys.executable, str(HARNESS_ROOT / "cli.py"), "--workspace", str(ws),
-                              "create-task-stub", "epics/E9999-test-epic", "new-task", "--title", "New Task",
+                              "create-task-stub", "epics/E9999-test-epic", "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task",
                               "--json", "--max-retries", "1"], cwd=ws, env=env)
                 self.assertEqual(result.returncode, 1 if mode == "fetch-failed" else 0, result.stderr)
                 self.assertTrue((ws / "epics/E9999-test-epic/T0001-new-task/checklist.md").is_file())
@@ -883,7 +901,7 @@ class TestCreateTaskStub(unittest.TestCase):
             ws, _ = init_repo_with_remote(root)
             env = contention_environment(root, ws, "clear")
             result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
-                          "new-task", "--title", "New Task", "--json"], cwd=ws, env=env)
+                          "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--json"], cwd=ws, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             payload = json.loads(result.stdout)
             self.assertEqual(payload["task_id"], "T0001")
@@ -902,7 +920,7 @@ class TestCreateTaskStub(unittest.TestCase):
             (ws / "unrelated-staged.txt").write_text("concurrent content\n")
             env = contention_environment(root, ws, "concurrent")
             result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
-                          "new-task", "--title", "New Task", "--json"], cwd=ws, env=env)
+                          "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--json"], cwd=ws, env=env)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("unexpected staged paths", result.stderr)
             self.assertEqual(git(ws, "show", ":unrelated-staged.txt").stdout, "concurrent content\n")
@@ -921,7 +939,7 @@ class TestCreateTaskStub(unittest.TestCase):
                 channel.mkdir()
                 (channel / "context.json").write_text(json.dumps({"schemaVersion": 1, "origin": "origin-test", "workspaceRoot": str(ws.resolve())}))
                 env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
-                args = [sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "new-task", "--title", "New Task"]
+                args = [sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task"]
                 result = run(args + (["--json"] if json_mode else []), cwd=ws, env=env)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 receipts = list(channel.glob("receipt-*.json"))
@@ -957,7 +975,7 @@ class TestCreateTaskStub(unittest.TestCase):
             hook = ws / ".git/hooks/pre-push"
             hook.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -c {shlex.quote(hook_code)}\n")
             hook.chmod(0o755)
-            first = subprocess.Popen(args + ["first", "--title", "first"], cwd=ws, env=env,
+            first = subprocess.Popen(args + ["first", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "first"], cwd=ws, env=env,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
                 deadline = time.monotonic() + 30
@@ -973,7 +991,7 @@ class TestCreateTaskStub(unittest.TestCase):
                 with (channel / "publication.lock").open("a") as observer:
                     with self.assertRaises(BlockingIOError):
                         fcntl.flock(observer, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                contender = subprocess.Popen(args + ["second", "--title", "second"], cwd=ws, env=env,
+                contender = subprocess.Popen(args + ["second", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "second"], cwd=ws, env=env,
                                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                 self.assertEqual(git(ws, "rev-parse", "HEAD").stdout, head)
                 self.assertEqual(git(ws, "status", "--porcelain").stdout, status)
@@ -998,7 +1016,7 @@ class TestCreateTaskStub(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             ws, _ = init_repo_with_remote(Path(name))
             env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(Path(name) / "missing")}
-            result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "new-task", "--title", "New Task", "--json"], cwd=ws, env=env)
+            result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--json"], cwd=ws, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout)["push_status"], "pushed")
             self.assertIn("notification failed after successful push", result.stderr)
@@ -1013,7 +1031,7 @@ class TestCreateTaskStub(unittest.TestCase):
             hook.write_text("#!/bin/sh\nexit 1\n")
             hook.chmod(0o755)
             env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
-            result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "new-task", "--title", "New Task"], cwd=ws, env=env)
+            result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task"], cwd=ws, env=env)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(list(channel.glob("receipt-*.json")), [])
 
@@ -1078,6 +1096,7 @@ class TestCreateTaskStub(unittest.TestCase):
                     "scripts/agent/rh-create-task-stub.py",
                     "epics/E9999-test-epic",
                     "new-task",
+                    "--work-type", "  Fixture change  ", "--area", "Kanban & CI",
                     "--title",
                     "New Task",
                     "--json",
@@ -1167,6 +1186,7 @@ class TestCreateTaskStub(unittest.TestCase):
                     "scripts/agent/rh-create-task-stub.py",
                     "epics/E9999-test-epic",
                     "existing-task",
+                    "--work-type", "  Fixture change  ", "--area", "Kanban & CI",
                     "--title",
                     "Existing Task",
                     "--json",
@@ -1196,6 +1216,7 @@ class TestCreateTaskStub(unittest.TestCase):
                     "scripts/agent/rh-create-task-stub.py",
                     "epics/E9999-test-epic",
                     "existing-task",
+                    "--work-type", "  Fixture change  ", "--area", "Kanban & CI",
                     "--title",
                     "Existing Task",
                     "--json",
@@ -1277,6 +1298,7 @@ class TestCreateTaskStub(unittest.TestCase):
                     "scripts/agent/rh-create-task-stub.py",
                     "epics/E9999-test-epic",
                     "existing-task",
+                    "--work-type", "  Fixture change  ", "--area", "Kanban & CI",
                     "--title",
                     "Existing Task",
                     "--json",
@@ -1350,6 +1372,7 @@ class TestCreateTaskStub(unittest.TestCase):
                     "scripts/agent/rh-create-task-stub.py",
                     "epics/E9999-test-epic",
                     "new-task",
+                    "--work-type", "  Fixture change  ", "--area", "Kanban & CI",
                     "--title",
                     "New Task",
                     "--json",
@@ -1382,6 +1405,7 @@ class TestCreateTaskStub(unittest.TestCase):
                     "scripts/agent/rh-create-task-stub.py",
                     "epics/E9999-test-epic",
                     "existing-task",
+                    "--work-type", "  Fixture change  ", "--area", "Kanban & CI",
                     "--title",
                     "Existing Task",
                     "--json",
@@ -1402,6 +1426,7 @@ class TestCreateTaskStub(unittest.TestCase):
                     "scripts/agent/rh-create-task-stub.py",
                     "epics/E9999-test-epic",
                     "new-task",
+                    "--work-type", "  Fixture change  ", "--area", "Kanban & CI",
                     "--title",
                     "New Task",
                     "--json",
@@ -1652,7 +1677,7 @@ class TestInitialSyncRecovery(unittest.TestCase):
              mock.patch.object(self.stub, "WORKSPACE", self.ws.resolve()), \
              mock.patch.object(self.stub, "IndexLockRecovery", return_value=self.recovery), \
              redirect_stderr(stderr), redirect_stdout(stdout):
-            status = self.stub.main([str(self.ws / "epics/E9999-test-epic"), "new-task", "--title", "New Task", "--json"])
+            status = self.stub.main([str(self.ws / "epics/E9999-test-epic"), "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--json"])
         self.assertEqual(status, 1)
         self.assertEqual(stdout.getvalue(), "")
         self.assertIn("initial sync recovery exhausted", stderr.getvalue())
@@ -1685,7 +1710,7 @@ class TestInitialSyncRecovery(unittest.TestCase):
         cli = HARNESS_ROOT / "cli.py"
         process = subprocess.Popen(
             [sys.executable, str(cli), "create-task-stub", "epics/E9999-test-epic", "new-task",
-             "--title", "New Task", "--json"], cwd=self.ws, env=env,
+             "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--json"], cwd=self.ws, env=env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
             first = process.stderr.readline()

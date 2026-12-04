@@ -49,6 +49,7 @@ export function TaskBriefSection({
   ciMonitorRecord?: CiMonitorRecord;
 }) {
   const { task, metadata } = card;
+  const classification = metadata?.classification;
   return (
     <section className="kanban-detail-section kanban-task-brief">
       <h3>Task brief</h3>
@@ -66,7 +67,14 @@ export function TaskBriefSection({
           ciMonitorRecord={ciMonitorRecord}
         />
       </div>
-      <DetailBoxGroup label="Task summary fields" className="kanban-detail-summary-group">
+      <DetailBoxGroup
+        label="Task summary fields"
+        className={
+          classification
+            ? "kanban-detail-summary-group kanban-detail-summary-classified"
+            : "kanban-detail-summary-group"
+        }
+      >
         <DetailField label="Status">{metadataText(task.statusText, "unknown")}</DetailField>
         <DetailField label="Progress">{task.progressPercent ?? 0}%</DetailField>
         <DetailField label="Lane">{currentLaneLabel(card)}</DetailField>
@@ -83,6 +91,12 @@ export function TaskBriefSection({
         <DetailField label="Execution model">
           {formatTaskModel(scheduler?.executionModel)}
         </DetailField>
+        {classification ? (
+          <>
+            <DetailField label="Type">{classification.workType}</DetailField>
+            <DetailField label="Area">{classification.area}</DetailField>
+          </>
+        ) : null}
       </DetailBoxGroup>
     </section>
   );

@@ -334,7 +334,7 @@ def cli_commit_fixture(root: Path, mode: str):
            "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
     command = [sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"), str(HARNESS_ROOT),
                "--workspace", str(ws),
-               "create-task-stub", "epics/E9999-test-epic", "new-task", "--title", "New Task", "--json"]
+               "create-task-stub", "epics/E9999-test-epic", "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--json"]
     result = subprocess.run(command, cwd=ws, env=env, text=True, capture_output=True)
     (root / "stdout.log").write_text(result.stdout)
     (root / "stderr.log").write_text(result.stderr)

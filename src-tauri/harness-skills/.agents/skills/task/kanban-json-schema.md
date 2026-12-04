@@ -21,6 +21,7 @@ Validation never writes task state. It prints bounded file, valid, warning, and 
 | Field                                                  | Producers                                    | Consumers                                  | Schema-v1 rule                                                                                                                                     |
 | ------------------------------------------------------ | -------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemaVersion`                                        | GUI serializer, transition helper, finalizer | validators/readers                         | required integer constant `1`                                                                                                                      |
+| `classification`                                       | task stub and Remote CI repair creation      | validators, Details                        | required object with `workType` and `area` strings                                                                                                 |
 | `modeType`, `autonomyLevel`                            | scheduler/start                              | autonomy policy, detail UI                 | nullable strings; historical mode labels are not a closed enum                                                                                     |
 | `ownerSession`                                         | scheduler/manual state                       | detail UI                                  | nullable string                                                                                                                                    |
 | `lastUpdated`                                          | all writers                                  | detail/scheduler                           | nullable ISO-8601 timestamp with timezone                                                                                                          |
@@ -46,6 +47,12 @@ Validation never writes task state. It prints bounded file, valid, warning, and 
 | `historicalExecutionEvidence[]`                        | retained schema-v1 history                   | reviewers/audit only                       | required `{field,value,reason}` fields plus opaque extensions; active lifecycle tooling must not infer current state from them                     |
 | `remoteCi.activeRequests[]`                            | PR handoff/finalizer/remote-CI worker        | terminal verifier, remote-CI worker/UI     | optional required-known records for registered pending/failed/unavailable feature/base CI requests with task/epic/repo/workflow/ref/SHA provenance |
 | `remoteCi.runHistory[]`                                | remote-CI worker                             | remote-CI UI/repair prompts/audit          | optional bounded known run evidence with retained extensions; success clears active requests but retains task-linked history                       |
+
+## Required classification
+
+`classification` records the kind of change (`workType`) and the part of the project it affects (`area`). Both strings must contain a character outside Unicode whitespace. Values are free text, stored and compared verbatim. Additional keys in the object are retained as opaque JSON.
+
+Every validation profile, including creation readiness and local Check, rejects missing or invalid classification. A task folder without a `kanban.json` does not get one as a side effect. For existing records, see [classifying existing tasks](https://github.com/eye1/pivan/blob/main/docs/kanban-workflows.md#classify-existing-tasks).
 
 ## Planner model provenance (T1509)
 

@@ -8,7 +8,7 @@ import {
 } from "../store/thunks/harnessThunks";
 import { selectVisibleTabs } from "../features/editor/state/tabsSelectors";
 import { selectCockpitTaskPath } from "../features/cockpit/state/cockpitSelectors";
-import { createTestStore, makeWorkspaceSummary } from "./factories/index";
+import { createTestStore, makeKanbanMetadata, makeWorkspaceSummary } from "./factories/index";
 import type { RootState } from "../store/store";
 
 const {
@@ -643,7 +643,9 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       },
     });
     mockReadFile.mockImplementation((path: string) => {
-      if (path.endsWith("/kanban.json")) return Promise.reject(new Error("missing kanban"));
+      if (path.endsWith("/kanban.json")) {
+        return Promise.resolve(JSON.stringify(makeKanbanMetadata({ currentLane: "Intake" })));
+      }
       return Promise.resolve(`# created ${path.split("/").pop()}`);
     });
     mockStatsResponse.mockResolvedValue({
@@ -679,9 +681,8 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
       ["get_session_stats"],
       3_000,
     );
-    expect(mockCreateFile).toHaveBeenCalledWith(
-      OTHER_TASK_PATH,
-      "kanban.json",
+    expect(mockWriteFile).toHaveBeenCalledWith(
+      `${OTHER_TASK_PATH}/kanban.json`,
       expect.stringContaining('"planningSessionCostUsd": 0.019876'),
     );
     expect(mockWriteFile).not.toHaveBeenCalledWith(

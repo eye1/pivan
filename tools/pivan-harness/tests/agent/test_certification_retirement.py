@@ -29,7 +29,7 @@ def publish(tmp_path):
     git(workspace, "add", "AGENTS.md")
     git(workspace, "commit", "-m", "fixture identity")
     git(workspace, "push")
-    created = public(workspace, "create-task-stub", "epics/E9999-test-epic", "new-task", "--title", "New task", "--json")
+    created = public(workspace, "create-task-stub", "epics/E9999-test-epic", "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New task", "--json")
     assert created.returncode == 0, created.stdout + created.stderr
     publication = json.loads(created.stdout)
     task = Path(publication["task_dir"])

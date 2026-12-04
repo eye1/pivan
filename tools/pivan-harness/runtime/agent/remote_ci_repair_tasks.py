@@ -214,7 +214,8 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
             packet_facts = {**facts, **destination}
             packet = RepairPacket(packet_facts, bind)
             result = publisher.publish_with_retries(Path(destination["epicPath"]), "remote-ci-repair-" + key[:12],
-                f"Repair Remote CI run {facts['runId']} attempt {facts['attempt']}", 1, allow_pending=True, repair_packet=packet)
+                f"Repair Remote CI run {facts['runId']} attempt {facts['attempt']}", 1,
+                classification={"workType": "fix", "area": "ci"}, allow_pending=True, repair_packet=packet)
             record["result"] = result
             record["taskPath"] = result.get("task_dir") or record["taskPath"]
             if result.get("publication", {}).get("state") == "published" and action == "create-and-start":

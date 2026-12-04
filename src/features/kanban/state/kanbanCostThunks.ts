@@ -1,11 +1,7 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { updateKanbanPlanningSessionCostContent } from "../model/kanbanMetadataWriter";
 import { isGuidedCreateTaskSessionReference } from "../../../lib/piSessionTaskAssociation";
-import {
-  createWorkspaceFile,
-  readWorkspaceFile,
-  writeWorkspaceFile,
-} from "../../../services/workspace";
+import { readWorkspaceFile, writeWorkspaceFile } from "../../../services/workspace";
 import type { RootState } from "../../../store/store";
 import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
 import { refreshWorkspaceSummary } from "../../workspace";
@@ -47,6 +43,7 @@ export const persistGuidedCreatePlanningSessionCost = createAsyncThunk<
 
     const kanbanPath = `${targetTaskPath}/kanban.json`;
     const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
+    if (existingKanbanContent === null) return;
     const nextKanbanContent = updateKanbanPlanningSessionCostContent({
       existingKanbanContent,
       cost,
@@ -54,11 +51,7 @@ export const persistGuidedCreatePlanningSessionCost = createAsyncThunk<
     });
     if (nextKanbanContent === null || nextKanbanContent === existingKanbanContent) return;
 
-    if (existingKanbanContent === null) {
-      await createWorkspaceFile(targetTaskPath, "kanban.json", nextKanbanContent);
-    } else {
-      await writeWorkspaceFile(kanbanPath, nextKanbanContent, existingKanbanContent);
-    }
+    await writeWorkspaceFile(kanbanPath, nextKanbanContent, existingKanbanContent);
     await dispatch(refreshWorkspaceSummary()).unwrap();
     dispatch(workspaceErrorSet(null));
   },

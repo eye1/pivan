@@ -359,6 +359,10 @@
   --kanban-detail-box-group-min-width: 524px;
 }
 
+.kanban-detail-summary-classified {
+  --kanban-detail-box-group-min-width: 580px;
+}
+
 .kanban-detail-compact-group {
   --kanban-detail-box-group-min-width: 330px;
 }

@@ -11,13 +11,14 @@ Read only the active epic's `INDEX.md` and print its table as-is. No checklist r
 All intake, including harness improvements in E0001 from friction and learnings, uses the same ordinary flow and ends with a complete `🟡 Not started` task. Implementation-session sweeps only record friction; they never create tasks.
 
 1. **Understand the request.** Establish the outcome from the request and the settled conversation; ask only for missing material context. For engineering work apply [intent-first formation](#intent-first-engineering-formation) first. Never publish a stub from ambiguous intent just because a title can be invented.
-2. **Publish a stub:**
+2. **Classify and publish a stub.** Run `pivan-harness kanban-classification-values <epic-path>`. Choose one work type (kind of change) and one area (part of the project affected). Suggestions are optional; use free text when none fits.
 
    ```bash
-   pivan-harness create-task-stub epics/E000N-<epic-name> <slug> --title "<Task title>" --json --allow-pending
+   pivan-harness create-task-stub "<epic-path>" "<slug>" --title "<Task title>" \
+     --work-type "<work type>" --area "<area>" --json --allow-pending
    ```
 
-   It pulls `origin/main`, reserves the ID, writes stub `plan.md`, `checklist.md` and `trace.md` with `**Created by:**` from Git config, syncs summaries, then commits and pushes to `origin/main`. Exit codes:
+   It pulls `origin/main`, reserves the ID, writes the stub with `**Created by:**` from Git config and classification in `kanban.json`, syncs summaries, then commits and pushes to `origin/main`. Exit codes:
    - **0 `published`** — done.
    - **2 `pending`** — local files are verified but publication is not. Continue preparing the packet, then run `pivan-harness create-task-stub --reconcile <absolute-requestPath> --json` to confirm publication.
    - **3 `uncertain`** — stop dependent steps and reconcile that exact request.

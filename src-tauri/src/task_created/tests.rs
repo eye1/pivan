@@ -262,6 +262,10 @@ fn actual_helper_publication_reconciles_and_replays() {
         .args([
             "epics/E9999-test-epic",
             "created",
+            "--work-type",
+            "test",
+            "--area",
+            "guided-create",
             "--title",
             "Actual helper publication",
         ])
@@ -357,6 +361,10 @@ fn actual_helper_publication_reconciles_and_replays() {
         .args([
             "epics/E9999-test-epic",
             "second",
+            "--work-type",
+            "test",
+            "--area",
+            "guided-create",
             "--title",
             "Second publication",
         ])

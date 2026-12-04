@@ -77,7 +77,14 @@ describe("kanbanBoard derivation", () => {
         cost === null
           ? null
           : updateKanbanPlanningSessionCostContent({
-              existingKanbanContent: null,
+              existingKanbanContent: JSON.stringify(
+                makeKanbanMetadata({
+                  currentLane: "Intake",
+                  repositories: [],
+                  transitions: [],
+                  guardrails: [],
+                }),
+              ),
               cost,
               timestamp: "2026-10-07T08:00:00Z",
             });

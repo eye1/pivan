@@ -65,7 +65,12 @@ def main():
     for fixture_task in (task, newer, *historical, conflicting, malformed, *lifecycle_tasks):
         checklist = fixture_task / "checklist.md"
         checklist.write_text(checklist.read_text().replace("**Task creation state:**", f"**Created at:** {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}\n**Task creation state:**") + "\n## Phases\n\n### Phase 1 — Isolated smoke\n\n- [ ] Verify the isolated fixture.\n\n")
-    advanced = runpy.run_path(str(REPO / "scripts/tests/test_kanban_session_transition.py"))["canonical_kanban"]()
+    canonical_kanban = runpy.run_path(str(REPO / "scripts/tests/test_kanban_session_transition.py"))["canonical_kanban"]
+    for start_target in (task, *lifecycle_tasks):
+        start_metadata = canonical_kanban()
+        start_metadata.update(currentLane="Intake", substate="Ready", scheduler=None)
+        (start_target / "kanban.json").write_text(json.dumps(start_metadata, indent=2) + "\n")
+    advanced = canonical_kanban()
     advanced.update(schemaVersion=3, phaseDeclaredAt=None,
                     localValidation={"version": 2, "legacyFailure": None, "requirements": [], "observations": []},
                     hitlGates={"qaManualSmoke": True, "reviewPr": True, "deployRelease": True},

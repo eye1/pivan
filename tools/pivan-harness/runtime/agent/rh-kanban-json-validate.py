@@ -13,11 +13,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from kanban_classification import classification_issue
 from task_scratch import WORKSPACE_SCRATCH_DIR
 
 SCHEMA_VERSION = 1
 TOP_LEVEL_FIELDS = {
-    "schemaVersion", "modeType", "autonomyLevel", "ownerSession", "lastUpdated",
+    "schemaVersion", "classification", "modeType", "autonomyLevel", "ownerSession", "lastUpdated",
     "allowedActions", "forbiddenActions", "timeBudget", "stopConditions",
     "lanePersona", "hitlGates", "currentLane", "substate", "returnCount",
     "targetReturnLane", "repositories", "guardrails", "handoffNextAction",
@@ -259,6 +260,10 @@ def validate(
             for check_index, check in enumerate(run["checks"]):
                 remote_ci_check(check, f"{path}.checks[{check_index}]")
 
+    if isinstance(data, dict) and type(data.get("schemaVersion")) is int and data["schemaVersion"] == SCHEMA_VERSION:
+        issue = classification_issue(data.get("classification"))
+        if issue:
+            raise ValidationError(f"{issue}; see docs/kanban-workflows.md#classify-existing-tasks")
     data = required_object(data, TOP_LEVEL_FIELDS, "top-level")
     active_local_check = local_check_noise_policy and profile == "active"
 
