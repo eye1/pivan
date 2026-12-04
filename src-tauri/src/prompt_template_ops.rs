@@ -7,6 +7,10 @@ const BUILT_IN_PROMPTS: &[(&str, &str)] = &[
         include_str!("../harness-prompts/questionnaire-clarification.md"),
     ),
     (
+        "harness-prompts/operator-stop-messages.md",
+        include_str!("../harness-prompts/operator-stop-messages.md"),
+    ),
+    (
         "harness-prompts/guided-create-task.md",
         include_str!("../harness-prompts/guided-create-task.md"),
     ),

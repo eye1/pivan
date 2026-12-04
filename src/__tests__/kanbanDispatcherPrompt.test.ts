@@ -111,15 +111,13 @@ describe("dispatcher prompt structure and routing", () => {
     expect(unfinished).toContain(
       "without a separate Task handoff heading, presentation token or disclosure",
     );
+    expect(unfinished).toContain("shared stop-message rule");
     expect(unfinished).toContain("useful progress and remaining work");
-    expect(unfinished).toContain("actual reason for stopping");
-    expect(unfinished).toContain("exactly what the operator must decide or do");
-    expect(unfinished).toContain("no operator action is needed");
     expect(unfinished).toContain("Preserve questionnaire-only transport");
-    expect(unfinished).toContain(
-      "consequential failures, uncertainty and remaining delivery obligations visible",
-    );
+    expect(unfinished).toContain("remaining delivery obligations visible");
     expect(unfinished).toContain("Persist technical evidence in task/PR state");
+    expect(unfinished).not.toContain("has not followed the session");
+    expect(unfinished).not.toContain("never an invented cause");
     expect(prompt).not.toContain("pivan-task-handoff: unfinished");
     expect(prompt).toContain("## Task handoff <!-- pivan-task-handoff: done -->");
     expect(prompt).toContain("`cancelled` instead of `done`");

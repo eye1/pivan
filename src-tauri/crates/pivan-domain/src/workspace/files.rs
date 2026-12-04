@@ -173,6 +173,7 @@ pub struct BundledPromptTemplate {
 pub fn prompt_relative_path(id: &str) -> Option<&'static str> {
     match id {
         "questionnaire-clarification" => Some("harness-prompts/questionnaire-clarification.md"),
+        "operator-stop-messages" => Some("harness-prompts/operator-stop-messages.md"),
         "guided-create-task" => Some("harness-prompts/guided-create-task.md"),
         "guided-create-image-retention" => Some("harness-prompts/guided-create-image-retention.md"),
         "guided-create-autostart-handoff" => {

@@ -75,7 +75,7 @@ retainer census or proof that the background-memory termination is fixed.
 
 ## Questionnaire answers, comments and multi-select
 
-Source owners are listed in the [codebase guide](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing); the producer guidance and example are in `src-tauri/harness-prompts/questionnaire-clarification.md`.
+Source owners are listed in the [codebase guide](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing); the producer guidance and example are in `src-tauri/harness-prompts/questionnaire-clarification.md`; the stop-message wording they share is `operator-stop-messages.md`.
 
 **Submission.** Every question needs an answer, and nonblank text while Other is active. Submission sends one `Questionnaire answers:` message. An answer line includes a bracketed value only when the value differs exactly from the label.
 
