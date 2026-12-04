@@ -165,12 +165,6 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/features/kanban/ui/KanbanTaskDetailContent.tsx"],
-    rules: {
-      complexity: ["error", { max: 110 }],
-    },
-  },
-  {
     files: [
       "src/components/**/*.tsx",
       "src/surfaces/**/*.tsx",

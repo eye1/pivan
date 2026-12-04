@@ -105,15 +105,48 @@ describe("epic-local task picker", () => {
     type("General task");
     expect(screen.getByLabelText("Rough idea")).toHaveValue("Plan release, do not execute");
     fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "" } });
-    for (const category of builtInLabels) {
-      type(category);
-      expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
-    }
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     type();
     expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
     epic("E0006 — empty");
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     expect(screen.queryByLabelText("Rough idea (optional)")).toBeNull();
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("updates built-in optionality across task types and epic targets without losing the draft", async () => {
+    const { onStart } = setup();
+    epic();
+    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    type("Remove dormant code");
+    const optionalIdea = screen.getByLabelText("Rough idea (optional)");
+    expect(optionalIdea).toHaveValue("Plan release, do not execute");
+    expect(optionalIdea).toHaveAttribute("placeholder", "Add a focus area or constraints…");
+    expect(screen.getByText("Pi will start from the selected task type.")).toBeInTheDocument();
+
+    epic("New epic — clarify with AI");
+    expect(screen.getByLabelText("Rough idea")).toHaveValue("Plan release, do not execute");
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
+    type("General task");
+    expect(screen.getByLabelText("Rough idea")).toHaveValue("Plan release, do not execute");
+    fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "" } });
+
+    const proceed = screen.getByRole("button", { name: "Proceed" });
+    for (const category of builtInLabels) {
+      type(category);
+      expect(screen.getByLabelText("Rough idea")).toHaveValue("");
+      expect(proceed).toBeDisabled();
+    }
+    epic();
+    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    for (const category of builtInLabels.slice(1)) {
+      type(category);
+      expect(screen.getByLabelText("Rough idea (optional)")).toHaveValue("");
+      expect(proceed).toBeEnabled();
+    }
+    type("General task");
+    expect(screen.getByLabelText("Rough idea")).toHaveValue("");
+    expect(proceed).toBeDisabled();
     expect(onStart).not.toHaveBeenCalled();
   });
 

@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import test_incremental_remote_ci as incremental
 from incremental_ci_jobs import CHECKS, FRONTEND, RUST, job
+import remote_ci_observation as observation
 
 mod = incremental.mod
 
@@ -40,9 +41,9 @@ def scenario(tmp_path):
 
 
 def observe(request, runs, jobs, responses):
-    with patch.object(mod, "candidate_runs", return_value=runs), patch.object(
-        mod, "relevant_checks", side_effect=lambda repo, run, names: jobs[run["databaseId"]]
-    ), patch.object(mod, "gh_json", side_effect=lambda args: copy.deepcopy(responses[args[1]])):
+    with patch.object(observation, "candidate_runs", return_value=runs), patch.object(
+        observation, "relevant_checks", side_effect=lambda repo, run, names: jobs[run["databaseId"]]
+    ), patch.object(observation, "gh_json", side_effect=lambda args: copy.deepcopy(responses[args[1]])):
         return mod.observe_request(request)
 
 
@@ -61,9 +62,9 @@ def test_replacement_receipt_prevents_duplicate_enrollment_without_rewriting_his
     metadata = incremental.remote.canonical()
     metadata["remoteCi"] = {"activeRequests": [request], "runHistory": []}
     path.write_text(json.dumps(metadata))
-    with patch.object(mod, "candidate_runs", return_value=runs), patch.object(
-        mod, "relevant_checks", side_effect=lambda repo, run, names: jobs[run["databaseId"]]
-    ), patch.object(mod, "gh_json", side_effect=lambda args: copy.deepcopy(responses[args[1]])):
+    with patch.object(observation, "candidate_runs", return_value=runs), patch.object(
+        observation, "relevant_checks", side_effect=lambda repo, run, names: jobs[run["databaseId"]]
+    ), patch.object(observation, "gh_json", side_effect=lambda args: copy.deepcopy(responses[args[1]])):
         action, _, proof = mod.observe_request(request)
         assert action == "success-cleared"
         metadata["remoteCi"] = {"activeRequests": [], "runHistory": proof}

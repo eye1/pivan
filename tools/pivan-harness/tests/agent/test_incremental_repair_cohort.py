@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import test_rh_kanban_remote_ci as remote
 from fixtures import incremental_repair_cohort as cohort, real_ci_incidents
+import remote_ci_observation as observation
 
 mod = remote.mod
 
@@ -10,7 +11,7 @@ mod = remote.mod
 def test_four_legacy_contracts_retain_unbound_attempts_without_packet_writes(tmp_path):
     tasks = cohort.setup(tmp_path)
     responses = cohort.load()["responses"]
-    with patch.object(mod, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, responses)):
+    with patch.object(observation, "gh_json", side_effect=lambda args: real_ci_incidents.query(args, responses)):
         for task in tasks.values():
             path = task / "kanban.json"
             before = path.read_bytes()

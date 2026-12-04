@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pytest
 import test_rh_kanban_remote_ci as remote
 from fixtures import async_ci_native, captured_process, real_ci_incidents as incidents
+import remote_ci_observation as observation
 
 mod = remote.mod
 
@@ -24,7 +25,7 @@ def test_captured_incident_proof_and_retained_registration_without_packet_writes
     before = json.loads(original)
     request = copy.deepcopy(before['remoteCi']['activeRequests'][0])
     responses = incidents.load()['responses']
-    with patch.object(mod, 'gh_json', side_effect=lambda args: incidents.query(args, responses)):
+    with patch.object(observation, 'gh_json', side_effect=lambda args: incidents.query(args, responses)):
         action, _, proof = prove(before)
         assert path.read_bytes() == original
         if request['kind'] == 'feature':
@@ -47,7 +48,7 @@ def test_captured_incident_proof_and_retained_registration_without_packet_writes
         binding = {'total_count': 1, 'workflows': [{'id': 7, 'name': request['workflow']['name'],
                                                    'path': request['workflow']['path']}]}
         endpoint = f"repos/{request['repository']['owner']}/{request['repository']['name']}/actions/workflows?per_page=100&page=1"
-        with patch.object(mod, 'gh_json', side_effect=lambda args: binding if args == ['api', endpoint] else incidents.query(args, responses)):
+        with patch.object(observation, 'gh_json', side_effect=lambda args: binding if args == ['api', endpoint] else incidents.query(args, responses)):
             assert not mod.upsert_request(path, light)['changed']
         assert path.read_bytes() == settled
 
@@ -89,7 +90,7 @@ def test_real_data_perturbations_remain_at_their_actual_proof_owner(tmp_path, fa
         elif fault == 'failed-job' and args[:2] == ['run', 'view']:
             data['jobs'] = [job for job in data['jobs'] if job['name'] != 'Harness tooling (Linux)' or job['conclusion'] != 'success']
         elif fault == 'foreign-inclusion' and args[0] == 'api' and '/compare/' in args[1]: data['status'] = 'diverged'
-    with patch.object(mod, 'gh_json', side_effect=lambda args: incidents.query(args, responses)):
+    with patch.object(observation, 'gh_json', side_effect=lambda args: incidents.query(args, responses)):
         action, _, _ = prove(before)
     assert (action == 'success-cleared') == (fault in {'unsupported-inputs', 'truncated-inputs', 'failed-job'})
     assert path.read_bytes() == original
@@ -109,7 +110,7 @@ def test_exact_historical_witness_checks_actual_identity(tmp_path, fault):
     request.update(kind='base', targetBranch=original['branch'], targetRef='refs/heads/' + original['branch'],
                    requiredSha=original['headSha'], workflow=original['workflow'])
     request['requestId'] = mod.deterministic_request_id(request)
-    with patch.object(mod, 'gh_json', side_effect=query):
+    with patch.object(observation, 'gh_json', side_effect=query):
         assert mod.retained_provider_run(request, original, []) is not None
     if fault == 'unavailable': receipt.clear(); receipt['error'] = 'captured witness unavailable'
     else:
@@ -117,7 +118,7 @@ def test_exact_historical_witness_checks_actual_identity(tmp_path, fault):
                         'workflow': ('path', '.github/workflows/foreign.yaml'), 'branch': ('head_branch', 'foreign'),
                         'head': ('head_sha', 'foreign'), 'id': ('id', 1), 'conclusion': ('conclusion', 'success')}[fault]
         receipt['data'][field] = value
-    with patch.object(mod, 'gh_json', side_effect=query):
+    with patch.object(observation, 'gh_json', side_effect=query):
         assert mod.retained_provider_run(request, original, []) is None
 
 
@@ -136,7 +137,7 @@ def test_actual_matrix_slots_do_not_turn_legacy_outcome_into_coverage(tmp_path, 
     else:
         job = next(job for job in jobs if job['name'] == 'Frontend Tests (Vitest 1/2)')
         job.update(status='in_progress' if fault == 'pending-child' else 'completed', conclusion=None if fault == 'pending-child' else 'skipped')
-    with patch.object(mod, 'gh_json', side_effect=lambda args: incidents.query(args, responses)):
+    with patch.object(observation, 'gh_json', side_effect=lambda args: incidents.query(args, responses)):
         action, _, _ = prove(before)
     assert (action == 'success-cleared') == (fault != 'pending-child')
 

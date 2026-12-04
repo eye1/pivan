@@ -7,6 +7,7 @@ import pytest
 import remote_ci_attempts as attempts
 import test_rh_kanban_remote_ci as remote
 from fixtures import current_ci_cohort, real_ci_incidents, successful_reruns
+import remote_ci_observation as observation
 
 
 def partial_dataset(label):
@@ -35,7 +36,7 @@ def test_partial_adverse_same_run_proof_preserves_original_history(tmp_path, lab
     path = task / 'kanban.json'
     original = path.read_bytes()
     before = json.loads(original)
-    with patch.object(remote.mod, 'gh_json', side_effect=lambda args: real_ci_incidents.query(args, data['responses'])):
+    with patch.object(observation, 'gh_json', side_effect=lambda args: real_ci_incidents.query(args, data['responses'])):
         after = reader_fixture(before)
         assert all(receipt in after['remoteCi']['runHistory'] for receipt in before['remoteCi']['runHistory'])
         for request in before['remoteCi']['activeRequests']:
@@ -69,9 +70,9 @@ def test_partial_adverse_distinct_run_requires_provider_binding(tmp_path, label,
         if remote.mod.run_id(run) == 100:
             return [{'name': job['name'], 'status': job['status'], 'conclusion': job['conclusion'], 'detailsUrl': job['html_url']}]
         return success['checks']
-    with patch.object(remote.mod, 'candidate_runs', side_effect=lambda r: runs[r['targetBranch']]), patch.object(
-        remote.mod, 'gh_json', side_effect=query
-    ), patch.object(remote.mod, 'pr_view_for_request', return_value=pr), patch.object(remote.mod, 'relevant_checks', side_effect=checks):
+    with patch.object(observation, 'candidate_runs', side_effect=lambda r: runs[r['targetBranch']]), patch.object(
+        observation, 'gh_json', side_effect=query
+    ), patch.object(remote.mod, 'pr_view_for_request', return_value=pr), patch.object(observation, 'relevant_checks', side_effect=checks):
         action, _, proof = remote.mod.observe_request(request, history=before['remoteCi']['runHistory'])
         assert (action == 'success-cleared') == (not fault)
         if not fault:
@@ -91,7 +92,7 @@ def test_original_t1569_same_repository_snapshot_proves_without_packet_writes(tm
     path = task / 'kanban.json'
     original = path.read_bytes()
     before = json.loads(original)
-    with patch.object(remote.mod, 'gh_json', side_effect=lambda args: real_ci_incidents.query(args, data['responses'])):
+    with patch.object(observation, 'gh_json', side_effect=lambda args: real_ci_incidents.query(args, data['responses'])):
         after = reader_fixture(before)
         request = before['remoteCi']['activeRequests'][0]
         assert request['requestId'] == 'E0005-T1569-codexa-bh-pivan-base-c9b002d11e4fc4c0'

@@ -11,6 +11,7 @@ import stat
 import sys
 import tempfile
 
+import remote_ci_observation as observation
 from remote_ci_repair_packet import RepairPacket
 import remote_ci_protected_repair as protected
 
@@ -40,8 +41,7 @@ def query_provider():
     from remote_ci_details import Budget
     budget = Budget()
     budget.begin_task()
-    remote = module("rh-kanban-remote-ci")
-    return lambda args: remote._run_gh_json(args, budget.timeout())
+    return lambda args: observation._run_gh_json(args, budget.timeout())
 
 
 def repair_epics(workspace, repository, base):

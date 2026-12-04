@@ -159,12 +159,31 @@ export function guidedCreateTaskCategoryGuidance({
   );
 }
 
+export function roughIdeaOptional(
+  { category, target, epicTemplate }: GuidedCreateTaskIntake,
+  workspace: WorkspaceSummary | null,
+): boolean {
+  if (target.mode !== "existing") return false;
+  if (isGuidedCreateTaskCategoryId(category)) return true;
+  return (
+    isEpicTaskTemplateId(category) &&
+    epicTemplate?.id === category &&
+    epicTemplate.workspaceRoot === workspace?.root &&
+    epicTemplate.epicId === target.epicId &&
+    epicTemplate.id.startsWith(`epic:${epicTemplate.epicId}:`) &&
+    Boolean(
+      epicTemplate.name.trim() && epicTemplate.description.trim() && epicTemplate.guidance.trim(),
+    )
+  );
+}
+
 export function validateGuidedCreateTaskIntake(
   intake: GuidedCreateTaskIntake,
   workspace: WorkspaceSummary | null,
 ): GuidedCreateTaskValidation {
   const errors: string[] = [];
-  if (!compact(intake.idea) && !intake.images?.length && !isEpicTaskTemplateId(intake.category))
+  const ideaOptional = roughIdeaOptional(intake, workspace);
+  if (!compact(intake.idea) && !intake.images?.length && !ideaOptional)
     errors.push("Describe the task idea before starting clarification.");
   if (
     intake.images &&
@@ -185,18 +204,7 @@ export function validateGuidedCreateTaskIntake(
 
   const category = guidedCreateTaskCategorySpec(intake.category);
   if (isEpicTaskTemplateId(intake.category)) {
-    const template = intake.epicTemplate;
-    if (
-      !template ||
-      template.id !== intake.category ||
-      template.workspaceRoot !== workspace?.root ||
-      intake.target.mode !== "existing" ||
-      template.epicId !== intake.target.epicId ||
-      !template.id.startsWith(`epic:${template.epicId}:`) ||
-      !template.name.trim() ||
-      !template.description.trim() ||
-      !template.guidance.trim()
-    ) {
+    if (!ideaOptional) {
       errors.push(
         "Selected epic template is unavailable for this target. Choose a valid task type.",
       );

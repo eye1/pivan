@@ -204,6 +204,12 @@ export function NewPiSessionCreateTaskFields({
   const epicPickerItems = buildCreateTaskEpicPickerItems(epics);
   const selectedEpicPickerKey =
     targetMode === "new" ? CREATE_TASK_NEW_EPIC_PICKER_KEY : createTaskEpicId;
+  const usesEpicTemplate = isEpicTaskTemplateId(createTaskCategory);
+  const ideaPlaceholder = !roughIdeaOptional
+    ? "Describe the task in your own words…"
+    : usesEpicTemplate
+      ? "Optional: add details beyond the selected epic template…"
+      : "Add a focus area or constraints…";
 
   function chooseEpicTarget(item: CreateTaskEpicPickerItem) {
     if (item.kind === "new") {
@@ -216,8 +222,7 @@ export function NewPiSessionCreateTaskFields({
   return (
     <div className="guided-create-task-inline-fields">
       <p className="modal-help-text">
-        Capture the rough idea and choose where it belongs. Pi will clarify the details before
-        creating any task ticket.
+        Choose where the task belongs. Pi will clarify the details before creating a ticket.
       </p>
 
       <FilterableSingleSelectField<CreateTaskEpicPickerItem>
@@ -291,19 +296,15 @@ export function NewPiSessionCreateTaskFields({
           value={createTaskIdea}
           onChange={(event) => onCreateTaskIdeaChange(event.target.value)}
           onPaste={onCreateTaskPaste}
-          placeholder={
-            roughIdeaOptional
-              ? "Optional: add details beyond the selected epic template…"
-              : "Describe the task in your own words…"
-          }
+          placeholder={ideaPlaceholder}
           rows={5}
           disabled={starting}
         />
         {roughIdeaOptional ? (
           <p className="modal-help-text">
-            The selected epic template supplies initial guidance. Add details if useful; Pi will
-            clarify missing information before creating the ticket. Selection is not implementation
-            consent.
+            {usesEpicTemplate
+              ? "The selected epic template supplies initial guidance. Add details if useful; Pi will clarify missing information before creating the ticket. Selection is not implementation consent."
+              : "Pi will start from the selected task type."}
           </p>
         ) : null}
         {imageDraft}

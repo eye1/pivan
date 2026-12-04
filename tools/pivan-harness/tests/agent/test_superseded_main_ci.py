@@ -4,6 +4,7 @@ from unittest.mock import patch
 import pytest
 import test_rh_kanban_remote_ci as remote
 from fixtures import real_ci_incidents, superseded_main_ci as fixture
+import remote_ci_observation as observation
 
 mod = remote.mod
 
@@ -20,7 +21,7 @@ def test_legacy_incident_proof_preserves_history_without_task_alarm_writes(tmp_p
     original = path.read_bytes()
     before = json.loads(original)
     request = before['remoteCi']['activeRequests'][0]
-    with patch.object(mod, '_gh_json', side_effect=query_for(data)) as query:
+    with patch.object(observation, '_gh_json', side_effect=query_for(data)) as query:
         action, updated, proof = mod.observe_request(request, history=before['remoteCi']['runHistory'])
     if stage in {'recovered', 'later-regression'}:
         assert action == 'success-cleared'
@@ -40,7 +41,7 @@ def test_alarm_zero_jobs_is_independent_of_coverage_fingerprints(tmp_path):
     runs = next(response['data'] for key, response in data['responses'].items()
                 if json.loads(key)[:2] == ['run', 'list'] and len(response['data']) == 3)
     cancelled = runs[-1]
-    with patch.object(mod, '_gh_json', side_effect=query_for(data)):
+    with patch.object(observation, '_gh_json', side_effect=query_for(data)):
         assert mod.proven_empty_adverse(request, cancelled, [])
 
 
@@ -78,7 +79,7 @@ def test_unproven_empty_cancellation_never_satisfies_legacy_proof(tmp_path, faul
     path = task / 'kanban.json'
     original = path.read_bytes()
     metadata = json.loads(original)
-    with patch.object(mod, '_gh_json', side_effect=query_for(data)):
+    with patch.object(observation, '_gh_json', side_effect=query_for(data)):
         if fault == 'unbound-path':
             runs = next(response['data'] for key, response in data['responses'].items()
                         if json.loads(key)[:2] == ['run', 'list'] and len(response['data']) == 3)

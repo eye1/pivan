@@ -275,6 +275,52 @@ for (const path of ["direct", "compiled asset"] as const) {
       },
     );
 
+    it.each([false, true])(
+      "uses the submitted input for a blank built-in idea (screenshots=%s)",
+      (hasScreenshots) => {
+        const epicWorkspace: WorkspaceSummary = {
+          ...workspace,
+          epics: [
+            {
+              id: "E0007",
+              slug: "fixture",
+              path: "/fixture/epics/E0007-fixture",
+              statusText: null,
+              tasks: [],
+            },
+          ],
+        };
+        const intake: GuidedCreateTaskIntake = {
+          idea: " \n ",
+          category: "remove-dormant-code",
+          target: { mode: "existing", epicId: "E0007" },
+          images: hasScreenshots ? [image] : undefined,
+        };
+        const input = { intake, workspace: epicWorkspace, now };
+        const prompt =
+          path === "direct"
+            ? buildGuidedCreateTaskPrompt(bundledGuidedCreatePrompts(), input)
+            : prepareWorkspaceGuidedCreateTaskPrompt(input)({
+                ...bundledGuidedCreatePrompts(),
+                task: asset,
+              });
+        const parts = sections(prompt);
+        const template = parts.find(({ title }) => title.startsWith("Selected task template"))!;
+        expect(literal(template.body)).toBe(guidedCreateTaskCategoryGuidance(intake));
+        const operator = parts.find(({ title }) => title.startsWith("Operator additions"))!;
+        expect(operator.body).toContain("No operator additions were supplied.");
+        expect(operator.body.includes("Inspect the attached screenshots")).toBe(hasScreenshots);
+        expect(
+          operator.body.includes(
+            "Use the selected task type's guidance to begin clarification and ask only for material missing details",
+          ),
+        ).toBe(!hasScreenshots);
+        expect(parts.some(({ title }) => title.startsWith("Submitted screenshots"))).toBe(
+          hasScreenshots,
+        );
+      },
+    );
+
     it("keeps preset-only absence and the original guidance distinct from app metadata", () => {
       const epicTemplate = makeReleaseTemplate(workspace.root, "E0007");
       const epicWorkspace: WorkspaceSummary = {

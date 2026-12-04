@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import pytest
 import test_rh_kanban_remote_ci as fixtures
+import remote_ci_observation as observation
 
 mod = fixtures.mod
 
@@ -114,12 +115,12 @@ def test_explicit_hosted_pr_registrar_reuses_coverage_without_erasing_observatio
         args = argparse.Namespace(task=task, repo_path=None, repo_label=None, kind="base", pr_json=pr_path,
                                   registered_at="2026-07-22T13:00:00Z", state="pending")
         provider = {"total_count": 1, "workflows": [{"id": 7, "name": "CI", "path": ".github/workflows/ci.yaml"}]}
-        with patch.object(mod, "gh_json", return_value=provider), redirect_stdout(io.StringIO()):
+        with patch.object(observation, "gh_json", return_value=provider), redirect_stdout(io.StringIO()):
             mod.register_pr_json(args)
         saved = json.loads(path.read_text())
         assert len(saved["remoteCi"]["activeRequests"]) == 1
         assert saved["remoteCi"]["activeRequests"][0]["lastObservation"] == request["lastObservation"]
-        with patch.object(mod, "gh_json", return_value=provider):
+        with patch.object(observation, "gh_json", return_value=provider):
             replay = mod.upsert_request(path, request)
         assert replay["requestId"] == request["requestId"] and not replay["changed"]
         assert json.loads(path.read_text())["remoteCi"]["activeRequests"][0]["lastObservation"] == request["lastObservation"]
@@ -327,7 +328,7 @@ def test_sparse_workflow_requires_unique_provider_binding():
                 sparse["workflow"]["path"] = None
                 sparse["requiredChecks"] = ["Node"]
                 sparse["requestId"] = mod.deterministic_request_id(sparse)
-                with patch.object(mod, "gh_json", return_value=provider):
+                with patch.object(observation, "gh_json", return_value=provider):
                     for request in ([sparse, rich] if reverse else [rich, sparse]):
                         mod.upsert_request(path, request)
                 saved = json.loads(path.read_text())["remoteCi"]["activeRequests"]

@@ -5,6 +5,7 @@ from unittest.mock import patch
 import pytest
 import test_rh_kanban_remote_ci as remote
 from incremental_ci_jobs import CHECKS, CONDITIONAL, FRONTEND, RUST, job
+import remote_ci_observation as observation
 
 mod = remote.mod
 
@@ -23,8 +24,8 @@ def fixture(tmp_path):
 
 
 def observe(request, runs, original, repair):
-    with patch.object(mod, "candidate_runs", return_value=runs), patch.object(mod, "base_sha_covered", return_value=True), patch.object(
-        mod, "relevant_checks", side_effect=lambda repo, run, names: original if mod.run_id(run) == 100 else repair
+    with patch.object(observation, "candidate_runs", return_value=runs), patch.object(observation, "base_sha_covered", return_value=True), patch.object(
+        observation, "relevant_checks", side_effect=lambda repo, run, names: original if mod.run_id(run) == 100 else repair
     ):
         return mod.observe_request(request)
 
@@ -129,7 +130,7 @@ def test_enrichment_reuses_immutable_active_id_and_preserves_failure(tmp_path):
     light["state"] = "pending"
     light["requestId"] = mod.deterministic_request_id(light)
     provider = {"total_count": 1, "workflows": [{"id": 7, "name": "CI", "path": ".github/workflows/ci.yaml"}]}
-    with patch.object(mod, "gh_json", return_value=provider):
+    with patch.object(observation, "gh_json", return_value=provider):
         result = mod.upsert_request(task / "kanban.json", light)
     active = json.loads((task / "kanban.json").read_text())["remoteCi"]["activeRequests"]
     assert len(active) == 1
@@ -152,7 +153,7 @@ def test_equivalent_retired_registration_is_noop_but_changed_scope_enrolls(tmp_p
     light["requestId"] = mod.deterministic_request_id(light)
     before = path.read_bytes()
     provider = {"total_count": 1, "workflows": [{"id": 7, "name": "CI", "path": ".github/workflows/ci.yaml"}]}
-    with patch.object(mod, "gh_json", return_value=provider):
+    with patch.object(observation, "gh_json", return_value=provider):
         result = mod.upsert_request(path, light)
     assert not result["changed"] and path.read_bytes() == before
     assert result["requestId"] == request["requestId"]

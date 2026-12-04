@@ -8,6 +8,7 @@ from unittest.mock import patch
 import pytest
 import test_rh_kanban_remote_ci as fixture
 from remote_ci_details import Budget, ObservationBudgetExceeded, identity
+import remote_ci_observation as observation
 
 mod = fixture.mod
 
@@ -53,10 +54,10 @@ def test_explicit_proof_budget_clips_reads_without_retry():
     with patch('remote_ci_details.time.monotonic', return_value=0):
         budget = Budget()
         budget.begin_task()
-    with patch.object(mod, '_OBSERVATION_BUDGET', budget), patch('remote_ci_details.time.monotonic', return_value=40), patch.object(
-            mod.subprocess, 'run', side_effect=subprocess.TimeoutExpired('gh', 5)) as provider:
+    with patch.object(observation, '_OBSERVATION_BUDGET', budget), patch('remote_ci_details.time.monotonic', return_value=40), patch.object(
+            subprocess, 'run', side_effect=subprocess.TimeoutExpired('gh', 5)) as provider:
         with pytest.raises(ObservationBudgetExceeded, match='provider read budget'):
-            mod._gh_json(['api', 'user'])
+            observation._gh_json(['api', 'user'])
         assert provider.call_count == 1 and provider.call_args.kwargs['timeout'] == 5
     with patch('remote_ci_details.time.monotonic', return_value=150):
         with pytest.raises(ObservationBudgetExceeded, match='exhausted'):
