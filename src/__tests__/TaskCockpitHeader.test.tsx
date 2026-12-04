@@ -151,7 +151,9 @@ describe("TaskCockpitHeader", () => {
       render(<TaskCockpitHeader epic={null} task={task} isPlanning={false} />);
       const trigger = screen.getByRole("button", { name: "Task brief" });
       expect(trigger.textContent).toBe("");
-      expect(trigger.closest(".task-cockpit-title-row")).not.toBeNull();
+      expect(trigger.closest(".task-cockpit-title-row")?.firstElementChild).toBe(
+        trigger.closest(".task-cockpit-brief"),
+      );
       expect(screen.queryByRole("dialog")).toBeNull();
       fireEvent.click(trigger);
       expect(screen.getByRole("dialog", { name: "Task brief" }).textContent).toBe(
