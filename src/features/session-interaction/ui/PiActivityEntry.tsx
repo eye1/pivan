@@ -3,25 +3,25 @@ import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageI
 import { MessageTraceControl } from "../../../components/MessageTraceControl";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { isHydratableActivityType } from "../../../shared/piRpcActivityLog";
-import { piImageAttachmentActivityLabel } from "../../../services/piImageAttachments";
-import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
-import { PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
-import { isSuccessfulReadFile } from "../domain/readFilePresentation";
-import { LazyActivityDetails } from "./LazyActivityDetails";
-import { formatToolResultMeta, getToolDisplayInfo, isReadEquivalentTool } from "../../../shared/pi";
-import { PiToolOutput } from "./PiToolOutput";
-import { ToolLogText } from "./ToolLogText";
-import { StreamingToolCallCard } from "./StreamingToolCallCard";
-import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
-import { PiTextBody, type PiMarkdownLinkHandler } from "./PiMarkdown";
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
+import { LazyActivityDetails } from "./LazyActivityDetails";
+import type { PiMarkdownLinkHandler } from "./PiMarkdown";
+import {
+  AssistantMessageEntry,
+  InitialPromptEntry,
+  QuestionEntry,
+  StatusEntry,
+  ThinkingEntry,
+  UserInputEntry,
+} from "./PiMessageActivityEntries";
+import {
+  StreamingToolCallEntry,
+  StreamingToolOutputEntry,
+  ToolResultEntry,
+  ToolUseEntry,
+} from "./PiToolActivityEntries";
 export { PiTextBody } from "./PiMarkdown";
 export type { PiMarkdownLinkHandler } from "./PiMarkdown";
-
-function piPromptMeta(text: string): string {
-  const lines = text.length === 0 ? 0 : text.split("\n").length;
-  return `${lines} ${lines === 1 ? "line" : "lines"} · ${text.length} chars`;
-}
 
 export interface EntryProps {
   entry: PiRpcActivityEntry;
@@ -42,7 +42,7 @@ export interface EntryProps {
   canHydrateCompactEntry?: (entry: Extract<PiRpcActivityEntry, { type: "compact" }>) => boolean;
 }
 
-export const ActivityEntry = React.memo(function ActivityEntry({
+const ActivityEntryView = function ActivityEntry({
   entry,
   isStreaming,
   collapsed,
@@ -60,7 +60,146 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   onReleaseCompactEntry,
   canHydrateCompactEntry,
 }: EntryProps) {
-  const compactId = entry.type === "compact" ? entry.id : undefined;
+  switch (entry.type) {
+    case "text":
+      return (
+        <AssistantMessageEntry
+          entry={entry}
+          isStreaming={isStreaming}
+          collapsed={collapsed}
+          onInspectMessage={onInspectMessage}
+          onOpenMarkdownLink={onOpenMarkdownLink}
+          resolveFileReference={resolveFileReference}
+          sessionOutputPreview={sessionOutputPreview}
+          renderMarkdown={renderMarkdown}
+        />
+      );
+    case "thinking":
+      return (
+        <ThinkingEntry
+          entry={entry}
+          isStreaming={isStreaming}
+          collapsed={collapsed}
+          onInspectMessage={onInspectMessage}
+          onOpenMarkdownLink={onOpenMarkdownLink}
+          resolveFileReference={resolveFileReference}
+          renderMarkdown={renderMarkdown}
+        />
+      );
+    case "tool-use":
+      return (
+        <ToolUseEntry
+          entry={entry}
+          collapsed={collapsed}
+          defaultExpandedToolContent={defaultExpandedToolContent}
+          onInspectTool={onInspectTool}
+          isPendingTool={isPendingTool}
+          isRunning={isRunning}
+        />
+      );
+    case "tool-result":
+      return (
+        <ToolResultEntry
+          entry={entry}
+          collapsed={collapsed}
+          defaultExpandedToolContent={defaultExpandedToolContent}
+          sessionOutputPreview={sessionOutputPreview}
+          onInspectTool={onInspectTool}
+        />
+      );
+    case "question":
+      return <QuestionEntry entry={entry} collapsed={collapsed} />;
+    case "user-input":
+      return <UserInputEntry entry={entry} />;
+    case "initial-prompt":
+      return (
+        <InitialPromptEntry
+          entry={entry}
+          collapsed={collapsed}
+          onOpenMarkdownLink={onOpenMarkdownLink}
+          resolveFileReference={resolveFileReference}
+        />
+      );
+    case "tool-call-streaming":
+      return (
+        <StreamingToolCallEntry
+          entry={entry}
+          onInspectTool={onInspectTool}
+          autoFollowToolContent={autoFollowToolContent}
+          isRunning={isRunning}
+        />
+      );
+    case "tool-output-streaming":
+      return (
+        <StreamingToolOutputEntry
+          entry={entry}
+          collapsed={collapsed}
+          onInspectTool={onInspectTool}
+          sessionOutputPreview={sessionOutputPreview}
+        />
+      );
+    case "status":
+      return <StatusEntry entry={entry} />;
+    case "compact":
+      return (
+        <CompactActivityEntry
+          entry={entry}
+          collapsed={collapsed}
+          defaultExpandedToolContent={defaultExpandedToolContent}
+          sessionOutputPreview={sessionOutputPreview}
+          onInspectTool={onInspectTool}
+          onInspectMessage={onInspectMessage}
+          autoFollowToolContent={autoFollowToolContent}
+          isRunning={isRunning}
+          renderMarkdown={renderMarkdown}
+          onOpenMarkdownLink={onOpenMarkdownLink}
+          resolveFileReference={resolveFileReference}
+          onHydrateCompactEntry={onHydrateCompactEntry}
+          onReleaseCompactEntry={onReleaseCompactEntry}
+          canHydrateCompactEntry={canHydrateCompactEntry}
+        />
+      );
+    default:
+      return null;
+  }
+};
+
+export const ActivityEntry = React.memo(ActivityEntryView);
+
+function CompactActivityEntry({
+  entry,
+  collapsed,
+  onInspectTool,
+  onInspectMessage,
+  isRunning,
+  onOpenMarkdownLink,
+  resolveFileReference,
+  onHydrateCompactEntry,
+  onReleaseCompactEntry,
+  canHydrateCompactEntry,
+  defaultExpandedToolContent,
+  sessionOutputPreview,
+  autoFollowToolContent,
+  renderMarkdown,
+}: {
+  entry: Extract<PiRpcActivityEntry, { type: "compact" }>;
+  defaultExpandedToolContent: boolean;
+  sessionOutputPreview: boolean;
+  autoFollowToolContent: boolean;
+  renderMarkdown: boolean;
+} & Pick<
+  EntryProps,
+  | "collapsed"
+  | "onInspectTool"
+  | "onInspectMessage"
+  | "isRunning"
+  | "onOpenMarkdownLink"
+  | "resolveFileReference"
+  | "onHydrateCompactEntry"
+  | "onReleaseCompactEntry"
+  | "canHydrateCompactEntry"
+>) {
+  const compactId = entry.id;
   const compactOpenRef = React.useRef(false);
   const releaseCompactRef = React.useRef(onReleaseCompactEntry);
   React.useLayoutEffect(() => {
@@ -74,462 +213,82 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     };
   }, [compactId]);
 
-  const toolId =
-    entry.type === "tool-use" || entry.type === "tool-call-streaming"
-      ? entry.id
-      : entry.type === "tool-result" || entry.type === "tool-output-streaming"
-        ? entry.toolUseId
-        : null;
-  const onInspect = onInspectTool && toolId ? () => onInspectTool(toolId) : undefined;
-  const messageControl = <MessageTraceControl entry={entry} onInspect={onInspectMessage} />;
-  const assistantSummary = <>💬 Assistant{messageControl}</>;
-  const thinkingSummary = <>💭 Thinking{messageControl}</>;
-  switch (entry.type) {
-    case "text":
-      if (isStreaming) {
-        return (
-          <details open={!collapsed} className="pi-entry-collapsible pi-entry-assistant">
-            <summary className="pi-entry-summary">{assistantSummary}</summary>
-            <div className="pi-entry-body">
-              <pre className="pi-entry-pre">{entry.delta}</pre>
-            </div>
-          </details>
-        );
-      }
-      if (collapsed) {
-        return (
-          <LazyActivityDetails
-            className="pi-entry-collapsible pi-entry-assistant"
-            summaryClassName="pi-entry-summary"
-            summary={assistantSummary}
-          >
-            <PiTextBody
-              text={entry.delta}
-              renderMarkdown={renderMarkdown}
-              onOpenMarkdownLink={onOpenMarkdownLink}
-              resolveFileReference={resolveFileReference}
-              taskHandoff={sessionOutputPreview}
-            />
-          </LazyActivityDetails>
-        );
-      }
-      return (
-        <details open className="pi-entry-collapsible pi-entry-assistant">
-          <summary className="pi-entry-summary">{assistantSummary}</summary>
-          <PiTextBody
-            text={entry.delta}
-            renderMarkdown={renderMarkdown}
-            onOpenMarkdownLink={onOpenMarkdownLink}
-            resolveFileReference={resolveFileReference}
-            taskHandoff={sessionOutputPreview}
-          />
-        </details>
-      );
-
-    case "thinking":
-      if (isStreaming) {
-        return (
-          <details open={!collapsed} className="pi-entry-collapsible pi-entry-thinking">
-            <summary className="pi-entry-summary">{thinkingSummary}</summary>
-            <div className="pi-entry-body">
-              <pre className="pi-entry-pre">{entry.delta}</pre>
-            </div>
-          </details>
-        );
-      }
-      if (collapsed) {
-        return (
-          <LazyActivityDetails
-            className="pi-entry-collapsible pi-entry-thinking"
-            summaryClassName="pi-entry-summary"
-            summary={thinkingSummary}
-          >
-            <PiTextBody
-              text={entry.delta}
-              renderMarkdown={renderMarkdown}
-              onOpenMarkdownLink={onOpenMarkdownLink}
-              resolveFileReference={resolveFileReference}
-            />
-          </LazyActivityDetails>
-        );
-      }
-      return (
-        <details open className="pi-entry-collapsible pi-entry-thinking">
-          <summary className="pi-entry-summary">{thinkingSummary}</summary>
-          <PiTextBody
-            text={entry.delta}
-            renderMarkdown={renderMarkdown}
-            onOpenMarkdownLink={onOpenMarkdownLink}
-            resolveFileReference={resolveFileReference}
-          />
-        </details>
-      );
-
-    case "tool-use": {
-      const toolDisplay = getToolDisplayInfo(entry.name, entry.input);
-      const isEditTool = entry.name === "edit" || entry.name === "write";
-      if (isEditTool) {
-        const raw = entry.input as Record<string, unknown> | undefined;
-        const editsList = Array.isArray(raw?.edits)
-          ? (raw!.edits as Record<string, unknown>[])
-          : raw?.edit
-            ? [raw.edit as Record<string, unknown>]
-            : raw?.oldText || raw?.old_text
-              ? [raw]
-              : null;
-        const filePath = (raw?.file_path as string) ?? (raw?.path as string) ?? "";
-        const editCount = editsList ? editsList.length : 0;
-        const content = (raw?.content as string | undefined) ?? "";
-        return (
-          <LazyActivityDetails
-            className="pi-entry-collapsible pi-tool-entry"
-            summaryClassName={`pi-entry-summary pi-tool-summary${isPendingTool && isRunning ? " pi-tool-summary-has-route" : ""}`}
-            defaultOpen={defaultExpandedToolContent && !collapsed}
-            summary={
-              <>
-                <span className="pi-tool-icon">{toolDisplay.icon}</span>
-                <strong>{toolDisplay.label}</strong>
-                {filePath && <span className="pi-tool-detail pi-tool-detail-path">{filePath}</span>}
-                {editCount > 0 && (
-                  <span className="pi-tool-meta">
-                    {editCount} {editCount === 1 ? "edit" : "edits"}
-                  </span>
-                )}
-                {isPendingTool && isRunning ? (
-                  <>
-                    <span className="pi-tool-meta">
-                      {entry.name === "write" ? "writing" : "editing"}…
-                    </span>
-                    <ToolRouteIndicator status="running" onInspect={onInspect} />
-                  </>
-                ) : null}
-              </>
-            }
-          >
-            <div className="pi-entry-body pi-tool-body">
-              {entry.name === "write" ? (
-                <PiCodePreview content={content} filePath={filePath} />
-              ) : (
-                <PiStaticDiffViewer input={entry.input} filePath={filePath} />
-              )}
-            </div>
-          </LazyActivityDetails>
-        );
-      }
-      return (
-        <details
-          className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}`}
-          open={isPendingTool || (defaultExpandedToolContent && !collapsed)}
-        >
-          <summary
-            className={`pi-entry-summary pi-tool-summary${isPendingTool && isRunning ? " pi-tool-summary-has-route" : ""}`}
-          >
-            <span className="pi-tool-icon">{toolDisplay.icon}</span>
-            <strong>{toolDisplay.label}</strong>
-            {toolDisplay.detail && (
-              <span className={`pi-tool-detail pi-tool-detail-${toolDisplay.detailKind}`}>
-                {toolDisplay.detail}
-              </span>
-            )}
-            {isPendingTool && isRunning ? (
-              <ToolRouteIndicator status="running" onInspect={onInspect} />
-            ) : null}
-          </summary>
-          <div className="pi-entry-body pi-tool-body">
-            {entry.name === "bash" && toolDisplay.detail ? (
-              <pre className="pi-bash-command">
-                $ <ToolLogText text={toolDisplay.detail} mode="input" origin={entry.origin} />
-              </pre>
-            ) : (
-              <pre className="pi-entry-pre">{JSON.stringify(entry.input, null, 2)}</pre>
-            )}
-          </div>
-        </details>
-      );
-    }
-
-    case "tool-result": {
-      const isWriteResult = entry.toolName === "write" && entry.filePath;
-      const isReadResult =
-        isReadEquivalentTool(entry.toolName) &&
-        typeof entry.filePath === "string" &&
-        entry.filePath.length > 0;
-      const isEmptyPreviousWrite = isWriteResult && entry.diffPayload?.before === "";
-      const isFileDiffResult = Boolean(
-        entry.diffPayload && entry.filePath && !isEmptyPreviousWrite,
-      );
-      const hasFilePath = Boolean(entry.filePath);
-      const resultMeta = entry.resultMeta ?? formatToolResultMeta(entry.content);
-      if (isSuccessfulReadFile(entry.toolName, entry.isError, entry.filePath)) {
-        return (
-          <PiReadFileRow
-            label="Read result"
-            filePath={entry.filePath}
-            meta={resultMeta}
-            onInspect={onInspect}
-          />
-        );
-      }
-      return (
-        <LazyActivityDetails
-          className="pi-entry-collapsible"
-          summaryClassName="pi-entry-summary pi-tool-summary pi-tool-summary-has-route"
-          defaultOpen={
-            defaultExpandedToolContent && !collapsed ? true : !isFileDiffResult && !collapsed
-          }
-          lazy={isFileDiffResult && !(defaultExpandedToolContent && !collapsed)}
-          summary={
-            <>
-              <span className="pi-tool-icon">
-                {isWriteResult ? "✍️" : isReadResult ? "📖" : "🔧"}
-              </span>
-              <strong>
-                {isWriteResult ? "Write result" : isReadResult ? "Read result" : "Tool result"}
-              </strong>
-              {hasFilePath && (
-                <span className="pi-tool-detail pi-tool-detail-path">{entry.filePath}</span>
-              )}
-              <span className="pi-tool-meta">{entry.isError ? "error" : resultMeta}</span>
-              <ToolRouteIndicator status={entry.isError ? "error" : "done"} onInspect={onInspect} />
-            </>
-          }
-        >
-          <div className="pi-entry-body">
-            {isReadResult ? (
-              <PiReadFileReference filePath={entry.filePath!} meta={resultMeta} />
-            ) : isFileDiffResult ? (
-              <PiStaticDiffViewer
-                input={{}}
-                filePath={entry.filePath!}
-                diffPayload={entry.diffPayload}
-              />
-            ) : isWriteResult ? (
-              <PiCodePreview
-                content={
-                  isEmptyPreviousWrite && entry.diffPayload
-                    ? entry.diffPayload.after
-                    : entry.content
-                }
-                filePath={entry.filePath!}
-              />
-            ) : (
-              <PiToolOutput
-                key={entry.toolUseId}
-                content={entry.content}
-                origin={entry.origin}
-                toolName={entry.toolName}
-                sessionPreview={sessionOutputPreview}
-              />
-            )}
-          </div>
-        </LazyActivityDetails>
-      );
-    }
-
-    case "question":
-      return (
-        <details open={!collapsed} className="pi-entry-collapsible">
-          <summary className="pi-entry-summary">🤖 Question</summary>
-          <div className="pi-entry-body">{entry.label}</div>
-        </details>
-      );
-
-    case "user-input":
-      return (
-        <div className="pi-entry pi-entry-user">
-          <span className="pi-entry-icon">👤</span>
-          <span className="pi-entry-body">
-            {entry.text}
-            {typeof entry.imageCount === "number" &&
-              Number.isSafeInteger(entry.imageCount) &&
-              entry.imageCount > 0 && (
-                <span className="pi-entry-image-count">
-                  {piImageAttachmentActivityLabel(entry.imageCount)}
-                </span>
-              )}
-          </span>
-        </div>
-      );
-
-    case "initial-prompt":
-      return (
-        <LazyActivityDetails
-          className="pi-entry-collapsible pi-entry-initial-prompt"
-          summaryClassName="pi-entry-summary pi-tool-summary"
-          defaultOpen={!collapsed}
-          summary={
-            <>
-              <span className="pi-tool-icon">🚀</span>
-              <strong>Initial prompt</strong>
-              <span className="pi-tool-meta">{piPromptMeta(entry.text)}</span>
-            </>
-          }
-        >
-          <div className="pi-entry-body pi-initial-prompt-body">
-            <div className="pi-initial-prompt-actions">
-              <span>
-                Exact {entry.source === "kanban-dispatcher" ? "Kanban dispatcher" : "session"}{" "}
-                prompt sent to Pi RPC{entry.runId ? ` · ${entry.runId}` : ""}.
-              </span>
-            </div>
-            <PiTextBody
-              text={entry.text}
-              renderMarkdown={true}
-              onOpenMarkdownLink={onOpenMarkdownLink}
-              resolveFileReference={resolveFileReference}
-            />
-          </div>
-        </LazyActivityDetails>
-      );
-
-    case "tool-call-streaming":
-      return (
-        <StreamingToolCallCard
-          key={entry.id}
-          name={entry.name}
-          partialArgs={entry.partialArgs}
-          origin={entry.origin}
-          onInspect={onInspect}
-          autoFollow={autoFollowToolContent}
-          isRunning={isRunning}
-        />
-      );
-
-    case "tool-output-streaming":
-      return (
-        <StreamingToolOutputEntry
-          entry={entry}
-          collapsed={collapsed}
-          onInspect={onInspect}
-          sessionOutputPreview={sessionOutputPreview}
-        />
-      );
-
-    case "status":
-      return (
-        <div className="pi-entry pi-entry-status">
-          <span className="pi-entry-body muted">{entry.status}</span>
-        </div>
-      );
-
-    case "compact": {
-      const canAttemptHydration =
-        isHydratableActivityType(entry.originalType) &&
-        Boolean(onHydrateCompactEntry) &&
-        (Boolean(entry.hydrateRef) || Boolean(canHydrateCompactEntry?.(entry)));
-      return (
-        <LazyActivityDetails
-          key={entry.id}
-          className="pi-entry-collapsible pi-entry-compact"
-          summaryClassName="pi-entry-summary pi-tool-summary"
-          defaultOpen={!collapsed}
-          onOpenChange={(open) => {
-            const wasOpen = compactOpenRef.current;
-            compactOpenRef.current = open;
-            if (open) {
-              if (!wasOpen && canAttemptHydration) {
-                onHydrateCompactEntry?.(entry.id);
-              }
-              return;
-            }
-            onReleaseCompactEntry?.(entry.id);
-          }}
-          summary={
-            <>
-              <span className="pi-tool-icon">◦</span>
-              <strong>{entry.title}</strong>
-              {entry.detail ? (
-                <span className="pi-tool-detail pi-tool-detail-text">{entry.detail}</span>
-              ) : null}
-              {entry.meta ? <span className="pi-tool-meta">{entry.meta}</span> : null}
-              {messageControl}
-            </>
-          }
-        >
-          <div className="pi-entry-body pi-compact-hydration-body">
-            {entry.hydratedEntry ? (
-              <div className="pi-compact-hydrated-entry">
-                <div className="pi-tool-result-label">Original entry</div>
-                <ActivityEntry
-                  entry={entry.hydratedEntry}
-                  isStreaming={false}
-                  collapsed={false}
-                  defaultExpandedToolContent={defaultExpandedToolContent}
-                  sessionOutputPreview={sessionOutputPreview}
-                  onInspectTool={onInspectTool}
-                  autoFollowToolContent={autoFollowToolContent}
-                  isPendingTool={false}
-                  isRunning={isRunning}
-                  renderMarkdown={renderMarkdown}
-                  onOpenMarkdownLink={onOpenMarkdownLink}
-                  resolveFileReference={resolveFileReference}
-                  onHydrateCompactEntry={onHydrateCompactEntry}
-                  onReleaseCompactEntry={onReleaseCompactEntry}
-                  canHydrateCompactEntry={canHydrateCompactEntry}
-                />
-              </div>
-            ) : canAttemptHydration ? (
-              <div className="pi-compact-hydration-actions">
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
-                  disabled={entry.hydrateStatus === "loading"}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    onHydrateCompactEntry?.(entry.id);
-                  }}
-                >
-                  {entry.hydrateStatus === "loading" ? "Loading original…" : "Expand original"}
-                </button>
-                {entry.hydrateStatus === "error" && entry.hydrateError ? (
-                  <span className="pi-compact-hydration-error">{entry.hydrateError}</span>
-                ) : null}
-              </div>
-            ) : (
-              <span className="pi-entry-body muted">Original content unavailable.</span>
-            )}
-          </div>
-        </LazyActivityDetails>
-      );
-    }
-
-    default:
-      return null;
-  }
-});
-
-function StreamingToolOutputEntry({
-  entry,
-  collapsed,
-  onInspect,
-  sessionOutputPreview,
-}: {
-  entry: Extract<PiRpcActivityEntry, { type: "tool-output-streaming" }>;
-  collapsed?: boolean;
-  onInspect?: () => void;
-  sessionOutputPreview: boolean;
-}) {
-  const content = sessionOutputPreview ? (entry.sessionContent ?? entry.content) : entry.content;
-  const hideEmptyBody = sessionOutputPreview && entry.sessionContent === "";
+  const canAttemptHydration =
+    isHydratableActivityType(entry.originalType) &&
+    Boolean(onHydrateCompactEntry) &&
+    (Boolean(entry.hydrateRef) || Boolean(canHydrateCompactEntry?.(entry)));
   return (
-    <details open={!collapsed} className="pi-entry-collapsible pi-tool-entry">
-      <summary className="pi-entry-summary pi-tool-summary pi-tool-summary-has-route">
-        <span className="pi-tool-icon">↳</span>
-        <strong>{entry.toolName ? `${entry.toolName} output` : "Tool output"}</strong>
-        <ToolRouteIndicator status="streaming" onInspect={onInspect} />
-      </summary>
-      {!hideEmptyBody && (
-        <div className="pi-entry-body pi-tool-body">
-          <PiToolOutput
-            key={entry.toolUseId}
-            content={content}
-            origin={entry.origin}
-            streaming
-            toolName={entry.toolName}
-            sessionPreview={sessionOutputPreview}
-          />
-        </div>
-      )}
-    </details>
+    <LazyActivityDetails
+      key={entry.id}
+      className="pi-entry-collapsible pi-entry-compact"
+      summaryClassName="pi-entry-summary pi-tool-summary"
+      defaultOpen={!collapsed}
+      onOpenChange={(open) => {
+        const wasOpen = compactOpenRef.current;
+        compactOpenRef.current = open;
+        if (open) {
+          if (!wasOpen && canAttemptHydration) {
+            onHydrateCompactEntry?.(entry.id);
+          }
+          return;
+        }
+        onReleaseCompactEntry?.(entry.id);
+      }}
+      summary={
+        <>
+          <span className="pi-tool-icon">◦</span>
+          <strong>{entry.title}</strong>
+          {entry.detail ? (
+            <span className="pi-tool-detail pi-tool-detail-text">{entry.detail}</span>
+          ) : null}
+          {entry.meta ? <span className="pi-tool-meta">{entry.meta}</span> : null}
+          <MessageTraceControl entry={entry} onInspect={onInspectMessage} />
+        </>
+      }
+    >
+      <div className="pi-entry-body pi-compact-hydration-body">
+        {entry.hydratedEntry ? (
+          <div className="pi-compact-hydrated-entry">
+            <div className="pi-tool-result-label">Original entry</div>
+            <ActivityEntryView
+              entry={entry.hydratedEntry}
+              isStreaming={false}
+              collapsed={false}
+              defaultExpandedToolContent={defaultExpandedToolContent}
+              sessionOutputPreview={sessionOutputPreview}
+              onInspectTool={onInspectTool}
+              autoFollowToolContent={autoFollowToolContent}
+              isPendingTool={false}
+              isRunning={isRunning}
+              renderMarkdown={renderMarkdown}
+              onOpenMarkdownLink={onOpenMarkdownLink}
+              resolveFileReference={resolveFileReference}
+              onHydrateCompactEntry={onHydrateCompactEntry}
+              onReleaseCompactEntry={onReleaseCompactEntry}
+              canHydrateCompactEntry={canHydrateCompactEntry}
+            />
+          </div>
+        ) : canAttemptHydration ? (
+          <div className="pi-compact-hydration-actions">
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              disabled={entry.hydrateStatus === "loading"}
+              onClick={(event) => {
+                event.preventDefault();
+                onHydrateCompactEntry?.(entry.id);
+              }}
+            >
+              {entry.hydrateStatus === "loading" ? "Loading original…" : "Expand original"}
+            </button>
+            {entry.hydrateStatus === "error" && entry.hydrateError ? (
+              <span className="pi-compact-hydration-error">{entry.hydrateError}</span>
+            ) : null}
+          </div>
+        ) : (
+          <span className="pi-entry-body muted">Original content unavailable.</span>
+        )}
+      </div>
+    </LazyActivityDetails>
   );
 }

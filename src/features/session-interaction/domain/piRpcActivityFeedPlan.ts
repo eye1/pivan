@@ -13,7 +13,7 @@ export interface ActivityFeedRenderPlan {
 const COMPLETED_ASSISTANT_WINDOW = 10;
 const RECENT_VISIBLE_NON_USER_WINDOW = 40;
 
-type QuestionnaireMessageParts = NonNullable<
+export type QuestionnaireMessageParts = NonNullable<
   ReturnType<typeof parsePivanQuestionnaireMessageParts>
 >;
 
@@ -206,4 +206,13 @@ export function buildActivityFeedRenderPlan(
     hiddenStreamingToolIndexes,
     hiddenStatusIndexes,
   };
+}
+
+export function questionnaireProtocolInstanceKey(
+  entry: PiRpcActivityEntry,
+  entryIndex: number,
+  partIndex: number,
+) {
+  const timestamp = "ts" in entry && typeof entry.ts === "number" ? entry.ts : "unknown";
+  return `protocol:${entryIndex}:${timestamp}:part:${partIndex}`;
 }

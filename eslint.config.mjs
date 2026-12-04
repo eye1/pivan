@@ -165,22 +165,9 @@ export default tseslint.config(
     },
   },
   {
-    files: [
-      "src/features/session-interaction/ui/ActivityFeed.tsx",
-      "src/features/session-interaction/ui/PiActivityEntry.tsx",
-      "src/features/kanban/ui/KanbanTaskDetailContent.tsx",
-    ],
+    files: ["src/features/kanban/ui/KanbanTaskDetailContent.tsx"],
     rules: {
       complexity: ["error", { max: 110 }],
-    },
-  },
-  {
-    files: [
-      "src/features/session-interaction/ui/ActivityFeed.tsx",
-      "src/features/session-interaction/ui/PiActivityEntry.tsx",
-    ],
-    rules: {
-      "sonarjs/cognitive-complexity": ["error", 220],
     },
   },
   {

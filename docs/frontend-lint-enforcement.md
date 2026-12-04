@@ -80,9 +80,9 @@ projection. See [session workflows](session-event-workflows.md) for exact owners
 **Interaction:** inward type/barrel and private-import rejection with valid
 shared/domain controls. Relocated UI/hooks/state keep A13–A15/transport/view-handle
 checks; image attachment preparation retains its old non-React helper restriction.
-ActivityFeed/PiActivityEntry retain the same exact-file complexity baseline at their
-new locations, with no threshold increase or directory-wide exception. Shared pure
-activity/model contracts inherit ambient-effect and React/JSX checks.
+The activity feed and its entry renderers use the default cyclomatic and cognitive
+complexity limits. Shared pure activity/model contracts inherit ambient-effect and
+React/JSX checks.
 
 **Kanban:** real-config application outward/type-import rejection, event-only
 ready/start/successor reconciliation controls and relocated UI raw-transport probes.
