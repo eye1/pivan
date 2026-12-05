@@ -220,7 +220,9 @@ and `--interval-seconds 30`; explicit values must be finite in (0, 3600]. Observ
 immediately and at the cadence, reserving up to 15 seconds for a final bounded
 observation. Every provider request/pagination/identity read shares the monotonic
 budget and has a 30-second maximum. Incomplete deadline evidence cannot be green.
-SIGINT/SIGTERM terminates the owned provider process group, not unrelated processes.
+SIGINT/SIGTERM requests cancellation without interrupting subprocess startup or
+reaping. Cancellation stops the owned provider process group, not unrelated
+processes, and reaps the provider before reporting the result.
 
 JSON stdout binds repository/PR/head/base and reports `outcome`, elapsed/budget,
 observation count/final flag, applicable checks, pending/failures, job/run/attempt

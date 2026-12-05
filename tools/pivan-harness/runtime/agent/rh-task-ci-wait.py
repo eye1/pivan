@@ -32,28 +32,65 @@ class Cancelled(BaseException):
     pass
 
 
-def cancel(_signum, _frame):
-    raise Cancelled()
+CANCELLATION_INTERVAL_SECONDS = 0.1
+
+
+class Cancellation:
+    def __init__(self):
+        self.requested = False
+
+    def request(self, _signum, _frame):
+        self.requested = True
+
+    def check(self):
+        if self.requested:
+            raise Cancelled()
+
+    def pause(self, seconds):
+        deadline = time.monotonic() + seconds
+        while True:
+            self.check()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            time.sleep(min(CANCELLATION_INTERVAL_SECONDS, remaining))
 
 
 class Provider:
-    def __init__(self, deadline, clock=time.monotonic):
+    def __init__(self, deadline, clock=time.monotonic, *, cancellation=None):
         self.deadline, self.clock, self.error = deadline, clock, None
+        self.cancellation = cancellation if cancellation is not None else Cancellation()
+
+    def wait_for_process(self, process, deadline, timeout):
+        while True:
+            self.cancellation.check()
+            remaining = deadline - self.clock()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(process.args, timeout)
+            try:
+                process.wait(timeout=min(CANCELLATION_INTERVAL_SECONDS, remaining))
+            except subprocess.TimeoutExpired:
+                continue
+            self.cancellation.check()
+            return
 
     def query(self, args):
-        remaining = self.deadline - self.clock()
+        self.cancellation.check()
+        started = self.clock()
+        remaining = self.deadline - started
         if remaining <= 0:
             self.error = "observation budget exhausted"
             raise BudgetExpired(self.error)
         env = {key: value for key, value in os.environ.items()
                if not key.startswith("GIT_") and key not in {"GH_REPO", "GH_HOST"}}
         env["GIT_TERMINAL_PROMPT"] = "0"
+        timeout = min(30, remaining)
         process = None
         try:
             with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
                 process = subprocess.Popen(["gh", *args], env=env, stdout=out, stderr=err,
                                            start_new_session=True)
-                process.wait(timeout=min(30, remaining))
+                self.wait_for_process(process, started + timeout, timeout)
                 if out.tell() > 4 * 1024 * 1024 or err.tell() > 65536:
                     raise ProviderError("provider response exceeds observation bound")
                 out.seek(0)
@@ -73,6 +110,7 @@ class Provider:
                 except ProcessLookupError:
                     pass
                 process.wait()
+            self.cancellation.check()
 
 
 def identity(query, repository, number, head, base):
@@ -210,12 +248,13 @@ def main(argv=None):
             or (not args.discover_setup and (not args.pr or args.pr <= 0 or not re.fullmatch(r"[0-9a-f]{40}", args.head or "")))
             or not args.base or args.base.startswith("-") or any(c.isspace() for c in args.base)):
         parser.error("exact repository, positive PR, full lowercase head and base branch required")
+    cancellation = Cancellation()
     if args.discover_setup:
         if args.pr is not None or args.head is not None or args.task is not None:
             parser.error("setup discovery accepts repository/base and budget only, not PR/head/task")
-        old = {sig: signal.signal(sig, cancel) for sig in (signal.SIGINT, signal.SIGTERM)}
+        old = {sig: signal.signal(sig, cancellation.request) for sig in (signal.SIGINT, signal.SIGTERM)}
         try:
-            provider = Provider(time.monotonic() + args.max_seconds)
+            provider = Provider(time.monotonic() + args.max_seconds, cancellation=cancellation)
             print(json.dumps({"schemaVersion": 2,
                               "candidate": repo_ci_expectations.discover(provider.query, args.repository, args.base),
                               "persisted": False}, sort_keys=True))
@@ -234,10 +273,12 @@ def main(argv=None):
     except RuntimeError as exc:
         print(json.dumps({"outcome": "unknown-scope", "reason": str(exc)}, sort_keys=True))
         return 4
-    old = {sig: signal.signal(sig, cancel) for sig in (signal.SIGINT, signal.SIGTERM)}
+    old = {sig: signal.signal(sig, cancellation.request) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
         result = wait(args.repository, args.pr, args.head, args.base, max_seconds=args.max_seconds,
-                      interval=args.interval_seconds, progress=lambda line: print(line, file=sys.stderr, flush=True), setup=setup)
+                      interval=args.interval_seconds, pause=cancellation.pause,
+                      provider_factory=lambda deadline, clock: Provider(deadline, clock, cancellation=cancellation),
+                      progress=lambda line: print(line, file=sys.stderr, flush=True), setup=setup)
     finally:
         for sig, handler in old.items():
             signal.signal(sig, handler)

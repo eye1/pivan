@@ -425,6 +425,33 @@ def test_actual_process_deadline_and_cancellation(cli):
             process.communicate(timeout=3)
 
 
+def test_provider_cancellation_during_start_reaps_child(cli, monkeypatch, capsys):
+    _, direct, env, _ = cli
+    for key in ("PATH", "PIVAN_WORKSPACE_ROOT", "PIVAN_TASK_PATH"):
+        monkeypatch.setenv(key, env[key])
+    popen = subprocess.Popen
+    children = []
+
+    def start(args, **kwargs):
+        if args[0] != "gh":
+            return popen(args, **kwargs)
+        child = popen([sys.executable, "-c", "import time; time.sleep(20)"], **kwargs)
+        children.append(child)
+        signal.raise_signal(signal.SIGTERM)
+        return child
+
+    monkeypatch.setattr(subprocess, "Popen", start)
+    try:
+        assert waiter.main(direct[2:]) == 130
+        assert json.loads(capsys.readouterr().out)["outcome"] == "cancelled"
+        assert len(children) == 1 and children[0].poll() == -signal.SIGKILL
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+                child.wait(timeout=3)
+
+
 @pytest.mark.parametrize("value", ["nan", "inf", "0", "-1", "3601"])
 def test_finite_timing_required(value):
     with pytest.raises(Exception): waiter.positive(value)
