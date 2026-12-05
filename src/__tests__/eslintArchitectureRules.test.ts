@@ -1,5 +1,5 @@
 import { ESLint } from "eslint";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 const eslint = new ESLint();
 const effectRule = "no-user-action-in-effect/no-user-dispatch-in-effect";
@@ -166,8 +166,9 @@ describe("frontend architecture flat config", () => {
         rule,
       ),
     ).toEqual([]);
-    const config = await eslint.calculateConfigForFile("src/hooks/useProbe.ts");
-    expect(config.rules["react-hooks/exhaustive-deps"][0]).toBe(1);
+    const rules = (await eslint.calculateConfigForFile("src/hooks/useProbe.ts"))?.rules;
+    assert.isDefined(rules, "Expected ESLint rules for src/hooks/useProbe.ts");
+    expect(rules["react-hooks/exhaustive-deps"][0]).toBe(1);
   });
 
   it("directs component helpers to responsibility-appropriate feature layers", async () => {
@@ -182,8 +183,9 @@ describe("frontend architecture flat config", () => {
   });
 
   it("keeps only live store view-library handle restrictions", async () => {
-    const config = await eslint.calculateConfigForFile("src/store/probe.ts");
-    const restriction = config.rules["no-restricted-imports"][1];
+    const rules = (await eslint.calculateConfigForFile("src/store/probe.ts"))?.rules;
+    assert.isDefined(rules, "Expected ESLint rules for src/store/probe.ts");
+    const restriction = rules["no-restricted-imports"][1];
     expect(JSON.stringify(restriction)).not.toContain("xterm");
     for (const live of [
       "react-arborist",
