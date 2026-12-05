@@ -265,6 +265,8 @@ The launcher uses only Pivan's package-owned Python 3.12 at `/Library/Pivan/pyth
 
 **Help.** New LLM working sessions read `pivan-harness --help` once before choosing commands; later command help is as needed. No arguments, `-h`, `--help` and `help` show the same grouped catalog without workspace discovery or dispatch. `pivan-harness <command> --help` (or `help <command>`) shows one command and always names it `pivan-harness <command>`, never a script path (tested for the whole catalog). `help` for `help`, `version`, `doctor` and `app` (and the retired `docs`/`run`) needs no workspace; for other commands it equals `<command> --help`. An unknown command exits 1 with up to three close-match suggestions. Retired commands (`docs`, `run`, `reserve-task-id`, `task-ready`, `task-successor`, `index-audit`, `validate-harness-core`, `task-worktree`, `task-merge`, `kanban-remote-ci`, `kanban-terminal-state`, `terminal-evidence`, `scan-open-kanban`, `task-content`, `script-tests`, `calc-proposal-cost`) are not listed; `reserve-task-id` refuses and points to `create-task-stub`. `app` is the [machine-facing JSON interface](app-operations.md). Help is presentation only: it changes no dispatch, arguments, admission or authority. Script mappings live in the source `cli.py` dispatch map and the [operational file manifest](#operational-file-manifest). See [session boundaries](bundled-harness-skills.md#initial-cli-orientation).
 
+GUI-launched Pi and its Bash calls also receive [`PIVAN_SOURCE_AVAILABLE`](session-launch-workflows.md#public-contracts-and-single-owners) for improvement routing. It is not a CLI workspace selector or a permission grant.
+
 Named commands are the only dispatch route (the former `run <path>` entry refuses). Child exit codes and output pass through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, `PIVAN_HARNESS_PACKAGE_ROOT`, `PIVAN_HARNESS_VERSION` and `PIVAN_HARNESS_PYTHON` so nested helpers reuse the selected interpreter.
 
 ## Workspace validation command
@@ -1207,7 +1209,7 @@ Failure semantics are fail-closed: the helper requires the primary workspace che
 
 `create-task-stub <epic-path> <slug> --title "<title>" --work-type "<type>" --area "<area>" [--json] [--allow-pending]`
 publishes an ordinary task stub for complete expansion and finalized Not started
-intake, including E0001 improvement/friction-scan tasks. Stubs are always Not started;
+intake, including improvement tickets when the [intake guidance](session-launch-workflows.md#improvement-intake-and-historical-review) calls for one. Stubs are always Not started;
 the inert `--status` option was removed, so any `--status ...` is rejected as an
 unknown argument before publication locking, reservation, fetch, filesystem/Git writes
 or receipt effects, even in E0001. Exit codes: 0 published, 1 failed, 2 pending,

@@ -104,6 +104,9 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
         };
       case "get_workspace_auto_sync":
         return { workspaceRoot: workspace.root, enabled: autoSyncEnabled, revision: 0 };
+      case "get_workspace_source_available":
+        expect(args).toEqual({ workspaceRoot: workspace.root });
+        return false;
       case "get_scheduler_observations":
         return [];
       case "read_workspace_file":
@@ -259,7 +262,12 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
     false,
   );
   fireEvent.click(screen.getByRole("button", { name: "App Settings" }));
-  await screen.findByRole("dialog");
+  const settings = await screen.findByRole("dialog");
+  const sourceChoice = within(settings).getByRole("switch", {
+    name: "Pivan source available for changes",
+  });
+  await waitFor(() => expect(sourceChoice).toBeEnabled());
+  expect(sourceChoice).not.toBeChecked();
   const qaGate = screen.getByRole("checkbox", { name: /QA.*smoke/i });
   fireEvent.click(qaGate);
   expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(true);

@@ -75,7 +75,7 @@ Sessions without an active task (epic assistant, operational or analysis session
 
 Capture stays here regardless of severity or recurrence. A sweep must not publish a ticket, reserve an ID, modify epic policy or stop authorized work for improvement approval. You may name an existing owner without creating or modifying that owner.
 
-Turning findings into work is a separate, operator-requested step: the Cockpit friction wrench for one entry, or the **Friction scan** task type for a batch. Harness and process remedies (`cli`, `skill`, `prompt`, `app`) become ordinary `🟡 Not started` tasks in **E0001 (harness improvements)**; `repo-recipe` and `domain-docs` remedies usually belong to the source epic. Both use normal [task creation](task-lifecycle.md#create-a-new-task). The sweep itself never does this.
+Turning findings into work is a separate, operator-requested step: the Cockpit friction wrench for one entry, or the **Friction scan** task type for a batch. Follow [Where improvements belong](task-lifecycle.md#where-improvements-belong) for routing by change type and source availability. The sweep itself never routes or creates a ticket.
 
 ## 1. Append `trace.md`
 

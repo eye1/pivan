@@ -8,7 +8,7 @@ Read only the active epic's `INDEX.md` and print its table as-is. No checklist r
 
 ## Create a new task
 
-All intake, including harness improvements in E0001 from friction and learnings, uses the same ordinary flow and ends with a complete `🟡 Not started` task. Implementation-session sweeps only record friction; they never create tasks.
+Resolve [where improvements belong](#where-improvements-belong) before drafting a ticket from friction or session learnings. When a ticket is warranted, use ordinary intake and leave a complete `🟡 Not started` task. Implementation-session sweeps only record friction; they never create tasks.
 
 1. **Understand the request.** Establish the outcome from the request and the settled conversation; ask only for missing material context. For engineering work apply [intent-first formation](#intent-first-engineering-formation) first. Never publish a stub from ambiguous intent just because a title can be invented.
 2. **Classify and publish a stub.** Run `pivan-harness kanban-classification-values <epic-path>`. Choose one work type (kind of change) and one area (part of the project affected). Suggestions are optional; use free text when none fits.
@@ -70,7 +70,17 @@ Before finalizing, compare the whole plan, spec and checklist with the accepted 
 
 ### Where improvements belong
 
-Harness and process improvements are created as ordinary tasks in **E0001 (harness improvements)**, usually from friction findings and session learnings. Choose the cheapest suitable layer for the remedy with [documentation → Choosing the layer](../documentation/SKILL.md#choosing-the-layer).
+Choose the cheapest suitable remedy with [documentation → Choosing the layer](../documentation/SKILL.md#choosing-the-layer). A friction entry’s `Layer` describes where the remedy lives; the **type of change** determines intake. Check `echo "$PIVAN_SOURCE_AVAILABLE"`: `1` means Pivan source is available; `0` or unset means it is not.
+
+| Change type | Source available (`1`) | Source unavailable (`0` or unset) |
+| --- | --- | --- |
+| Bundled skills/helpers or workspace scaffold | **E0001**; change Pivan source, then use the [scaffold-owned workspace file flow](https://github.com/eye1/pivan/blob/main/docs/bundled-harness-skills.md#scaffold-ownership-and-drift) for applicable workspace alignment | **E0001**; use a workspace plugin (`plugins.json` and plugin `SKILL.md`) or custom skill |
+| Workspace AGENTS.md/conventions, custom skills/plugins or cross-epic instructions | **E0001** | **E0001** |
+| Pivan prompt files | Product epic | **E0001**; use a workspace plugin or custom skill |
+| Pivan app/UI, CLI/runtime, dev bridge or tool guard | Product epic | No ticket; draft an upstream report for the operator to file, and do not post it |
+| Repository setup, validation/smoke recipes or domain docs | Source epic | Source epic |
+
+Never edit installed bundled guidance. The **product epic** is the existing workspace epic whose `repos.json` lists the Pivan source repository (use the actual remote, including for a fork). If none or several match, ask; never guess an epic or path. An explicit operator choice of an existing epic takes precedence over default routing.
 
 ### Requested executable chains
 

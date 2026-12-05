@@ -71,6 +71,15 @@ compatibility is exercised by `KanbanStartTaskDialog.test.tsx` and
 `KanbanBoardPane.test.tsx`. No live-worker catalog, launch verification or task-chain
 authority is derived from prepared choices.
 
+### Pivan source available for changes
+
+In **App Settings → Workspace**, turn this on if the workspace can change Pivan’s own
+source, for example in a fork. The choice is saved locally per workspace and defaults
+Off for a new workspace root. Settings shows the last acknowledged value if a save fails;
+this is not a permission or a check that a source checkout exists. See
+[session startup](session-launch-workflows.md#public-contracts-and-single-owners) for when
+new sessions pick up the choice.
+
 ### Reopen AI sessions on launch
 
 App Settings → AI sessions holds the **Reopen AI sessions on launch** toggle, on by default and stored as `pivan.restore-open-sessions`. Its behavior, record and skip rules are owned by [session launch workflows](session-launch-workflows.md#reopening-open-sessions-on-launch).

@@ -62,6 +62,14 @@ export function selectWorkspaceRoot(path: string) {
   return invoke<WorkspaceSummary>("select_workspace_root", { path });
 }
 
+export function getWorkspaceSourceAvailable(workspaceRoot: string) {
+  return invoke<boolean>("get_workspace_source_available", { workspaceRoot });
+}
+
+export function setWorkspaceSourceAvailable(workspaceRoot: string, enabled: boolean) {
+  return invoke<boolean>("set_workspace_source_available", { workspaceRoot, enabled });
+}
+
 export function resetWorkspaceAndRestart() {
   return invoke<void>("reset_workspace_and_restart");
 }

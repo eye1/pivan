@@ -687,6 +687,10 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             .env("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG", &guard_config)
             .env("PIVAN_BUILTIN_SKILLS_ROOT", skill_package.join(".agents/skills"))
             .env("PIVAN_WORKSPACE_ROOT", &workspace_root)
+            .env(
+                "PIVAN_SOURCE_AVAILABLE",
+                crate::workspace_source_available::session_value(&workspace_root),
+            )
             .env_remove("PIVAN_TERMINAL_READINESS_CAPABILITY")
             .env("PIVAN_REPOSITORIES_ROOT", &repositories_root)
             .env("PIVAN_WORKTREE_ROOT", &worktree_root)
