@@ -38,7 +38,6 @@ pub(crate) fn start<R: Runtime>(app: AppHandle<R>) {
         return;
     }
     let port = std::env::var("PIVAN_DEV_BRIDGE_PORT")
-        .or_else(|_| std::env::var("PIVAN_SMOKE_BRIDGE_PORT"))
         .or_else(|_| std::env::var("PIVAN_CAPTURE_BRIDGE_PORT"))
         .or_else(|_| std::env::var("PIVAN_PROD_BRIDGE_PORT"))
         .ok()
@@ -75,12 +74,10 @@ enum BridgeMode {
 
 fn bridge_mode_for_current_env() -> BridgeMode {
     let dev_bridge = std::env::var("PIVAN_DEV_BRIDGE").ok();
-    let smoke_bridge = std::env::var("PIVAN_SMOKE_BRIDGE").ok();
     let capture_bridge = std::env::var("PIVAN_CAPTURE_BRIDGE").ok();
     bridge_mode_for_env(
         cfg!(debug_assertions),
         dev_bridge.as_deref(),
-        smoke_bridge.as_deref(),
         capture_bridge.as_deref(),
     )
 }
@@ -88,7 +85,6 @@ fn bridge_mode_for_current_env() -> BridgeMode {
 fn bridge_mode_for_env(
     debug_build: bool,
     dev_bridge: Option<&str>,
-    smoke_bridge: Option<&str>,
     capture_bridge: Option<&str>,
 ) -> BridgeMode {
     if debug_build {
@@ -98,20 +94,11 @@ fn bridge_mode_for_env(
             BridgeMode::Full
         };
     }
-    if is_truthy(smoke_bridge) {
-        return BridgeMode::Full;
-    }
     if is_falsey(capture_bridge) {
-        return BridgeMode::Disabled;
+        BridgeMode::Disabled
+    } else {
+        BridgeMode::CaptureOnly
     }
-    BridgeMode::CaptureOnly
-}
-
-fn is_truthy(value: Option<&str>) -> bool {
-    matches!(
-        value,
-        Some("1" | "true" | "TRUE" | "yes" | "YES" | "on" | "ON")
-    )
 }
 
 fn is_falsey(value: Option<&str>) -> bool {
@@ -256,7 +243,8 @@ fn handle_request<R: Runtime>(
     if mode == BridgeMode::CaptureOnly && !is_capture_only_safe_command(&command_type) {
         return Err((
             403,
-            "production capture bridge accepts only capture-self and memory-diagnostic-export; launch with PIVAN_SMOKE_BRIDGE=1 for full smoke control commands".to_string(),
+            "production capture bridge accepts only capture-self and memory-diagnostic-export"
+                .to_string(),
         ));
     }
 

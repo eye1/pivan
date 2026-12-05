@@ -84,11 +84,9 @@ pub struct CommandRun {
     pub spawn_error: Option<String>,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PiAuthTarget {
     Model(String),
-    Provider(String),
 }
 
 #[derive(Debug, Deserialize, PartialEq, Eq)]
