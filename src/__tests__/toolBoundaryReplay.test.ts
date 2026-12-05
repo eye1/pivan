@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -9,6 +9,10 @@ import {
   replayBlockedCalls,
   type ReplayManifest,
 } from "../piExtensions/toolBoundaryReplay";
+import { pinShellParserClock } from "./factories/shellParserClock";
+
+beforeEach(pinShellParserClock);
+
 const parserRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../node_modules");
 const roots: string[] = [];
 afterEach(() => {

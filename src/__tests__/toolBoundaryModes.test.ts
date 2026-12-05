@@ -1,9 +1,13 @@
 // @vitest-environment node
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import guard from "../piExtensions/pivanToolBoundaryGuard";
+import { pinShellParserClock } from "./factories/shellParserClock";
+
+beforeEach(pinShellParserClock);
+
 const roots: string[] = [];
 afterEach(() => {
   vi.unstubAllEnvs();

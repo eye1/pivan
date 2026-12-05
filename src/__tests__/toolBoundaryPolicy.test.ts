@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -8,6 +8,7 @@ import { classifyBash, type PolicyContext } from "../piExtensions/toolBoundaryPo
 import { trustedSystemExecutable } from "../piExtensions/toolBoundaryContext";
 import { canonicalObserver } from "../piExtensions/toolBoundaryPaths";
 import { parseShell } from "../piExtensions/toolBoundaryParser";
+import { pinShellParserClock, withParserClock } from "./factories/shellParserClock";
 
 const parserRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../node_modules");
 const roots: string[] = [];
@@ -51,6 +52,8 @@ function fixture() {
 }
 
 describe("structural bounded command semantics; all hostile strings remain data", () => {
+  beforeEach(pinShellParserClock);
+
   it.each([
     "pwd -P",
     "printf '%s\\n' 'a b'",
@@ -199,21 +202,33 @@ describe("structural bounded command semantics; all hostile strings remain data"
 
   it("fails closed on parser/config loading, errors, depth and input limits", async () => {
     const f = fixture();
-    for (const [command, root] of [
-      ["pwd", undefined],
-      ["pwd", f.workspace],
-      ["'unterminated", parserRoot],
-      ["x".repeat(65537), parserRoot],
-      ["(".repeat(100) + "pwd" + ")".repeat(100), parserRoot],
+    for (const [command, root, reasonCode] of [
+      ["pwd", undefined, "parser-unavailable"],
+      ["pwd", f.workspace, "parser-unavailable"],
+      ["'unterminated", parserRoot, "parse-error"],
+      ["x".repeat(65537), parserRoot, "input-limit"],
+      ["(".repeat(100) + "pwd" + ")".repeat(100), parserRoot, "tree-limit"],
     ] as const) {
-      expect((await classifyBash(command, f.context, root)).outcome).toBe("unknown");
+      expect(await classifyBash(command, f.context, root)).toMatchObject({
+        outcome: "unknown",
+        reasonCode,
+      });
     }
-    expect((await parseShell("", parserRoot)).outcome).toBe("unknown");
-    expect((await parseShell("pwd;".repeat(3000), parserRoot)).outcome).toBe("unknown");
+    expect(await parseShell("", parserRoot)).toEqual({
+      outcome: "unknown",
+      reasonCode: "empty-command",
+    });
+    expect(await parseShell("pwd;".repeat(3000), parserRoot)).toEqual({
+      outcome: "unknown",
+      reasonCode: "tree-limit",
+    });
     const incompatible = join(f.workspace, "incompatible");
     mkdirSync(join(incompatible, "web-tree-sitter"), { recursive: true });
     writeFileSync(join(incompatible, "web-tree-sitter/package.json"), '{"version":"0.0.0"}');
-    expect((await parseShell("pwd", incompatible)).outcome).toBe("unknown");
+    expect(await parseShell("pwd", incompatible)).toEqual({
+      outcome: "unknown",
+      reasonCode: "parser-unavailable",
+    });
     expect(await classifyBash('ls "$UNRECORDED"', f.context, parserRoot)).toMatchObject({
       outcome: "unknown",
       reasonCode: "literal-binding-unresolved",
@@ -226,6 +241,21 @@ describe("structural bounded command semantics; all hostile strings remain data"
       syntaxSupported: true,
     });
   });
+});
+
+it("cancels a valid parse when progress exceeds the parser budget", async () => {
+  const command = "pwd -P; ".repeat(128);
+  expect(await withParserClock(() => parseShell(command, parserRoot))).toMatchObject({
+    outcome: "parsed",
+  });
+
+  let ticks = 0;
+  const result = await withParserClock(
+    () => parseShell(command, parserRoot),
+    () => ticks++ * 26,
+  );
+  expect(ticks).toBeGreaterThan(1);
+  expect(result).toEqual({ outcome: "unknown", reasonCode: "parser-limit" });
 });
 
 describe("canonical path observations", () => {
