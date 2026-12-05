@@ -129,6 +129,22 @@ describe("dispatcher prompt structure and routing", () => {
     expect(prompt).toContain("`PR: N/A — <concrete reason>`");
   });
 
+  it("reports the finalizer outcome only in terminal handoffs, including when not run", async () => {
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
+      task,
+      metadata: null,
+      runId: "finalizer-reporting",
+    });
+    const [, reporting] = prompt.split("**Unfinished:**");
+    const [unfinished, terminal] = reporting.split("**Done or Cancelled:**");
+    const handoff = terminal.split(sections[5])[0];
+    expect(handoff).toContain("`task-finalize` `RESULT`");
+    expect(handoff).toContain("pending or refused closing step");
+    expect(handoff).toContain("`not run` with the reason if the command was not invoked");
+    expect(unfinished).not.toContain("task-finalize");
+    expect(prompt).not.toMatch(/terminal inspector/i);
+  });
+
   it("renders saved task prohibitions and stop conditions in the policy summary", async () => {
     const metadata = makeKanbanMetadata({
       autonomyLevel: "A2",
