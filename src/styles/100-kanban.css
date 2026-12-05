@@ -356,11 +356,31 @@
 }
 
 .kanban-detail-summary-group {
-  --kanban-detail-box-group-min-width: 524px;
+  --kanban-detail-summary-columns: 4;
+  --kanban-detail-summary-column-gap: 4px;
+  --kanban-detail-summary-field-min-width: calc(6rem + 14px);
+  --kanban-detail-summary-execution-model-min-width: calc(max(6rem, 108px) + 14px);
+  --kanban-detail-box-group-min-width: calc(
+    (var(--kanban-detail-summary-columns) - 1) *
+      (var(--kanban-detail-summary-field-min-width) + var(--kanban-detail-summary-column-gap)) +
+      var(--kanban-detail-summary-execution-model-min-width)
+  );
 }
 
 .kanban-detail-summary-classified {
-  --kanban-detail-box-group-min-width: 580px;
+  --kanban-detail-summary-columns: 5;
+}
+
+.kanban-detail-summary-group::before {
+  content: "";
+  flex: 0 0 100%;
+  height: 0;
+  order: 1;
+}
+
+.kanban-detail-summary-second-row-start,
+.kanban-detail-summary-second-row-start ~ .kanban-detail-field {
+  order: 2;
 }
 
 .kanban-detail-compact-group {
@@ -370,6 +390,16 @@
 .kanban-detail-box-group > .kanban-detail-field {
   flex: var(--detail-value-grow, 1) 1 min-content;
   min-width: min-content;
+}
+
+.kanban-detail-summary-group > .kanban-detail-field {
+  --kanban-detail-field-min-width: var(--kanban-detail-summary-field-min-width);
+  flex-basis: var(--kanban-detail-field-min-width);
+  min-width: var(--kanban-detail-field-min-width);
+}
+
+.kanban-detail-summary-group > .kanban-detail-summary-execution-model {
+  --kanban-detail-field-min-width: var(--kanban-detail-summary-execution-model-min-width);
 }
 
 .kanban-detail-box-group dd {
@@ -673,7 +703,7 @@
 
 .kanban-task-brief .kanban-detail-summary-group {
   margin: 0;
-  gap: 4px;
+  gap: 2px var(--kanban-detail-summary-column-gap);
 }
 
 .kanban-task-brief .kanban-detail-summary-group > .kanban-detail-field {

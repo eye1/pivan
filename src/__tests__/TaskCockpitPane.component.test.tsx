@@ -1067,12 +1067,20 @@ describe("TaskCockpitPane — with data", () => {
     expect(indicatorGroup!.tagName).toBe("DL");
     expect(implementationCostField.closest(".kanban-detail-summary-group")).toBe(indicatorGroup);
     expect(executionModelField.closest(".kanban-detail-summary-group")).toBe(indicatorGroup);
-    expect(Array.from(indicatorGroup!.querySelectorAll("dt")).map((el) => el.textContent)).toEqual([
+    const fields = Array.from(indicatorGroup!.children);
+    const starts = indicatorGroup!.querySelectorAll(".kanban-detail-summary-second-row-start");
+    expect(starts).toHaveLength(1);
+    const split = fields.indexOf(starts[0]);
+    const labelsFor = (row: Element[]) =>
+      row.map((field) => field.querySelector("dt")?.textContent);
+    expect(labelsFor(fields.slice(0, split))).toEqual([
       "Status",
       "Progress",
       "Lane",
       "Planning cost",
       "Impl. Cost",
+    ]);
+    expect(labelsFor(fields.slice(split))).toEqual([
       "Execution",
       "Planner model",
       "Execution model",

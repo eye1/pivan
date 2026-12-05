@@ -394,12 +394,21 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       expect(group.tagName).toBe("DL");
       expect(brief.nextElementSibling).toHaveClass("kanban-pr-ci-section");
       expectTaskFilesThenEvidenceBeforeRawDisclosure(container);
-      expect(Array.from(group.querySelectorAll("dt"), (field) => field.textContent)).toEqual([
+      const fields = Array.from(group.children);
+      const starts = group.querySelectorAll(".kanban-detail-summary-second-row-start");
+      expect(starts).toHaveLength(1);
+      const split = fields.indexOf(starts[0]);
+      const labelsFor = (row: Element[]) =>
+        row.map((field) => field.querySelector("dt")?.textContent);
+      expect(labelsFor(fields.slice(0, split))).toEqual([
         "Status",
         "Progress",
         "Lane",
         "Planning cost",
-        "Impl. Cost",
+        ...(runState === null ? [] : ["Impl. Cost"]),
+      ]);
+      expect(labelsFor(fields.slice(split))).toEqual([
+        ...(runState === null ? ["Impl. Cost"] : []),
         "Execution",
         "Planner model",
         "Execution model",

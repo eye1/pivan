@@ -81,14 +81,20 @@ export function TaskBriefSection({
         <DetailField label="Planning cost">
           {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
         </DetailField>
-        <DetailField label="Impl. Cost">
+        <DetailField
+          label="Impl. Cost"
+          className={classification ? undefined : "kanban-detail-summary-second-row-start"}
+        >
           {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
         </DetailField>
-        <DetailField label="Execution">
+        <DetailField
+          label="Execution"
+          className={classification ? "kanban-detail-summary-second-row-start" : undefined}
+        >
           {formatTaskDetailsExecutionTime(deriveTaskExecutionTimeDurationMs(task))}
         </DetailField>
         <DetailField label="Planner model">{formatTaskModel(metadata?.plannerModel)}</DetailField>
-        <DetailField label="Execution model">
+        <DetailField label="Execution model" className="kanban-detail-summary-execution-model">
           {formatTaskModel(scheduler?.executionModel)}
         </DetailField>
         {classification ? (
