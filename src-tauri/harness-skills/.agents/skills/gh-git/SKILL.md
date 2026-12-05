@@ -70,13 +70,15 @@ Read the failed jobs before deciding anything. List the job IDs and their status
 gh run view <run-id> --repo <owner/name> --json status,jobs
 ```
 
-Then read the log that matches what has finished:
+Then choose the evidence that matches what has finished:
 
-- **Completed failed job while other jobs in the run still run:** read that job alone. The whole-run log is refused until every job completes.
+- **Completed failed job while the run is still active:** start with that job's check-run annotations. Even the per-job `gh run view --log-failed` can refuse while the run is active.
 
   ```bash
-  gh run view --job <job-id> --repo <owner/name> --log-failed > <scratch>/job-<job-id>.log
+  gh api repos/<owner/name>/check-runs/<job-id>/annotations
   ```
+
+  Annotations can be empty or generic, and the protected job-log API can refuse logs containing terminal escape sequences. Use what the annotations show now; if you need more detail, wait for the run to complete and fetch the failed steps below.
 
 - **Completed run:** read the whole run's failed steps.
 
