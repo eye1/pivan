@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 const eslint = new ESLint();
 const transportRule = "no-raw-tauri-invoke/no-raw-tauri-invoke";
@@ -246,9 +246,10 @@ store.dispatch(uiPrefsSlice.actions.cockpitShown());
 store.dispatch(tabsSlice.actions.tabActivated(id));
 store.dispatch(selectionSlice.actions.recoveryIntentApplied(checkpoint));
 store.dispatch(uiPrefsSlice.actions.recoveryTabsApplied(checkpoint));`;
-  const config = await eslint.calculateConfigForFile(file);
-  expect(config.rules[eventRule]).toBeUndefined();
-  expect(config.rules["no-user-action-in-effect/no-user-dispatch-in-effect"][0]).toBe(2);
+  const rules = (await eslint.calculateConfigForFile(file))?.rules;
+  assert.isDefined(rules, `Expected ESLint rules for ${file}`);
+  expect(rules[eventRule]).toBeUndefined();
+  expect(rules["no-user-action-in-effect/no-user-dispatch-in-effect"][0]).toBe(2);
   expect(await count(code, file, eventRule)).toBe(0);
   expect(await count(code, "src/app/events/remoteCiNotifications.ts", eventRule)).toBe(4);
   expect(
