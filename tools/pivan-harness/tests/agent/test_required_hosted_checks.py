@@ -168,7 +168,6 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     path.write_text(json.dumps(data))
     assert not hasattr(mod, "gh_command")
     monkeypatch.setattr(observation, "_gh_json", provider.query)
-    monkeypatch.setattr(mod, "pr_view_for_request", lambda _: current)
     before = path.read_bytes()
     assert not hasattr(mod, "process_merge_pending_request")
     assert path.read_bytes() == before

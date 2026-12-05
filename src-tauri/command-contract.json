@@ -14,7 +14,6 @@
   "validate_workspace_root": ["path"],
   "select_workspace_root": ["app", "path"],
   "set_file_watcher_interests": ["app", "workspace_root", "interests"],
-  "clear_workspace_selection": ["app"],
   "reset_workspace_and_restart": ["app"],
   "prepare_workspace_clone": ["target_path", "remote"],
   "prepare_workspace_scaffold": ["target_path"],
@@ -68,17 +67,13 @@
   "sync_workspace_on_pi_turn_done": ["app", "request", "pending_paths"],
   "sync_workspace_harness_changes": ["app", "request"],
   "cleanup_stale_dev_processes": ["workspace_root"],
-  "query_pr_ci_status": ["pr_ref", "repo_path"],
   "get_scheduler_observations": [],
   "get_storage_usage": ["app"],
-  "query_ci_monitor_snapshot": ["app", "request"],
   "record_local_ci_history_error": ["state", "request"],
   "start_ci_monitor_scheduler": ["app", "state", "request"],
   "request_ci_monitor_run": ["state"],
   "stop_ci_monitor_scheduler": ["state"],
-  "query_remote_ci_monitor_snapshot": ["request"],
   "start_remote_ci_monitor_scheduler": ["app", "state", "request"],
-  "request_remote_ci_monitor_run": ["state"],
   "stop_remote_ci_monitor_scheduler": ["state"],
   "get_claude_code_subscription": [],
   "save_claude_code_subscription": ["enabled", "expected_revision"],
@@ -123,14 +118,6 @@
   ],
   "kanban_start_claim": ["task_path", "release_token"],
   "task_successor_operation": ["operation", "id", "outcome"],
-  "remote_ci_merge_control": [
-    "task_path",
-    "request_id",
-    "action",
-    "expected_head",
-    "base_branch",
-    "generation"
-  ],
   "remote_ci_repair_task": [
     "task_path",
     "request_id",
@@ -165,7 +152,6 @@
   ],
   "pi_rpc_send_answer": ["session_id", "question_id", "value", "state"],
   "pi_rpc_send_abort": ["session_id", "state"],
-  "pi_rpc_find_session_path_by_name": ["name"],
   "pi_rpc_resolve_session_path": ["session_path"],
   "pi_rpc_send_raw": ["session_id", "json", "app", "state"],
   "frontend_recovery_begin": [],
@@ -175,6 +161,5 @@
   "pi_rpc_load_session_activity": ["session_path", "stop_message_id"],
   "pi_rpc_hydrate_activity_entry": ["hydrate_ref", "original_type"],
   "pi_rpc_close_session": ["session_id", "app", "state"],
-  "append_state_log_line": ["workspace_root", "line", "force"],
-  "log_metric": ["msg"]
+  "append_state_log_line": ["workspace_root", "line", "force"]
 }

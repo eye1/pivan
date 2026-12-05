@@ -240,26 +240,6 @@ pub(crate) fn get_storage_usage(
 }
 
 #[tauri::command]
-pub(crate) async fn clear_workspace_selection(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let watcher = app.state::<file_watcher::FileWatcherState>();
-        watcher.with_lifecycle(|| {
-            source_browser_ops::cancel_lifecycle()?;
-            app.state::<crate::storage_usage::StorageUsageState>()
-                .clear();
-            watcher.stop()?;
-            task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
-            app.state::<crate::git_background::GitBackgroundState>()
-                .0
-                .clear();
-            workspace_ops::clear_workspace_selection()
-        })
-    })
-    .await
-    .map_err(|error| format!("Workspace clear task failed: {error}"))?
-}
-
-#[tauri::command]
 pub(crate) fn reset_workspace_and_restart(app: AppHandle) -> Result<(), String> {
     let watcher = app.state::<file_watcher::FileWatcherState>();
     watcher.with_lifecycle(|| {
@@ -793,39 +773,6 @@ pub(crate) async fn cleanup_stale_dev_processes(
 }
 
 #[tauri::command]
-pub(crate) async fn query_pr_ci_status(
-    pr_ref: String,
-    repo_path: Option<String>,
-) -> Result<pivan_domain::ci_monitor::PrCiStatus, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        ci_monitor_ops::query_pr_ci_status(pr_ref, repo_path)
-    })
-    .await
-    .map_err(|err| format!("CI monitor job failed to join: {err}"))?
-}
-
-#[tauri::command]
-pub(crate) async fn query_ci_monitor_snapshot(
-    app: AppHandle,
-    request: pivan_domain::ci_monitor::CiMonitorStartRequest,
-) -> Result<pivan_domain::ci_monitor::CiMonitorSnapshot, String> {
-    let workspace_root = request.workspace_root.clone();
-    let snapshot = tauri::async_runtime::spawn_blocking(move || {
-        ci_monitor_ops::query_ci_monitor_snapshot(request)
-    })
-    .await
-    .map_err(|err| format!("CI monitor snapshot job failed to join: {err}"))?;
-    if let Some(observation) = pivan_domain::ci_monitor::local_history_observation(
-        &workspace_root,
-        &snapshot.workspace_health,
-    ) {
-        let history = app.state::<LocalCiHistoryState>();
-        let _ = history.record_observation(&observation);
-    }
-    Ok(snapshot)
-}
-
-#[tauri::command]
 pub(crate) async fn record_local_ci_history_error(
     state: State<'_, LocalCiHistoryState>,
     request: LocalCiHistoryErrorRequest,
@@ -1006,37 +953,6 @@ pub(crate) async fn remote_ci_repair_task(
 }
 
 #[tauri::command]
-pub(crate) async fn remote_ci_merge_control(
-    task_path: String,
-    request_id: String,
-    action: String,
-    expected_head: String,
-    base_branch: String,
-    generation: String,
-) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let workspace = crate::workspace_ops::current_workspace_root()?;
-        let payload = serde_json::json!({"taskPath": task_path, "requestId": request_id,
-            "action": action, "expectedHead": expected_head, "baseBranch": base_branch,
-            "generation": generation, "origin": "ui", "messageId": "none"});
-        remote_ci_ops::control_merge(&workspace, &payload)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub(crate) async fn query_remote_ci_monitor_snapshot(
-    request: pivan_domain::remote_ci::RemoteCiMonitorStartRequest,
-) -> Result<pivan_domain::remote_ci::RemoteCiMonitorSnapshot, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        remote_ci_ops::query_remote_ci_monitor_snapshot(request)
-    })
-    .await
-    .map_err(|err| format!("Remote CI monitor snapshot job failed to join: {err}"))
-}
-
-#[tauri::command]
 pub(crate) fn start_remote_ci_monitor_scheduler(
     app: AppHandle,
     state: State<RemoteCiMonitorSchedulerState>,
@@ -1078,13 +994,6 @@ pub(crate) fn start_remote_ci_monitor_scheduler(
         });
     });
     Ok(())
-}
-
-#[tauri::command]
-pub(crate) fn request_remote_ci_monitor_run(
-    state: State<RemoteCiMonitorSchedulerState>,
-) -> Result<(), String> {
-    remote_ci_ops::request_scheduler_run(&state)
 }
 
 #[tauri::command]
@@ -1306,11 +1215,6 @@ pub(crate) async fn frontend_recovery_attach(
     .map_err(|e| e.to_string())??;
     crate::frontend_recovery::verify(&lease)?;
     Ok(attachment)
-}
-
-#[tauri::command]
-pub(crate) fn log_metric(msg: String) {
-    eprintln!("[metric] {msg}");
 }
 
 pub(crate) mod pi_rpc;

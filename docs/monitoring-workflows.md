@@ -37,8 +37,7 @@ native lifetime: immediate first admission, then at least 180 seconds between
 starts (not 180 seconds after completion). A 57-second observation leaves 123 seconds;
 an overrun admits at most one next opportunity after completion/control checks,
 without overlap or stacked catch-up. Requested intervals below 180 seconds clamp;
-larger intervals retain their requested start spacing. Requested runs coalesce
-into one metadata-refresh intent at the next admitted opportunity. Neither timer requests Git
+larger intervals retain their requested start spacing. Neither timer requests Git
 sync. Missing workspace stops its lifetime; empty remote enrollment does not stop
 workspace observation or mean CI passed.
 
@@ -392,8 +391,8 @@ own saved setup, trusted exact-head/current-attempt results and progressing-time
 handling. Branch health, enrollment and historical coverage are not those delivery
 checks; post-merge branch health remains asynchronous.
 
-Strict legacy v1/v2 controls/history stay readable and inert. The native merge-control
-operation retains generation/head/native-origin/CAS controls; the `task-merge` CLI command is retired.
+Historical v1/v2 merge records remain readable in Task Details as inert history.
+There is no merge-control operation or `task-merge` CLI command.
 Marked/in-flight/unknown external effects require provider observation, never replay
 or a rollback claim. A confirmed merge does not authorize retrospective task-history
 rewrites; explicit current enrollment can record its finite context. Already-running

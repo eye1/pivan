@@ -38,12 +38,6 @@ def queued(tmp_path, monkeypatch):
     return path, request, pr
 
 
-def control(queued, action="grant", generation=0, **kwargs):
-    path, request, _ = queued
-    return mod.merge_control(path, request["requestId"], action, request["requiredSha"], "main", generation,
-                             kwargs.get("origin", "ui"), kwargs.get("message_id"))
-
-
 def execute(queued, generation=1):
     return mod.observe_workspace_result(queued[0].parents[3], allow_merge=True)
 
@@ -111,32 +105,6 @@ def test_every_old_record_inert_after_restart_or_direct_execution(queued, versio
         assert "delegations" not in report and report["schemaVersion"] == 2
         assert report["summary"]["attention"] == report["summary"]["branches"] == 0
     assert queued[0].read_bytes() == before
-
-
-@pytest.mark.parametrize("origin,message", [(None, None), ("tool", None), ("ui", None), ("chat", "c" * 64)])
-def test_new_grants_always_refuse_before_provider_or_persistence(queued, origin, message):
-    before = queued[0].read_bytes()
-    with patch.object(mod, "pr_view_for_request") as provider, pytest.raises(RuntimeError, match="retired"):
-        control(queued, origin=origin, message_id=message)
-    provider.assert_not_called()
-    assert queued[0].read_bytes() == before
-
-
-@pytest.mark.parametrize("version", [1, 2])
-@pytest.mark.parametrize("marker", [False, True])
-def test_legacy_inspection_and_authorized_revocation_preserve_history_and_uncertainty(queued, version, marker):
-    wire = seed(queued, version, "executing" if marker else "granted", marker)
-    with patch.object(mod, "pr_view_for_request", return_value=queued[2]):
-        inspected = control(queued, "inspect")
-        assert inspected["control"] == wire and inspected["inFlight"] == marker
-        with pytest.raises(RuntimeError): control(queued, "revoke", wire["generation"] - 1)
-        with pytest.raises(RuntimeError): control(queued, "revoke", wire["generation"], origin=None)
-        result = control(queued, "revoke", wire["generation"], origin="chat", message_id="c" * 64)
-    assert result["state"] == "revoked" and result["inFlight"] == marker
-    assert result["control"]["version"] == version
-    assert result["control"]["history"][:-1] == wire["history"]
-    assert result["control"]["opaque"] == wire["opaque"]
-    assert result["control"]["executionStartedAt"] == wire["executionStartedAt"]
 
 
 @pytest.mark.parametrize("version", [1, 2])

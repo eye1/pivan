@@ -141,9 +141,9 @@ The [app operation contract](app-operations.md) owns the full effect/lifecycle/c
 
 Both adapters share packaged Python/Bash and managed Git/gh. Native callers never select private scripts/agent commands. The app allowlist is **not a capability sandbox**. Process success, structured result and completed remote check are distinct evidence.
 
-Unattended merging is retired. Delivery merges in the **foreground**: the session waits for CI with `task-ci-wait` and merges with `task-pr-merge`, which checks the exact head commit against fresh provider evidence. Persisted `merge-pending` and legacy delegation records are **not a grant**; they stay readable and revocable through the native `remote-ci.merge-control` operation, never executable. CI observation, reports, worker outcomes and Done grant nothing.
+Unattended merging is retired. Delivery merges in the **foreground**: the session waits for CI with `task-ci-wait` and merges with `task-pr-merge`, which checks the exact head commit against fresh provider evidence. Persisted `merge-pending` and legacy delegation records are **not a grant**; they stay readable as inert history, without controls. CI observation, reports, worker outcomes and Done grant nothing.
 
-Both app and legacy CLI observation are fact-only. Confirmed merge enrolls base CI; interrupted mutation requires provider reconciliation, not blind retry. Ordinary authorized **foreground LLM delivery** still follows task/run instructions and checked-merge gates without a new consent ceremony. See [exact merge controls](app-operations.md#wire-contract-v1) and [PR/CI outcomes](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes).
+Both app and legacy CLI observation are fact-only. Confirmed merge enrolls base CI; interrupted mutation requires provider reconciliation, not blind retry. Ordinary authorized **foreground LLM delivery** still follows task/run instructions and checked-merge gates without a new consent ceremony. See [merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230) and [PR/CI outcomes](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes).
 
 ## Runtime dependencies and delivery
 

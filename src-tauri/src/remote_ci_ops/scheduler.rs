@@ -4,10 +4,19 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[cfg(not(test))]
 #[derive(Debug)]
 pub(crate) enum RemoteCiMonitorSchedulerCommand {
-    RunRequested,
     Stop,
+}
+
+#[cfg(test)]
+pub(crate) use clock_tests::RemoteCiMonitorSchedulerCommand;
+
+impl RemoteCiMonitorSchedulerCommand {
+    fn stops_scheduler(&self) -> bool {
+        matches!(self, Self::Stop)
+    }
 }
 
 #[derive(Default)]
@@ -36,15 +45,6 @@ impl RemoteCiMonitorScheduler {
 
     pub(crate) fn cancellation(&self) -> Arc<AtomicBool> {
         self.cancelled.clone()
-    }
-
-    pub(crate) fn request_run(&self) -> Result<(), String> {
-        let Some(command_tx) = &self.command_tx else {
-            return Err("Remote CI monitor scheduler is not running".to_string());
-        };
-        command_tx
-            .send(RemoteCiMonitorSchedulerCommand::RunRequested)
-            .map_err(|err| format!("Failed to request remote CI observation: {err}"))
     }
 }
 
@@ -95,9 +95,9 @@ fn wait_for_scheduler_cooldown(
             return true;
         }
         match clock.receive(command_rx, interval - elapsed) {
-            Ok(RemoteCiMonitorSchedulerCommand::Stop)
-            | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return false,
-            Ok(RemoteCiMonitorSchedulerCommand::RunRequested) => *refresh_metadata = true,
+            Ok(command) if command.stops_scheduler() => return false,
+            Ok(_) => *refresh_metadata = true,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return false,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
         }
     }
@@ -109,9 +109,9 @@ fn drain_scheduler_commands(
 ) -> bool {
     loop {
         match command_rx.try_recv() {
-            Ok(RemoteCiMonitorSchedulerCommand::RunRequested) => *refresh_metadata = true,
-            Ok(RemoteCiMonitorSchedulerCommand::Stop)
-            | Err(std::sync::mpsc::TryRecvError::Disconnected) => return false,
+            Ok(command) if command.stops_scheduler() => return false,
+            Ok(_) => *refresh_metadata = true,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => return false,
             Err(std::sync::mpsc::TryRecvError::Empty) => return true,
         }
     }
@@ -155,13 +155,6 @@ pub(crate) fn stop_scheduler(state: &RemoteCiMonitorSchedulerState) -> Result<()
         .map_err(|err| format!("Failed to lock remote CI monitor scheduler: {err}"))?;
     scheduler.stop();
     Ok(())
-}
-
-pub(crate) fn request_scheduler_run(state: &RemoteCiMonitorSchedulerState) -> Result<(), String> {
-    let scheduler = state
-        .lock()
-        .map_err(|err| format!("Failed to lock remote CI monitor scheduler: {err}"))?;
-    scheduler.request_run()
 }
 
 pub(crate) fn scheduler_channel() -> (

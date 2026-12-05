@@ -327,31 +327,6 @@ pub(crate) fn list_sessions_json() -> Result<String, String> {
     )
 }
 
-pub(crate) fn find_session_path_by_name(name: &str) -> Result<Option<String>, String> {
-    let target = name.trim();
-    if target.is_empty() {
-        return Ok(None);
-    }
-    let sessions_dir = pi_agent_dir()?.join("sessions");
-    if !sessions_dir.exists() {
-        return Ok(None);
-    }
-    let sessions = collect_sessions(&sessions_dir);
-    for session in sessions {
-        let label = session
-            .get("label")
-            .and_then(|value| value.as_str())
-            .unwrap_or("");
-        if label == target {
-            return Ok(session
-                .get("path")
-                .and_then(|value| value.as_str())
-                .map(|path| path.to_string()));
-        }
-    }
-    Ok(None)
-}
-
 fn existing_session_file_path(path: &str) -> Result<Option<String>, String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {

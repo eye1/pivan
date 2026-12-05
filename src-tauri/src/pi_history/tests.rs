@@ -269,9 +269,6 @@ fn search_snapshot_covers_older_cross_workspace_labels_paths_and_changing_files(
             .len(),
         30
     );
-    assert!(find_session_path_by_name("Archived design")
-        .unwrap()
-        .is_none());
     let found = sessions_snapshot("  ARCHIVED DESIGN ").unwrap();
     assert_eq!(found["sessions"].as_array().unwrap().len(), 1);
     assert_eq!(

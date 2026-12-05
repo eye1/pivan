@@ -348,8 +348,8 @@ session still owns the next action, not an invented operator approval step.
 For delivery-session ownership and foreground CI/merge, apply [task's run
 contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract).
 [Legacy compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230)
-keeps strict v1/v2 history/in-flight facts readable and authorized revoke available,
-without replay, migration or an executable runner promise. No replacement advanced
+keeps strict v1/v2 history and in-flight facts readable, with no control operation,
+replay or migration. No replacement advanced
 panel is added. Stop/Pause and all independent gates remain. Facts never navigate,
 grant, launch or certify delivery.
 
@@ -668,7 +668,7 @@ Strict and local Check sweeps require schema1. Schema2/3 archives have no separa
 
 Unsupported versions and malformed known records fail closed regardless of terminal status, scope or local-check noise policy. Unknown fields alone are compatible. A discriminator-only change cannot admit legacy journals or overrides as v1 authority. No automatic migration or evidence rewriting occurs. `historicalExecutionEvidence[].value` remains opaque retained v1 evidence.
 
-The v1 reader also accepts optional `remoteCi.runHistory[].coverage` with required `{version: 1, requiredSha, createdAt, requiredChecks}` and optional `merge: {featureRequestId, featureSha, featureBranch, mergeSha, prUrl}`, plus opaque additions. SHA/identity fields remain nonempty strings, checks an array of strings, timestamps valid zoned calendar instants, and PR URLs canonical. Recognized versions/types and all original remote-CI checks remain enforced. Exact `mergeDelegation` controls retain known generation/history/origin/state consistency checks; extras supply no consent. Version 1 retains operator UI/chat history. Version 2 requires an explicit `handoff` / `task-session` event with null messageId and native `session` provenance (rpcSessionId, runId, sessionPath, taskIdentity, submissionId, pendingRefusal). Genuine chat revoke preserves the version/history; old strict v1 participants reject v2. Registration, observation and lifecycle never create a handoff. The packaged JSON schema describes structural keys/types; canonical runtime validators additionally own calendar and control-consistency checks.
+The v1 reader also accepts optional `remoteCi.runHistory[].coverage` with required `{version: 1, requiredSha, createdAt, requiredChecks}` and optional `merge: {featureRequestId, featureSha, featureBranch, mergeSha, prUrl}`, plus opaque additions. SHA/identity fields remain nonempty strings, checks an array of strings, timestamps valid zoned calendar instants, and PR URLs canonical. Recognized versions/types and all original remote-CI checks remain enforced. Exact `mergeDelegation` controls retain known generation/history/origin/state consistency checks; extras supply no consent. Version 1 retains operator UI/chat history. Version 2 requires an explicit `handoff` / `task-session` event with null messageId and native `session` provenance (rpcSessionId, runId, sessionPath, taskIdentity, submissionId, pendingRefusal). Old strict v1 participants reject v2. Registration, observation and lifecycle never create a handoff. The packaged JSON schema describes structural keys/types; canonical runtime validators additionally own calendar and control-consistency checks.
 
 ### Explicit manual worktree settlement
 

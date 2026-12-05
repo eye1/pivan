@@ -46,7 +46,6 @@ def main():
         if relative == "agent/rh-kanban-remote-ci.py": return mod
         return original_load(relative)
     app.load_domain = load
-    mod.pr_view_for_request = lambda *_args, **_kwargs: json.loads((root / "pr.json").read_text())
     provider = no_workflows(json.loads((root / "pr.json").read_text()))
     def query(args):
         with (root / "provider-reads.jsonl").open("a") as out:
