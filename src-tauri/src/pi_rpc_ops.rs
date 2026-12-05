@@ -408,32 +408,85 @@ use wire::{
     terminal_error_message_from_stderr_line,
 };
 
-pub(crate) struct PiRpcStartup<'a> {
+pub(crate) struct PiRpcStartRequest<'a> {
     pub(crate) display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
     pub(crate) session_file_path: Option<&'a str>,
+    pub(crate) authority: LaunchOriginInput<'a>,
+}
+
+#[derive(Default)]
+pub(crate) struct LaunchOriginInput<'a> {
     pub(crate) successor_request_id: Option<&'a str>,
     pub(crate) task_start_claim: Option<&'a crate::task_start::StartClaim>,
     pub(crate) repair_start_key: Option<&'a str>,
     pub(crate) creator_claim: Option<&'a crate::task_start::StartClaim>,
 }
 
+#[derive(Clone, Copy)]
+enum LaunchOrigin<'a> {
+    Ordinary,
+    TaskStart(&'a crate::task_start::StartClaim),
+    Successor(&'a str),
+    Repair(&'a str),
+    Creator(&'a crate::task_start::StartClaim),
+}
+
+impl<'a> LaunchOriginInput<'a> {
+    fn resolve(
+        self,
+        has_shell_context: bool,
+        has_session_file: bool,
+    ) -> Result<LaunchOrigin<'a>, String> {
+        let Self {
+            successor_request_id,
+            task_start_claim,
+            repair_start_key,
+            creator_claim,
+        } = self;
+        if let Some(key) = repair_start_key {
+            if task_start_claim.is_some()
+                || successor_request_id.is_some()
+                || creator_claim.is_some()
+            {
+                return Err(
+                    "Repair Start cannot carry another origin; no authority fallback".into(),
+                );
+            }
+            return Ok(LaunchOrigin::Repair(key));
+        }
+        if let Some(claim) = creator_claim {
+            if task_start_claim.is_some()
+                || successor_request_id.is_some()
+                || has_shell_context
+                || has_session_file
+            {
+                return Err("Creator request cannot carry task Start/Resume authority".into());
+            }
+            return Ok(LaunchOrigin::Creator(claim));
+        }
+        Ok(match (task_start_claim, successor_request_id) {
+            (Some(claim), _) => LaunchOrigin::TaskStart(claim),
+            (None, Some(request)) => LaunchOrigin::Successor(request),
+            (None, None) => LaunchOrigin::Ordinary,
+        })
+    }
+}
+
 pub(crate) fn spawn_rpc_session<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
-    startup: PiRpcStartup<'_>,
+    request: PiRpcStartRequest<'_>,
     shell_context: Option<PiRpcShellContextInput>,
     app_handle: AppHandle<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     numeric_id: u32,
 ) -> Result<(), String> {
-    let PiRpcStartup {
+    let PiRpcStartRequest {
         display_type,
         session_file_path,
-        successor_request_id,
-        task_start_claim,
-        repair_start_key,
-        creator_claim,
-    } = startup;
+        authority,
+    } = request;
+    let origin = authority.resolve(shell_context.is_some(), session_file_path.is_some())?;
     let workspace_root = current_workspace_root()?;
     let ownership = ownership::Ownership::acquire(
         &pivan_app_support_dir()
@@ -451,7 +504,10 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         ownership.task(Path::new(task))?;
         crate::task_start::check_worker_controls(task)?;
     }
-    if successor_request_id.is_some() || task_start_claim.is_some() || repair_start_key.is_some() {
+    if matches!(
+        origin,
+        LaunchOrigin::TaskStart(_) | LaunchOrigin::Successor(_) | LaunchOrigin::Repair(_)
+    ) {
         let task = shell_context
             .as_ref()
             .and_then(|context| context.task_path.as_deref())
@@ -479,14 +535,9 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     pi_live::start(&mut NativeStartup {
         session_id,
         session_prompt,
-        startup: PiRpcStartup {
-            display_type,
-            session_file_path,
-            successor_request_id,
-            task_start_claim,
-            repair_start_key,
-            creator_claim,
-        },
+        display_type,
+        session_file_path,
+        origin,
         shell_context,
         app_handle,
         state,
@@ -499,7 +550,9 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
 struct NativeStartup<'a, R: Runtime> {
     session_id: &'a str,
     session_prompt: Option<&'a str>,
-    startup: PiRpcStartup<'a>,
+    display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
+    session_file_path: Option<&'a str>,
+    origin: LaunchOrigin<'a>,
     shell_context: Option<PiRpcShellContextInput>,
     app_handle: AppHandle<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
@@ -641,7 +694,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
 
     fn prepare(&mut self) -> Result<Self::Prepared, String> {
         (|| {
-        let session_file_path = self.startup.session_file_path;
+        let session_file_path = self.session_file_path;
         let session_id = self.session_id;
         let numeric_id = self.numeric_id;
         let workspace_root = self.workspace_root.clone();
@@ -782,20 +835,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         resource_lease: &Self::Lease,
         prepared: &mut Self::Prepared,
     ) -> Result<Self::Process, String> {
-        let PiRpcStartup {
-            session_file_path,
-            successor_request_id,
-            task_start_claim,
-            repair_start_key,
-            ..
-        } = self.startup;
-        if repair_start_key.is_some()
-            && (task_start_claim.is_some()
-                || successor_request_id.is_some()
-                || self.startup.creator_claim.is_some())
-        {
-            return Err("Repair Start cannot carry another origin; no authority fallback".into());
-        }
+        let session_file_path = self.session_file_path;
         let state = &self.state;
         let shell_context = &self.shell_context;
         let workspace_root = &self.workspace_root;
@@ -817,38 +857,33 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             }
             Ok(child)
         };
-        let child = if let Some(claim) = self.startup.creator_claim {
-            if task_start_claim.is_some()
-                || successor_request_id.is_some()
-                || self.shell_context.is_some()
-                || self.startup.session_file_path.is_some()
-            {
-                return Err("Creator request cannot carry task Start/Resume authority".into());
+        let child = match self.origin {
+            LaunchOrigin::Creator(claim) => {
+                let channel = RpcGlobalState(state.clone())
+                    .creator_channel(&claim.session_id, &claim.request_id)?;
+                let result = channel.lock().map_err(|e| e.to_string())?.launch_creator(
+                    &current_workspace_root()?,
+                    &claim.request_id,
+                    session_id,
+                    || spawn(None),
+                );
+                result?
             }
-            let channel = RpcGlobalState(state.clone())
-                .creator_channel(&claim.session_id, &claim.request_id)?;
-            let result = channel.lock().map_err(|e| e.to_string())?.launch_creator(
-                &current_workspace_root()?,
-                &claim.request_id,
-                session_id,
-                || spawn(None),
-            );
-            result?
-        } else if let Some(claim) = task_start_claim {
-            let channel = RpcGlobalState(state.clone()).start_channel(&claim.session_id)?;
-            let result = channel.lock().map_err(|e| e.to_string())?.launch(
-                &claim.request_id,
-                shell_context
-                    .as_ref()
-                    .and_then(|c| c.task_path.as_deref())
-                    .ok_or("Missing task-start target")?,
-                session_id,
-                session_file_path.ok_or("Missing task-start session identity")?,
-                |origin| spawn(Some(origin)),
-            );
-            result?
-        } else if let Some(request) = successor_request_id {
-            crate::task_successor::launch(
+            LaunchOrigin::TaskStart(claim) => {
+                let channel = RpcGlobalState(state.clone()).start_channel(&claim.session_id)?;
+                let result = channel.lock().map_err(|e| e.to_string())?.launch(
+                    &claim.request_id,
+                    shell_context
+                        .as_ref()
+                        .and_then(|c| c.task_path.as_deref())
+                        .ok_or("Missing task-start target")?,
+                    session_id,
+                    session_file_path.ok_or("Missing task-start session identity")?,
+                    |origin| spawn(Some(origin)),
+                );
+                result?
+            }
+            LaunchOrigin::Successor(request) => crate::task_successor::launch(
                 workspace_root,
                 request,
                 shell_context
@@ -858,24 +893,24 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                 session_id,
                 session_file_path.ok_or("Missing successor session identity")?,
                 || spawn(None),
-            )?
-        } else if let Some(key) = repair_start_key {
-            if current_workspace_root()? != *workspace_root {
-                return Err("repair workspace changed before native Start".into());
+            )?,
+            LaunchOrigin::Repair(key) => {
+                if current_workspace_root()? != *workspace_root {
+                    return Err("repair workspace changed before native Start".into());
+                }
+                crate::task_start::begin_repair(
+                    workspace_root,
+                    key,
+                    shell_context
+                        .as_ref()
+                        .and_then(|context| context.task_path.as_deref())
+                        .ok_or("Missing repair task context")?,
+                    session_id,
+                    session_file_path.ok_or("Missing repair session identity")?,
+                )?;
+                spawn(None)?
             }
-            crate::task_start::begin_repair(
-                workspace_root,
-                key,
-                shell_context
-                    .as_ref()
-                    .and_then(|context| context.task_path.as_deref())
-                    .ok_or("Missing repair task context")?,
-                session_id,
-                session_file_path.ok_or("Missing repair session identity")?,
-            )?;
-            spawn(None)?
-        } else {
-            spawn(None)?
+            LaunchOrigin::Ordinary => spawn(None)?,
         };
 
         if let Some(channel) = &mut prepared.start_channel {
@@ -890,7 +925,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             self.numeric_id,
             self.shell_context.clone(),
         );
-        recovery.capture_display_type(self.startup.display_type);
+        recovery.capture_display_type(self.display_type);
         let recovery = Arc::new(Mutex::new(recovery));
         pi_live::install(NativeInstallation {
             read_cwd: self.workspace_root.clone(),
@@ -934,7 +969,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                 .shell_context
                 .as_ref()
                 .and_then(|context| context.task_path.clone());
-            handle.notification.history = self.startup.session_file_path.map(str::to_owned);
+            handle.notification.history = self.session_file_path.map(str::to_owned);
         }
         Ok(())
     }

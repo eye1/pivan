@@ -133,6 +133,103 @@ fn pi_rpc_command_args_disable_extension_discovery_and_load_pivan_guard() {
 }
 
 #[test]
+fn incompatible_origins_are_refused_before_ownership_admission_or_provisioning() {
+    let _env = env_guard();
+    let fixture = tempdir().unwrap();
+    let fixture_root = fixture.path().canonicalize().unwrap();
+    let workspace = fixture_root.join("workspace");
+    let home = fixture_root.join("home");
+    fs::create_dir_all(workspace.join("epics")).unwrap();
+    fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
+    fs::write(workspace.join("README.md"), "Fixture").unwrap();
+    fs::write(workspace.join("AGENTS.md"), "Fixture").unwrap();
+    fs::create_dir(&home).unwrap();
+    let _workspace = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, &home);
+    assert_eq!(current_workspace_root().unwrap(), workspace);
+    let support = pivan_app_support_dir().unwrap();
+    let app = tauri::test::mock_builder()
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    let state = RpcGlobalState::new();
+    let claim = crate::task_start::StartClaim {
+        session_id: "caller".into(),
+        request_id: "claim".into(),
+    };
+    let repair_error = "Repair Start cannot carry another origin; no authority fallback";
+    let creator_error = "Creator request cannot carry task Start/Resume authority";
+    for (repair, creator, task_start, successor, shell, file, expected) in [
+        (true, false, true, false, false, false, repair_error),
+        (true, false, false, true, false, false, repair_error),
+        (true, true, false, false, false, false, repair_error),
+        (true, true, true, true, true, true, repair_error),
+        (false, true, true, false, false, false, creator_error),
+        (false, true, false, true, false, false, creator_error),
+        (false, true, false, false, true, false, creator_error),
+        (false, true, false, false, false, true, creator_error),
+    ] {
+        let error = spawn_rpc_session(
+            "refused",
+            None,
+            PiRpcStartRequest {
+                display_type: None,
+                session_file_path: file.then_some("/unused.jsonl"),
+                authority: LaunchOriginInput {
+                    repair_start_key: repair.then_some("repair"),
+                    creator_claim: creator.then_some(&claim),
+                    task_start_claim: task_start.then_some(&claim),
+                    successor_request_id: successor.then_some("successor"),
+                },
+            },
+            shell.then(PiRpcShellContextInput::default),
+            app.handle().clone(),
+            state.0.clone(),
+            1,
+        )
+        .unwrap_err();
+        assert_eq!(error, expected);
+        assert!(!support.exists());
+        assert!(!workspace.join("scratch.noindex").exists());
+        assert!(state.0.lock().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn launch_origin_resolves_once_with_task_start_claim_precedence() {
+    let claim = crate::task_start::StartClaim {
+        session_id: "caller".into(),
+        request_id: "claim".into(),
+    };
+    assert!(matches!(
+        LaunchOriginInput::default().resolve(true, true),
+        Ok(LaunchOrigin::Ordinary)
+    ));
+    assert!(
+        matches!(LaunchOriginInput { creator_claim: Some(&claim), ..Default::default() }.resolve(false, false),
+        Ok(LaunchOrigin::Creator(found)) if std::ptr::eq(found, &claim))
+    );
+    assert!(matches!(
+        LaunchOriginInput {
+            repair_start_key: Some("repair"),
+            ..Default::default()
+        }
+        .resolve(true, true),
+        Ok(LaunchOrigin::Repair("repair"))
+    ));
+    assert!(matches!(
+        LaunchOriginInput {
+            successor_request_id: Some("successor"),
+            ..Default::default()
+        }
+        .resolve(true, true),
+        Ok(LaunchOrigin::Successor("successor"))
+    ));
+    assert!(
+        matches!(LaunchOriginInput { task_start_claim: Some(&claim), successor_request_id: Some("successor"), ..Default::default() }.resolve(true, true),
+        Ok(LaunchOrigin::TaskStart(found)) if std::ptr::eq(found, &claim))
+    );
+}
+
+#[test]
 fn session_command_preserves_args_environment_cwd_and_process_group() {
     let _env = env_guard();
     let home = tempdir().unwrap();

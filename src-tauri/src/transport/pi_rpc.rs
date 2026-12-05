@@ -33,13 +33,15 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
     pi_rpc_ops::spawn_rpc_session(
         &session_id,
         session_prompt.as_deref(),
-        pi_rpc_ops::PiRpcStartup {
+        pi_rpc_ops::PiRpcStartRequest {
             display_type,
             session_file_path: session_path.as_deref(),
-            successor_request_id: authority.successor_request_id.as_deref(),
-            task_start_claim: authority.task_start_claim.as_ref(),
-            repair_start_key: authority.repair_start_key.as_deref(),
-            creator_claim: authority.creator_claim.as_ref(),
+            authority: pi_rpc_ops::LaunchOriginInput {
+                successor_request_id: authority.successor_request_id.as_deref(),
+                task_start_claim: authority.task_start_claim.as_ref(),
+                repair_start_key: authority.repair_start_key.as_deref(),
+                creator_claim: authority.creator_claim.as_ref(),
+            },
         },
         session_context,
         app.clone(),

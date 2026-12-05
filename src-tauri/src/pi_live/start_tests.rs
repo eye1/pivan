@@ -125,14 +125,14 @@ impl Fixture {
         let mut startup = NativeStartup {
             session_id: "next",
             session_prompt: None,
-            startup: PiRpcStartup {
-                display_type: None,
-                session_file_path: Some("/fixture/next.jsonl"),
+            display_type: None,
+            session_file_path: Some("/fixture/next.jsonl"),
+            origin: LaunchOriginInput {
                 successor_request_id: successor,
                 task_start_claim: claim,
-                repair_start_key: None,
-                creator_claim: None,
-            },
+                ..Default::default()
+            }
+            .resolve(true, true)?,
             shell_context: Some(PiRpcShellContextInput {
                 task_path: Some(self.target.to_string_lossy().into_owned()),
                 ..Default::default()
