@@ -943,14 +943,15 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("do not ask for a separate final approval");
     expect(prompt).toContain("Post-creation summary");
     expectPostCreationArtifactLinks(prompt);
-    expect(prompt).toContain("harness/process improvements use E0001");
+    expect(prompt).toContain("**Where improvements belong**");
+    expect(prompt).toContain("`PIVAN_SOURCE_AVAILABLE`");
     expect(prompt).toContain(
       ".agents/skills/task/task-state.md` Step 0 / `What counts as friction`",
     );
     expect(prompt).toContain("`epics/*/T*/friction.md`");
     expect(prompt).toContain("do not substitute a local prompt taxonomy");
     expect(prompt).not.toContain(".agents/skills/task/e0001-proposals.md");
-    expect(prompt).toContain("ordinary `🟡 Not started` tasks in **E0001**");
+    expect(prompt).toContain("Keep ordinary finalized Not started creation");
     expect(prompt).not.toContain("findings route to 🔵 Proposed");
     expect(prompt).not.toContain("E0006 proposed-stub rules");
     expect(prompt).toContain(
@@ -1075,7 +1076,7 @@ describe("guided task creation prompt", () => {
       "only when the scan evidence shows the scanner/tooling gap is the primary blocker",
     );
     expect(prompt).toContain("Retain every substantive finding");
-    expect(prompt).toContain("harness/process improvements use E0001");
+    expect(prompt).toContain("destination or report-only outcome by change type");
     expect(prompt).toContain("`task/task-state.md`");
     expect(prompt).not.toContain(".agents/skills/task/e0001-proposals.md");
     expect(prompt).not.toContain("E0006 proposed-stub rules");
@@ -1150,7 +1151,7 @@ describe("guided task creation prompt", () => {
           "Group qualified candidates by **signature**",
           "One signature is one finding however often it struck",
           "compare the installed version with the owner's release before calling the fix incomplete",
-          "`repo-recipe` and `domain-docs` remedies belong to the source epic",
+          "destination or report-only outcome by change type and `PIVAN_SOURCE_AVAILABLE`",
           "no actionable evidence or no task can safely be created",
           "report the bounded findings/blockers and next actions in the session output",
           "Do not fabricate a quota-driven or table-only ticket",
@@ -1188,8 +1189,10 @@ describe("guided task creation prompt", () => {
         expect(prompt).toContain("concise ranked findings/recommendations list");
         expect(prompt).toContain("Do not default to scanner/tooling improvements");
         expect(prompt).not.toContain("Pivan questionnaire block");
-        expect(prompt).toContain("ordinary `🟡 Not started` tasks in **E0001**");
-        expect(prompt).toContain("verifying that destination exists and is unambiguous");
+        expect(prompt).toContain("Keep ordinary finalized Not started creation");
+        expect(prompt).toContain(
+          "A friction `Layer` names the remedy’s home, not its ticket destination",
+        );
         expect(prompt).not.toContain("--status proposed");
         expect(prompt).not.toContain(".agents/skills/task/e0001-proposals.md");
         expectTechnicalSpecGuidance(prompt);
@@ -1231,7 +1234,7 @@ describe("guided task creation prompt", () => {
       expect(prompt).not.toContain("Only qualified findings enter the ranked list");
       expect(prompt).not.toContain("scanner counts/snippets and historical friction entries");
       expect(prompt).toContain("do not ask for a separate final approval");
-      expect(prompt).toContain("ordinary `🟡 Not started` tasks in **E0001**");
+      expect(prompt).toContain("**Where improvements belong**");
       expect(prompt).not.toContain(".agents/skills/task/e0001-proposals.md");
       expect(prompt).not.toContain("--status proposed");
       expectPostCreationArtifactLinks(prompt);
@@ -1267,7 +1270,7 @@ describe("guided task creation prompt", () => {
       expectPostCreationArtifactLinks(prompt);
       expect(prompt).toContain("## Writing the packet");
       expectTechnicalSpecGuidance(prompt);
-      expect(prompt).toContain("ordinary `🟡 Not started` tasks in **E0001**");
+      expect(prompt).toContain("**Where improvements belong**");
       expect(prompt).not.toContain("findings route to 🔵 Proposed");
       expect(prompt).not.toContain("Operator confirmation to create the final ticket");
       expect(prompt).not.toContain("Final ticket confirmation protocol");

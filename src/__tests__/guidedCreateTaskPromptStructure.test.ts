@@ -367,6 +367,18 @@ for (const path of ["direct", "compiled asset"] as const) {
       );
     });
 
+    it("routes improvements before drafting instead of defaulting to E0001", () => {
+      const prompt = render({
+        idea: "Improve harness guidance",
+        category: "general",
+        target: { mode: "new" },
+      });
+      const prereads = sections(prompt).find(({ title }) => title === "Before drafting")!;
+      expect(prereads.body).toContain("`task/task-lifecycle.md` → **Where improvements belong**");
+      expect(prereads.body).toContain("`PIVAN_SOURCE_AVAILABLE`");
+      expect(prompt).not.toContain("ordinary `🟡 Not started` tasks in **E0001**");
+    });
+
     it("routes packet authoring and standing policy to their owners", () => {
       const prompt = render({ idea: "Fixture", category: "general", target: { mode: "new" } });
       const packet = sections(prompt).find(({ title }) => title === "Writing the packet")!;
@@ -379,6 +391,22 @@ for (const path of ["direct", "compiled asset"] as const) {
     });
   });
 }
+
+it("keeps the bundled improvement intake owner explicit about source and report-only routes", () => {
+  const skill = readFileSync(`${skillsRoot}/task/task-lifecycle.md`, "utf8");
+  const routing = sections(skill).find(({ title }) => title === "Where improvements belong")!.body;
+  expect(routing).toContain("`0` or unset means it is not");
+  expect(routing).toMatch(/Pivan prompt files \| Product epic \| \*\*E0001\*\*/);
+  expect(routing).toMatch(
+    /Pivan app\/UI[^\n]+\| Product epic \| No ticket; draft an upstream report/,
+  );
+  expect(routing).toContain(
+    "| Repository setup, validation/smoke recipes or domain docs | Source epic | Source epic |",
+  );
+  expect(routing).toContain("`repos.json` lists the Pivan source repository");
+  expect(routing).toContain("If none or several match, ask");
+  expect(routing).toContain("explicit operator choice of an existing epic takes precedence");
+});
 
 it("resolves Pivan planning, presentation and smoke routes to one UI owner", () => {
   const ownerPath = "docs/ui-design-and-copy.md";

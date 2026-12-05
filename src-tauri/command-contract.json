@@ -62,6 +62,8 @@
   "get_workspace_git_background": ["app"],
   "get_workspace_auto_sync": ["app", "workspace_root"],
   "set_workspace_auto_sync": ["app", "workspace_root", "enabled"],
+  "get_workspace_source_available": ["app", "workspace_root"],
+  "set_workspace_source_available": ["app", "workspace_root", "enabled"],
   "sync_workspace_on_pi_start": ["request"],
   "sync_workspace_on_pi_turn_done": ["app", "request", "pending_paths"],
   "sync_workspace_harness_changes": ["app", "request"],

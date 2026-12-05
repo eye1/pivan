@@ -63,6 +63,7 @@ mod workspace_auto_sync;
 mod workspace_ops;
 mod workspace_scan;
 mod workspace_selection_diagnostics;
+mod workspace_source_available;
 
 use local_ci_history::{init_local_ci_history, LocalCiHistory};
 use pi_rpc_ops::RpcGlobalState;
@@ -206,6 +207,8 @@ pub fn run() {
             transport::get_workspace_git_background,
             transport::get_workspace_auto_sync,
             transport::set_workspace_auto_sync,
+            transport::get_workspace_source_available,
+            transport::set_workspace_source_available,
             transport::sync_workspace_on_pi_start,
             transport::sync_workspace_on_pi_turn_done,
             transport::sync_workspace_harness_changes,

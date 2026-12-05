@@ -472,7 +472,8 @@
         "src/workspace_auto_sync",
         "src/workspace_ops",
         "src/workspace_scan",
-        "src/workspace_selection_diagnostics"
+        "src/workspace_selection_diagnostics",
+        "src/workspace_source_available"
       ]
     },
     {
@@ -525,6 +526,9 @@
     },
     "src/workspace_auto_sync.rs": {
       "workspace_ops": "Fresh selected-root and read-only pre-onboarding legacy selection observations for local preference admission."
+    },
+    "src/workspace_source_available.rs": {
+      "workspace_ops": "Resolve the selected workspace for local source preference get/set only."
     },
     "src/epic_task_template_ops.rs": {
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."

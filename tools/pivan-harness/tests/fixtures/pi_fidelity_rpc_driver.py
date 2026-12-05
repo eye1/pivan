@@ -259,6 +259,25 @@ def main():
             active = False
             emit({"type": "agent_settled", "aborted": False})
             continue
+        if text == "source-availability":
+            result = subprocess.run(
+                ["/bin/bash", "-c", 'echo "$PIVAN_SOURCE_AVAILABLE"'],
+                cwd=workspace, capture_output=True, text=True, timeout=10,
+            )
+            value = result.stdout.strip()
+            if result.returncode or value not in ("1", "0"):
+                value = "unavailable"
+            answer = f"Source availability from Bash: {value}"
+            message = {"role": "assistant", "id": str(uuid.uuid4()), "timestamp": int(time.time() * 1000),
+                       "content": [{"type": "text", "text": answer}], "stopReason": "stop",
+                       "provider": "fixture", "model": "smoke"}
+            emit({"type": "message_update", "message": message,
+                  "assistantMessageEvent": {"type": "text_delta", "contentIndex": 0, "delta": answer}})
+            emit({"type": "message_end", "message": message})
+            persist(message)
+            active = False
+            emit({"type": "agent_settled", "aborted": False})
+            continue
         if text == "tool-links":
             def settle():
                 nonlocal active
