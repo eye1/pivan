@@ -43,6 +43,10 @@ all affected readers rather than treating a matrix row as the full contract.
   idle and resumed processes. The stop-message rule owns how every session words
   mid-work stops that wait for the operator.
   It is system context, not another initial user message; live processes are not retrofitted.
+- Native startup also samples the [workspace source setting](preferences-diagnostics.md#pivan-source-available-for-changes)
+  for each new Pi process. It exports `PIVAN_SOURCE_AVAILABLE` as `1` for On or `0` for Off,
+  also inherited by Bash calls. A read failure logs a diagnostic and uses `0`; running
+  processes keep their launch value. Outside this launcher, treat an unset value as Off.
 - `prompts/` owns guided/epic/repair builders. Guided assembly and validation are
   separate from native template loading: preparation captures the clock and validates
   before IO; the builder loads once and renders the original bytes. Guided input
@@ -220,9 +224,11 @@ Closing a tab or disposing the provider cancels the frontend launch lifetime (op
 ## Improvement intake and historical review
 
 Compiled guided-create Markdown, its TypeScript fallback/category guidance and both
-Cockpit widget-analysis and selected-entry proposal prompt owners use ordinary finalized Not started intake,
-including E0001 friction scans. Evidence qualification, bounded duplicates/grouping,
-no-ticket outcomes, destination resolution and normal clarification remain intact.
+Cockpit widget-analysis and selected-entry proposal prompts follow the bundled task skill’s
+[improvement routing](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#where-improvements-belong)
+by change type and source availability. Warranted tickets use ordinary finalized Not started intake;
+report-only findings do not publish anything. Evidence qualification, bounded duplicates/grouping
+and normal clarification remain intact.
 The selected-entry wrench still requires conversational approval before delegation
 and never adopts the source task. It implements a remedy only through the
 [prepared-change route](../src-tauri/harness-skills/.agents/skills/task/task-lifecycle.md#prepared-change-bookkeeping-delivery)

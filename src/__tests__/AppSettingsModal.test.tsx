@@ -9,6 +9,7 @@ import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
 import { getWorkspaceAutoSync, setWorkspaceAutoSync } from "../services/git";
 import { getClaudeCodeSubscription } from "../services/claudeCodeSubscription";
+import { getWorkspaceSourceAvailable, setWorkspaceSourceAvailable } from "../services/workspace";
 
 type UiPrefsState = ReturnType<typeof uiPrefsSlice.reducer>;
 
@@ -72,6 +73,8 @@ vi.mock("../services/piRpc", () => ({
 vi.mock("../services/workspace", () => ({
   resetWorkspaceAndRestart: () => mockResetWorkspaceAndRestart(),
   getPivanWorktreeRootInfo: () => mockGetPivanWorktreeRootInfo(),
+  getWorkspaceSourceAvailable: vi.fn(),
+  setWorkspaceSourceAvailable: vi.fn(),
   scanCurrentWorkspace: vi.fn(),
 }));
 
@@ -94,6 +97,8 @@ function renderModal(preloadedState = {}) {
 
 beforeEach(() => {
   modelChoices.invalidate();
+  vi.mocked(getWorkspaceSourceAvailable).mockReset().mockResolvedValue(false);
+  vi.mocked(setWorkspaceSourceAvailable).mockReset();
   vi.mocked(getClaudeCodeSubscription).mockResolvedValue({
     enabled: false,
     revision: 0,
@@ -176,6 +181,52 @@ describe("AppSettingsModal", () => {
     expect(
       screen.getByRole("checkbox", { name: "Reopen AI sessions on launch" }),
     ).not.toBeChecked();
+  });
+
+  it("loads and saves the Pivan source choice only for the selected workspace", async () => {
+    const saved = new Map<string, boolean>();
+    vi.mocked(getWorkspaceSourceAvailable).mockImplementation(
+      async (root) => saved.get(root) ?? false,
+    );
+    vi.mocked(setWorkspaceSourceAvailable).mockImplementation(async (root, enabled) => {
+      saved.set(root, enabled);
+      return enabled;
+    });
+    const { store, unmount } = renderModal();
+    const toggle = () => screen.getByRole("switch", { name: "Pivan source available for changes" });
+    expect(toggle()).toBeDisabled();
+    expect(getWorkspaceSourceAvailable).not.toHaveBeenCalled();
+
+    await act(async () => store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] })));
+    expect(toggle()).toBeEnabled();
+    expect(toggle()).not.toBeChecked();
+    expect(toggle()).toHaveAccessibleDescription(/new AI sessions in this workspace/);
+    fireEvent.click(toggle());
+    await waitFor(() => expect(toggle()).toBeChecked());
+    expect(setWorkspaceSourceAvailable).toHaveBeenCalledWith("/ws", true);
+
+    unmount();
+    renderWithProviders(<AppSettingsModal onClose={vi.fn()} />, { store });
+    await waitFor(() => expect(toggle()).toBeChecked());
+    await act(async () =>
+      store.dispatch(workspaceLoaded({ root: "/other", epics: [], repos: [] })),
+    );
+    expect(toggle()).toBeEnabled();
+    expect(toggle()).not.toBeChecked();
+  });
+
+  it("keeps the previous source choice and shows an error when saving fails", async () => {
+    vi.mocked(getWorkspaceSourceAvailable).mockResolvedValue(true);
+    vi.mocked(setWorkspaceSourceAvailable).mockRejectedValueOnce("disk is read-only");
+    const { store } = renderModal();
+    await act(async () => store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] })));
+    const toggle = screen.getByRole("switch", { name: "Pivan source available for changes" });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    const alert = await screen.findByText(/Could not save the source setting: disk is read-only/);
+    expect(alert).toHaveRole("alert");
+    expect(toggle).toBeChecked();
+    expect(toggle).toBeEnabled();
   });
 
   it.each([false, true])(

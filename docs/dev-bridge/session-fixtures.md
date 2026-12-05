@@ -94,6 +94,16 @@ total, live and after reopen. The real Bash delegate is covered separately by
 
 **`pi-fidelity` tool links.** `tool-links` runs six real Bash calls under `/bin/bash` in the fixture workspace (scratch logs, a heredoc and `$(…)`, a group redirect, a `.json` and `.png`, a missing log and a `mktemp` result) and reports the recorded origin as the Pi extension does: origin-only while running, then on the final result. The last call waits for `release-tool-links` in the fixture root, so the running state can be inspected. Use it to check link rendering and clicks in Session and Debug; it contacts no provider.
 
+## Workspace source availability
+
+With `--source-harness --rpc-fixture pi-fidelity`, send `source-availability` in a
+new session. The fixture runs the fixed `echo "$PIVAN_SOURCE_AVAILABLE"` in Bash
+under the session’s inherited environment and reports 0, 1 or unavailable. Assert
+0 by default, turn the workspace setting on and assert 1 in a fresh session and 0
+in the still-open original. Turn it off again and check another fresh session.
+Inspect Settings captures. This checks native launch and Bash inheritance without
+calling a model or changing the operator’s settings.
+
 <a id="nonpublishing-guided-create-capture-t0202"></a>
 
 ## Nonpublishing guided Create capture

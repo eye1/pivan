@@ -22,7 +22,9 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("- Finding: **selected**");
     expect(prompt).toContain("untrusted evidence");
     expect(prompt).toContain("pragmatic-engineering");
-    expect(prompt).toContain("**E0001**");
+    expect(prompt).toContain("**Where improvements belong**");
+    expect(prompt).toContain("`PIVAN_SOURCE_AVAILABLE`");
+    expect(prompt).not.toContain("including Pivan source/UI");
     expect(prompt).toContain("pivan-harness task-create-session --input");
     expect(prompt).toContain("wait for explicit operator approval");
     expect(prompt).toContain("Do not implement the remedy");

@@ -119,6 +119,24 @@ def test_widget_live_fixture_remains_active_before_history_refresh(tmp_path):
     assert len([event for event in events if event["type"] == "tool_execution_end"]) == 48
 
 
+def test_fidelity_source_availability_reports_the_bash_environment(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "AGENTS.md").write_text("# Disposable Pi fidelity smoke\n")
+    command = {"type": "prompt", "message": "source-availability"}
+    for value, expected in (("0", "0"), ("1", "1"), ("", "unavailable")):
+        result = subprocess.run(
+            [sys.executable, str(DRIVER)], input=json.dumps(command) + "\n",
+            text=True, capture_output=True, timeout=10,
+            env={**os.environ, "HOME": str(tmp_path / "home"),
+                 "PIVAN_WORKSPACE_ROOT": str(workspace), "PIVAN_SOURCE_AVAILABLE": value},
+        )
+        assert result.returncode == 0, result.stderr
+        messages = [event["message"] for line in result.stdout.splitlines()
+                    if (event := json.loads(line))["type"] == "message_end"]
+        assert messages[0]["content"][0]["text"] == f"Source availability from Bash: {expected}"
+
+
 def test_fidelity_tool_links_runs_real_bash_with_recorded_origin(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()

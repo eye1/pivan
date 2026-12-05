@@ -714,6 +714,33 @@ pub(crate) async fn set_workspace_auto_sync(
 }
 
 #[tauri::command]
+pub(crate) async fn get_workspace_source_available(
+    app: AppHandle,
+    workspace_root: String,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<file_watcher::FileWatcherState>()
+            .with_lifecycle(|| crate::workspace_source_available::get(&workspace_root))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn set_workspace_source_available(
+    app: AppHandle,
+    workspace_root: String,
+    enabled: bool,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<file_watcher::FileWatcherState>()
+            .with_lifecycle(|| crate::workspace_source_available::set(&workspace_root, enabled))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub(crate) async fn sync_workspace_on_pi_start(
     request: crate::workspace_auto_sync::Preference,
 ) -> Result<String, String> {

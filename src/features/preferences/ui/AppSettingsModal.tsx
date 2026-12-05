@@ -33,6 +33,7 @@ import type { PivanWorktreeRootInfo } from "../../../types";
 import { PiConfigSettingsSection } from "./PiConfigSettingsSection";
 import { CleanupSettingsSection } from "./CleanupSettingsSection";
 import { ClaudeCodeSubscriptionSection } from "./ClaudeCodeSubscriptionSection";
+import { WorkspaceSourceAvailableSetting } from "./WorkspaceSourceAvailableSetting";
 
 export function AppSettingsModal({
   onClose,
@@ -276,6 +277,7 @@ export function AppSettingsModal({
                 </span>
               </span>
             </div>
+            <WorkspaceSourceAvailableSetting key={workspaceRoot} workspaceRoot={workspaceRoot} />
             {activePiSessionCount > 0 ? (
               <div className="workspace-setup-message workspace-setup-message--warning">
                 Reset is available while {activePiSessionCount} GUI AI session
