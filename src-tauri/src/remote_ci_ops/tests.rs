@@ -1,8 +1,21 @@
 use super::*;
 use pivan_application::remote_ci::REMOTE_CI_OBSERVER_MAX_ATTEMPTS;
-use pivan_domain::remote_ci::is_exact_concurrent_kanban_overwrite_error;
+use pivan_domain::remote_ci::{is_exact_concurrent_kanban_overwrite_error, unavailable_snapshot};
 use std::process::Command;
 use std::sync::atomic::Ordering;
+
+fn query_remote_ci_monitor_snapshot(
+    request: RemoteCiMonitorStartRequest,
+) -> RemoteCiMonitorSnapshot {
+    match query_remote_ci_monitor_observation_cancellable(request, None, false) {
+        RemoteCiMonitorObservation::Snapshot(snapshot) => snapshot,
+        RemoteCiMonitorObservation::SuppressedTransient {
+            checked_at,
+            workspace_root,
+            error,
+        } => unavailable_snapshot(workspace_root, checked_at, error),
+    }
+}
 
 fn source_fixture(task_scoped: bool) -> tempfile::TempDir {
     source_fixture_mode(if task_scoped {

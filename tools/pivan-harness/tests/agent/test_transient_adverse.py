@@ -72,7 +72,7 @@ def test_partial_adverse_distinct_run_requires_provider_binding(tmp_path, label,
         return success['checks']
     with patch.object(observation, 'candidate_runs', side_effect=lambda r: runs[r['targetBranch']]), patch.object(
         observation, 'gh_json', side_effect=query
-    ), patch.object(remote.mod, 'pr_view_for_request', return_value=pr), patch.object(observation, 'relevant_checks', side_effect=checks):
+    ), patch.object(observation, 'relevant_checks', side_effect=checks):
         action, _, proof = remote.mod.observe_request(request, history=before['remoteCi']['runHistory'])
         assert (action == 'success-cleared') == (not fault)
         if not fault:

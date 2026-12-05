@@ -27,7 +27,6 @@ OPERATIONS = {
     "remote-ci.repair-create": ["exact-task-publication"],
     "remote-ci.repair-start": ["repair-start-commitment"],
     "remote-ci.observe": ["local-ci-evidence"],
-    "remote-ci.merge-control": ["merge-delegation-control"],
     "summaries.regenerate": ["generated-summaries"],
     "processes.cleanup-safe": ["safe-stale-process-termination"],
     "storage.disposable-inventory": [],
@@ -51,7 +50,6 @@ PAYLOAD_KEYS = {
     "remote-ci.repair-create": {"epicPath", "selection", "action"},
     "remote-ci.repair-start": {"taskPath", "key", "rpcSessionId", "sessionPath"},
     "summaries.regenerate": {"epic", "task"},
-    "remote-ci.merge-control": {"taskPath", "requestId", "action", "expectedHead", "baseBranch", "generation", "origin", "messageId"},
 }
 
 
@@ -131,7 +129,7 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
         epic = workspace / "epics" / payload["epic"]
         if not epic.is_dir() or epic.resolve().parent != workspace / "epics":
             raise ContractError("invalid-request", "Epic is outside the selected workspace or missing")
-    if operation in ("remote-ci.repair-start", "remote-ci.execute-delegation", "remote-ci.merge-control", "remote-ci.merge-handoff", "task.ready-verify", "task.ready-inspect"):
+    if operation in ("remote-ci.repair-start", "task.ready-verify", "task.ready-inspect"):
         task = Path(payload["taskPath"])
         if not task.is_absolute() or task.resolve().parent.parent != workspace / "epics":
             raise ContractError("invalid-request", "Task must belong to the selected workspace")
@@ -204,17 +202,10 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
             if operation == "remote-ci.repair-inspect":
                 return repair.inspect_protected(workspace, payload["runLocator"])
             return repair.create_protected(workspace, payload["epicPath"], payload["selection"], payload["action"])
-    if operation.startswith("remote-ci."):
+    if operation == "remote-ci.observe":
         remote = load_domain("agent/rh-kanban-remote-ci.py")
-        if operation == "remote-ci.observe":
-            return remote.observe_workspace_result(workspace, allow_merge=False,
-                                                   refresh_metadata=payload.get("refreshMetadata", False))
-        path = Path(payload["taskPath"]).resolve() / "kanban.json"
-        if operation == "remote-ci.merge-control":
-            return remote.merge_control(path, payload["requestId"], payload["action"], payload["expectedHead"],
-                                        payload["baseBranch"], int(payload["generation"]), payload["origin"],
-                                        None if payload["messageId"] == "none" else payload["messageId"])
-        raise ContractError("retired-operation", "Unattended merge execution/handoff retired; observation only")
+        return remote.observe_workspace_result(workspace, allow_merge=False,
+                                               refresh_metadata=payload.get("refreshMetadata", False))
     if operation == "summaries.regenerate":
         domain = load_domain("agent/rh-sync-progress.py")
         out, err = io.StringIO(), io.StringIO()

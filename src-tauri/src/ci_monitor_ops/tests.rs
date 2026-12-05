@@ -64,7 +64,7 @@ fn local_check_story_retains_failure_recovery_and_authored_bytes() {
         tracked_pr_tasks: vec![],
         interval_ms: None,
     };
-    let failed = query_ci_monitor_snapshot(request.clone());
+    let failed = query_ci_monitor_snapshot_cancellable(request.clone(), None);
     assert_eq!(failed.workspace_health.state, "failed");
     assert_eq!(
         history.record_observation(
@@ -73,7 +73,7 @@ fn local_check_story_retains_failure_recovery_and_authored_bytes() {
         Ok(true)
     );
     write_local_check_scripts(workspace.path(), "exit 0\n", "");
-    let passed = query_ci_monitor_snapshot(request);
+    let passed = query_ci_monitor_snapshot_cancellable(request, None);
     assert_eq!(passed.workspace_health.state, "passed");
     let observation = local_history_observation(root, &passed.workspace_health).unwrap();
     assert_eq!(history.record_observation(&observation), Ok(true));

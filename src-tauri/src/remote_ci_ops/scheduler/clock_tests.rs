@@ -4,6 +4,12 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::mpsc::RecvTimeoutError;
 
+#[derive(Debug)]
+pub(crate) enum RemoteCiMonitorSchedulerCommand {
+    RunRequested,
+    Stop,
+}
+
 struct Clock {
     now: Rc<Cell<Instant>>,
     waits: Vec<Duration>,

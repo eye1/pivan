@@ -324,6 +324,10 @@ mod contract {
     fn natural_language_origin_and_immutable_attempt_do_not_need_creator_receipts() {
         let mut f = Fixture::new();
         let id = f.request("start");
+        let merge_request = f.channel.directory.join(format!("merge-request-{id}.json"));
+        let merge_outcome = f.channel.directory.join(format!("merge-outcome-{id}.json"));
+        let stray = br#"{"mergeControl":1,"action":"revoke"}"#;
+        fs::write(&merge_request, stray).unwrap();
         assert_eq!(f.op("pending", &id).as_array().unwrap().len(), 1);
         assert_eq!(f.op("claim", &id)["status"], "claimed");
         assert_eq!(f.op("claim", &id)["status"], "already-consumed");
@@ -359,6 +363,8 @@ mod contract {
                 .unwrap()["status"],
             "started"
         );
+        assert_eq!(fs::read(&merge_request).unwrap(), stray);
+        assert!(!merge_outcome.exists());
     }
     #[test]
     fn incomplete_failed_task_traverses_real_ready_helper_and_native_launch_without_clearing_facts()

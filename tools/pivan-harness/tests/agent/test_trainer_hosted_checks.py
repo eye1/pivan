@@ -51,7 +51,7 @@ def test_trainer_foreground_and_inert_legacy_paths(tmp_path, monkeypatch, capsys
 
 @pytest.mark.parametrize("outcome", ["success", "pending", "failure", "empty"])
 def test_legacy_trainer_handoff_never_executes(queued, monkeypatch, outcome):
-    path, request, pr = queued
+    path, request, _ = queued
     provider = TrainerProvider()
     request.update(mod.build_request(kanban_path=path, owner="codexa-bh", name="ai-garmin-trainer",
         repo_label="ai-garmin-trainer", kind="feature", workflow={"name": "CI", "path": None, "id": None},
@@ -61,11 +61,9 @@ def test_legacy_trainer_handoff_never_executes(queued, monkeypatch, outcome):
     data = stored(queued)
     data["remoteCi"]["activeRequests"] = [request]
     path.write_text(json.dumps(data))
-    pr.update(provider.pr)
     saved = seed(queued, 2)
     assert saved["version"] == 2 and saved["history"][0]["action"] == "handoff"
     monkeypatch.setattr(observation, "_gh_json", lambda _: pytest.fail("retired execution queried provider"))
-    monkeypatch.setattr(mod, "pr_view_for_request", lambda *args, **kwargs: pr)
     assert not hasattr(mod, "gh_command")
     before = path.read_bytes()
     with pytest.raises(RuntimeError, match="retired"): execute(queued)

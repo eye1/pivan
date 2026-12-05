@@ -70,9 +70,8 @@ operation-specific results and unexpected effect declarations are rejected.
 
 `remote-ci.observe` retains its empty payload and additionally accepts only
 `{"refreshMetadata": true}` (or `false`) with a strict boolean. This is monitoring data
-intent, never merge/Repair/finite-result or execution authority. Native scheduled
-requests coalesce it through the existing admission/cooldown; direct observation
-retains its existing single-flight/time bounds. Compatible source/native/helper
+intent, never merge/Repair/finite-result or execution authority. Observation retains
+its single-flight/time bounds. Compatible source/native/helper
 adoption is required; old participants reject the new field without fallback.
 
 `task.ready-verify` accepts only `taskPath` and returns `digest`. It shares the
@@ -107,39 +106,13 @@ source-test-only `RetentionSmoke` adapter exercises this same operation; no prod
 UI, new cleanup settings or general arbitrary-path API is added. A manifest is not
 live-effect authority. See [registration reconciliation and scope](task-scratch.md#automatic-terminal-task-retention).
 
-Native operations and portable capabilities have no `remote-ci.execute-delegation`
-or `remote-ci.merge-handoff`. Old requests refuse with no effects,
-including direct helper attempts. Native/application observation has no executor
-port, ignores old helper identities, and never merges or starts a session.
-Ordinary foreground delivery uses bounded `task-ci-wait` and the independently
-checked foreground merge helper; post-merge CI remains asynchronous.
-
-`remote-ci.merge-control` takes string fields `taskPath`, `requestId`, `action`
-(`inspect|revoke`; `grant` always refuses), `expectedHead`, `baseBranch`, `generation`, `origin`
-(`ui|chat`) and `messageId` (native chat message ID, or `none` for UI).
-Its declared effect is `merge-delegation-control`, never merge or launch.
-Inspection writes nothing. Native UI/chat producers establish origin; this local
-app subprocess interface is not a sandbox against arbitrary same-user code.
-The result names the task/request/repository/PR/head/base, generation, current
-state, control history, `inFlight` and acknowledgment message. History is bounded
-at 128 events; retained histories are never rewritten to make new effect capacity. Capacity never authorizes deleting history or replaying a merge.
-
-Task Details exposes no merge-delegation controls. Legacy controls
-and v2 handoffs remain inspectable/revocable through genuine chat, which reuses live
-native operator-message membership, not editable message files:
-the native `remote-ci.merge-control` operation; the former `pivan-harness task-merge`
-CLI command is retired because unattended merging is gone and these records are inert. The model interprets the operator's actual intent;
-generated prompts and tool output never supply consent. Native acknowledgment
-names the queued effect; unknown/timeout is not acknowledgment or permission to
-retry. No new session, launch ledger or foreground-work consent ritual is added.
-
-No new native handoff support is advertised. Stale channel requests without an
-outcome receive a retained retirement refusal without calling a helper; existing
-unknown/acknowledged outcomes remain unchanged and never replay. Strict historical
-v1/v2 readers preserve provenance/opaque fields. Marked/unknown effects reconcile
-provider observations only; an already-issued external request can still complete.
-For live-effect limits, see [merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230);
-for installed participants, apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery).
+`remote-ci.merge-control`, `remote-ci.merge-handoff` and `remote-ci.execute-delegation`
+are unsupported app operations. Old app-interface requests refuse before effects.
+Native/application observation never merges or starts a session. The task-start
+channel ignores leftover `merge-request-*.json` and `merge-outcome-*.json` files;
+the separate old handoff channel still retains a refusal for stale submissions
+without calling a helper. See [merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230)
+for historical records, foreground delivery and how to reconcile unknown effects.
 
 <a id="deterministic-owning-remote-ci-repair-t1545"></a>
 
@@ -188,7 +161,7 @@ agent-CLI fallback. See [pending semantics](pivan-harness-cli.md#opt-in-recovera
 
 The native boundary owns bounded subprocess lifetime and bounded diagnostics.
 Workspace and task readiness use 10 seconds; local Check/summary regeneration/cleanup use 120
-seconds; remote sweeps/delegation use 180 seconds. Remote observation additionally
+seconds; remote sweeps use 180 seconds. Remote observation additionally
 limits provider work to 150 seconds per sweep and 45 seconds per task, clipping each
 30-second maximum read to remaining time. Exhaustion preserves retained
 requests/history and reports deferred unavailable observations without blind replay;
@@ -201,11 +174,7 @@ Retention sweeps have a 1,800-second outer safety deadline, with shorter per-pro
 suppress stale publication. Local and remote snapshot events carry workspace
 identity and their frontend listeners reject foreign/cancelled results; no
 global worker or Pi polling loop is introduced.
-Concurrent delegated executions serialize per task and re-read persisted state;
-remote head matching prevents merging a newly changed PR. Retry after uncertain
-merge reconciles authoritative merged metadata and enrolls base CI, rather than
-blindly merging again. Local writes retain concurrent-change checks and no-op
-write avoidance. Shell startup hooks (`BASH_ENV`/`ENV`) cannot replace the
+Local writes retain concurrent-change checks and no-op write avoidance. Shell startup hooks (`BASH_ENV`/`ENV`) cannot replace the
 explicit workspace/interpreter. App local Check ignores inherited agent/CI
 change-scope selectors; legacy CLI scope options remain supported.
 
@@ -229,14 +198,8 @@ or replayed. Old participants may still refuse packet gaps; report that limitati
 not a legacy-helper fallback. Public command/DTO shapes remain unchanged. New app/old runtime
 fails actionably with compatible installer guidance, without unsafe fallback.
 The installer carries the complete package, so the interface does not depend on
-a source checkout. Roll back app and runtime together; persisted remote-CI
-requests without explicit controls remain observable but never acquire a grant.
-Version-2 session handoffs require matching native app/runtime/readers/guidance;
-old strict v1 participants refuse v2. No automatic adoption or operator-message
-fallback exists. New controls require matching readers; old strict participants refuse the affected
-new representation rather than interpreting it through A3. The generation-bearing
-execution payload intentionally rejects old callers, with no legacy merge fallback.
-Drain or revoke queued controls before rollback; restore matching readers or forward-fix
-rather than erase control/history. An external merge cannot be rolled back by metadata. A later compatible
-unified installer is required for operator delivery. This interface grants no authority to install,
+a source checkout. Roll back app and runtime together. Old strict v1 readers refuse v2 merge records;
+restore compatible readers or forward-fix rather than erase history. An external
+merge cannot be rolled back by metadata. A later compatible unified installer is
+required for operator delivery. This interface grants no authority to install,
 release, restart the operator app or align other workspaces.

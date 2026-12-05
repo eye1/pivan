@@ -5,7 +5,6 @@ use pivan_domain::task_authority::{
 use serde::{Deserialize, Serialize};
 mod creation;
 mod evidence;
-mod merge_control;
 mod merge_handoff;
 mod models;
 mod retention;
@@ -325,7 +324,6 @@ impl Channel {
             };
         }
         if operation == "pending" {
-            self.reconcile_merge_controls(workspace)?;
             self.reconcile_merge_handoffs(workspace)?;
             let mut requests = Vec::new();
             let entries = fs::read_dir(&self.directory)
