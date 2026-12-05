@@ -1,8 +1,12 @@
 // @vitest-environment node
-import { expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 import { resolve } from "node:path";
 import { decideBaselineBash, decideBaselineTool } from "../piExtensions/toolBoundaryBaseline";
 import { protectedHomeSuffixes } from "./factories/toolBoundaryLocations";
+import { pinShellParserClock } from "./factories/shellParserClock";
+
+beforeEach(pinShellParserClock);
+
 const parser = resolve("node_modules");
 const ctx = {
   home: "/Users/synthetic",

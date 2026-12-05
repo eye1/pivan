@@ -271,7 +271,7 @@ class SmokeLaunchTests(unittest.TestCase):
         self.assertTrue(receipt["demo"]["base"]["name"].endswith("demo/mocks/base.ts"))
         self.assertEqual(receipt["demo"]["overlays"][0]["name"], str(overlay))
         self.assertEqual(len(receipt["demo"]["overlays"][0]["sha256"]), 64)
-        self.assertEqual(self.invoke("stop", "--run-dir", str(run)).returncode, 0)
+        self.assert_stop_succeeds(run)
 
     def test_ordinary_runs_never_inherit_the_demo_signal(self):
         result = self.start("plain")
@@ -343,6 +343,16 @@ else:
                     tail = stream.read(4096).decode('utf-8', errors='replace')
                 sections.append(f'--- {name} (last 4096 bytes) ---\n{tail}')
         return '\n'.join(sections)
+
+    def assert_stop_succeeds(self, run, *extra):
+        result = self.invoke('stop', '--run-dir', str(run), *extra)
+        if result.returncode:
+            self.assertEqual(
+                result.returncode, 0,
+                f'stop stdout (tail): {result.stdout[-4096:]!r}\n'
+                f'stop stderr (tail): {result.stderr[-4096:]!r}\n'
+                + self.diagnostics(run),
+            )
 
     def start(self, instance="one", mode="ready", extra=(), *, timeout=8):
         (self.repo / "mode").write_text(mode)
@@ -461,8 +471,7 @@ else:
                 self.assertEqual(receipt['status'], 'ready')
                 self.assertEqual(receipt['buildDir'], str(checkout / 'src-tauri/target'))
                 self.assertEqual(env['CARGO_TARGET_DIR'], receipt['buildDir'])
-                result = self.invoke('stop', '--run-dir', str(run))
-                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assert_stop_succeeds(run)
                 self.assertEqual(launcher.read_receipt(run)['status'], 'stopped')
                 self.assertEqual(os.readlink(default_alias), default_link)
 
@@ -484,8 +493,7 @@ else:
         self.assertTrue((evidence / 'launch.log').exists())
         self.assertFalse((run / 'launch.log').exists())
         self.assertTrue((evidence / 'about.json').exists())
-        result = self.invoke('stop', '--run-dir', str(run))
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_stop_succeeds(run)
         self.assertEqual(json.loads((evidence / 'receipt.json').read_text())['status'], 'stopped')
         self.assertEqual(next(disposable.glob('.pivan-category-*')).read_bytes(), b'')
         self.assertNotIn('recoveryHold', launcher.read_receipt(run))
@@ -516,7 +524,7 @@ if __name__ == "__main__":'''))
         self.assertNotEqual(competing.returncode, 0)
         self.assertIn('writer/run busy', competing.stderr)
         self.assertFalse((disposable / 'competing').exists())
-        self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
+        self.assert_stop_succeeds(run)
         supervisor_pid = launcher.read_receipt(run)['supervisorPid']
         try:
             os.kill(supervisor_pid, 0)
@@ -733,8 +741,7 @@ if __name__ == "__main__":'''))
         receipt = dict(schema=launcher.SCHEMA, runDir=str(run), status='stopped', buildDir=str(old_target),
                        recoveryHold='historical observation', recoveryHoldError='historical failure')
         launcher.write_receipt(run, receipt)
-        result = self.invoke('stop', '--run-dir', str(run))
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_stop_succeeds(run)
         self.assertEqual(launcher.read_receipt(run), receipt)
         self.assertEqual((old_target / 'sentinel').read_text(), 'old compiled state')
 
@@ -749,8 +756,7 @@ if __name__ == "__main__":'''))
 
     def test_expected_clean_exit_after_readiness_stops_successfully(self):
         run = self.start_then_quit('quit', 'exit-after-ready')
-        result = self.invoke('stop', '--run-dir', str(run), '--expect-exit')
-        self.assertEqual(result.returncode, 0, result.stderr + self.diagnostics(run))
+        self.assert_stop_succeeds(run, '--expect-exit')
         receipt = launcher.read_receipt(run)
         self.assertEqual(receipt['status'], 'exited')
         self.assertEqual((receipt['launchExitCode'], receipt['exitPhase']), (0, 'after-readiness'))
@@ -758,8 +764,7 @@ if __name__ == "__main__":'''))
         self.assertNotIn('error', receipt)
         self.assertEqual(receipt['cleanup'], launcher.CLEANUP_CONFIRMED)
         self.assert_process_not_running(receipt['appPid'])
-        again = self.invoke('stop', '--run-dir', str(run), '--expect-exit')
-        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assert_stop_succeeds(run, '--expect-exit')
         self.assertEqual(launcher.read_receipt(run), receipt)
 
     def test_unexpected_or_unclean_exit_after_readiness_still_fails(self):
@@ -815,7 +820,7 @@ if __name__ == "__main__":'''))
         ordinary_config = json.loads((run / 'tmp/pivan-tauri-dev-ordinary.json').read_text())
         for property in ('alwaysOnTop', 'visible', 'focus', 'backgroundThrottling'):
             self.assertNotIn(property, ordinary_config['app']['windows'][0])
-        self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
+        self.assert_stop_succeeds(run)
         presented = self.start('presented', extra=('--present-window',))
         self.assertEqual(presented.returncode, 0, presented.stderr)
         run = self.scratch / 'presented'
@@ -884,13 +889,7 @@ if __name__ == "__main__":'''))
         self.assertFalse((run / 'home/hook-ran').exists())
         self.assertEqual(self.selection.read_text(), '{"workspaceRoot":"/sentinel/operator"}')
         self.assertFalse((self.home / 'hook-ran').exists())
-        stop = self.invoke('stop', '--run-dir', str(run))
-        self.assertEqual(
-            stop.returncode, 0,
-            f'stop stdout (tail): {stop.stdout[-4096:]!r}\n'
-            f'stop stderr (tail): {stop.stderr[-4096:]!r}\n'
-            + (self.diagnostics(run) if stop.returncode else ''),
-        )
+        self.assert_stop_succeeds(run)
         self.assertEqual(launcher.read_receipt(run)['status'], 'stopped')
         self.assert_process_not_running(receipt['appPid'])
         self.assertTrue((run / 'about.json').is_file())
@@ -924,12 +923,12 @@ if __name__ == "__main__":'''))
         self.assertEqual(second_start.returncode, 0, second_start.stderr)
         second = launcher.read_receipt(self.scratch / 'two')
         self.assertNotEqual(self.start('one').returncode, 0)
-        self.assertEqual(self.invoke('stop', '--run-dir', str(self.scratch / 'one')).returncode, 0)
+        self.assert_stop_succeeds(self.scratch / 'one')
         os.kill(second['appPid'], 0)
         self.assertEqual(launcher.read_receipt(self.scratch / 'two')['status'], 'ready')
         self.assertNotIn('harness', second)
         self.assertEqual(launcher.read_receipt(self.scratch / 'one')['harness']['mode'], 'source')
-        self.assertEqual(self.invoke('stop', '--run-dir', str(self.scratch / 'two')).returncode, 0)
+        self.assert_stop_succeeds(self.scratch / 'two')
 
     def test_preparation_failure_is_truthful_and_preserved(self):
         result = self.start(mode='prep-failure')
@@ -1004,7 +1003,7 @@ if __name__ == "__main__":'''))
         evidence = (run / 'launch.log').read_text()
         for stage in ('server bound', 'GET received', 'POST received'):
             self.assertIn('fake app: ' + stage, evidence)
-        self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
+        self.assert_stop_succeeds(run)
         self.assertIn('stopped', launcher.read_receipt(run)['cleanup'])
 
     def test_stalled_start_reports_stack_before_fixture_cleanup(self):
@@ -1030,6 +1029,24 @@ if __name__ == "__main__":'''))
         self.assertNotIn('sentinel-secret', evidence)
         self.assertLess(len(evidence), 4300)
         self.assertEqual(self.diagnostics(self.scratch / 'missing'), '')
+
+    def test_stop_failure_reports_bounded_output_and_run_diagnostics(self):
+        run = self.scratch / 'failed-stop'
+        run.mkdir()
+        (run / 'receipt.json').write_text('{"status":"failed"}')
+        (run / 'supervisor.log').write_text('supervisor-tail')
+        (run / 'child-env.json').write_text('{"OPENAI_API_KEY":"sentinel-secret"}')
+        stdout = 'discarded-stdout' + 'x' * 4096 + 'stdout-tail'
+        stderr = 'discarded-stderr' + 'y' * 4096 + 'stderr-tail'
+        with patch.object(self, 'invoke', return_value=subprocess.CompletedProcess([], 1, stdout, stderr)) as invoke:
+            with self.assertRaises(AssertionError) as failure:
+                self.assert_stop_succeeds(run, '--expect-exit')
+        invoke.assert_called_once_with('stop', '--run-dir', str(run), '--expect-exit')
+        message = str(failure.exception)
+        for marker in ('1 != 0', 'stdout-tail', 'stderr-tail', 'receipt.json', '"status":"failed"', 'supervisor-tail'):
+            self.assertIn(marker, message)
+        for marker in ('discarded-stdout', 'discarded-stderr', 'sentinel-secret'):
+            self.assertNotIn(marker, message)
 
     def test_source_dispatch_alias_argv_status_and_preserved_provenance(self):
         cli = self.source_package()
@@ -1058,7 +1075,7 @@ if __name__ == "__main__":'''))
         self.assertNotIn('literal', marker.read_text())
         self.assertLess(marker.stat().st_size, 2048)
         self.assertFalse((self.root / 'ambient-called').exists())
-        self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
+        self.assert_stop_succeeds(run)
         self.assertEqual(launcher.read_receipt(run)['harness'], harness)
         self.assertTrue(marker.exists())
         self.assertEqual(self.selection.read_text(), '{"workspaceRoot":"/sentinel/operator"}')
@@ -1086,7 +1103,7 @@ if __name__ == "__main__":'''))
         self.assertNotEqual(first['adapter'], second['adapter'])
         self.assertNotEqual(first['invocationMarker'], second['invocationMarker'])
         marker = Path(second['invocationMarker']).read_bytes()
-        self.assertEqual(self.invoke('stop', '--run-dir', str(self.scratch / 'one')).returncode, 0)
+        self.assert_stop_succeeds(self.scratch / 'one')
         self.assertEqual(Path(second['invocationMarker']).read_bytes(), marker)
         self.assertEqual(launcher.read_receipt(self.scratch / 'two')['status'], 'ready')
 
@@ -1169,7 +1186,7 @@ if __name__ == "__main__":'''))
                         env = json.loads((run / 'child-env.json').read_text())
                         self.assertEqual(env['PIVAN_PI_RPC_SOURCE'], 'system')
                         self.assertTrue((run / 'bin/pi').is_file())
-                        self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
+                        self.assert_stop_succeeds(run)
                         continue
                     argv = ['dev_smoke_launch.py', 'start', '--workspace', str(self.fixture),
                             '--scratch', str(self.scratch), '--instance', instance,
@@ -1207,7 +1224,7 @@ if __name__ == "__main__":'''))
                 self.assertFalse((run / 'bin/pi').exists())
                 env = json.loads((run / 'child-env.json').read_text())
                 self.assertNotIn('OPENAI_API_KEY', env)
-                self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
+                self.assert_stop_succeeds(run)
             else:
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('requires its disposable fixture', result.stderr)

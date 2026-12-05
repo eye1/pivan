@@ -1,9 +1,12 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseShell } from "../piExtensions/toolBoundaryParser";
 import { recognizeBashReads, type BashReadContext } from "../piExtensions/bashReadInference";
+import { pinShellParserClock } from "./factories/shellParserClock";
+
+beforeEach(pinShellParserClock);
 
 const parserRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../node_modules");
 

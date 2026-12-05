@@ -1,11 +1,14 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inferBashReads } from "../piExtensions/bashReadEstimate";
+import { pinShellParserClock } from "./factories/shellParserClock";
+
+beforeEach(pinShellParserClock);
 
 const parserRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../node_modules");
 const roots: string[] = [];
@@ -30,11 +33,7 @@ async function reads(root: string, command: string) {
 }
 
 describe("inferBashReads estimation", () => {
-  it("measures whole files, line ranges, heads and tails", async ({ onTestFinished }) => {
-    const parserClock = vi.spyOn(performance, "now").mockReturnValue(0);
-    onTestFinished(() => {
-      parserClock.mockRestore();
-    });
+  it("measures whole files, line ranges, heads and tails", async () => {
     const root = fixture();
     const path = join(root, "ten.txt");
     const result = await reads(
