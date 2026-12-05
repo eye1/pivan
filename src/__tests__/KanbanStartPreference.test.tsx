@@ -92,7 +92,7 @@ describe("successful Start workspace preference", () => {
     expect(localStorage.getItem(key)).toBeNull();
     submit();
     await closed();
-    expect(result.onStart).toHaveBeenCalledWith(task, expect.any(Object), undefined, {
+    expect(result.onStart).toHaveBeenCalledWith(task, undefined, undefined, {
       stayInKanban: true,
     });
     expect(open()).toBeChecked();
