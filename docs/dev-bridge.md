@@ -8,8 +8,8 @@ The bridge is local and opt-in:
 
 - Binds only to `127.0.0.1`.
 - Dev builds enable the full bridge by default; disable with `PIVAN_DEV_BRIDGE=0`.
-- Production builds expose only capture and bounded memory export by default; full production control needs the explicit `PIVAN_SMOKE_BRIDGE=1` opt-in. Read [Production bridge](dev-bridge/production.md) before capturing from or driving a production app.
-- Ports come from `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_SMOKE_BRIDGE_PORT`, `PIVAN_CAPTURE_BRIDGE_PORT`, or `PIVAN_PROD_BRIDGE_PORT`; default is `17654`. Capture port order is in [Screenshot capture](#screenshot-capture).
+- Production builds expose only capture and bounded memory export, not UI control. Read [Production bridge](dev-bridge/production.md) before capturing from a production app.
+- The listener uses `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_CAPTURE_BRIDGE_PORT`, then `PIVAN_PROD_BRIDGE_PORT`; default is `17654`. Client port order is in [Screenshot capture](#screenshot-capture).
 
 ## Scenario pages
 
@@ -20,10 +20,10 @@ Read a page when the task:
 - needs deterministic session content without a provider (text-stream measurements, saved operator-message counts, Indicators widget evidence, a nonpublishing guided Create capture): [Session and Cockpit fixtures](dev-bridge/session-fixtures.md).
 - changes Remote CI monitoring or repair, the Scheduler report, native Git background sync or Git comparison: [Git and CI fixtures](dev-bridge/git-ci-fixtures.md).
 - changes frame-dependent behavior such as animation, follow or scrolling, needs `--present-window` or `get-rendering-status`, or has a required assertion failing although capture works: [Live rendering and hidden WebView](dev-bridge/live-rendering.md).
-- must capture from or drive a production build: [Production bridge](dev-bridge/production.md).
+- must capture from a production build: [Production bridge](dev-bridge/production.md).
 - investigates memory growth or needs a manual diagnostic instance on a real workspace: [Memory diagnostics](dev-bridge/diagnostics.md).
 - needs the real app on fictional mock data, such as for screenshots: [Demo mode](dev-bridge/demo-mode.md).
-- wants the Pi bridge or first-run wizard helper scripts, the tooltip focus and Escape recipe, a synthetic image paste or a fixed GUI prompt read: [Helpers and small recipes](dev-bridge/helpers-and-recipes.md).
+- wants a deterministic Pi rename, first-run wizard setup, the tooltip focus and Escape recipe, a synthetic image paste or a fixed GUI prompt read: [Helpers and small recipes](dev-bridge/helpers-and-recipes.md).
 
 ## Quick path for task smoke
 
@@ -156,7 +156,7 @@ needs Screen Recording, proves live frame progress, or is equivalent to a Vite p
 SCREENSHOT=$(PIVAN_DEV_BRIDGE_PORT=18123 scripts/capture_app_window.sh)
 ```
 
-Port order: `PIVAN_CAPTURE_BRIDGE_PORT`, `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_PROD_BRIDGE_PORT`, `PIVAN_SMOKE_BRIDGE_PORT`, then `17654`; the helper prints `captureBridgePort=<port>` to stderr. `--help` never captures.
+Port order: `PIVAN_CAPTURE_BRIDGE_PORT`, `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_PROD_BRIDGE_PORT`, then `17654`; the helper prints `captureBridgePort=<port>` to stderr. `--help` never captures.
 
 Without an output argument, the helper creates a unique timestamp/UUID PNG under tooling-resolved canonical task scratch `evidence/screenshots/`; full task/workspace context is required. Explicit output paths remain supported for generic captures. Both methods use the backend's PNG validator and atomic writer, so partial files do not appear.
 `capture_app_window.sh` checks bridge health, requests the DOM method and prints the output path
@@ -293,10 +293,7 @@ Frontend:
 Scripts:
 
 - `scripts/dev_bridge.sh` — CLI wrapper for bridge commands.
-- `scripts/capture_app_window.sh` — production-owned screenshot capture helper.
-- `scripts/smoke_pi_bridge.sh` — minimal Pi/cockpit smoke helper.
-- `scripts/launch_prod_smoke_bridge.sh` — full production bridge opt-in helper.
-- `scripts/smoke_first_run_wizard.sh`
+- `scripts/capture_app_window.sh` — app-owned screenshot capture helper.
 
 Prefer semantic bridge commands over moving state into Redux just to make it scriptable. `dispatch` is an escape hatch for setup/debugging; happy-path smoke tests should use user-intent commands such as `open-cockpit`, `open-pi-session`, `send-pi-input`, or future semantic commands.
 

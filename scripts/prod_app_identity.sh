@@ -138,10 +138,9 @@ Screen Recording guidance:
   and TeamIdentifier is stable, do not ask the operator to re-add Pivan
   just because the script was rebuilt. Re-ask only after an actual screenshot
   denial/failure or a changed app path/signing identity.
-- Task smoke screenshots should use scripts/capture_app_window.sh so the stable
-  production Pivan app owns capture; dev builds are targets only.
-- Target-bundle/raw-binary fallback launches have less durable TCC identity; use
-  ./install-prod.sh and scripts/launch_prod_smoke_bridge.sh with PIVAN_PROD_APP_PATH
-  for production screenshot smoke.
+- Target-bundle/raw-binary fallback launches have less durable TCC identity.
+- For authorized production screenshot smoke, use the stable installed app with
+  ./launch-prod.sh, then scripts/capture_app_window.sh. App-owned DOM capture does
+  not need Screen Recording.
 GUIDANCE
 fi

@@ -39,7 +39,7 @@ def checkout(tmp_path):
         path = repo / "node_modules/.bin" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         executable(path, "exit 0\n")
-    for name in ("launch-dev.sh", "scripts/dev_bridge.sh", "scripts/smoke_pi_bridge.sh", "scripts/capture_app_window.sh"):
+    for name in ("launch-dev.sh", "scripts/dev_bridge.sh", "scripts/capture_app_window.sh"):
         executable(repo / name, "# wait-health\nexit 0\n")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()

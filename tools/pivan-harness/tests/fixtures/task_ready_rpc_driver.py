@@ -44,11 +44,7 @@ def create_tickets(workspace, root, message):
     for _ in range(2 if "multi" in idea else 1):
         persist_fixture(workspace)
         command = [sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-create-task-stub.py"), f"epics/{epic}", "ready-smoke", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "Ready smoke", "--json"]
-        if "attempt-recovery" in idea:
-            from task_creation_attempt_fixture import recover_attempt
-            result = recover_attempt(command, workspace, root, env)
-        else:
-            result = subprocess.run(command, cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
+        result = subprocess.run(command, cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
         if result.returncode:
             (root / "producer-error.log").write_text(result.stdout + result.stderr)
             raise RuntimeError("publication failed; see producer-error.log")

@@ -18,10 +18,10 @@ def test_actual_prompt_fixture_modes_use_only_operator_idea(monkeypatch):
     from task_ready_rpc_driver import rough_idea
     prompt = ("mandatory multi-ticket guidance and partial effects\n\n"
               "### Operator additions — rough idea from creation dialog\n\n"
-              "```text\nattempt-recovery\n```\n\nEnd of operator additions.\n\n"
+              "```text\nrename fixtures\n```\n\nEnd of operator additions.\n\n"
               "More mandatory incomplete/proposed guidance")
     idea = rough_idea(prompt)
-    assert "attempt-recovery" in idea
+    assert "rename fixtures" in idea
     assert not any(word in idea for word in ("multi", "partial", "incomplete", "proposed"))
     assert rough_idea("Operator's rough idea:\nmanual-race\n\nlegacy guidance") == "manual-race"
 

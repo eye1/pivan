@@ -69,7 +69,7 @@ is not a production-memory measurement.
 
 Use the production-safe memory diagnostic export when a `pivan://localhost` app is already running and memory is high enough that restarting would lose evidence. The export is read-only and bounded: it combines About/build identity, WebView origin, verified physical-footprint buckets and process identities, WebKit helper and direct Pi child buckets, redacted per-process summaries, aggregate and per-session DOM, session and activity counters, and bounded ownership observations. It does not include raw prompts, transcripts, tool bodies, file contents, secrets, full command lines, or unbounded activity payloads.
 
-From a production capture-only bridge or an isolated dev/prod-smoke bridge:
+From a production capture-only bridge or an isolated development bridge:
 
 ```bash
 scripts/dev_bridge.sh health

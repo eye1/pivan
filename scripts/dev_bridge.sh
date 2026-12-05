@@ -3,7 +3,7 @@ set -euo pipefail
 
 . "$(cd "$(dirname "$0")" && pwd -P)/python_runtime.sh"
 
-PORT=${PIVAN_DEV_BRIDGE_PORT:-${PIVAN_SMOKE_BRIDGE_PORT:-17654}}
+PORT=${PIVAN_DEV_BRIDGE_PORT:-17654}
 URL="http://127.0.0.1:${PORT}"
 
 usage() {
@@ -50,7 +50,7 @@ Details:
   scripts/dev_bridge.sh help results     response envelope, exit statuses, timeouts, modes
 
 Help is local and contacts no app.
-Port: PIVAN_DEV_BRIDGE_PORT, else PIVAN_SMOKE_BRIDGE_PORT, else 17654.
+Port: PIVAN_DEV_BRIDGE_PORT, else 17654.
 USAGE
 }
 
@@ -62,9 +62,9 @@ Usage: scripts/dev_bridge.sh help results
 
 How every bridge command reports its outcome.
 
-Target: http://127.0.0.1:<port>. The wrapper reads PIVAN_DEV_BRIDGE_PORT, then
-  PIVAN_SMOKE_BRIDGE_PORT, then uses 17654. A port only says that some app answers: compare
-  get-about-info with your launcher receipt before trusting results.
+Target: http://127.0.0.1:<port>. The wrapper reads PIVAN_DEV_BRIDGE_PORT or uses 17654.
+  A port only says that some app answers: compare get-about-info with your launcher receipt
+  before trusting results.
 
 Request: each command is a JSON object sent to POST /command. The full bridge passes it to the
   app frontend and waits for the frontend's result.
@@ -90,8 +90,8 @@ Timeouts: the app waits responseTimeoutMs (else timeoutMs, else 10000, or 30000 
   for the frontend result, limited to 1..120000 ms.
 
 Modes: development builds run the full bridge unless PIVAN_DEV_BRIDGE=0. Production builds run
-  capture-only by default, and the full bridge only when launched with PIVAN_SMOKE_BRIDGE=1
-  (docs/dev-bridge/production.md). Each command's help names the modes that accept it.
+  capture-only by default; disable it with PIVAN_CAPTURE_BRIDGE=0 (docs/dev-bridge/production.md).
+  Each command's help names the modes that accept it.
 
 Input: selector, click, key, scroll and value commands deliver synthetic DOM events. None is
   trusted native input. Ordinary capture-self still renders the DOM by default.
@@ -124,7 +124,7 @@ completes a get-state command.
 Arguments:
   timeout-ms  non-negative integer; default PIVAN_DEV_BRIDGE_WAIT_TIMEOUT_MS, else 60000.
 Mode: full bridge only.
-  Production's default mode refuses get-state, so this command times out there; use health.
+  Production capture-only mode refuses get-state, so this command times out there; use health.
 Result: the /health JSON on stdout, exit 0. Progress and diagnostics go to stderr.
 Failure: exit 1 when the deadline passes; exit 2 for a non-integer timeout or extra arguments.
 Limit: readiness is not identity, visibility or rendering. Confirm the instance with
@@ -271,7 +271,7 @@ Arguments:
                             workspaceRoot, buildMode, devInstanceId, devPort, devBridgePort and
                             commitSha. Compare it with the launcher receipt first.
   sample-ms                 integer 1..1000; default 250. The wrapper waits up to 10000 ms.
-Mode: development builds only. Production refuses it in both bridge modes.
+Mode: development builds only.
 Result: result has status, reason, sampleMs, callbackCount, elapsedMs, before/after
   visibility and focus, and expected/observed/final identity. "progress" and "stalled" both
   complete the observation (exit 0); neither is a smoke verdict.
