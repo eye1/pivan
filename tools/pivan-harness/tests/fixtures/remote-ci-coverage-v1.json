@@ -1,6 +1,7 @@
 {
   "metadata": {
     "schemaVersion": 1,
+    "classification": { "workType": "test", "area": "ci" },
     "modeType": "Dispatcher-managed",
     "autonomyLevel": "A3",
     "ownerSession": null,

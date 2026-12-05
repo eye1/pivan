@@ -477,7 +477,7 @@ def test_check_pins_nested_python_for_pr_bearing_terminal_verifier(tmp_path, mon
     assert not marker.exists()
     assert all(path.read_bytes() == content for path, content in before.items())
     task = root / "epics/E9999-test-epic/T0001-one"
-    (task / "kanban.json").write_text('{"schemaVersion":1}')
+    (task / "kanban.json").write_text('{"schemaVersion":1,"classification":{"workType":"test","area":"kanban"}}')
     rejected = check()
     assert rejected["exitCode"] != 0
     assert "schema drift" in rejected["stdout"] + rejected["stderr"]
