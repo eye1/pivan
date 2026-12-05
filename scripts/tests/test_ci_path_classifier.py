@@ -110,6 +110,29 @@ class TestCiPathClassifier(unittest.TestCase):
                     self.assertTrue(hosted.harness_ci, hosted)
                     self.assertIn(evaluate(hosted.files).profile, {"full", "harness"})
 
+    def test_local_ci_bytecode_inputs_keep_required_harness_coverage(self):
+        inputs = (
+            ".gitignore", "scripts/local-full-ci.sh", "scripts/local_full_ci_applicability.py",
+            "scripts/ci_path_classifier.py", "scripts/check_workspace_scaffold_drift.py",
+            "scripts/cargo_worktree.py", "scripts/cargo_worktree.sh",
+            "scripts/tests/test_local_full_ci_applicability.py",
+            "tools/pivan-harness/tests/ci/test_local_ci_regressions.py",
+            "scripts/harness_test_batches.py", "unknown.cfg",
+        )
+        original, edited = ("100644", "original"), ("100644", "edited")
+        for path in inputs:
+            initial = {path: original}
+            for change, before, after in (
+                ("edit", initial, {path: edited}),
+                ("delete", initial, {}),
+                ("rename with frontend edit", {**initial, "src/App.tsx": original},
+                 {"docs/renamed.md": original, "src/App.tsx": edited}),
+            ):
+                with self.subTest(path=path, change=change):
+                    hosted = classify_trees(before, after, self.fail)
+                    self.assertIn(path, hosted.files)
+                    self.assertTrue(hosted.harness_ci, hosted)
+
     def test_rust_only_runs_rust_jobs_not_node_or_harness(self):
         self.assert_jobs(
             ["src-tauri/src/lib.rs", "src-tauri/Cargo.toml"],

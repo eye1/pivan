@@ -55,7 +55,7 @@ def test_scaffold_integrity_enrollment_is_independent_of_heavyweight_domains():
         assert command in block
         assert "continue-on-error" not in block
         assert classification.index("id: classify") < classification.index(step)
-    for module in ("test_ci_path_classifier", "test_local_full_ci_applicability", "test_scaffold_ownership"):
+    for module in ("test_ci_path_classifier", "test_scaffold_ownership"):
         assert f"scripts.tests.{module}" in classification
     script = LOCAL_FULL_CI.read_text()
     integrity = script.index('step "Scaffold ownership"')
@@ -551,6 +551,15 @@ LOCAL_CI_MODULES = (
     "scripts.tests.test_rust_test_timing",
 )
 LOCAL_CI_ENROLLMENT = "tools/pivan-harness/tests/ci/test_local_ci_regressions.py"
+
+
+def test_push_routing_runs_only_fast_local_ci_applicability_cases():
+    step = WORKFLOW.read_text().split("      - name: Lightweight routing and ownership contracts\n", 1)[1]
+    command = step.splitlines()[0].removeprefix("        run: ")
+    module = "scripts.tests.test_local_full_ci_applicability"
+    assert [target for target in command.split() if target.startswith(module)] == [
+        f"{module}.TestLocalFullCiApplicability",
+    ]
 
 
 def test_local_ci_enrollment_matches_every_standalone_unittest_case():
