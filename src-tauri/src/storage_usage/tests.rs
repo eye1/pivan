@@ -1,4 +1,11 @@
 use super::*;
+use std::sync::atomic::AtomicU64;
+
+pub(super) fn advance_clock_and_wake(owner: &StorageUsageState, clock: &AtomicU64, seconds: u64) {
+    let _state = owner.0.state.lock().unwrap();
+    clock.store(seconds, Ordering::Release);
+    owner.0.wake.notify_all();
+}
 
 #[test]
 fn unknown_oldest_and_failed_ties_rotate_by_actual_attempt() {
@@ -137,7 +144,7 @@ fn same_root_old_generation_and_closed_results_are_rejected() {
 }
 #[test]
 fn real_owner_serializes_replacements_slow_scans_close_and_fake_clock_wake() {
-    use std::sync::{atomic::AtomicU64, mpsc};
+    use std::sync::mpsc;
     let owner = StorageUsageState::default();
     owner.0.state.lock().unwrap().worker_started = true;
     let clock = Arc::new(AtomicU64::new(0));
@@ -191,8 +198,7 @@ fn real_owner_serializes_replacements_slow_scans_close_and_fake_clock_wake() {
         .unwrap();
     assert_eq!(state.next_at, Some(base + INTERVAL));
     drop(state);
-    clock.store(7200, Ordering::Release);
-    owner.0.wake.notify_all();
+    advance_clock_and_wake(&owner, &clock, 7200);
     observed.recv_timeout(Duration::from_secs(3)).unwrap();
     assert!(observed.try_recv().is_err());
     release.send(()).unwrap();
@@ -207,8 +213,7 @@ fn real_owner_serializes_replacements_slow_scans_close_and_fake_clock_wake() {
     assert_eq!(state.next_at, Some(base + Duration::from_secs(7500)));
     drop(state);
     assert!(observed.try_recv().is_err());
-    clock.store(7500, Ordering::Release);
-    owner.0.wake.notify_all();
+    advance_clock_and_wake(&owner, &clock, 7500);
     observed.recv_timeout(Duration::from_secs(3)).unwrap();
     owner.shutdown();
     release.send(()).unwrap();

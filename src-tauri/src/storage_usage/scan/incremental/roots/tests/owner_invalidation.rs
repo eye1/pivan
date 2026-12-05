@@ -1,5 +1,5 @@
 use super::*;
-use crate::storage_usage::{run_with, StorageUsageState};
+use crate::storage_usage::{run_with, tests::advance_clock_and_wake, StorageUsageState};
 use std::sync::atomic::AtomicU64;
 use std::sync::mpsc;
 
@@ -89,8 +89,7 @@ fn four_category_surviving_child_changes_converge_at_real_owner_opportunities() 
     };
     let initial = receive.recv_timeout(Duration::from_secs(3)).unwrap().1;
     published(310);
-    clock.store(1810, Ordering::Release);
-    owner.0.wake.notify_all();
+    advance_clock_and_wake(&owner, &clock, 1810);
     assert_eq!(
         receive.recv_timeout(Duration::from_secs(3)).unwrap(),
         (1810, initial)
@@ -111,11 +110,9 @@ fn four_category_surviving_child_changes_converge_at_real_owner_opportunities() 
         }
     }
     assert!(receive.try_recv().is_err());
-    clock.store(2119, Ordering::Release);
-    owner.0.wake.notify_all();
+    advance_clock_and_wake(&owner, &clock, 2119);
     assert!(receive.try_recv().is_err());
-    clock.store(2120, Ordering::Release);
-    owner.0.wake.notify_all();
+    advance_clock_and_wake(&owner, &clock, 2120);
     let (at, after) = receive.recv_timeout(Duration::from_secs(3)).unwrap();
     assert_eq!(at, 2120);
     published(2430);
@@ -211,8 +208,7 @@ fn warm_external_deletion_converges_through_real_owner_cooldown_and_passive_read
         (0, Some(expected_disposable))
     );
     published(310);
-    clock.store(310, Ordering::Release);
-    owner.0.wake.notify_all();
+    advance_clock_and_wake(&owner, &clock, 310);
     assert_eq!(
         receive.recv_timeout(Duration::from_secs(3)).unwrap(),
         (310, Some(expected_disposable))
@@ -229,11 +225,9 @@ fn warm_external_deletion_converges_through_real_owner_cooldown_and_passive_read
         );
     }
     assert!(receive.try_recv().is_err());
-    clock.store(619, Ordering::Release);
-    owner.0.wake.notify_all();
+    advance_clock_and_wake(&owner, &clock, 619);
     assert!(receive.try_recv().is_err());
-    clock.store(620, Ordering::Release);
-    owner.0.wake.notify_all();
+    advance_clock_and_wake(&owner, &clock, 620);
     assert_eq!(
         receive.recv_timeout(Duration::from_secs(3)).unwrap(),
         (620, Some(0))
