@@ -884,7 +884,13 @@ if __name__ == "__main__":'''))
         self.assertFalse((run / 'home/hook-ran').exists())
         self.assertEqual(self.selection.read_text(), '{"workspaceRoot":"/sentinel/operator"}')
         self.assertFalse((self.home / 'hook-ran').exists())
-        self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
+        stop = self.invoke('stop', '--run-dir', str(run))
+        self.assertEqual(
+            stop.returncode, 0,
+            f'stop stdout (tail): {stop.stdout[-4096:]!r}\n'
+            f'stop stderr (tail): {stop.stderr[-4096:]!r}\n'
+            + (self.diagnostics(run) if stop.returncode else ''),
+        )
         self.assertEqual(launcher.read_receipt(run)['status'], 'stopped')
         self.assert_process_not_running(receipt['appPid'])
         self.assertTrue((run / 'about.json').is_file())
