@@ -29,21 +29,14 @@ impl Fixture {
         }
         f
     }
-    fn scan(&self, proof: Result<Proof, String>) -> [Category; 6] {
+    fn scan(&self) -> [Category; 6] {
         measure(
             &self.workspace,
             Some(&self.repos),
             Some(&self.trees),
-            proof,
             &AtomicBool::new(false),
         )
     }
-}
-fn proof() -> Result<Proof, String> {
-    Ok(Proof {
-        targets: vec![],
-        complete: true,
-    })
 }
 fn blocks(path: &Path) -> u64 {
     fs::symlink_metadata(path).unwrap().blocks() * 512
@@ -65,7 +58,13 @@ fn allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only() {
     symlink(&outside, repo.join("outside alias")).unwrap();
     symlink(&repo, f.workspace.join("scratch.noindex/source-worktree")).unwrap();
     fs::write(f.workspace.join("epics/packet.md"), b"unchanged").unwrap();
-    let result = f.scan(proof());
+    let disposable = f.workspace.join("scratch.noindex/E0005/T0001/disposable");
+    let orphan = f.workspace.join("scratch.noindex/orphan/disposable");
+    fs::create_dir_all(&disposable).unwrap();
+    fs::create_dir_all(&orphan).unwrap();
+    fs::write(disposable.join("build"), vec![2; 8192]).unwrap();
+    fs::write(orphan.join("recovery"), vec![3; 16384]).unwrap();
+    let result = f.scan();
     let expected = blocks(&repo)
         + blocks(&repo.join(".git"))
         + blocks(&repo.join("node_modules"))
@@ -76,10 +75,19 @@ fn allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only() {
     assert!(blocks(&sparse) < fs::metadata(&sparse).unwrap().len());
     assert_eq!(result[3].allocated_bytes, Some(0));
     assert_eq!(
+        result[4].allocated_bytes,
+        Some(blocks(&disposable) + blocks(&disposable.join("build")))
+    );
+    assert_eq!(
         result[5].allocated_bytes,
         Some(
             blocks(&f.workspace.join("scratch.noindex"))
                 + blocks(&f.workspace.join("scratch.noindex/source-worktree"))
+                + blocks(&f.workspace.join("scratch.noindex/E0005"))
+                + blocks(&f.workspace.join("scratch.noindex/E0005/T0001"))
+                + blocks(&f.workspace.join("scratch.noindex/orphan"))
+                + blocks(&orphan)
+                + blocks(&orphan.join("recovery"))
         )
     );
     assert!(result.iter().all(|c| c.status == "complete"));
@@ -100,56 +108,6 @@ fn allocated_sparse_hidden_ignored_hardlinks_and_no_follow_are_read_only() {
 }
 
 #[test]
-fn physical_disposable_is_independent_of_absent_stale_or_unavailable_proof() {
-    let f = Fixture::new();
-    let target = f.workspace.join("scratch.noindex/E0005/T0001/disposable");
-    let orphan = f.workspace.join("scratch.noindex/orphan/disposable");
-    fs::create_dir_all(&target).unwrap();
-    fs::create_dir_all(&orphan).unwrap();
-    fs::write(target.join("build"), vec![2; 8192]).unwrap();
-    fs::write(orphan.join("recovery"), vec![3; 16384]).unwrap();
-    let info = fs::metadata(&target).unwrap();
-    let result = f.scan(Ok(Proof {
-        targets: vec![ProofTarget {
-            path: target.clone(),
-            device: info.dev(),
-            inode: info.ino(),
-        }],
-        complete: true,
-    }));
-    assert_eq!(
-        result[4].allocated_bytes,
-        Some(blocks(&target) + blocks(&target.join("build")))
-    );
-    let stale = f.scan(Ok(Proof {
-        targets: vec![ProofTarget {
-            path: target,
-            device: info.dev(),
-            inode: info.ino() + 1,
-        }],
-        complete: true,
-    }));
-    let absent = f.scan(proof());
-    let unavailable = f.scan(Err("unsupported proof".into()));
-    for rows in [stale, absent, unavailable] {
-        assert!(rows.iter().all(|r| r.status == "complete"));
-        assert_eq!(rows[4].allocated_bytes, result[4].allocated_bytes);
-        assert_eq!(rows[5].allocated_bytes, result[5].allocated_bytes);
-    }
-    assert_eq!(
-        result[5].allocated_bytes,
-        Some(
-            blocks(&f.workspace.join("scratch.noindex"))
-                + blocks(&f.workspace.join("scratch.noindex/E0005"))
-                + blocks(&f.workspace.join("scratch.noindex/E0005/T0001"))
-                + blocks(&f.workspace.join("scratch.noindex/orphan"))
-                + blocks(&orphan)
-                + blocks(&orphan.join("recovery"))
-        )
-    );
-}
-
-#[test]
 fn app_wide_sources_and_workspace_local_data_do_not_mix() {
     let f = Fixture::new();
     fs::create_dir_all(f.repos.join("another-workspace/.git")).unwrap();
@@ -159,7 +117,7 @@ fn app_wide_sources_and_workspace_local_data_do_not_mix() {
     let other = f._temp.path().join("other-workspace/epics");
     fs::create_dir_all(&other).unwrap();
     fs::write(other.join("not selected"), vec![6; 65536]).unwrap();
-    let result = f.scan(proof());
+    let result = f.scan();
     assert!(result[0].allocated_bytes.unwrap() >= 16384);
     assert!(result[1].allocated_bytes.unwrap() >= 32768);
     assert_eq!(
@@ -175,7 +133,6 @@ fn unsafe_roots_overlap_symlink_ancestors_and_budgets_are_not_complete_zero() {
         &f.workspace,
         Some(&f.workspace),
         Some(&f.trees),
-        proof(),
         &AtomicBool::new(false),
     );
     assert!(overlap
@@ -187,7 +144,6 @@ fn unsafe_roots_overlap_symlink_ancestors_and_budgets_are_not_complete_zero() {
         &f.workspace,
         Some(&alias),
         Some(&f.trees),
-        proof(),
         &AtomicBool::new(false),
     );
     assert_eq!(result[0].status, "unavailable");
@@ -195,7 +151,6 @@ fn unsafe_roots_overlap_symlink_ancestors_and_budgets_are_not_complete_zero() {
         &f.workspace,
         Some(&f.repos),
         Some(&f.trees),
-        proof(),
         &AtomicBool::new(false),
         0,
     );
@@ -207,7 +162,6 @@ fn unsafe_roots_overlap_symlink_ancestors_and_budgets_are_not_complete_zero() {
         &f.workspace,
         Some(&f.repos),
         Some(&f.trees),
-        proof(),
         &AtomicBool::new(true),
     );
     assert!(cancelled[2].allocated_bytes.is_none());
@@ -224,7 +178,6 @@ fn ordered_exhaustion_makes_progress_without_freshening_skipped_rows() {
         &f.workspace,
         Some(&f.repos),
         Some(&f.trees),
-        proof(),
         &cancel,
         (super::super::work_order(&rows), 1, MAX_TIME),
     );
@@ -237,7 +190,6 @@ fn ordered_exhaustion_makes_progress_without_freshening_skipped_rows() {
         &f.workspace,
         Some(&f.repos),
         Some(&f.trees),
-        proof(),
         &cancel,
         ([5, 0, 1, 2, 3], 1, MAX_TIME),
     );
@@ -252,7 +204,6 @@ fn ordered_exhaustion_makes_progress_without_freshening_skipped_rows() {
         &f.workspace,
         Some(&f.repos),
         Some(&f.trees),
-        proof(),
         &cancel,
         (super::super::work_order(&rows), 1, MAX_TIME),
     );
@@ -262,7 +213,6 @@ fn ordered_exhaustion_makes_progress_without_freshening_skipped_rows() {
         &f.workspace,
         Some(&f.repos),
         Some(&f.trees),
-        proof(),
         &cancel,
         ([5, 3, 2, 1, 0], usize::MAX, Duration::ZERO),
     );
@@ -287,24 +237,12 @@ fn reordered_shared_inodes_and_coupled_scratch_are_disjoint_even_after_partial_c
         f.workspace.join("scratch.noindex/evidence-link"),
     )
     .unwrap();
-    let metadata = fs::metadata(&target).unwrap();
-    let make_proof = || {
-        Ok(Proof {
-            complete: true,
-            targets: vec![ProofTarget {
-                path: target.clone(),
-                device: metadata.dev(),
-                inode: metadata.ino(),
-            }],
-        })
-    };
     let cancel = AtomicBool::new(false);
     let scan = |order, max_entries| {
         measure_with_budget(
             &f.workspace,
             Some(&f.repos),
             Some(&f.trees),
-            make_proof(),
             &cancel,
             (order, max_entries, MAX_TIME),
         )
@@ -374,7 +312,7 @@ fn git_pointer_files_and_aliases_never_follow_common_or_outside_data() {
     fs::create_dir(&alias).unwrap();
     symlink(f.repos.join("primary/.git"), alias.join(".git")).unwrap();
     fs::write(alias.join("not admitted"), vec![8; 8192]).unwrap();
-    let result = f.scan(proof());
+    let result = f.scan();
     assert_eq!(
         result[0].allocated_bytes,
         Some(blocks(&f.repos.join("primary")) + blocks(&f.repos.join("primary/.git")))
@@ -477,20 +415,6 @@ fn checked_allocations_cannot_cross_json_integer_precision() {
 const MAX_ENTRIES: usize = 2_000_000;
 
 pub(super) const MAX_TIME: Duration = Duration::from_secs(60);
-
-#[allow(dead_code)]
-#[derive(Clone, Debug)]
-struct ProofTarget {
-    path: PathBuf,
-    device: u64,
-    inode: u64,
-}
-
-#[allow(dead_code)]
-pub(super) struct Proof {
-    targets: Vec<ProofTarget>,
-    pub complete: bool,
-}
 
 struct Scan<'a> {
     cancelled: &'a AtomicBool,
@@ -777,24 +701,15 @@ pub(super) fn measure(
     workspace: &Path,
     repositories: Option<&Path>,
     worktrees: Option<&Path>,
-    proof: Result<Proof, String>,
     cancelled: &AtomicBool,
 ) -> [Category; 6] {
-    measure_with_limit(
-        workspace,
-        repositories,
-        worktrees,
-        proof,
-        cancelled,
-        MAX_ENTRIES,
-    )
+    measure_with_limit(workspace, repositories, worktrees, cancelled, MAX_ENTRIES)
 }
 
 fn measure_with_limit(
     workspace: &Path,
     repositories: Option<&Path>,
     worktrees: Option<&Path>,
-    proof: Result<Proof, String>,
     cancelled: &AtomicBool,
     max_entries: usize,
 ) -> [Category; 6] {
@@ -802,7 +717,6 @@ fn measure_with_limit(
         workspace,
         repositories,
         worktrees,
-        proof,
         cancelled,
         ([0, 1, 2, 3, 5], max_entries, MAX_TIME),
     )
@@ -812,7 +726,6 @@ fn measure_with_budget(
     workspace: &Path,
     repositories: Option<&Path>,
     worktrees: Option<&Path>,
-    _proof: Result<Proof, String>,
     cancelled: &AtomicBool,
     (order, max_entries, max_time): ([usize; 5], usize, Duration),
 ) -> [Category; 6] {

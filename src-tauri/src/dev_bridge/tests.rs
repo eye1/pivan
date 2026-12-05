@@ -2,8 +2,9 @@ use super::{bridge_endpoints, bridge_mode_for_env, is_capture_only_safe_command,
 
 #[test]
 fn debug_bridge_defaults_to_full_control() {
+    assert_eq!(bridge_mode_for_env(true, None, None), BridgeMode::Full);
     assert_eq!(
-        bridge_mode_for_env(true, None, None, None),
+        bridge_mode_for_env(true, Some("1"), Some("0")),
         BridgeMode::Full
     );
 }
@@ -11,45 +12,27 @@ fn debug_bridge_defaults_to_full_control() {
 #[test]
 fn debug_bridge_can_be_disabled() {
     assert_eq!(
-        bridge_mode_for_env(true, Some("0"), None, None),
+        bridge_mode_for_env(true, Some("0"), Some("1")),
         BridgeMode::Disabled
     );
 }
 
 #[test]
-fn release_bridge_defaults_to_capture_only() {
-    assert_eq!(
-        bridge_mode_for_env(false, None, None, None),
-        BridgeMode::CaptureOnly
-    );
-}
-
-#[test]
-fn release_ignores_generic_dev_bridge_flag() {
-    assert_eq!(
-        bridge_mode_for_env(false, Some("1"), None, None),
-        BridgeMode::CaptureOnly
-    );
-    assert_eq!(
-        bridge_mode_for_env(false, Some("true"), None, None),
-        BridgeMode::CaptureOnly
-    );
-    assert_eq!(
-        bridge_mode_for_env(false, Some("0"), None, None),
-        BridgeMode::CaptureOnly
-    );
-}
-
-#[test]
-fn release_full_bridge_requires_explicit_smoke_opt_in() {
-    assert_eq!(
-        bridge_mode_for_env(false, None, Some("1"), None),
-        BridgeMode::Full
-    );
-    assert_eq!(
-        bridge_mode_for_env(false, Some("1"), Some("true"), None),
-        BridgeMode::Full
-    );
+fn release_bridge_is_capture_only_unless_capture_is_disabled() {
+    for dev_flag in [None, Some("0"), Some("1"), Some("true")] {
+        for capture_flag in [None, Some("1"), Some("true"), Some("unexpected")] {
+            assert_eq!(
+                bridge_mode_for_env(false, dev_flag, capture_flag),
+                BridgeMode::CaptureOnly
+            );
+        }
+        for disabled in ["0", "false", "FALSE", "no", "NO", "off", "OFF"] {
+            assert_eq!(
+                bridge_mode_for_env(false, dev_flag, Some(disabled)),
+                BridgeMode::Disabled
+            );
+        }
+    }
 }
 
 #[test]
@@ -75,18 +58,6 @@ fn native_snapshots_have_transport_headroom_without_changing_dom_defaults() {
     assert_eq!(
         response_timeout_ms(&json!({"type": "demo-capture", "responseTimeoutMs": 60_000})),
         60_000
-    );
-}
-
-#[test]
-fn release_capture_bridge_can_be_disabled() {
-    assert_eq!(
-        bridge_mode_for_env(false, Some("0"), Some("0"), Some("0")),
-        BridgeMode::Disabled
-    );
-    assert_eq!(
-        bridge_mode_for_env(false, Some("1"), None, Some("false")),
-        BridgeMode::Disabled
     );
 }
 

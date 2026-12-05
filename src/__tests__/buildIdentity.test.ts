@@ -33,6 +33,7 @@ describe("build and install identity", () => {
     expect(installProd).toContain("Checkout source identity: git_sha=");
     expect(installProd).toContain("--skip-build selected; checkout source identity may not match");
     expect(installProd).toContain("scripts/prod_app_identity.sh --app");
-    expect(installProd).toContain("scripts/launch_prod_smoke_bridge.sh");
+    expect(installProd).toContain("./launch-prod.sh");
+    expect(installProd).toContain("capture-only bridge with: scripts/capture_app_window.sh");
   });
 });

@@ -91,18 +91,8 @@ fn pi_auth_check_status(
     pi_command: &pi_runtime::PiCommandSpec,
     target: PiAuthTarget,
 ) -> PrerequisiteCheckResult {
-    let (mode_flag, target_value) = match &target {
-        PiAuthTarget::Model(model) => ("--model", model.as_str()),
-        PiAuthTarget::Provider(provider) => ("--provider", provider.as_str()),
-    };
-    let args = [
-        "auth",
-        "check",
-        mode_flag,
-        target_value,
-        "--json",
-        "--no-refresh",
-    ];
+    let PiAuthTarget::Model(model) = target;
+    let args = ["auth", "check", "--model", &model, "--json", "--no-refresh"];
     let run = run_pi_command(pi_command, &args, None, PI_AUTH_CHECK_TIMEOUT);
     map_pi_auth_check_run(&run)
 }

@@ -59,7 +59,6 @@ impl Fixture {
             &self.workspace,
             Some(&self.repos),
             Some(&self.trees),
-            Err("No deletion proof required for physical observation".into()),
             &AtomicBool::new(false),
         )
     }

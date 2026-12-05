@@ -2,7 +2,7 @@
 
 ← [Dev bridge runbook](../dev-bridge.md)
 
-Read this page for a ready-made helper script or one of the small recipes below. The runbook's launch, isolation and [evidence](../dev-bridge.md#smoke-evidence-contract) rules apply. Raw commands here have no wrapper form; send them with `scripts/dev_bridge.sh raw` (see `scripts/dev_bridge.sh help raw`).
+Read this page for one of the small smoke recipes below. The runbook's launch, isolation and [evidence](../dev-bridge.md#smoke-evidence-contract) rules apply. Raw commands here have no wrapper form; send them with `scripts/dev_bridge.sh raw` (see `scripts/dev_bridge.sh help raw`).
 
 ## Quit confirmation (development only)
 
@@ -10,40 +10,21 @@ Send `raw '{"type":"request-quit","source":"menu"}'` to exercise the native user
 
 ## Minimal Pi bridge smoke
 
-`smoke_pi_bridge.sh` drives the bridge selected by `scripts/dev_bridge.sh`, then captures via the selected app's self-snapshot endpoint. It waits for health, opens the cockpit, opens a Pi session, sends a prompt, and captures the app DOM.
-
-```bash
-SCREENSHOT="tmp/screenshots/T0123-pi-bridge-smoke-$(date +%Y%m%d-%H%M%S).png"
-PIVAN_DEV_BRIDGE_PORT=18123 \
-PIVAN_CAPTURE_BRIDGE_PORT=17654 \
-PIVAN_SMOKE_WINDOW_OWNER="Pivan Dev t0123" \
-  scripts/smoke_pi_bridge.sh "$SCREENSHOT" \
-  "Smoke test: reply with exactly 'pivan smoke ok' and do not edit files."
-```
-
-For deterministic UI-only smoke that avoids model/API dependency, use a local slash command:
+In the [owned development instance](../dev-bridge.md#quick-path-for-task-smoke), use the local `/name` command to rename a Pi session without sending a model prompt. Set `PIVAN_DEV_BRIDGE_PORT` to the verified instance's port:
 
 ```bash
 scripts/dev_bridge.sh wait-health
 scripts/dev_bridge.sh open-cockpit
 scripts/dev_bridge.sh open-pi-session
-sleep 3
 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
+scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 10000 '.pi-session-tab-button.active'
 ```
 
-Expected state: cockpit is open, a Pi tab exists, and the active tab label is `SmokeBridge`.
+The cockpit should be open with `SmokeBridge` selected in Sidebar AI Sessions. Use the [capture helper](../dev-bridge.md#screenshot-capture) to inspect the result.
 
-## Wizard smoke helper
+## First-run wizard smoke
 
-To smoke first-run setup without mutating a real workspace or Pi global config, launch an isolated dev app with a missing workspace root and run:
-
-```bash
-PIVAN_DEV_INSTANCE_ID=t0270 PIVAN_DEV_PORT=15270 PIVAN_DEV_BRIDGE_PORT=18270 \
-  PIVAN_WORKSPACE_ROOT=/tmp/pivan-missing-t0270 ./launch-dev.sh
-PIVAN_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
-```
-
-The helper validates the wizard/prerequisite/Pi-readiness path, invalid-folder handling, and clone-confirmation surface without running `git clone`.
+Use the [isolated foreground launch](diagnostics.md#operator-driven-manual-diagnostic-instance) with a fresh private profile, unused ports and `WORKSPACE` pointing to a **nonexistent** path under your scratch root instead of a real workspace. With no saved selection, the app should open the wizard. In a separate shell, point the bridge at that instance and check `.workspace-setup-wizard` and `.pi-readiness-panel`. Check the folder and clone setup surfaces without selecting a real workspace, running a clone or changing Pi settings. Stop only the foreground instance you launched.
 
 ## Tooltip focus and Escape smoke (full bridge only)
 
