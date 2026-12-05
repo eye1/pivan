@@ -960,7 +960,7 @@ The native registry/start-authority graph is acyclic at the protected seam:
 
 ```text
 transport::StartAuthority → task_start::StartClaim
-transport → pi_rpc_ops::{PiRpcStartup, RpcGlobalState}
+transport → pi_rpc_ops::{PiRpcStartRequest, LaunchOriginInput, RpcGlobalState}
 task_start_ops → RpcGlobalState::{start_channel, start_channels, creator_channel, creator_channels}
 pi_rpc_ops → task_start::{StartClaim, Channel} → application::task_authority::start
 pi_rpc_ops::delegation → task_start::Channel::{renew_delegation, link_successor}
@@ -973,10 +973,12 @@ channel outside the registry lock and installs it only while that generation and
 that channel are still current. Revoked origins stay in the handle, bounded to 16,
 for exact-request observation.
 
-`StartAuthority` is the unchanged outer command envelope; `StartClaim` belongs to
-the existing native authority owner. Neither grants permission. The single native
-registry clones channel observations and releases its mutex before callers acquire
-channel locks or perform blocking work. No new registry, forwarding module, trait
+`StartAuthority` is the outer command envelope; `StartClaim` belongs to the
+existing native authority owner. Native startup resolves `LaunchOriginInput` once
+to `LaunchOrigin`, rejecting incompatible origins before acquiring ownership or
+admitting the worker. Resolution selects a launch path, not permission. The single
+native registry clones channel observations and releases its mutex before callers
+acquire channel locks or perform blocking work. No new registry, forwarding module, trait
 container or inner framework dependency is introduced.
 
 The native launch still holds admission, revalidates the supplied claim inside the

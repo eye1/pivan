@@ -133,6 +133,241 @@ fn pi_rpc_command_args_disable_extension_discovery_and_load_pivan_guard() {
 }
 
 #[test]
+fn incompatible_origins_are_refused_before_ownership_admission_or_provisioning() {
+    let _env = env_guard();
+    let fixture = tempdir().unwrap();
+    let fixture_root = fixture.path().canonicalize().unwrap();
+    let workspace = fixture_root.join("workspace");
+    let home = fixture_root.join("home");
+    fs::create_dir_all(workspace.join("epics")).unwrap();
+    fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
+    fs::write(workspace.join("README.md"), "Fixture").unwrap();
+    fs::write(workspace.join("AGENTS.md"), "Fixture").unwrap();
+    fs::create_dir(&home).unwrap();
+    let _workspace = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, &home);
+    assert_eq!(current_workspace_root().unwrap(), workspace);
+    let support = pivan_app_support_dir().unwrap();
+    let app = tauri::test::mock_builder()
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    let state = RpcGlobalState::new();
+    let claim = crate::task_start::StartClaim {
+        session_id: "caller".into(),
+        request_id: "claim".into(),
+    };
+    let repair_error = "Repair Start cannot carry another origin; no authority fallback";
+    let creator_error = "Creator request cannot carry task Start/Resume authority";
+    for (repair, creator, task_start, successor, shell, file, expected) in [
+        (true, false, true, false, false, false, repair_error),
+        (true, false, false, true, false, false, repair_error),
+        (true, true, false, false, false, false, repair_error),
+        (true, true, true, true, true, true, repair_error),
+        (false, true, true, false, false, false, creator_error),
+        (false, true, false, true, false, false, creator_error),
+        (false, true, false, false, true, false, creator_error),
+        (false, true, false, false, false, true, creator_error),
+    ] {
+        let error = spawn_rpc_session(
+            "refused",
+            None,
+            PiRpcStartRequest {
+                display_type: None,
+                session_file_path: file.then_some("/unused.jsonl"),
+                authority: LaunchOriginInput {
+                    repair_start_key: repair.then_some("repair"),
+                    creator_claim: creator.then_some(&claim),
+                    task_start_claim: task_start.then_some(&claim),
+                    successor_request_id: successor.then_some("successor"),
+                },
+            },
+            shell.then(PiRpcShellContextInput::default),
+            app.handle().clone(),
+            state.0.clone(),
+            1,
+        )
+        .unwrap_err();
+        assert_eq!(error, expected);
+        assert!(!support.exists());
+        assert!(!workspace.join("scratch.noindex").exists());
+        assert!(state.0.lock().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn launch_origin_resolves_once_with_task_start_claim_precedence() {
+    let claim = crate::task_start::StartClaim {
+        session_id: "caller".into(),
+        request_id: "claim".into(),
+    };
+    assert!(matches!(
+        LaunchOriginInput::default().resolve(true, true),
+        Ok(LaunchOrigin::Ordinary)
+    ));
+    assert!(
+        matches!(LaunchOriginInput { creator_claim: Some(&claim), ..Default::default() }.resolve(false, false),
+        Ok(LaunchOrigin::Creator(found)) if std::ptr::eq(found, &claim))
+    );
+    assert!(matches!(
+        LaunchOriginInput {
+            repair_start_key: Some("repair"),
+            ..Default::default()
+        }
+        .resolve(true, true),
+        Ok(LaunchOrigin::Repair("repair"))
+    ));
+    assert!(matches!(
+        LaunchOriginInput {
+            successor_request_id: Some("successor"),
+            ..Default::default()
+        }
+        .resolve(true, true),
+        Ok(LaunchOrigin::Successor("successor"))
+    ));
+    assert!(
+        matches!(LaunchOriginInput { task_start_claim: Some(&claim), successor_request_id: Some("successor"), ..Default::default() }.resolve(true, true),
+        Ok(LaunchOrigin::TaskStart(found)) if std::ptr::eq(found, &claim))
+    );
+}
+
+#[test]
+fn session_command_preserves_args_environment_cwd_and_process_group() {
+    let _env = env_guard();
+    let home = tempdir().unwrap();
+    let _home = HomeGuard::set(home.path());
+    let workspace = home.path();
+    let guard = workspace.join("guard.ts");
+    let config = workspace.join("guard.json");
+    let skills = workspace.join("skill package");
+    let context = workspace.join("shell.sh");
+    let repos = workspace.join("repositories");
+    let worktrees = workspace.join("worktrees");
+    let created = workspace.join("created");
+    let successor = workspace.join("successor");
+    let start = workspace.join("start");
+    let child_script = "exec /bin/ps -o pgid= -p \"$$\"";
+
+    for source in ["bundled", "system"] {
+        for has_channels in [true, false] {
+            let spec = pi_runtime::PiCommandSpec {
+                source: source.into(),
+                program: "/bin/sh".into(),
+                args_prefix: vec!["-c".into(), child_script.into(), "pi".into()],
+                pi_path: "/bundle/a/b/c/d/e/cli.js".into(),
+            };
+            let mut command = assemble_session_command(
+                &spec,
+                session_command_args(
+                    has_channels.then_some("/retained session.jsonl"),
+                    &guard,
+                    &skills,
+                ),
+                SessionCommandEnvironment {
+                    workspace_root: workspace,
+                    repositories_root: &repos,
+                    worktree_root: &worktrees,
+                    shell_context_path: &context,
+                    guard_config: &config,
+                    skill_package: &skills,
+                    task_created_channel: has_channels.then_some(created.as_path()),
+                    successor_channel: has_channels.then_some(successor.as_path()),
+                    start_channel: has_channels.then_some(start.as_path()),
+                },
+            )
+            .unwrap();
+            let mut expected_args = vec!["-c".into(), child_script.into(), "pi".into()];
+            if has_channels {
+                expected_args.extend(["--session".into(), "/retained session.jsonl".into()]);
+            }
+            expected_args.extend(pi_rpc_command_args(&guard, &skills));
+            assert_eq!(
+                command
+                    .get_args()
+                    .map(|arg| arg.to_str().unwrap())
+                    .collect::<Vec<_>>(),
+                expected_args
+            );
+            assert_eq!(command.get_current_dir(), Some(workspace));
+
+            let expected_env = std::collections::BTreeMap::from([
+                (
+                    "PATH",
+                    Some(
+                        crate::managed_python::child_path(&context, &pi_rpc_child_path().unwrap())
+                            .into(),
+                    ),
+                ),
+                (
+                    "PIVAN_TOOL_BOUNDARY_GUARD_CONFIG",
+                    Some(config.as_os_str().to_owned()),
+                ),
+                (
+                    "PIVAN_BUILTIN_SKILLS_ROOT",
+                    Some(skills.join(".agents/skills").into_os_string()),
+                ),
+                (
+                    "PIVAN_WORKSPACE_ROOT",
+                    Some(workspace.as_os_str().to_owned()),
+                ),
+                ("PIVAN_SOURCE_AVAILABLE", Some("0".into())),
+                ("PIVAN_TERMINAL_READINESS_CAPABILITY", None),
+                (
+                    "PIVAN_REPOSITORIES_ROOT",
+                    Some(repos.as_os_str().to_owned()),
+                ),
+                (
+                    "PIVAN_WORKTREE_ROOT",
+                    Some(worktrees.as_os_str().to_owned()),
+                ),
+                (
+                    "PIVAN_HARNESS_PYTHON",
+                    Some(INSTALLED_HARNESS_PYTHON.into()),
+                ),
+                ("BASH_ENV", Some(context.as_os_str().to_owned())),
+                (
+                    "PIVAN_TOOL_BOUNDARY_EXECUTION_CONTEXT",
+                    Some(
+                        context
+                            .with_extension("boundary-context.json")
+                            .into_os_string(),
+                    ),
+                ),
+                (
+                    "PIVAN_TOOL_BOUNDARY_PARSER_ROOT",
+                    (source == "bundled").then(|| "/bundle/a".into()),
+                ),
+                (
+                    "PIVAN_TASK_CREATED_CHANNEL",
+                    has_channels.then(|| created.as_os_str().to_owned()),
+                ),
+                (
+                    "PIVAN_TASK_SUCCESSOR_CHANNEL",
+                    has_channels.then(|| successor.as_os_str().to_owned()),
+                ),
+                (
+                    "PIVAN_TASK_START_CHANNEL",
+                    has_channels.then(|| start.as_os_str().to_owned()),
+                ),
+            ]);
+            let actual_env: std::collections::BTreeMap<_, _> = command
+                .get_envs()
+                .map(|(key, value)| (key.to_str().unwrap(), value.map(std::ffi::OsStr::to_owned)))
+                .collect();
+            assert_eq!(actual_env, expected_env);
+
+            let child = command.spawn().unwrap();
+            assert!(child.stdin.is_some() && child.stdout.is_some() && child.stderr.is_some());
+            let pid = child.id();
+            let output = child.wait_with_output().unwrap();
+            assert!(output.status.success(), "{:?}", output.stderr);
+            assert_eq!(
+                String::from_utf8(output.stdout).unwrap().trim(),
+                pid.to_string()
+            );
+        }
+    }
+}
+
+#[test]
 fn claude_code_resource_is_explicit_future_process_only_and_keeps_guards() {
     let _environment = crate::test_support::env_guard();
     let dir = tempfile::tempdir().unwrap();
