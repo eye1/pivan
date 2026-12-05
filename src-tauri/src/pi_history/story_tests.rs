@@ -107,10 +107,6 @@ fn persisted_story_preserves_transcript_unknown_settings_and_foreign_files() {
     let listed: JsonValue = serde_json::from_str(&list_sessions_json().unwrap()).unwrap();
     assert_eq!(listed["sessions"][0]["label"], "retained fixture");
     assert_eq!(
-        find_session_path_by_name(" retained fixture ").unwrap(),
-        Some(path.to_string_lossy().into_owned())
-    );
-    assert_eq!(
         resolve_session_path(Some(path.to_str().unwrap())).unwrap(),
         Some(path.to_string_lossy().into_owned())
     );

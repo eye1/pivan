@@ -1,6 +1,6 @@
 import pytest
 
-from test_exact_merge_delegation import queued, mod, seed, stored, control, observe_inert_records
+from test_exact_merge_delegation import queued, mod, seed, stored, observe_inert_records
 
 
 def test_shared_v2_wire_remains_strict_and_opaque_history_survives(queued):
@@ -10,7 +10,8 @@ def test_shared_v2_wire_remains_strict_and_opaque_history_survives(queued):
     for change in [dict(version=1), dict(version=3), dict(history=[{**wire["history"][0], "messageId": "a" * 64}]),
                    dict(history=[{**wire["history"][0], "session": {}}])]:
         with pytest.raises(ValueError): merge_delegation.validate({**wire, **change})
-    assert control(queued, "inspect")["control"] == wire
+    observe_inert_records(queued[0].parents[3])
+    assert stored(queued)["remoteCi"]["activeRequests"][0]["mergeDelegation"] == wire
 
 
 def test_unknown_after_old_admission_is_observed_not_replayed(queued):

@@ -24,7 +24,6 @@ pub(crate) enum Operation<'a> {
     InspectRemoteCiRepair(&'a Value),
     CreateRemoteCiRepair(&'a Value),
     BeginRemoteCiRepair(&'a Value),
-    MergeControl(&'a Value),
     Regenerate {
         epic: &'a str,
         task: &'a str,
@@ -77,7 +76,6 @@ impl Operation<'_> {
             Self::BeginRemoteCiRepair(binding) => {
                 ("remote-ci.repair-start", (*binding).clone(), 180)
             }
-            Self::MergeControl(control) => ("remote-ci.merge-control", (*control).clone(), 60),
             Self::Regenerate { epic, task } => (
                 "summaries.regenerate",
                 json!({"epic": epic, "task": task}),
@@ -212,7 +210,6 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         "source-worktree.remove-destructive" => &["destructive-worktree-only-removal"],
         "workspace.check-and-repair" | "summaries.regenerate" => &["generated-summaries"],
         "remote-ci.observe" => &["local-ci-evidence"],
-        "remote-ci.merge-control" => &["merge-delegation-control"],
         "processes.cleanup-safe" => &["safe-stale-process-termination"],
         "task.publication-reconcile" => &["exact-task-publication"],
         _ => return Err("Unknown native app operation".to_string()),
@@ -399,13 +396,6 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                 && value.get("stderr").and_then(Value::as_str).is_some()
         }
         "remote-ci.observe" => pivan_domain::remote_ci::valid_branch_health(value),
-        "remote-ci.merge-control" => {
-            ["taskPath", "requestId", "headSha", "state", "message"]
-                .iter()
-                .all(|key| value.get(key).and_then(Value::as_str).is_some())
-                && value.get("generation").and_then(Value::as_u64).is_some()
-                && value.get("inFlight").and_then(Value::as_bool).is_some()
-        }
         "retention.inspect" | "retention.sweep" => {
             value.get("schemaVersion").and_then(Value::as_u64) == Some(1)
                 && value.get("workspace").and_then(Value::as_str).is_some()

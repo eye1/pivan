@@ -159,7 +159,6 @@ pub fn run() {
             transport::validate_workspace_root,
             transport::select_workspace_root,
             transport::set_file_watcher_interests,
-            transport::clear_workspace_selection,
             transport::reset_workspace_and_restart,
             transport::prepare_workspace_clone,
             transport::prepare_workspace_scaffold,
@@ -213,17 +212,13 @@ pub fn run() {
             transport::sync_workspace_on_pi_turn_done,
             transport::sync_workspace_harness_changes,
             transport::cleanup_stale_dev_processes,
-            transport::query_pr_ci_status,
             transport::get_scheduler_observations,
             transport::get_storage_usage,
-            transport::query_ci_monitor_snapshot,
             transport::record_local_ci_history_error,
             transport::start_ci_monitor_scheduler,
             transport::request_ci_monitor_run,
             transport::stop_ci_monitor_scheduler,
-            transport::query_remote_ci_monitor_snapshot,
             transport::start_remote_ci_monitor_scheduler,
-            transport::request_remote_ci_monitor_run,
             transport::stop_remote_ci_monitor_scheduler,
             transport::get_claude_code_subscription,
             transport::save_claude_code_subscription,
@@ -243,7 +238,6 @@ pub fn run() {
             transport::pi_rpc::pi_rpc_task_ready,
             transport::kanban_start_claim,
             transport::task_successor_operation,
-            transport::remote_ci_merge_control,
             transport::remote_ci_repair_task,
             task_start_ops::task_start_pending,
             task_start_ops::task_create_session_pending,
@@ -263,7 +257,6 @@ pub fn run() {
             transport::pi_rpc::pi_rpc_send_input,
             transport::pi_rpc::pi_rpc_send_answer,
             transport::pi_rpc::pi_rpc_send_abort,
-            transport::pi_rpc::pi_rpc_find_session_path_by_name,
             transport::pi_rpc::pi_rpc_resolve_session_path,
             transport::pi_rpc::pi_rpc_send_raw,
             transport::frontend_recovery_begin,
@@ -273,8 +266,7 @@ pub fn run() {
             transport::pi_rpc::pi_rpc_load_session_activity,
             transport::pi_rpc::pi_rpc_hydrate_activity_entry,
             transport::pi_rpc::pi_rpc_close_session,
-            append_state_log_line,
-            transport::log_metric
+            append_state_log_line
         ])
         .build(tauri::generate_context!());
     match app {

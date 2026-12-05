@@ -4,7 +4,7 @@
 Ordinary registration/observation use the durable workspace branch-health owner;
 no historical task alarm sweep, retrospective repair or lifecycle mutation runs.
 Explicit saved hosted-coverage enrollment retains its schema-v1 proof adapter.
-Historical merge controls support inspection/revocation only, never execution.
+Historical merge records are inert.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import argparse
 import copy
 from collections.abc import Iterator
 import fcntl
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 import importlib.util
 import json
 import os
@@ -30,7 +30,7 @@ import remote_ci_attempts as attempts
 import remote_ci_observation as observation
 from remote_ci_observation import (
     PENDING_STATUSES, _gh_json, alarm_outcome_passed, candidate_runs, first_nonempty, gh_json,
-    history_from_observation, is_delegated_request, now_iso, observation_from_run, observe_request,
+    history_from_observation, now_iso, observation_from_run, observe_request,
     proven_empty_adverse, provider_cached, provider_creation_precedes, receipt_is_adverse,
     replacement_run_matches_request, request_target_branch, required_check_failed, retained_provider_run,
     run_id, run_sort_key, run_terminal_failure, run_terminal_success,
@@ -738,108 +738,6 @@ def register_pr_json(args: argparse.Namespace) -> int:
         outputs.append(upsert_request(kanban_path, request))
     print(json.dumps(outputs if len(outputs) != 1 else outputs[0], sort_keys=True))
     return 0
-
-
-def pr_view_for_request(request: dict[str, Any], *, fresh: bool = True, handoff: bool = False) -> dict[str, Any]:
-    pull_request = request.get("pullRequest") if isinstance(request.get("pullRequest"), dict) else {}
-    number = pull_request.get("number")
-    selector = str(number) if number is not None else first_nonempty(pull_request.get("url"))
-    if not selector:
-        raise RuntimeError("merge-pending request has no pull request identity")
-    query = observation._gh_json if fresh else observation.gh_json
-    return query([
-        "pr",
-        "view",
-        selector,
-        "--repo",
-        f"{request['repository']['owner']}/{request['repository']['name']}",
-        "--json",
-        "number,url,state,mergedAt,mergeCommit,headRefName,baseRefName,headRefOid,isDraft,reviewDecision,statusCheckRollup"
-        + (",mergeable,mergeStateStatus" if handoff else ""),
-    ])
-
-
-def validate_delegation_identity(path: Path, request: dict[str, Any]) -> None:
-    epic_id, epic_path, task_id, task_path = task_identity(path.resolve())
-    expected = {"epicId": epic_id, "epicPath": epic_path, "taskId": task_id, "taskPath": task_path}
-    for key, value in expected.items():
-        actual = request.get(key)
-        if key.endswith("Path") and isinstance(actual, str):
-            actual = str(Path(actual).resolve())
-        if actual != value:
-            raise RuntimeError(f"stale delegation: {key} does not match selected task")
-    if request.get("kind") != "feature" or not is_delegated_request(request):
-        raise RuntimeError("delegated merge requires a persisted merge-pending feature request")
-    if request.get("requestId") != deterministic_request_id(request):
-        raise RuntimeError("stale delegation: request identity changed")
-    pr = request.get("pullRequest") or {}
-    match = PR_URL_RE.fullmatch(pr.get("url") or "")
-    repo = request.get("repository") or {}
-    if not match or (match[1], match[2], int(match[3])) != (repo.get("owner"), repo.get("name"), pr.get("number")):
-        raise RuntimeError("stale delegation: repository/PR binding does not match")
-
-
-def is_delegated_request(request: dict[str, Any]) -> bool:
-    if request.get("kind") == "feature" and request.get("mergeDelegation"):
-        return True
-    observation = request.get("lastObservation") or {}
-    return request.get("state") == "merge-pending" or str(observation.get("status") or "").startswith("merge-")
-
-
-def merge_request(metadata: dict[str, Any], request_id: str) -> dict[str, Any]:
-    matches = [item for item in (metadata.get("remoteCi") or {}).get("activeRequests", []) if item.get("requestId") == request_id]
-    if len(matches) != 1:
-        raise RuntimeError("stale delegation: exact remote request missing or duplicated")
-    return matches[0]
-
-
-def merge_control(path: Path, request_id: str, action: str, expected_head: str,
-                  base_branch: str, generation: int, origin: str | None = None,
-                  message_id: str | None = None) -> dict[str, Any]:
-    if action == "grant":
-        raise RuntimeError("Unattended merge grants retired; use checked foreground delivery")
-    if action not in {"inspect", "revoke"}:
-        raise RuntimeError("Unsupported merge control action")
-    if action != "inspect" and origin not in {"ui", "chat"}:
-        raise RuntimeError("Merge control requires a genuine native operator action")
-    with (nullcontext() if action == "inspect" else operation_lock(path, name="remote-ci-control.lock")):
-        original = path.read_text()
-        metadata = json.loads(original)
-        load_validator().validate(metadata, profile="active")
-        request = merge_request(metadata, request_id)
-        identity = {**request, "state": "merge-pending"}
-        validate_delegation_identity(path, identity)
-        control = request.get("mergeDelegation")
-        current_generation = control["generation"] if control else 0
-        if action != "inspect":
-            if current_generation != generation or request["requiredSha"] != expected_head:
-                raise RuntimeError("stale delegation: displayed generation/head changed; inspect before deciding again")
-            if control and base_branch != control["baseBranch"]:
-                raise RuntimeError("stale delegation: displayed base branch changed")
-            history = list(control["history"]) if control else []
-            history.append({"generation": current_generation + 1, "action": action, "origin": origin,
-                            "messageId": message_id, "at": now_iso()})
-            control = {**(control or {}), "version": control["version"] if control else 1, "generation": current_generation + 1, "headSha": expected_head,
-                       "baseBranch": base_branch, "state": "revoked",
-                       "executionStartedAt": control["executionStartedAt"] if control else None, "history": history}
-            request["mergeDelegation"] = control
-            load_validator().validate(metadata, profile="active")
-            atomic_write_if_changed(path, original, metadata)
-        base = control["baseBranch"] if control else request_base_branch(metadata, request)
-        if action == "inspect" and not control:
-            pr = pr_view_for_request(request)
-            if pr.get("number") != request["pullRequest"]["number"] or pr.get("url") != request["pullRequest"]["url"]:
-                raise RuntimeError("stale delegation: provider PR identity changed")
-            base = pr.get("baseRefName")
-        in_flight = bool(control and control["executionStartedAt"] and control["state"] != "merged")
-        return {"taskPath": str(path.parent.resolve()), "requestId": request_id, "headSha": request["requiredSha"],
-                "repository": request["repository"], "pullRequest": request["pullRequest"],
-                "baseBranch": base,
-                "generation": control["generation"] if control else 0,
-                "state": control["state"] if control else "not-granted", "inFlight": in_flight,
-                "message": "Effect in flight/unknown; revocation prevents new effects, not rollback. Reconcile provider outcome." if in_flight else
-                           "Unattended merge is retired; retained control is history, not executable authority. Foreground delivery owns any unmerged PR.",
-                "control": control}
 
 
 class RemoteCiBusy(RuntimeError):

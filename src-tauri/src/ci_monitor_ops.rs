@@ -42,10 +42,6 @@ impl Monitor for NativeMonitor<'_> {
     }
 }
 
-pub(crate) fn query_ci_monitor_snapshot(request: CiMonitorStartRequest) -> CiMonitorSnapshot {
-    query_ci_monitor_snapshot_cancellable(request, None)
-}
-
 pub(crate) fn query_ci_monitor_snapshot_cancellable(
     request: CiMonitorStartRequest,
     cancelled: Option<&AtomicBool>,

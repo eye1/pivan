@@ -4,15 +4,14 @@ mod scheduler;
 use pivan_application::remote_ci::{
     self as application, Observation, RemoteCiCommandResult, RemoteEffects,
 };
-use pivan_domain::remote_ci::unavailable_snapshot;
 use pivan_domain::remote_ci::{
     RemoteCiMonitorObservation, RemoteCiMonitorSnapshot, RemoteCiMonitorStartRequest,
 };
 #[cfg(test)]
 use scheduler::RemoteCiMonitorScheduler;
 pub(crate) use scheduler::{
-    request_scheduler_run, run_remote_ci_monitor_scheduler, scheduler_channel, scheduler_interval,
-    stop_scheduler, RemoteCiMonitorSchedulerState,
+    run_remote_ci_monitor_scheduler, scheduler_channel, scheduler_interval, stop_scheduler,
+    RemoteCiMonitorSchedulerState,
 };
 use serde_json::Value;
 use std::path::Path;
@@ -77,11 +76,6 @@ impl<F: FnMut(&Path) -> Result<RemoteCiCommandResult, String>> Observation
     }
 }
 
-pub(crate) fn query_remote_ci_monitor_observation(
-    request: RemoteCiMonitorStartRequest,
-) -> RemoteCiMonitorObservation {
-    query_remote_ci_monitor_observation_cancellable(request, None, false)
-}
 pub(crate) fn query_remote_ci_monitor_observation_cancellable(
     mut request: RemoteCiMonitorStartRequest,
     cancelled: Option<&AtomicBool>,
@@ -98,30 +92,11 @@ pub(crate) fn query_remote_ci_monitor_observation_cancellable(
         },
     )
 }
-pub(crate) fn query_remote_ci_monitor_snapshot(
-    request: RemoteCiMonitorStartRequest,
-) -> RemoteCiMonitorSnapshot {
-    match query_remote_ci_monitor_observation(request) {
-        RemoteCiMonitorObservation::Snapshot(snapshot) => snapshot,
-        RemoteCiMonitorObservation::SuppressedTransient {
-            checked_at,
-            workspace_root,
-            error,
-        } => unavailable_snapshot(workspace_root, checked_at, error),
-    }
-}
 
 pub(crate) fn inspect_repair(workspace: &Path, payload: &Value) -> Result<Value, String> {
     crate::app_operations::call(
         workspace,
         crate::app_operations::Operation::InspectRemoteCiRepair(payload),
-    )
-}
-
-pub(crate) fn control_merge(workspace: &Path, payload: &Value) -> Result<Value, String> {
-    crate::app_operations::call(
-        workspace,
-        crate::app_operations::Operation::MergeControl(payload),
     )
 }
 

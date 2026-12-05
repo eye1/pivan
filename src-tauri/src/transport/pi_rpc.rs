@@ -457,11 +457,6 @@ pub(crate) fn pi_rpc_send_raw_inner<R: Runtime>(
 }
 
 #[tauri::command]
-pub(crate) fn pi_rpc_find_session_path_by_name(name: String) -> Result<Option<String>, String> {
-    pi_history::find_session_path_by_name(&name)
-}
-
-#[tauri::command]
 pub(crate) fn pi_rpc_resolve_session_path(
     session_path: Option<String>,
 ) -> Result<Option<String>, String> {

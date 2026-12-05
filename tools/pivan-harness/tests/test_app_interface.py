@@ -81,6 +81,7 @@ def test_capabilities_and_validation_fail_before_effects(tmp_path):
     assert app.respond(request(root, "capabilities"), "test")["result"]["operations"] == list(app.OPERATIONS)
     assert "remote-ci.execute-delegation" not in app.OPERATIONS
     assert "remote-ci.merge-handoff" not in app.OPERATIONS
+    assert "remote-ci.merge-control" not in app.OPERATIONS
     invalid = [request(root, "remote-ci.merge-handoff", {}), request(root, "run"), request(root, "remote-ci.observe", {"authorized": True}),
                {**request(root, "processes.cleanup-safe"), "version": 2},
                request(root, "summaries.regenerate", {"epic": "../../elsewhere", "task": "T0001"}),
@@ -111,9 +112,6 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
     task = epic / "T0001-demo"
     task.mkdir(parents=True)
     payload = {"epic": epic.name, "task": "T0001"} if operation == "summaries.regenerate" else {}
-    if operation == "remote-ci.merge-control":
-        payload = {"taskPath": str(task), "requestId": "r", "action": "revoke", "expectedHead": "a",
-                   "baseBranch": "main", "generation": "0", "origin": "ui", "messageId": "none"}
     if operation in ("task.ready-verify", "task.ready-inspect"):
         payload = {"taskPath": str(task)}
     if operation == "task.publication-reconcile":
@@ -357,8 +355,17 @@ def test_removed_background_merge_executor_is_not_an_app_capability(tmp_path, mo
     before = path.read_bytes()
     for name in ("process_merge_pending_request", "gh_command", "observe_kanban"):
         assert not hasattr(remote, name)
-    result = app.respond(request(path.parents[3], "remote-ci.merge-handoff", {}), "test")
-    assert not result["ok"] and path.read_bytes() == before
+    root = path.parents[3]
+    payload = {"taskPath": str(path.parent), "requestId": "r", "action": "revoke", "expectedHead": "abc123",
+               "baseBranch": "main", "generation": "1", "origin": "ui", "messageId": "none"}
+    with patch.object(app, "execute", side_effect=AssertionError("must not execute")):
+        handoff = app.respond(request(root, "remote-ci.merge-handoff"), "test")
+        control = app.respond(request(root, "remote-ci.merge-control", payload), "test")
+    assert not handoff["ok"] and not control["ok"]
+    assert control["error"] == handoff["error"]
+    assert control["error"]["category"] == "invalid-request"
+    assert control["effects"] == handoff["effects"] == []
+    assert path.read_bytes() == before
 
 
 def test_duplicate_operation_lock_refuses_without_mutation(tmp_path, monkeypatch):
