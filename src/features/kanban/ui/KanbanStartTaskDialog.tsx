@@ -12,6 +12,25 @@ import {
   PiSessionOverridesFieldset,
   type PiSessionOverridesFieldsetHandle,
 } from "../../session-interaction/ui/PiSessionOverridesFieldset";
+import { normalizeKanbanStartHitlGates } from "../model/kanbanSchedulerPolicy";
+
+const APPROVAL_OPTIONS = [
+  {
+    key: "qaManualSmoke",
+    label: "QA manual smoke confirmation",
+    description: "Stop after validation and app smoke, before PR review.",
+  },
+  {
+    key: "reviewPr",
+    label: "Review/PR approval before merge",
+    description: "Wait for CI to pass, then stop before merging the PR.",
+  },
+  {
+    key: "deployRelease",
+    label: "Deploy/release approval",
+    description: "Stop before a merge that triggers deployment, or before deploying or releasing.",
+  },
+] as const;
 
 export function StartTaskConfirmationDialog({
   task,
@@ -20,28 +39,28 @@ export function StartTaskConfirmationDialog({
   onCancel,
   onStart,
   defaultStayInKanban = false,
-  defaultQaSmokeGate = false,
-  defaultReviewPrGate = false,
-  defaultDeployReleaseGate = false,
+  showApprovalOptions = false,
 }: {
   task: TaskSummary;
   saving: boolean;
   error: string | null;
   onCancel: () => void;
   onStart: (
-    gates: KanbanStartHitlGates,
+    gates?: KanbanStartHitlGates,
     sessionOverrides?: KanbanStartSessionOverrides,
     navigation?: KanbanStartNavigationOptions,
   ) => void;
   defaultStayInKanban?: boolean;
-  defaultQaSmokeGate?: boolean;
-  defaultReviewPrGate?: boolean;
-  defaultDeployReleaseGate?: boolean;
+  showApprovalOptions?: boolean;
 }) {
   const [stayInKanban, setStayInKanban] = useState(defaultStayInKanban);
-  const [qaManualSmoke, setQaManualSmoke] = useState(defaultQaSmokeGate);
-  const [reviewPr, setReviewPr] = useState(defaultReviewPrGate);
-  const [deployRelease, setDeployRelease] = useState(defaultDeployReleaseGate);
+  const [approvalDraft, setApprovalDraft] = useState<KanbanStartHitlGates>();
+  if (!showApprovalOptions && approvalDraft !== undefined) setApprovalDraft(undefined);
+  const savedApprovals = normalizeKanbanStartHitlGates(task.kanban?.hitlGates);
+  const selectedApprovals = approvalDraft ?? savedApprovals;
+  const savedApprovalLabels = APPROVAL_OPTIONS.filter(({ key }) => savedApprovals[key]).map(
+    ({ label }) => label,
+  );
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
   const [chain, setChain] = useState<ChainNode[] | null>(null);
   const [approveChain, setApproveChain] = useState(true);
@@ -78,9 +97,13 @@ export function StartTaskConfirmationDialog({
           await revokeTaskSuccessor(task.path);
         }
       }
-      onStart({ qaManualSmoke, reviewPr, deployRelease }, overridesRef.current?.buildOverrides(), {
-        stayInKanban,
-      });
+      onStart(
+        showApprovalOptions ? approvalDraft : undefined,
+        overridesRef.current?.buildOverrides(),
+        {
+          stayInKanban,
+        },
+      );
     } catch (error) {
       setChainError(formatError(error, "approve task start"));
     } finally {
@@ -106,12 +129,6 @@ export function StartTaskConfirmationDialog({
             </p>
           </div>
         </header>
-
-        <p className="kanban-detail-lede">
-          Start one visible Pi RPC session from the canonical task files. By default no HITL gates
-          are selected, so the run may complete end-to-end when policy allows. Select a gate only
-          when this run must stop for operator confirmation.
-        </p>
 
         {declared ? (
           <fieldset className="kanban-pushback-fields">
@@ -160,36 +177,30 @@ export function StartTaskConfirmationDialog({
           thinkingPickerTitle="Choose Kanban Start Thinking"
         />
 
-        <fieldset className="kanban-pushback-fields kanban-hitl-gates">
-          <legend>Human-in-the-loop gates</legend>
-          <label>
-            <input
-              type="checkbox"
-              checked={qaManualSmoke}
-              onChange={(event) => setQaManualSmoke(event.target.checked)}
-            />
-            <span>QA manual smoke confirmation</span>
-            <small>Stop after validation and agent/app smoke, before Review/PR.</small>
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={reviewPr}
-              onChange={(event) => setReviewPr(event.target.checked)}
-            />
-            <span>Review/PR approval before merge</span>
-            <small>Open/update PR and wait for green CI, then stop before merge.</small>
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={deployRelease}
-              onChange={(event) => setDeployRelease(event.target.checked)}
-            />
-            <span>Deploy/release approval</span>
-            <small>Stop before a deployment-triggering merge or deploy/release action.</small>
-          </label>
-        </fieldset>
+        {showApprovalOptions ? (
+          <fieldset className="kanban-pushback-fields kanban-hitl-gates" disabled={saving}>
+            <legend>Approval options</legend>
+            {APPROVAL_OPTIONS.map(({ key, label, description }) => (
+              <label key={key}>
+                <input
+                  type="checkbox"
+                  aria-labelledby={`kanban-start-approval-${key}`}
+                  aria-describedby={`kanban-start-approval-${key}-description`}
+                  checked={selectedApprovals[key]}
+                  onChange={(event) =>
+                    setApprovalDraft({ ...selectedApprovals, [key]: event.target.checked })
+                  }
+                />
+                <span id={`kanban-start-approval-${key}`}>{label}</span>
+                <small id={`kanban-start-approval-${key}-description`}>{description}</small>
+              </label>
+            ))}
+          </fieldset>
+        ) : savedApprovalLabels.length ? (
+          <p className="kanban-start-saved-approvals">
+            <strong>Saved approvals:</strong> {savedApprovalLabels.join(" · ")}
+          </p>
+        ) : null}
 
         {error || chainError ? (
           <div className="kanban-transition-error">{error || chainError}</div>

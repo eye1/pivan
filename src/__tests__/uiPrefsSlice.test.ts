@@ -38,9 +38,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     smokeScreenshotBySession: {},
     notifications: [],
     workspaceError: null,
-    defaultKanbanQaSmokeGate: false,
-    defaultKanbanReviewPrGate: false,
-    defaultKanbanDeployReleaseGate: false,
+    showKanbanStartApprovalOptions: false,
     kanbanDetailTarget: null,
     kanbanStayInKanbanByWorkspace: {},
     newSessionEpic: null,
@@ -353,9 +351,7 @@ describe("uiPrefsSlice — initial state", () => {
       operator: false,
     });
     expect(state.workspaceError).toBeNull();
-    expect(state.defaultKanbanQaSmokeGate).toBe(false);
-    expect(state.defaultKanbanReviewPrGate).toBe(false);
-    expect(state.defaultKanbanDeployReleaseGate).toBe(false);
+    expect(state.showKanbanStartApprovalOptions).toBe(false);
   });
 });
 
@@ -675,58 +671,37 @@ describe("uiPrefsSlice — notifications", () => {
   });
 });
 
-describe("uiPrefsSlice — Kanban Start HITL gate defaults", () => {
-  it("initializes all gate defaults to false (autonomous by default)", () => {
-    const state = reducer(undefined, { type: "@@INIT" });
-    expect(state.defaultKanbanQaSmokeGate).toBe(false);
-    expect(state.defaultKanbanReviewPrGate).toBe(false);
-    expect(state.defaultKanbanDeployReleaseGate).toBe(false);
+describe("uiPrefsSlice — Kanban Start approval visibility", () => {
+  const key = "pivan.kanban-show-start-approval-options";
+
+  it("ignores legacy preselection keys without reading or rewriting them", async () => {
+    const legacy = {
+      "pivan.kanban-default-qa-smoke-gate": "true",
+      "pivan.kanban-default-review-pr-gate": "true",
+      "pivan.kanban-default-deploy-release-gate": "true",
+    };
+    Object.assign(storage, legacy);
+    vi.resetModules();
+    const { uiPrefsSlice: freshSlice } = await import("../store/slices/uiPrefsSlice");
+    expect(freshSlice.getInitialState().showKanbanStartApprovalOptions).toBe(false);
+    for (const legacyKey of Object.keys(legacy)) {
+      expect(localStorage.getItem).not.toHaveBeenCalledWith(legacyKey);
+    }
+    expect(storage).toEqual(legacy);
   });
 
-  it("sets the QA manual smoke default and persists", () => {
-    const state = reducer(undefined, actions.defaultKanbanQaSmokeGateSet(true));
-    expect(state.defaultKanbanQaSmokeGate).toBe(true);
-    expect(state.defaultKanbanReviewPrGate).toBe(false);
-    expect(localStorage.setItem).toHaveBeenCalledWith("pivan.kanban-default-qa-smoke-gate", "true");
-  });
+  it.each([true, false])(
+    "persists visibility=%s and restores it on initialization",
+    async (visible) => {
+      const state = reducer(undefined, actions.showKanbanStartApprovalOptionsSet(visible));
+      expect(state.showKanbanStartApprovalOptions).toBe(visible);
+      expect(storage).toEqual({ [key]: JSON.stringify(visible) });
 
-  it("sets the Review/PR approval default and persists", () => {
-    const state = reducer(undefined, actions.defaultKanbanReviewPrGateSet(true));
-    expect(state.defaultKanbanReviewPrGate).toBe(true);
-    expect(state.defaultKanbanQaSmokeGate).toBe(false);
-    expect(localStorage.setItem).toHaveBeenCalledWith(
-      "pivan.kanban-default-review-pr-gate",
-      "true",
-    );
-  });
-
-  it("sets the deploy/release approval default and persists", () => {
-    const state = reducer(undefined, actions.defaultKanbanDeployReleaseGateSet(true));
-    expect(state.defaultKanbanDeployReleaseGate).toBe(true);
-    expect(state.defaultKanbanQaSmokeGate).toBe(false);
-    expect(state.defaultKanbanReviewPrGate).toBe(false);
-    expect(localStorage.setItem).toHaveBeenCalledWith(
-      "pivan.kanban-default-deploy-release-gate",
-      "true",
-    );
-  });
-
-  it("clears each gate independently", () => {
-    const prev = makeUiPrefsState({
-      defaultKanbanQaSmokeGate: true,
-      defaultKanbanReviewPrGate: true,
-      defaultKanbanDeployReleaseGate: true,
-    });
-    const state = reducer(prev, actions.defaultKanbanQaSmokeGateSet(false));
-
-    expect(state.defaultKanbanQaSmokeGate).toBe(false);
-    expect(state.defaultKanbanReviewPrGate).toBe(true);
-    expect(state.defaultKanbanDeployReleaseGate).toBe(true);
-    expect(localStorage.setItem).toHaveBeenCalledWith(
-      "pivan.kanban-default-qa-smoke-gate",
-      "false",
-    );
-  });
+      vi.resetModules();
+      const { uiPrefsSlice: freshSlice } = await import("../store/slices/uiPrefsSlice");
+      expect(freshSlice.getInitialState().showKanbanStartApprovalOptions).toBe(visible);
+    },
+  );
 });
 
 describe("uiPrefsSlice — workspaceErrorSet", () => {

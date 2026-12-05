@@ -49,7 +49,7 @@ export function EditorKanbanBoard({
 
   async function startDispatcher(
     task: TaskSummary,
-    hitlGates: KanbanStartHitlGates,
+    hitlGates?: KanbanStartHitlGates,
     sessionOverrides?: KanbanStartSessionOverrides,
     navigation?: KanbanStartNavigationOptions,
   ) {

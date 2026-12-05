@@ -29,7 +29,7 @@ export type StartDispatcherHandler = (task: TaskSummary) => void;
 
 export type ConfirmedStartDispatcherHandler = (
   task: TaskSummary,
-  hitlGates: KanbanStartHitlGates,
+  hitlGates?: KanbanStartHitlGates,
   sessionOverrides?: KanbanStartSessionOverrides,
   navigation?: KanbanStartNavigationOptions,
 ) => Promise<void>;

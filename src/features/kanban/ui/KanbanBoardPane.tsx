@@ -38,10 +38,8 @@ import {
 } from "../../../store/slices/uiPrefsSlice";
 import { piRpcResolveSessionPath } from "../../../services/piRpc";
 import {
-  selectDefaultKanbanDeployReleaseGate,
-  selectDefaultKanbanQaSmokeGate,
-  selectDefaultKanbanReviewPrGate,
   selectKanbanDetailTaskPath,
+  selectShowKanbanStartApprovalOptions,
 } from "../../../store/selectors/uiPrefsSelectors";
 import {
   ALL_LANE_IDS,
@@ -118,9 +116,7 @@ export function KanbanBoardPane({
       normalizePersistedTaskAgeFilter(persistedFilters.taskAgeFilter) ??
       DEFAULT_KANBAN_TASK_AGE_FILTER,
   );
-  const defaultQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
-  const defaultReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
-  const defaultDeployReleaseGate = useAppSelector(selectDefaultKanbanDeployReleaseGate);
+  const showApprovalOptions = useAppSelector(selectShowKanbanStartApprovalOptions);
   const detailTaskPath = useAppSelector((state) => selectKanbanDetailTaskPath(state, workspace));
   const [startDialogTaskPath, setStartDialogTaskPath] = useState<string | null>(null);
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
@@ -298,7 +294,7 @@ export function KanbanBoardPane({
 
   async function startDispatcher(
     task: TaskSummary,
-    hitlGates: KanbanStartHitlGates,
+    hitlGates?: KanbanStartHitlGates,
     sessionOverrides?: KanbanStartSessionOverrides,
     navigation?: KanbanStartNavigationOptions,
   ) {
@@ -593,9 +589,7 @@ export function KanbanBoardPane({
             saving={dispatcherSaving}
             error={dispatcherError}
             defaultStayInKanban={defaultStayInKanban}
-            defaultQaSmokeGate={defaultQaSmokeGate}
-            defaultReviewPrGate={defaultReviewPrGate}
-            defaultDeployReleaseGate={defaultDeployReleaseGate}
+            showApprovalOptions={showApprovalOptions}
             onCancel={() => setStartDialogTaskPath(null)}
             onStart={(gates, sessionOverrides, navigation) =>
               void startDispatcher(startDialogCard.task, gates, sessionOverrides, navigation)

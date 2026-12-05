@@ -11,7 +11,7 @@ import { applyPiThinkingLevelForActiveModel } from "../features/session-launch/a
 import { normalizePiThinkingLevels } from "../lib/piThinkingCapabilities";
 import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
 import { installScrollIntoViewMock, renderWithProviders } from "./test-utils";
-import { makeTaskSummary } from "./factories/index";
+import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 
 vi.mock("../services/piRpc", () => ({ piRpcGetAvailableModelsSnapshot: vi.fn() }));
@@ -126,22 +126,22 @@ describe("unverified preference submission and authoritative launch", () => {
     const onStart = vi.fn();
     renderWithProviders(
       <StartTaskConfirmationDialog
-        task={makeTaskSummary()}
+        task={makeTaskSummary({
+          kanban: makeKanbanMetadata({ hitlGates: { qaManualSmoke: false, reviewPr: true } }),
+        })}
         saving={false}
         error={null}
         onCancel={vi.fn()}
         onStart={onStart}
-        defaultReviewPrGate
       />,
     );
     await selectFallback();
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
-    expect(onStart.mock.calls[0][0]).toEqual({
-      qaManualSmoke: false,
-      reviewPr: true,
-      deployRelease: false,
-    });
+    expect(screen.getByText(/Saved approvals:/).parentElement).toHaveTextContent(
+      "Review/PR approval before merge",
+    );
+    expect(onStart.mock.calls[0][0]).toBeUndefined();
     expect(onStart.mock.calls[0][1]).toEqual({
       model: { provider: "fixture", id: "unknown" },
       thinkingLevel: "high",

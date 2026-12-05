@@ -10,6 +10,7 @@ import { capturedBindings } from "./callbackCapture";
 import { loadKanbanFilterPrefs } from "../features/kanban/ui/kanbanBoardUi";
 import { workspaceLoaded, summaryRefreshed } from "../features/workspace/state/workspaceSlice";
 import { useAppSelector } from "../store/hooks";
+import { showKanbanStartApprovalOptionsSet } from "../store/slices/uiPrefsSlice";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
 import { listAllGitChanges } from "../services/git";
 import {
@@ -1641,8 +1642,8 @@ describe("KanbanBoardPane", () => {
 
     const dialog = screen.getByLabelText("Kanban start task confirmation");
     expect(within(dialog).getByText("Start T0157")).toBeDefined();
-    expect(within(dialog).getByLabelText(/QA manual smoke confirmation/)).not.toBeChecked();
-    expect(within(dialog).getByLabelText(/Review\/PR approval before merge/)).not.toBeChecked();
+    expect(within(dialog).queryByRole("group", { name: "Approval options" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Start task" })).toBeEnabled();
     expect(onStartDispatcher).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -1753,11 +1754,10 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
 
     await waitFor(() =>
-      expect(onStartDispatcher).toHaveBeenCalledWith(
-        dispatchableTask,
-        { qaManualSmoke: false, reviewPr: false, deployRelease: false },
-        { model: { provider: "openai", id: "gpt-5" }, thinkingLevel: "high" },
-      ),
+      expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, undefined, {
+        model: { provider: "openai", id: "gpt-5" },
+        thinkingLevel: "high",
+      }),
     );
   });
 
@@ -1802,11 +1802,7 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
 
     await waitFor(() =>
-      expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, {
-        qaManualSmoke: false,
-        reviewPr: false,
-        deployRelease: false,
-      }),
+      expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, undefined),
     );
   });
 
@@ -1955,11 +1951,7 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
 
     await waitFor(() =>
-      expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, {
-        qaManualSmoke: false,
-        reviewPr: false,
-        deployRelease: false,
-      }),
+      expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, undefined),
     );
     await waitFor(() =>
       expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull(),
@@ -2011,11 +2003,7 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
 
     await waitFor(() =>
-      expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, {
-        qaManualSmoke: false,
-        reviewPr: false,
-        deployRelease: false,
-      }),
+      expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, undefined),
     );
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
   });
@@ -2085,7 +2073,7 @@ describe("KanbanBoardPane", () => {
     await waitFor(() => expect(screen.queryByLabelText("Kanban task detail")).toBeNull());
   });
 
-  it("starts a single-card dispatcher run for an eligible card", () => {
+  it("shows approval choices only after opt-in and discards edits on Cancel before Start", () => {
     const dispatchableTask = makeTaskSummary({
       id: "T0148",
       slug: "pi-rpc-scheduler-poc",
@@ -2100,7 +2088,7 @@ describe("KanbanBoardPane", () => {
     });
     const workspace = makePivanWorkspaceWithTasks([dispatchableTask]);
 
-    renderWithProviders(
+    const { store } = renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -2116,12 +2104,27 @@ describe("KanbanBoardPane", () => {
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).queryByRole("button", { name: "Start task" })).toBeNull();
 
-    fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
-    const dialog = screen.getByLabelText("Kanban start task confirmation");
-    fireEvent.click(within(dialog).getByLabelText(/QA manual smoke confirmation/));
-    fireEvent.click(within(dialog).getByLabelText(/Review\/PR approval before merge/));
-    fireEvent.click(within(dialog).getByLabelText(/Deploy\/release approval/));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
+    const open = () => {
+      fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
+      return within(screen.getByLabelText("Kanban start task confirmation"));
+    };
+    const hidden = open();
+    expect(hidden.queryByRole("group", { name: "Approval options" })).toBeNull();
+    act(() => store.dispatch(showKanbanStartApprovalOptionsSet(true)));
+    fireEvent.click(hidden.getByRole("checkbox", { name: "QA manual smoke confirmation" }));
+    fireEvent.click(hidden.getByRole("button", { name: "Cancel" }));
+    expect(onStartDispatcher).not.toHaveBeenCalled();
+    const shown = open();
+    for (const name of [
+      "QA manual smoke confirmation",
+      "Review/PR approval before merge",
+      "Deploy/release approval",
+    ]) {
+      const checkbox = shown.getByRole("checkbox", { name });
+      expect(checkbox).not.toBeChecked();
+      fireEvent.click(checkbox);
+    }
+    fireEvent.click(shown.getByRole("button", { name: "Start task" }));
     expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, {
       qaManualSmoke: true,
       reviewPr: true,

@@ -892,7 +892,19 @@
   outline-offset: 3px;
 }
 
+.kanban-start-saved-approvals {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.kanban-hitl-gates legend {
+  white-space: nowrap;
+}
+
 .kanban-hitl-gates label {
+  display: grid;
   grid-template-columns: auto 1fr;
   align-items: start;
 }

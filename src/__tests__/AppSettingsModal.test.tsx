@@ -594,7 +594,7 @@ describe("AppSettingsModal", () => {
     expect(scrollBody).toBeTruthy();
     expect(
       scrollBody?.contains(
-        screen.getByRole("checkbox", { name: /Default QA manual smoke confirmation gate/i }),
+        screen.getByRole("checkbox", { name: "Show approval options at task start" }),
       ),
     ).toBe(true);
     expect(scrollBody?.contains(screen.getAllByRole("button", { name: "Choose" })[0])).toBe(true);
@@ -815,47 +815,26 @@ describe("AppSettingsModal", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     fireEvent.click(screen.getByRole("presentation"));
-    screen.getByRole("checkbox", { name: /Default QA manual smoke confirmation gate/i }).focus();
+    screen.getByRole("checkbox", { name: "Show approval options at task start" }).focus();
     fireEvent.keyDown(window, { key: "Escape" });
 
     expect(onClose).toHaveBeenCalledTimes(3);
   });
 
-  it("toggles Kanban Start HITL gate defaults through checkboxes", () => {
+  it("offers one opt-in Kanban Start visibility checkbox", () => {
     const { store } = renderModal();
+    const section = screen.getByRole("region", { name: "Kanban" });
+    const checkbox = within(section).getByRole("checkbox");
+    expect(checkbox).toHaveAccessibleName("Show approval options at task start");
+    expect(checkbox).toHaveAccessibleDescription(/Saved task approvals still apply/);
+    expect(checkbox).not.toBeChecked();
 
-    const qaSmoke = screen.getByRole("checkbox", {
-      name: /Default QA manual smoke confirmation gate/i,
-    });
-    const reviewPr = screen.getByRole("checkbox", {
-      name: /Default Review\/PR approval before merge gate/i,
-    });
-    const deployRelease = screen.getByRole("checkbox", {
-      name: /Default deploy\/release approval gate/i,
-    });
+    fireEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+    expect(store.getState().uiPrefs.showKanbanStartApprovalOptions).toBe(true);
 
-    expect(qaSmoke).toBeTruthy();
-    expect(reviewPr).toBeTruthy();
-    expect(deployRelease).toBeTruthy();
-    expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(false);
-    expect(store.getState().uiPrefs.defaultKanbanReviewPrGate).toBe(false);
-    expect(store.getState().uiPrefs.defaultKanbanDeployReleaseGate).toBe(false);
-
-    fireEvent.click(qaSmoke);
-    expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(true);
-    expect(localStorage.getItem("pivan.kanban-default-qa-smoke-gate")).toBe("true");
-
-    fireEvent.click(reviewPr);
-    expect(store.getState().uiPrefs.defaultKanbanReviewPrGate).toBe(true);
-    expect(localStorage.getItem("pivan.kanban-default-review-pr-gate")).toBe("true");
-
-    fireEvent.click(deployRelease);
-    expect(store.getState().uiPrefs.defaultKanbanDeployReleaseGate).toBe(true);
-    expect(localStorage.getItem("pivan.kanban-default-deploy-release-gate")).toBe("true");
-
-    fireEvent.click(qaSmoke);
-    expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(false);
-    expect(store.getState().uiPrefs.defaultKanbanReviewPrGate).toBe(true);
-    expect(store.getState().uiPrefs.defaultKanbanDeployReleaseGate).toBe(true);
+    fireEvent.click(checkbox);
+    expect(checkbox).not.toBeChecked();
+    expect(store.getState().uiPrefs.showKanbanStartApprovalOptions).toBe(false);
   });
 });

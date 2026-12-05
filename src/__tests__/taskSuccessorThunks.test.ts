@@ -49,7 +49,6 @@ it("uses the shared protocol and normal background dispatcher with successor gat
   expect(startKanbanSchedulerDispatcher).toHaveBeenCalledExactlyOnceWith({
     task,
     successorRequestId: wire.request.id,
-    hitlGates: gates,
     navigation: { stayInKanban: true },
   });
   expect(taskSuccessorOperation).toHaveBeenLastCalledWith(wire.request.id, "finish", "started");

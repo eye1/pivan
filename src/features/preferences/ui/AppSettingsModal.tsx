@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import {
-  defaultKanbanDeployReleaseGateSet,
-  defaultKanbanQaSmokeGateSet,
-  defaultKanbanReviewPrGateSet,
+  showKanbanStartApprovalOptionsSet,
   defaultPiModelCleared,
   defaultPiModelSet,
   defaultPiThinkingLevelCleared,
@@ -15,9 +13,7 @@ import {
 import {
   selectMemoryIndicatorVisible,
   selectRestoreOpenSessions,
-  selectDefaultKanbanDeployReleaseGate,
-  selectDefaultKanbanQaSmokeGate,
-  selectDefaultKanbanReviewPrGate,
+  selectShowKanbanStartApprovalOptions,
   selectDefaultPiModel,
   selectDefaultPiModelLabel,
   selectDefaultPiThinkingLevel,
@@ -49,9 +45,7 @@ export function AppSettingsModal({
   const dispatch = useAppDispatch();
   const memoryIndicatorVisible = useAppSelector(selectMemoryIndicatorVisible);
   const restoreOpenSessions = useAppSelector(selectRestoreOpenSessions);
-  const defaultKanbanQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
-  const defaultKanbanReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
-  const defaultKanbanDeployReleaseGate = useAppSelector(selectDefaultKanbanDeployReleaseGate);
+  const showKanbanStartApprovalOptions = useAppSelector(selectShowKanbanStartApprovalOptions);
   const defaultPiModel = useAppSelector(selectDefaultPiModel);
   const defaultPiModelLabel = useAppSelector(selectDefaultPiModelLabel);
   const defaultPiThinkingLevel = useAppSelector(selectDefaultPiThinkingLevel);
@@ -438,47 +432,22 @@ export function AppSettingsModal({
             </h3>
             <label className="app-setting-row">
               <span className="app-setting-copy">
-                <span className="app-setting-label">Default QA manual smoke confirmation gate</span>
-                <span className="app-setting-description">
-                  Preselect the QA manual smoke HITL gate when opening a Kanban Start task dialog.
-                  You can still toggle it for each run.
+                <span className="app-setting-label" id="kanban-start-approval-options-label">
+                  Show approval options at task start
+                </span>
+                <span
+                  className="app-setting-description"
+                  id="kanban-start-approval-options-description"
+                >
+                  Saved task approvals still apply when these choices are hidden.
                 </span>
               </span>
               <input
                 type="checkbox"
-                checked={defaultKanbanQaSmokeGate}
-                onChange={(e) => dispatch(defaultKanbanQaSmokeGateSet(e.target.checked))}
-              />
-            </label>
-            <label className="app-setting-row">
-              <span className="app-setting-copy">
-                <span className="app-setting-label">
-                  Default Review/PR approval before merge gate
-                </span>
-                <span className="app-setting-description">
-                  Preselect the Review/PR approval HITL gate when opening a Kanban Start task
-                  dialog. You can still toggle it for each run.
-                </span>
-              </span>
-              <input
-                type="checkbox"
-                checked={defaultKanbanReviewPrGate}
-                onChange={(e) => dispatch(defaultKanbanReviewPrGateSet(e.target.checked))}
-              />
-            </label>
-            <label className="app-setting-row">
-              <span className="app-setting-copy">
-                <span className="app-setting-label">Default deploy/release approval gate</span>
-                <span className="app-setting-description">
-                  Preselect the deploy/release HITL gate when a run must stop before a
-                  deployment-triggering merge or deploy/release action. You can still toggle it for
-                  each run.
-                </span>
-              </span>
-              <input
-                type="checkbox"
-                checked={defaultKanbanDeployReleaseGate}
-                onChange={(e) => dispatch(defaultKanbanDeployReleaseGateSet(e.target.checked))}
+                aria-labelledby="kanban-start-approval-options-label"
+                aria-describedby="kanban-start-approval-options-description"
+                checked={showKanbanStartApprovalOptions}
+                onChange={(e) => dispatch(showKanbanStartApprovalOptionsSet(e.target.checked))}
               />
             </label>
           </section>

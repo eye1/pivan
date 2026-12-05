@@ -146,9 +146,7 @@ interface UiPrefsState {
   smokeScreenshotBySession: Record<number, SmokeScreenshotSelection>;
   notifications: Notification[];
   workspaceError: string | null;
-  defaultKanbanQaSmokeGate: boolean;
-  defaultKanbanReviewPrGate: boolean;
-  defaultKanbanDeployReleaseGate: boolean;
+  showKanbanStartApprovalOptions: boolean;
   kanbanDetailTarget: { workspaceRoot: string; taskPath: string } | null;
   kanbanStayInKanbanByWorkspace: Record<string, boolean>;
   newSessionEpic: NewSessionEpicPreference | null;
@@ -219,9 +217,8 @@ const initialState: UiPrefsState = {
   smokeScreenshotBySession: {},
   notifications: [],
   workspaceError: null,
-  defaultKanbanQaSmokeGate: loadPref<boolean>("kanban-default-qa-smoke-gate", false),
-  defaultKanbanReviewPrGate: loadPref<boolean>("kanban-default-review-pr-gate", false),
-  defaultKanbanDeployReleaseGate: loadPref<boolean>("kanban-default-deploy-release-gate", false),
+  showKanbanStartApprovalOptions:
+    loadPref<unknown>("kanban-show-start-approval-options", false) === true,
 };
 
 export const uiPrefsSlice = createSlice({
@@ -517,17 +514,9 @@ export const uiPrefsSlice = createSlice({
       if (state.workspaceError === action.payload) return;
       state.workspaceError = action.payload;
     },
-    defaultKanbanQaSmokeGateSet(state, action: PayloadAction<boolean>) {
-      state.defaultKanbanQaSmokeGate = action.payload;
-      persistPref("kanban-default-qa-smoke-gate", action.payload);
-    },
-    defaultKanbanReviewPrGateSet(state, action: PayloadAction<boolean>) {
-      state.defaultKanbanReviewPrGate = action.payload;
-      persistPref("kanban-default-review-pr-gate", action.payload);
-    },
-    defaultKanbanDeployReleaseGateSet(state, action: PayloadAction<boolean>) {
-      state.defaultKanbanDeployReleaseGate = action.payload;
-      persistPref("kanban-default-deploy-release-gate", action.payload);
+    showKanbanStartApprovalOptionsSet(state, action: PayloadAction<boolean>) {
+      state.showKanbanStartApprovalOptions = action.payload;
+      persistPref("kanban-show-start-approval-options", action.payload);
     },
   },
   extraReducers: (builder) => {
@@ -606,9 +595,7 @@ export const {
   notificationPush,
   notificationDismiss,
   workspaceErrorSet,
-  defaultKanbanQaSmokeGateSet,
-  defaultKanbanReviewPrGateSet,
-  defaultKanbanDeployReleaseGateSet,
+  showKanbanStartApprovalOptionsSet,
   kanbanStartPreferenceCommitted,
   kanbanDetailOpened,
   kanbanDetailClosed,

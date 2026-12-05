@@ -31,17 +31,11 @@ export const reconcileTaskReady = createAsyncThunk<
             .flatMap((epic) => epic.tasks)
             .find((candidate) => candidate.path === `${request.workspaceRoot}/${request.taskPath}`);
           if (!task) throw new Error("Created ticket is no longer visible.");
-          const prefs = (getState() as RootState).uiPrefs;
           await dispatch(
             startKanbanSchedulerDispatcher({
               task,
               guidedReady: { rpcSessionId, eventId: request.eventId },
               sessionOverrides: claim.implementationOverrides,
-              hitlGates: task.kanban?.hitlGates ?? {
-                qaManualSmoke: prefs.defaultKanbanQaSmokeGate,
-                reviewPr: prefs.defaultKanbanReviewPrGate,
-                deployRelease: prefs.defaultKanbanDeployReleaseGate,
-              },
               navigation: { stayInKanban: true },
             }),
           ).unwrap();

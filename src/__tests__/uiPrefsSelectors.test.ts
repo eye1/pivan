@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary, makeEpicSummary } from "./test-utils";
 import {
-  defaultKanbanDeployReleaseGateSet,
-  defaultKanbanQaSmokeGateSet,
-  defaultKanbanReviewPrGateSet,
+  showKanbanStartApprovalOptionsSet,
   defaultPiModelSet,
   defaultPiThinkingLevelSet,
   newSessionEpicChosen,
@@ -12,9 +10,7 @@ import {
   memoryIndicatorVisibleSet,
 } from "../store/slices/uiPrefsSlice";
 import {
-  selectDefaultKanbanDeployReleaseGate,
-  selectDefaultKanbanQaSmokeGate,
-  selectDefaultKanbanReviewPrGate,
+  selectShowKanbanStartApprovalOptions,
   selectDefaultPiModel,
   selectDefaultPiModelLabel,
   selectDefaultPiThinkingLevel,
@@ -101,39 +97,9 @@ describe("uiPrefsSelectors — default Pi thinking level", () => {
   });
 });
 
-describe("uiPrefsSelectors — default Kanban Start HITL gates", () => {
-  it("returns false (no defaults) for a fresh store", () => {
-    const store = createTestStore();
-
-    expect(selectDefaultKanbanQaSmokeGate(store.getState())).toBe(false);
-    expect(selectDefaultKanbanReviewPrGate(store.getState())).toBe(false);
-    expect(selectDefaultKanbanDeployReleaseGate(store.getState())).toBe(false);
-  });
-
-  it("returns the persisted QA smoke gate default", () => {
-    const store = createTestStore();
-    store.dispatch(defaultKanbanQaSmokeGateSet(true));
-
-    expect(selectDefaultKanbanQaSmokeGate(store.getState())).toBe(true);
-    expect(selectDefaultKanbanReviewPrGate(store.getState())).toBe(false);
-  });
-
-  it("returns the persisted Review/PR gate default", () => {
-    const store = createTestStore();
-    store.dispatch(defaultKanbanReviewPrGateSet(true));
-
-    expect(selectDefaultKanbanReviewPrGate(store.getState())).toBe(true);
-    expect(selectDefaultKanbanQaSmokeGate(store.getState())).toBe(false);
-  });
-
-  it("returns all defaults when all are set", () => {
-    const store = createTestStore();
-    store.dispatch(defaultKanbanQaSmokeGateSet(true));
-    store.dispatch(defaultKanbanReviewPrGateSet(true));
-    store.dispatch(defaultKanbanDeployReleaseGateSet(true));
-
-    expect(selectDefaultKanbanQaSmokeGate(store.getState())).toBe(true);
-    expect(selectDefaultKanbanReviewPrGate(store.getState())).toBe(true);
-    expect(selectDefaultKanbanDeployReleaseGate(store.getState())).toBe(true);
-  });
+it("reads the Kanban Start approval visibility preference", () => {
+  const store = createTestStore();
+  expect(selectShowKanbanStartApprovalOptions(store.getState())).toBe(false);
+  store.dispatch(showKanbanStartApprovalOptionsSet(true));
+  expect(selectShowKanbanStartApprovalOptions(store.getState())).toBe(true);
 });
