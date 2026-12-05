@@ -152,7 +152,10 @@ class TestFailureCategorization(unittest.TestCase):
         self.assertEqual(mod.categorize_failure("bash", True, "no output here at all"), "bash_nonzero_exit")
 
     def test_bash_regex_hit_without_error_flag(self):
-        self.assertEqual(mod.categorize_failure("bash", False, "fatal: not a git repository"), "bash_failure")
+        self.assertIsNone(mod.categorize_failure("bash", False, "fatal: not a git repository"))
+
+    def test_bash_successful_test_output(self):
+        self.assertIsNone(mod.categorize_failure("bash", False, "test result: ok. 176 passed; 0 failed"))
 
     def test_bash_clean(self):
         self.assertIsNone(mod.categorize_failure("bash", False, "all tests passed"))

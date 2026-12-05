@@ -245,12 +245,11 @@ def categorize_failure(tool_name: str | None, is_error: bool | None, text: str) 
     prefix = (text or "")[:FAILURE_PREFIX_CHARS]
     name = (tool_name or "").lower()
     if name == "bash":
-        regex_hit = bool(BASH_FAIL_RE.search(prefix))
-        if regex_hit:
+        if not is_error_flag:
+            return None
+        if BASH_FAIL_RE.search(prefix):
             return "bash_failure"
-        if is_error_flag:
-            return "bash_nonzero_exit"
-        return None
+        return "bash_nonzero_exit"
     if name == "read":
         if is_error_flag or READ_FAIL_RE.search(prefix):
             return "read_failure"
