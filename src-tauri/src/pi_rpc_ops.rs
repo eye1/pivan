@@ -408,6 +408,16 @@ use wire::{
     terminal_error_message_from_stderr_line,
 };
 
+const APP_SUPPORT_HOME_ERROR: &str = "Cannot resolve home directory for Pivan app support";
+
+fn require_app_support_dir() -> Result<PathBuf, &'static str> {
+    pivan_app_support_dir().ok_or(APP_SUPPORT_HOME_ERROR)
+}
+
+fn task_path(shell_context: Option<&PiRpcShellContextInput>) -> Option<&str> {
+    shell_context.and_then(|context| context.task_path.as_deref())
+}
+
 pub(crate) struct PiRpcStartRequest<'a> {
     pub(crate) display_type: Option<pivan_domain::pi_history::PiSessionDisplayType>,
     pub(crate) session_file_path: Option<&'a str>,
@@ -489,18 +499,13 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     let origin = authority.resolve(shell_context.is_some(), session_file_path.is_some())?;
     let workspace_root = current_workspace_root()?;
     let ownership = ownership::Ownership::acquire(
-        &pivan_app_support_dir()
-            .ok_or("Cannot resolve home directory for Pivan app support")?
-            .join("pi-worker-ownership"),
+        &require_app_support_dir()?.join("pi-worker-ownership"),
         session_id,
     )?;
     if let Some(path) = session_file_path {
         ownership.transcript(Path::new(path))?;
     }
-    if let Some(task) = shell_context
-        .as_ref()
-        .and_then(|context| context.task_path.as_deref())
-    {
+    if let Some(task) = task_path(shell_context.as_ref()) {
         ownership.task(Path::new(task))?;
         crate::task_start::check_worker_controls(task)?;
     }
@@ -508,10 +513,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         origin,
         LaunchOrigin::TaskStart(_) | LaunchOrigin::Successor(_) | LaunchOrigin::Repair(_)
     ) {
-        let task = shell_context
-            .as_ref()
-            .and_then(|context| context.task_path.as_deref())
-            .ok_or("Missing successor task context")?;
+        let task = task_path(shell_context.as_ref()).ok_or("Missing successor task context")?;
         let owners: Vec<_> = state
             .lock()
             .map_err(|e| e.to_string())?
@@ -672,6 +674,220 @@ fn assemble_session_command(
     Ok(command)
 }
 
+struct StartupRuntime {
+    resource_dir: Option<PathBuf>,
+    pi_command: pi_runtime::PiCommandSpec,
+    harness_runtime_root: PathBuf,
+    tool_boundary_guard: Arc<Mutex<crate::tool_boundary_guard::SessionToolBoundaryGuard>>,
+    guard_config: PathBuf,
+    guard_path: PathBuf,
+    skill_package: PathBuf,
+}
+
+fn prepare_startup_runtime<R: Runtime>(app: &AppHandle<R>) -> Result<StartupRuntime, String> {
+    let resource_dir = pi_runtime::resource_dir_for_app(app);
+    let pi_command = pi_runtime::resolve_pi_command(resource_dir.as_deref())?;
+    let harness_runtime_root = std::env::var_os("PIVAN_HARNESS_RUNTIME_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(INSTALLED_HARNESS_RUNTIME));
+    if !crate::task_identity::runtime_supports_ids(&harness_runtime_root) {
+        return Err("Incompatible Pivan harness: install/rebuild the app and four-digit task-ID runtime together before starting a writer. For contributor verification select the matching PIVAN_HARNESS_RUNTIME_ROOT.".into());
+    }
+
+    let tool_boundary_guard = Arc::new(Mutex::new(
+        crate::tool_boundary_guard::SessionToolBoundaryGuard::new(
+            &app.path().app_cache_dir().map_err(|e| e.to_string())?,
+        )?,
+    ));
+    let guard_config = tool_boundary_guard
+        .lock()
+        .map_err(|e| e.to_string())?
+        .config_path();
+    let guard_path = materialize_pivan_tool_boundary_guard()?;
+    materialize_pivan_session_catalog(&guard_path.with_file_name("pivanSessionCatalog.ts"))?;
+    materialize_pivan_tool_prompt_wording(
+        &guard_path.with_file_name(PIVAN_TOOL_PROMPT_WORDING_FILE),
+    )?;
+    let skill_package = crate::bundled_skills::materialize(&require_app_support_dir()?)?;
+    Ok(StartupRuntime {
+        resource_dir,
+        pi_command,
+        harness_runtime_root,
+        tool_boundary_guard,
+        guard_config,
+        guard_path,
+        skill_package,
+    })
+}
+
+struct ProvisionedChannels {
+    created: Option<crate::task_created::Channel>,
+    successor: Option<PathBuf>,
+    start: Option<crate::task_start::Channel>,
+}
+
+fn provision_session_channels(
+    workspace_root: &Path,
+    session_id: &str,
+    task: Option<&str>,
+    session_file: Option<&str>,
+    harness_runtime_root: &Path,
+) -> Result<ProvisionedChannels, String> {
+    let created = if crate::task_created::should_attempt_receipt_channel(
+        harness_runtime_root,
+        session_file.is_some(),
+    ) {
+        crate::task_created::Channel::provision(
+            &require_app_support_dir()?.join("task-created-receipts"),
+            &default_session_dir_for_cwd(workspace_root)?,
+            workspace_root,
+            session_id,
+            session_file,
+        )?
+    } else {
+        None
+    };
+    let successor = match (task, session_file) {
+        (Some(task), Some(session)) => crate::task_successor::provision(
+            workspace_root,
+            task,
+            session_id,
+            session,
+            harness_runtime_root,
+        )?,
+        _ => None,
+    };
+    let start = crate::task_start::Channel::provision(
+        &require_app_support_dir()?.join("task-start-channels"),
+        workspace_root,
+        session_id,
+        task,
+        session_file,
+        harness_runtime_root,
+    )?;
+    Ok(ProvisionedChannels {
+        created,
+        successor,
+        start,
+    })
+}
+
+fn select_session_file(
+    workspace_root: &Path,
+    session_file: Option<&str>,
+    creator_channel: Option<&crate::task_created::Channel>,
+    owner: Option<&ownership::Ownership>,
+) -> Result<String, String> {
+    let path = if let Some(channel) = creator_channel {
+        channel.session_path.to_string_lossy().into_owned()
+    } else if let Some(path) = session_file {
+        path.to_owned()
+    } else {
+        let directory = default_session_dir_for_cwd(workspace_root)?;
+        fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+        directory
+            .join(format!(
+                "pivan-{}-{}.jsonl",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_err(|error| error.to_string())?
+                    .as_nanos()
+            ))
+            .to_string_lossy()
+            .into_owned()
+    };
+    if let Some(owner) = owner {
+        owner.transcript(Path::new(&path))?;
+    }
+    Ok(path)
+}
+
+impl<R: Runtime> NativeStartup<'_, R> {
+    fn prepare_command(
+        &self,
+        runtime: &StartupRuntime,
+        channels: &ProvisionedChannels,
+        session_file: &str,
+    ) -> Result<(Command, PathBuf), String> {
+        let mut command_args = session_command_args(
+            Some(session_file),
+            &runtime.guard_path,
+            &runtime.skill_package,
+        );
+        append_claude_code_extension(
+            &mut command_args,
+            crate::claude_code_subscription::enabled()?,
+            runtime.resource_dir.as_deref(),
+        )?;
+        let repositories_root = pivan_repositories_root().ok_or(APP_SUPPORT_HOME_ERROR)?;
+        let worktree_root = pivan_worktrees_root().ok_or(APP_SUPPORT_HOME_ERROR)?;
+        let shell_context_path = materialize_pi_rpc_shell_context(
+            self.session_id,
+            self.numeric_id,
+            &self.workspace_root,
+            &repositories_root,
+            &worktree_root,
+            &self.shell_context,
+        )?;
+        let mut command = assemble_session_command(
+            &runtime.pi_command,
+            command_args,
+            SessionCommandEnvironment {
+                workspace_root: &self.workspace_root,
+                repositories_root: &repositories_root,
+                worktree_root: &worktree_root,
+                shell_context_path: &shell_context_path,
+                guard_config: &runtime.guard_config,
+                skill_package: &runtime.skill_package,
+                task_created_channel: channels
+                    .created
+                    .as_ref()
+                    .map(|channel| channel.directory.as_path()),
+                successor_channel: channels.successor.as_deref(),
+                start_channel: channels
+                    .start
+                    .as_ref()
+                    .map(|channel| channel.directory.as_path()),
+            },
+        )?;
+        if let Some(owner) = &self.ownership {
+            owner.inherit(&mut command)?;
+        }
+        if let Some(channel) = &channels.start {
+            channel.inherit(&mut command);
+        }
+        Ok((command, shell_context_path))
+    }
+
+    fn prepare_session(&self) -> Result<PreparedSession, String> {
+        let runtime = prepare_startup_runtime(&self.app_handle)?;
+        let channels = provision_session_channels(
+            &self.workspace_root,
+            self.session_id,
+            task_path(self.shell_context.as_ref()),
+            self.session_file_path,
+            &runtime.harness_runtime_root,
+        )?;
+        let session_file = select_session_file(
+            &self.workspace_root,
+            self.session_file_path,
+            channels.created.as_ref(),
+            self.ownership.as_deref(),
+        )?;
+        let (command, shell_context_path) =
+            self.prepare_command(&runtime, &channels, &session_file)?;
+        Ok(PreparedSession {
+            tool_boundary_guard: runtime.tool_boundary_guard,
+            command,
+            shell_context_path,
+            task_created_channel: channels.created,
+            successor_channel: channels.successor,
+            start_channel: channels.start,
+        })
+    }
+}
+
 impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
     type Lease = crate::task_resource_fence::AdmissionLease;
     type Prepared = PreparedSession;
@@ -682,10 +898,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             let lease = crate::task_resource_fence::admit(&self.workspace_root)?;
             lease.invalidate(
                 &self.workspace_root,
-                self.shell_context
-                    .as_ref()
-                    .and_then(|context| context.task_path.as_deref())
-                    .map(Path::new),
+                task_path(self.shell_context.as_ref()).map(Path::new),
             )?;
             Ok(lease)
         })()
@@ -693,141 +906,8 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
     }
 
     fn prepare(&mut self) -> Result<Self::Prepared, String> {
-        (|| {
-        let session_file_path = self.session_file_path;
-        let session_id = self.session_id;
-        let numeric_id = self.numeric_id;
-        let workspace_root = self.workspace_root.clone();
-        let shell_context = &self.shell_context;
-        let app_handle = &self.app_handle;
-        let resource_dir = pi_runtime::resource_dir_for_app(app_handle);
-        let pi_command = pi_runtime::resolve_pi_command(resource_dir.as_deref())?;
-
-        let harness_runtime_root = std::env::var_os("PIVAN_HARNESS_RUNTIME_ROOT")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(INSTALLED_HARNESS_RUNTIME));
-        if !crate::task_identity::runtime_supports_ids(&harness_runtime_root) {
-            return Err("Incompatible Pivan harness: install/rebuild the app and four-digit task-ID runtime together before starting a writer. For contributor verification select the matching PIVAN_HARNESS_RUNTIME_ROOT.".into());
-        }
-        let tool_boundary_guard = Arc::new(Mutex::new(
-            crate::tool_boundary_guard::SessionToolBoundaryGuard::new(
-                &app_handle.path().app_cache_dir().map_err(|e| e.to_string())?,
-            )?,
-        ));
-        let guard_config = tool_boundary_guard.lock().map_err(|e| e.to_string())?.config_path();
-        let guard_path = materialize_pivan_tool_boundary_guard()?;
-        materialize_pivan_session_catalog(&guard_path.with_file_name("pivanSessionCatalog.ts"))?;
-        materialize_pivan_tool_prompt_wording(&guard_path.with_file_name(PIVAN_TOOL_PROMPT_WORDING_FILE))?;
-        let skill_package = crate::bundled_skills::materialize(&pivan_app_support_dir().ok_or("Cannot resolve home directory for Pivan app support")?)?;
-        let task_created_channel = if crate::task_created::should_attempt_receipt_channel(
-                &harness_runtime_root, session_file_path.is_some(),
-            )
-        {
-            crate::task_created::Channel::provision(
-                &pivan_app_support_dir().ok_or("Cannot resolve home directory for Pivan app support")?.join("task-created-receipts"),
-                &default_session_dir_for_cwd(&workspace_root)?,
-                &workspace_root,
-                session_id,
-                session_file_path,
-            )?
-        } else {
-            None
-        };
-        let successor_channel = match (
-            shell_context.as_ref().and_then(|c| c.task_path.as_deref()),
-            session_file_path,
-        ) {
-            (Some(task), Some(session)) => {
-                crate::task_successor::provision(
-                    &workspace_root,
-                    task,
-                    session_id,
-                    session,
-                    &harness_runtime_root,
-                )?
-            }
-            _ => None,
-        };
-        let start_channel = crate::task_start::Channel::provision(
-            &pivan_app_support_dir().ok_or("Cannot resolve home directory for Pivan app support")?.join("task-start-channels"),
-            &workspace_root,
-            session_id,
-            shell_context.as_ref().and_then(|c| c.task_path.as_deref()),
-            session_file_path,
-            &harness_runtime_root,
-        )?;
-        let retained_session_path = task_created_channel
-            .as_ref()
-            .map(|c| c.session_path.to_string_lossy().into_owned());
-        let fallback_path = if retained_session_path.is_none() && session_file_path.is_none() {
-            let directory = default_session_dir_for_cwd(&workspace_root)?;
-            fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-            Some(
-                directory
-                    .join(format!(
-                        "pivan-{}-{}.jsonl",
-                        std::process::id(),
-                        std::time::SystemTime::now()
-                            .duration_since(std::time::UNIX_EPOCH)
-                            .map_err(|error| error.to_string())?
-                            .as_nanos()
-                    ))
-                    .to_string_lossy()
-                    .into_owned(),
-            )
-        } else {
-            None
-        };
-        let retained_session_path = retained_session_path.or(fallback_path);
-        if let Some(owner) = &self.ownership {
-            if let Some(path) = retained_session_path.as_deref().or(session_file_path) {
-                owner.transcript(Path::new(path))?;
-            }
-        }
-        let mut command_args = session_command_args(
-            retained_session_path.as_deref().or(session_file_path),
-            &guard_path,
-            &skill_package,
-        );
-        append_claude_code_extension(&mut command_args, crate::claude_code_subscription::enabled()?, resource_dir.as_deref())?;
-
-        let repositories_root = pivan_repositories_root().ok_or("Cannot resolve home directory for Pivan app support")?;
-        let worktree_root = pivan_worktrees_root().ok_or("Cannot resolve home directory for Pivan app support")?;
-        let shell_context_path = materialize_pi_rpc_shell_context(
-            session_id,
-            numeric_id,
-            &workspace_root,
-            &repositories_root,
-            &worktree_root,
-            shell_context,
-        )?;
-
-        let mut command = assemble_session_command(&pi_command, command_args, SessionCommandEnvironment {
-            workspace_root: &workspace_root,
-            repositories_root: &repositories_root,
-            worktree_root: &worktree_root,
-            shell_context_path: &shell_context_path,
-            guard_config: &guard_config,
-            skill_package: &skill_package,
-            task_created_channel: task_created_channel.as_ref().map(|channel| channel.directory.as_path()),
-            successor_channel: successor_channel.as_deref(),
-            start_channel: start_channel.as_ref().map(|channel| channel.directory.as_path()),
-        })?;
-        if let Some(owner) = &self.ownership {
-            owner.inherit(&mut command)?;
-        }
-        if let Some(channel) = &start_channel {
-            channel.inherit(&mut command);
-        }
-        Ok(PreparedSession {
-            tool_boundary_guard,
-            command,
-            shell_context_path,
-            task_created_channel,
-            successor_channel,
-            start_channel,
-        })
-        })().map_err(|message| pre_spawn_rejection(self.session_id, message))
+        self.prepare_session()
+            .map_err(|message| pre_spawn_rejection(self.session_id, message))
     }
 
     fn launch(
@@ -837,14 +917,11 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
     ) -> Result<Self::Process, String> {
         let session_file_path = self.session_file_path;
         let state = &self.state;
-        let shell_context = &self.shell_context;
+        let task = task_path(self.shell_context.as_ref());
         let workspace_root = &self.workspace_root;
         let session_id = self.session_id;
         let mut spawn = |origin: Option<&crate::task_start::ChannelLease>| {
-            if let Some(task) = shell_context
-                .as_ref()
-                .and_then(|context| context.task_path.as_deref())
-            {
+            if let Some(task) = task {
                 crate::task_start::check_worker_controls(task)?;
             }
             if let Some(origin) = origin {
@@ -873,10 +950,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                 let channel = RpcGlobalState(state.clone()).start_channel(&claim.session_id)?;
                 let result = channel.lock().map_err(|e| e.to_string())?.launch(
                     &claim.request_id,
-                    shell_context
-                        .as_ref()
-                        .and_then(|c| c.task_path.as_deref())
-                        .ok_or("Missing task-start target")?,
+                    task.ok_or("Missing task-start target")?,
                     session_id,
                     session_file_path.ok_or("Missing task-start session identity")?,
                     |origin| spawn(Some(origin)),
@@ -886,10 +960,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             LaunchOrigin::Successor(request) => crate::task_successor::launch(
                 workspace_root,
                 request,
-                shell_context
-                    .as_ref()
-                    .and_then(|context| context.task_path.as_deref())
-                    .ok_or("Missing successor task context")?,
+                task.ok_or("Missing successor task context")?,
                 session_id,
                 session_file_path.ok_or("Missing successor session identity")?,
                 || spawn(None),
@@ -901,10 +972,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                 crate::task_start::begin_repair(
                     workspace_root,
                     key,
-                    shell_context
-                        .as_ref()
-                        .and_then(|context| context.task_path.as_deref())
-                        .ok_or("Missing repair task context")?,
+                    task.ok_or("Missing repair task context")?,
                     session_id,
                     session_file_path.ok_or("Missing repair session identity")?,
                 )?;
@@ -1082,9 +1150,7 @@ fn format_pi_spawn_error(error: std::io::Error) -> String {
 }
 
 fn materialize_pivan_tool_boundary_guard() -> Result<PathBuf, String> {
-    let guard_dir = pivan_app_support_dir()
-        .ok_or("Cannot resolve home directory for Pivan app support")?
-        .join("pi-extensions");
+    let guard_dir = require_app_support_dir()?.join("pi-extensions");
     fs::create_dir_all(&guard_dir).map_err(|error| {
         format!(
             "Failed to create Pivan Pi extension directory {}: {error}",
@@ -1138,10 +1204,8 @@ pub(crate) fn update_pi_rpc_shell_context(
     }
 
     let workspace_root = current_workspace_root()?;
-    let repositories_root =
-        pivan_repositories_root().ok_or("Cannot resolve home directory for Pivan app support")?;
-    let worktree_root =
-        pivan_worktrees_root().ok_or("Cannot resolve home directory for Pivan app support")?;
+    let repositories_root = pivan_repositories_root().ok_or(APP_SUPPORT_HOME_ERROR)?;
+    let worktree_root = pivan_worktrees_root().ok_or(APP_SUPPORT_HOME_ERROR)?;
     write_pi_rpc_shell_context_file(
         &path,
         &workspace_root,
