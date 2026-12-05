@@ -40,7 +40,6 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
             task_start_claim: authority.task_start_claim.as_ref(),
             repair_start_key: authority.repair_start_key.as_deref(),
             creator_claim: authority.creator_claim.as_ref(),
-            notification_only: false,
         },
         session_context,
         app.clone(),

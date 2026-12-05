@@ -131,7 +131,6 @@ impl Fixture {
                 successor_request_id: successor,
                 task_start_claim: claim,
                 repair_start_key: None,
-                notification_only: false,
                 creator_claim: None,
             },
             shell_context: Some(PiRpcShellContextInput {
