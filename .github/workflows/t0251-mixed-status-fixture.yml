@@ -1,0 +1,24 @@
+name: T0251 Mixed-status Fixture
+
+on:
+  push:
+    branches: [e0001-t0251-mixed-status-fixture]
+
+permissions: {}
+
+jobs:
+  fail-quickly:
+    name: Intentional failure
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Emit a recognizable annotation and fail
+        run: |
+          echo '::error::T0251 intentional diagnostic failure'
+          exit 1
+  keep-running:
+    name: Unrelated running job
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: sleep 150
