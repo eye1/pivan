@@ -117,3 +117,32 @@ def test_widget_live_fixture_remains_active_before_history_refresh(tmp_path):
     assert events[-1]["data"]["isStreaming"] is True
     assert not any(event["type"] == "agent_settled" for event in events)
     assert len([event for event in events if event["type"] == "tool_execution_end"]) == 48
+
+
+def test_fidelity_tool_links_runs_real_bash_with_recorded_origin(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "AGENTS.md").write_text("# Disposable Pi fidelity smoke\n")
+    (workspace / "release-tool-links").write_text("")
+    home = tmp_path / "home"
+    process = subprocess.Popen([sys.executable, str(DRIVER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True,
+                               env={**os.environ, "HOME": str(home), "PIVAN_WORKSPACE_ROOT": str(workspace)})
+    process.stdin.write(json.dumps({"type": "prompt", "id": "1", "message": "tool-links"}) + "\n")
+    process.stdin.flush()
+    events = []
+    while not events or events[-1].get("type") != "agent_settled":
+        events.append(json.loads(process.stdout.readline()))
+    process.stdin.close()
+    assert process.wait(timeout=30) == 0, process.stderr.read()
+    ends = [event for event in events if event["type"] == "tool_execution_end"]
+    updates = [event for event in events if event["type"] == "tool_execution_update"]
+    scratch = workspace / "scratch.noindex/E0001/T0001"
+    assert len(ends) == len(updates) >= 6
+    for end in ends:
+        origin = end["result"]["details"]["pivanOrigin"]
+        assert origin["toolCallId"] == end["toolCallId"]
+        assert origin["values"]["PIVAN_TASK_SCRATCH"] == str(scratch)
+    assert {path.name for path in scratch.iterdir()} == {"x.log", "report.json", "build.log", "shot.png"}
+    assert not (workspace / "release-tool-links").exists()
+    assert events[-1] == {"type": "agent_settled", "aborted": False}

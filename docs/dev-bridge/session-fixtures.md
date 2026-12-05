@@ -92,6 +92,8 @@ total, live and after reopen. The real Bash delegate is covered separately by
 
 **`pi-fidelity` inline diffs.** `inline-diffs` runs an `edit`, a `write` over an existing file and a `write` that creates a file, against fixture files in the workspace root, with real tool-result diff shapes. The Session feed shows each diff inline, live and after Resume; the created file renders the code preview rather than a diff.
 
+**`pi-fidelity` tool links.** `tool-links` runs six real Bash calls under `/bin/bash` in the fixture workspace (scratch logs, a heredoc and `$(…)`, a group redirect, a `.json` and `.png`, a missing log and a `mktemp` result) and reports the recorded origin as the Pi extension does: origin-only while running, then on the final result. The last call waits for `release-tool-links` in the fixture root, so the running state can be inspected. Use it to check link rendering and clicks in Session and Debug; it contacts no provider.
+
 <a id="nonpublishing-guided-create-capture-t0202"></a>
 
 ## Nonpublishing guided Create capture
