@@ -11,6 +11,8 @@ from pathlib import Path
 CHECKBOX_RE = re.compile(r"^\s*[-*]\s+\[[ xX]\]\s+(.+?)\s*$")
 PLAN_LIST_RE = re.compile(r"^\s*(?:\d+[.)]|[-*])\s+(.+?)\s*$")
 PHASE_PREFIX_RE = re.compile(r"^phase\s+\S+\s+(?:[-–—:]\s*)?", re.IGNORECASE)
+GOAL_HEADING_RE = re.compile(r"^##\s+Goal\s*$")
+GOAL_WORD_LIMIT = 50
 
 
 def normalize_item(text: str) -> str:
@@ -63,6 +65,30 @@ def checklist_items(checklist_text: str) -> dict[str, list[str]]:
     return items
 
 
+def goal_word_count(checklist_text: str) -> int | None:
+    lines: list[str] = []
+    in_goal = False
+    for line in checklist_text.splitlines():
+        if GOAL_HEADING_RE.match(line):
+            in_goal = True
+        elif in_goal and line.startswith("#"):
+            break
+        elif in_goal:
+            lines.append(line)
+    goal = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", "\n".join(lines))
+    return len(goal.split()) or None
+
+
+def goal_warnings(checklist: Path) -> list[str]:
+    words = goal_word_count(checklist.read_text())
+    if words is None or words <= GOAL_WORD_LIMIT:
+        return []
+    return [
+        f"warning: checklist Goal has {words} words; keep the brief ≤ {GOAL_WORD_LIMIT} "
+        "(documentation → Task packet)"
+    ]
+
+
 def resolve_paths(target: Path) -> tuple[Path, Path]:
     target = target.resolve()
     if target.is_dir():
@@ -107,9 +133,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         plan, checklist = resolve_paths(Path(args.target))
         violations = lint(plan, checklist)
+        warnings = goal_warnings(checklist)
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    for warning in warnings:
+        print(warning, file=sys.stderr)
     if violations:
         for violation in violations:
             print(violation, file=sys.stderr)

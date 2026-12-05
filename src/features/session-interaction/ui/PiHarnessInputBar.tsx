@@ -1,5 +1,8 @@
 import React from "react";
-import type { PendingPiImageAttachment } from "../../../services/piImageAttachments";
+import {
+  piImageAttachmentActivityLabel,
+  type PendingPiImageAttachment,
+} from "../../../services/piImageAttachments";
 import type { QueuedInputControls } from "../hooks/useQueuedInput";
 
 interface AutocompleteItem {
@@ -50,6 +53,7 @@ export function PiHarnessInputBar({
   onKeyDown,
   onPaste,
   onSend,
+  onSteer,
   onRemoveImageAttachment,
 }: {
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -68,12 +72,23 @@ export function PiHarnessInputBar({
   onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   onPaste?: React.ClipboardEventHandler<HTMLTextAreaElement>;
   onSend: () => void;
+  onSteer: () => void;
   onRemoveImageAttachment?: (id: string) => void;
 }) {
   const queuedInput = queue?.entry;
   const queueNotice = queue?.notice;
   const hasPendingAttachments = pendingImageAttachments.length > 0;
-  const canQueue = isRunning && !queuedInput && !hasPendingAttachments;
+  const showQueueActions = isRunning && !isCompacting;
+  const canSubmit = Boolean(inputText.trim()) || hasPendingAttachments;
+  const canQueue = isConnected && canSubmit && !queuedInput;
+  const queuedLabel = queuedInput
+    ? queuedInput.text || piImageAttachmentActivityLabel(queuedInput.imageCount ?? 0)
+    : "";
+  const placeholder = !isConnected
+    ? "Connecting..."
+    : showQueueActions
+      ? "Enter to queue · Option+Enter to steer"
+      : "Type a message for pi...";
   return (
     <div className="pi-input-bar">
       {showAutocomplete && autocompleteItems.length > 0 && (
@@ -102,13 +117,18 @@ export function PiHarnessInputBar({
             <span className="pi-queued-input-mode">
               {queuedInput.mode === "steer" ? "Steer" : "Follow-up"}
             </span>
-            <span className="pi-queued-input-text" title={queuedInput.text}>
-              {queuedInput.text}
+            <span className="pi-queued-input-text" title={queuedLabel}>
+              {queuedLabel}
             </span>
+            {queuedInput.text && queuedInput.imageCount ? (
+              <span className="pi-queued-input-images">
+                · {queuedInput.imageCount === 1 ? "1 image" : `${queuedInput.imageCount} images`}
+              </span>
+            ) : null}
             <button
               type="button"
               className="secondary-button compact-button"
-              aria-label={`Edit queued ${queuedInput.mode === "steer" ? "steering" : "follow-up"} message: ${queuedInput.text}`}
+              aria-label={`Edit queued ${queuedInput.mode === "steer" ? "steering" : "follow-up"} message: ${queuedLabel}`}
               disabled={queuedInput.status !== "queued"}
               onClick={queue?.cancelQueued}
             >
@@ -159,7 +179,7 @@ export function PiHarnessInputBar({
         <textarea
           ref={inputRef}
           className="pi-input-textarea"
-          placeholder={!isConnected ? "Connecting..." : "Type a message for pi..."}
+          placeholder={placeholder}
           value={inputText}
           onChange={(e) => onInputChange(e.target.value)}
           onSelect={onSelect}
@@ -175,19 +195,34 @@ export function PiHarnessInputBar({
           data-gramm_editor="false"
         />
       </div>
-      <button
-        className="secondary-button"
-        onClick={onSend}
-        title={canQueue ? "Queue as follow-up. Option+Enter queues steering." : undefined}
-        disabled={
-          !isConnected ||
-          isCompacting ||
-          (isRunning && !canQueue) ||
-          (!inputText.trim() && !hasPendingAttachments)
-        }
-      >
-        Send
-      </button>
+      {showQueueActions ? (
+        <div className="pi-input-actions">
+          <button
+            className="secondary-button"
+            onClick={onSend}
+            title="Queue as follow-up (Enter)"
+            disabled={!canQueue}
+          >
+            Queue
+          </button>
+          <button
+            className="secondary-button"
+            onClick={onSteer}
+            title="Steer the current turn (Option+Enter)"
+            disabled={!canQueue}
+          >
+            Steer
+          </button>
+        </div>
+      ) : (
+        <button
+          className="secondary-button"
+          onClick={onSend}
+          disabled={!isConnected || isCompacting || isRunning || !canSubmit}
+        >
+          Send
+        </button>
+      )}
     </div>
   );
 }

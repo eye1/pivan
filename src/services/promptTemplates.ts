@@ -2,6 +2,7 @@ import { invoke } from "./nativeTransport";
 
 export type PromptTemplateId =
   | "questionnaire-clarification"
+  | "operator-stop-messages"
   | "guided-create-task"
   | "guided-create-image-retention"
   | "guided-create-autostart-handoff"

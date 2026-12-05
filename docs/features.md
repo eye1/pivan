@@ -94,7 +94,7 @@ One session and, when it has one, its task. The tabs:
 
 A session without a task, such as an epic assistant, shows only Session, Indicators and Debug. Tech Spec appears only when the task has one.
 
-The header above the tabs shows the epic, the task, whether it is active, its column on the board and its checklist progress. Tabs carry counts where they help: ticked checklist items, friction entries and smoke screenshots.
+The header above the tabs shows the epic, the task, whether it is active, its column on the board and its checklist progress. At the start of the header row, an info icon, always in the same place, opens the task brief, the same text as Details, in a popover; click it or press Enter or Space, and Escape or a click elsewhere closes it. Use it when the task name alone is not enough. Sessions without a task, and tasks with no brief beyond their name, show no icon. Tabs carry counts where they help: ticked checklist items, friction entries and smoke screenshots.
 
 ### Session
 
@@ -151,7 +151,7 @@ The **Git** tab shows how the task's branch differs from its base as a whole, fi
 
 ### Friction
 
-When a session meets avoidable process trouble, it records it in the task's friction file. Each entry has a **Propose ticket** action that drafts an improvement task. Nothing is created until you approve it.
+When a session meets avoidable process trouble that costs time or effort or poses a real risk, it records it in the task's friction file. Ideas for improvement with no trouble behind them go in the same file as `improvement` entries. Each entry has a **Propose ticket** action that drafts an improvement task. Nothing is created until you approve it.
 
 ### Tool boundary guard
 

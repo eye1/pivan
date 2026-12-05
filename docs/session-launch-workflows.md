@@ -38,8 +38,10 @@ all affected readers rather than treating a matrix row as the full contract.
   decisions using explicit capability arguments. `adapters/defaultModel.ts` and
   `defaultThinking.ts` supply the existing typed RPC defaults and legacy settings
   fallback. The outer feature entrypoint composes those policies for launch.
-- Native GUI process startup appends the compiled shared questionnaire clarification
-  guidance alongside the existing skill context, including idle and resumed processes.
+- Native GUI process startup appends the compiled shared stop-message rule and
+  questionnaire clarification guidance alongside the existing skill context, including
+  idle and resumed processes. The stop-message rule owns how every session words
+  mid-work stops that wait for the operator.
   It is system context, not another initial user message; live processes are not retrofitted.
 - `prompts/` owns guided/epic/repair builders. Guided assembly and validation are
   separate from native template loading: preparation captures the clock and validates

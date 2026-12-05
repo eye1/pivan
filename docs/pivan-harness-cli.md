@@ -33,7 +33,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | `repo-catalog`        | Verify minimal Markdown repository catalogs (read-only).                               |
 | `trace`               | Append a canonical entry to an existing task trace.                                    |
 | `sync-progress`       | Regenerate task and epic summaries from checklists.                                    |
-| `plan-checklist-lint` | Check one task for duplicated plan/checklist action steps.                             |
+| `plan-checklist-lint` | Check one task for duplicated plan/checklist action steps; warns above 50 Goal words.  |
 | `validate-harness`    | Run workspace harness consistency checks and audits.                                   |
 | `workspace-publish`   | Commit and push approved exact files in the primary workspace to main; observe/resume. |
 

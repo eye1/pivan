@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { deriveTaskBrief } from "../features/kanban/model/kanbanBoard";
 import { TaskCockpitHeader } from "../features/cockpit/ui/TaskCockpitShell";
 import { makePivanWorkspaceWithTasks, makeTaskSummary } from "./factories/index";
 
@@ -141,4 +142,87 @@ describe("TaskCockpitHeader", () => {
       expect(container.querySelector(".task-cockpit-live-row")).toBeNull();
     },
   );
+
+  describe("task brief", () => {
+    const goal = "Operators see each task brief in the Cockpit header and can expand it.";
+
+    it("shows the same brief as Details and expands it in a popover", () => {
+      const task = makeTaskSummary({ goalText: goal });
+      render(<TaskCockpitHeader epic={null} task={task} isPlanning={false} />);
+      const trigger = screen.getByRole("button", { name: "Task brief" });
+      expect(trigger.textContent).toBe("");
+      expect(trigger.closest(".task-cockpit-title-row")?.firstElementChild).toBe(
+        trigger.closest(".task-cockpit-brief"),
+      );
+      expect(screen.queryByRole("dialog")).toBeNull();
+      fireEvent.click(trigger);
+      expect(screen.getByRole("dialog", { name: "Task brief" }).textContent).toBe(
+        deriveTaskBrief(task, null),
+      );
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    });
+
+    it("is a focusable native button that closes on Escape and returns focus", () => {
+      render(
+        <TaskCockpitHeader
+          epic={null}
+          task={makeTaskSummary({ goalText: goal })}
+          isPlanning={false}
+        />,
+      );
+      const trigger = screen.getByRole("button", { name: "Task brief" });
+      expect(trigger.tagName).toBe("BUTTON");
+      expect(trigger.getAttribute("type")).toBe("button");
+      trigger.focus();
+      expect(document.activeElement).toBe(trigger);
+      fireEvent.click(trigger);
+      expect(screen.getByRole("dialog")).toBeTruthy();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      fireEvent.click(trigger);
+      expect(screen.getByRole("dialog")).toBeTruthy();
+    });
+
+    it("closes on an outside click but not on a click inside the popover", () => {
+      render(
+        <div>
+          <span>outside</span>
+          <TaskCockpitHeader
+            epic={null}
+            task={makeTaskSummary({ goalText: goal })}
+            isPlanning={false}
+          />
+        </div>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Task brief" }));
+      fireEvent.pointerDown(screen.getByRole("dialog"));
+      expect(screen.getByRole("dialog")).toBeTruthy();
+      fireEvent.pointerDown(screen.getByText("outside"));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("follows a changed brief and is hidden for the slug fallback and without a task", () => {
+      const { rerender } = render(
+        <TaskCockpitHeader
+          epic={null}
+          task={makeTaskSummary({ goalText: goal })}
+          isPlanning={false}
+        />,
+      );
+      rerender(
+        <TaskCockpitHeader
+          epic={null}
+          task={makeTaskSummary({ goalText: "Updated brief for the operator." })}
+          isPlanning={false}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Task brief" }));
+      expect(screen.getByRole("dialog").textContent).toBe("Updated brief for the operator.");
+      rerender(<TaskCockpitHeader epic={null} task={makeTaskSummary()} isPlanning={false} />);
+      expect(screen.queryByRole("button", { name: "Task brief" })).toBeNull();
+      rerender(<TaskCockpitHeader epic={null} task={null} isPlanning={false} />);
+      expect(screen.queryByRole("button", { name: "Task brief" })).toBeNull();
+    });
+  });
 });

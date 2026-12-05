@@ -300,8 +300,8 @@ describe("production tool event → shared rendering → editor command", () => 
       const { container, rerender } = renderWithProviders(view(), { store: result });
       expect(screen.getAllByRole("button", { name: "/tmp/literal.log" })).toHaveLength(2);
       expect(screen.queryByRole("button", { name: '"$PIVAN_TASK_SCRATCH/input.log"' })).toBeNull();
-      expect(screen.getByText('"$PIVAN_TASK_SCRATCH/input.log"').getAttribute("title")).toMatch(
-        /unavailable/,
+      expect(screen.getByText('"$PIVAN_TASK_SCRATCH/input.log"').getAttribute("title")).toBe(
+        "Can't tell which file this is: its path is set while the command runs.",
       );
       events.handleToolOutputUpdate({
         sessionId: "rpc",
@@ -646,7 +646,7 @@ describe("production tool event → shared rendering → editor command", () => 
     });
   });
   it.each(['test > "$PIVAN_TASK_SCRATCH/log.txt"', 'tail "$PIVAN_TASK_SCRATCH/log.txt.log"'])(
-    "ignores foreign-call metadata and leaves unsupported/legacy variables unresolved: %s",
+    "ignores foreign-call metadata and leaves underivable paths unlinked: %s",
     (command) => {
       const result = store(),
         events = router(result);
@@ -670,7 +670,10 @@ describe("production tool event → shared rendering → editor command", () => 
       );
       const label = command.slice(command.indexOf('"'));
       expect(screen.queryByRole("button", { name: label })).toBeNull();
-      expect(screen.getByText(label).getAttribute("title")).toMatch(/unavailable/);
+      const unresolved = document.querySelectorAll(".tool-log-unresolved");
+      expect([...unresolved].map((node) => node.textContent)).toEqual(
+        label.endsWith('.log"') ? [label] : [],
+      );
       expect(invoke).not.toHaveBeenCalled();
     },
   );

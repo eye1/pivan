@@ -7,20 +7,26 @@ import {
 import { packCockpitTabs } from "./cockpitTabLayout";
 import type { EpicSummary, TaskSummary } from "../../../types";
 import { TaskStatusCockpitMeta } from "../../../shared/ui/StructuredChecklistPane";
+import { deriveTaskBriefSelection } from "../../kanban/model/kanbanBoard";
+import type { KanbanMetadata } from "../../../shared/kanban";
+import { TaskCockpitBrief } from "./TaskCockpitBrief";
 
 export function TaskCockpitHeader({
   epic,
   task,
   isPlanning,
   kanbanLaneTitle,
+  kanbanMetadata = null,
   sessionControl,
 }: {
   epic: EpicSummary | null;
   task: TaskSummary | null;
   isPlanning: boolean;
   kanbanLaneTitle?: string | null;
+  kanbanMetadata?: KanbanMetadata | null;
   sessionControl?: ReactNode;
 }) {
+  const brief = task ? deriveTaskBriefSelection(task, kanbanMetadata) : null;
   const planningChip = isPlanning ? (
     <span className="task-cockpit-planning-chip" aria-label="Guided task planning session">
       Planning
@@ -30,6 +36,7 @@ export function TaskCockpitHeader({
     <section className="task-cockpit-header">
       <div className="task-cockpit-title-block">
         <div className="task-cockpit-title-row">
+          {brief && brief.source !== "task slug" ? <TaskCockpitBrief text={brief.text} /> : null}
           {epic ? <span className="task-cockpit-epic-chip">{epic.id}</span> : null}
           <div className="task-cockpit-title">
             {task ? `${task.id} — ${task.slug}` : "No live task"}

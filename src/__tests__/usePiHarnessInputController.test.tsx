@@ -49,6 +49,12 @@ function makeKeyboardEvent(key: string, target?: HTMLTextAreaElement) {
   return event;
 }
 
+type HookProps = {
+  sessionId: string;
+  promptHistoryEntries: readonly string[];
+  session?: ControllerArgs["session"];
+};
+
 function renderController({
   sessionId = "s1",
   initialInput = "",
@@ -74,7 +80,7 @@ function renderController({
 } = {}) {
   const textarea = document.createElement("textarea");
   return renderHook(
-    (props: { sessionId: string; promptHistoryEntries: readonly string[] }) => {
+    (props: HookProps) => {
       const [inputText, setInputText] = useState(initialInput);
       const inputRef = useRef<HTMLTextAreaElement | null>(textarea);
       const controller = usePiHarnessInputController({
@@ -83,7 +89,7 @@ function renderController({
         setInputText,
         inputRef,
         isRunning,
-        session,
+        session: props.session,
         isCompacting,
         canSend,
         onPromptSubmit,
@@ -96,7 +102,7 @@ function renderController({
       });
       return { inputText, setInputText, inputRef, ...controller };
     },
-    { initialProps: { sessionId, promptHistoryEntries } },
+    { initialProps: { sessionId, promptHistoryEntries, session } as HookProps },
   );
 }
 
@@ -1007,6 +1013,250 @@ describe("usePiHarnessInputController", () => {
       });
       expect(empty.result.current.inputText).toBe("only text");
       void rerender;
+    });
+
+    describe("with pasted images", () => {
+      const png = (id: string) => ({
+        id,
+        tempPath: `/tmp/${id}.png`,
+        mimeType: "image/png",
+        byteSize: 3,
+        name: `${id}.png`,
+      });
+
+      async function pasteImages(
+        result: ReturnType<typeof renderController>["result"],
+        ...ids: string[]
+      ) {
+        for (const id of ids) {
+          mockCreateTempImageAttachment.mockResolvedValueOnce(png(id));
+          act(() =>
+            result.current.handlePaste({
+              preventDefault: vi.fn(),
+              nativeEvent: {
+                clipboardData: { files: [new File(["png"], `${id}.png`, { type: "image/png" })] },
+              },
+            } as never),
+          );
+          await waitFor(() =>
+            expect(result.current.pendingImageAttachments.some((item) => item.id === id)).toBe(
+              true,
+            ),
+          );
+        }
+      }
+
+      const queuedWith = (imageCount?: number) => ({
+        queuedInput: {
+          requestId: "q1",
+          mode: "followUp" as const,
+          text: "look",
+          status: "queued" as const,
+          ...(imageCount ? { imageCount } : {}),
+        },
+      });
+
+      it.each([
+        ["Enter", {}, "followUp"],
+        ["Option+Enter", { altKey: true }, "steer"],
+      ] as const)(
+        "%s queues text with its images, hands them to the entry and keeps the files",
+        async (_label, extra, mode) => {
+          const dispatch = vi.fn();
+          mockSendInput.mockResolvedValue(undefined);
+          const { result } = renderController({ initialInput: "look", isRunning: true, dispatch });
+          await pasteImages(result, "a", "b");
+
+          act(() => result.current.handleKeyDown(keyEvent("Enter", extra)));
+
+          expect(mockSendInput).toHaveBeenCalledWith(
+            "s1",
+            "look",
+            [
+              { tempPath: "/tmp/a.png", mimeType: "image/png" },
+              { tempPath: "/tmp/b.png", mimeType: "image/png" },
+            ],
+            true,
+            expect.any(String),
+            mode,
+          );
+          expect(dispatch).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: expect.stringMatching(/queuedInputRequested$/),
+              payload: expect.objectContaining({ imageCount: 2, text: "look", mode }),
+            }),
+          );
+          expect(result.current.inputText).toBe("");
+          expect(result.current.pendingImageAttachments).toEqual([]);
+          expect(mockDeleteTempImageAttachment).not.toHaveBeenCalled();
+        },
+      );
+
+      it("queues an image-only message with empty text", async () => {
+        mockSendInput.mockResolvedValue(undefined);
+        const { result } = renderController({ isRunning: true });
+        await pasteImages(result, "only");
+
+        act(() => result.current.handleSend(undefined, "steer"));
+
+        expect(mockSendInput).toHaveBeenCalledWith(
+          "s1",
+          "",
+          [{ tempPath: "/tmp/only.png", mimeType: "image/png" }],
+          true,
+          expect.any(String),
+          "steer",
+        );
+        expect(mockDeleteTempImageAttachment).not.toHaveBeenCalled();
+      });
+
+      it("refuses a slash command with images, keeping both, and explains why", async () => {
+        const dispatch = vi.fn();
+        const { result } = renderController({
+          initialInput: "/settings",
+          isRunning: true,
+          dispatch,
+        });
+        await pasteImages(result, "a");
+
+        act(() => result.current.handleSend());
+
+        expect(mockSendInput).not.toHaveBeenCalled();
+        expect(result.current.pendingImageAttachments).toHaveLength(1);
+        expect(result.current.inputText).toBe("/settings");
+        expect(dispatch).toHaveBeenCalledWith(
+          sessionError({
+            sessionId: "s1",
+            message: "Remove pasted image attachments before running a slash command.",
+            quiet: true,
+          }),
+        );
+      });
+
+      it("keeps the composer images when a message is already queued", async () => {
+        const { result } = renderController({
+          initialInput: "second",
+          isRunning: true,
+          session: queuedWith(),
+        });
+        await pasteImages(result, "a");
+
+        act(() => result.current.handleSend());
+
+        expect(mockSendInput).not.toHaveBeenCalled();
+        expect(result.current.pendingImageAttachments).toHaveLength(1);
+        expect(mockDeleteTempImageAttachment).not.toHaveBeenCalled();
+      });
+
+      async function queueOneImage(extra: { dispatch?: ReturnType<typeof vi.fn> } = {}) {
+        mockSendInput.mockResolvedValue(undefined);
+        const view = renderController({ initialInput: "look", isRunning: true, ...extra });
+        await pasteImages(view.result, "a");
+        act(() => view.result.current.handleSend());
+        const requestId = mockSendInput.mock.calls[0][4] as string;
+        const queuedSession = {
+          queuedInput: {
+            requestId,
+            mode: "followUp" as const,
+            text: "look",
+            imageCount: 1,
+            status: "queued" as const,
+          },
+        };
+        view.rerender({ sessionId: "s1", promptHistoryEntries: [], session: queuedSession });
+        return { ...view, requestId };
+      }
+
+      it("returns the images to the composer when the entry comes back, never deleting them", async () => {
+        const { result, rerender, requestId } = await queueOneImage();
+
+        rerender({
+          sessionId: "s1",
+          promptHistoryEntries: [],
+          session: { queuedInputReturn: { id: 1, text: "look", requestId } },
+        });
+
+        await waitFor(() => expect(result.current.pendingImageAttachments).toHaveLength(1));
+        expect(result.current.pendingImageAttachments[0].tempPath).toBe("/tmp/a.png");
+        expect(result.current.inputText).toBe("look");
+        expect(mockDeleteTempImageAttachment).not.toHaveBeenCalled();
+      });
+
+      it("adds returned images to those already in the composer", async () => {
+        const { result, rerender, requestId } = await queueOneImage();
+        await pasteImages(result, "newer");
+
+        rerender({
+          sessionId: "s1",
+          promptHistoryEntries: [],
+          session: { queuedInputReturn: { id: 1, text: "look", requestId } },
+        });
+
+        await waitFor(() => expect(result.current.pendingImageAttachments).toHaveLength(2));
+        expect(result.current.pendingImageAttachments.map((item) => item.id)).toEqual([
+          "newer",
+          "a",
+        ]);
+      });
+
+      it("deletes the files exactly once when the message is delivered", async () => {
+        const { rerender } = await queueOneImage();
+
+        rerender({ sessionId: "s1", promptHistoryEntries: [], session: {} });
+        await waitFor(() =>
+          expect(mockDeleteTempImageAttachment).toHaveBeenCalledWith("/tmp/a.png"),
+        );
+        rerender({ sessionId: "s1", promptHistoryEntries: [], session: {} });
+        rerender({ sessionId: "s1", promptHistoryEntries: [], session: queuedWith() });
+        rerender({ sessionId: "s1", promptHistoryEntries: [], session: {} });
+        expect(mockDeleteTempImageAttachment).toHaveBeenCalledTimes(1);
+      });
+
+      it("returns the images when the send is rejected", async () => {
+        mockSendInput.mockRejectedValueOnce(new Error("transport down"));
+        const dispatch = vi.fn();
+        const { result, rerender } = renderController({
+          initialInput: "look",
+          isRunning: true,
+          dispatch,
+        });
+        await pasteImages(result, "a");
+        act(() => result.current.handleSend());
+        const requestId = mockSendInput.mock.calls[0][4] as string;
+        await waitFor(() =>
+          expect(
+            dispatch.mock.calls.some(([action]) =>
+              (action as { type: string }).type.endsWith("queuedInputRejected"),
+            ),
+          ).toBe(true),
+        );
+
+        rerender({
+          sessionId: "s1",
+          promptHistoryEntries: [],
+          session: { queuedInputReturn: { id: 1, text: "look", requestId } },
+        });
+
+        await waitFor(() => expect(result.current.pendingImageAttachments).toHaveLength(1));
+        expect(mockDeleteTempImageAttachment).not.toHaveBeenCalled();
+      });
+
+      it("deletes held files when the session is reset or the panel unmounts", async () => {
+        const first = await queueOneImage();
+        first.rerender({ sessionId: "s1", promptHistoryEntries: [], session: undefined });
+        await waitFor(() =>
+          expect(mockDeleteTempImageAttachment).toHaveBeenCalledWith("/tmp/a.png"),
+        );
+        first.unmount();
+        expect(mockDeleteTempImageAttachment).toHaveBeenCalledTimes(1);
+
+        mockDeleteTempImageAttachment.mockClear();
+        mockSendInput.mockClear();
+        const second = await queueOneImage();
+        second.unmount();
+        expect(mockDeleteTempImageAttachment).toHaveBeenCalledWith("/tmp/a.png");
+        expect(mockDeleteTempImageAttachment).toHaveBeenCalledTimes(1);
+      });
     });
 
     it("rejects the claim and surfaces a diagnostic when the queue send fails", async () => {

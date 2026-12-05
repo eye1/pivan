@@ -806,6 +806,7 @@ export function PiHarnessPanel({
         onKeyDown={handleKeyDown}
         onPaste={handlePaste}
         onSend={() => handleSend()}
+        onSteer={() => handleSend(undefined, "steer")}
         onRemoveImageAttachment={handleRemoveImageAttachment}
       />
 

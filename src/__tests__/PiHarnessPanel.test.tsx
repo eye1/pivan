@@ -1790,6 +1790,8 @@ describe("PiHarnessPanel — status bar", () => {
     );
     expect(store.getState().piRpc.sessions.s1.pendingInputId).toEqual(expect.any(String));
     expect(store.getState().piRpc.sessions.s1.isRunning).toBe(true);
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Queue" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Steer" })).toBeDisabled();
   });
 });

@@ -1,5 +1,7 @@
 import type { PayloadAction } from "@reduxjs/toolkit";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import { piImageAttachmentActivityLabel } from "../../../services/piImageAttachments";
+import { stripImageSourceContext } from "../domain/piImageSourceContext";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 
 export type QueuedInputMode = "followUp" | "steer";
@@ -8,6 +10,7 @@ export interface QueuedInput {
   requestId: string;
   mode: QueuedInputMode;
   text: string;
+  imageCount?: number;
   status: "pending" | "queued" | "cancelling";
   cancelRequestId?: string;
   seen?: boolean;
@@ -16,11 +19,16 @@ export interface QueuedInput {
 export interface QueuedInputReturn {
   id: number;
   text: string;
+  requestId?: string;
 }
 
-function giveBack(session: PiRpcSessionState, text: string) {
+function giveBack(session: PiRpcSessionState, text: string, requestId?: string) {
   session.queuedInputReturnSeq = (session.queuedInputReturnSeq ?? 0) + 1;
-  session.queuedInputReturn = { id: session.queuedInputReturnSeq, text };
+  session.queuedInputReturn = {
+    id: session.queuedInputReturnSeq,
+    text,
+    ...(requestId ? { requestId } : {}),
+  };
 }
 
 function beginQueueCancel(session: PiRpcSessionState, cancelRequestId: string): boolean {
@@ -35,7 +43,7 @@ function settleQueuedDisposition(
   session: PiRpcSessionState,
   requestId: string,
   disposition: "started" | "queued" | "handled",
-): { started?: string } | null {
+): { started?: QueuedInput } | null {
   const entry = session.queuedInput;
   if (!entry || entry.requestId !== requestId) return null;
   if (disposition === "queued") {
@@ -44,23 +52,23 @@ function settleQueuedDisposition(
   }
   session.queuedInput = undefined;
   if (disposition === "handled") {
-    giveBack(session, entry.text);
+    giveBack(session, entry.text, entry.requestId);
     return {};
   }
-  return { started: entry.text };
+  return { started: entry };
 }
 
 function rejectQueuedInput(session: PiRpcSessionState, requestId: string) {
   const entry = session.queuedInput;
   if (!entry || entry.requestId !== requestId) return;
   session.queuedInput = undefined;
-  giveBack(session, entry.text);
+  giveBack(session, entry.text, entry.requestId);
 }
 
 function observeQueueCounts(
   session: PiRpcSessionState,
   counts: { steeringCount: number; followUpCount: number },
-): string | null {
+): QueuedInput | null {
   const entry = session.queuedInput;
   if (!entry) return null;
   const waiting = entry.mode === "steer" ? counts.steeringCount : counts.followUpCount;
@@ -70,22 +78,28 @@ function observeQueueCounts(
   }
   if (entry.status === "cancelling" || !entry.seen) return null;
   session.queuedInput = undefined;
-  return entry.text;
+  return entry;
 }
 
 function settleQueueClear(
   session: PiRpcSessionState,
   requestId: string,
   texts: readonly string[],
-): { delivered?: string; restoredCount: number } {
+): { delivered?: QueuedInput } {
   const entry = session.queuedInput;
   const ours = entry?.cancelRequestId === requestId;
   if (ours) session.queuedInput = undefined;
   if (texts.length > 0) {
-    giveBack(session, texts.join("\n\n"));
-    return { restoredCount: texts.length };
+    const restored = texts.map(stripImageSourceContext);
+    const ownReturned = ours && entry !== undefined && restored.includes(entry.text);
+    giveBack(
+      session,
+      restored.filter((text) => text.length > 0).join("\n\n"),
+      ownReturned ? entry.requestId : undefined,
+    );
+    return {};
   }
-  return { delivered: ours ? entry?.text : undefined, restoredCount: 0 };
+  return { delivered: ours ? entry : undefined };
 }
 
 function failQueueClear(session: PiRpcSessionState, requestId: string) {
@@ -107,8 +121,15 @@ type AddActivity = (session: PiRpcSessionState, entry: PiRpcActivityEntry) => vo
 type SessionAction<T> = PayloadAction<{ sessionId: string } & T>;
 
 export function createOperatorInputReducers(addActivity: AddActivity) {
-  const userInput = (session: PiRpcSessionState, text: string) =>
-    addActivity(session, { type: "user-input", text, ts: Date.now() });
+  const userInput = (session: PiRpcSessionState, entry: QueuedInput) => {
+    const imageCount = entry.imageCount ?? 0;
+    addActivity(session, {
+      type: "user-input",
+      text: entry.text || piImageAttachmentActivityLabel(imageCount),
+      ...(entry.text && imageCount > 0 ? { imageCount } : {}),
+      ts: Date.now(),
+    });
+  };
   const status = (session: PiRpcSessionState, text: string) =>
     addActivity(session, { type: "status", status: text, ts: Date.now() });
 
@@ -133,7 +154,7 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
       if (!session) return;
       const queued = settleQueuedDisposition(session, requestId, disposition);
       if (queued) {
-        if (queued.started !== undefined) userInput(session, queued.started);
+        if (queued.started) userInput(session, queued.started);
         return;
       }
       if (session.pendingInputId !== requestId) return;
@@ -146,11 +167,22 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
 
     queuedInputRequested(
       state: PiRpcState,
-      action: SessionAction<{ requestId: string; mode: QueuedInputMode; text: string }>,
+      action: SessionAction<{
+        requestId: string;
+        mode: QueuedInputMode;
+        text: string;
+        imageCount?: number;
+      }>,
     ) {
-      const { sessionId, ...entry } = action.payload;
+      const { sessionId, imageCount, ...entry } = action.payload;
       const session = state.sessions[sessionId];
-      if (session && !session.queuedInput) session.queuedInput = { ...entry, status: "pending" };
+      if (session && !session.queuedInput) {
+        session.queuedInput = {
+          ...entry,
+          ...(imageCount ? { imageCount } : {}),
+          status: "pending",
+        };
+      }
     },
 
     queuedInputCancelRequested(
@@ -172,7 +204,7 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
     ) {
       const session = state.sessions[action.payload.sessionId];
       const delivered = session ? observeQueueCounts(session, action.payload) : null;
-      if (session && delivered !== null) userInput(session, delivered);
+      if (session && delivered) userInput(session, delivered);
     },
 
     queueCleared(
@@ -184,7 +216,7 @@ export function createOperatorInputReducers(addActivity: AddActivity) {
       if (!session) return;
       const texts = [...steering, ...followUp];
       const result = settleQueueClear(session, requestId, texts);
-      if (result.delivered !== undefined) userInput(session, result.delivered);
+      if (result.delivered) userInput(session, result.delivered);
       if (texts.length === 0) status(session, "Queued message was already sent");
       else if (texts.length > 1)
         status(session, `Restored ${texts.length} queued messages to the composer`);

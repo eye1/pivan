@@ -75,7 +75,7 @@ retainer census or proof that the background-memory termination is fixed.
 
 ## Questionnaire answers, comments and multi-select
 
-Source owners are listed in the [codebase guide](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing); the producer guidance and example are in `src-tauri/harness-prompts/questionnaire-clarification.md`.
+Source owners are listed in the [codebase guide](agent-codebase-guide.md#guided-create-and-questionnaire-source-routing); the producer guidance and example are in `src-tauri/harness-prompts/questionnaire-clarification.md`; the stop-message wording they share is `operator-stop-messages.md`.
 
 **Submission.** Every question needs an answer, and nonblank text while Other is active. Submission sends one `Questionnaire answers:` message. An answer line includes a bracketed value only when the value differs exactly from the label.
 
@@ -114,34 +114,50 @@ release drops its full body from Redux/DOM.
 
 ## Queued operator input
 
-While a turn runs, the operator can queue **one** plain-text message for that session.
-Enter queues a **follow-up** (delivered when the model stops); Option+Enter queues
-**steering** (delivered after the current tool calls, before the next model call).
-Idle sends, Shift+Enter, slash commands, image attachments, questionnaire answers and
-compaction are unchanged; those stay refused while a turn runs.
+While a turn runs, the operator can queue **one** message for that session, with text,
+pasted images or both. Enter queues a **follow-up** (delivered when the model stops);
+Option+Enter queues **steering** (delivered after the current tool calls, before the next
+model call). The same two actions are visible as **Queue** and **Steer** buttons, and the
+placeholder names both shortcuts. They replace Send only while a turn runs and the session
+is not compacting; idle and compacting bars keep Send alone. Idle sends, Shift+Enter,
+slash commands, questionnaire answers and compaction are unchanged; slash commands and
+questionnaire answers stay refused while a turn runs, and a slash command with pasted
+images shows the existing "Remove pasted image attachments…" error.
 
 - **Transport.** `piRpcSendInput` passes an optional `streamingBehavior` (`"steer"` or
   `"followUp"`) to `pi_rpc_send_input`, which writes it on the `prompt` command only when
-  present, so idle prompts keep their exact wire shape. Cancel sends `clear_queue` with a
-  request id.
+  present, so idle prompts keep their exact wire shape. Queued images travel in the same
+  call and the native side prepares them as for an idle prompt. Cancel sends `clear_queue`
+  with a request id.
 - **State.** `piRpc.sessions[id].queuedInput` (`pending` → `queued` → `cancelling`) holds the
-  single entry; `queuedInputReturn` is a one-shot hand-back of text to the composer.
-  Pi's queue is the source of truth: the prompt disposition (`queued`, `started`,
-  `handled`), `queue_update` counts and the `clear_queue` reply are the only inputs.
-  Nothing is persisted; disconnect, reconnect, resume and session replacement drop the
-  local entry, and only fresh queue facts may show a row again.
+  single entry and its `imageCount`; `queuedInputReturn` is a one-shot hand-back of text,
+  with the entry's `requestId` when it is ours, to the composer. Pi's queue is the source
+  of truth: the prompt disposition (`queued`, `started`, `handled`), `queue_update` counts
+  and the `clear_queue` reply are the only inputs. Nothing is persisted; disconnect,
+  reconnect, resume and session replacement drop the local entry, and only fresh queue facts
+  may show a row again.
+- **Attachments.** Queueing moves the composer's pasted images to the queued entry (held by
+  `useQueuedInput` per `requestId`; previews and file paths stay out of Redux). Their
+  temporary files are kept until the entry settles, then handled exactly once: restored to
+  the composer when the text comes back, otherwise deleted (delivered, session reset,
+  disconnect or unmount).
 - **Transcript.** A queued message is not recorded when queued. It joins the transcript
-  once, when its mode's queue count falls after having been seen waiting (Pi removes it
-  from its queue before it starts the user message), or when the prompt turns out to have
-  started normally. A cancelled message never appears.
+  once, with its image count, when its mode's queue count falls after having been seen
+  waiting (Pi removes it from its queue before it starts the user message), or when the
+  prompt turns out to have started normally. An image-only message is recorded as its image
+  label. A cancelled message never appears.
 - **Cancel and Edit.** The first Esc (or the row's Edit button) sends `clear_queue` and does
-  not abort. The returned text goes back to the composer first, above any existing draft.
+  not abort. The returned text goes back to the composer first, above any existing draft,
+  with the image-source context Pivan appended for Pi removed, and the entry's images return
+  to the composer beside any already there. Rejection and `handled` restore the same way.
   An empty reply means Pi delivered the message first: the entry is recorded as sent and a
-  quiet "Queued message was already sent" status is shown. Esc and Edit are inert while the
-  message is still pending or already cancelling. Any other text in the reply (a queue item
-  from another client) is restored too. With nothing queued, Esc aborts as before.
-- **Second message.** Enter or Option+Enter with a message already queued sends nothing,
-  keeps the draft and shows a short hint.
+  quiet "Queued message was already sent" status is shown, with nothing restored. Esc and
+  Edit are inert while the message is still pending or already cancelling. Any other text
+  in the reply (a queue item from another client) is restored too, as text only. With
+  nothing queued, Esc aborts as before.
+- **Second message.** Queue, Steer, Enter or Option+Enter with a message already queued
+  sends nothing, keeps the draft and its images and shows a short hint; the buttons are
+  disabled.
 - **Ctrl+C** still aborts. Pi delivers messages left in its queue after an abort, so the row
   stays until the queue facts say it was delivered.
 

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
@@ -21,7 +22,7 @@ import {
   piRpcSendRaw,
 } from "../../../services/piRpc";
 import { formatError } from "../../../lib/format";
-import { useQueuedInput } from "./useQueuedInput";
+import { useQueuedInput, type QueuedAttachmentOwner } from "./useQueuedInput";
 import type { QueuedInputMode } from "../state/piOperatorInputState";
 import {
   createPendingPiImageAttachment,
@@ -374,6 +375,15 @@ export function usePiHarnessInputController({
     [canSend, isRunning, isCompacting, submitPrompt],
   );
 
+  const queuedAttachmentOwner = useMemo<QueuedAttachmentOwner>(
+    () => ({
+      restore: (attachments) =>
+        setPendingImageAttachments((current) => [...current, ...attachments]),
+      release: cleanupImageAttachments,
+    }),
+    [cleanupImageAttachments],
+  );
+
   const queue = useQueuedInput({
     sessionId,
     session,
@@ -381,9 +391,22 @@ export function usePiHarnessInputController({
     inputText,
     setInputText,
     inputRef,
+    attachmentOwner: queuedAttachmentOwner,
   });
 
   const { queueMessage, cancelQueued } = queue;
+
+  const rejectSlashCommandWithAttachments = useCallback(
+    () =>
+      dispatch(
+        sessionError({
+          sessionId,
+          message: "Remove pasted image attachments before running a slash command.",
+          quiet: true,
+        }),
+      ),
+    [dispatch, sessionId],
+  );
 
   const handleSend = useCallback(
     (forceText?: string, queueMode: QueuedInputMode = "followUp") => {
@@ -393,22 +416,23 @@ export function usePiHarnessInputController({
       const hasAttachments = attachments.length > 0;
       if ((!text && !hasAttachments) || !canSend || isCompacting) return;
       if (isRunning) {
-        const route = routePiCommand(text);
-        if (!text || hasAttachments || (route && route.type !== "send-prompt")) return;
-        if (queueMessage(text, queueMode)) resetPromptHistoryNavigation();
+        const route = text ? routePiCommand(text) : null;
+        if (route && route.type !== "send-prompt") {
+          if (hasAttachments) rejectSlashCommandWithAttachments();
+          return;
+        }
+        if (queueMessage(text, queueMode, attachments)) {
+          pendingImageAttachmentsRef.current = [];
+          setPendingImageAttachments([]);
+          resetPromptHistoryNavigation();
+        }
         return;
       }
 
       const action = text ? routePiCommand(text) : null;
       if (action && action.type !== "send-prompt") {
         if (hasAttachments) {
-          dispatch(
-            sessionError({
-              sessionId,
-              message: "Remove pasted image attachments before running a slash command.",
-              quiet: true,
-            }),
-          );
+          rejectSlashCommandWithAttachments();
           return;
         }
         setInputText("");
@@ -422,15 +446,14 @@ export function usePiHarnessInputController({
       submitPrompt(text, attachments);
     },
     [
-      dispatch,
       canSend,
       executeAction,
       inputText,
       isCompacting,
       isRunning,
       queueMessage,
+      rejectSlashCommandWithAttachments,
       resetPromptHistoryNavigation,
-      sessionId,
       setInputText,
       submitPrompt,
     ],
