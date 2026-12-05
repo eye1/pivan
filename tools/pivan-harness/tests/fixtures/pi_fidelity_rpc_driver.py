@@ -3,9 +3,68 @@ import json
 from datetime import datetime, timezone
 import os
 from pathlib import Path
+import subprocess
 import sys
+import threading
 import time
 import uuid
+
+
+TINY_PNG = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+TOOL_LINK_COMMANDS = (
+    'mkdir -p "$PIVAN_TASK_SCRATCH" && printf \'first line\\nlast line\\n\' > "$PIVAN_TASK_SCRATCH/x.log"\n'
+    'tail -n 1 "$PIVAN_TASK_SCRATCH/x.log"',
+    'n=$(wc -l < "$PIVAN_TASK_SCRATCH/x.log" | tr -d " ")\n'
+    'cat > "$PIVAN_TASK_SCRATCH/report.json" <<EOF\n{"lines": $n, "log": "$PIVAN_TASK_SCRATCH/x.log"}\nEOF\n'
+    'printf \'log=%s\\n\' "$PIVAN_TASK_SCRATCH/x.log"',
+    'log="$PIVAN_TASK_SCRATCH/build.log"; { echo building; echo done; } > "$log" 2>&1; echo "exit=$? log=$log"',
+    f'printf %s {TINY_PNG} | base64 --decode > "$PIVAN_TASK_SCRATCH/shot.png"\n'
+    'ls "$PIVAN_TASK_SCRATCH/shot.png" "$PIVAN_TASK_SCRATCH/report.json"',
+    'tail "$PIVAN_TASK_SCRATCH/missing.log" 2>/dev/null || echo "no missing.log yet"\n'
+    'L=$(mktemp -u); tail "$L.log" 2>/dev/null; echo checked',
+    'sleep 1; tail -n 2 "$PIVAN_TASK_SCRATCH/x.log"',
+)
+
+
+def run_tool_links(workspace, identity, emit, persist, settle):
+    scratch = workspace / "scratch.noindex/E0001/T0001"
+    task = workspace / "epics/E0001-fixture/T0001-tool-links"
+    task.mkdir(parents=True, exist_ok=True)
+    values = {"PIVAN_TASK_SCRATCH": str(scratch), "PIVAN_TASK_PATH": str(task),
+              "PIVAN_WORKSPACE_ROOT": str(workspace)}
+    gate = workspace / "release-tool-links"
+
+    def step(index, command):
+        call_id = f"tool-links-{index}-{uuid.uuid4()}"
+        call = {"type": "toolCall", "id": call_id, "name": "bash", "arguments": {"command": command}}
+        emit({"type": "message_update", "assistantMessageEvent": {"type": "toolcall_end", "contentIndex": 0, "toolCall": call}})
+        persist({"role": "assistant", "content": [call], "timestamp": int(time.time() * 1000)})
+        emit({"type": "tool_execution_start", "toolCallId": call_id, "toolName": "bash", "args": call["arguments"]})
+        origin = {"schemaVersion": 1, "workspaceRoot": str(workspace), "cwd": str(workspace), "values": values,
+                  "pathAliases": {}, "sessionId": identity, "toolCallId": call_id}
+        emit({"type": "tool_execution_update", "toolCallId": call_id, "toolName": "bash", "args": call["arguments"],
+              "partialResult": {"content": [], "details": {"pivanOrigin": origin, "pivanOriginOnly": True}}})
+        if index == len(TOOL_LINK_COMMANDS) - 1:
+            while not gate.exists():
+                time.sleep(0.2)
+            gate.unlink()
+        result = subprocess.run(["/bin/bash", "-c", command], cwd=workspace, capture_output=True, text=True,
+                                timeout=30, env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **values})
+        content = [{"type": "text", "text": (result.stdout + result.stderr) or "(no output)"}]
+        details = {"pivanOrigin": origin}
+        emit({"type": "tool_execution_end", "toolCallId": call_id, "toolName": "bash",
+              "result": {"content": content, "details": details}, "isError": result.returncode != 0, "durationMs": 40})
+        persist({"role": "toolResult", "toolCallId": call_id, "toolName": "bash", "content": content, "details": details,
+                 "isError": result.returncode != 0, "durationMs": 40, "timestamp": int(time.time() * 1000)})
+
+    for index, command in enumerate(TOOL_LINK_COMMANDS[:-1]):
+        step(index, command)
+
+    def finish():
+        step(len(TOOL_LINK_COMMANDS) - 1, TOOL_LINK_COMMANDS[-1])
+        settle()
+
+    threading.Thread(target=finish, daemon=True).start()
 
 
 def main():
@@ -199,6 +258,14 @@ def main():
                          "timestamp": int(time.time() * 1000)})
             active = False
             emit({"type": "agent_settled", "aborted": False})
+            continue
+        if text == "tool-links":
+            def settle():
+                nonlocal active
+                active = False
+                emit({"type": "agent_settled", "aborted": False})
+
+            run_tool_links(workspace, identity, emit, persist, settle)
             continue
         if text.startswith("You are a dedicated Pivan widget-analysis session"):
             active = False

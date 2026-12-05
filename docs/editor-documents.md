@@ -171,24 +171,43 @@ tail read or changing Auto-refresh. Off remains Off; On resumes through the exis
 visible-preview refresh controller. Viewed error previews remain recallable with
 their truthful status, without enrolling failed reads in Recent files.
 
-Bash inputs recognize complete simple ordinary operands ending in `.log`, including
-quoted paths, proven originating-call PIVAN values, straight-line aliases and cwd.
-Command names, attached options, assignments, embedded programs, directories and
-diagnostic file:line references are not ordinary operands. Redirect/tee destinations
-and printed output keep their existing non-`.log` simple-file recognition. Unknown
-or invalidated origin facts remain inert; recognition never consults current shell
-state or probes files, and incomplete streaming operands wait for a terminator.
+Recognition is tolerant and per path: `toolLogReferences` checks each path-shaped
+token in text order and links it when its file can be derived from the command text
+and the call's recorded origin (PIVAN values, cwd and path aliases). It never
+discards a whole command, so paths inside heredoc bodies, `$(…)`, groups, subshells,
+`||`/`&`/`!` lists, `if`/`for` bodies, `export`/`local` assignments and embedded
+program text link like any other. A link is navigation to a derived file, not proof
+that the shell produced it; a wrong guess opens the preview's truthful missing or
+rejected state, and the tooltip shows the resolved path before the click.
 
-Simple `.log` operands retain recorded PIVAN values and proven straight-line
-bindings across newline, `;`, `&&` and pipeline boundaries independently of CLI
-names. Unrelated status assignments such as `result=$?` do not erase log
-bindings. Explicit reassignment uses the proven new value, or removes the affected
-binding when unsupported; later ordinary commands never restore stale origin.
-`printf` assignment mode (including quoted/expanded `-v`) and unproven options
-invalidate log bindings; compound/unsafe expressions remain excluded. Cwd and
-physical-alias proof remain conservative, and non-log destinations/output retain
-their existing recognition/context policy. This is origin-based file navigation,
-not certification of hidden shell-function effects or executed shell state.
+- **Values.** `NAME=value` anywhere sets the name from that point on when its value
+  is derivable and makes it unknown otherwise; the last textual assignment wins.
+  `cd <path>` moves the cwd for later relative paths, and an underivable `cd` makes
+  them unknown. `$NAME`, `${NAME}`, `${NAME:-default}` and `${NAME:?message}` expand
+  anywhere, including inside quotes; `"$DIR"/name.log` is one path. The only
+  interpreted command result is `$(pivan-harness task-scratch path <task>
+[--category evidence|disposable] [--create])` for the recorded task, which yields
+  the recorded `PIVAN_TASK_SCRATCH` (plus the category). Other results, loop and
+  `read` variables are unknown.
+- **Tokens.** A token ends at its file extension, so `x.log:text`, `a.log,b.log` and
+  `` `x.log` `` yield `x.log`, while `a.log.exit` keeps the extension `exit`. Printed
+  output follows the same rule, including paths after `=`; a relative output path
+  starting with the scratch folder resolves against the workspace root.
+- **Scope.** A derived path is linked when it ends in `.log` (anywhere) or lies in the
+  originating workspace's scratch folder with any extension. Source checkout paths
+  under scratch (`source-worktree`, `source-worktrees/`, `source-allocations/` or a
+  recorded alias out of scratch) are source files and get no new command link.
+  Redirect and `tee` destinations and printed output link files of any extension.
+- **Not linked:** `file:line` diagnostics (the whole reference stays plain),
+  directories and extensionless names, globs, URLs and `//` paths, paths with `..`,
+  and an incomplete last token while streaming. A `.log` token whose value cannot be
+  derived keeps a dotted underline whose tooltip says so; other underivable tokens
+  stay plain. Without a recorded origin only absolute paths resolve.
+
+Recognition is pure: it performs no IO, never consults current selection or shell
+state, scans at most 64 KiB, returns at most 128 non-overlapping spans and leaves
+the displayed text unchanged. [ADR 0021](adr/0021-tolerant-tool-path-links.md)
+records why it guesses instead of proving.
 
 `workspace_ops/log_tail.rs` authorizes each read against the current selected
 workspace, concrete catalog Git checkouts, registered app-owned worktrees and
