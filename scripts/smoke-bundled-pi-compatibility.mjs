@@ -2,7 +2,14 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+  unlinkSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { mock } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -228,7 +235,13 @@ writeFileSync(
   join(agentDir, "extensions/unwanted.ts"),
   `import { writeFileSync } from "node:fs"; export default function () { writeFileSync(${JSON.stringify(sentinel)}, "bad"); }`,
 );
-const sessionPath = join(fixture, "old-v3.jsonl");
+const sessionPath = join(agentDir, "sessions/imported/old-v3.jsonl");
+mkdirSync(dirname(sessionPath), { recursive: true });
+const cwdKey = realpathSync(cwd)
+  .replace(/^\/+/, "")
+  .replace(/[/\\:]/g, "-");
+const defaultSessionDir = join(agentDir, "sessions", `--${cwdKey}--`);
+assert(!existsSync(defaultSessionDir));
 const text = "legacy Unicode \u2028 still one record \u2029 Ω";
 const oldLines = [
   { type: "session", version: 3, id: "t1438-old-v3", timestamp: "2026-01-01T00:00:00Z", cwd },
@@ -332,7 +345,12 @@ try {
   const state = await request("get_state");
   assert.equal(state.success, true);
   assert.equal(state.data.sessionId, "t1438-old-v3");
+  assert.equal(state.data.sessionFile, sessionPath);
   assert.equal(state.data.isStreaming, false);
+  assert(
+    !existsSync(defaultSessionDir),
+    "opening another folder does not create the default folder",
+  );
   assert.equal(catalogRecord(sessionPath).sessionId, "t1438-old-v3");
   assert.equal(catalogRecord(sessionPath).fallback, text);
   assert.equal((await request("set_session_name", { name: "RPC catalog Ω []" })).success, true);
@@ -372,14 +390,23 @@ try {
   const fork = (await request("get_state")).data;
   assert.notEqual(fork.sessionId, state.data.sessionId);
   assert.notEqual(fork.sessionFile, sessionPath);
+  assert.equal(dirname(fork.sessionFile), defaultSessionDir);
   assert.equal(catalogRecord(fork.sessionFile).sessionId, fork.sessionId);
   assert.equal((await request("set_session_name", { name: "Fork catalog Ω" })).success, true);
   assert.equal(catalogRecord(fork.sessionFile).name, "Fork catalog Ω");
   assert.equal(catalogRecord(sessionPath).name, null, "fork naming cannot overwrite its parent");
   assert.equal((await request("switch_session", { sessionPath })).success, true);
   assert.equal(catalogRecord(sessionPath).sessionId, "t1438-old-v3");
+  assert.equal((await request("clone")).success, true);
+  const clone = (await request("get_state")).data;
+  assert.equal(dirname(clone.sessionFile), defaultSessionDir);
+  assert.notEqual(clone.sessionId, state.data.sessionId);
+  assert(existsSync(clone.sessionFile), "clone persists the source history");
+  assert.equal(catalogRecord(clone.sessionFile).sessionId, clone.sessionId);
+  assert.equal((await request("switch_session", { sessionPath })).success, true);
   assert.equal((await request("new_session")).success, true);
   const fresh = (await request("get_state")).data;
+  assert.equal(dirname(fresh.sessionFile), defaultSessionDir);
   assert.equal(catalogRecord(fresh.sessionFile).sessionId, fresh.sessionId);
   const lifecycle = readFileSync(catalogEvents, "utf8").trim().split("\n").map(JSON.parse);
   for (const reason of ["startup", "fork", "resume", "new"])
@@ -419,7 +446,7 @@ console.log(
       cacheWarming: "streaming/idle veto before dispatch; explicit choices preserved",
       rpc: "actual CLI, v3 resume, CRLF/Unicode, correlated failures, explicit skills, discovery disabled",
       catalog:
-        "actual startup/resume/fork/new hooks, RPC and extension rename, explicit clear and identity isolation; no transcript discovery reads",
+        "actual startup/resume/fork/clone/new hooks, default-folder destinations, RPC and extension rename, explicit clear and identity isolation; no transcript discovery reads",
       liveProvider: false,
     },
     null,

@@ -21,7 +21,7 @@ const output = resolve(process.argv[3]);
 const cwd = join(fixture, "workspace");
 const modules = join(repo, "src-tauri/bundled-pi-cli/node_modules");
 const sdkRoot = join(modules, "@earendil-works/pi-coding-agent");
-assert.equal(JSON.parse(readFileSync(join(sdkRoot, "package.json"))).version, "1.7.0");
+assert.equal(JSON.parse(readFileSync(join(sdkRoot, "package.json"))).version, "1.8.0");
 assert(existsSync(join(fixture, "extensions/pivanBoundaryRuntime.mjs")));
 assert(
   !existsSync(join(fixture, "extensions/node_modules")),
@@ -227,7 +227,7 @@ const report = {
     "actual Rust-materialized extension/startup/mode snapshots loaded in the pinned SDK; registered tool hooks plus actual benign local shell execution; no provider or GUI/operator-app action",
   extensionAssetSha256: digest.digest("hex"),
   nativeStartupSha256: manifest.startupSha256,
-  packageVersion: "1.7.0",
+  packageVersion: "1.8.0",
   parser: "web-tree-sitter 0.27.1 / tree-sitter-bash 0.25.1",
   shadow: reviewedShadow,
   authoredToolCalls: calls,
