@@ -573,7 +573,7 @@ skip the remote mutation and can reconcile safe sync for the same head/base.
 Output is one JSON object with `repository`, `pr`, `url`, independent `merge`
 (`status`, provider `state`, `commit`, optional `reason`/`requestError`, and gate evidence) and `sync`
 (`status`, `reason`, `primary`, `base`, `before`, `after`, `fetched`, optional
-`recovery`). Unknown fields/revisions are null or omitted, never fabricated.
+`paths` and `recovery`). Unknown fields/revisions are null or omitted, never fabricated.
 
 A refusal at a merge gate includes `merge.mergeGate` with `mergeStateStatus`
 (the observed GitHub state, or null if missing or unrecognized), the refusing
@@ -586,11 +586,21 @@ reported the state. `merge.reason` still carries the refusal message.
   or intentional `skipped-by-option` sync.
 - Exit **1**: refused/unconfirmed `not-merged` or `unknown` merge; sync
   `not-attempted`. Parser errors exit **2** before any provider effect.
-- Exit **2** after a valid invocation: confirmed remote merge but `blocked`/`failed`
-  sync. The remote success remains real; it was not rolled back.
+- Exit **2** after a valid invocation: confirmed remote merge but
+  `awaiting-operational-sync`, `blocked` or `failed` sync. The remote success
+  remains real; it was not rolled back.
 
-For partial sync, preserve local work, resolve the reported primary issue explicitly
-and reinvoke for the same provider-confirmed already-merged PR. For an unknown
+`awaiting-operational-sync` means a check before the local update found only
+classified task-state changes. `sync.paths` lists the repository-relative dirty
+paths. This result is immediate and does not change `HEAD`, the index or the
+working files. If [Automatic workspace Git sync](integration-event-sources.md#native-git-sync)
+is enabled for that workspace and can persist the changes, let it do so; otherwise
+persist or resolve them through the normal workflow. Untracked files (including
+locks), mixed or other changes still refuse, and dirt detected after an update
+attempt is not reported as a wait.
+
+For partial sync, preserve local work and reinvoke for the same provider-confirmed
+already-merged PR once the reported primary issue is resolved. For an unknown
 remote outcome, inspect that exact PR first; never blindly replay the mutation.
 This command performs at most one merge request and no scheduled follow-up.
 

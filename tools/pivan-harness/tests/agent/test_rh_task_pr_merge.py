@@ -86,9 +86,17 @@ if $fetch; then
     if [[ -n ${DIRTY_DURING_FETCH:-} ]]; then
         printf 'preserve\n' > "$FIXTURE/primary with spaces/concurrent"
     fi
+    if [[ ${DIRTY_TASK_DURING:-} == fetch ]]; then
+        printf 'concurrent task update\n' > "$FIXTURE/primary with spaces/$TASK_CHECKLIST"
+    fi
 fi
 for arg in "$@"; do
     if [[ $arg == merge && -n ${UPDATE_FAIL:-} ]]; then echo 'update failed' >&2; exit 1; fi
+    if [[ $arg == merge && ${DIRTY_TASK_DURING:-} == post-update ]]; then
+        "$REAL_GIT" "$@" || exit $?
+        printf 'concurrent task update\n' > "$FIXTURE/primary with spaces/$TASK_CHECKLIST"
+        exit $?
+    fi
 done
 if $fetch && [[ -n ${OVERWRITE_FETCH_HEAD:-} ]]; then
     "$REAL_GIT" "${args[@]}"
@@ -101,7 +109,9 @@ exec "$REAL_GIT" "${args[@]}"
 
 
 class Fixture:
-    def __init__(self, root):
+    packet = Path('epics/E0005-fixture/T1975-example')
+
+    def __init__(self, root, *, workspace_primary=False):
         self.root = root
         self.primary = root / "primary with spaces"
         self.feature = root / "task worktree with spaces"
@@ -113,7 +123,12 @@ class Fixture:
         self.git(self.primary, "config", "user.name", "Fixture")
         self.git(self.primary, "config", "user.email", "fixture@example.invalid")
         (self.primary / "file").write_text("before\n")
-        self.git(self.primary, "add", "file")
+        if workspace_primary:
+            (self.primary / 'AGENTS.md').write_text('Synthetic workspace\n')
+            (self.primary / self.packet).mkdir(parents=True)
+            (self.primary / self.packet / 'checklist.md').write_text('Original checklist\n')
+            (self.primary / self.packet / 'trace.md').write_text('Original trace\n')
+        self.git(self.primary, "add", ".")
         self.git(self.primary, "commit", "-m", "before")
         self.before = self.git(self.primary, "rev-parse", "HEAD")
         self.git(self.primary, "push", "origin", "main")
@@ -131,7 +146,8 @@ class Fixture:
             path.chmod(0o755)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("PIVAN_", "GIT_", "GH_")) and k != "BASH_ENV"}
         self.env.update(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FIXTURE=str(root),
-                        REAL_GIT=self.real_git, HEAD_SHA=self.head, MERGE_SHA=self.head)
+                        REAL_GIT=self.real_git, HEAD_SHA=self.head, MERGE_SHA=self.head,
+                        TASK_CHECKLIST=str(self.packet / 'checklist.md'))
         self.script = SCRIPT
         from saved_ci_fixtures import workspace, record
         self.task = workspace(root / 'workspace', record(checks=[dict(context='Fixture CI', appId=1)]))
@@ -214,6 +230,11 @@ def fixture(tmp_path):
     return Fixture(tmp_path)
 
 
+@pytest.fixture
+def workspace_primary(tmp_path):
+    return Fixture(tmp_path, workspace_primary=True)
+
+
 def test_git_proxy_preserves_empty_and_multiline_arguments_and_failure(fixture):
     arguments = ['-C', str(fixture.primary), 'rev-parse', '--verify', 'missing\nrevision', '']
     result = subprocess.run([str(fixture.root / 'bin/git'), *arguments], env=fixture.env,
@@ -279,6 +300,90 @@ def test_primary_refusals_preserve_work(fixture, unsafe):
         assert len(fixture.merges()) == 1
     assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == before
     assert (fixture.primary / 'file').read_bytes() == file_before
+
+
+def test_task_state_wait_preserves_head_index_and_working_files_then_recovers(workspace_primary):
+    fixture = workspace_primary
+    primary = fixture.primary
+    checklist = fixture.packet / 'checklist.md'
+    trace = fixture.packet / 'trace.md'
+    (primary / checklist).write_text('staged update\n')
+    fixture.git(primary, 'add', '--', str(checklist))
+    (primary / checklist).write_text('further update\n')
+    (primary / trace).write_text('unstaged update\n')
+    index = (primary / '.git/index').read_bytes()
+
+    code, report = fixture.invoke(GIT_DIR='/nonexistent')
+    assert code == 2, report
+    assert report['merge']['status'] == 'merged'
+    assert report['merge']['state'] == 'MERGED' and report['merge']['commit'] == fixture.head
+    sync = report['sync']
+    assert sync['status'] == 'awaiting-operational-sync'
+    assert sync['paths'] == [str(checklist), str(trace)]
+    assert 'If Automatic workspace Git sync is enabled and can persist' in sync['recovery']
+    assert 'same already-merged PR' in sync['recovery']
+    assert sync['fetched'] is sync['after'] is None
+    calls = fixture.calls('git')
+    assert sum(str(primary) in call and 'status' in call for call in calls) == 1
+    assert not any('fetch' in call or 'merge' in call for call in calls)
+    assert fixture.git(primary, 'rev-parse', 'HEAD') == fixture.before
+    assert (primary / '.git/index').read_bytes() == index
+    assert (primary / checklist).read_text() == 'further update\n'
+    assert (primary / trace).read_text() == 'unstaged update\n'
+
+    fixture.git(primary, 'restore', '--source=HEAD', '--staged', '--worktree', '--', str(checklist), str(trace))
+    code, report = fixture.invoke()
+    assert code == 0 and report['merge']['status'] == 'already-merged', report
+    assert report['sync']['status'] == 'updated'
+    assert report['sync']['after'] == fixture.git(primary, 'rev-parse', 'HEAD') == fixture.head
+    assert len(fixture.merges()) == 1
+
+
+@pytest.mark.parametrize('other', ['file', '.lock', 'symlink', 'submodule'])
+def test_other_dirt_does_not_get_task_state_wait(workspace_primary, other):
+    fixture = workspace_primary
+    primary = fixture.primary
+    checklist = primary / fixture.packet / 'checklist.md'
+    if other == 'submodule':
+        fixture.git(primary, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-b', 'main',
+                    str(fixture.remote), 'nested')
+        fixture.git(primary, 'commit', '-m', 'fixture submodule')
+        fixture.git(primary, 'config', 'submodule.nested.ignore', 'all')
+        (primary / 'nested/file').write_text('dirty nested checkout\n')
+    if other == 'symlink':
+        checklist.unlink()
+        checklist.symlink_to(primary / 'file')
+    else:
+        checklist.write_text('task update\n')
+    if other == 'file':
+        (primary / 'file').write_text('unrelated work\n')
+    if other == '.lock':
+        (primary / fixture.packet / '.lock').write_text('untracked lock\n')
+    before = fixture.git(primary, 'rev-parse', 'HEAD')
+    code, report = fixture.invoke()
+    assert code == 2 and report['merge']['status'] == 'merged', report
+    assert report['sync']['status'] == 'blocked' and 'paths' not in report['sync']
+    assert report['sync']['reason'] == 'primary has staged/unstaged/untracked work; preserve and resolve it explicitly'
+    assert fixture.git(primary, 'rev-parse', 'HEAD') == before
+    assert not any('fetch' in call or 'merge' in call for call in fixture.calls('git'))
+
+
+@pytest.mark.parametrize('stage', ['fetch', 'post-update'])
+def test_task_state_dirt_is_a_wait_only_before_update(workspace_primary, stage):
+    fixture = workspace_primary
+    code, report = fixture.invoke(DIRTY_TASK_DURING=stage)
+    assert code == 2 and report['merge']['status'] == 'merged', report
+    assert report['sync']['fetched'] == fixture.head
+    checklist = fixture.packet / 'checklist.md'
+    assert (fixture.primary / checklist).read_text() == 'concurrent task update\n'
+    actual = fixture.git(fixture.primary, 'rev-parse', 'HEAD')
+    if stage == 'fetch':
+        assert report['sync']['status'] == 'awaiting-operational-sync'
+        assert report['sync']['paths'] == [str(checklist)]
+        assert actual == fixture.before
+    else:
+        assert report['sync']['status'] == 'failed' and 'paths' not in report['sync']
+        assert actual == fixture.head
 
 
 @pytest.mark.parametrize('mode', ['dirty', 'missing'])
@@ -420,7 +525,8 @@ def test_same_repo_url_and_explicit_non_main_base(fixture):
     assert report['sync']['base'] == 'delivery' and report['sync']['after'] == fixture.head
 
 
-def test_copied_package_behavior_smoke(fixture):
+def test_copied_package_behavior_smoke(workspace_primary):
+    fixture = workspace_primary
     copied = fixture.root / 'copied package'
     shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns('tests', '__pycache__', '.pytest_cache'))
     fixture.script = copied / 'runtime/agent/rh-task-pr-merge.py'
@@ -428,6 +534,12 @@ def test_copied_package_behavior_smoke(fixture):
     assert code == 0 and report['sync']['status'] == 'updated'
     code, report = fixture.invoke('--skip-main-sync')
     assert code == 0 and report['sync']['status'] == 'skipped-by-option'
+    checklist = fixture.packet / 'checklist.md'
+    (fixture.primary / checklist).write_text('task update\n')
+    code, report = fixture.invoke()
+    assert code == 2 and report['merge']['status'] == 'already-merged'
+    assert report['sync']['status'] == 'awaiting-operational-sync'
+    assert report['sync']['paths'] == [str(checklist)]
     (fixture.primary / 'file').write_text('local work\n')
     code, report = fixture.invoke()
     assert code == 2 and report['merge']['status'] == 'already-merged'
