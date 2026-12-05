@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 
 import required_hosted_checks
 import repo_ci_expectations
+from task_worktree_preflight import classify
 
 FIELDS = "number,url,state,headRefOid,headRefName,baseRefName,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup,mergeCommit,mergedAt"
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -24,6 +25,12 @@ MERGE_STATES = ("BEHIND", "BLOCKED", "CLEAN", "DIRTY", "DRAFT", "HAS_HOOKS", "UN
 
 class Refusal(RuntimeError):
     pass
+
+
+class OperationalSyncWait(Refusal):
+    def __init__(self, paths):
+        super().__init__("primary has only task-state changes; waiting for a clean checkout")
+        self.paths = paths
 
 
 class MergeGateRefusal(Refusal):
@@ -47,20 +54,24 @@ def command_environment():
     return env
 
 
-def run(argv, cwd, *, check=True, timeout=60):
+def run(argv, cwd, *, check=True, timeout=60, text=True):
     env = command_environment()
     try:
         result = subprocess.run(argv, cwd=cwd, env=env, capture_output=True,
-                                text=True, timeout=timeout, check=False)
+                                text=text, timeout=timeout, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Refusal(f"{argv[0]} unavailable or timed out; inspect before retrying") from exc
     if check and result.returncode:
-        raise Refusal((result.stderr or result.stdout).strip()[:1500] or f"{argv[0]} failed")
+        raise Refusal(os.fsdecode(result.stderr or result.stdout).strip()[:1500] or f"{argv[0]} failed")
     return result
 
 
 def git(repo, *args):
     return run(["git", "-C", str(repo), *args], repo).stdout.strip()
+
+
+def git_bytes(repo, *args):
+    return run(["git", "--no-optional-locks", "-C", str(repo), *args], repo, text=False).stdout
 
 
 def github_identity(remote):
@@ -167,7 +178,17 @@ def primary_for(repo):
     return primary, common
 
 
-def safe_state(primary, common, repository, base):
+def task_state_paths(primary, raw_status):
+    try:
+        entries = list(classify(primary, raw_status=raw_status, git_probe=git_bytes))
+    except (Refusal, ValueError, OSError):
+        return []
+    if all(category == "task-state" for category, _, _ in entries):
+        return sorted({path for _, _, paths in entries for path in paths})
+    return []
+
+
+def safe_state(primary, common, repository, base, *, before_update=False):
     if origin(primary) != repository:
         raise Refusal("primary origin identity changed")
     if git(primary, "symbolic-ref", "--quiet", "HEAD") != f"refs/heads/{base}":
@@ -177,7 +198,10 @@ def safe_state(primary, common, repository, base):
                  "config.lock", "shallow.lock", f"refs/heads/{base}.lock"):
         if (common / name).exists():
             raise Refusal(f"primary Git operation/lock present: {name}; resolve it without destructive repair")
-    if git(primary, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"):
+    raw_status = git_bytes(primary, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none")
+    if raw_status:
+        if before_update and (paths := task_state_paths(primary, raw_status)):
+            raise OperationalSyncWait(paths)
         raise Refusal("primary has staged/unstaged/untracked work; preserve and resolve it explicitly")
     return git(primary, "rev-parse", "HEAD")
 
@@ -204,7 +228,7 @@ def sync(repo, repository, base, merge_commit, result):
         primary, common = primary_for(repo)
         result["primary"] = str(primary)
         with sync_lock(common):
-            before = safe_state(primary, common, repository, base)
+            before = safe_state(primary, common, repository, base, before_update=True)
             result["before"] = before
             result["status"] = "failed"
             fetched_output = run(["git", "-C", str(primary), "fetch", "--porcelain", "--refmap=",
@@ -215,7 +239,7 @@ def sync(repo, repository, base, merge_commit, result):
                 raise Refusal("fetch receipt is ambiguous; inspect before updating primary")
             fetched = receipt[2]
             result["fetched"] = fetched
-            if safe_state(primary, common, repository, base) != before:
+            if safe_state(primary, common, repository, base, before_update=True) != before:
                 raise Refusal("primary changed during fetch; inspect before updating")
             if run(["git", "merge-base", "--is-ancestor", merge_commit, fetched], primary, check=False).returncode:
                 raise Refusal("fetched base does not contain the provider merge commit; reconcile remote/fetch evidence")
@@ -224,7 +248,7 @@ def sync(repo, repository, base, merge_commit, result):
                 return
             if run(["git", "merge-base", "--is-ancestor", before, fetched], primary, check=False).returncode:
                 raise Refusal("primary is ahead or divergent; preserve local commits and reconcile explicitly")
-            if safe_state(primary, common, repository, base) != before:
+            if safe_state(primary, common, repository, base, before_update=True) != before:
                 raise Refusal("primary changed before fast-forward")
             git(primary, "merge", "--ff-only", "--no-edit", fetched)
             after = safe_state(primary, common, repository, base)
@@ -232,6 +256,11 @@ def sync(repo, repository, base, merge_commit, result):
             if after != fetched:
                 raise Refusal("primary differs from pinned fetched commit after update; inspect concurrent changes")
             result.update(status="updated", reason="fast-forwarded to pinned fetched base")
+    except OperationalSyncWait as exc:
+        result.update(status="awaiting-operational-sync", reason=str(exc), paths=exc.paths,
+                      recovery="Remote merge remains confirmed. If Automatic workspace Git sync is enabled and can persist "
+                               "these changes, let it do so; otherwise persist or resolve them through the normal workflow. "
+                               "Once clean, reinvoke for the same already-merged PR.")
     except (Refusal, OSError, ValueError) as exc:
         result["reason"] = str(exc)
         result["recovery"] = "Remote merge remains confirmed. Resolve the primary issue, then reinvoke for the same already-merged PR; no blind merge retry."
@@ -246,7 +275,10 @@ def main(argv=None):
                     "  pivan-harness task-pr-merge --repo \"$PIVAN_SOURCE_WORKTREE\" --pr 123 \\\n"
                     "      --head <full-sha> --squash\n\n"
                     "Prints JSON. Exit 0 merged and synced (or sync skipped); 1 not merged (inspect the\n"
-                    "reason, never blindly retry); 2 merged but primary sync not done (rerun for the same PR).")
+                    "reason, never blindly retry); 2 merged but primary sync not done.\n"
+                    "If sync.status is awaiting-operational-sync, only the task-state paths listed in\n"
+                    "sync.paths are dirty. Let Automatic workspace Git sync persist them if enabled and\n"
+                    "able, or persist or resolve them normally. Once clean, rerun for the same PR.")
     parser.add_argument("--repo", required=True, type=Path,
                         help="local source worktree path (not owner/name), e.g. $PIVAN_SOURCE_WORKTREE")
     parser.add_argument("--pr", required=True, help="PR number or URL in that repository")

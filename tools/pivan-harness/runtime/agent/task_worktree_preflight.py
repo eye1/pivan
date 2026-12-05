@@ -78,16 +78,16 @@ def regular_path(repo: Path, name: str) -> bool:
                                   for index in range(1, len(parts) + 1))
 
 
-def existing_packet(repo: Path, directory: str) -> bool:
+def existing_packet(repo: Path, directory: str, git_probe) -> bool:
     checklist = directory + "/checklist.md"
-    return regular_path(repo, checklist) and git(repo, "ls-tree", "HEAD", "--", checklist).startswith(b"100644 ")
+    return regular_path(repo, checklist) and git_probe(repo, "ls-tree", "HEAD", "--", checklist).startswith(b"100644 ")
 
 
-def generated_only(repo: Path, name: str) -> bool:
-    if not git(repo, "ls-tree", "HEAD", "--", name).startswith(b"100644 "):
+def generated_only(repo: Path, name: str, git_probe) -> bool:
+    if not git_probe(repo, "ls-tree", "HEAD", "--", name).startswith(b"100644 "):
         return False
-    head = git(repo, "show", "HEAD:" + name)
-    index = git(repo, "show", ":" + name)
+    head = git_probe(repo, "show", "HEAD:" + name)
+    index = git_probe(repo, "show", ":" + name)
     working = (repo / name).read_bytes()
     if name.endswith("/epic.md"):
         pattern = rb"\*\*Status:\*\*[^\r\n]*(?:\r?\n|$)"
@@ -102,15 +102,17 @@ def generated_only(repo: Path, name: str) -> bool:
     return bool(generated_bytes(head)) and remainder(head) == remainder(index) == remainder(working)
 
 
-def classify(repo: Path):
+def classify(repo: Path, *, raw_status: bytes | None = None, git_probe=git):
     workspace = regular_path(repo, "AGENTS.md") and (repo / "epics").is_dir()
     for operation in OPERATIONS:
-        path = Path(os.fsdecode(git(repo, "rev-parse", "--git-path", operation)).strip())
+        path = Path(os.fsdecode(git_probe(repo, "rev-parse", "--git-path", operation)).strip())
         if not path.is_absolute():
             path = repo / path
         if path.exists():
             raise ValueError("in-progress Git operation: " + operation + "; finish or resolve it first")
-    for status, paths in status_entries(git(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all")):
+    if raw_status is None:
+        raw_status = git_probe(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    for status, paths in status_entries(raw_status):
         name = paths[0]
         if "U" in status or status in ("AA", "DD"):
             category = "unmerged"
@@ -121,9 +123,9 @@ def classify(repo: Path):
             category = "unsafe-path"
         elif set(status) - set(" MA") or len(paths) != 1:
             category = "tracked-unclassified"
-        elif workspace and TASK_STATE.fullmatch(name) and existing_packet(repo, name.rsplit("/", 1)[0]):
+        elif workspace and TASK_STATE.fullmatch(name) and existing_packet(repo, name.rsplit("/", 1)[0], git_probe):
             category = "task-state"
-        elif workspace and (name == "README.md" or EPIC_SUMMARY.fullmatch(name)) and generated_only(repo, name):
+        elif workspace and (name == "README.md" or EPIC_SUMMARY.fullmatch(name)) and generated_only(repo, name, git_probe):
             category = "generated-summary"
         else:
             category = "tracked-unclassified"
