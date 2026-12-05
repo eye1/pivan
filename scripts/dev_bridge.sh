@@ -271,7 +271,7 @@ Arguments:
                             workspaceRoot, buildMode, devInstanceId, devPort, devBridgePort and
                             commitSha. Compare it with the launcher receipt first.
   sample-ms                 integer 1..1000; default 250. The wrapper waits up to 10000 ms.
-Mode: development builds only. Production capture-only mode refuses it.
+Mode: development builds only.
 Result: result has status, reason, sampleMs, callbackCount, elapsedMs, before/after
   visibility and focus, and expected/observed/final identity. "progress" and "stalled" both
   complete the observation (exit 0); neither is a smoke verdict.
