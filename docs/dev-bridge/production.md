@@ -2,35 +2,22 @@
 
 ← [Dev bridge runbook](../dev-bridge.md)
 
-Read this page before capturing from or driving a production build. Ordinary task smoke uses an owned development instance and needs none of it. Nothing here authorizes installing, restarting or instrumenting the operator's app: that needs its own explicit scope.
+Read this page before capturing from a production build. Ordinary task smoke uses an owned development instance and needs none of it. Nothing here authorizes installing, restarting or instrumenting the operator's app: that needs its own explicit scope.
 
 ## Bridge modes in production builds
 
-- Production builds expose a narrow capture-only endpoint by default for `capture-self` with `self-dom`. The native WebKit method is refused in both production bridge modes.
-- Full production UI-driving commands require the explicit smoke/test opt-in `PIVAN_SMOKE_BRIDGE=1`; production/release builds ignore the generic `PIVAN_DEV_BRIDGE` flag for full control.
-- Production capture-only mode admits only `capture-self` (current DOM snapshot) and the [read-only, bounded memory export](diagnostics.md#production-memory-diagnostic-export), not general UI driving.
-- Full production bridge use remains an explicit smoke opt-in through `PIVAN_SMOKE_BRIDGE=1`; do not use `PIVAN_DEV_BRIDGE` for production full-control smoke.
+- Production builds expose capture-only mode by default. Set `PIVAN_CAPTURE_BRIDGE=0` before launch to disable it.
+- Capture-only mode admits only `capture-self` with `self-dom` and the [read-only, bounded memory export](diagnostics.md#production-memory-diagnostic-export). It does not admit native WebKit snapshots or general UI driving. `PIVAN_DEV_BRIDGE` does not select a mode in release builds.
 
 ## Production build
 
-Normal production exposes capture-only screenshot support by default. For rebuild/restart tasks, install to the stable app path and launch the installed binary directly so bridge environment is inherited:
+For an explicitly authorized production rebuild or restart, [install at the stable app path](../development-testing.md#explicit-local-production-verification) and use `./launch-prod.sh` so the app inherits capture environment settings. The normal [production singleton admission](../git-workflows.md#production-singleton-admission-t1471) applies; the launcher does not stop any existing instance. Production workspace selection comes from persisted startup setup, not `PIVAN_WORKSPACE_ROOT`.
+
+Verify the installed identity and capture from the already-running instance on its [capture port](../dev-bridge.md#screenshot-capture):
 
 ```bash
-IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
-if [ -n "$IDENTITY" ]; then
-  PIVAN_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
-else
-  ./install-prod.sh --no-sign
-fi
 scripts/prod_app_identity.sh --app "$HOME/Applications/Pivan.app"
-open "$HOME/Applications/Pivan.app"
+scripts/capture_app_window.sh /path/to/screenshot.png
 ```
 
-For full UI-driving production smoke, use the helper that launches the installed app binary with bridge env inherited. The explicit `PIVAN_SMOKE_BRIDGE=1` mode used by the helper enables full diagnostic control; it is not a singleton bypass. [Production admission](../git-workflows.md#production-singleton-admission-t1471) admits one runtime per user before bridge/runtime setup, without killing the existing app. Normal-admission regression smoke must also launch two disposable production processes without this flag and prove survivor usability; full-bridge smoke alone is not that evidence. An already-running legacy overlap-enabled version does not participate; source smoke is not installed-adoption proof. Release builds ignore `PIVAN_WORKSPACE_ROOT` as a live workspace fallback, so the helper uses that variable only as smoke input: it writes an isolated persisted `workspace.json` under a temporary HOME before launch. If you need to exercise `/Applications/Pivan.app` instead of the default `$HOME/Applications/Pivan.app`, pass `PIVAN_PROD_APP_PATH=/Applications/Pivan.app` explicitly:
-
-```bash
-PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace scripts/launch_prod_smoke_bridge.sh
-PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace PIVAN_DRY_RUN=1 scripts/launch_prod_smoke_bridge.sh
-```
-
-Do not rely on `PIVAN_SMOKE_BRIDGE=1 open "Pivan.app"`; LaunchServices is not reliable for passing shell env vars into the app, and production workspace selection must come from persisted startup setup state.
+Use the actual installed bundle path if it differs from the default. App-owned DOM capture does not require Screen Recording.

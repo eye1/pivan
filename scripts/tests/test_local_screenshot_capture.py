@@ -71,7 +71,7 @@ class CapturePortAndHelpTests(unittest.TestCase):
         self.log = self.root / "curl.log"
         env = dict(os.environ, PATH=str(binaries) + os.pathsep + os.environ["PATH"],
                    CURL_LOG=str(self.log), PIVAN_HARNESS_PYTHON=sys.executable)
-        for name in ("PIVAN_CAPTURE_BRIDGE_PORT", "PIVAN_DEV_BRIDGE_PORT", "PIVAN_PROD_BRIDGE_PORT", "PIVAN_SMOKE_BRIDGE_PORT"):
+        for name in ("PIVAN_CAPTURE_BRIDGE_PORT", "PIVAN_DEV_BRIDGE_PORT", "PIVAN_PROD_BRIDGE_PORT"):
             env.pop(name, None)
         self.env = env
 
@@ -107,11 +107,17 @@ class CapturePortAndHelpTests(unittest.TestCase):
         self.assertEqual(self.requested_ports(), {"18900"})
         self.assertIn("captureBridgePort=18900", result.stderr)
 
-    def test_dev_port_wins_over_prod_and_smoke_ports(self):
+    def test_dev_port_wins_over_prod_port(self):
         out = self.root / "shot.png"
-        result = self.run_script(str(out), PIVAN_DEV_BRIDGE_PORT="18895", PIVAN_PROD_BRIDGE_PORT="18001", PIVAN_SMOKE_BRIDGE_PORT="18002")
+        result = self.run_script(str(out), PIVAN_DEV_BRIDGE_PORT="18895", PIVAN_PROD_BRIDGE_PORT="18001")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.requested_ports(), {"18895"})
+
+    def test_prod_port_is_used_without_capture_or_dev_port(self):
+        out = self.root / "shot.png"
+        result = self.run_script(str(out), PIVAN_PROD_BRIDGE_PORT="18001")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.requested_ports(), {"18001"})
 
     def test_help_prints_usage_without_request_or_file(self):
         for flag in ("--help", "-h"):

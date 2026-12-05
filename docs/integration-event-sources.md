@@ -459,7 +459,7 @@ Native results and correlated notifications distinguish started, rejected/skippe
 Use with the complete [verified handoff contract](#opt-in-verified-implementation-handoff)
 and [receipt core](#explicit-guided-task-publication-receipts).
 
-`tools/pivan-harness/tests/fixtures/task_ready_rpc_driver.py --prepare <new-scratch-root>` extends the isolated receipt fixture with actual finalized helper handoff and normal dispatcher sessions. Only Pi transport/provider execution is substituted. Use rough ideas containing `multi` for two independent tickets or `incomplete` for rejection; every valid helper request is replayed to prove no second worker. The fixture records `handoff.jsonl`, `replay.jsonl` and `implementation.jsonl` under its disposable root, never the operator workspace. `scripts/smoke_task_creation_attempt.sh <fixture-root>` uses this same source-harness/task-ready launch to exercise actual precommit Git interference, exact-attempt recovery, preserved preparation/original failure, one receipt and a captured-consent handoff/replay with exactly one fixture worker. It explicitly sets the disposable remembered autostart preference Off before the real dialog opt-in gesture. Native automatic sync stays Off; the fixture independently publishes only its pinned local-bare-remote object. Git/receipt/worker assertions are nonvisual evidence, not real provider or installed-app certification. Launch that prepared fixture with the disposable launcher `--source-harness --rpc-fixture task-ready` (not `task-created`); the launcher retains the same marked-workspace/source-only admission and isolated HOME/ports.
+`tools/pivan-harness/tests/fixtures/task_ready_rpc_driver.py --prepare <new-scratch-root>` extends the isolated receipt fixture with actual finalized helper handoff and normal dispatcher sessions. Only Pi transport/provider execution is substituted. Use rough ideas containing `multi` for two independent tickets or `incomplete` for rejection; every valid helper request is replayed to prove no second worker. Check `handoff.jsonl`, `replay.jsonl` and `implementation.jsonl` under the disposable root, never the operator workspace. Launch with the [disposable launcher](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures) using `--source-harness --rpc-fixture task-ready` (not `task-created`). These are source-fixture results, not provider or installed-app evidence.
 
 ## Explicit successor continuation
 
@@ -471,20 +471,25 @@ Coding requests cite a native-recorded operator-message identity in the same liv
 
 `tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py` replaces only Pi transport/model execution, not the producer, native consumer, workspace scan, Redux assignment, artifact watcher or Resume UI. It publishes through the actual source helper to a disposable local bare Git remote and emits **no Bash/tool metadata or publication output**. It never writes a receipt itself.
 
-From the source worktree, prepare a **new absolute task-local scratch root** and launch with isolated workspace, HOME and repository roots (preserve resolved Cargo/Rustup homes for building):
+From the source worktree, use the [disposable launcher](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures) with a new fixture root under task scratch:
 
 ```bash
-ROOT=/absolute/workspace/scratch.noindex/E0005/T0123/receipt-smoke
+ROOT=/absolute/workspace/scratch.noindex/E0005/T0123/disposable/receipt-smoke
 python3 tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --prepare "$ROOT"
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
   --scratch "$ROOT" --workspace "$ROOT/scenario/ws" --instance receiptsmoke \
-  --port 15866 --bridge-port 18866 --source-harness --rpc-fixture task-created --timeout 300
-PIVAN_DEV_BRIDGE_PORT=18866 PIVAN_TASK_CREATED_SMOKE_HOME="$ROOT/receiptsmoke/home" \
-  scripts/smoke_task_created.sh "$ROOT"
-env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir "$ROOT/receiptsmoke"
+  --port 15866 --hmr-port 15867 --bridge-port 18866 \
+  --source-harness --rpc-fixture task-created --timeout 300
 ```
 
-The driver refuses publication unless the selected workspace has its disposable marker. The supervised fixture requires an explicit source-harness choice and never inherits a provider override. The executable smoke asserts real task headers, finalized Plan content, two independent origins, native acknowledgments and close/reopen recovery. It also verifies that no terminal evidence/selector was published or created across planning-cost writes (null scheduler/owner), artifact changes and Resume. Inspect its captured screenshot before accepting visual evidence. Keep logs under the task scratch root; stop only the task-owned dev instance afterward. This is deterministic integration evidence, not an LLM/provider or historical incident reproduction.
+The driver requires the marked disposable workspace and the launcher does not inherit a provider override. In the verified instance, open two independent guided Create sessions with autostart off and a sample rough idea. Check that the cockpit assigns `T0001` and `T0002`. Send `finalize` to each fixture session and check its Plan. Close and Resume the first session; check that it restores the same assignment and Plan. Verify the two native receipt origins and acknowledgments, a null scheduler/owner and no terminal evidence in the task files or publication commits:
+
+```bash
+PIVAN_TASK_CREATED_SMOKE_HOME="$ROOT/receiptsmoke/home" \
+  python3 tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --verify "$ROOT"
+```
+
+Capture and inspect any visual evidence using the [capture contract](dev-bridge.md#smoke-evidence-contract), then stop with `scripts/launch_dev_smoke.sh stop --run-dir "$ROOT/receiptsmoke"`. This is deterministic integration evidence, not an LLM/provider or historical incident reproduction.
 
 ## Nonpublishing guided prompt dispatch smoke
 
@@ -636,7 +641,7 @@ These legacy names are retained here only as migration references; no supported 
 
 ## Dev bridge smoke control
 
-For manual/agent-driven smoke tests, Pivan exposes a local HTTP bridge that emits Tauri events into the live app. Dev builds enable the full bridge by default. Production builds expose a narrow capture-only endpoint by default for app-owned screenshots; full production UI-driving commands still require explicit opt-in with `PIVAN_SMOKE_BRIDGE=1`. Use the bridge to open cockpit, create Pi sessions, send Pi input, dispatch Redux setup actions, and capture targeted Tauri window screenshots. See [dev-bridge.md](dev-bridge.md).
+For manual/agent-driven smoke tests, the development bridge emits Tauri events into the live app. Use it to open the cockpit, create Pi sessions, send Pi input, dispatch Redux setup actions, and capture targeted app screenshots. Production builds do not accept UI-driving commands; see the [bridge runbook](dev-bridge.md) for mode, launch and capture details.
 
 ---
 
