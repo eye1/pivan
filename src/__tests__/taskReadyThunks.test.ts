@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestStore } from "./factories/store";
-import { makeWorkspaceSummary, makeEpicSummary, makeTaskSummary } from "./factories/index";
+import {
+  makeWorkspaceSummary,
+  makeEpicSummary,
+  makeTaskSummary,
+  makeKanbanMetadata,
+} from "./factories/index";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { reconcileTaskReady } from "../features/kanban/events/taskReadyThunks";
@@ -18,7 +23,13 @@ vi.mock("../features/kanban/state/kanbanThunks", () => ({
   ),
 }));
 const tasks = ["T0001", "T0002"].map((id) =>
-  makeTaskSummary({ id, path: `/ws/epics/E0005-test/${id}-created` }),
+  makeTaskSummary({
+    id,
+    path: `/ws/epics/E0005-test/${id}-created`,
+    kanban: makeKanbanMetadata({
+      hitlGates: id === "T0001" ? { qaManualSmoke: false, reviewPr: true } : null,
+    }),
+  }),
 );
 const workspace = makeWorkspaceSummary({ root: "/ws", epics: [makeEpicSummary({ tasks })] });
 vi.mock("../services/workspace", () => ({ scanCurrentWorkspace: vi.fn(async () => workspace) }));
@@ -57,9 +68,7 @@ describe("verified background handoff", () => {
       uiPrefs: {
         ...uiPrefsSlice.getInitialState(),
         notifications: [{ id: "unrelated", type: "info", message: "Unrelated information" }],
-        defaultKanbanQaSmokeGate: true,
-        defaultKanbanReviewPrGate: true,
-        defaultKanbanDeployReleaseGate: true,
+        showKanbanStartApprovalOptions: true,
       },
     });
     store.dispatch(workspaceLoaded(workspace));
@@ -70,14 +79,12 @@ describe("verified background handoff", () => {
       task: tasks[0],
       guidedReady: { rpcSessionId: "creator", eventId: "T0001" },
       sessionOverrides: undefined,
-      hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
       navigation: { stayInKanban: true },
     });
     expect(startKanbanSchedulerDispatcher).toHaveBeenNthCalledWith(2, {
       task: tasks[1],
       guidedReady: { rpcSessionId: "creator", eventId: "T0002" },
       sessionOverrides: undefined,
-      hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
       navigation: { stayInKanban: true },
     });
     for (const task of tasks) {

@@ -49,7 +49,6 @@ it("launches a named target independently with its saved gates and no navigation
   expect(startKanbanSchedulerDispatcher).toHaveBeenCalledExactlyOnceWith({
     task,
     taskStartClaim: { sessionId: "caller", requestId: "request-1" },
-    hitlGates: gates,
     navigation: { stayInKanban: true },
   });
   expect(taskStartOperation).toHaveBeenLastCalledWith(

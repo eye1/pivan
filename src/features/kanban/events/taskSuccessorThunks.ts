@@ -30,16 +30,10 @@ export const reconcileTaskSuccessors = createAsyncThunk<boolean, { workspaceRoot
             .flatMap((epic) => epic.tasks)
             .find((task) => task.path === request.taskPath);
           if (!task) throw new Error("Successor no longer exists.");
-          const prefs = (getState() as RootState).uiPrefs;
           await dispatch(
             startKanbanSchedulerDispatcher({
               task,
               successorRequestId: request.id,
-              hitlGates: task.kanban?.hitlGates ?? {
-                qaManualSmoke: prefs.defaultKanbanQaSmokeGate,
-                reviewPr: prefs.defaultKanbanReviewPrGate,
-                deployRelease: prefs.defaultKanbanDeployReleaseGate,
-              },
               navigation: { stayInKanban: true },
             }),
           ).unwrap();

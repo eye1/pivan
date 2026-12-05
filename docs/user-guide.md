@@ -114,7 +114,7 @@ When the questions are answered, the session writes the task: a plan, a checklis
 What the dialog offers:
 
 - **Optional AI session overrides.** A different model for this run. Thinking level can be set once a model is chosen. Left unset, the run uses your App Settings defaults.
-- **Human-in-the-loop gates.** Optional points where the run stops and waits for you. None is ticked by default, so the run goes through to the end.
+- **Approval options.** To choose where a run stops and waits for you, turn on **Show approval options at task start** in App Settings → Kanban. The choices start unchecked on tasks without saved approvals. When the setting is off, the dialog lists any saved approvals without letting you edit them; they still apply.
 - **Stay in Kanban.** Keeps you on the board; untick it to jump to the Cockpit when the session starts.
 
 The session appears in **AI Sessions** and opens in the **Cockpit**. From here the agent works on its own: it creates a worktree, writes the code and runs the checks. With GitHub it then opens a pull request, waits for CI and merges. The card moves across the board as it goes: **Implementation**, **Validation**, **Delivery**, **Done**.

@@ -260,10 +260,9 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   );
   fireEvent.click(screen.getByRole("button", { name: "App Settings" }));
   await screen.findByRole("dialog");
-  const qaGate = screen.getByRole("checkbox", { name: /QA.*smoke/i });
-  fireEvent.click(qaGate);
-  expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(true);
-  expect(localStorage.getItem("pivan.kanban-default-qa-smoke-gate")).toBe("true");
+  fireEvent.click(screen.getByRole("checkbox", { name: "Show approval options at task start" }));
+  expect(store.getState().uiPrefs.showKanbanStartApprovalOptions).toBe(true);
+  expect(localStorage.getItem("pivan.kanban-show-start-approval-options")).toBe("true");
   for (const event of ["file-changed", "ci-monitor:snapshot", "workspace-git-background"]) {
     expect(native.listeners.get(event)?.size, event).toBe(1);
   }

@@ -8,30 +8,36 @@ vi.mock("../services/piRpc", () => ({
 }));
 import { StartTaskConfirmationDialog } from "../features/kanban/ui/KanbanStartTaskDialog";
 import { renderWithProviders } from "./test-utils";
-import { makeTaskSummary } from "./factories/index";
+import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
 import type { KanbanStartHitlGates } from "../features/kanban/domain/startIntent";
 
 function renderStartDialog(opts?: {
-  defaultQaSmokeGate?: boolean;
-  defaultReviewPrGate?: boolean;
-  defaultDeployReleaseGate?: boolean;
+  showApprovalOptions?: boolean;
+  savedApprovals?: Partial<KanbanStartHitlGates>;
 }) {
   const onCancel = vi.fn();
   const onStart = vi.fn();
-  const task = makeTaskSummary({ id: "T0001", slug: "test-task" });
-  const renderResult = renderWithProviders(
+  const task = makeTaskSummary({
+    id: "T0001",
+    slug: "test-task",
+    kanban: makeKanbanMetadata({
+      hitlGates: opts?.savedApprovals
+        ? { qaManualSmoke: false, reviewPr: false, ...opts.savedApprovals }
+        : null,
+    }),
+  });
+  const dialog = (showApprovalOptions?: boolean) => (
     <StartTaskConfirmationDialog
       task={task}
       saving={false}
       error={null}
       onCancel={onCancel}
       onStart={onStart}
-      defaultQaSmokeGate={opts?.defaultQaSmokeGate}
-      defaultReviewPrGate={opts?.defaultReviewPrGate}
-      defaultDeployReleaseGate={opts?.defaultDeployReleaseGate}
-    />,
+      showApprovalOptions={showApprovalOptions}
+    />
   );
-  return { onCancel, onStart, ...renderResult };
+  const renderResult = renderWithProviders(dialog(opts?.showApprovalOptions));
+  return { onCancel, onStart, dialog, ...renderResult };
 }
 
 function getQaSmokeCheckbox() {
@@ -56,7 +62,10 @@ beforeEach(() => {
 describe("KanbanStartTaskDialog — background preparation", () => {
   it("prepares before picker activation while default Start, gates, navigation and Cancel stay usable", () => {
     vi.mocked(piRpcGetAvailableModelsSnapshot).mockReturnValue(new Promise(() => {}));
-    const { onStart, onCancel } = renderStartDialog({ defaultQaSmokeGate: true });
+    const { onStart, onCancel } = renderStartDialog({
+      showApprovalOptions: true,
+      savedApprovals: { qaManualSmoke: true },
+    });
     expect(piRpcGetAvailableModelsSnapshot).toHaveBeenCalledWith(
       expect.objectContaining({ source: "general" }),
     );
@@ -102,107 +111,86 @@ describe("KanbanStartTaskDialog — background preparation", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     fireEvent.submit(screen.getByRole("form"));
     expect(onStart).toHaveBeenCalledWith(
-      expect.anything(),
+      undefined,
       { model: { provider: "fixture", id: "same-id" } },
       { stayInKanban: false },
     );
   });
 });
 
-describe("KanbanStartTaskDialog — default gate seeding", () => {
-  it("starts all checkboxes unchecked when no App Settings defaults are saved", () => {
-    renderStartDialog();
+describe("KanbanStartTaskDialog — approval choices", () => {
+  it("omits the approval section for a fresh task by default", () => {
+    const { onStart } = renderStartDialog();
+    expect(screen.queryByRole("group", { name: "Approval options" })).toBeNull();
+    expect(screen.queryByText(/Saved approvals/)).toBeNull();
+    expect(screen.getAllByRole("checkbox")).toEqual([
+      screen.getByRole("checkbox", { name: "Stay in Kanban" }),
+    ]);
+    fireEvent.submit(screen.getByRole("form"));
+    expect(onStart).toHaveBeenCalledExactlyOnceWith(undefined, undefined, { stayInKanban: false });
+  });
 
+  it("lists only saved approvals when choices are hidden, without submitting an override", () => {
+    const { onStart } = renderStartDialog({
+      savedApprovals: { qaManualSmoke: true, deployRelease: true },
+    });
+    expect(screen.queryByRole("group", { name: "Approval options" })).toBeNull();
+    const summary = screen.getByText("Saved approvals:").parentElement;
+    expect(summary).toHaveTextContent("QA manual smoke confirmation · Deploy/release approval");
+    expect(summary).not.toHaveTextContent("Review/PR approval before merge");
+    fireEvent.submit(screen.getByRole("form"));
+    expect(onStart).toHaveBeenCalledExactlyOnceWith(undefined, undefined, { stayInKanban: false });
+  });
+
+  it("shows all three options unchecked when no choices are saved", () => {
+    const { onStart } = renderStartDialog({ showApprovalOptions: true });
     expect(getQaSmokeCheckbox()).not.toBeChecked();
     expect(getReviewPrCheckbox()).not.toBeChecked();
     expect(getDeployReleaseCheckbox()).not.toBeChecked();
+    fireEvent.submit(screen.getByRole("form"));
+    expect(onStart).toHaveBeenCalledExactlyOnceWith(undefined, undefined, { stayInKanban: false });
   });
 
-  it("preselects QA manual smoke when the App Settings default is set", () => {
-    renderStartDialog({ defaultQaSmokeGate: true });
-
-    expect(getQaSmokeCheckbox()).toBeChecked();
-    expect(getReviewPrCheckbox()).not.toBeChecked();
-  });
-
-  it("preselects Review/PR approval when the App Settings default is set", () => {
-    renderStartDialog({ defaultReviewPrGate: true });
-
-    expect(getReviewPrCheckbox()).toBeChecked();
-    expect(getQaSmokeCheckbox()).not.toBeChecked();
-  });
-
-  it("preselects deploy/release approval when the App Settings default is set", () => {
-    renderStartDialog({ defaultDeployReleaseGate: true });
-
-    expect(getDeployReleaseCheckbox()).toBeChecked();
-    expect(getQaSmokeCheckbox()).not.toBeChecked();
-    expect(getReviewPrCheckbox()).not.toBeChecked();
-  });
-
-  it("preselects all App Settings defaults independently", () => {
-    renderStartDialog({
-      defaultQaSmokeGate: true,
-      defaultReviewPrGate: true,
-      defaultDeployReleaseGate: true,
-    });
-
-    expect(getQaSmokeCheckbox()).toBeChecked();
-    expect(getReviewPrCheckbox()).toBeChecked();
-    expect(getDeployReleaseCheckbox()).toBeChecked();
-  });
-});
-
-describe("KanbanStartTaskDialog — per-run override", () => {
-  it("allows toggling a preselected gate off for this run without changing App Settings", () => {
-    renderStartDialog({ defaultQaSmokeGate: true });
-
-    expect(getQaSmokeCheckbox()).toBeChecked();
-    fireEvent.click(getQaSmokeCheckbox());
-    expect(getQaSmokeCheckbox()).not.toBeChecked();
-  });
-
-  it("allows toggling a non-default gate on for this run without changing App Settings", () => {
-    renderStartDialog();
-
-    expect(getReviewPrCheckbox()).not.toBeChecked();
-    fireEvent.click(getReviewPrCheckbox());
-    expect(getReviewPrCheckbox()).toBeChecked();
-  });
-});
-
-describe("KanbanStartTaskDialog — submitted gate values", () => {
-  it("submits the final checkbox values (including defaults and overrides) to onStart", () => {
-    const { onStart } = renderStartDialog({ defaultQaSmokeGate: true });
-
-    fireEvent.click(getReviewPrCheckbox());
-    fireEvent.click(getQaSmokeCheckbox());
-
-    const form = screen.getByRole("form");
-    fireEvent.submit(form);
-
-    expect(onStart).toHaveBeenCalledTimes(1);
-    const gates: KanbanStartHitlGates = onStart.mock.calls[0][0];
-    expect(gates.qaManualSmoke).toBe(false);
-    expect(gates.reviewPr).toBe(true);
-    expect(gates.deployRelease).toBe(false);
-  });
-
-  it("submits the defaults as-is when no overrides are applied", () => {
+  it("reads saved choices but submits no override if they are left untouched", () => {
     const { onStart } = renderStartDialog({
-      defaultQaSmokeGate: true,
-      defaultReviewPrGate: true,
-      defaultDeployReleaseGate: true,
+      showApprovalOptions: true,
+      savedApprovals: { reviewPr: true, deployRelease: true },
     });
+    expect(getQaSmokeCheckbox()).not.toBeChecked();
+    expect(getReviewPrCheckbox()).toBeChecked();
+    expect(getDeployReleaseCheckbox()).toBeChecked();
+    fireEvent.submit(screen.getByRole("form"));
+    expect(onStart).toHaveBeenCalledExactlyOnceWith(undefined, undefined, { stayInKanban: false });
+  });
 
-    const form = screen.getByRole("form");
-    fireEvent.submit(form);
+  it("submits all false when the operator explicitly clears the last saved approval", () => {
+    const { onStart } = renderStartDialog({
+      showApprovalOptions: true,
+      savedApprovals: { qaManualSmoke: true },
+    });
+    fireEvent.click(getQaSmokeCheckbox());
+    fireEvent.submit(screen.getByRole("form"));
+    expect(onStart).toHaveBeenCalledExactlyOnceWith(
+      { qaManualSmoke: false, reviewPr: false, deployRelease: false },
+      undefined,
+      { stayInKanban: false },
+    );
+  });
 
-    expect(onStart).toHaveBeenCalledTimes(1);
-    const gates: KanbanStartHitlGates = onStart.mock.calls[0][0];
-    expect(gates.qaManualSmoke).toBe(true);
-    expect(gates.reviewPr).toBe(true);
-    expect(gates.deployRelease).toBe(true);
+  it("discards edits when the choices are hidden mid-dialog", () => {
+    const { dialog, onStart, rerender } = renderStartDialog({
+      showApprovalOptions: true,
+      savedApprovals: { deployRelease: true },
+    });
+    fireEvent.click(getDeployReleaseCheckbox());
+    rerender(dialog(false));
+    expect(screen.getByText("Saved approvals:").parentElement).toHaveTextContent(
+      "Deploy/release approval",
+    );
+    rerender(dialog(true));
+    expect(getDeployReleaseCheckbox()).toBeChecked();
+    fireEvent.submit(screen.getByRole("form"));
+    expect(onStart).toHaveBeenCalledExactlyOnceWith(undefined, undefined, { stayInKanban: false });
   });
 
   it("submit button is disabled while saving", () => {

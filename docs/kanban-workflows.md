@@ -441,6 +441,15 @@ remain available within Kanban and to direct tests, not as unused foreign permis
 All real commands/views and native contracts remain unchanged. See [public contracts](frontend-public-contracts.md)
 for consumer rationale and repeated protocol/editor probes.
 
+## Start approval selection
+
+The [Kanban Settings switch](user-guide.md#starting-a-task-and-following-it) controls
+visibility only and defaults to off. Start uses the approval values from the fresh
+post-claim task scan unless the operator edits the visible choices and confirms Start.
+An explicit all-off selection clears the three optional approvals for that run;
+Cancel never writes them. Guided, shared and successor Starts send no gate override.
+Absent saved choices mean no optional approvals, not an exemption from required policy.
+
 ## Await and failure contract
 
 | Stage                                                                                                         | Preserved outcome / authority                                                                                                                                                                                                                                                                                   |

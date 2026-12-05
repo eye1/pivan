@@ -341,6 +341,44 @@ describe("Kanban Start/Resume application contracts", () => {
     },
   );
 
+  describe.each([
+    ["manual Start", {}],
+    ["guided Start", { guidedReady: { rpcSessionId: "creator", eventId: "event" } }],
+    ["operator-message Start", { taskStartClaim: { sessionId: "operator", requestId: "request" } }],
+    ["successor Start", { successorRequestId: "request" }],
+  ] as const)("%s without an approval override", (_label, origin) => {
+    it.each([null, { qaManualSmoke: false, reviewPr: true }])(
+      "uses freshly scanned approvals: %j",
+      async (saved) => {
+        const f = fixture();
+        const stale = {
+          ...f.task,
+          kanban: {
+            ...f.task.kanban!,
+            hitlGates: { qaManualSmoke: true, reviewPr: false, deployRelease: true },
+          },
+        };
+        f.task.kanban!.hitlGates = saved;
+        f.files.set(`${f.task.path}/kanban.json`, JSON.stringify(f.task.kanban));
+        await f.workflow.start({ task: stale, ...origin });
+        expect(f.metadata().hitlGates).toEqual({
+          qaManualSmoke: false,
+          reviewPr: saved?.reviewPr ?? false,
+          deployRelease: false,
+        });
+      },
+    );
+  });
+
+  it("honors an explicit all-off manual selection over freshly saved approvals", async () => {
+    const f = fixture();
+    f.task.kanban!.hitlGates = { qaManualSmoke: false, reviewPr: true };
+    f.files.set(`${f.task.path}/kanban.json`, JSON.stringify(f.task.kanban));
+    const hitlGates = { qaManualSmoke: false, reviewPr: false, deployRelease: false };
+    await f.workflow.start({ task: f.task, hitlGates });
+    expect(f.metadata().hitlGates).toEqual(hitlGates);
+  });
+
   it.each([
     "read:trace.md:2",
     "write:kanban.json:3",

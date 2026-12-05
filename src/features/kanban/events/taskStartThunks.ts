@@ -31,16 +31,10 @@ export const reconcileTaskStarts = createAsyncThunk<boolean, { workspaceRoot: st
             .flatMap((epic) => epic.tasks)
             .find((task) => task.path === result.taskPath);
           if (!task) throw new Error("Requested task no longer exists.");
-          const prefs = (getState() as RootState).uiPrefs;
           await dispatch(
             startKanbanSchedulerDispatcher({
               task,
               taskStartClaim: claim,
-              hitlGates: task.kanban?.hitlGates ?? {
-                qaManualSmoke: prefs.defaultKanbanQaSmokeGate,
-                reviewPr: prefs.defaultKanbanReviewPrGate,
-                deployRelease: prefs.defaultKanbanDeployReleaseGate,
-              },
               navigation: { stayInKanban: true },
             }),
           ).unwrap();
