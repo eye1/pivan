@@ -239,11 +239,11 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
         <KanbanTaskDetailContent card={detailCard()} mode={mode} onOpenArtifact={vi.fn()} />,
       );
       expect(screen.queryByRole("group", { name: "Task summary fields" })).toBeNull();
-      scrollWidth.mockReturnValue(524);
+      scrollWidth.mockReturnValue(580);
       act(() => observers.forEach((notify) => notify()));
       const summary = screen.getByRole("group", { name: "Task summary fields" });
       expect(summary).toHaveAttribute("tabindex", "0");
-      expect(summary.querySelectorAll("dt")).toHaveLength(8);
+      expect(summary.querySelectorAll("dt")).toHaveLength(10);
       scrollWidth.mockReturnValue(300);
       act(() => observers.forEach((notify) => notify()));
       expect(screen.queryByRole("group", { name: "Task summary fields" })).toBeNull();
@@ -354,6 +354,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
           runState === null
             ? null
             : makeKanbanMetadata({
+                classification: { workType: "Fix · accessibility", area: "Kanban & Cockpit" },
                 planningSessionCostUsd: cost,
                 implementationStartedAt: start,
                 handoffNextAction: "Inspect the task evidence.",
@@ -402,7 +403,18 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
         "Execution",
         "Planner model",
         "Execution model",
+        ...(runState === null ? [] : ["Type", "Area"]),
       ]);
+      if (runState !== null) {
+        expect(
+          within(group as HTMLElement).getByText("Type", { selector: "dt" }).nextElementSibling
+            ?.textContent,
+        ).toBe("Fix · accessibility");
+        expect(
+          within(group as HTMLElement).getByText("Area", { selector: "dt" }).nextElementSibling
+            ?.textContent,
+        ).toBe("Kanban & Cockpit");
+      }
       expect(screen.queryByText("Run state", { selector: "dt" })).toBeNull();
       expect(task.kanban?.scheduler?.runState ?? null).toBe(runState);
       const labels = ["Planning cost", "Impl. Cost", "Execution"];

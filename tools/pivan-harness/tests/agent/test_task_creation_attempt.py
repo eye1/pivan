@@ -60,7 +60,7 @@ def interrupted(stub, ws, mode):
             git(ws, "push", "origin", "HEAD:main")
         raise stub.StubError("barrier: external writer stole helper commit interval")
     with mock.patch.object(stub, "commit_stub", side_effect=barrier):
-        return stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, allow_pending=True)
+        return stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"}, allow_pending=True)
 
 
 @pytest.mark.parametrize("mode", ["local", "remote"])
@@ -169,7 +169,7 @@ def test_attempt_is_durable_before_directory_exposure(attempt_workspace):
         return original(epic, slug, workspace=workspace, before_create=observe)
     with mock.patch.object(stub, "load_reservation_module", return_value=reservation), \
          mock.patch.object(reservation, "reserve", side_effect=reserve):
-        result = stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, allow_pending=True)
+        result = stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"}, allow_pending=True)
     assert result["publication"]["state"] == "published"
     assert len(list((ws / "scratch.noindex/task-id-reservation-locks").glob("E9999-test-epic-*.lock"))) == 1
     assert not (ws.parent / "scratch.noindex/task-id-reservation-locks").exists()
@@ -189,7 +189,7 @@ def test_simultaneous_different_origins_share_one_mutation_interval(attempt_work
                 env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws),
                        "PIVAN_TASK_CREATED_CHANNEL": str(origin), "PYTHONDONTWRITEBYTECODE": "1"}
                 children.append(subprocess.Popen([sys.executable, "scripts/agent/rh-create-task-stub.py",
-                    "epics/E9999-test-epic", "new-task", "--title", "New Task", "--allow-pending", "--json"],
+                    "epics/E9999-test-epic", "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--allow-pending", "--json"],
                     cwd=ws, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
             assert not list((ws / "epics/E9999-test-epic").glob("T*-new-task"))
             fcntl.flock(barrier, fcntl.LOCK_UN)
@@ -224,7 +224,7 @@ def test_kernel_lock_prevents_second_origin_exposure_and_releases_on_crash(attem
         assert holder.stdout.readline().strip() == "held"
         env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
         creator = subprocess.Popen([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
-                                    "new-task", "--title", "New Task", "--allow-pending", "--json"],
+                                    "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--allow-pending", "--json"],
                                    cwd=ws, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         with lock.open("a") as observer:
             with pytest.raises(BlockingIOError):

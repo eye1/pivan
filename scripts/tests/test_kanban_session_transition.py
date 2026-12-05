@@ -11,6 +11,7 @@ SCRIPT = REPO / "tools/pivan-harness/runtime/agent/kanban_transition.py"
 def canonical_kanban():
     return {
         "schemaVersion": 1,
+        "classification": {"workType": "test", "area": "kanban"},
         "modeType": "Dispatcher-managed",
         "autonomyLevel": "A3",
         "ownerSession": None,

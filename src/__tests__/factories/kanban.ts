@@ -16,6 +16,7 @@ export function makeKanbanGuardrail(overrides: Partial<KanbanGuardrail> = {}): K
 export function makeKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return {
     schemaVersion: 1,
+    classification: { workType: "test", area: "kanban" },
     modeType: "Dispatcher-managed",
     autonomyLevel: "A3",
     ownerSession: null,

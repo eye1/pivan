@@ -1311,6 +1311,8 @@ describe("KanbanBoardPane", () => {
       "Execution",
       "Planner model",
       "Execution model",
+      "Type",
+      "Area",
     ]);
     const generalLabels = Array.from(
       nextStepHeading.closest("section")!.querySelectorAll("dt"),

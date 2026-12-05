@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { deriveSingleCardDispatcherEligibility } from "../features/kanban";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import {
-  kanbanMetadataFromTask,
   parseKanbanJsonContent,
+  requireExistingKanbanMetadata,
   stringifyKanbanMetadata,
 } from "../features/kanban/model/kanbanJson";
 import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
@@ -79,7 +79,7 @@ describe.each([2, 3, 4])("unsupported schema%s", (schemaVersion) => {
     const task = makeTaskSummary({ kanban: makeKanbanMetadata() });
     const bytes = JSON.stringify({ ...task.kanban, schemaVersion });
     expect(parseKanbanJsonContent(bytes)).toBeNull();
-    expect(() => kanbanMetadataFromTask(task, bytes)).toThrow(/not valid schemaVersion 1/);
+    expect(() => requireExistingKanbanMetadata(bytes)).toThrow(/not valid schemaVersion 1/);
     expect(() => stringifyKanbanMetadata(JSON.parse(bytes))).toThrow();
     expect(parseKanbanJsonContent(stringifyKanbanMetadata(task.kanban!))?.schemaVersion).toBe(1);
   });

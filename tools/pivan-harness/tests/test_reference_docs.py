@@ -96,7 +96,8 @@ def test_validators_work_without_workspace_reference_copies(installed, tmp_path)
     assert valid.returncode == 0, valid.stderr
     schema = json.loads(SCHEMA.read_text())
     record = dict.fromkeys(schema["required"])
-    record.update(schemaVersion=1, currentLane="Done", substate="Complete",
+    record.update(schemaVersion=1, classification={"workType": "test", "area": "kanban"},
+                  currentLane="Done", substate="Complete",
                   allowedActions=[], forbiddenActions=[], stopConditions=[], repositories=[],
                   guardrails=[], transitions=[], warnings=[], historicalExecutionEvidence=[])
     (task / "kanban.json").write_text(json.dumps(record))

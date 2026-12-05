@@ -147,8 +147,11 @@ Both Details consumers show the complete selected brief from the additive native
 and normalization. Board cards keep their compact summaries; older summaries
 without full candidates retain their available text. Details omit only the Run
 state display, preserving scheduler facts, costs, execution time and controls.
-The Task brief's eight summary boxes and the final four General info boxes (Last
-updated, Run ID, Created with Pivan, Implemented with Pivan) are two content-sized
+The Task brief summary includes **Type** and **Area** after the two model fields
+when a valid Kanban record supplies them. Tasks without metadata omit the fields;
+unreadable records use the existing warning. The Task brief summaries and the
+final four General info boxes (Last updated, Run ID, Created with Pivan,
+Implemented with Pivan) are two content-sized
 box groups shared by both consumers. A group keeps every title on one line and sizes
 each box row independently from its own content, rather than in equal tracks. Surplus
 width favors longer values, with a bounded preference for long identifiers. Each group
@@ -208,8 +211,13 @@ The [planner schema contract](../src-tauri/harness-skills/.agents/skills/task/ka
 
 ## New-task configuration validation
 
-Generic schema validation intentionally accepts nullable historical workflow and
-autonomy fields. New creators separately run
+Every present `kanban.json` needs [classification](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#required-classification),
+including terminal and Proposed records. Local Check and strict validation treat
+missing or invalid classification as a failure, not a warning. A task folder
+without a Kanban file is not an error and does not get one automatically.
+
+Generic schema validation still accepts nullable historical workflow and autonomy
+fields. New creators separately run
 `pivan-harness kanban-json-validate "<absolute-new-task-path>" --creation-ready`
 before claiming verification success or handing off. Present new metadata uses
 Dispatcher-managed / A3 defaults (or explicit supported choices), preserving HITL
@@ -224,6 +232,21 @@ unstarted through Not started status and no Start without captured consent, not
 by nulling configuration. Native claims, Stop/Pause, worker exclusion and all
 saved gates remain independent. See [CLI contract](pivan-harness-cli.md).
 See [bundled-guidance adoption](bundled-harness-skills.md#bundled-harness-skills) for new instructions/flags.
+
+### Classify existing tasks
+
+Before upgrading, validate the workspace with the new runtime's `kanban-json-validate`
+and fill in both fields on reported records. Older runtimes can create unclassified
+tasks until upgraded, so recheck any tasks created during the changeover.
+
+Where a workspace has a retained classification backfill, run its `classify_kanban.py`
+from the workspace root: use `coverage` to identify stragglers, `classify <epic-id>
+--areas <area-list> --out <results-file>` to prepare values, then `write <epic-id>
+--results <results-file>` to add the classification without altering other fields.
+The script skips active or locked tasks. Wait for their owners to release them and
+rerun; do not clear a lock to force classification. For workspaces without the
+backfill, coordinate an equivalent classification-only update before adoption.
+Rerun `kanban-json-validate` to verify the result. There is no automatic migration.
 
 <a id="recorded-pr-delivery-feedback-t1280"></a>
 

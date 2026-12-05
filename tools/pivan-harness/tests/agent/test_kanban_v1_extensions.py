@@ -46,8 +46,14 @@ def test_shared_known_invalid_fields_refuse_even_with_extensions(mutation):
     else:
         parent[parts[-1]] = mutation["value"]
     before = deepcopy(value)
-    with pytest.raises(validator.ValidationError):
-        validator.validate(value)
+    if mutation["pointer"].startswith("/classification"):
+        for profile in validator.VALIDATION_PROFILES:
+            for local_check in (False, True):
+                with pytest.raises(validator.ValidationError, match=r"classification.*#classify-existing-tasks"):
+                    validator.validate(value, profile=profile, local_check_noise_policy=local_check)
+    else:
+        with pytest.raises(validator.ValidationError):
+            validator.validate(value)
     assert value == before
 
 
@@ -73,7 +79,7 @@ def test_actual_bookkeeping_and_reordered_repository_update(completion_task, mon
                                      "--next-action", "Unrelated note", "--evidence", "Observed"])
     assert transition.main(str(workspace)) == 0
     after = json.loads(path.read_text())
-    for key in ("scheduler", "repositories", "remoteCi", "hitlGates", "guardrails",
+    for key in ("classification", "scheduler", "repositories", "remoteCi", "hitlGates", "guardrails",
                 "pushback", "historicalExecutionEvidence", "future", "__proto__"):
         assert after[key] == value[key]
     assert after["transitions"][0] == value["transitions"][0]
@@ -130,7 +136,7 @@ def test_attributed_finalization_preserves_extensions_without_certifying_failure
                              "Fixture lifecycle acceptance, adverse facts remain observations.")
     assert result.returncode == 0, result.stdout + result.stderr
     after = json.loads((task / "kanban.json").read_text())
-    for key in ("scheduler", "repositories", "remoteCi", "hitlGates", "guardrails",
+    for key in ("classification", "scheduler", "repositories", "remoteCi", "hitlGates", "guardrails",
                 "pushback", "historicalExecutionEvidence", "future", "__proto__"):
         assert after[key] == value[key]
     assert after["transitions"][0] == value["transitions"][0]

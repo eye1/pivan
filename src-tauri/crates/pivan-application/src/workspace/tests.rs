@@ -203,6 +203,11 @@ fn scan_completion_fixture_stays_read_only_and_stable_after_maintenance() {
         );
         let metadata = KanbanMetadata {
             schema_version: 1,
+            classification: Some(pivan_domain::task::metadata::KanbanClassification {
+                work_type: "test".into(),
+                area: "kanban".into(),
+                extensions: Default::default(),
+            }),
             current_lane: Some("Done".into()),
             substate: Some("Complete".into()),
             implementation_started_at: Some("2026-10-08T07:00:00Z".into()),
@@ -252,6 +257,11 @@ fn scan_ordinary_v1_timing_without_recovery_or_writes() {
     ] {
         let record = KanbanMetadata {
             schema_version: 1,
+            classification: Some(pivan_domain::task::metadata::KanbanClassification {
+                work_type: "test".into(),
+                area: "kanban".into(),
+                extensions: Default::default(),
+            }),
             current_lane: Some("Done".into()),
             substate: Some("Complete".into()),
             implementation_started_at: start.map(str::to_string),
@@ -331,6 +341,11 @@ fn terminal_age_scan_projects_trace_fallback_for_both_statuses_read_only() {
                 if explicit {
                     let record = KanbanMetadata {
                         schema_version: 1,
+                        classification: Some(pivan_domain::task::metadata::KanbanClassification {
+                            work_type: "test".into(),
+                            area: "kanban".into(),
+                            extensions: Default::default(),
+                        }),
                         current_lane: Some("Done".into()),
                         substate: Some("Complete".into()),
                         transitions: vec![KanbanTransition {

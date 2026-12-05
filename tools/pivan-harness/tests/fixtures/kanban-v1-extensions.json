@@ -1,5 +1,10 @@
 {
   "schemaVersion": 1,
+  "classification": {
+    "workType": "  Custom Fix  ",
+    "area": "Kanban & Cockpit",
+    "future": { "keep": [null, true] }
+  },
   "plannerModel": "fixture/model.v2+(preview)/variant:latest",
   "createdWithPivanVersion": "2.6.0-creator",
   "firstImplementationPivanVersion": "2.7.0-app",

@@ -117,12 +117,12 @@ def test_concurrent_authored_commit_cannot_ride_stub_push(tmp_path, when):
 
     with mock.patch.object(stub, "verify_and_sync", verify), mock.patch.object(stub, "commit_stub", committed), mock.patch.object(stub, "run", run):
         if when == "at-push":
-            result = stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1)
+            result = stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"})
             assert result["push_status"] == "pushed"
             assert git(remote, "rev-parse", "main").stdout.strip() == result["commit"]
         else:
             with pytest.raises(stub.CommitSafetyError, match="HEAD changed|snapshot changed"):
-                stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1)
+                stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"})
             assert git(remote, "rev-parse", "main").stdout == base
     assert git(ws, "rev-parse", "HEAD").stdout.strip() == outsider[0]
     assert (ws / "concurrent.md").read_text() == "unrelated writer\n"
@@ -143,7 +143,7 @@ def test_unreadable_history_stops_before_reservation(tmp_path):
 
     before = snapshot(ws)
     with mock.patch.object(stub, "run", run), pytest.raises(stub.StubError, match="unreadable ancestry"):
-        stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1)
+        stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"})
     assert snapshot(ws) == before
     assert not (ws / "scratch.noindex/task-id-reservation-locks").exists()
 
@@ -224,7 +224,7 @@ def test_remote_collision_never_resets_preexisting_operational_ancestry(tmp_path
         return original(args, **kwargs)
 
     with mock.patch.object(stub, "run", run), pytest.raises(stub.StubError, match="pre-existing operational ancestry must be retained"):
-        stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 3)
+        stub.create_and_publish(ws / "epics/E9999-test-epic", "new-task", "New Task", 3, classification={"workType": "test", "area": "kanban"})
     assert len(pushed) == 1
     assert git(ws, "merge-base", "--is-ancestor", retained, "HEAD").returncode == 0
     assert (ws / "epics/E9999-test-epic/T0999-retained/trace.md").read_text() == "operational local commit\n"

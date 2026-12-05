@@ -42,7 +42,7 @@ Do not create the task until each item is gathered, resolved or explicitly marke
 - Open assumptions with their resolutions.
 - No unresolved material ambiguity, overlap uncertainty, policy gate or high-impact scope concern.
 
-Once complete, do not ask for a separate final approval: create the task.
+Once complete, do not ask for a separate final approval: create the task. First run `pivan-harness kanban-classification-values <epic-path>`. Choose one work type and one area from the suggestions or use your own values, then pass `--work-type` and `--area` to `create-task-stub` as described in `task/task-lifecycle.md`.
 
 ## Writing the packet
 

@@ -27,6 +27,7 @@ COMMANDS = {
     "task-create-session": "agent/rh-task-create-session.py",
     "models": "agent/rh-models.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",
+    "kanban-classification-values": "agent/rh-kanban-classification-values.py",
     "kanban-transition": "agent/kanban_transition.py",
     "kanban-pr-disposition": "agent/kanban_pr_disposition.py",
     "smoke-evidence": "agent/rh-pr-smoke-assets.py",
@@ -81,6 +82,7 @@ HELP_GROUPS = (
     ("Kanban state and diagnostics", (
         ("kanban-transition", "Update saved Kanban lane/state and handoff metadata."),
         ("kanban-json-validate", "Check a new task's Kanban configuration (--creation-ready); read-only."),
+        ("kanban-classification-values", "List an epic's task classification suggestions (read-only)."),
     )),
     ("Artifacts and resources", (
         ("task-scratch", "Resolve a task's scratch folder (path) or report its contents (hygiene)."),
@@ -249,8 +251,9 @@ def optional_workspace(explicit: str | None) -> Path | None:
 
 
 def usage() -> str:
+    width = max(len(name) for _, entries in HELP_GROUPS for name, _ in entries)
     commands = "\n\n".join(
-        f"{group}:\n" + "\n".join(f"  {name:26} {summary}" for name, summary in entries)
+        f"{group}:\n" + "\n".join(f"  {name:{width}}  {summary}" for name, summary in entries)
         for group, entries in HELP_GROUPS
     )
     return f"""Usage:
@@ -528,6 +531,10 @@ def main(argv: list[str] | None = None) -> int:
         workspace = optional_workspace(explicit_workspace)
         with execution_environment(workspace, version()) as env:
             return subprocess.run(command_argv(path, args), env=env, check=False).returncode
+    if command == "kanban-classification-values":
+        workspace = optional_workspace(explicit_workspace)
+        with execution_environment(workspace, version()) as env:
+            return subprocess.run(command_argv(path, args), cwd=workspace, env=env, check=False).returncode
     if command in WORKSPACE_OPTIONAL:
         workspace = optional_workspace(explicit_workspace)
         if workspace is None:
@@ -549,6 +556,8 @@ def main(argv: list[str] | None = None) -> int:
             if relative != "agent/rh-task-start.py":
                 validate_workspace_ids(workspace)
             for index, value in enumerate(args):
+                if command == "create-task-stub" and index and args[index - 1] in ("--work-type", "--area"):
+                    continue
                 validate_task_path_argument(value, workspace)
                 if index and args[index - 1] == "--task-id":
                     require_task_id(value)

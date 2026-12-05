@@ -229,8 +229,14 @@ type KanbanSchedulerMetadata = {
   lastOutcome: string | null;
 };
 
+export type KanbanClassification = {
+  workType: string;
+  area: string;
+};
+
 export type KanbanMetadata = {
   schemaVersion: 1;
+  classification: KanbanClassification;
   successor?: string;
   modeType: string | null;
   autonomyLevel: string | null;

@@ -25,7 +25,7 @@ def packet(tmp_path, monkeypatch):
     monkeypatch.setattr(publisher, "WORKSPACE", tmp_path)
     publisher.write_stub_files(epic, {"task_id": "T0002", "task_dir": str(task),
         "version_dir": str(task)}, "Fixture repair", "repair", "Canonical Creator",
-        "2026-11-04T08:00:00Z")
+        "2026-11-04T08:00:00Z", classification={"workType": "test", "area": "kanban"})
     config_path = task / "kanban.json"
     config = json.loads(config_path.read_text())
     config.update(hitlGates={"qaManualSmoke": True, "reviewPr": True, "deployRelease": True},

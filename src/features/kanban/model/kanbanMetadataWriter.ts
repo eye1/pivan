@@ -5,11 +5,6 @@ import {
   resolveLegacyImplementationStart,
 } from "./kanbanImplementationTimestamp";
 import {
-  DEFAULT_KANBAN_START_EVIDENCE,
-  DEFAULT_KANBAN_START_NEXT_ACTION,
-  DEFAULT_KANBAN_START_RESUME_PROMPT,
-} from "./kanbanHandoffPrompts";
-import {
   KANBAN_SCHEDULER_RUN_STATES,
   type BuildKanbanSchedulerFilesInput,
   type BuiltKanbanSchedulerFiles,
@@ -18,10 +13,8 @@ import {
 import type { KanbanStartHitlGates } from "../domain/startIntent";
 import { normalizeKanbanStartHitlGates, normalizeSingleLine } from "./kanbanSchedulerPolicy";
 import {
-  emptyIntakeKanbanMetadata,
-  emptyKanbanMetadata,
-  kanbanMetadataFromTask,
   parseKanbanJsonContent,
+  requireExistingKanbanMetadata,
   stringifyKanbanMetadata,
   toKanbanTimestamp,
 } from "./kanbanJson";
@@ -29,16 +22,6 @@ import {
 function formatKanbanCostFieldValue(cost: number): number | null {
   if (!Number.isFinite(cost) || cost < 0) return null;
   return Number(cost.toFixed(6));
-}
-
-function planningCostStartEligibleIntakeMetadata(): KanbanMetadata {
-  return {
-    ...emptyIntakeKanbanMetadata(),
-    modeType: "Dispatcher-managed",
-    autonomyLevel: "A3",
-    hitlGates: normalizeKanbanStartHitlGates(null),
-    returnCount: 0,
-  };
 }
 
 function isLegacyPlanningCostOnlyIntakeMetadata(metadata: KanbanMetadata): boolean {
@@ -115,11 +98,8 @@ export function updateKanbanPlanningSessionCostContent({
 }): string | null {
   const costValue = formatKanbanCostFieldValue(cost);
   if (costValue === null) return existingKanbanContent;
-  const parsedMetadata = existingKanbanContent
-    ? parseKanbanJsonContent(existingKanbanContent)
-    : planningCostStartEligibleIntakeMetadata();
-  if (!parsedMetadata)
-    throw new Error("Cannot update planning cost: kanban.json is not schemaVersion 1.");
+  if (existingKanbanContent === null) return null;
+  const parsedMetadata = requireExistingKanbanMetadata(existingKanbanContent);
   const metadata = ensurePlanningCostStartEligibility(parsedMetadata);
   if (metadata === parsedMetadata && metadata.planningSessionCostUsd === costValue)
     return existingKanbanContent;
@@ -149,53 +129,6 @@ export function assertKanbanImplementationStartPersisted(content: string, expect
       "Implementation-start persistence invariant failed. Startup may already be active; preserve its claim and session and use Resume, never blind retry.",
     );
   }
-}
-
-function baseKanbanMetadata(task: TaskSummary, timestamp: string): KanbanMetadata {
-  return {
-    ...emptyKanbanMetadata(),
-    modeType: "Dispatcher-managed",
-    autonomyLevel: "A3",
-    lastUpdated: toKanbanTimestamp(timestamp),
-    currentLane: "Coding",
-    substate: "Ready",
-    returnCount: 0,
-    targetReturnLane: null,
-    repositories: [],
-    handoffNextAction: DEFAULT_KANBAN_START_NEXT_ACTION,
-    handoffResumePrompt: DEFAULT_KANBAN_START_RESUME_PROMPT,
-    handoffEvidence: DEFAULT_KANBAN_START_EVIDENCE,
-    scheduler: {
-      runState: "idle",
-      runId: null,
-      attempt: 0,
-      controller: null,
-      taskPath: task.path,
-      version: null,
-      piSession: null,
-      piSessionName: null,
-      piSessionPath: null,
-      continuationOf: null,
-      executionModel: null,
-      sessionCostUsd: null,
-      started: null,
-      lastHeartbeat: null,
-      pauseRequested: null,
-      stopRequested: null,
-      stopReason: null,
-      lastOutcome: null,
-    },
-  };
-}
-
-function ensureKanbanMetadata(
-  task: TaskSummary,
-  existingContent: string | null,
-  timestamp: string,
-): KanbanMetadata {
-  const existing = kanbanMetadataFromTask(task, existingContent);
-  if (existingContent || task.kanban) return existing;
-  return baseKanbanMetadata(task, timestamp);
 }
 
 function appendTraceCheckpoint(existingTraceContent: string, timestamp: string, summary: string) {
@@ -251,7 +184,8 @@ function recordWorkerObservation(
     });
   }
   metadata.scheduler = {
-    ...(previous ?? baseKanbanMetadata(task, timestamp).scheduler!),
+    ...previous,
+    sessionCostUsd: previous?.sessionCostUsd ?? null,
     runState: request.runState,
     runId: request.runId,
     attempt: request.attempt,
@@ -296,7 +230,7 @@ export function buildKanbanSchedulerFiles({
   ) {
     throw new Error("Implementation-start invariant requires a valid timestamp with timezone.");
   }
-  const metadata = ensureKanbanMetadata(task, existingKanbanContent, timestamp);
+  const metadata = requireExistingKanbanMetadata(existingKanbanContent);
   metadata.modeType ??= "Dispatcher-managed";
   metadata.autonomyLevel ??= "A3";
   metadata.lastUpdated = toKanbanTimestamp(timestamp);

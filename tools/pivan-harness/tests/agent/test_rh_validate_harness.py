@@ -61,6 +61,7 @@ def write_kanban(path: Path, *, lane: str = "Done") -> None:
         json.dumps(
             {
                 "schemaVersion": 1,
+                "classification": {"workType": "test", "area": "kanban"},
                 "modeType": "Dispatcher-managed",
                 "autonomyLevel": "A3",
                 "currentLane": lane,

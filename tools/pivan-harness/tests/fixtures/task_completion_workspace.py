@@ -48,7 +48,7 @@ def make_workspace(root, *, kanban=True, status="ðŸŸ¡ In progress", progress="â–
         scheduler = empty_scheduler()
         scheduler.update(runState=run_state, runId="run-1", attempt=1, controller="fixture", taskPath=str(task),
                          started="2026-06-19T11:00:00Z", lastHeartbeat="2026-06-19T12:00:00Z", lastOutcome=last_outcome)
-        raw = {"schemaVersion": 1, "modeType": "Dispatcher-managed", "autonomyLevel": "A3", "ownerSession": None,
+        raw = {"schemaVersion": 1, "classification": {"workType": "test", "area": "kanban"}, "modeType": "Dispatcher-managed", "autonomyLevel": "A3", "ownerSession": None,
                "lastUpdated": "2026-06-19T12:00:00Z", "allowedActions": [], "forbiddenActions": [], "timeBudget": None,
                "stopConditions": [], "lanePersona": None, "hitlGates": {"qaManualSmoke": False, "reviewPr": False},
                "currentLane": lane, "substate": substate, "returnCount": 0, "targetReturnLane": None,

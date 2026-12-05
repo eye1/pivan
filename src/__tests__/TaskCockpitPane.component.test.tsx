@@ -1076,6 +1076,8 @@ describe("TaskCockpitPane — with data", () => {
       "Execution",
       "Planner model",
       "Execution model",
+      "Type",
+      "Area",
     ]);
     const general = within(detail)
       .getByRole("heading", { name: "General info" })

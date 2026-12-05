@@ -618,7 +618,10 @@ def write_stub_files(
     status: str = "not-started",
     created_with_pivan_version: str | None = None,
     planner_model: str | None = None,
+    *,
+    classification: dict[str, str],
 ) -> None:
+    require_classification(classification)
     task_id = reservation["task_id"]
     task_dir = Path(reservation["task_dir"])
     task_state_dir = Path(reservation["version_dir"])
@@ -695,7 +698,8 @@ Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task
     (task_state_dir / "checklist.md").write_text(checklist)
     (task_state_dir / "trace.md").write_text(trace)
     metadata = {
-        "schemaVersion": 1, "modeType": "Dispatcher-managed", "autonomyLevel": "A3",
+        "schemaVersion": 1, "classification": classification,
+        "modeType": "Dispatcher-managed", "autonomyLevel": "A3",
         "ownerSession": None, "lastUpdated": created_at,
         "allowedActions": [], "forbiddenActions": [], "timeBudget": None,
         "stopConditions": [], "lanePersona": None,
@@ -870,7 +874,8 @@ def reset_unpublished(exc: PushFailed, remote: str, epic_dir: Path) -> None:
 
 
 def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at: str,
-                 recovery: IndexLockRecovery, *, status: str = "not-started", allow_pending: bool = False,
+                 recovery: IndexLockRecovery, *, classification: dict[str, str],
+                 status: str = "not-started", allow_pending: bool = False,
                  created_with_pivan_version: str | None = None,
                  planner_model: str | None = None, repair_packet=None) -> dict[str, Any]:
     reservation_module = load_reservation_module()
@@ -896,7 +901,7 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
             retain_publication_json(attempt_path.with_name(attempt_path.stem + "-bound.json"),
                                     {"taskIdentity": [info.st_dev, info.st_ino]})
         write_stub_files(epic_dir, reservation, title, slug, creator, created_at, status,
-                         created_with_pivan_version, planner_model)
+                         created_with_pivan_version, planner_model, classification=classification)
         if repair_packet is not None:
             repair_packet.expand(Path(reservation["task_dir"]), creator, created_at)
         if attempt_path:
@@ -959,16 +964,27 @@ class PushFailed(StubError):
         self.push = push
 
 
+def require_classification(classification: object) -> None:
+    from kanban_classification import classification_issue
+
+    issue = classification_issue(classification)
+    if issue:
+        raise StubError(f"{issue}; supply both --work-type and --area for a new task")
+
+
 def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
-                       *, status: str = "not-started", allow_pending: bool = False, repair_packet=None) -> dict[str, Any]:
+                       *, classification: dict[str, str], status: str = "not-started",
+                       allow_pending: bool = False, repair_packet=None) -> dict[str, Any]:
     if status != "not-started":
         raise StubError("--status must be not-started; new Proposed publication is retired")
     with managed_creation_mutation():
-        return _create_and_publish(epic_dir, slug, title, max_retries, status=status, allow_pending=allow_pending, repair_packet=repair_packet)
+        return _create_and_publish(epic_dir, slug, title, max_retries, classification=classification,
+                                   status=status, allow_pending=allow_pending, repair_packet=repair_packet)
 
 
 def _create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
-                        *, status: str, allow_pending: bool, repair_packet=None) -> dict[str, Any]:
+                        *, classification: dict[str, str], status: str, allow_pending: bool,
+                        repair_packet=None) -> dict[str, Any]:
     if status != "not-started":
         raise StubError("--status must be not-started; new Proposed publication is retired")
     lock = None
@@ -982,7 +998,8 @@ def _create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
                 lock.close()
             lock = None
     try:
-        return publish_with_retries(epic_dir, slug, title, max_retries, status=status, allow_pending=allow_pending, repair_packet=repair_packet)
+        return publish_with_retries(epic_dir, slug, title, max_retries, classification=classification,
+                                    status=status, allow_pending=allow_pending, repair_packet=repair_packet)
     finally:
         if lock:
             lock.close()
@@ -1077,7 +1094,9 @@ def publication_planner_model() -> str | None:
 
 
 def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int,
-                         *, status: str = "not-started", allow_pending: bool = False, repair_packet=None) -> dict[str, Any]:
+                         *, classification: dict[str, str], status: str = "not-started",
+                         allow_pending: bool = False, repair_packet=None) -> dict[str, Any]:
+    require_classification(classification)
     ensure_on_main()
     creator = creator_name_from_git_config()
     created_at = created_at_timestamp()
@@ -1089,8 +1108,8 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
 
     for attempt_no in range(1, max_retries + 1):
         try:
-            result = publish_once(epic_dir, slug, title, creator, created_at, recovery, status=status,
-                                  allow_pending=allow_pending,
+            result = publish_once(epic_dir, slug, title, creator, created_at, recovery,
+                                  classification=classification, status=status, allow_pending=allow_pending,
                                   created_with_pivan_version=created_with_pivan_version,
                                   planner_model=planner_model, repair_packet=repair_packet)
             if result.get("publication", {}).get("state") == "uncertain":
@@ -1594,6 +1613,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("epic_path", nargs="?", help="Path to an E000N-* epic directory under epics/")
     parser.add_argument("slug", nargs="?", help="Task slug to append after the reserved TNNNN")
     parser.add_argument("--title", help="Human-readable task title")
+    parser.add_argument("--work-type", help="Kind of change (required for new tasks; free text)")
+    parser.add_argument("--area", help="Part of the project affected (required for new tasks; free text)")
     parser.add_argument("--allow-pending", action="store_true",
                         help="Exit 2 (pending) or 3 (uncertain) instead of failing when publication can't be confirmed; then use --reconcile")
     parser.add_argument("--reconcile", type=Path, help="Observe an exact retained pending request; never reserve another ID")
@@ -1620,17 +1641,20 @@ def main(argv: list[str] | None = None) -> int:
         if args.max_retries < 1:
             raise StubError("--max-retries must be at least 1")
         if args.reconcile:
-            if args.epic_path or args.slug or args.title or args.allow_pending:
-                raise StubError("--reconcile cannot create a task")
+            if (args.epic_path or args.slug or args.title or args.allow_pending
+                    or args.work_type is not None or args.area is not None):
+                raise StubError("--reconcile cannot create or reclassify a task")
             request = read_publication_json(args.reconcile)
             result = (reconcile_creation_attempt(args.reconcile) if request.get("type") == "task-creation-attempt"
                       else reconcile_pending(args.reconcile, publish=args.publish_pending))
         else:
             if not args.epic_path or not args.slug or not args.title or args.publish_pending:
                 raise StubError("creation requires epic, slug and --title; --publish-pending requires --reconcile")
+            classification = {"workType": args.work_type, "area": args.area}
+            require_classification(classification)
             epic_dir = validate_epic_in_workspace(Path(args.epic_path))
             result = create_and_publish(epic_dir, args.slug, args.title, args.max_retries,
-                                        allow_pending=args.allow_pending)
+                                        classification=classification, allow_pending=args.allow_pending)
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

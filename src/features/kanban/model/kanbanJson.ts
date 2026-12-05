@@ -1,9 +1,9 @@
-import type { KanbanTask as TaskSummary } from "../domain/runContract";
 import { isCanonicalTaskId } from "../../../lib/taskIdentity";
 import { parseRemoteCiCoverage, parseRemoteCiEnrollmentIdentity } from "./remoteCiIdentityJson";
 import { parseKanbanProvenance } from "./kanbanProvenance";
 import { parseMergeHandoffSession } from "./mergeHandoffSession";
 import type {
+  KanbanClassification,
   KanbanGuardrail,
   KanbanGuardrailStatus,
   KanbanLane,
@@ -21,6 +21,7 @@ import type {
 } from "../../../shared/kanban";
 const REQUIRED_KANBAN_KEYS = [
   "schemaVersion",
+  "classification",
   "modeType",
   "autonomyLevel",
   "ownerSession",
@@ -644,10 +645,42 @@ function successorReference(value: unknown): string {
   return value;
 }
 
+const classificationHelp = "See docs/kanban-workflows.md#classify-existing-tasks.";
+
+function classificationValue(value: unknown, key: keyof KanbanClassification): string {
+  if (typeof value !== "string" || !/\P{White_Space}/u.test(value)) {
+    throw new Error(
+      `kanban.json classification.${key} must be a non-empty string. ${classificationHelp}`,
+    );
+  }
+  return value;
+}
+
+function parseClassification(value: unknown): KanbanClassification {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(
+      `kanban.json classification must be an object with workType and area. ${classificationHelp}`,
+    );
+  }
+  const item = value as Record<string, unknown>;
+  return {
+    ...item,
+    workType: classificationValue(
+      Object.prototype.hasOwnProperty.call(item, "workType") ? item.workType : undefined,
+      "workType",
+    ),
+    area: classificationValue(
+      Object.prototype.hasOwnProperty.call(item, "area") ? item.area : undefined,
+      "area",
+    ),
+  };
+}
+
 function validateKanbanMetadata(value: unknown): KanbanMetadata {
   const item = record(value, "kanban.json");
-  requiredKeys(item, REQUIRED_KANBAN_KEYS, "kanban.json");
   if (item.schemaVersion !== 1) throw new Error("kanban.json schemaVersion must be 1.");
+  const classification = parseClassification(item.classification);
+  requiredKeys(item, REQUIRED_KANBAN_KEYS, "kanban.json");
   if (!LANES.has(item.currentLane as KanbanLane))
     throw new Error("kanban.json currentLane is invalid.");
   if (typeof item.substate !== "string" || !item.substate.trim())
@@ -733,6 +766,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
   return {
     ...item,
     schemaVersion: 1,
+    classification,
     modeType: nullableString(item.modeType, "kanban.json.modeType"),
     autonomyLevel: nullableString(item.autonomyLevel, "kanban.json.autonomyLevel"),
     ownerSession: nullableString(item.ownerSession, "kanban.json.ownerSession"),
@@ -841,44 +875,6 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
   };
 }
 
-export function emptyKanbanMetadata(): KanbanMetadata {
-  return {
-    schemaVersion: 1,
-    modeType: null,
-    autonomyLevel: null,
-    ownerSession: null,
-    lastUpdated: null,
-    allowedActions: [],
-    forbiddenActions: [],
-    timeBudget: null,
-    stopConditions: [],
-    lanePersona: null,
-    hitlGates: null,
-    currentLane: "Coding",
-    substate: "Ready",
-    returnCount: null,
-    targetReturnLane: null,
-    repositories: [],
-    guardrails: [],
-    handoffNextAction: null,
-    handoffResumePrompt: null,
-    handoffEvidence: null,
-    transitions: [],
-    pushback: null,
-    scheduler: null,
-    warnings: [],
-    historicalExecutionEvidence: [],
-  };
-}
-
-export function emptyIntakeKanbanMetadata(): KanbanMetadata {
-  return {
-    ...emptyKanbanMetadata(),
-    currentLane: "Intake",
-    substate: "Ready",
-  };
-}
-
 export function parseKanbanJsonContent(content: string | null | undefined): KanbanMetadata | null {
   const trimmed = content?.trim();
   if (!trimmed) return null;
@@ -893,17 +889,16 @@ export function stringifyKanbanMetadata(metadata: KanbanMetadata): string {
   return `${JSON.stringify(validateKanbanMetadata(metadata), null, 2)}\n`;
 }
 
-export function kanbanMetadataFromTask(
-  task: TaskSummary,
-  existingContent: string | null,
-): KanbanMetadata {
-  if (existingContent) {
-    const parsed = parseKanbanJsonContent(existingContent);
-    if (!parsed)
-      throw new Error(
-        "kanban.json is not valid schemaVersion 1; run pivan-harness kanban-json-validate before updating it.",
-      );
-    return parsed;
+export function requireExistingKanbanMetadata(existingContent: string | null): KanbanMetadata {
+  if (existingContent === null) {
+    throw new Error(
+      "This action requires an existing, readable kanban.json with task classification.",
+    );
   }
-  return validateKanbanMetadata(task.kanban ?? emptyKanbanMetadata());
+  const parsed = parseKanbanJsonContent(existingContent);
+  if (!parsed)
+    throw new Error(
+      "kanban.json is not valid schemaVersion 1; run pivan-harness kanban-json-validate before updating it.",
+    );
+  return parsed;
 }

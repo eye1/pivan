@@ -4,6 +4,11 @@ use super::{identity::*, metadata::*};
 fn planner_model_is_optional_validated_and_lossless() {
     let mut base = serde_json::to_value(KanbanMetadata {
         schema_version: 1,
+        classification: Some(KanbanClassification {
+            work_type: "test".into(),
+            area: "kanban".into(),
+            extensions: Default::default(),
+        }),
         current_lane: Some("Intake".into()),
         substate: Some("Ready".into()),
         ..Default::default()
@@ -30,6 +35,11 @@ fn planner_model_is_optional_validated_and_lossless() {
 fn version_provenance_is_optional_typed_and_lossless() {
     let base = serde_json::to_value(KanbanMetadata {
         schema_version: 1,
+        classification: Some(KanbanClassification {
+            work_type: "test".into(),
+            area: "kanban".into(),
+            extensions: Default::default(),
+        }),
         current_lane: Some("Intake".into()),
         substate: Some("Ready".into()),
         ..Default::default()
@@ -71,6 +81,11 @@ fn version_provenance_is_optional_typed_and_lossless() {
 fn delivery_disposition_is_known_validated_and_retained() {
     let mut value = serde_json::to_value(KanbanMetadata {
         schema_version: 1,
+        classification: Some(KanbanClassification {
+            work_type: "test".into(),
+            area: "kanban".into(),
+            extensions: Default::default(),
+        }),
         current_lane: Some("QA".into()),
         substate: Some("Running".into()),
         repositories: vec![KanbanRepository {
@@ -143,6 +158,11 @@ fn migrated_v1_keeps_stored_starts_and_latest_done_instants() {
     ] {
         let mut value = serde_json::to_value(KanbanMetadata {
             schema_version: 1,
+            classification: Some(KanbanClassification {
+                work_type: "test".into(),
+                area: "kanban".into(),
+                extensions: Default::default(),
+            }),
             current_lane: Some("Done".into()),
             substate: Some("Complete".into()),
             implementation_started_at: Some(start.into()),
@@ -173,6 +193,11 @@ fn migrated_v1_keeps_stored_starts_and_latest_done_instants() {
     }
     let mut value = serde_json::to_value(KanbanMetadata {
         schema_version: 1,
+        classification: Some(KanbanClassification {
+            work_type: "test".into(),
+            area: "kanban".into(),
+            extensions: Default::default(),
+        }),
         current_lane: Some("Done".into()),
         substate: Some("Complete".into()),
         ..Default::default()
@@ -310,6 +335,11 @@ fn full_brief_sections_preserve_all_text_without_changing_excerpts() {
 fn kanban_serialization_fallback_and_completion_remain_tolerant() {
     let mut value = serde_json::to_value(KanbanMetadata {
         schema_version: 1,
+        classification: Some(KanbanClassification {
+            work_type: "test".into(),
+            area: "kanban".into(),
+            extensions: Default::default(),
+        }),
         current_lane: Some("Done".into()),
         substate: Some("Complete".into()),
         ..Default::default()

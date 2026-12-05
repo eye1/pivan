@@ -49,6 +49,10 @@ fn actual_pending_helper_uses_existing_admission_and_never_grants_start() {
         .args([
             "epics/E9999-test-epic",
             "pending",
+            "--work-type",
+            "test",
+            "--area",
+            "guided-create",
             "--title",
             "Pending task",
             "--allow-pending",

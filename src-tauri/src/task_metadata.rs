@@ -166,6 +166,7 @@ mod tests {
         let mut value: serde_json::Value = serde_json::from_str(
             r#"{
               "schemaVersion": 1,
+              "classification": {"workType": "test", "area": "kanban"},
               "modeType": "Dispatcher-managed",
               "autonomyLevel": "A3",
               "ownerSession": null,

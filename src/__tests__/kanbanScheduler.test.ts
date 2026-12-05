@@ -216,42 +216,20 @@ describe("kanbanScheduler", () => {
     ).toBe(updated);
   });
 
-  it("initializes missing kanban.json for guided Create planning cost in Intake", () => {
-    const created = updateKanbanPlanningSessionCostContent({
-      existingKanbanContent: null,
-      cost: 0,
-      timestamp: "2026-08-13T15:22:00Z",
-    });
-    const parsed = JSON.parse(created ?? "{}") as KanbanMetadata;
-
-    expect(parsed.schemaVersion).toBe(1);
-    expect(parsed.currentLane).toBe("Intake");
-    expect(parsed.substate).toBe("Ready");
-    expect(parsed.modeType).toBe("Dispatcher-managed");
-    expect(parsed.autonomyLevel).toBe("A3");
-    expect(parsed.hitlGates).toEqual({
-      qaManualSmoke: false,
-      reviewPr: false,
-      deployRelease: false,
-    });
-    expect(parsed.scheduler).toBeNull();
-    expect(parsed.repositories).toEqual([]);
-    expect(parsed.transitions).toEqual([]);
-    expect(parsed.planningSessionCostUsd).toBe(0);
+  it("does not create kanban.json just to record planning cost", () => {
     expect(
-      deriveSingleCardDispatcherEligibility(
-        task({
-          statusText: "🟡 Not started",
-          taskCreationState: "finalized",
-          kanban: parsed,
-        }),
-      ),
-    ).toEqual({ eligible: true, reasons: [] });
+      updateKanbanPlanningSessionCostContent({
+        existingKanbanContent: null,
+        cost: 0,
+        timestamp: "2026-08-13T15:22:00Z",
+      }),
+    ).toBeNull();
   });
 
   it("repairs legacy planning-cost-only Intake metadata during guided Create planning cost refresh", () => {
     const legacy = JSON.stringify({
       schemaVersion: 1,
+      classification: { workType: "test", area: "kanban" },
       modeType: null,
       autonomyLevel: null,
       ownerSession: null,

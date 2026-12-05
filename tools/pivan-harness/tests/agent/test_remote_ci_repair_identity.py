@@ -139,4 +139,6 @@ def test_expansion_preserves_canonical_creator_metadata_and_has_no_guided_origin
     expected = "**Created by:** " + repair.module("rh-create-task-stub").escape_md(creator)
     assert expected in (Path(result["taskPath"]) / "checklist.md").read_text().splitlines()
     assert not origin.exists()
-    assert json.loads((Path(result["taskPath"]) / "kanban.json").read_text())["plannerModel"] is None
+    metadata = json.loads((Path(result["taskPath"]) / "kanban.json").read_text())
+    assert metadata["plannerModel"] is None
+    assert metadata["classification"] == {"workType": "fix", "area": "ci"}

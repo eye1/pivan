@@ -29,7 +29,7 @@ def test_actual_summary_handoff_preserves_one_publication(tmp_path, monkeypatch,
     (channel / "context.json").write_text(json.dumps({"schemaVersion": 1, "origin": "summary-test", "workspaceRoot": str(ws)}))
     env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
     published = run([sys.executable, str(AGENT / "rh-create-task-stub.py"),
-                     "epics/E9999-test-epic", "summary", "--title", "Summary", "--json"], cwd=ws, env=env)
+                     "epics/E9999-test-epic", "summary", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "Summary", "--json"], cwd=ws, env=env)
     assert published.returncode == 0, published.stderr
     publication = json.loads(published.stdout)
     task = ws / publication["task_dir"]

@@ -54,6 +54,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | ---------------------- | ---------------------------------------------------------------------- |
 | `kanban-transition`    | Update saved Kanban lane/state and handoff metadata.                   |
 | `kanban-json-validate` | Check a new task's Kanban configuration (--creation-ready); read-only. |
+| `kanban-classification-values` | List an epic's task classification suggestions (read-only). |
 
 **Artifacts and resources**
 
@@ -288,11 +289,17 @@ pivan-harness task-pr --repo /path/to/source-worktree --title "Plain outcome (T0
 
 ## Creation readiness and scoped diagnostics
 
-**`kanban-json-validate`.** `kanban-json-validate "<absolute-new-task-path>" --creation-ready` is a read-only new-creation check, separate from schema validation and Start admission. It needs one canonical non-symlink task directory with a finalized Not started or dependency-blocked checklist. A present schema-v1 record is fully validated and must have `modeType: "Dispatcher-managed"` and autonomy meeting the A1-or-higher Start policy; null/incompatible values fail with field diagnostics and the Dispatcher-managed/A3 defaults. A missing Kanban record is accepted, not created; unsafe/unreadable/malformed inputs fail. Creating, Proposed, active and terminal targets are not applicable. Do not combine it with scope flags. It writes nothing and grants no eligibility, consent or launch; creators run it before handoff.
+**`kanban-json-validate`.** `kanban-json-validate "<absolute-new-task-path>" --creation-ready` is a read-only new-creation check, separate from schema validation and Start admission. It needs one canonical non-symlink task directory with a finalized Not started or dependency-blocked checklist. A present schema-v1 record is fully validated, including [classification](kanban-workflows.md#new-task-configuration-validation), and must have `modeType: "Dispatcher-managed"` and autonomy meeting the A1-or-higher Start policy; null/incompatible values fail with field diagnostics and the Dispatcher-managed/A3 defaults. A missing Kanban record is accepted, not created; unsafe/unreadable/malformed inputs fail. Creating, Proposed, active and terminal targets are not applicable. Do not combine it with scope flags. It writes nothing and grants no eligibility, consent or launch; creators run it before handoff.
 
 Scoped `kanban-json-validate <workspace> --scope <task-or-epic> [...]` still validates every record and keeps all failures and exit codes, but prints only in-scope warning details plus an `out-of-scope warnings omitted` count; `warnings` remains the total. Omitted details do not use the 100-warning display limit; unknown/noncanonical paths stay visible; empty `--scope` keeps empty-selection semantics. `--show-out-of-scope-warnings` restores unrelated details (also forwarded by `validate-harness --scope`). This is reporting only, not narrowed validation.
 
 `task-source-setup --repo-path` is owned by [source setup](#source-setup-and-worktree-contracts).
+
+## Task classification suggestions
+
+`pivan-harness kanban-classification-values <epic-path> [--json]` reads existing task records directly in one epic, without following symlinks. `area` comes from the epic; `workType` combines epic values with global suggestions (count 0 if unused). Each list is sorted by descending count, then by exact value. JSON output contains `workType` and `area` arrays of `{ "value": "…", "count": 0 }` objects.
+
+Folders without a Kanban record are ignored. Unreadable or invalid records are skipped with bounded stderr warnings. This command never writes, and the suggestions never restrict the free-text values accepted by [task creation](#initial-task-stub-status).
 
 ## Checklist command
 
@@ -1198,7 +1205,7 @@ Failure semantics are fail-closed: the helper requires the primary workspace che
 
 ## Initial task stub status
 
-`create-task-stub <epic-path> <slug> --title "<title>" [--json] [--allow-pending]`
+`create-task-stub <epic-path> <slug> --title "<title>" --work-type "<type>" --area "<area>" [--json] [--allow-pending]`
 publishes an ordinary task stub for complete expansion and finalized Not started
 intake, including E0001 improvement/friction-scan tasks. Stubs are always Not started;
 the inert `--status` option was removed, so any `--status ...` is rejected as an
@@ -1206,10 +1213,13 @@ unknown argument before publication locking, reservation, fetch, filesystem/Git 
 or receipt effects, even in E0001. Exit codes: 0 published, 1 failed, 2 pending,
 3 uncertain (2/3 only with `--allow-pending`; finish with `--reconcile`).
 
-Creation also writes a complete schema-v1 `kanban.json` with Dispatcher-managed/A3
-Intake/Ready defaults, null scheduler/owner and the creating distribution's optional
-`createdWithPivanVersion`. It is enrolled with the task directory before publication;
-planning-cost enrichment and exact publication retries/reconciliation preserve it.
+Creation refuses missing or blank classification values before reserving an ID.
+Use [task classification suggestions](#task-classification-suggestions) or choose
+free-text values. The stub writes them verbatim into its original schema-v1
+`kanban.json` with Dispatcher-managed/A3 Intake/Ready defaults, null scheduler/owner,
+and optional `createdWithPivanVersion`. Planning-cost enrichment only updates an
+existing record. Retries and reconciliation preserve the original classification;
+reconciliation does not accept replacement values.
 No implementation version is inferred at creation. See
 [Pivan version provenance](../src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md#pivan-version-provenance-t1502)
 for deterministic version sources, Unknown and first confirmed implementation capture.
@@ -1249,8 +1259,8 @@ for existing local commits; another task stub is not a publication workaround.
 
 The explicit Remote CI Repair UI uses narrow [app operations](app-operations.md#deterministic-owning-remote-ci-repair-t1545),
 not a new agent command or guided LLM planner. It expands the complete ordinary
-packet at this same canonical reservation/publication boundary and validates it
-before exposure. Protected-run-v2 logical records bind canonical workspace,
+packet at this same canonical reservation/publication boundary, classifies it as
+`fix` / `ci`, and validates it before exposure. Protected-run-v2 logical records bind canonical workspace,
 provider repository/numeric identity and run/positive attempt/whole-run scope across
 concurrent clicks, epic choices, pending publication and restart. An original task
 receipt is neither required nor fabricated. Active epic/catalog/declared clone and
@@ -1734,6 +1744,7 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                                          | `create-task-stub`                                               |
 | `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                       | `dev-process-audit`                                              |
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                      | `kanban-json-validate`                                           |
+| Task classification suggestions                | `runtime/agent/rh-kanban-classification-values.py`                               | `kanban-classification-values`                                   |
 | Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`                                        | `kanban-pr-disposition`                                          |
 | Shared advisory, no command of its own         | `runtime/agent/checklist_reminder.py`                                           | used by `kanban-transition`, `trace`, `task-pr`, `task-finalize` |
 | Former source compatibility entry point        | `runtime/agent/kanban_transition.py`                                            | `kanban-transition`                                              |

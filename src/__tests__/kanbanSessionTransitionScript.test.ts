@@ -37,6 +37,7 @@ function writeFixtureKanban(dir: string) {
     `${JSON.stringify(
       {
         schemaVersion: 1,
+        classification: { workType: "test", area: "kanban" },
         modeType: "Dispatcher-managed",
         autonomyLevel: "A3",
         ownerSession: null,
