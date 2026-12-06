@@ -146,8 +146,6 @@ document/edit content is never parsed as shell. Other tool schemas gain no autho
 Baseline checks only those tools' path fields (grep/find broad roots also deny),
 never document/edit contents or search-pattern fields.
 
-<a id="legacy-trace-data-and-bundled-guidance-lookup-t0214"></a>
-
 ### Baseline operand roles
 
 The full shell tree is visited, including nested substitutions, functions, lists and
@@ -199,59 +197,10 @@ targeted-path alternative. Strict remains closed on unknown. Parsing newer Bash
 grammar does not authorize newer strict syntax:
 only the independently tested Bash-3.2-compatible subset above is supported.
 
-## Local historical replay
-
-Prepare checkout dependencies, then provide an **explicit local manifest**:
-
-```sh
-node scripts/replay-tool-boundary.mjs --manifest /absolute/local/input.json --output /absolute/new/report.json
-```
-
-The manifest declares one exact `sourceRoot`, basename-only JSONL `sources` with
-`sample`/`holdout` partitions, `baselineVersion`, `proposedVersion`, and optional
-`maxCalls`. Optional per-source `byteLimit` freezes a metadata-selected read prefix
-before loading bodies (at most 8MiB). Optional `baselineRoots` requires explicit context provenance:
-`recorded-contemporaneous` or `declared-reconstruction-not-contemporaneous`.
-Never invent contemporaneous roots from today's configuration. The general replay uses the offline
-legacy comparator versus strict, not frozen historical bytes: label newly produced
-reports with the actual source revision/behavior. Historical reports are unchanged. Missing baseline
-inputs are reported unreplayable; a declared reconstruction is conditional only.
-
-Inventory metadata before bodies and record window/caps/exclusions. Hard maxima are
-50 sessions, 10,000 filesystem calls, 8MiB/source, 64MiB total and 512KiB/line.
-Readers are streaming, read-only, no-follow/nonblocking regular-file opens. Malformed,
-oversized, truncated, duplicate, capped and unreadable inputs are counted explicitly.
-Counting is physical assistant calls, deduplicated per-source IDs—not an implied
-active-branch history. Each call has one primary family bucket; multi-command calls
-do not inflate the rate denominator.
-
-No historical command executes. Header cwd is only a session fact; today's files,
-executables, environment or symlinks never become historical proof. Missing per-call
-context remains unknown even for supported syntax. Reports contain aggregate counts,
-rates, reasons and legacy/new matrices, not input bodies, prompts, environment dumps,
-source paths or raw call IDs. The CLI separately retains a private local
-`.correlations.jsonl` sidecar with source indices, physical lines, call IDs and
-read-prefix hashes—never command bodies—so aggregate decisions can be inspected
-without publishing identities. Keep that sidecar and manifests/derived sensitive material local and
-ignored. Commit sanitized synthetic goldens, never transcript corpora. Differences
-without adjudication are not false-positive/false-negative rates or safety evidence.
-
-For a frozen blocked-call index, supply `blockedCallIndexFile` instead of `sources`,
-plus explicit `cwd`, `baselineRoots.home`, versions and
-`baselineContextProvenance: "declared-reconstruction-not-contemporaneous"`.
-Index rows contain basename-only `session`, result `timestamp` and `tool` fields;
-co-timestamped results match in recorded order. This mode compares the offline old
-guard to the deny-only baseline, without observing current target files. Its bounds
-are 10,000 indexed calls, 512 exact indexed sources, 128MiB/source, 3GiB total and
-512KiB/line. Source sizes freeze each read prefix. It reports category aggregates,
-remaining index/reason/redacted-label entries and first/warm decision latency, never
-bodies. Unmatched calls and excluded lines are explicit; a replay gate requires
-complete indexed matching and review, not a favorable aggregate alone.
-
 ## Source-dev nonvisual smoke
 
-After replay review, use a fresh disposable fixture and evidence report. The native
-materialization test can export actual generated assets/startup/mode snapshots:
+Use a fresh disposable fixture and evidence report. The native materialization test
+can export actual generated assets/startup/mode snapshots:
 
 ```sh
 /bin/bash scripts/local-full-ci.sh --focused -- /bin/bash -ec '
