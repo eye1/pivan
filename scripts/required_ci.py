@@ -16,7 +16,7 @@ DEPENDENCIES = {
     "harness-batch-1": ("harness_ci", ("Harness tests (Linux 1/2)",)),
     "harness-batch-2": ("harness_ci", ("Harness tests (Linux 2/2)",)),
     "harness-tooling": ("harness_ci", ("Harness tooling (Linux)",)),
-    "rust-checks": ("rust_ci", ("Rust checks", "Rust Tests")),
+    "rust-checks": ("rust_ci", ("Rust checks", "Rust Tests (1/2)", "Rust Tests (2/2)")),
 }
 
 

@@ -70,7 +70,8 @@ class RequiredCiTests(unittest.TestCase):
         self.assertEqual(ci.DEPENDENCIES['node-checks'][1], (
             'Node checks / Build / Knip', 'Frontend Tests (Vitest 1/3)',
             'Frontend Tests (Vitest 2/3)', 'Frontend Tests (Vitest 3/3)'))
-        self.assertEqual(ci.DEPENDENCIES['rust-checks'][1], ('Rust checks', 'Rust Tests'))
+        self.assertEqual(ci.DEPENDENCIES['rust-checks'][1], (
+            'Rust checks', 'Rust Tests (1/2)', 'Rust Tests (2/2)'))
         needs, jobs = fixture(['.github/workflows/ci.yaml'])
         jobs = [job for job in jobs if job['name'] not in {'Rust checks', 'Node checks / Build / Knip'}]
         for index, name in enumerate(('Rust Format / Backend Guardrails', 'Rust Clippy', 'Rust Build',
@@ -169,7 +170,8 @@ def response(req, timeout):
 request.urlopen = response
 runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
 '''
-        for scenario in ("success", "failed-member", "missing-member", "failed-repository", "cancelled-repository",
+        for scenario in ("success", "failed-member", "missing-member", "missing-rust-member",
+                         "cancelled-rust-member", "failed-repository", "cancelled-repository",
                          "old-attempt", "bad-output", "truncated", "provider-error"):
             needs, jobs = fixture([".github/workflows/ci.yaml"])
             payload = {"total_count": len(jobs), "jobs": jobs}
@@ -178,6 +180,11 @@ runpy.run_path(os.environ["SCRIPT"], run_name="__main__")
             elif scenario == "missing-member":
                 jobs.remove(third)
                 payload["total_count"] = len(jobs)
+            elif scenario == "missing-rust-member":
+                jobs.remove(next(job for job in jobs if job["name"] == "Rust Tests (1/2)"))
+                payload["total_count"] = len(jobs)
+            elif scenario == "cancelled-rust-member":
+                next(job for job in jobs if job["name"] == "Rust Tests (2/2)")["conclusion"] = "cancelled"
             elif scenario == "failed-repository": jobs[0]["conclusion"] = "failure"
             elif scenario == "cancelled-repository": jobs[0]["conclusion"] = "cancelled"
             elif scenario == "old-attempt": third["run_attempt"] = 1

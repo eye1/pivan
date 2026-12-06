@@ -204,14 +204,19 @@ def test_consolidated_node_member_retains_all_checks_before_build():
     assert '"build": "tsc && vite build"' in (ROOT / "package.json").read_text()
 
 
+def rust_matrix_entries(rust_job):
+    matrix = rust_job.split("        include:\n", 1)[1].split("    steps:", 1)[0]
+    return dict(block.split("\n", 1) for block in matrix.split("          - id: ")[1:])
+
+
 def test_push_rust_ci_declares_matrix_safe_rust_cache_contract():
     text = WORKFLOW.read_text()
     rust_job = text.split("  rust-checks:", 1)[1]
 
-    checks, tests = rust_job.split("          - id: rust-tests\n", 1)
-    tests = tests.split("    steps:", 1)[0]
-    assert "rustflags: -D warnings\n" in checks
-    assert "rustflags: -D warnings -W unreachable-pub\n" in tests
+    entries = rust_matrix_entries(rust_job)
+    assert "rustflags: -D warnings\n" in entries["rust-checks"]
+    for member in ("rust-tests-git-ops", "rust-tests"):
+        assert "rustflags: -D warnings -W unreachable-pub\n" in entries[member]
     assert "RUSTFLAGS" not in rust_job
     assert "uses: actions-rust-lang/setup-rust-toolchain@v2" in rust_job
     assert 'build-warnings: ""' in rust_job
@@ -273,7 +278,9 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "Rust (Format / Clippy / Build / Test)" not in text
     assert "rust-checks:" in text
     assert "name: Rust checks" in text
-    assert "name: Rust Tests" in text
+    assert "name: Rust Tests\n" not in text
+    assert text.count("name: Rust Tests (1/2)\n") == 1
+    assert text.count("name: Rust Tests (2/2)\n") == 1
     assert "name: Rust Build" not in text
     assert "runs-on: ubuntu-latest" in text
     helper = (ROOT / "scripts/prepare_ci_linux_deps.py").read_text()
@@ -287,21 +294,25 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "python3 scripts/check-rust-backend-guardrails.py" in text
     assert "cargo clippy --workspace --all-targets" in text
     assert "cargo build" in text
-    assert "GH_TOKEN: ${{ github.token }}" in text
-    assert "cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1" in text
 
 
-def test_rust_timing_wraps_the_unchanged_suite_exactly_once():
-    text = WORKFLOW.read_text()
-    rust = text.split('          - id: rust-tests\n', 1)[1].split('    steps:', 1)[0]
-    command = 'cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1'
-    assert f'python3 scripts/rust_test_timing.py -- {command}' in rust
-    assert 'rustflags: -D warnings -W unreachable-pub' in rust
-    assert 'cargo build -p pivan --bin Pivan --manifest-path src-tauri/Cargo.toml' in rust
-    assert text.count(command) == 1
-    assert '--no-capture' not in rust
-    assert '--report-time' not in rust
-    assert 'nightly' not in rust
+def test_each_rust_test_member_builds_and_times_its_serial_partition():
+    rust = WORKFLOW.read_text().split('  rust-checks:', 1)[1].split('  required-ci:', 1)[0]
+    members = rust_matrix_entries(rust)
+    manifest = '--manifest-path src-tauri/Cargo.toml'
+    timing = 'python3 scripts/rust_test_timing.py'
+    build = f'cargo build -p pivan --bin Pivan {manifest}'
+    positive = f'{timing} -- cargo test -p pivan --lib {manifest} git_ops:: -- --test-threads=1'
+    complement = (f'{timing} --filtered-only-in pivan_lib -- cargo test --workspace '
+                  f'{manifest} -- --test-threads=1 --skip git_ops::')
+    for member, command in (('rust-tests-git-ops', positive), ('rust-tests', complement)):
+        script = members[member].split('            command: |\n', 1)[1]
+        assert textwrap.dedent(script).splitlines() == [build, command]
+    assert rust.count(timing) == 2
+    git_setup = rust.split('      - name: Compatible Git for isolated fixtures\n', 1)[1].split('      - name:', 1)[0]
+    assert "if: ${{ matrix.id == 'rust-tests-git-ops' || matrix.id == 'rust-tests' }}" in git_setup
+    assert 'bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"' in git_setup
+    assert 'GH_TOKEN: ${{ github.token }}\n        run: ${{ matrix.command }}' in rust
 
 
 def test_push_ci_bounds_every_job_and_preserves_rust_setup():
@@ -317,10 +328,9 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
         actual[name] = matches[0]
     assert actual == {key: str(value) for key, value in expected.items()}
     rust = text.split("  rust-checks:", 1)[1]
-    matrix = rust.split("        include:\n", 1)[1].split("    steps:", 1)[0]
-    entries = re.split(r"          - id: ", matrix)[1:]
-    assert len(entries) == 2
-    for entry in entries:
+    entries = rust_matrix_entries(rust)
+    assert set(entries) == {"rust-checks", "rust-tests-git-ops", "rust-tests"}
+    for entry in entries.values():
         assert "            timeout: 30\n" in entry
         assert "            native-deps: true\n" in entry
     launch = rust.split("      - name: Start Linux Rust/Tauri system dependency setup\n", 1)[1].split("      - uses:", 1)[0]
@@ -343,7 +353,7 @@ def test_push_ci_bounds_every_job_and_preserves_rust_setup():
                  "-D clippy::unimplemented", "-D clippy::await_holding_lock",
                  "-D clippy::await_holding_refcell_ref", "-D clippy::suspicious_command_arg_space",
                  "-D clippy::wildcard_imports"):
-        assert flag in matrix
+        assert flag in entries["rust-checks"]
     assert "uses: actions-rust-lang/setup-rust-toolchain@v2\n        timeout-minutes: 5\n" in rust
     assert "sudo apt-get" not in text
     assert "continue-on-error" not in text

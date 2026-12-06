@@ -24,6 +24,7 @@ from pathlib import Path
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 ROW = re.compile(r"^test (.+?) \.\.\. (ok|FAILED|ignored)(?:,.*)?$")
 RESULT = re.compile(r"^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;")
+FILTERED = re.compile(r"; (\d+) filtered out;")
 LIMIT = 20
 
 
@@ -33,7 +34,10 @@ def safe(text):
 
 class Observer:
 
-    def __init__(self):
+    def __init__(self, filtered_only_in=None):
+        self.filtered_binary = (re.compile(r'/' + re.escape(filtered_only_in) + r'-[0-9a-f]{16}(?:\.exe)?\)$')
+                                if filtered_only_in else None)
+        self.filter_allowed = False
         self.buffer = ''
         self.decoder = codecs.getincrementaldecoder('utf-8')(errors='replace')
         self.suites = []
@@ -63,6 +67,8 @@ class Observer:
             line = ANSI.sub('', raw).strip()
             if line.startswith('Running ') or line.startswith('Doc-tests '):
                 self.identity = safe(line)
+                self.filter_allowed = bool(self.filtered_binary and line.startswith('Running unittests ')
+                                           and self.filtered_binary.search(line))
             if line.startswith('Finished '):
                 self.finished = safe(line)
             running = re.fullmatch(r'running (\d+) tests?', line)
@@ -92,6 +98,12 @@ class Observer:
                 counts = tuple(self.current[k] for k in ('ok', 'FAILED', 'ignored'))
                 if counts != tuple(map(int, result.groups())) or sum(counts) != self.current['selected']:
                     self.error('observed population differs from harness summary')
+                if self.filtered_binary:
+                    filtered = FILTERED.search(line)
+                    if not filtered:
+                        self.error('missing filtered test count: ' + self.identity)
+                    elif int(filtered[1]) and not self.filter_allowed:
+                        self.error('unexpected filtered tests outside the partitioned binary: ' + self.identity)
                 self.current['complete'] = True
                 self.current['observed_seconds'] = max(0, now - self.current['started'])
                 self.current = None
@@ -159,8 +171,8 @@ def render(report):
     return '\n'.join(line[:220] for line in lines) + '\n'
 
 
-def run(command, report_path=None):
-    observer = Observer()
+def run(command, report_path=None, *, filtered_only_in=None):
+    observer = Observer(filtered_only_in)
     started = time.monotonic()
     interrupted = 0
     child = None
@@ -245,12 +257,14 @@ def run(command, report_path=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--report', help='optional bounded JSON evidence path')
+    parser.add_argument('--filtered-only-in', metavar='UNIT_TEST_BINARY',
+                        help='refuse filtered tests in any other harness')
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     command = args.command
     if not command or command[0] != '--' or len(command) < 2:
         parser.error('explicit command required after --; use ordinary serial libtest output')
-    return run(command[1:], args.report)
+    return run(command[1:], args.report, filtered_only_in=args.filtered_only_in)
 
 
 if __name__ == '__main__':

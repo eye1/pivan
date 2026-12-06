@@ -19,7 +19,7 @@ Merge admission does not read workflow bytes or classifiers: it uses the [saved 
 
 ## Routine push topology and caches
 
-**Topology.** One Node member (version, formatting, ESLint, production knip, TypeScript, Vite build), three Vitest shards (`npm test -- --shard=N/3`), two Linux harness batches plus a status-only `Harness tooling (Linux)` gate, one Rust format/guardrails/Clippy member and one strict-warning serial Rust tests member (which also links the normal binary). Before classification, `Change scope / Repository checks` runs the [ADR code location and index check](adr/README.md) and its fixture tests on every push. The local fast and final profiles also run the checker for nonempty deltas, including docs-only changes. Classification runs scaffold and release-fragment checks under their own flags. Fewer runners does not imply faster CI.
+**Topology.** One Node member (version, formatting, ESLint, production knip, TypeScript, Vite build), three Vitest shards (`npm test -- --shard=N/3`), two Linux harness batches plus a status-only `Harness tooling (Linux)` gate, one Rust format/guardrails/Clippy member and two parallel, strict-warning Rust test members (each links the normal binary and runs its tests serially). Before classification, `Change scope / Repository checks` runs the [ADR code location and index check](adr/README.md) and its fixture tests on every push. The local fast and final profiles also run the checker for nonempty deltas, including docs-only changes. Classification runs scaffold and release-fragment checks under their own flags. Fewer runners does not imply faster CI.
 
 **Supersession.** Each branch, `main` included, is one concurrency group with `cancel-in-progress: true`: a newer push cancels that branch's older pending or running CI. A cancelled run is never a pass. Its `always()` jobs (`Harness tooling (Linux)`, `Required CI`) can still conclude `failure`; protected-branch monitoring reads the run conclusion, shows it as Unavailable rather than Failed, offers no Repair and lets the newer run replace it ([latest-run verdict](monitoring-workflows.md#current-revision-and-retained-failure)).
 
@@ -70,7 +70,7 @@ Nightly macOS validation runs at 02:00 UTC, separate from push, as additional ev
 
 ## Routine Linux dependency deadlines
 
-Per-job caps: classification/repository checks 5 minutes; Node and harness batches 20; harness gate 5; Rust checks and tests 30; Rust toolchain/cache setup step 5. Native-dependency Rust members start the Linux package provisioner in parallel with Rust toolchain/cache setup and join its result before any build, Clippy or test; Format/guardrails (no native compilation) run before the join. Only the provisioner's real zero exit and a successful Rust action admit Cargo; a lost supervisor/result, foreign state or either failure refuses.
+Per-job caps: classification/repository checks 5 minutes; Node and harness batches 20; harness gate 5; each Rust matrix member 30; Rust toolchain/cache setup step 5. Native-dependency Rust members start the Linux package provisioner in parallel with Rust toolchain/cache setup and join its result before any build, Clippy or test; Format/guardrails (no native compilation) run before the join. Only the provisioner's real zero exit and a successful Rust action admit Cargo; a lost supervisor/result, foreign state or either failure refuses.
 
 `scripts/prepare-ci-linux-deps.sh` runs only as root in Linux GitHub Actions, with no arguments or overrides: 360-second aggregate budget (7-minute step backstop), 120 s primary and 180 s alternate acquisition, 30 s HTTP timeouts with one APT retry. It copies recognized official Ubuntu sources (Azure archive, archive/security, `<region>.ec2.archive.ubuntu.com`) into private directories without touching `/etc/apt` or the APT sandbox, resolves the runner's mirror manifest to one explicit primary, and fails closed on unsupported or unsafe sources. Only diagnosed transport errors or whole-acquisition timeouts allow one retry from official hosts; trust/hash/authentication/configuration/missing-package failures never fall back. The install transaction is never retried, locks are never deleted, and cancellation exits nonzero. Failures report a bounded category (for example `transport`, `aggregate-deadline`, `unsupported-source`, `package-verification`) without echoing raw URLs or credentials. Inspect the category and job log, then repair or rerun only under existing authorization; never relax trust or bypass checks. A workflow-version change selects all domains and never inherits a prior pass.
 
@@ -82,9 +82,18 @@ For attribution, use the [isolated focused runner](development-testing.md#isolat
 
 ### Serial Rust test-cost attribution
 
-Routine hosted **Rust Tests** wraps its existing complete, serial Cargo invocation
-once with `scripts/rust_test_timing.py`. It streams ordinary stdout/stderr and adds
-a bounded slow-window ranking to the log and Actions step summary. Stable libtest's
+Hosted **Rust Tests (1/2)** runs the `pivan_lib` unit tests matching `git_ops::`.
+**Rust Tests (2/2)** runs the workspace with the matching `--skip`, including all
+other test binaries, doctests and any new tests outside the filter. Libtest matches
+substrings: the second member refuses filtered-out tests in any other harness so
+a future name collision cannot silently remove coverage. Both members use
+`--test-threads=1`, prepare the same native and Git dependencies, build the normal
+binary, and use independent matrix cache keys. Required CI requires both when Rust
+CI applies.
+
+Each member wraps its serial Cargo test invocation once with
+`scripts/rust_test_timing.py`. It streams ordinary stdout/stderr and adds a bounded
+slow-window ranking to that job's log and Actions step summary. Stable libtest's
 native `--report-time` remains nightly-only; this helper does not enable it, change
 capture, rerun individual cases, or change local fast/full/nightly profiles.
 
