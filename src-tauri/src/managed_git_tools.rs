@@ -185,16 +185,25 @@ fn adapters() -> Result<PathBuf, String> {
             .prefix("pivan-git-tools-")
             .tempdir()
             .map_err(|error| error.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700));
+        }
         let module = directory.path().join("managed_tools.py");
         fs::write(&module, SOURCE).map_err(|error| error.to_string())?;
         for tool in ["git", "gh"] {
             let wrapper = directory.path().join(tool);
-            let content = format!(
-                "#!/bin/sh\n# Pivan Git/gh adapter\nset -- -I -B {} run {tool} --managed-root {} -- \"$@\"\n{}",
-                quote(&module.to_string_lossy()),
-                quote(&root.to_string_lossy()),
-                crate::managed_python::owned_script(&interpreter, managed)
-            );
+            let content = if tool == "git" {
+                git_adapter_script(&module, &root, &interpreter, managed)
+            } else {
+                format!(
+                    "#!/bin/sh\n# Pivan Git/gh adapter\nset -- -I -B {} run {tool} --managed-root {} -- \"$@\"\n{}",
+                    quote(&module.to_string_lossy()),
+                    quote(&root.to_string_lossy()),
+                    crate::managed_python::owned_script(&interpreter, managed)
+                )
+            };
             fs::write(&wrapper, content).map_err(|error| error.to_string())?;
             #[cfg(unix)]
             {
@@ -208,6 +217,39 @@ fn adapters() -> Result<PathBuf, String> {
     let path = directory.path().to_path_buf();
     cache.insert(key, directory);
     Ok(path)
+}
+
+fn git_adapter_script(
+    module: &std::path::Path,
+    root: &std::path::Path,
+    interpreter: &str,
+    managed: bool,
+) -> String {
+    let (python, requirement, runtime) = if managed {
+        (
+            "\"$PIVAN_HARNESS_PYTHON\"".to_string(),
+            format!(
+                r#"PIVAN_HARNESS_PYTHON={}
+case "$PIVAN_HARNESS_PYTHON" in
+  /*) [ -f "$PIVAN_HARNESS_PYTHON" ] && [ -x "$PIVAN_HARNESS_PYTHON" ] ;;
+  *) false ;;
+esac || {{
+  printf 'Pivan Git: expected an absolute executable managed Python 3.12.x at %s; repair/reinstall Install Pivan.pkg or correct PIVAN_HARNESS_PYTHON\n' "$PIVAN_HARNESS_PYTHON" >&2
+  exit 127
+}}
+"#,
+                quote(interpreter)
+            ),
+            "managed",
+        )
+    } else {
+        (quote(interpreter), String::new(), "contributor")
+    };
+    format!(
+        "#!/bin/sh\n# Pivan Git/gh adapter\n{requirement}exec {python} -I -B {} app-git {runtime} {} \"$@\"\n",
+        quote(&module.to_string_lossy()),
+        quote(&root.to_string_lossy()),
+    )
 }
 
 fn quote(value: &str) -> String {

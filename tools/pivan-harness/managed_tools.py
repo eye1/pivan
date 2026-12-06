@@ -29,9 +29,15 @@ MANAGED_ROOT = Path("/Library/Pivan/git-tools")
 MARKER = b"# Pivan Git/gh adapter"
 SOURCE_MARKER = "# Pivan Git/gh source: "
 REPAIR = "Rerun Install Pivan.pkg or explicit prerequisite installer repair; no automatic update was attempted."
+SELECTION_CACHE_NS = 2_000_000_000
+SELECTION_CACHE_BYTES = 16384
 
 
 class ToolUnavailable(RuntimeError):
+    pass
+
+
+class SelectionChanged(Exception):
     pass
 
 
@@ -141,17 +147,85 @@ def installed_candidates(tool: str, path: str) -> list[Path]:
     return [Path(directory) / tool for directory in dict.fromkeys(dirs)]
 
 
+def selection_identity(path: Path, *, follow: bool) -> list | None:
+    try:
+        resolved = path.resolve(strict=True) if follow else path
+        info = path.stat() if follow else path.lstat()
+        if follow and (not stat.S_ISREG(info.st_mode) or not os.access(path, os.X_OK)
+                       or not os.path.samestat(info, resolved.stat())):
+            return None
+        return [str(resolved), info.st_dev, info.st_ino, info.st_mode, info.st_uid,
+                info.st_gid, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+    except FileNotFoundError:
+        return None if follow else []
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
+def selection_cache(path: Path, update: list | None = None) -> list | None:
+    try:
+        if path.parent.is_symlink():
+            return None
+        directory = path.parent.resolve(strict=True)
+        private = directory.stat()
+        if private.st_uid != os.geteuid() or stat.S_IMODE(private.st_mode) != 0o700:
+            return None
+        path = directory / path.name
+        flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
+        if update is not None:
+            flags |= os.O_CREAT
+        descriptor = os.open(path, flags, 0o600)
+        with os.fdopen(descriptor, "r+b") as stream:
+            info = os.fstat(descriptor)
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or info.st_uid != os.geteuid() or info.st_mode & 0o077):
+                return None
+            trusted_path(path)
+            if not os.path.samestat(info, path.lstat()):
+                return None
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if update is not None:
+                payload = json.dumps(update).encode("utf-8")
+                if len(payload) <= SELECTION_CACHE_BYTES:
+                    stream.write(payload)
+                    stream.truncate()
+            else:
+                payload = stream.read(SELECTION_CACHE_BYTES + 1)
+                if len(payload) <= SELECTION_CACHE_BYTES:
+                    row = json.loads(payload)
+                    if (isinstance(row, list) and len(row) == 3 and type(row[2]) is int
+                            and 0 <= time.monotonic_ns() - row[2] < SELECTION_CACHE_NS):
+                        return row
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def cached_version(cached: list | None, key: list, tool: str) -> tuple | None:
+    if cached is not None and cached[0] == key:
+        version = cached[1]
+        if (isinstance(version, list) and len(version) == 3
+                and all(type(part) is int and part >= 0 for part in version)
+                and tuple(version) >= MINIMUMS[tool]
+                and 0 <= time.monotonic_ns() - cached[2] < SELECTION_CACHE_NS):
+            return tuple(version)
+    return None
+
+
 def select(tool: str, root: Path = MANAGED_ROOT, path: str | None = None,
-           candidates: list[Path] | None = None) -> dict:
+           candidates: list[Path] | None = None, *, cache_file: Path | None = None) -> dict:
     minimum = version_text(MINIMUMS[tool])
     if not root.is_absolute():
         raise ToolUnavailable("managed root must be absolute")
+    path = os.environ.get("PATH", "") if path is None else path
+    record = root / "bin" / tool
+    cached = selection_cache(cache_file) if cache_file is not None else None
+    entry = selection_identity(record, follow=False) if cache_file is not None else None
     reasons = []
     seen = set()
     sources = []
     deadline = time.monotonic() + SELECTION_BUDGET
     try:
-        record = root / "bin" / tool
         trusted_path(record)
         if not record.is_file() or not os.access(record, os.X_OK) or record.stat().st_size > 16384:
             raise ToolUnavailable("invalid managed entrypoint")
@@ -163,7 +237,7 @@ def select(tool: str, root: Path = MANAGED_ROOT, path: str | None = None,
         sources.append((source, "managed"))
     except (OSError, ValueError, KeyError, TypeError, ToolUnavailable, subprocess.SubprocessError) as exc:
         reasons.append(f"managed unavailable: {exc}")
-    fallback = candidates if candidates is not None else installed_candidates(tool, path if path is not None else os.environ.get("PATH", ""))
+    fallback = candidates if candidates is not None else installed_candidates(tool, path)
     sources.extend((candidate, "fallback") for candidate in fallback)
     for candidate, origin in sources:
         try:
@@ -181,7 +255,23 @@ def select(tool: str, root: Path = MANAGED_ROOT, path: str | None = None,
             if remaining <= 0:
                 reasons.append("candidate discovery time budget exhausted")
                 break
-            version = probe(tool, candidate, min(PROBE_TIMEOUT, remaining))
+            backing = selection_identity(candidate, follow=True) if entry is not None else None
+            if backing is None:
+                version = probe(tool, candidate, min(PROBE_TIMEOUT, remaining))
+            else:
+                if backing[0] != str(identity):
+                    raise SelectionChanged
+                key = [tool, os.environ.get("HOME"), path, str(root), entry,
+                       str(candidate), origin, backing]
+                version = cached_version(cached, key, tool)
+                hit = version is not None
+                if not hit:
+                    version = probe(tool, candidate, min(PROBE_TIMEOUT, remaining))
+                if (selection_identity(candidate, follow=True) != backing
+                        or selection_identity(record, follow=False) != entry):
+                    raise SelectionChanged
+                if not hit:
+                    selection_cache(cache_file, [key, version, time.monotonic_ns()])
             return {"tool": tool, "minimum": minimum, "path": str(candidate),
                     "version": version_text(version), "origin": origin,
                     "reason": "; ".join(reasons), "repair": REPAIR}
@@ -1168,6 +1258,24 @@ def run_git(executable: str, args: list[str], *, producer: str = "managed-adapte
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     action, tool, *rest = args
+    if action == "app-git":
+        root, *arguments = rest
+        if tool == "managed" and sys.version_info[:2] != (3, 12):
+            raise ToolUnavailable(
+                f"managed Python 3.12.x required; {sys.executable} reports "
+                f"{version_text(sys.version_info[:3])}. Repair/reinstall Install Pivan.pkg "
+                "or correct PIVAN_HARNESS_PYTHON."
+            )
+        if sys.version_info < (3, 9):
+            raise ToolUnavailable("Python 3.9 or newer required; select a supported contributor environment.")
+        managed_root = Path(root)
+        cache_file = (Path(__file__).absolute().with_name(".git-selection")
+                      if sys.version_info >= (3, 10) else None)
+        try:
+            selected = select("git", root=managed_root, cache_file=cache_file)
+        except SelectionChanged:
+            selected = select("git", root=managed_root)
+        return run_git(selected["path"], arguments)
     if action == "observe-index-lock" and tool == "git":
         selected = select("git", root=Path(rest[0]))
         print(json.dumps(observe_index_lock(selected["path"])))
