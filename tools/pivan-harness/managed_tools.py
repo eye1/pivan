@@ -162,42 +162,71 @@ def selection_identity(path: Path, *, follow: bool) -> list | None:
         return None
 
 
+def private_cache_file(info: os.stat_result) -> bool:
+    return (stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+            and info.st_uid == os.geteuid() and not info.st_mode & 0o077)
+
+
+def replace_selection_cache(parent: int, name: str, payload: bytes) -> None:
+    pending = name + ".pending"
+    try:
+        os.unlink(pending, dir_fd=parent)
+    except FileNotFoundError:
+        pass
+    fd = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+        os.replace(pending, name, src_dir_fd=parent, dst_dir_fd=parent)
+    finally:
+        try:
+            os.unlink(pending, dir_fd=parent)
+        except FileNotFoundError:
+            pass
+
+
 def selection_cache(path: Path, update: list | None = None) -> list | None:
+    parent = None
     try:
         if path.parent.is_symlink():
             return None
         directory = path.parent.resolve(strict=True)
-        private = directory.stat()
+        parent = _directory(directory)
+        private = os.fstat(parent)
         if private.st_uid != os.geteuid() or stat.S_IMODE(private.st_mode) != 0o700:
             return None
-        path = directory / path.name
-        flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
+        fcntl.flock(parent, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            info = os.stat(path.name, follow_symlinks=False, dir_fd=parent)
+        except FileNotFoundError:
+            if update is None:
+                return None
+            info = None
+        if info is not None and not private_cache_file(info):
+            return None
+        trusted_path(directory / path.name if info is not None else directory)
+        if not os.path.samestat(private, directory.lstat()):
+            return None
         if update is not None:
-            flags |= os.O_CREAT
-        descriptor = os.open(path, flags, 0o600)
-        with os.fdopen(descriptor, "r+b") as stream:
-            info = os.fstat(descriptor)
-            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-                    or info.st_uid != os.geteuid() or info.st_mode & 0o077):
-                return None
-            trusted_path(path)
-            if not os.path.samestat(info, path.lstat()):
-                return None
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            if update is not None:
-                payload = json.dumps(update).encode("utf-8")
-                if len(payload) <= SELECTION_CACHE_BYTES:
-                    stream.write(payload)
-                    stream.truncate()
-            else:
+            payload = json.dumps(update).encode("utf-8")
+            if len(payload) <= SELECTION_CACHE_BYTES:
+                replace_selection_cache(parent, path.name, payload)
+        else:
+            descriptor = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+            with os.fdopen(descriptor, "rb") as stream:
+                current = os.fstat(descriptor)
+                if not private_cache_file(current) or not os.path.samestat(info, current):
+                    return None
                 payload = stream.read(SELECTION_CACHE_BYTES + 1)
-                if len(payload) <= SELECTION_CACHE_BYTES:
-                    row = json.loads(payload)
-                    if (isinstance(row, list) and len(row) == 3 and type(row[2]) is int
-                            and 0 <= time.monotonic_ns() - row[2] < SELECTION_CACHE_NS):
-                        return row
+            if len(payload) <= SELECTION_CACHE_BYTES:
+                row = json.loads(payload)
+                if isinstance(row, list) and len(row) == 3 and type(row[2]) is int:
+                    return row
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         pass
+    finally:
+        if parent is not None:
+            os.close(parent)
     return None
 
 

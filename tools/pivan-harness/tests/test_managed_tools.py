@@ -177,9 +177,12 @@ def test_app_git_ignores_corrupt_busy_or_unsafe_cache(app_git):
     valid = cache.read_bytes()
     cache.write_bytes(b"not a cache")
     assert invoke() == ["backing"] * 2
-    with cache.open("r+b") as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    parent = os.open(cache.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(parent, fcntl.LOCK_EX | fcntl.LOCK_NB)
         assert invoke() == ["backing"] * 3
+    finally:
+        os.close(parent)
     cache.chmod(0o644)
     assert invoke() == ["backing"] * 4
     assert stat.S_IMODE(cache.stat().st_mode) == 0o644
@@ -193,6 +196,25 @@ def test_app_git_ignores_corrupt_busy_or_unsafe_cache(app_git):
     cache.parent.chmod(0o755)
     assert invoke() == ["backing"] * 6
     assert not cache.exists()
+
+
+def test_app_git_cache_replacement_preserves_old_snapshot_on_failure(app_git, monkeypatch):
+    invoke, _, _, _, _, cache = app_git
+    invoke()
+    original = cache.read_bytes()
+    stale = cache.with_suffix(".pending")
+    stale.write_bytes(b"interrupted write")
+    row = json.loads(original)
+
+    def fail(_source, _destination, **_kwargs):
+        raise OSError("cache publication failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(tools.os, "replace", fail)
+        tools.selection_cache(cache, [row[0], row[1], time.monotonic_ns()])
+    assert cache.read_bytes() == original
+    assert not stale.exists()
+    assert invoke() == ["backing"]
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS ACL admission")
