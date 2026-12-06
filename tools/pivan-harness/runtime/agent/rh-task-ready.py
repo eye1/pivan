@@ -16,6 +16,8 @@ import stat
 import sys
 import time
 
+from atomic_write import write_atomic
+
 AGENT = Path(__file__).resolve().parent
 
 
@@ -172,17 +174,10 @@ def handoff(task):
                 raise Refusal("target-rejected")
             payload = {"schemaVersion": 1, "publicationId": event, "taskPath": relative, "digest": digest,
                        "chainSnapshot": chain}
-            temporary = channel / f".ready-{os.getpid()}.tmp"
-            with temporary.open("w") as stream:
-                json.dump(payload, stream)
-                stream.flush()
-                os.fsync(stream.fileno())
             try:
-                os.link(temporary, request)
+                write_atomic(request, json.dumps(payload), exclusive=True)
             except FileExistsError:
                 pass
-            finally:
-                temporary.unlink(missing_ok=True)
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         if result.exists():

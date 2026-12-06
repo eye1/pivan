@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import stat
 import subprocess
 import sys
 import time
@@ -159,6 +160,40 @@ def test_child_adapters_preserve_node_and_gh_git_after_shell_startup_and_scrub(t
     assert node.read_text().endswith("echo original-node\n")
     assert set(path.name for path in adapter.iterdir()) == {"git", "gh"}
     assert all(path.read_text() == "# operator-owned fixture; preserve\n" for path in sentinels)
+
+
+def test_executable_publication_has_final_mode_and_utf8_content(tmp_path):
+    path = tmp_path / "wrapper"
+    path.touch(mode=0o600)
+    tools._write_executable(path, "#!/bin/sh\n# café\n")
+    assert path.read_bytes() == "#!/bin/sh\n# café\n".encode("utf-8")
+    assert stat.S_IMODE(path.stat().st_mode) == 0o755
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_failed_executable_publication_keeps_original_and_cleans_temp(tmp_path, monkeypatch):
+    path = tmp_path / "wrapper"
+    path.write_bytes(b"old")
+
+    def fail(_source, _destination):
+        raise OSError("injected failure")
+
+    monkeypatch.setattr(tools.os, "replace", fail)
+    with pytest.raises(OSError, match="injected failure"):
+        tools._write_executable(path, "new")
+    assert path.read_bytes() == b"old"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_executable_publication_refuses_symlink(tmp_path):
+    target = tmp_path / "other"
+    target.write_bytes(b"old")
+    link = tmp_path / "wrapper"
+    link.symlink_to(target)
+    with pytest.raises(OSError, match="symlink"):
+        tools._write_executable(link, "new")
+    assert link.readlink() == target
+    assert target.read_bytes() == b"old"
 
 
 def test_inspection_leaves_files_unchanged(tmp_path):

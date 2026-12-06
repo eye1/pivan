@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-import os
 from pathlib import Path
 import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from atomic_write import write_atomic
 from task_scratch import path_identity, same_object, task_workspace
 
 
@@ -98,9 +98,7 @@ def bind(worktree, workspace, task, *, created):
         except (OSError, ValueError):
             pass
     try:
-        with path.open("x") as handle:
-            json.dump(data, handle, sort_keys=True)
-            handle.write("\n")
+        write_atomic(path, json.dumps(data, sort_keys=True) + "\n", exclusive=True)
     except FileExistsError:
         existing = owner(worktree)
         if existing.get("exclusive") and (any(existing.get(key) != data[key] for key in ("workspace", "task"))

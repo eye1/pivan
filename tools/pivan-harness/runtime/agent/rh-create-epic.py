@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from atomic_write import write_atomic
 from repo_catalog import verify as verify_repo_catalog
 
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
@@ -229,11 +230,11 @@ See [INDEX.md](INDEX.md) for task-level status.
 {TASK_TABLE_HEADER}
 {TASK_TABLE_SEPARATOR}
 """
-    (epic_dir / "epic.md").write_text(epic_md, encoding="utf-8")
-    (epic_dir / "INDEX.md").write_text(index_md, encoding="utf-8")
+    write_atomic(epic_dir / "epic.md", epic_md)
+    write_atomic(epic_dir / "INDEX.md", index_md)
     (epic_dir / "notes.md").touch(exist_ok=False)
     if repos is not None:
-        (epic_dir / "repos.json").write_text(repos if repos.endswith("\n") else repos + "\n", encoding="utf-8")
+        write_atomic(epic_dir / "repos.json", repos if repos.endswith("\n") else repos + "\n")
 
 
 def insert_readme_row(lines: list[str], section_heading: str, row: str) -> tuple[list[str], bool]:
@@ -281,7 +282,7 @@ def update_readme(epic_dir: Path, kind: str) -> None:
         updated, inserted = insert_readme_row(lines, "## Initiatives", row)
     if not inserted:
         raise EpicError(f"could not insert README row; missing canonical section for {kind}")
-    README.write_text("\n".join(updated) + "\n", encoding="utf-8")
+    write_atomic(README, "\n".join(updated) + "\n")
 
 
 def validate_created_artifacts(epic_dir: Path, kind: str, repos_expected: bool) -> None:

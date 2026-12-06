@@ -190,13 +190,37 @@ def select(tool: str, root: Path = MANAGED_ROOT, path: str | None = None,
     raise ToolUnavailable(f"No compatible {tool} >= {minimum}. {'; '.join(reasons)}. {REPAIR}")
 
 
+def _write_executable(path: Path, content: str) -> None:
+    if path.is_symlink():
+        raise OSError(errno.ELOOP, "Refusing to replace a symlink", str(path))
+    temporary = path.parent / f".adapter-{uuid.uuid4().hex}"
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(content.encode("utf-8"))
+            stream.flush()
+            os.fchmod(stream.fileno(), 0o755)
+            os.fsync(stream.fileno())
+        if path.is_symlink():
+            raise OSError(errno.ELOOP, "Refusing to replace a symlink", str(path))
+        os.replace(temporary, path)
+        try:
+            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        except OSError as error:
+            raise OSError(f"{path.name} replacement persisted; directory durability confirmation failed: {error}") from error
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def write_adapters(directory: Path, module: Path, python: str, root: Path = MANAGED_ROOT) -> None:
     for tool in MINIMUMS:
-        wrapper = directory / tool
-        wrapper.write_text("#!/bin/sh\n" + MARKER.decode() + "\nexec " +
-                           shlex.quote(python) + " -I -B " + shlex.quote(str(module)) +
-                           " run " + tool + " --managed-root " + shlex.quote(str(root)) + ' -- "$@"\n')
-        wrapper.chmod(0o755)
+        _write_executable(directory / tool, "#!/bin/sh\n" + MARKER.decode() + "\nexec " +
+                          shlex.quote(python) + " -I -B " + shlex.quote(str(module)) +
+                          " run " + tool + " --managed-root " + shlex.quote(str(root)) + ' -- "$@"\n')
 
 RECORD_SCHEMA = 1
 RECORD_LIMIT = 1024

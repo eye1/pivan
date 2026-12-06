@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+from atomic_write import write_atomic
+
 
 def literal(value):
     return "    " + json.dumps(value, ensure_ascii=True, sort_keys=True) + "\n"
@@ -41,7 +43,7 @@ class RepairPacket:
                        if no_jobs else "record a repair or causal disposition for each originally failed job, including downstream dependency/aggregate failures")
         proof = ("An empty job list is not passing validation or evidence that the run-level failure is repaired. Any provider replacement-success claim needs fresh exact-run/head/workflow/attempt coverage; newer running, cancelled or unknown states are not recovery."
                  if no_jobs else "Do not claim all failures repaired because one isolated or aggregate job passes. Any provider replacement-success claim requires actual verified coverage for the original failures.")
-        (task / "plan.md").write_text(f"""← [checklist](checklist.md) · [technical specification](tech-spec.md) · [trace](trace.md)
+        write_atomic(task / "plan.md", f"""← [checklist](checklist.md) · [technical specification](tech-spec.md) · [trace](trace.md)
 
 # Plan — {title}
 
@@ -76,7 +78,7 @@ Use normal task Start and the epic repos.json/router; no implementation is autho
         initial = (task / "checklist.md").read_text().splitlines()
         creator_metadata = next(line for line in initial if line.startswith("**Created by:**"))
         timestamp_metadata = next(line for line in initial if line.startswith("**Created at:**"))
-        (task / "checklist.md").write_text(f"""# Task {task_id} — {title}
+        write_atomic(task / "checklist.md", f"""# Task {task_id} — {title}
 ← [{task.parent.name}](../INDEX.md)
 → [plan](plan.md) · [technical specification](tech-spec.md) · [trace](trace.md)
 
@@ -122,7 +124,7 @@ Creation alone starts no worker and allocates no source worktree.
 
 This is the new ordinary owner for an explicitly selected failed protected run. No original task is invented or required. Do not adopt old nonexclusive resources or rewrite historical failure evidence. Own all new resources and normal completion here. Source delivery grants no install/restart/release or cleanup.
 """)
-        (task / "tech-spec.md").write_text(f"""← [checklist](checklist.md) · [plan](plan.md) · [trace](trace.md)
+        write_atomic(task / "tech-spec.md", f"""← [checklist](checklist.md) · [plan](plan.md) · [trace](trace.md)
 
 # Technical specification — {title}
 
@@ -160,7 +162,7 @@ Follow AGENTS.md and canonical task/epic/repository workflow. Read the chosen ep
 
 Provider unavailable/recovered/stale/ambiguous input cannot imply verified current failure. Preserve the frozen provenance and refresh current evidence during execution. Stop for missing credentials/network, unsafe/concurrent source ownership, current controls, ambiguous product intent or material scope growth. Keep publication, worker, validation, PR and attributed lifecycle outcomes separate. No installed update or historical adoption is granted.
 """)
-        (task / "trace.md").write_text(f"""← [checklist](checklist.md)
+        write_atomic(task / "trace.md", f"""← [checklist](checklist.md)
 
 # Trace — {title}
 
@@ -176,4 +178,4 @@ Provider unavailable/recovered/stale/ambiguous input cannot imply verified curre
         config["repositories"] = [{"name": facts["catalogRepo"], "baseBranch": facts["baseBranch"],
                                    "featureBranch": None, "deployTarget": None, "pullRequests": []}]
         config["handoffNextAction"] = "Explicit normal Start; diagnose all verified failures of this run attempt in this owning task."
-        path.write_text(json.dumps(config, indent=2) + "\n")
+        write_atomic(path, json.dumps(config, indent=2) + "\n")

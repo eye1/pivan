@@ -9,6 +9,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from atomic_write import write_atomic
 from task_ids import validate_epic_ids
 from checklist_progress import derived_progress_percent, task_status
 from checklist_dependencies import blocker_refs, status_with_blockers
@@ -305,7 +306,7 @@ def repair_epic(epic_dir: Path) -> bool:
     repaired = repaired[: header_idx + 2] + canonical_rows + repaired[table_end:]
     if repaired == lines:
         return False
-    index_path.write_text("\n".join(repaired) + "\n")
+    write_atomic(index_path, "\n".join(repaired) + "\n")
     return True
 
 

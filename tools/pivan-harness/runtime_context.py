@@ -30,8 +30,6 @@ def execution_environment(workspace: Path | None, version: str):
     with tempfile.TemporaryDirectory(prefix="pivan-git-tools-") as temporary:
         directory = Path(temporary)
         managed_tools.write_adapters(directory, PACKAGE_ROOT / "managed_tools.py", sys.executable)
-        python = directory / "python3"
-        python.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable) + ' "$@"\n')
-        python.chmod(0o755)
+        managed_tools._write_executable(directory / "python3", "#!/bin/sh\nexec " + shlex.quote(sys.executable) + ' "$@"\n')
         env["PATH"] = temporary + os.pathsep + env.get("PATH", "")
         yield env

@@ -17,6 +17,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import managed_tools
+from atomic_write import write_atomic
 from workspace_mutation import mutation
 
 MARKER = "Pivan-Workspace-Publish: "
@@ -348,7 +349,7 @@ class Publisher:
                             raise Refusal("Commit/hooks changed the admitted tree or ancestry; local effect retained, no push.")
                         self.recheck(self.commit, index, original_index, selected, inputs)
                         reconciled = Path(temporary) / "reconciled-index"
-                        reconciled.write_bytes(original_index)
+                        write_atomic(reconciled, original_index)
                         self.git("reset", "--quiet", self.commit, "--", *selected, index=reconciled)
                         self.recheck(self.commit, index, original_index, selected, inputs)
                         held, named = os.fstat(fd), lock.lstat()

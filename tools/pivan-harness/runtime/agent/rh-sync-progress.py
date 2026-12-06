@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from atomic_write import write_atomic
 from task_ids import normalize_selector, validate_epic_ids
 from checklist_progress import derived_progress_percent, task_status
 from checklist_dependencies import blocker_refs, status_with_blockers
@@ -360,7 +361,7 @@ def sync_status_line(path: Path, status: str, *, insert_if_missing: bool = False
     new_text, count = re.subn(r"\*\*Status:\*\*\s+.+", f"**Status:** {status}", text, count=1)
     if count > 0:
         if new_text != text:
-            path.write_text(new_text)
+            write_atomic(path, new_text)
             return True
         return False
 
@@ -378,7 +379,7 @@ def sync_status_line(path: Path, status: str, *, insert_if_missing: bool = False
     lines.insert(insert_at, f"**Status:** {status}")
     if insert_at + 1 >= len(lines) or lines[insert_at + 1].strip() != "":
         lines.insert(insert_at + 1, "")
-    path.write_text("\n".join(lines) + "\n")
+    write_atomic(path, "\n".join(lines) + "\n")
     return True
 
 
@@ -465,7 +466,7 @@ def _sync_progress(epic_slug: str, task_id: str) -> None:
             sys.exit(1)
 
     if row_changed or row_inserted or table_repaired or status_removed or shape_repaired:
-        index_path.write_text("\n".join(index_lines) + "\n")
+        write_atomic(index_path, "\n".join(index_lines) + "\n")
         if status_removed:
             print("  INDEX.md: removed deprecated epic status line")
         if row_inserted:
@@ -489,7 +490,7 @@ def _sync_progress(epic_slug: str, task_id: str) -> None:
                 print(f"  README.md: inserted perpetual row for {epic_slug}")
         readme_lines, changed = update_row(readme_lines, epic_slug, {2: counter})
         if changed:
-            README.write_text("\n".join(readme_lines) + "\n")
+            write_atomic(README, "\n".join(readme_lines) + "\n")
             print(f"  README.md (perpetual): {counter}")
     else:
         active_tasks = [(tid, em, status_line, pct) for tid, em, status_line, pct in all_tasks if em != "❌"]
@@ -519,7 +520,7 @@ def _sync_progress(epic_slug: str, task_id: str) -> None:
             {2: epic_progress_bar, 3: epic_status, 4: task_counts},
         )
         if changed:
-            README.write_text("\n".join(readme_lines) + "\n")
+            write_atomic(README, "\n".join(readme_lines) + "\n")
             print(f"  README.md (initiative): {epic_progress_bar} | {epic_status} | {task_counts}")
 
     print("README.md ✅")

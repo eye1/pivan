@@ -14,6 +14,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from atomic_write import write_atomic
+
 PHASE_DEFAULTS = {
     "implementation": ("Coding", "Running", "running"),
     "coding": ("Coding", "Running", "running"),
@@ -200,7 +202,7 @@ def write_metadata(path: Path, metadata: dict[str, Any], *, bookkeeping: bool = 
         from task_completion import replace
         replace(path, expected, content)
     else:
-        path.write_text(content)
+        write_atomic(path, content)
 
 
 def find_harness_workspace(path: Path) -> Path:

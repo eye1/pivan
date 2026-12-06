@@ -13,9 +13,10 @@ Readers and concurrent writers must never see a half-written file, and a crash m
 
 ## Consequences
 
-- Writers of durable state use `atomic_file`, not an in-place write.
+- Writers of durable state replace files atomically, not in place. The [Python harness AST guard](../../tools/pivan-harness/tests/test_atomic_durable_writes.py) checks for in-place write calls and directs writers to `write_atomic`.
 
 ## Code location
 
 - `src-tauri/src/atomic_file.rs`
 - `tools/pivan-harness/managed_tools.py`
+- `tools/pivan-harness/runtime/agent/atomic_write.py` — `write_atomic`
