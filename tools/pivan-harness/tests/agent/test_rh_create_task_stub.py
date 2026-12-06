@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT_NAMES = [
+    "atomic_write.py",
     "rh-create-task-stub.py",
     "kanban_classification.py",
     "workspace_mutation.py",
@@ -46,6 +47,37 @@ def create_stub(ws: Path, *, env=None, epic="E9999-test-epic", status=None):
 
 def git(cwd: Path, *args: str, check: bool = True):
     return run(["git", *args], cwd=cwd, check=check)
+
+
+def test_receipt_counter_is_replaced_without_replacing_its_lock(tmp_path, monkeypatch):
+    stub = load_stub_module()
+    channel = tmp_path / "channel"
+    channel.mkdir()
+    lock = channel / "sequence.lock"
+    lock.touch()
+    lock_inode = lock.stat().st_ino
+    counter = channel / "sequence"
+    counter.write_text("7")
+    counter.chmod(0o640)
+    (channel / "context.json").write_text(json.dumps({
+        "schemaVersion": 1, "origin": "fixture", "workspaceRoot": str(tmp_path.resolve()),
+    }))
+    monkeypatch.setattr(stub, "WORKSPACE", tmp_path.resolve())
+    monkeypatch.setenv("PIVAN_TASK_CREATED_CHANNEL", str(channel))
+    first = {"task_dir": "epics/E9999-fixture/T0001-first", "task_id": "T0001", "commit": "1" * 40}
+    second = {"task_dir": "epics/E9999-fixture/T0002-second", "task_id": "T0002", "commit": "2" * 40}
+    with counter.open("r") as previous:
+        stub.notify_task_created(first)
+        assert previous.read() == "7"
+    stub.notify_task_created(first)
+    stub.notify_task_created(second)
+
+    receipts = [json.loads(path.read_text()) for path in sorted(channel.glob("receipt-*.json"))]
+    assert [receipt["sequence"] for receipt in receipts] == [8, 9]
+    assert [receipt["eventId"] for receipt in receipts] == [first["commit"], second["commit"]]
+    assert counter.read_bytes() == b"9"
+    assert counter.stat().st_mode & 0o777 == 0o640
+    assert lock.stat().st_ino == lock_inode and lock.read_bytes() == b""
 
 
 def test_missing_or_blank_classification_refuses_before_mutation(tmp_path):

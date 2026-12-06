@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT_NAMES = [
+    "atomic_write.py",
     "rh-create-epic.py",
     "repo_catalog.py",
     "repo_ci_expectations.py",

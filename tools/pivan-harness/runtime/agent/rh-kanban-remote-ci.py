@@ -765,7 +765,7 @@ def operation_lock(path: Path, *, name: str = "remote-ci-operation.lock"):
         no_symlink_components(scratch, root)
         scratch.mkdir(parents=True, exist_ok=True)
         no_symlink_components(scratch, root)
-        with (scratch / name).open("a+") as handle:
+        with (scratch / name).open("a") as handle:
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:

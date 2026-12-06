@@ -6,9 +6,9 @@ import subprocess
 import sys
 from pathlib import Path
 import stat
-import tempfile
 import threading
 
+from atomic_write import PersistedWriteError as PersistedWriteError, write_atomic
 from task_resource_fence import admission
 from task_scratch import WORKSPACE_SCRATCH_DIR, task_workspace, no_symlink_components, TASK_ID, EPIC_ID
 
@@ -114,13 +114,6 @@ CAPABILITY = {
     "evidenceAdmission": False,
     "workerOutcomeMutation": False,
 }
-
-
-class PersistedWriteError(OSError):
-
-    def __init__(self, path, error):
-        self.path = path
-        super().__init__(f"{path.name} replacement persisted; directory durability confirmation failed: {error}")
 
 
 def read_regular(path):
@@ -235,30 +228,13 @@ def replace(path: Path, expected: bytes, content: str):
 
 def _replace(path: Path, expected: bytes, content: str):
     data = content.encode("utf-8")
-    if read_regular(path) != expected:
-        raise ValueError(f"Concurrent task write: {path.name} changed; not overwritten.")
-    if data == expected:
-        return False
-    mode = stat.S_IMODE(path.stat().st_mode)
-    fd, temporary = tempfile.mkstemp(prefix=".completion-", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            os.fchmod(stream.fileno(), mode)
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
+
+    def recheck():
         if read_regular(path) != expected:
             raise ValueError(f"Concurrent task write: {path.name} changed; not overwritten.")
-        os.replace(temporary, path)
-        try:
-            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
-        except OSError as error:
-            raise PersistedWriteError(path, error) from error
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+
+    recheck()
+    if data == expected:
+        return False
+    write_atomic(path, data, before_publish=recheck)
     return True

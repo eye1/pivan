@@ -17,6 +17,7 @@ from pathlib import Path
 import checklist_reminder
 import task_completion
 import task_scratch_hygiene
+from atomic_write import write_atomic
 from terminal_gate_facts import owner as load_owner
 
 DONE_STATUS = "✅ Done"
@@ -364,7 +365,7 @@ def remove_completed_blockers(checklist_path: Path, completed_ref: str) -> Depen
 
     next_text = "".join(next_lines)
     if next_text != text:
-        checklist_path.write_text(next_text)
+        write_atomic(checklist_path, next_text)
 
     return DependentUnblock(
         checklist_path=checklist_path,

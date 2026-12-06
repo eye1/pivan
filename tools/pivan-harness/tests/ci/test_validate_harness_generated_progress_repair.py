@@ -145,6 +145,7 @@ def write_workspace(ws: Path) -> None:
     shutil.copy2(HARNESS_ROOT / "runtime" / "ci" / "validate-harness.sh", ws / "scripts" / "ci" / "validate-harness.sh")
     shutil.copy2(HARNESS_ROOT / "runtime" / "ci" / "resolve_scope.py", ws / "scripts" / "ci" / "resolve_scope.py")
     for name in [
+        "atomic_write.py",
         "rh-index-audit.py",
         "task_ids.py",
         "checklist_progress.py",

@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from atomic_write import write_atomic
 from task_scratch import WORKSPACE_SCRATCH_DIR
 
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
@@ -694,9 +695,9 @@ Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task
 # Trace — {safe_title}
 """
 
-    (task_state_dir / "plan.md").write_text(plan)
-    (task_state_dir / "checklist.md").write_text(checklist)
-    (task_state_dir / "trace.md").write_text(trace)
+    write_atomic(task_state_dir / "plan.md", plan)
+    write_atomic(task_state_dir / "checklist.md", checklist)
+    write_atomic(task_state_dir / "trace.md", trace)
     metadata = {
         "schemaVersion": 1, "classification": classification,
         "modeType": "Dispatcher-managed", "autonomyLevel": "A3",
@@ -711,7 +712,7 @@ Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task
         "historicalExecutionEvidence": [], "createdWithPivanVersion": created_with_pivan_version,
         "plannerModel": planner_model,
     }
-    (task_state_dir / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    write_atomic(task_state_dir / "kanban.json", json.dumps(metadata, indent=2) + "\n")
 
 
 def harness_python() -> str:
@@ -1193,10 +1194,16 @@ def notify_task_created(result: dict[str, Any]) -> None:
         task = Path(result["task_dir"])
         task = (WORKSPACE / task).resolve()
         relative = task.relative_to(WORKSPACE).as_posix()
-        with (outbox / "sequence").open("a+") as counter:
-            fcntl.flock(counter, fcntl.LOCK_EX)
-            counter.seek(0)
-            sequence = int(counter.read() or "0") + 1
+        counter = outbox / "sequence"
+        with (outbox / "sequence.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if counter.is_symlink():
+                raise ValueError("symlink receipt sequence")
+            try:
+                previous = counter.read_text()
+            except FileNotFoundError:
+                previous = ""
+            sequence = int(previous or "0") + 1
             retained = list(outbox.glob("receipt-*.json"))
             for path in retained[:64]:
                 try:
@@ -1214,17 +1221,8 @@ def notify_task_created(result: dict[str, Any]) -> None:
                 "taskId": result["task_id"], "commit": result["commit"],
                 "sequence": sequence, "publishedAt": int(time.time()),
             }
-            counter.seek(0)
-            counter.truncate()
-            counter.write(str(sequence))
-            counter.flush()
-            os.fsync(counter.fileno())
-            temporary = outbox / f".receipt-{os.getpid()}.tmp"
-            with temporary.open("w") as output:
-                json.dump(receipt, output, sort_keys=True)
-                output.flush()
-                os.fsync(output.fileno())
-            temporary.replace(outbox / f"receipt-{sequence:020d}.json")
+            write_atomic(counter, str(sequence))
+            write_atomic(outbox / f"receipt-{sequence:020d}.json", json.dumps(receipt, sort_keys=True))
         print(f"task-created: retained {result['task_id']} {result['commit']}", file=sys.stderr)
     except Exception as exc:
         print(f"task-created: notification failed after successful push ({type(exc).__name__}); "

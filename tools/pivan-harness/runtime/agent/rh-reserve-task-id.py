@@ -133,7 +133,7 @@ def reserve(epic_path: Path, slug: str, *, workspace: Path = WORKSPACE, before_c
     epic_dir = validate_epic_path(epic_path)
     lock_path = lock_path_for(epic_dir, workspace)
 
-    with lock_path.open("a+") as lock_file:
+    with lock_path.open("a") as lock_file:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
         try:
             validate_unique_task_ids(epic_dir)
