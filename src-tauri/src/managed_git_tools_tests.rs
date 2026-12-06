@@ -89,6 +89,74 @@ fn native_selection_cache_tracks_managed_repair_and_shared_source_replacement() 
     assert!(String::from_utf8_lossy(&output.stdout).starts_with("repaired|nested argument\n"));
 }
 
+#[test]
+fn app_git_launches_one_isolated_python_and_rejects_unsupported_managed_version() {
+    let _env = env_guard();
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().canonicalize().unwrap();
+    let (python, _) = python().unwrap();
+    let python = quote(&python);
+    let _home = HomeGuard::set(&root);
+    let store = root.join(".diagnostics");
+    let _store = EnvVarGuard::set("PIVAN_STATE_LOG_DIR", &store);
+    let _managed = EnvVarGuard::set("PIVAN_MANAGED_GIT_TOOLS_ROOT", root.join("absent"));
+    let log = root.join("launches");
+    let _log = EnvVarGuard::set("PYTHON_LAUNCH_LOG", &log);
+    let interpreter = root.join("python shim's directory/python3");
+    let _interpreter = EnvVarGuard::set("PIVAN_HARNESS_PYTHON", &interpreter);
+    let git = root.join("bin/git");
+    let git_log = root.join("git-launches");
+    let _git_log = EnvVarGuard::set("GIT_LAUNCH_LOG", &git_log);
+    let _path = EnvVarGuard::set(
+        "PATH",
+        format!("{}:/usr/bin:/bin", git.parent().unwrap().display()),
+    );
+    executable(
+        &git,
+        r#"printf '%s\n' "$1" >> "$GIT_LAUNCH_LOG"
+if [ "$1" = --version ]; then echo 'git version 2.55.0'; exit; fi
+printf '%s\n' "$1"; printf 'fixture error\n' >&2; exit 23"#,
+    );
+    let adapter = adapters().unwrap().join("git");
+    let simulate = |version| {
+        executable(
+            &interpreter,
+            &format!(
+                r#"printf '%s %s\n' "$1" "$2" >> "$PYTHON_LAUNCH_LOG"
+shift 2
+exec {python} -I -B -c 'import runpy, sys; sys.version_info = {version}; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name="__main__")' "$@""#
+            ),
+        );
+    };
+    simulate("(3, 11, 0)");
+    let refused = Command::new(&adapter).arg("ignored").output().unwrap();
+    assert_eq!(refused.status.code(), Some(127));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("managed Python 3.12.x required"));
+    assert!(!git_log.exists());
+    assert!(!store.exists());
+    assert!(!adapter.with_file_name(".git-selection").exists());
+    simulate("(3, 12, 0)");
+    let output = Command::new(&adapter)
+        .arg("argument with spaces")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(23));
+    assert_eq!(output.stdout, b"argument with spaces\n");
+    assert_eq!(output.stderr, b"fixture error\n");
+    let next = Command::new(&adapter).arg("warm call").output().unwrap();
+    assert_eq!(next.status.code(), Some(23));
+    assert_eq!(next.stdout, b"warm call\n");
+    assert_eq!(fs::read_to_string(log).unwrap(), "-I -B\n-I -B\n-I -B\n");
+    assert_eq!(
+        fs::read_to_string(git_log).unwrap(),
+        "--version\nargument with spaces\nwarm call\n"
+    );
+    fs::remove_file(interpreter).unwrap();
+    let missing = Command::new(adapter).output().unwrap();
+    assert_eq!(missing.status.code(), Some(127));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("Install Pivan.pkg"));
+}
+
 #[cfg(test)]
 #[test]
 fn native_gh_child_git_and_shell_context_use_the_same_adapter_without_reordering_node() {

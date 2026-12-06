@@ -1,8 +1,10 @@
+import fcntl
 import importlib.util
 import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import stat
 import subprocess
 import sys
@@ -74,6 +76,155 @@ def test_managed_first_and_replaced_source_fallback(tmp_path):
     assert "2.43.0 below minimum" in selection["reason"]
     managed.unlink()
     assert tools.select("git", root=root, candidates=[fallback])["path"] == str(fallback)
+
+
+@pytest.fixture
+def app_git(tmp_path):
+    root = tmp_path.resolve()
+    directory = root / "adapter"
+    directory.mkdir(mode=0o700)
+    module = directory / "managed_tools.py"
+    shutil.copyfile(PACKAGE / "managed_tools.py", module)
+    managed = root / "managed"
+    backing, fallback = root / "backing/git", root / "fallback/git"
+    log = root / "probes"
+
+    def candidate(path, label, version="2.55.0"):
+        return executable(path, f'''if [ "$1" = --version ]; then
+    printf '%s\\n' {label} >> {shlex.quote(str(log))}
+    echo 'git version {version}'
+else
+    echo {label}
+fi''')
+
+    candidate(backing, "backing")
+    candidate(fallback, "fallback")
+    entry = managed_record(managed, "git", backing)
+    env = dict(PATH=f"{fallback.parent}:/usr/bin:/bin", HOME=str(root), LC_ALL="C")
+
+    def invoke(label="backing", *, managed_root=managed, diagnostic=False, **overrides):
+        mode = (["select", "git", "--managed-root", managed_root] if diagnostic else
+                ["app-git", "contributor", managed_root, "test-argument"])
+        result = subprocess.run([sys.executable, "-I", "-B", module, *mode],
+                                env=env | overrides, text=True, capture_output=True, timeout=15)
+        assert result.returncode == 0, result.stderr
+        if diagnostic:
+            assert json.loads(result.stdout)["path"] == str(backing)
+        else:
+            assert result.stdout == label + "\n"
+        return log.read_text().splitlines()
+
+    return invoke, env, entry, backing, candidate, directory / ".git-selection"
+
+
+def test_app_git_reuses_positive_probe_but_diagnostics_and_context_are_fresh(app_git):
+    invoke, env, entry, _, _, cache = app_git
+    assert invoke() == ["backing"]
+    assert invoke() == ["backing"]
+    assert invoke(diagnostic=True) == ["backing"] * 2
+    assert invoke(HOME=env["HOME"] + "/other") == ["backing"] * 3
+    assert invoke(PATH=env["PATH"] + ":/nonexistent") == ["backing"] * 4
+    assert invoke("fallback", managed_root=entry.parent / "absent")[-1] == "fallback"
+    assert invoke("fallback", managed_root=entry.parent / "absent").count("fallback") == 1
+    assert invoke().count("backing") == 5
+    row = json.loads(cache.read_bytes())
+    row[2] = time.monotonic_ns() - tools.SELECTION_CACHE_NS
+    cache.write_text(json.dumps(row))
+    assert invoke().count("backing") == 6
+
+
+def test_app_git_reselects_on_backing_and_entry_identity_changes(app_git):
+    invoke, _, entry, backing, candidate, _ = app_git
+    original = candidate(backing.with_name("first"), "first")
+    replacement = candidate(backing.with_name("next"), "next")
+    backing.unlink()
+    backing.symlink_to(original)
+    assert invoke("first") == ["first"]
+    replacement_link = backing.with_name("new-link")
+    replacement_link.symlink_to(replacement)
+    replacement_link.rename(backing)
+    assert invoke("next") == ["first", "next"]
+    replacement.chmod(0o644)
+    assert invoke("fallback")[-1] == "fallback"
+    replacement.chmod(0o755)
+    assert invoke("next")[-1] == "next"
+    replacement.unlink()
+    assert invoke("fallback")[-1] == "fallback"
+    managed_record(entry.parents[1], "git", original)
+    assert invoke("first")[-1] == "first"
+    entry.unlink()
+    assert invoke("fallback")[-1] == "fallback"
+
+
+def test_app_git_does_not_cache_a_version_from_a_replaced_binary(app_git):
+    invoke, _, _, backing, candidate, cache = app_git
+    replacement = candidate(backing.with_name("old-version"), "incompatible", "2.54.9")
+    executable(backing, f'''if [ "$1" = --version ]; then
+    /bin/mv {shlex.quote(str(replacement))} {shlex.quote(str(backing))}
+    echo 'git version 2.55.0'
+else
+    exit 42
+fi''')
+    assert invoke("fallback") == ["incompatible", "fallback"]
+    assert not cache.exists()
+    assert invoke("fallback")[-2:] == ["incompatible", "fallback"]
+
+
+def test_app_git_ignores_corrupt_busy_or_unsafe_cache(app_git):
+    invoke, _, _, _, _, cache = app_git
+    assert invoke() == ["backing"]
+    assert stat.S_IMODE(cache.stat().st_mode) == 0o600
+    valid = cache.read_bytes()
+    cache.write_bytes(b"not a cache")
+    assert invoke() == ["backing"] * 2
+    parent = os.open(cache.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(parent, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert invoke() == ["backing"] * 3
+    finally:
+        os.close(parent)
+    cache.chmod(0o644)
+    assert invoke() == ["backing"] * 4
+    assert stat.S_IMODE(cache.stat().st_mode) == 0o644
+    cache.unlink()
+    elsewhere = cache.with_name("not-the-cache")
+    elsewhere.write_bytes(valid)
+    cache.symlink_to(elsewhere)
+    assert invoke() == ["backing"] * 5
+    assert elsewhere.read_bytes() == valid
+    cache.unlink()
+    cache.parent.chmod(0o755)
+    assert invoke() == ["backing"] * 6
+    assert not cache.exists()
+
+
+def test_app_git_cache_replacement_preserves_old_snapshot_on_failure(app_git, monkeypatch):
+    invoke, _, _, _, _, cache = app_git
+    invoke()
+    original = cache.read_bytes()
+    stale = cache.with_suffix(".pending")
+    stale.write_bytes(b"interrupted write")
+    row = json.loads(original)
+
+    def fail(_source, _destination, **_kwargs):
+        raise OSError("cache publication failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(tools.os, "replace", fail)
+        tools.selection_cache(cache, [row[0], row[1], time.monotonic_ns()])
+    assert cache.read_bytes() == original
+    assert not stale.exists()
+    assert invoke() == ["backing"]
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS ACL admission")
+def test_app_git_rechecks_managed_ancestor_acl_on_warm_use(app_git):
+    invoke, _, entry, _, _, _ = app_git
+    assert invoke() == ["backing"]
+    subprocess.run(["/bin/chmod", "+a", "everyone allow read", entry.parent], check=True)
+    assert invoke("fallback") == ["backing", "fallback"]
+    subprocess.run(["/bin/chmod", "-a#", "0", entry.parent], check=True)
+    assert invoke() == ["backing", "fallback", "backing"]
 
 
 def test_managed_acl_is_one_bounded_metadata_only_call(tmp_path, monkeypatch):

@@ -177,6 +177,38 @@ cargo test --manifest-path src-tauri/Cargo.toml task_metadata::tests:: -- --test
 python3 scripts/collect_release_note_fragments.py --check
 ```
 
+### Time disposable Git-heavy tests without the managed adapter
+
+For disposable test workloads where managed operation records are not needed,
+run `pivan-harness doctor --json` and read `gitTools.git.path` and `gitTools.git.version`.
+Use that freshly selected backing executable, not an arbitrary system Git. In Bash,
+replace the example path and test command below. Check that the absolute executable's
+`--version` output agrees with the reported tool and version before timing.
+
+```bash
+(
+  set -eu
+  git_binary='/absolute/path/from/gitTools.git.path'
+  "$git_binary" --version
+  plain_git="$(mktemp -d "${TMPDIR:-/tmp}/pivan-plain-git.XXXXXXXX")"
+  trap 'unlink "$plain_git/git"; rmdir "$plain_git"' EXIT
+  ln -s "$git_binary" "$plain_git/git"
+  /usr/bin/env -u BASH_ENV PATH="$plain_git:$PATH" /bin/sh -ec '
+    test "$(command -v git)" = "$1/git"
+    shift
+    git --version
+    time "$@"
+  ' sh "$plain_git" python3 -m pytest /absolute/path/to/disposable-test.py -q
+)
+```
+
+Only `git` is staged; the rest of `PATH` and the parent shell are unchanged.
+The child omits the Pivan Bash startup hook so nested Bash does not put the
+adapter back first. The child verifies the temporary link wins and prints the
+Git version. Use managed Git for delivery, index-lock diagnosis and any
+operation where provenance matters. Report which route was timed; compare the
+same workload and Git executable when measuring adapter overhead.
+
 ## Early behavior feedback and stable-head validation
 
 Use the [delivery-engineering sequence](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#early-smoke-and-stable-head-validation)

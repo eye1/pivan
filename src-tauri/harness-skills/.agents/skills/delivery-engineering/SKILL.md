@@ -58,6 +58,8 @@ Heavy suites, build contention and queues multiply across parallel worktrees. We
 
 Before establishing or materially changing CI, including Optimize CI work or new-epic CI design, read [ci-design](../ci-design/SKILL.md) for budget-first design and the risk-selected job catalogue. Ordinary execution uses its established repository recipe, without a full-design reread or new targets questionnaire.
 
+For Git-heavy timing, remove the managed Git adapter overhead or report it before drawing performance conclusions. Use the [plain-Git timing recipe](https://github.com/eye1/pivan/blob/main/docs/development-testing.md#time-disposable-git-heavy-tests-without-the-managed-adapter) only for disposable tests.
+
 Choose evidence for the whole branch and incoming base, not just the latest commit or a diagnostic pass. Say what was tested, why it is sufficient and what risk remains. Keep mutable build state isolated per worktree. A base sync calls for impact review, not an automatic full rerun; never reuse another session's or an old head's pass. A full local run needs a stated reason or an explicit saved obligation. Linux cannot prove macOS behavior.
 
 [task](../task/SKILL.md#diagnosis-and-bounded-necessary-repair) owns failure handling, repair limits and changes to saved validation obligations; its [unified run contract](../task/SKILL.md#unified-run-contract) owns publication and merge gates.
