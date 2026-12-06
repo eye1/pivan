@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QuitConfirmation } from "../components/QuitConfirmation";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
@@ -69,20 +69,21 @@ describe("quit confirmation", () => {
     await request();
     await request();
     expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
-    expect(screen.getByText("Pivan will close.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Quit" })).toHaveFocus();
     expect(mocks.resolve).toHaveBeenCalledExactlyOnceWith(1, "acknowledge");
     fireEvent.click(screen.getByRole("button", { name: "Quit" }));
     expect(mocks.resolve).toHaveBeenLastCalledWith(1, "confirm");
   });
 
-  it.each([
-    [1, "1 AI session will stop."],
-    [3, "3 AI sessions will stop."],
-  ] as const)("shows %i sessions", async (count, text) => {
-    setup(Array.from({ length: count }, (_, index) => index));
+  it.each([0, 1, 3])("shows the same title and buttons with %i sessions", async (count) => {
+    setup(Array.from({ length: count }, (_, index) => index + 1));
     await request();
-    expect(screen.getByText(text)).toBeInTheDocument();
+    const dialog = screen.getByRole("alertdialog", { name: "Are you sure?" });
+    expect(within(dialog).getByRole("heading", { name: "Are you sure?" })).toBeVisible();
+    expect(dialog).toHaveTextContent(/^Are you sure\?CancelQuit$/);
+    expect(dialog).not.toHaveAttribute("aria-describedby");
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Quit" })).toBeVisible();
   });
 
   it("Cancel dismisses, restores focus and permits the next request", async () => {

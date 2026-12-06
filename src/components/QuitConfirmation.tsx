@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useAppSelector } from "../store/hooks";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import { onQuitConfirmationRequested, resolveQuitConfirmation } from "../services/quitConfirmation";
 
@@ -11,11 +10,9 @@ function QuitDialog({
   requestId: number;
   onCancelled: (id: number) => void;
 }) {
-  const sessionCount = useAppSelector((state) => state.harness.piRpcSessionIds.length);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const quitRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
-  const bodyId = useId();
   const [error, setError] = useState<string | null>(null);
   const resolving = useRef(false);
 
@@ -56,7 +53,6 @@ function QuitDialog({
       role="alertdialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      aria-describedby={bodyId}
       onCancel={(event) => {
         event.preventDefault();
         void resolve("cancel");
@@ -69,13 +65,8 @@ function QuitDialog({
       }}
     >
       <h2 id={titleId} className="hero-title modal-title">
-        Quit Pivan?
+        Are you sure?
       </h2>
-      <p id={bodyId} className="pi-select-description">
-        {sessionCount > 0
-          ? `${sessionCount} AI ${sessionCount === 1 ? "session" : "sessions"} will stop.`
-          : "Pivan will close."}
-      </p>
       {error ? <p role="alert">Could not complete the request: {error}</p> : null}
       <div className="artifact-actions modal-actions">
         <button
