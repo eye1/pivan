@@ -228,14 +228,22 @@ jobs:
                 -D clippy::await_holding_refcell_ref \
                 -D clippy::suspicious_command_arg_space \
                 -D clippy::wildcard_imports
-          - id: rust-tests
-            name: Rust Tests
+          - id: rust-tests-git-ops
+            name: Rust Tests (1/2)
             rustflags: -D warnings -W unreachable-pub
             timeout: 30
             native-deps: true
             command: |
               cargo build -p pivan --bin Pivan --manifest-path src-tauri/Cargo.toml
-              python3 scripts/rust_test_timing.py -- cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+              python3 scripts/rust_test_timing.py -- cargo test -p pivan --lib --manifest-path src-tauri/Cargo.toml git_ops:: -- --test-threads=1
+          - id: rust-tests
+            name: Rust Tests (2/2)
+            rustflags: -D warnings -W unreachable-pub
+            timeout: 30
+            native-deps: true
+            command: |
+              cargo build -p pivan --bin Pivan --manifest-path src-tauri/Cargo.toml
+              python3 scripts/rust_test_timing.py --filtered-only-in pivan_lib -- cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1 --skip git_ops::
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -273,7 +281,7 @@ jobs:
         timeout-minutes: 1
         run: python3 scripts/rust_ci_setup.py settle
       - name: Compatible Git for isolated fixtures
-        if: ${{ matrix.id == 'rust-tests' }}
+        if: ${{ matrix.id == 'rust-tests-git-ops' || matrix.id == 'rust-tests' }}
         run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
       - name: Run Rust check
         env:

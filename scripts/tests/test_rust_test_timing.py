@@ -63,12 +63,32 @@ class RustTimingTests(unittest.TestCase):
         self.assertEqual(observer.buffer, '')
         self.assertIn('overlong', observer.errors[0])
 
-    def invoke(self, code, *, report=None):
+    def invoke(self, code, *, report=None, filtered_only_in=None):
         args = [sys.executable, str(HELPER)]
         if report is not None:
             args += ['--report', str(report)]
+        if filtered_only_in is not None:
+            args += ['--filtered-only-in', filtered_only_in]
         return subprocess.run(args + ['--', sys.executable, '-c', code], cwd=ROOT,
                               capture_output=True, timeout=10)
+
+    def test_partition_filter_fails_closed_outside_the_selected_unit_binary(self):
+        allowed = 'Running unittests src/lib.rs (target/debug/deps/pivan_lib-0123456789abcdef)'
+        other = 'Running unittests src/lib.rs (target/debug/deps/pivan_domain-0123456789abcdef)'
+        results = 'running 0 tests\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured;'
+        first = f'{allowed}\n{results} 3 filtered out;\n'
+        for suite, suffix, diagnostic in (
+            (other, ' 0 filtered out;', b''),
+            (other, ' 1 filtered out;', b'unexpected filtered tests'),
+            ('Doc-tests pivan_lib', ' 1 filtered out;', b'unexpected filtered tests'),
+            (other, '', b'missing filtered test count'),
+        ):
+            with self.subTest(suite=suite, suffix=suffix):
+                output = f'{first}{suite}\n{results}{suffix}\n'
+                result = self.invoke(f'print({output!r})', filtered_only_in='pivan_lib')
+                self.assertEqual(result.returncode, 2 if diagnostic else 0, result.stderr)
+                if diagnostic:
+                    self.assertIn(diagnostic, result.stderr)
 
     def test_success_failure_build_failure_spawn_failure_and_report_failure(self):
         with tempfile.TemporaryDirectory() as temp:
