@@ -39,44 +39,11 @@ materializes a retired asset, and a partial historical set fails closed.
   `rh-epic`, `rh-gh-git`, `rh-resolve-conflicts` and `rh-task` before 0.5.0 (T1845).
   Pre-rename inventories keep their original paths and digest order.
 
-## Retired hygiene prompt
-
-The working-session package no longer ships `/rh-hygiene` (T1453). Older installed
-binaries and retained sessions may still expose their old prompt; source delivery does
-not remove installed resources or rewrite generations. An independent custom prompt
-with the same name keeps normal Pi discovery: this is not a name blacklist.
-
-The shared cleanup consumers remain available independently: `pivan-harness
-worktree-audit`, `pivan-harness dev-process-audit` (see their `--help`) and automatic
-safe stale dev-process cleanup. Their interfaces, approval and eligibility rules are
-unchanged; the prompt's retirement authorizes no real cleanup.
-
-Legacy workspace `rh-hygiene` command bytes remain untouched. Keep the command while
-an installed older runtime or running session needs it. Before retiring it in a
-separately reviewed workspace PR, prove compatible installed command discovery,
-origin and start/resume behavior, review exact paths/bytes, preserve customized
-content outside active discovery, and record the previous tracked restore revision.
-Restore that revision's `.agents/commands/rh-hygiene.md` before using an older runtime
-that requires the workspace command.
-
-## Task attachment retirement (T1717)
-
-Task `content/` was retired as a destination: task guidance and the scaffold route new
-retained task inputs and outputs, including text, to selected-primary-workspace
-artifacts, and screenshots submitted to guided Create to each ticket's expiring
-evidence `input-images/` (T1738). The content-commit producer, the close-time
-cleanliness prerequisite and the task-content seed were retired, not migrated. Legacy
-content remains readable; epic reference content and operational sync eligibility are
-unchanged. [Workspace artifacts](workspace-artifacts.md) owns the rules in force,
-including copy integrity and the paired migration recovery.
-
-The source-first, selected-workspace-second T1717 operator override permitted only
-this retirement-specific shared alignment. Old running or installed participants may
-still use the old rules until separately authorized compatible adoption.
-
 ## Retiring legacy workspace copies
 
-Retirement is an explicit, reversible workspace PR, not a background app action:
+Legacy copies are built-in skill copies under `.agents/skills/` and the old
+`.agents/commands/rh-hygiene.md` command. Retiring them is an explicit, reversible
+workspace PR, not a background app action:
 
 1. Prove the new runtime's advertised/readable built-ins, plugins and resume behavior.
 2. Review every retiring path and preserve any changed bytes in a reviewed location
