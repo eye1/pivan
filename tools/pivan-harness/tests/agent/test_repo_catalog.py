@@ -33,12 +33,13 @@ def test_fixture_inventory_and_router_mapping():
     assert values["E0009"]["references"] == values["E0011"]["references"] == ["[Pivan reference](../E0005-pivan/repos.json)"]
     targets = values["E0005"]["ciTargets"]
     assert [t["target"] for t in targets] == ["≤ 6 min", "≤ 30 runner-min/run"]
-    assert all(t["setBy"] == "eye1" and t["setOn"] == "2026-11-18" and len(t["evidence"]) == 2 for t in targets)
+    assert all(t["setBy"] == "eye1" and t["setOn"] == "2026-11-18" for t in targets)
+    assert all("evidence" not in target for value in values.values() for target in value.get("ciTargets", []))
 
 
 @pytest.mark.parametrize("fault", ["root-array", "bool-version", "version", "unknown", "missing", "wrong-type", "duplicate-repo",
     "bad-name", "implicit-workspace", "path", "base", "remote", "docs", "references", "oversize-string", "array-limit",
-    "ci-version", "ci-duplicate", "target-unknown", "target-number", "target-date", "target-evidence", "target-long"])
+    "ci-version", "ci-duplicate", "target-unknown", "target-number", "target-date", "target-long"])
 def test_strict_schema(fault):
     value = copy.deepcopy(json.loads((FIXTURES / "E0005.json").read_text()))
     repo = value["repositories"][0]
@@ -64,11 +65,26 @@ def test_strict_schema(fault):
     elif fault == "target-unknown": target["extra"] = "no"
     elif fault == "target-number": target["number"] = True
     elif fault == "target-date": target["setOn"] = "2026-02-30"
-    elif fault == "target-evidence": target["evidence"] = []
     elif fault == "target-long": target["measure"] = "x" * 201
     diagnostics = repo_catalog.verify(json.dumps(value), "catalog.json")
     assert len(diagnostics) == 1 and diagnostics[0].startswith("catalog.json:1:")
     assert "not a remote" not in diagnostics[0]
+
+
+@pytest.mark.parametrize("evidence", [[], ["[private observation](trace.md)"]])
+def test_verifier_refuses_removed_target_evidence(tmp_path, evidence):
+    value = json.loads((FIXTURES / "E0005.json").read_text())
+    value["ciTargets"][0]["evidence"] = evidence
+    path = tmp_path / "repos.json"
+    path.write_text(json.dumps(value))
+    result = subprocess.run(
+        [sys.executable, str(AGENT / "rh-repo-catalog.py"), "verify", str(path)],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 1
+    assert result.stderr.strip() == (
+        f"{path}:1: invalid repository catalog: target evidence field is no longer supported; remove it"
+    )
 
 
 @pytest.mark.parametrize("raw", ["{", '{"schemaVersion":1,"schemaVersion":1,"repositories":[]}',

@@ -19,26 +19,18 @@
       "repositoryBase": "codexa-bh/pivan / main",
       "profile": "all-domain push",
       "target": "≤ 6 min",
-      "measure": "creation → Required CI; nearest-rank p90; first-attempt all-domain windows in evidence",
+      "measure": "creation → Required CI; nearest-rank p90; first-attempt all-domain windows",
       "setBy": "eye1",
-      "setOn": "2026-11-18",
-      "evidence": [
-        "[T1795](T1795-push-ci-targets-rust-test-isolation/tech-spec.md)",
-        "[T1801](T1801-shorten-harness-frontend-push-ci-six-measured-changes/tech-spec.md)"
-      ]
+      "setOn": "2026-11-18"
     },
     {
       "number": 2,
       "repositoryBase": "codexa-bh/pivan / main",
       "profile": "all-domain push",
       "target": "≤ 30 runner-min/run",
-      "measure": "sum of actual executed job durations; per all-domain run; windows in evidence",
+      "measure": "sum of actual executed job durations; per all-domain run; windows",
       "setBy": "eye1",
-      "setOn": "2026-11-18",
-      "evidence": [
-        "[T1795](T1795-push-ci-targets-rust-test-isolation/tech-spec.md)",
-        "[T1801](T1801-shorten-harness-frontend-push-ci-six-measured-changes/tech-spec.md)"
-      ]
+      "setOn": "2026-11-18"
     }
   ],
   "ciExpectations": {
