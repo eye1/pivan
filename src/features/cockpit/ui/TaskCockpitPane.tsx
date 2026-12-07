@@ -10,6 +10,7 @@ import { useCockpitActivityHydration } from "../hooks/useCockpitActivityHydratio
 import type { RootState } from "../../../store/store";
 import {
   selectCockpitTaskPath,
+  selectCockpitCreateRequest,
   selectCockpitIsPlanning,
   selectCockpitChecklist,
   selectCockpitTrace,
@@ -130,6 +131,7 @@ export function TaskCockpitPane() {
   });
   const widgetAnalysisAction = useCockpitWidgetAnalysisAction({ canOpenPiSession, openPiSession });
   const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
+  const createRequest = useAppSelector(selectCockpitCreateRequest);
   const cockpitIsPlanning = useAppSelector(selectCockpitIsPlanning);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
   const allReposGitStatus = useAppSelector((state) => state.git.inventory.statuses);
@@ -607,6 +609,7 @@ export function TaskCockpitPane() {
         epic={epic}
         task={task}
         isPlanning={cockpitIsPlanning}
+        createRequest={createRequest}
         sessionControl={
           livePiRpcSessionId && liveCockpitSessionId != null ? (
             <SessionToolBoundaryGuard
