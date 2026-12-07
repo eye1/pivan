@@ -10,7 +10,7 @@ import struct
 import sys
 import time
 
-from task_scratch import WORKSPACE_SCRATCH_DIR, task_workspace, task_scratch_path
+from task_scratch import WORKSPACE_SCRATCH_DIR, rebuildable_bulk, task_workspace, task_scratch_path
 from task_resource_fence import STATE_DIRECTORY
 import task_scratch_categories as categories
 import task_retention_identity as identities
@@ -113,6 +113,7 @@ class Scan:
         self.files, self.directories, self.proofs, self.findings = {}, {}, {}, []
         self.seen = set()
         self.recognized_files = set()
+        self.bulk_allocated = {}
         self.pinned = {}
         self.observed = {}
         self.probe_identities = {}
@@ -219,7 +220,15 @@ class Scan:
             self.proofs[name] = dict(state="unknown-proof")
             self.finding("category-proof-unknown", name, type(exc).__name__ + ": classification unavailable; no adoption or inferred purpose.")
 
-    def walk(self, fd, path=PurePosixPath("."), depth=0):
+    def bulk_warnings(self):
+        capacity = self.limits["findings"] - len(self.findings)
+        suffix = " (visited lower bound)" if not self.complete else ""
+        for path, allocated in sorted(self.bulk_allocated.items())[:capacity]:
+            self.finding("rebuildable-bulk-outside-disposable", path,
+                         f"{allocated} allocated bytes{suffix}; put rebuildable outputs in disposable/.")
+        self.omitted += max(0, len(self.bulk_allocated) - capacity)
+
+    def walk(self, fd, path=PurePosixPath("."), depth=0, bulk_root=None):
         self.budget()
         if depth > self.limits["depth"]:
             raise Limited("depth-limit")
@@ -234,7 +243,19 @@ class Scan:
                     raise Limited("directory-entry-limit")
                 names.append(entry.name)
         self.directories[relative]["children"] = sorted(names)
-        for name in sorted(names):
+        if depth and bulk_root is None and path.parts[0] != "disposable":
+            def marker_mode(name):
+                if name in names:
+                    try:
+                        return os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode
+                    except OSError:
+                        pass
+                return 0
+
+            if rebuildable_bulk(path.name, marker_mode):
+                bulk_root = relative
+                self.bulk_allocated[bulk_root] = 0
+        for name in self.directories[relative]["children"]:
             self.budget()
             if self.entries >= self.limits["entries"]:
                 raise Limited("entry-limit")
@@ -255,7 +276,7 @@ class Scan:
                     handle = self.open_directory(stack, name, fd, info)
                     if depth == 0:
                         self.category(name, handle)
-                    self.walk(handle, child_path, depth + 1)
+                    self.walk(handle, child_path, depth + 1, bulk_root)
             elif stat.S_ISREG(info.st_mode):
                 if info.st_uid != os.getuid():
                     raise ValueError("foreign-file-owner")
@@ -266,6 +287,8 @@ class Scan:
                     continue
                 self.seen.add(key)
                 logical, allocated = sizes(info)
+                if bulk_root is not None:
+                    self.bulk_allocated[bulk_root] += allocated
                 record = dict(logicalBytes=logical, allocatedBytes=allocated, signature=signature(info), header=b"")
                 self.files[child] = record
                 if info.st_nlink == 1:
@@ -626,6 +649,7 @@ def inspect(task, workspace=None, *, recovery_justification=None, limits=None):
             for finding in scan.findings:
                 if finding["severity"] == "obvious-misclassification":
                     finding["severity"] = "warning"
+        scan.bulk_warnings()
         report.update(complete=scan.complete, findings=sorted(scan.findings, key=lambda r: (r["path"], r["code"])), omittedFindings=scan.omitted)
         report["refuseClose"] = scan.complete and any(r["severity"] == "obvious-misclassification" for r in scan.findings)
     except (OSError, ValueError, TypeError, KeyError, RecursionError) as exc:
@@ -661,6 +685,7 @@ def render(report):
     for row in report["findings"]:
         lines.append(f"{row['severity']} {row['code']} {json.dumps(row['path'], ensure_ascii=True)}: {json.dumps(row['detail'], ensure_ascii=True)}")
     if report["omittedFindings"]:
-        lines.append(f"Omitted findings: {report['omittedFindings']}; coverage incomplete.")
+        suffix = "; coverage incomplete" if not report["complete"] else ""
+        lines.append(f"Omitted findings: {report['omittedFindings']}{suffix}.")
     lines.append(report["remediation"])
     return "\n".join(line[:220] for line in lines)
