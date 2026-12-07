@@ -721,8 +721,9 @@ button.task-inline-link {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-presentation-active] .task-cockpit-comparison-activity[aria-busy="true"] svg {
+  .task-cockpit-comparison-activity[aria-busy="true"] svg {
     animation: task-git-activity 1s linear infinite;
+    animation-play-state: var(--busy-animation-play-state, paused);
   }
 }
 

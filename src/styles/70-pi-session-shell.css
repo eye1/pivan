@@ -141,8 +141,9 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-presentation-active] .pi-session-tab-status-busy .pi-session-tab-status-dot {
+  .pi-session-tab-status-busy .pi-session-tab-status-dot {
     animation: status-pulse 1.2s ease-in-out infinite;
+    animation-play-state: var(--busy-animation-play-state, paused);
   }
 }
 

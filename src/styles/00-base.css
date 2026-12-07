@@ -44,6 +44,10 @@
   --shadow-soft: 0 10px 24px rgba(0, 0, 0, 0.22);
 }
 
+:root[data-presentation-active] {
+  --busy-animation-play-state: running;
+}
+
 * {
   box-sizing: border-box;
 }
