@@ -294,7 +294,7 @@ it("retains the shared tab CSS contract for 7px busy/idle/hidden dots", () => {
     /\.pi-session-tab-status-busy \.pi-session-tab-status-dot\s*\{\s*display: block;\s*background: #3b82f6;\s*\}/,
   );
   expect(css).toMatch(
-    /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*:root\[data-presentation-active\] \.pi-session-tab-status-busy \.pi-session-tab-status-dot\s*\{\s*animation: status-pulse 1\.2s ease-in-out infinite;/,
+    /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\.pi-session-tab-status-busy \.pi-session-tab-status-dot\s*\{\s*animation: status-pulse 1\.2s ease-in-out infinite;\s*animation-play-state: var\(--busy-animation-play-state, paused\);/,
   );
   expect(css).toMatch(
     /\.pi-session-tab-status-idle \.pi-session-tab-status-dot\s*\{[^}]*background: #22c55e;/,
