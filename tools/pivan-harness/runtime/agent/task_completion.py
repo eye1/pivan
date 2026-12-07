@@ -10,8 +10,8 @@ import threading
 
 from atomic_write import PersistedWriteError as PersistedWriteError, write_atomic
 from task_resource_fence import admission
-from task_run_state import ACTIVE_DISPATCHER_STATES
-from task_scratch import WORKSPACE_SCRATCH_DIR, task_workspace, no_symlink_components, TASK_ID, EPIC_ID
+from task_scratch import (ACTIVE_DISPATCHER_STATES, WORKSPACE_SCRATCH_DIR, task_workspace,
+                          no_symlink_components, TASK_ID, EPIC_ID)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import managed_tools

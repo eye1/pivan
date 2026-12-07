@@ -1,4 +1,5 @@
 import copy
+from datetime import datetime, timezone
 import hashlib
 import json
 
@@ -55,13 +56,15 @@ def test_four_incident_shapes_remove_only_checkout(resources, incident):
         retention.read_task(root, task)
 
 
-@pytest.mark.parametrize("case", ["reason", "predecessor", "shallow", "reopen", "owner", "lock", "stop",
+@pytest.mark.parametrize("case", ["reason", "predecessor", "shallow", "reopen", "fresh-worker", "lock", "stop",
     "pause", "task-generation", "corrupt-workspace", "corrupt-task", "future-generation"])
 def test_t0994_settlement_refusal_is_read_only(workspace, monkeypatch, case):
     root, _, scratch = workspace
     task, data = recovered_documents(workspace, historical_0994=True)
     if case == "reason": data["transitions"][-1]["reason"] = "unreviewed backfill"
-    elif case == "owner": data["ownerSession"] = "live"
+    elif case == "fresh-worker":
+        data["scheduler"] = {**canonical()["scheduler"], "runState": "handoff-writing",
+                             "lastHeartbeat": retention.iso(datetime.now(timezone.utc))}
     elif case == "lock": (task / ".lock").write_text("{}")
     elif case == "stop": data["stopConditions"] = ["stop"]
     elif case == "pause": data["scheduler"] = {**canonical()["scheduler"], "pauseRequested": True}

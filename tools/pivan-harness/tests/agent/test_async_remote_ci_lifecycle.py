@@ -20,15 +20,22 @@ def test_native_fixture_cli_needs_no_site_packages(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("worker", ["running", "failed", "succeeded", "cancelled"])
-def test_explicit_completion_preserves_entire_worker_and_remote_obligation(tmp_path, worker):
+def test_explicit_completion_preserves_worker_observation_and_remote_obligation(tmp_path, worker):
     task, before, pr = fixture(tmp_path, failed_scheduler=True)
     before["scheduler"]["runState"] = worker
     (task / "kanban.json").write_text(json.dumps(before))
     result = lifecycle.mod.finalize(lifecycle.mod.resolve_context(task), close_authorized=True, current_owner="tester")
     assert result.outcome == "finalized", result.blockers
     after = json.loads((task / "kanban.json").read_text())
-    for field in ["scheduler", "remoteCi", "repositories", "historicalExecutionEvidence"]:
-        assert after[field] == before[field]
+    assert after["remoteCi"] == before["remoteCi"]
+    assert after["repositories"] == before["repositories"]
+    if worker == "running":
+        assert after["scheduler"] == {**before["scheduler"], "runState": "idle"}
+        assert after["historicalExecutionEvidence"][:-1] == before["historicalExecutionEvidence"]
+        assert after["historicalExecutionEvidence"][-1]["value"] == before["scheduler"]
+    else:
+        assert after["scheduler"] == before["scheduler"]
+        assert after["historicalExecutionEvidence"] == before["historicalExecutionEvidence"]
     assert after["remoteCi"]["activeRequests"][0]["state"] == "failed"
     assert terminal.mod.verify(task / "kanban.json", task / "checklist.md", [terminal.mod.parse_pr_item(pr)]).outcome == "close-eligible"
     lifecycle.validate_mod.validate(after, profile="terminal")

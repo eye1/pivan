@@ -1,15 +1,18 @@
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import json
 import os
 import re
 import stat
 
-from task_run_state import checklist_status, session_protects
-
 EPIC_ID = re.compile(r"^E[0-9]{4}-.+$")
 TASK_ID = re.compile(r"^T(?!0000)[0-9]{4}-.+$")
 WORKSPACE_SCRATCH_DIR = "scratch.noindex"
 EXCEPTIONS = Path(WORKSPACE_SCRATCH_DIR) / "task-scratch-legacy.json"
+ACTIVE_DISPATCHER_STATES = (
+    "queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing",
+)
+TERMINAL_HEARTBEAT_WINDOW = timedelta(hours=6)
 
 
 def no_symlink_components(path, root):
@@ -61,6 +64,26 @@ def same_object(recorded, current):
     return (isinstance(recorded, list) and isinstance(current, list) and len(recorded) == len(current) == 4
             and all(type(item) is int for item in recorded[:3]) and recorded[1:3] == current[1:3]
             and (recorded[3] is None or current[3] is None or recorded[3] == current[3]))
+
+
+def checklist_status(checklist):
+    statuses = re.findall(r"^(?:## Status:|\*\*Status:\*\*)[^\S\n]*([^\n]*)$", checklist, re.M)
+    return statuses[0] if len(statuses) == 1 else None
+
+
+def session_protects(metadata, checklist, *, now=None):
+    scheduler = metadata.get("scheduler") or {}
+    state = scheduler.get("runState")
+    if checklist_status(checklist) not in ("✅ Done", "❌ Cancelled"):
+        return bool(metadata.get("ownerSession")) or state not in (None, "succeeded", "stopped", "cancelled")
+    heartbeat = scheduler.get("lastHeartbeat")
+    if state not in ACTIVE_DISPATCHER_STATES or not isinstance(heartbeat, str):
+        return False
+    try:
+        at = datetime.fromisoformat(heartbeat.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return at.tzinfo is not None and at >= (now or datetime.now(timezone.utc)) - TERMINAL_HEARTBEAT_WINDOW
 
 
 def protected_reason(task):

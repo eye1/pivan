@@ -6,7 +6,7 @@ import pytest
 import task_manual_settlement
 import task_retention
 import task_scratch
-from task_run_state import session_protects
+from task_scratch import session_protects
 
 NOW = datetime(2026, 12, 7, 12, tzinfo=timezone.utc)
 DONE = "## Status: ✅ Done\n"
