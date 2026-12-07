@@ -23,7 +23,8 @@ from task_resource_fence import (AdmissionBusy, admission, maintenance, state_di
 from task_retention_compat import validate_generation_records, validate_physical_records
 from task_retention_policy import plan_scratch, iso, instant, terminal_generation
 from task_retention_provenance import snapshot, terminal_transition
-from task_scratch import WORKSPACE_SCRATCH_DIR, EPIC_ID, TASK_ID, no_symlink_components, path_identity, task_scratch_path, task_workspace
+from task_scratch import (WORKSPACE_SCRATCH_DIR, EPIC_ID, TASK_ID, no_symlink_components, path_identity,
+                          session_protects, task_scratch_path, task_workspace)
 
 import task_retention_identity as identities
 
@@ -186,13 +187,12 @@ def read_task(root, task, now=None, provenance=None, *, scheduled=False, scratch
     return checklist, metadata, [path_identity(task), revision, admitted, raw_terminal]
 
 
-def protected(task, metadata):
+def protected(task, metadata, checklist, *, now=None):
     if os.path.lexists(task / ".lock"):
         return "execution lock present"
     if metadata is None:
         return None
-    scheduler = metadata.get("scheduler") or {}
-    if metadata.get("ownerSession") or scheduler.get("runState") not in (None, "succeeded", "stopped", "cancelled"):
+    if session_protects(metadata, checklist, now=now):
         return "live or unresolved session/scheduler"
     if (metadata.get("remoteCi") or {}).get("activeRequests"):
         return "unresolved Remote CI work"

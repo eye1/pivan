@@ -244,6 +244,7 @@ def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None =
         metadata["handoffEvidence"] = append_evidence_note(metadata.get("handoffEvidence"), note)
     metadata["currentLane"] = "Done"
     metadata["substate"] = "Complete"
+    task_completion.settle_kanban_run(metadata)
     new_text = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
     return task_completion.replace(path, before, new_text)
 

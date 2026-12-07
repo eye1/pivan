@@ -31,6 +31,10 @@ def test_observer_old_snapshot_survives_close_and_recovery(completion_task, alre
     if already_done:
         mod.set_checklist_done(task / "checklist.md", actor="original", judgment="Original acceptance.")
     path = task / "kanban.json"
+    starting = metadata(task)
+    starting["scheduler"]["runState"] = "running"
+    starting["ownerSession"] = "legacy-owner"
+    path.write_text(json.dumps(starting))
     original = path.read_text()
     observed = json.loads(original)
     observed["remoteCi"] = {"activeRequests": [], "runHistory": [], "opaque": {"new": "observation"}}
@@ -40,8 +44,12 @@ def test_observer_old_snapshot_survives_close_and_recovery(completion_task, alre
     remote.atomic_write_if_changed(path, original, observed, observation_only=True)
     saved = metadata(task)
     assert saved["remoteCi"] == protected["remoteCi"]
-    for key in protected.keys() - {"remoteCi", "currentLane", "substate", "transitions", "handoffEvidence", "lastUpdated"}:
+    for key in protected.keys() - {"remoteCi", "currentLane", "substate", "transitions", "handoffEvidence", "lastUpdated",
+                                    "ownerSession", "scheduler", "historicalExecutionEvidence"}:
         assert saved[key] == protected[key]
+    assert saved["ownerSession"] is None
+    assert saved["scheduler"] == {**starting["scheduler"], "runState": "idle"}
+    assert saved["historicalExecutionEvidence"][-1]["value"] == starting["scheduler"]
     assert saved["currentLane"] == "Done" and saved["substate"] == "Complete"
     assert len(saved["transitions"]) == len(protected["transitions"]) + 1
     if already_done:

@@ -92,16 +92,53 @@ def test_explicit_completion_preserves_accepted_observations(completion_task, ob
     assert "tester" in json.dumps(after["transitions"]) + result.stdout
 
 
-@pytest.mark.parametrize("worker", ["running", "failed", "timeout", "cancelled"])
-def test_lifecycle_writer_does_not_synthesize_worker_success(completion_task, worker):
+@pytest.mark.parametrize("worker", ["queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing"])
+@pytest.mark.parametrize("already_done", [False, True])
+def test_lifecycle_writer_settles_active_worker_without_inventing_an_outcome(completion_task, worker, already_done):
+    _, task = completion_task
+    path = task / "kanban.json"
+    if already_done:
+        mod.set_kanban_done(path)
+    metadata = json.loads(path.read_text())
+    metadata["scheduler"].update(runState=worker, lastOutcome="Original worker observation", extra={"kept": True})
+    metadata["ownerSession"] = "legacy-owner"
+    original = deepcopy(metadata["scheduler"])
+    entry = {"field": "scheduler", "value": original,
+             "reason": "Active worker observation retained at task closure; not a worker outcome."}
+    if already_done:
+        metadata["historicalExecutionEvidence"].append(entry)
+    path.write_text(json.dumps(metadata))
+
+    assert mod.set_kanban_done(path)
+    after = json.loads(path.read_text())
+    assert after["scheduler"] == {**original, "runState": "idle"}
+    assert after["ownerSession"] is None
+    assert after["historicalExecutionEvidence"].count(entry) == 1
+    assert mod.task_completion.close_delta_only(metadata, after)
+    assert not mod.task_completion.close_delta_only(metadata, {**after, "ownerSession": "different-owner"})
+    assert not mod.task_completion.close_delta_only(metadata, {**after, "scheduler": {**after["scheduler"], "stopRequested": True}})
+    persisted = path.read_bytes()
+    assert not mod.set_kanban_done(path)
+    assert path.read_bytes() == persisted
+
+
+@pytest.mark.parametrize("worker", ["idle", "succeeded", "failed", "blocked", "needs-operator", "timeout", "cancelled", None, "no-scheduler"])
+def test_lifecycle_writer_keeps_non_active_worker_observations(completion_task, worker):
     _, task = completion_task
     path = task / "kanban.json"
     metadata = json.loads(path.read_text())
-    metadata["scheduler"].update(runState=worker, lastOutcome="Original worker observation")
-    original = deepcopy(metadata["scheduler"])
+    if worker == "no-scheduler":
+        del metadata["scheduler"]
+    else:
+        metadata["scheduler"].update(runState=worker, lastOutcome="Original worker observation")
+    metadata["ownerSession"] = "legacy-owner"
     path.write_text(json.dumps(metadata))
     mod.set_kanban_done(path)
-    assert json.loads(path.read_text())["scheduler"] == original
+    after = json.loads(path.read_text())
+    assert ("scheduler" in after) == ("scheduler" in metadata)
+    assert json.dumps(after.get("scheduler"), ensure_ascii=False) == json.dumps(metadata.get("scheduler"), ensure_ascii=False)
+    assert after["ownerSession"] is None
+    assert after["historicalExecutionEvidence"] == metadata["historicalExecutionEvidence"]
 
 
 def test_refused_close_without_attribution_authority_is_byte_exact(completion_task):
@@ -293,8 +330,15 @@ def test_public_finalize_large_history_original_binding(completion_task, channel
     assert "RESULT: finalized" in result.stdout
     after = json.loads((task / "kanban.json").read_text())
     assert after["currentLane"] == "Done" and after["substate"] == "Complete"
-    for key in ("scheduler", "futureField", "historicalExecutionEvidence", "repositories", "guardrails"):
+    for key in ("futureField", "repositories", "guardrails"):
         assert after[key] == metadata[key]
+    if worker == "running":
+        assert after["scheduler"] == {**metadata["scheduler"], "runState": "idle"}
+        assert after["historicalExecutionEvidence"][:-1] == metadata["historicalExecutionEvidence"]
+        assert after["historicalExecutionEvidence"][-1]["value"] == metadata["scheduler"]
+    else:
+        assert after["scheduler"] == metadata["scheduler"]
+        assert after["historicalExecutionEvidence"] == metadata["historicalExecutionEvidence"]
     assert after["transitions"][:len(metadata["transitions"])] == metadata["transitions"]
     assert not (task / ".lock").exists()
     for name, binding in publications:

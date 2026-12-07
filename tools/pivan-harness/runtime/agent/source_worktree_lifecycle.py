@@ -40,7 +40,7 @@ def target(root, requested):
     except ValueError as exc:
         raise worktrees.metadata_refusal(root, task, 'task state', str(exc)[:250]) from exc
     checklist, metadata, revision = state
-    reason = manual_settlement.protected(task, metadata)
+    reason = manual_settlement.protected(task, metadata, checklist)
     if reason:
         raise ValueError(reason)
     resources = worktrees.associated(root, task, metadata, task_scratch_path(task, root),

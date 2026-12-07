@@ -10,7 +10,8 @@ import threading
 
 from atomic_write import PersistedWriteError as PersistedWriteError, write_atomic
 from task_resource_fence import admission
-from task_scratch import WORKSPACE_SCRATCH_DIR, task_workspace, no_symlink_components, TASK_ID, EPIC_ID
+from task_scratch import (ACTIVE_DISPATCHER_STATES, WORKSPACE_SCRATCH_DIR, task_workspace,
+                          no_symlink_components, TASK_ID, EPIC_ID)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import managed_tools
@@ -184,10 +185,26 @@ def kanban_writer(task):
             os.close(fd)
 
 
+def settle_kanban_run(metadata):
+    scheduler = metadata.get("scheduler")
+    if isinstance(scheduler, dict) and scheduler.get("runState") in ACTIVE_DISPATCHER_STATES:
+        entry = {
+            "field": "scheduler",
+            "value": scheduler,
+            "reason": "Active worker observation retained at task closure; not a worker outcome.",
+        }
+        evidence = metadata.get("historicalExecutionEvidence", [])
+        if entry not in evidence:
+            metadata["historicalExecutionEvidence"] = [*evidence, entry]
+        metadata["scheduler"] = {**scheduler, "runState": "idle"}
+    metadata["ownerSession"] = None
+
+
 def close_delta_only(before, current):
     if current.get("currentLane") != "Done" or current.get("substate") != "Complete":
         return False
     expected = dict(before, currentLane="Done", substate="Complete")
+    settle_kanban_run(expected)
     old_events, events = before.get("transitions"), current.get("transitions")
     if not isinstance(old_events, list) or not isinstance(events, list):
         return False

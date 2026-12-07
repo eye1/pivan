@@ -94,6 +94,29 @@ def test_task_scratch_bulk_is_kept_for_active_locked_or_unproven_owners(workspac
     assert item["verdict"] == "kept" and item["reasons"]
 
 
+def save_running_owner(task, heartbeat):
+    (task / "kanban.json").write_text(json.dumps({
+        "schemaVersion": 1, "currentLane": "Done", "ownerSession": "legacy-owner",
+        "scheduler": {"runState": "running", "lastHeartbeat": retention.iso(heartbeat)},
+    }))
+
+
+def test_report_lists_stale_closed_owner_as_candidate_but_keeps_open_file(workspace):
+    root, task, scratch = workspace
+    close(task)
+    save_running_owner(task, NOW)
+    output = scratch / "evidence/log.txt"
+    blob(output)
+    expired = items(build(root))[str(scratch)]
+    assert expired["verdict"] == "candidate"
+    held = items(build(root, uses=[output]))[str(scratch)]
+    assert held["verdict"] == "kept" and held["inUse"] == [{"pid": 42, "command": "fake-holder"}]
+    save_running_owner(task, LATER - timedelta(hours=1))
+    fresh = items(build(root))[str(scratch)]
+    assert fresh["verdict"] == "kept"
+    assert "owner task protected: live or unresolved session/scheduler" in fresh["reasons"]
+
+
 def test_unowned_and_internal_scratch(workspace):
     root, _, _ = workspace
     blob(root / "scratch.noindex/loose-run/output.bin")

@@ -1067,6 +1067,34 @@ describe("kanbanScheduler", () => {
     },
   );
 
+  it("keeps the recorded session resumable after reopening a task settled to idle", () => {
+    const path = "/fixture/closed-run.jsonl";
+    const prior = scheduler({ piSession: "rpc-1 cockpit:7", piSessionPath: path });
+    const closed = task({
+      statusText: "✅ Done",
+      kanban: metadata({
+        currentLane: "Done",
+        ownerSession: null,
+        scheduler: { ...prior, runState: "idle" },
+        historicalExecutionEvidence: [{ field: "scheduler", value: prior, reason: "closed" }],
+      }),
+    });
+    const reopened = {
+      ...closed,
+      statusText: "🟡 In progress",
+      kanban: { ...closed.kanban!, currentLane: "Coding" as const },
+    };
+    const local = { localSessionPath: path };
+    expect(deriveKanbanSessionTraceability(closed, [], local).resumeAvailable).toBe(false);
+    expect(deriveSingleCardDispatcherEligibility(reopened).reasons.join(" ")).not.toContain(
+      "already active",
+    );
+    expect(deriveKanbanSessionTraceability(reopened, [], local)).toMatchObject({
+      resumeAvailable: true,
+      localSessionPath: path,
+    });
+  });
+
   it("does not confuse reused cockpit IDs with the recorded RPC worker", () => {
     const recorded = task({
       kanban: metadata({ scheduler: scheduler({ piSession: "rpc-1 cockpit:7" }) }),
