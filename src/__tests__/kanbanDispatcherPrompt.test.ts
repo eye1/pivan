@@ -109,9 +109,11 @@ describe("dispatcher prompt structure and routing", () => {
     expect(prompt).not.toContain("Terminal handoff");
     const unfinished = prompt.split("**Unfinished:**")[1].split("**Done or Cancelled:**")[0];
     expect(unfinished).toContain("one concise visible reply");
-    expect(unfinished).toContain("without a Task handoff heading, token or disclosure");
+    expect(unfinished).toContain(
+      "without a separate Task handoff heading, presentation token or disclosure",
+    );
     expect(unfinished).toContain("shared stop-message rule");
-    expect(unfinished).toContain("Clarification remains questionnaire-only");
+    expect(unfinished).toContain("Preserve questionnaire-only transport");
     expect(unfinished).toContain("Keep remaining obligations visible");
     expect(unfinished).toContain("Keep technical evidence and inventories in task/PR state");
     const stopRule = prompt.split(sections[4])[1].split("**Unfinished:**")[0];

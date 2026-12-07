@@ -86,6 +86,16 @@ fn only_an_active_healthy_unaborted_settlement_is_consumed_once() {
 }
 
 #[test]
+fn a_dialog_opened_after_settlement_excludes_a_pending_continuation() {
+    let mut turn = Turn::default();
+    turn.observe(&json!({"type":"agent_start"}), true);
+    turn.observe(&json!({"type":"agent_settled"}), true);
+    assert!(turn.take_ready());
+    turn.observe(&json!({"type":"ui_prompt_start"}), true);
+    assert!(!turn.unobstructed());
+}
+
+#[test]
 fn active_or_incomplete_state_never_permits_input_and_model_ack_must_match() {
     let response = json!({"command":"get_state", "success":true, "data":{
         "sessionFile":"/task/session", "isStreaming":false, "isCompacting":false,

@@ -305,7 +305,10 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> NativeLiveStream<'_, R, B, C> {
         let Some(mut pending) = live.auto_continue.pending.take() else {
             return;
         };
-        if !live.auto_continue_healthy() || settings().ok().as_ref() != Some(&pending.settings) {
+        if !live.auto_continue_healthy()
+            || !live.auto_continue.turn.unobstructed()
+            || settings().ok().as_ref() != Some(&pending.settings)
+        {
             return;
         }
         let Ok(record) = recording::Target::open(&pending.task) else {
@@ -442,13 +445,8 @@ impl Turn {
                 self.ready = false;
             }
             Some("agent_settled") => {
-                self.ready = self.active
-                    && !self.aborted
-                    && matches!(value.get("aborted"), None | Some(Value::Bool(false)))
-                    && !self.assistant_error
-                    && !self.questionnaire
-                    && !self.ui_prompt
-                    && healthy;
+                self.aborted |= !matches!(value.get("aborted"), None | Some(Value::Bool(false)));
+                self.ready = self.active && self.unobstructed() && healthy;
                 self.active = false;
             }
             _ => {}
@@ -467,6 +465,10 @@ impl Turn {
                     .is_some_and(|text| text.contains("pivan-questionnaire"))
             })
         });
+    }
+
+    fn unobstructed(&self) -> bool {
+        !self.aborted && !self.assistant_error && !self.questionnaire && !self.ui_prompt
     }
 
     pub(super) fn take_ready(&mut self) -> bool {
