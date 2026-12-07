@@ -218,11 +218,20 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   await act(async () => {
     await store.dispatch(applyClaudeCodeSubscription({ kind: "read" }));
   });
-  const beforeCancel = store.getState();
+  const beforeStart = store.getState();
   fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
   const startDialog = await screen.findByRole("form", { name: "Kanban start task confirmation" });
+  expect(store.getState().kanbanStartDialog.target).toEqual({
+    workspaceRoot: workspace.root,
+    taskPath: task.path,
+  });
   fireEvent.click(within(startDialog).getByRole("button", { name: "Cancel" }));
-  expect(store.getState()).toBe(beforeCancel);
+  expect(startDialog).not.toBeInTheDocument();
+  const afterCancel = store.getState();
+  for (const slice of Object.keys(beforeStart) as (keyof typeof beforeStart)[]) {
+    if (slice !== "kanbanStartDialog") expect(afterCancel[slice], slice).toBe(beforeStart[slice]);
+  }
+  expect(afterCancel.kanbanStartDialog).toEqual({ target: null, pending: false, failure: null });
   expect(native.invoke.mock.calls.some(([name]) => name === "pi_rpc_start_session")).toBe(false);
   fireEvent.click(within(card).getByText("Details"));
   act(() => store.dispatch(workspaceLoaded({ ...workspace, epics: [] })));
