@@ -11,6 +11,7 @@ import subprocess
 
 from storage_roots import EPIC_CONTAINER, TASK_SCRATCH, checkout_marker, locate, physical_directory
 from task_retention_policy import current_closure, instant, iso
+from task_scratch import rebuildable_bulk
 
 EPIC_DIRECTORY = re.compile(r"E[0-9]{4}-.+")
 TASK_DIRECTORY = re.compile(r"T[0-9]{4}-.+")
@@ -19,7 +20,6 @@ STATUS = re.compile(r"^(?:## Status:|\*\*Status:\*\*)[^\S\n]*(.+)$", re.M)
 CLOSED_AT = re.compile(r"^\*\*Closed at:\*\*[^\S\n]*([^\n]*)$", re.M)
 TERMINAL = ("✅ Done", "❌ Cancelled")
 BUILD_NAMES = frozenset(("target", "node_modules", ".next", "dist"))
-BULK_NAMES = frozenset(("node_modules", ".next", "target", "dist", "build", ".build", "DerivedData"))
 INTERNAL_SCRATCH = frozenset((".pivan-maintenance", ".remote-ci-observer", ".metadata_never_index",
                               "task-id-reservation-locks", "task-scratch-legacy.json"))
 ARTIFACT_REFERENCE = re.compile(r"`(artifacts/[^`\s<>*?\[]+)`")
@@ -61,13 +61,13 @@ def git_output(path, *args):
 
 
 def bulk_directory(path):
-    if path.name in BULK_NAMES:
-        return True
-    marker = ("Contents", stat.S_ISDIR) if path.name.endswith(".app") else ("pyvenv.cfg", stat.S_ISREG)
-    try:
-        return marker[1](os.lstat(path / marker[0]).st_mode)
-    except OSError:
-        return False
+    def marker_mode(name):
+        try:
+            return os.lstat(path / name).st_mode
+        except OSError:
+            return 0
+
+    return rebuildable_bulk(path.name, marker_mode)
 
 
 class Owner:

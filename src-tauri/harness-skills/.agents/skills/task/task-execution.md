@@ -110,7 +110,7 @@ You may deviate from the files, functions or local design a packet proposes when
 ## Shared smoke and resource placement
 
 - Use the repository's established smoke recipe. Before establishing or materially changing smoke coverage, tooling or strategy (or when no recipe exists), read `smoke-testing/SKILL.md`.
-- Put task artifacts in task scratch via `pivan-harness task-scratch path <task> --category evidence|disposable --create`: compact logs, inspected captures and reproduction inputs are `evidence`; rebuildable app/binary/runtime bulk is `disposable`. Never infer a category from a name.
+- Put task artifacts in task scratch via `pivan-harness task-scratch path <task> --category evidence|disposable --create`: compact logs, inspected captures and necessary reproduction inputs go in `evidence/`. Put rebuildable toolchain homes (`CARGO_HOME`, Python venvs, package caches), staged app or binary copies and temporary runtime bulk in `disposable/`. Never infer a category from a name.
 - Never share mutable build output between worktrees. Before reusing a build, verify it matches the current source, config, dependencies and toolchain; otherwise rebuild. Before closing, keep only the failed or unknown reproduction data that cannot be rebuilt.
 - Retention periods, cleanup and recovery are owned by [task scratch docs](https://github.com/eye1/pivan/blob/main/docs/task-scratch.md#automatic-terminal-task-retention); you never clean scratch yourself.
 

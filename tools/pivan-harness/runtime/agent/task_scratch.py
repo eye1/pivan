@@ -13,6 +13,16 @@ ACTIVE_DISPATCHER_STATES = (
     "queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing",
 )
 TERMINAL_HEARTBEAT_WINDOW = timedelta(hours=6)
+BULK_NAMES = frozenset(("node_modules", ".next", "target", "dist", "build", ".build", "DerivedData"))
+
+
+def rebuildable_bulk(name, marker_mode):
+    if name in BULK_NAMES:
+        return True
+    marker, matches = ("Contents", stat.S_ISDIR) if name.endswith(".app") else ("pyvenv.cfg", stat.S_ISREG)
+    return matches(marker_mode(marker)) or (
+        stat.S_ISDIR(marker_mode("registry")) and stat.S_ISREG(marker_mode(".package-cache"))
+    )
 
 
 def no_symlink_components(path, root):

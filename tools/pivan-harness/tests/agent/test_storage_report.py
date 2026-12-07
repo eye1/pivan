@@ -117,6 +117,27 @@ def test_report_lists_stale_closed_owner_as_candidate_but_keeps_open_file(worksp
     assert "owner task protected: live or unresolved session/scheduler" in fresh["reasons"]
 
 
+def test_report_recognizes_cargo_home_markers_not_directory_name_or_symlinks(workspace):
+    root, task, scratch = workspace
+    close(task)
+    home = scratch / "rust-toolchain"
+    blob(home / "registry/index/data")
+    blob(home / ".package-cache", 0)
+    name_only = scratch / "cargo-home"
+    blob(name_only / "registry/index/data")
+    alias = scratch / "not-a-real-home"
+    alias.mkdir()
+    (alias / "registry").symlink_to(home / "registry", target_is_directory=True)
+    blob(alias / ".package-cache", 0)
+    now = NOW + timedelta(hours=1)
+    row = items(build(root, now=now))[str(home)]
+    assert (row["kind"], row["verdict"]) == ("scratch-bulk", "candidate")
+    check = classifier(root, now=now)
+    for path in (name_only, alias):
+        assert not storage_classify.bulk_directory(path)
+        assert check.classify(path)["verdict"] == "kept"
+
+
 def test_unowned_and_internal_scratch(workspace):
     root, _, _ = workspace
     blob(root / "scratch.noindex/loose-run/output.bin")
