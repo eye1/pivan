@@ -147,6 +147,7 @@ describe("app-owned prompt corpus", () => {
     const owner = readFileSync(join(skills, "task/SKILL.md"), "utf8");
     const boundary = owner.split("### Delivery before agent completion\n")[1].split("\n### ")[0];
     expect(boundary).toMatch(/every PR required for the agreed delivery is merged/);
+    expect(boundary).toContain("task-execution.md#diagnosis-and-bounded-necessary-repair");
     expect(boundary).toMatch(/Only the operator may explicitly accept completion/);
     expect(boundary).toMatch(/cannot self-accept[\s\S]*actor-name attribution or silence/);
     expect(boundary).toContain("not runtime PR-state admission");
@@ -156,6 +157,50 @@ describe("app-owned prompt corpus", () => {
         "#delivery-before-agent-completion",
       );
     }
+  });
+  it("requires the reported case to pass and returning bugs to get a root-cause fix", () => {
+    const execution = readFileSync(
+      "src-tauri/harness-skills/.agents/skills/task/task-execution.md",
+      "utf8",
+    );
+    const diagnosis = execution
+      .split("## Diagnosis and bounded necessary repair\n")[1]
+      .split("\n## ")[0];
+    expect(diagnosis).toMatch(
+      /operator's data, logs, steps or account, using the same path the app uses/,
+    );
+    expect(diagnosis).toContain("Confirm that exact case passes after the fix");
+    expect(diagnosis).toMatch(
+      /cannot run it, say why and leave it unfinished unless the operator accepts it/,
+    );
+    expect(diagnosis).toContain("SKILL.md#delivery-before-agent-completion");
+    expect(diagnosis).toMatch(
+      /bug returns after a fix[^\n]*fix the root cause without waiting for approval/,
+    );
+    expect(diagnosis).toContain("regression test that reproduces the reported case");
+    expect(diagnosis).toContain("report what the earlier fix missed");
+  });
+  it("keeps routine fixtures synthetic without substituting them for the reported case", () => {
+    const smoke = readFileSync(
+      "src-tauri/harness-skills/.agents/skills/smoke-testing/SKILL.md",
+      "utf8",
+    );
+    const fixtures = smoke
+      .split("## Isolate fixtures and bind artifact identity\n")[1]
+      .split("\n## ")[0]
+      .replace(/\s+/g, " ");
+    expect(fixtures).toContain(
+      "Default to deterministic synthetic fixtures for routine smoke and regression checks",
+    );
+    expect(fixtures).toContain("Use live data or real services when the risk calls for them");
+    expect(fixtures).toContain(
+      "Synthetic fixtures do not replace [verification of the reported case](../task/task-execution.md#diagnosis-and-bounded-necessary-repair)",
+    );
+    expect(fixtures).toContain(
+      "Do not publish live data or copy credentials into source or artifacts",
+    );
+    expect(fixtures).toContain("Get approval before destructive writes");
+    expect(fixtures).toContain("To seed UI alone, use supported nonpublishing fixtures");
   });
   it("routes the prepared-change route to one owner that keeps confirmation and normal delivery", () => {
     const skills = "src-tauri/harness-skills/.agents/skills";

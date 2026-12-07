@@ -57,12 +57,19 @@ Exact launch, capture and recovery commands belong in the applicable recipe.
 
 ## Isolate fixtures and bind artifact identity
 
-Use deterministic synthetic data and isolated profile, workspace, process,
-environment, storage and ports. Verify the selected workspace/profile and owned
-process, not merely a label or port. Git ancestor discovery and persisted selections
-can escape a superficially isolated directory. A disposable profile is routing/state
-isolation, not a security sandbox. Do not copy live credentials/data or start real
-workers/services merely to seed UI; use supported nonpublishing fixtures instead.
+Default to deterministic synthetic fixtures for routine smoke and regression checks.
+Use live data or real services when the risk calls for them, such as a service sync,
+an import or a bug that appears only on real data. Synthetic fixtures do not replace
+[verification of the reported case](../task/task-execution.md#diagnosis-and-bounded-necessary-repair).
+Do not publish live data or copy credentials into source or artifacts. Get approval
+before destructive writes. Existing access and safety limits apply.
+To seed UI alone, use supported nonpublishing fixtures instead of copying live data
+or credentials or starting real workers or services.
+
+Isolate the profile, workspace, process, environment, storage and ports. Verify the
+selected workspace/profile and owned process, not merely a label or port. Git ancestor
+discovery and persisted selections can escape a superficially isolated directory.
+A disposable profile is routing/state isolation, not a security sandbox.
 
 Before reusing an artifact, inspect source/revision and dirty, untracked and deleted
 inputs, relevant dependencies/configuration/toolchain/build mode and expected resource
