@@ -30,7 +30,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | Command               | What it does                                                                           |
 | --------------------- | -------------------------------------------------------------------------------------- |
 | `checklist`           | Inspect, verify or complete selected task checkboxes.                                  |
-| `repo-catalog`        | Verify minimal Markdown repository catalogs (read-only).                               |
+| `repo-catalog`        | Verify versioned JSON repository catalogs (read-only).                                 |
 | `trace`               | Append a canonical entry to an existing task trace.                                    |
 | `sync-progress`       | Regenerate task and epic summaries from checklists.                                    |
 | `plan-checklist-lint` | Check one task for duplicated plan/checklist action steps; warns above 50 Goal words.  |
@@ -90,8 +90,9 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 `pivan-harness repo-catalog verify <path>...` checks [Repository Catalog Schema v1](repo-catalog-schema.md)
 without writing. Success exits 0 silently; violations exit 1 with a bounded path/line
 diagnostic; usage errors exit 2. Catalogs allow only versioned JSON repository facts/doc
-links, reference links, saved CI setup and numbered advisory target objects. Move
-living rules into epic.md/content and remove obsolete prose.
+links, reference links, saved CI setup and numbered advisory target objects. Keep
+CI measurements in the task and living rules in epic.md/content. For an existing
+catalog, see [manual migration](repo-catalog-schema.md#manual-migration).
 `validate-harness` hard-fails on every existing invalid epic catalog; absent catalogs
 are valid. `create-epic --repo-catalog-file` verifies before any write/publication.
 Saved CI semantics are unchanged; all consumers require the JSON catalog.

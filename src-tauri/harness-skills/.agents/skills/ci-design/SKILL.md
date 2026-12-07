@@ -17,10 +17,10 @@ copy a mature product's pipeline or special hardening.
 ## Establish the budget before the topology
 
 Use the selected repository/base's targets in the epic's repository catalog.
-[epic](../epic/SKILL.md#repository-catalog-ci-targets) owns their numbered-grid
-convention and schema, separate from saved CI admission setup. Detailed measurements
-and status live in the grid's linked evidence, not catalog prose. If absent, ask the operator
-and record the answer there; never invent defaults or borrow another repository's.
+[epic](../epic/SKILL.md#repository-catalog-ci-targets) owns what to record in the
+catalog, separate from saved CI admission setup. Keep detailed measurements and
+status in the task. If targets are absent, ask the operator and save their answer
+in the catalog; never invent defaults or borrow another repository's.
 
 Design the push tier around its time-to-verdict targets per change profile and
 runner-minute cost target. Respect the chosen measure, percentile and observation

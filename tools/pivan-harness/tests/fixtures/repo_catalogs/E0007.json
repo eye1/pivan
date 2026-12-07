@@ -19,24 +19,18 @@
       "repositoryBase": "codexa-bh/ai-garmin-trainer / main",
       "profile": "CI / Validate",
       "target": "≤ 5 min",
-      "measure": "creation → Validate verdict incl. queue/setup/post; nearest-rank p90; first-attempt windows in evidence",
+      "measure": "creation → Validate verdict incl. queue/setup/post; nearest-rank p90; first-attempt windows",
       "setBy": "eye1",
-      "setOn": "2026-11-19",
-      "evidence": [
-        "[T0347](T0347-enforce-format-lint-dead-code-js-rust-python/trace.md)"
-      ]
+      "setOn": "2026-11-19"
     },
     {
       "number": 2,
       "repositoryBase": "codexa-bh/ai-garmin-trainer / main",
       "profile": "CI / Validate",
       "target": "≤ 5 runner-min/run",
-      "measure": "sum of actual job durations; per CI/Validate run; windows in evidence",
+      "measure": "sum of actual job durations; per CI/Validate run; windows",
       "setBy": "eye1",
-      "setOn": "2026-11-19",
-      "evidence": [
-        "[T0347](T0347-enforce-format-lint-dead-code-js-rust-python/trace.md)"
-      ]
+      "setOn": "2026-11-19"
     }
   ],
   "ciExpectations": {

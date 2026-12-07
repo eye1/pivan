@@ -60,9 +60,10 @@ move living epic rules to `epic.md`/`content/`, and delete obsolete history.
 
 The `ciTargets` array records advisory push time-to-verdict targets per change
 profile and cost in runner-minutes per run and/or period. Include measurement
-boundaries, percentile/window, setter/date and a link to the owning observations
-and status; keep detailed measurements outside the catalog. If absent during CI
-design or Optimize CI intake, ask the operator and save their answer; never invent
+boundaries, percentile or per-run cost, observation window, setter and date.
+Keep detailed measurements, exclusions and status in the task that produced them;
+do not link them from the catalog. If targets are absent during CI design or
+Optimize CI intake, ask the operator and save their answer; never invent
 or borrow targets. Saved CI admission setup stays separate: targets are not
 required checks or merge/wait gates. Optimize CI tasks read them when the operator
 runs one; ordinary execution needs no new targets questionnaire.

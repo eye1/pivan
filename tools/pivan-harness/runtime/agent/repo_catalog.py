@@ -10,7 +10,7 @@ CELL_LIMIT = 200
 ARRAY_LIMIT = 100
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 LINK = re.compile(r"\[[^\]\n]+\]\([^\s()]+(?:\([^\s()]*\)[^\s()]*)*\)")
-TARGET_FIELDS = {"number", "repositoryBase", "profile", "target", "measure", "setBy", "setOn", "evidence"}
+TARGET_FIELDS = {"number", "repositoryBase", "profile", "target", "measure", "setBy", "setOn"}
 
 
 def require(condition, reason):
@@ -77,12 +77,12 @@ def parse(raw):
     if "ciTargets" in value:
         array(value["ciTargets"])
         for number, target in enumerate(value["ciTargets"], 1):
+            if isinstance(target, dict):
+                require("evidence" not in target, "target evidence field is no longer supported; remove it")
             require(isinstance(target, dict) and target.keys() == TARGET_FIELDS
                     and type(target["number"]) is int and target["number"] == number, "invalid advisory target fields or numbering")
-            for field in TARGET_FIELDS - {"number", "evidence"}:
+            for field in TARGET_FIELDS - {"number"}:
                 text(target[field])
-            links(target["evidence"])
-            require(target["evidence"], "target evidence required")
             try:
                 require(re.fullmatch(r"\d{4}-\d{2}-\d{2}", target["setOn"]), "invalid target date")
                 date.fromisoformat(target["setOn"])

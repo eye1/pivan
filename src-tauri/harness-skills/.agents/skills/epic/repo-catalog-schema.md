@@ -37,12 +37,10 @@ remain required; feature or dirty catalogs are not merge authority.
 
 `ciTargets` is an optional array of objects with exactly these fields:
 `number` (integer, consecutive from 1), `repositoryBase`, `profile`, `target`,
-`measure`, `setBy`, `setOn` (real YYYY-MM-DD date), `evidence` (nonempty Markdown-link
-array). Other fields are strings. Preserve advisory text and links without
-interpretation. Measure briefly names boundary, percentile/per-run cost and window;
-evidence owns detailed observations, exclusions and status. Targets never become
-required checks, merge/wait gates or permission to skip quality. Ask for missing
-targets during CI design/Optimize CI, not ordinary execution; never invent or borrow.
+`measure`, `setBy`, and `setOn` (real YYYY-MM-DD date). All fields except `number`
+are strings. Preserve advisory text without interpretation. See [CI targets](SKILL.md#repository-catalog-ci-targets)
+for what to record. Targets never become required checks, merge/wait gates or
+permission to skip quality.
 
 ## Bounds and diagnostics
 
