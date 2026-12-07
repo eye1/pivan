@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { approveTaskChain, taskChainSnapshot } from "../services/taskStart";
+
+vi.mock("../services/taskStart", () => ({
+  approveTaskChain: vi.fn(),
+  taskChainSnapshot: vi.fn(),
+}));
 import { modelChoices } from "../features/session-interaction/adapters/modelChoices";
 import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
 
@@ -29,8 +35,6 @@ function renderStartDialog(opts?: {
   const dialog = (showApprovalOptions?: boolean) => (
     <StartTaskConfirmationDialog
       task={task}
-      saving={false}
-      error={null}
       onCancel={onCancel}
       onStart={onStart}
       showApprovalOptions={showApprovalOptions}
@@ -193,18 +197,36 @@ describe("KanbanStartTaskDialog — approval choices", () => {
     expect(onStart).toHaveBeenCalledExactlyOnceWith(undefined, undefined, { stayInKanban: false });
   });
 
-  it("submit button is disabled while saving", () => {
-    const task = makeTaskSummary({ id: "T0001", slug: "test-task" });
-    renderWithProviders(
-      <StartTaskConfirmationDialog
-        task={task}
-        saving={true}
-        error={null}
-        onCancel={vi.fn()}
-        onStart={vi.fn()}
-      />,
+  it("waits for declared chain approval and keeps a refusal inside the dialog", async () => {
+    const task = makeTaskSummary({
+      kanban: makeKanbanMetadata({ successor: "epics/E0001/T0002-next" }),
+    });
+    const chain = [{ taskPath: "/ws/epics/E0001/T0002-next", identity: "next", successor: null }];
+    vi.mocked(taskChainSnapshot).mockResolvedValue(chain);
+    let reject!: (reason: Error) => void;
+    vi.mocked(approveTaskChain).mockImplementationOnce(
+      () =>
+        new Promise((_done, fail) => {
+          reject = fail;
+        }),
     );
+    const onStart = vi.fn();
+    renderWithProviders(
+      <StartTaskConfirmationDialog task={task} onCancel={vi.fn()} onStart={onStart} />,
+    );
+    await screen.findByText("T0002-next");
+    const form = screen.getByRole("form");
+    fireEvent.submit(form);
+    expect(approveTaskChain).toHaveBeenCalledWith(chain);
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
+    expect(onStart).not.toHaveBeenCalled();
+    await act(async () => reject(new Error("Chain changed before approval")));
+    expect(form).toHaveTextContent("Chain changed before approval");
+    expect(screen.getByRole("button", { name: "Start task" })).toBeEnabled();
+    expect(onStart).not.toHaveBeenCalled();
 
-    expect(screen.getByText("Starting…")).toBeTruthy();
+    vi.mocked(approveTaskChain).mockResolvedValueOnce({ status: "applied" });
+    fireEvent.submit(form);
+    await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
   });
 });

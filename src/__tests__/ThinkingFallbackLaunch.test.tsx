@@ -129,8 +129,6 @@ describe("unverified preference submission and authoritative launch", () => {
         task={makeTaskSummary({
           kanban: makeKanbanMetadata({ hitlGates: { qaManualSmoke: false, reviewPr: true } }),
         })}
-        saving={false}
-        error={null}
         onCancel={vi.fn()}
         onStart={onStart}
       />,

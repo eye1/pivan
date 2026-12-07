@@ -107,7 +107,7 @@ When the questions are answered, the session writes the task: a plan, a checklis
 1. Open **Kanban** (⌘6) and find the card in **Intake**.
 2. Choose **Start task** on the card.
 3. A dialog opens. For a normal run, change nothing.
-4. Choose **Start task**.
+4. Choose **Start task**. Once the dialog's checks pass, it closes and the session starts in the background. If a chain check fails, the dialog stays open so you can review it.
 
 ![The Start task dialog](images/start-task-dialog.webp)
 
@@ -117,7 +117,9 @@ What the dialog offers:
 - **Approval options.** To choose where a run stops and waits for you, turn on **Show approval options at task start** in App Settings → Kanban. The choices start unchecked on tasks without saved approvals. When the setting is off, the dialog lists any saved approvals without letting you edit them; they still apply.
 - **Stay in Kanban.** Keeps you on the board; untick it to jump to the Cockpit when the session starts.
 
-The session appears in **AI Sessions** and opens in the **Cockpit**. From here the agent works on its own: it creates a worktree, writes the code and runs the checks. With GitHub it then opens a pull request, waits for CI and merges. The card moves across the board as it goes: **Implementation**, **Validation**, **Delivery**, **Done**.
+The session appears in **AI Sessions**, and the **Cockpit** opens unless you chose to stay on the board. If the launch fails, a dialog shows the reason wherever you are in Pivan. Choose **Close**, or **Open Start again** if the task can still start. Reopening won't launch anything until you confirm again.
+
+Once the session starts, the agent works on its own: it creates a worktree, writes the code and runs the checks. With GitHub it then opens a pull request, waits for CI and merges. The card moves across the board as it goes: **Implementation**, **Validation**, **Delivery**, **Done**.
 
 You do not have to watch. Three places tell you where things stand:
 

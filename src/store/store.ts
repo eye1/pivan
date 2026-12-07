@@ -10,6 +10,7 @@ import { uiPrefsSlice } from "./slices/uiPrefsSlice";
 import { recentsSlice } from "../features/editor/state/recentsSlice";
 import { modalSlice } from "../features/workspace/state/modalSlice";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
+import { kanbanStartDialogSlice } from "../features/kanban/state/kanbanStartDialogSlice";
 import { ciMonitorSlice } from "../features/monitoring/state/ciMonitorSlice";
 import { remoteCiMonitorSlice } from "../features/monitoring/state/remoteCiMonitorSlice";
 import { actionLogMiddleware } from "./middleware/actionLog";
@@ -29,6 +30,7 @@ export const store = configureStore({
     recents: recentsSlice.reducer,
     modal: modalSlice.reducer,
     piRpc: piRpcSlice.reducer,
+    kanbanStartDialog: kanbanStartDialogSlice.reducer,
     ciMonitor: ciMonitorSlice.reducer,
     remoteCiMonitor: remoteCiMonitorSlice.reducer,
   },

@@ -34,16 +34,12 @@ const APPROVAL_OPTIONS = [
 
 export function StartTaskConfirmationDialog({
   task,
-  saving: externalSaving,
-  error,
   onCancel,
   onStart,
   defaultStayInKanban = false,
   showApprovalOptions = false,
 }: {
   task: TaskSummary;
-  saving: boolean;
-  error: string | null;
   onCancel: () => void;
   onStart: (
     gates?: KanbanStartHitlGates,
@@ -64,9 +60,8 @@ export function StartTaskConfirmationDialog({
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
   const [chain, setChain] = useState<ChainNode[] | null>(null);
   const [approveChain, setApproveChain] = useState(true);
-  const [preparing, setPreparing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [chainError, setChainError] = useState<string | null>(null);
-  const saving = externalSaving || preparing;
   const declared = Boolean(task.kanban?.successor);
   useEffect(() => {
     if (!declared) return;
@@ -84,7 +79,7 @@ export function StartTaskConfirmationDialog({
   }, [declared, task.path]);
   const start = async () => {
     if (saving) return;
-    setPreparing(true);
+    if (declared) setSaving(true);
     try {
       if (declared) {
         if (approveChain) {
@@ -107,7 +102,7 @@ export function StartTaskConfirmationDialog({
     } catch (error) {
       setChainError(formatError(error, "approve task start"));
     } finally {
-      setPreparing(false);
+      if (declared) setSaving(false);
     }
   };
 
@@ -202,9 +197,7 @@ export function StartTaskConfirmationDialog({
           </p>
         ) : null}
 
-        {error || chainError ? (
-          <div className="kanban-transition-error">{error || chainError}</div>
-        ) : null}
+        {chainError ? <div className="kanban-transition-error">{chainError}</div> : null}
 
         <div className="kanban-transition-actions modal-actions">
           <label className="kanban-start-stay-choice">

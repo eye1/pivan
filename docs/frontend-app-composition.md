@@ -80,16 +80,14 @@ or board commands/toolbar markup:
   presentation. Its explicit values include `GitPreview`; it needs no Redux store,
   Kanban or session context. The shell retains Git selection and cleanup lifetime.
 - `app/EditorKanban.tsx` owns the board's cross-feature Redux reads and explicit
-  task/artifact/Start/Resume commands, and exports the filter/velocity toolbar.
-  Only hide-board, filter publication and remote-repair intent cross its shell
-  boundary. Start/Resume still unwrap and propagate rejections; feature workflows
-  and the confirmation dialog retain all admission and launch policy.
+  task/artifact/Start/Resume commands, and exports the filter/velocity toolbar and
+  the shell's Kanban Start failure dialog. Feature workflows and the confirmation
+  retain all admission and launch policy.
 - `app/hooks/useEditorKanban.ts` owns the landing anchor, filter-toolbar publication
-  and velocity visibility at the unconditional EditorArea lifetime. The anchor
-  still includes activation request identity: repeated explicit navigation leaves
-  the board, external facts do not. Actual filter values, including task age, stay
-  inside the existing board. Velocity is still rendered directly at its original
-  shell position, with no pass-through overlay component or additional provider.
+  and velocity visibility at App lifetime so the failure dialog can reopen the
+  board even when it is hidden. The anchor includes activation request identity:
+  repeated explicit navigation leaves the board, external facts do not. Actual
+  filter values stay in the board; Velocity stays in the editor shell.
 
 The session provider, its dock/fallback portal switching, draft state, component
 keys, DOM wrappers/classes and keyboard/native subscriptions are unchanged.

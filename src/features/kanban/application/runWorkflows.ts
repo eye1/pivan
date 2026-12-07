@@ -267,6 +267,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     successorRequestId,
     taskStartClaim,
     repairStartKey,
+    origin,
   }: KanbanStartRequest) {
     let claimToken: string | undefined;
     let launchAttempted = false;
@@ -613,7 +614,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           "finish",
           launchAttempted ? "uncertain" : "skipped",
         ).catch(preserveOriginalLaunchError);
-      facts.error(message);
+      if (origin !== "start-dialog") facts.error(message);
       throw message;
     } finally {
       if (claimToken && !launchAttempted) await kanbanStartClaim(task.path, claimToken);
