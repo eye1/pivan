@@ -1039,3 +1039,38 @@ def test_sync_progress_accepts_unique_short_epic_id(tmp_path: Path):
     (ws / "epics/E0007-other").mkdir()
     ambiguous = run("sync-progress", "E0007", "1", cwd=tmp_path, env=env)
     assert ambiguous.returncode == 1 and "matches 2 epic folders" in ambiguous.stderr
+
+
+def test_task_pr_resolves_repo_and_body_file_against_invoker_directory(tmp_path: Path):
+    git_env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
+
+    def git(cwd: Path, *args: str):
+        return subprocess.run(["git", *args], cwd=cwd, env=git_env, capture_output=True, text=True, check=True)
+
+    ws = workspace(tmp_path / "workspace")
+    primary = tmp_path / "primary checkout"
+    primary.mkdir()
+    git(primary, "init", "-q", "-b", "main")
+    (primary / "README.md").write_text("fixture\n")
+    git(primary, "add", "README.md")
+    git(primary, "commit", "-q", "-m", "fixture")
+    worktree = tmp_path / "worktree checkout"
+    git(primary, "worktree", "add", "-q", "-b", "task/t2003-feature", str(worktree), "main")
+    body = worktree / "pr body.md"
+    body.write_text("## Pivan task\n")
+    env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(ws))
+    env.pop("PIVAN_INVOKER_CWD", None)
+
+    def task_pr(cwd: Path, *args: str):
+        return run("--workspace", str(ws), "task-pr", *args, "--dry-run", cwd=cwd, env=env)
+
+    result = task_pr(worktree, "--repo", ".", "--title", "T2003 — helper", "--body-file", "pr body.md")
+    assert result.returncode == 0, result.stderr
+    assert f"Selected repository: {os.path.realpath(worktree)}" in result.stdout
+    assert "--head 'task/t2003-feature'" in result.stdout
+    assert f"--body-file '{os.path.realpath(body)}'" in result.stdout
+
+    refused = task_pr(primary, "--repo", ".", "--title", "T2003 — helper", "--body", "b")
+    assert refused.returncode == 1
+    assert f"(repository: {os.path.realpath(primary)}, branch: main)" in refused.stderr
