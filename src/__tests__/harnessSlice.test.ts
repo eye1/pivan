@@ -29,7 +29,13 @@ function reduce(
 }
 
 describe("harnessSlice — session lifecycle", () => {
-  it("keeps transient creator launch identity through same-session registration, not cockpit ID reuse or close", () => {
+  const createIntake = {
+    taskTypeLabel: "general task",
+    idea: "My request",
+    activityIdentityGeneration: 1,
+  };
+
+  it("keeps transient creator launch identity and intake through same-session registration, not cockpit ID reuse or close", () => {
     const register = (rpcSessionId: string) =>
       piRpcSessionRegistered({
         cockpitSessionId: 1,
@@ -42,12 +48,13 @@ describe("harnessSlice — session lifecycle", () => {
         cockpitSessionId: 1,
         rpcSessionId: "creator",
         label: "Create task · general task",
-        launchIdentity: { role: "creator", epicId: "E0005" },
+        launchIdentity: { role: "creator", epicId: "E0005", createIntake },
       }),
     );
     expect(reduce(state, register("creator")).piRpcSessionLaunchIdentityByCockpitId[1]).toEqual({
       role: "creator",
       epicId: "E0005",
+      createIntake,
     });
     expect(
       reduce(state, register("unknown")).piRpcSessionLaunchIdentityByCockpitId[1],

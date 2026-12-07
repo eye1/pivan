@@ -3,6 +3,8 @@ import { listTaskScreenshots, readTaskScreenshot } from "../services/workspace";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
+import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
+import { taskRemembered } from "../store/slices/sessionsSlice";
 import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
 import type { TaskGitStateView } from "../features/git/domain/taskGitState";
 import { renderWithProviders } from "./test-utils";
@@ -21,6 +23,7 @@ import {
   turnIdle,
   turnRunning,
   sessionConnecting,
+  sessionActivityIdentityChanged,
   responsePhaseChanged,
   textReceived,
   activityLoaded,
@@ -254,6 +257,107 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
 
   return { ...result, store };
 }
+
+describe("Cockpit Create request", () => {
+  const request = { name: "Create request" };
+
+  it("shows only the live creator's literal intake and replaces it with the task brief on assignment", () => {
+    const task = makeTaskSummary({ goalText: "The assigned task goal." });
+    const { store } = renderCockpit({
+      workspace: { summary: makePivanWorkspaceWithTasks([task]) },
+    });
+    const idea = "Improve the **summary**.\nKeep <strong>this</strong> literal.";
+    act(() => {
+      store.dispatch(sessionConnecting("creator-first"));
+      store.dispatch(sessionConnecting("creator-second"));
+      store.dispatch(
+        piRpcSessionRegistered({
+          cockpitSessionId: 1,
+          rpcSessionId: "creator-first",
+          launchIdentity: {
+            role: "creator",
+            createIntake: { taskTypeLabel: "Custom template", idea, activityIdentityGeneration: 1 },
+          },
+        }),
+      );
+      store.dispatch(
+        piRpcSessionRegistered({
+          cockpitSessionId: 2,
+          rpcSessionId: "creator-second",
+          launchIdentity: {
+            role: "creator",
+            createIntake: {
+              taskTypeLabel: "Friction scan",
+              idea: "",
+              activityIdentityGeneration: 1,
+            },
+          },
+        }),
+      );
+    });
+    expect(screen.queryByRole("button", request)).toBeNull();
+    act(() => {
+      store.dispatch(userLiveSessionChanged(1));
+    });
+    expect(screen.getByText("No live task")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", request));
+    const first = screen.getByRole("dialog", request);
+    expect(first.textContent).toBe(`Type: Custom template\n\n${idea}`);
+    expect(first.querySelector("strong")).toBeNull();
+
+    act(() => {
+      store.dispatch(userLiveSessionChanged(2));
+    });
+    expect(screen.queryByRole("dialog", request)).toBeNull();
+    const trigger = screen.getByRole("button", request);
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog", request).textContent).toBe(
+      "Type: Friction scan\n\nNo rough idea was given.",
+    );
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", request)).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(screen.getByText("No live task"));
+    expect(screen.queryByRole("dialog", request)).toBeNull();
+    act(() => {
+      store.dispatch(sessionActivityIdentityChanged("creator-second"));
+    });
+    expect(screen.queryByRole("button", request)).toBeNull();
+
+    act(() => {
+      store.dispatch(userLiveSessionChanged(1));
+    });
+    fireEvent.click(screen.getByRole("button", request));
+    expect(screen.getByRole("dialog", request).textContent).toContain(idea);
+    act(() => {
+      store.dispatch(taskRemembered({ sessionId: 1, taskPath: task.path }));
+    });
+    expect(screen.queryByRole("button", request)).toBeNull();
+    expect(screen.queryByRole("dialog", request)).toBeNull();
+    expect(screen.getByRole("button", { name: "Task brief" })).toBeTruthy();
+  });
+
+  it.each(["other", "epic", "task", "creator"] as const)(
+    "does not infer intake for a %s session from a Create-like label",
+    (role) => {
+      const { store } = renderCockpit();
+      act(() => {
+        store.dispatch(
+          piRpcSessionRegistered({
+            cockpitSessionId: 1,
+            rpcSessionId: "resumed-or-other",
+            label: "Create task · general task",
+            launchIdentity: { role },
+          }),
+        );
+        store.dispatch(userLiveSessionChanged(1));
+      });
+      expect(screen.getByText("No live task")).toBeTruthy();
+      expect(screen.queryByRole("button", request)).toBeNull();
+    },
+  );
+});
 
 it("projects confirmed tool-union timing without the removed live-status row", async () => {
   const { toolUseStarted, toolUseEnded, turnRunning, sessionConnected, userInputSent } =

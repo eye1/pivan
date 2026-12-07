@@ -18,6 +18,27 @@ export const selectCockpitTaskPath = createSelector(
   },
 );
 
+export const selectCockpitCreateRequest = createSelector(
+  [
+    (s: RootState) => s.harness.liveCockpitSessionId,
+    selectCockpitTaskPath,
+    (s: RootState) => {
+      const id = s.harness.liveCockpitSessionId;
+      return id === null ? undefined : s.harness.piRpcSessionLaunchIdentityByCockpitId?.[id];
+    },
+    (s: RootState) => {
+      const id = s.harness.liveCockpitSessionId;
+      const rpcId = id === null ? undefined : s.harness.piRpcSessionIdByCockpitId[id];
+      return (rpcId ? s.piRpc.sessions[rpcId]?.activityIdentityGeneration : undefined) ?? 0;
+    },
+  ],
+  (sessionId, taskPath, identity, generation) => {
+    if (sessionId === null || taskPath || identity?.role !== "creator") return null;
+    const intake = identity.createIntake;
+    return intake?.activityIdentityGeneration === generation ? { sessionId, intake } : null;
+  },
+);
+
 export const selectCockpitIsPlanning = createSelector(
   [
     (s: RootState) => s.harness.liveCockpitSessionId,
