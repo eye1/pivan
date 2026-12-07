@@ -22,7 +22,7 @@ import type { RootState } from "../store/store";
 import type { MarkdownMode, OpenTab } from "../shared/editorTabs";
 import { GitDiffViewer } from "../features/git/ui/GitDiffViewer";
 import { EditorKanbanBoard, EditorKanbanToolbar } from "../app/EditorKanban";
-import { useEditorKanban } from "../app/hooks/useEditorKanban";
+import type { useEditorKanban } from "../app/hooks/useEditorKanban";
 import { EmptyState } from "../sharedComponents";
 import {
   resolveTabMarkdownMode,
@@ -69,10 +69,9 @@ function selectedMainSurface(kanbanVisible: boolean, tab: OpenTab | null, active
   return null;
 }
 
-export function EditorArea() {
+export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanban> }) {
   const repairRemoteCi = useRemoteCiRepair();
   const dispatch = useAppDispatch();
-  const kanban = useEditorKanban();
   const { visible: showKanbanBoard, open: openKanbanBoard, hide: hideKanbanBoard } = kanban;
   const [showAbout, setShowAbout] = useState(false);
   const [showScheduler, setShowScheduler] = useState(false);

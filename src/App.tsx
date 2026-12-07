@@ -11,6 +11,8 @@ import { Sidebar } from "./surfaces/Sidebar";
 import { EditorArea } from "./surfaces/EditorArea";
 import { PiSessionShellProvider } from "./surfaces/PiSessionPanel";
 import { SessionRestore } from "./app/SessionRestore";
+import { EditorKanbanStartFailure } from "./app/EditorKanban";
+import { useEditorKanban } from "./app/hooks/useEditorKanban";
 import { WorkspaceSetupWizard } from "./features/onboarding/ui/WorkspaceSetupWizard";
 import { hydrateSelectedWorkspace } from "./features/workspace";
 
@@ -49,6 +51,7 @@ function App() {
   const startupGate = useStartupGateState(workspace?.root);
   useStartupWorkspaceDrift(workspace?.root);
   const mainAppAllowed = Boolean(workspace);
+  const kanban = useEditorKanban(mainAppAllowed);
   const showStartupReadiness = !workspace;
   const { sidebarWidth, workspaceLayoutRef, startSidebarResize } = useShellLayout();
 
@@ -169,11 +172,12 @@ function App() {
                 ▶
               </button>
 
-              <EditorArea />
+              <EditorArea kanban={kanban} />
             </div>
           ) : null}
         </main>
 
+        <EditorKanbanStartFailure openBoard={kanban.open} />
         <CreateEntryModal />
         <DeleteEntryModal />
         <RecentsPickerModal />

@@ -30,7 +30,13 @@ import { epicColourIdentity, epicPillColours } from "../../../shared/epicColours
 import { KanbanDetailRail } from "./KanbanDetailRail";
 import { KanbanFilterToggle } from "./KanbanFilters";
 import { StartTaskConfirmationDialog } from "./KanbanStartTaskDialog";
-import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/hooks";
+import {
+  startDialogClosed,
+  startDialogOpened,
+  startHandedOff,
+  startSettled,
+} from "../state/kanbanStartDialogSlice";
 import {
   kanbanStartPreferenceCommitted,
   kanbanDetailOpened,
@@ -87,6 +93,7 @@ export function KanbanBoardPane({
   ciMonitorRecordsByTaskPath?: Record<string, CiMonitorRecord>;
   onFilterToolbarStateChange?: (state: KanbanFilterToolbarState | null) => void;
 }) {
+  const store = useAppStore();
   const dispatch = useAppDispatch();
   const rpcSessionIdByCockpitId = useAppSelector(
     (state) => state.harness.piRpcSessionIdByCockpitId,
@@ -96,7 +103,7 @@ export function KanbanBoardPane({
   const defaultStayInKanban = useAppSelector((state) =>
     workspace?.root ? state.uiPrefs.kanbanStayInKanbanByWorkspace[workspace.root] === true : false,
   );
-  const dispatcherPendingRef = useRef(false);
+  const resumePendingRef = useRef(false);
   const persistedFilters = useMemo(() => loadKanbanFilterPrefs(), []);
   const [selectedEpicIds, setSelectedEpicIds] = useState<string[]>(
     () => persistedFilters.selectedEpicIds ?? [],
@@ -118,8 +125,12 @@ export function KanbanBoardPane({
   );
   const showApprovalOptions = useAppSelector(selectShowKanbanStartApprovalOptions);
   const detailTaskPath = useAppSelector((state) => selectKanbanDetailTaskPath(state, workspace));
-  const [startDialogTaskPath, setStartDialogTaskPath] = useState<string | null>(null);
-  const [dispatcherSaving, setDispatcherSaving] = useState(false);
+  const startDialogTaskPath = useAppSelector(({ kanbanStartDialog: { target } }) =>
+    target && target.workspaceRoot === workspace?.root ? target.taskPath : null,
+  );
+  const startPending = useAppSelector((state) => state.kanbanStartDialog.pending);
+  const [resumePending, setResumePending] = useState(false);
+  const dispatcherSaving = startPending || resumePending;
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
   const [localResumeSessionPathsByTaskPath, setLocalResumeSessionPathsByTaskPath] = useState<
     Record<string, { lookupKey: string; path: string | null }>
@@ -288,8 +299,9 @@ export function KanbanBoardPane({
       : "No Kanban cards match the current filters. Clear filters to bring cards back.";
 
   function openStartDialog(task: TaskSummary) {
+    if (!workspace || resumePendingRef.current) return;
     setDispatcherError(null);
-    setStartDialogTaskPath(task.path);
+    dispatch(startDialogOpened({ workspaceRoot: workspace.root, taskPath: task.path }));
   }
 
   async function startDispatcher(
@@ -298,12 +310,14 @@ export function KanbanBoardPane({
     sessionOverrides?: KanbanStartSessionOverrides,
     navigation?: KanbanStartNavigationOptions,
   ) {
-    if (!onStartDispatcher || dispatcherPendingRef.current) return;
-    dispatcherPendingRef.current = true;
-    const workspaceRoot = workspace?.root;
+    if (!workspace || !onStartDispatcher || resumePendingRef.current) return;
+    const { pending, target } = store.getState().kanbanStartDialog;
+    const workspaceRoot = workspace.root;
+    if (pending || target?.workspaceRoot !== workspaceRoot || target.taskPath !== task.path) return;
     const stayInKanban = navigation?.stayInKanban === true;
-    setDispatcherSaving(true);
+    dispatch(startHandedOff());
     setDispatcherError(null);
+    if (workspaceRoot) dispatch(kanbanStartPreferenceCommitted({ workspaceRoot, stayInKanban }));
     try {
       if (stayInKanban) {
         await onStartDispatcher(task, hitlGates, sessionOverrides, { stayInKanban });
@@ -312,30 +326,36 @@ export function KanbanBoardPane({
       } else {
         await onStartDispatcher(task, hitlGates);
       }
-      if (workspaceRoot) {
-        dispatch(kanbanStartPreferenceCommitted({ workspaceRoot, stayInKanban }));
-      }
-      setStartDialogTaskPath(null);
+      dispatch(startSettled(null));
     } catch (error) {
-      setDispatcherError(error instanceof Error ? error.message : String(error));
-    } finally {
-      dispatcherPendingRef.current = false;
-      setDispatcherSaving(false);
+      dispatch(
+        startSettled({
+          workspaceRoot,
+          taskPath: task.path,
+          taskId: task.id,
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      );
     }
   }
 
   async function resumeDispatcher(task: TaskSummary) {
-    if (!onResumeDispatcher || dispatcherPendingRef.current) return;
-    dispatcherPendingRef.current = true;
-    setDispatcherSaving(true);
+    if (
+      !onResumeDispatcher ||
+      resumePendingRef.current ||
+      store.getState().kanbanStartDialog.pending
+    )
+      return;
+    resumePendingRef.current = true;
+    setResumePending(true);
     setDispatcherError(null);
     try {
       await onResumeDispatcher(task);
     } catch (error) {
       setDispatcherError(error instanceof Error ? error.message : String(error));
     } finally {
-      dispatcherPendingRef.current = false;
-      setDispatcherSaving(false);
+      resumePendingRef.current = false;
+      setResumePending(false);
     }
   }
 
@@ -586,11 +606,9 @@ export function KanbanBoardPane({
           <StartTaskConfirmationDialog
             key={JSON.stringify([workspace.root, startDialogCard.task.path])}
             task={startDialogCard.task}
-            saving={dispatcherSaving}
-            error={dispatcherError}
             defaultStayInKanban={defaultStayInKanban}
             showApprovalOptions={showApprovalOptions}
-            onCancel={() => setStartDialogTaskPath(null)}
+            onCancel={() => dispatch(startDialogClosed())}
             onStart={(gates, sessionOverrides, navigation) =>
               void startDispatcher(startDialogCard.task, gates, sessionOverrides, navigation)
             }

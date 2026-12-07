@@ -159,6 +159,11 @@ describe("startGuidedCreateTaskSession", () => {
     expect(after.harness.piRpcSessionLaunchIdentityByCockpitId[42]).toEqual({
       role: "creator",
       epicId: "E0007",
+      createIntake: {
+        taskTypeLabel: "general task",
+        idea: delegatedRequest.input.idea,
+        activityIdentityGeneration: 1,
+      },
     });
     expect(piRpcSendInputMock).toHaveBeenCalledWith(
       "guided-create-task-request-abc",
@@ -188,6 +193,11 @@ describe("startGuidedCreateTaskSession", () => {
     expect(store.getState().harness.piRpcSessionLaunchIdentityByCockpitId[42]).toEqual({
       role: "creator",
       epicId: null,
+      createIntake: {
+        taskTypeLabel: "general task",
+        idea: intake.idea,
+        activityIdentityGeneration: 1,
+      },
     });
     expect(payload.prompt).toContain("Target: New epic intent");
     if (target.proposedEpicName) expect(payload.prompt).toContain(target.proposedEpicName);
@@ -595,10 +605,14 @@ describe("startGuidedCreateTaskSession", () => {
     const payload = await store
       .dispatch(
         startGuidedCreateTaskSession({
-          intake: { ...intake, idea: "", category: "remove-dormant-code" },
+          intake: { ...intake, idea: " \n ", category: "remove-dormant-code" },
         }),
       )
       .unwrap();
+    expect(
+      store.getState().harness.piRpcSessionLaunchIdentityByCockpitId[payload.cockpitSessionId]
+        ?.createIntake,
+    ).toEqual({ taskTypeLabel: "Remove dormant code", idea: "", activityIdentityGeneration: 1 });
     expect(payload.prompt).toContain(
       "Use the selected task type's guidance to begin clarification",
     );
@@ -709,7 +723,7 @@ describe("startGuidedCreateTaskSession", () => {
     store.dispatch(workspaceLoaded(workspace));
 
     const payload = await (store.dispatch as AppDispatch)(
-      startGuidedCreateTaskSession({ intake }),
+      startGuidedCreateTaskSession({ intake: { ...intake, idea: `  ${intake.idea}\n` } }),
     ).unwrap();
 
     expect(payload).toMatchObject({
@@ -754,6 +768,11 @@ describe("startGuidedCreateTaskSession", () => {
     expect(state.harness.piRpcSessionLaunchIdentityByCockpitId[42]).toEqual({
       role: "creator",
       epicId: "E0007",
+      createIntake: {
+        taskTypeLabel: "Improve architectural guardrails",
+        idea: intake.idea,
+        activityIdentityGeneration: 1,
+      },
     });
     expect(state.harness.liveCockpitSessionId).toBe(42);
     expect(state.uiPrefs.workspaceError).toBeNull();

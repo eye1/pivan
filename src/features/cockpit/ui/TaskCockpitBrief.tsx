@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-export function TaskCockpitBrief({ text }: { text: string }) {
+export function TaskCockpitBrief({ text, label = "Task brief" }: { text: string; label?: string }) {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLSpanElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverId = useId();
 
@@ -30,7 +30,7 @@ export function TaskCockpitBrief({ text }: { text: string }) {
         ref={triggerRef}
         type="button"
         className="task-cockpit-brief-trigger"
-        aria-label="Task brief"
+        aria-label={label}
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
         aria-haspopup="dialog"
@@ -46,7 +46,7 @@ export function TaskCockpitBrief({ text }: { text: string }) {
         <span
           id={popoverId}
           role="dialog"
-          aria-label="Task brief"
+          aria-label={label}
           className="task-cockpit-brief-popover"
         >
           {text}

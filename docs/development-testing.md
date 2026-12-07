@@ -133,7 +133,7 @@ sequencing, adaptive and [PR](#propose-a-change) obligations without unrelated c
 
 The default delivery split is **targeted local evidence for publication, required hosted success before merge**:
 
-- **Before pushing, opening or updating a PR**, run all new and changed tests, the affected and adjacent regressions, the impact-selected type/lint/build guards and the current applicable smoke. Review the whole branch, the incoming base, local dirty/untracked/renamed/deleted inputs and the toolchain/environment, and record why the selected set is sufficient. Hosted checks may still be pending at publication.
+- **Before pushing, opening or updating a PR**, run all new and changed tests, the affected and adjacent regressions, the impact-selected type/lint/build guards, `python3 scripts/check_no_comments.py` for any change touching a covered file type (`.ts .tsx .js .jsx .mjs .cjs .rs .py .sh .css .m`, tests included) and the current applicable smoke. Review the whole branch, the incoming base, local dirty/untracked/renamed/deleted inputs and the toolchain/environment, and record why the selected set is sufficient. Hosted checks may still be pending at publication.
 - **Unresolved substantive targeted failures and required smoke failures block publication** and route to diagnosis and repair.
 - **Full local CI is exceptional.** Record a concrete necessity, or an independently applicable explicit saved requirement, before invoking it. Classifier escalation, task type, base sync or a failed broad run alone does not mandate a full local suite or retry. Selecting a targeted set never claims a complete-profile pass.
 

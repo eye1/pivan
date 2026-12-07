@@ -4,6 +4,11 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "../surfaces/Sidebar";
 import { EditorArea } from "../surfaces/EditorArea";
+import { useEditorKanban } from "../app/hooks/useEditorKanban";
+
+function EditorAreaFixture() {
+  return <EditorArea kanban={useEditorKanban(true)} />;
+}
 import { ProjectTreePanel } from "../features/workspace/ui/ProjectTreePanel";
 import { EpicTaskGroup } from "../features/workspace/ui/EpicTaskGroup";
 import { summaryRefreshed } from "../features/workspace/state/workspaceSlice";
@@ -118,7 +123,7 @@ describe("catalog-bearing surface callback scopes", () => {
     const f = fixture();
     const view = render(
       <Provider stabilityCheck="always" store={f.store}>
-        <EditorArea />
+        <EditorAreaFixture />
       </Provider>,
     );
     const registrations = () =>

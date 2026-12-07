@@ -13,6 +13,21 @@ import type {
   KanbanStartNavigationOptions,
 } from "../domain/startIntent";
 import { getPivanStorageItem, setPivanStorageItem } from "../../../lib/pivanStorage";
+import { deriveSingleCardDispatcherEligibility } from "../index";
+import { deriveStartWorkflowEligibility } from "../model/kanbanWorkflow";
+import type { KanbanSessionTraceability } from "../model/kanbanScheduler";
+
+export function canShowKanbanCardStart(
+  task: TaskSummary,
+  traceability: Pick<KanbanSessionTraceability, "liveLinkedSession" | "resumeAvailable">,
+): boolean {
+  if (traceability.liveLinkedSession || traceability.resumeAvailable) return false;
+  if (!task.kanban) return deriveStartWorkflowEligibility(task).eligible;
+  return (
+    task.kanban.modeType === "Dispatcher-managed" &&
+    deriveSingleCardDispatcherEligibility(task).eligible
+  );
+}
 
 const KANBAN_FILTER_PREF_KEY = "kanban-filters";
 

@@ -2125,6 +2125,8 @@ describe("KanbanBoardPane", () => {
       fireEvent.click(checkbox);
     }
     fireEvent.click(shown.getByRole("button", { name: "Start task" }));
+    expect(screen.queryByRole("form", { name: "Kanban start task confirmation" })).toBeNull();
+    expect(within(card).getByRole("button", { name: "Start task" })).toBeDisabled();
     expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, {
       qaManualSmoke: true,
       reviewPr: true,

@@ -42,10 +42,6 @@ import { rememberAutomaticSessionName } from "../../features/session-launch/adap
 import { configureTaskAutostart } from "../../services/taskReady";
 import type { CreatorClaim } from "../../services/taskCreateSession";
 
-function sessionNameFor(intake: GuidedCreateTaskIntake) {
-  return `Create task · ${guidedCreateTaskCategoryLabel(intake)}`;
-}
-
 async function retainSessionUnlessCloseConfirmed(sessionId: string): Promise<string | undefined> {
   try {
     await piRpcCloseSession(sessionId);
@@ -84,7 +80,8 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
       const prompt =
         preparedPrompt?.prompt ??
         (await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }));
-      const sessionName = sessionNameFor(intake);
+      const taskTypeLabel = guidedCreateTaskCategoryLabel(intake);
+      const sessionName = `Create task · ${taskTypeLabel}`;
       let sessionImages = intake.images;
 
       return await launchGuidedSession(
@@ -156,6 +153,13 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
                 launchIdentity: {
                   role: "creator",
                   epicId: intake.target.mode === "existing" ? intake.target.epicId : null,
+                  createIntake: {
+                    taskTypeLabel,
+                    idea: intake.idea.trim(),
+                    activityIdentityGeneration:
+                      (getState() as RootState).piRpc.sessions[rpcSessionId]
+                        ?.activityIdentityGeneration ?? 0,
+                  },
                 },
               }),
             );

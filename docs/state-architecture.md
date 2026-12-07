@@ -193,8 +193,7 @@ Kanban Start/Resume sequencing lives in `features/kanban/application/` behind
 narrow capabilities. `features/kanban/state/kanbanThunks.ts` composes existing state
 owners and translates user landing; `features/kanban/events/` never dispatches UI
 intent. See [Kanban workflows](kanban-workflows.md) for failure ordering and the
-operator-approved saved-HITL preservation fix. No new slice or persisted selection
-is introduced.
+operator-approved saved-HITL preservation fix. Eligibility itself owns no state.
 
 ## Cockpit read-model boundary
 
@@ -299,6 +298,10 @@ Current root reducer entries are registered in `src/store/store.ts`. The table b
 | `piRpc`           | Pi RPC connection/running status, activity log, selected/effective model and thinking facts, selected-model thinking capabilities, streaming text/thinking/tool/question/error state | `src/features/session-interaction/state/piRpcSlice.ts`, `src/features/session-interaction/state/piRpcSelectors.ts`                       |
 | `ciMonitor`       | Existing task PR records plus the local harness Check snapshot and local sweep status/error                                                                                          | `src/features/monitoring/state/ciMonitorSlice.ts`, `src/features/monitoring/state/ciMonitorSelectors.ts`                                 |
 | `remoteCiMonitor` | Versioned protected-branch facts, finite task results, last-known receipt and remote sweep/error lifecycle                                                                           | `src/features/monitoring/state/remoteCiMonitorSlice.ts`, `src/features/monitoring/state/remoteCiMonitorSelectors.ts`                     |
+
+The `kanbanStartDialog` slice owns the transient Start target, pending handoff and
+failure shared between the board and app shell. It owns neither launch admission
+nor the persisted Stay in Kanban preference.
 
 The `sourceBrowser` slice independently owns the nonpersisted Sources catalog, shallow listings, request/error/generation lifecycle and controlled expansion/selection. It resets on workspace identity changes and has no watcher listeners. See [Sources browser](sources-browser.md) for refresh and capability ownership.
 
