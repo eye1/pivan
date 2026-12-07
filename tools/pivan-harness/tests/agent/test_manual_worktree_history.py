@@ -1,4 +1,5 @@
 import copy
+from datetime import datetime, timezone
 import hashlib
 import json
 
@@ -95,9 +96,14 @@ def preserved(resources, task):
             git(primary, "ls-remote", "--refs", "origin"))
 
 
-@pytest.mark.parametrize("shape", ["recovery", "supported-v1"])
+@pytest.mark.parametrize("shape", ["recovery", "supported-v1", "stale-running"])
 def test_supported_history_manual_remove_preserves_bytes_refs(resources, shape):
     task, data = recovered(resources) if shape == "recovery" else settled_v1(resources)
+    if shape == "stale-running":
+        data["ownerSession"] = "legacy-owner"
+        data["scheduler"].update(runState="running", lastHeartbeat=CLOSE["at"])
+        (task / "kanban.json").write_text(json.dumps(data))
+        commit(resources[0])
     before = preserved(resources, task)
     if shape == "recovery":
         with pytest.raises(ValueError):
@@ -113,7 +119,7 @@ def test_supported_history_manual_remove_preserves_bytes_refs(resources, shape):
 
 
 @pytest.mark.parametrize("case", ["reason-only", "bad-hash", "bad-identity", "bad-time", "missing-proof",
-    "reopen", "contradiction", "uncommitted", "admission", "owner", "lock", "ci", "stop", "pause", "shallow"])
+    "reopen", "contradiction", "uncommitted", "admission", "fresh-worker", "lock", "ci", "stop", "pause", "shallow"])
 def test_recovery_uncertainty_refuses_settlement_without_writing(workspace, monkeypatch, case):
     root, _, scratch = workspace
     task, data = recovered_documents(workspace)
@@ -126,7 +132,9 @@ def test_recovery_uncertainty_refuses_settlement_without_writing(workspace, monk
     elif case == "missing-proof": data["transitions"] = [suffix]
     elif case == "reopen": data["transitions"].append({"at": "2026-06-20T09:00:00Z", "toLane": "Coding", "fromLane": "Done", "reason": "Reopened"})
     elif case == "contradiction": data["currentLane"] = "Coding"
-    elif case == "owner": data["ownerSession"] = "live"
+    elif case == "fresh-worker":
+        data["scheduler"] = {**canonical()["scheduler"], "runState": "running",
+                             "lastHeartbeat": retention.iso(datetime.now(timezone.utc))}
     elif case == "lock": (task / ".lock").write_text("{}")
     elif case == "ci": data["remoteCi"] = {"activeRequests": [{}]}
     elif case == "stop": data["stopConditions"] = ["stop"]

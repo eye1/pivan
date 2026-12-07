@@ -13,7 +13,7 @@ import storage_remove
 from retention_workspace import NOW, git, retention
 from storage_roots import locate
 from task_resource_fence import maintenance
-from test_storage_report import LATER, POLICY, NoPullRequests, Uses, blob, classifier, close
+from test_storage_report import LATER, POLICY, NoPullRequests, Uses, blob, classifier, close, save_running_owner
 
 CLI = Path(__file__).resolve().parents[2] / "cli.py"
 
@@ -148,6 +148,19 @@ def test_symlinked_ancestor_tracked_files_and_repositories_are_kept(closed):
     git(root, "add", "-f", "scratch.noindex/loose-run/out.bin")
     assert "tracked by Git" in states(run(root, [root / "scratch.noindex/loose-run"]))[0][1]
     assert (root / "scratch.noindex/loose-run/out.bin").exists()
+
+
+def test_stale_closed_owner_allows_removal_but_not_while_fresh_probe_sees_use(closed):
+    root, task, scratch = closed
+    save_running_owner(task, NOW)
+    target = scratch / "app/target"
+    protected = removal(root)
+    protected.processes = lambda: Uses([target / "debug/binary"])
+    held = storage_remove.execute(root, [str(target)], removal=protected)
+    state, reason = states(held)[0]
+    assert state == "kept" and "in use" in reason and target.exists()
+    assert states(run(root, [target]))[0][0] == "removed"
+    assert not target.exists()
 
 
 def test_process_use_and_locked_owner_are_kept(closed):

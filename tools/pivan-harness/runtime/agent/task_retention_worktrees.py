@@ -280,7 +280,8 @@ def historical_null_reference(root, task, other, resource, repo, index, *, manua
         state = manual_settlement.read_task(root, other)
         if state[1] is None:
             raise ValueError("historical terminal nonownership is unavailable")
-        reason = manual_settlement.protected(other, state[1]) or manual_settlement.current_use(other)
+        checklist, metadata, _ = state
+        reason = manual_settlement.protected(other, metadata, checklist) or manual_settlement.current_use(other)
         if reason:
             raise ValueError(reason)
         if state[1]["repositories"][index] != repo:

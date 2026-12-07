@@ -71,7 +71,7 @@ def bulk_directory(path):
 
 
 class Owner:
-    def __init__(self, task):
+    def __init__(self, task, now):
         self.task = Path(task)
         self.checklist = None
         self.status = None
@@ -86,7 +86,7 @@ class Owner:
         except (OSError, ValueError, UnicodeError) as exc:
             self.error = f"owner task state unreadable: {exc}"[:300]
             return
-        self.protection = protection(self.task)
+        self.protection = protection(self.task, self.checklist, now)
 
     @property
     def terminal(self):
@@ -123,7 +123,7 @@ class Owner:
         return None, decision["eligibleAt"]
 
 
-def protection(task):
+def protection(task, checklist, now):
     from task_manual_settlement import protected
     path = task / "kanban.json"
     try:
@@ -132,14 +132,15 @@ def protection(task):
         metadata = json.loads(read_text(path)) if os.path.lexists(path) else None
         if metadata is not None and not isinstance(metadata, dict):
             return "malformed Kanban metadata"
-        return protected(task, metadata)
+        return protected(task, metadata, checklist, now=now)
     except (OSError, ValueError, UnicodeError, TypeError, AttributeError) as exc:
         return f"unreadable Kanban metadata: {exc}"[:200]
 
 
 class Tasks:
-    def __init__(self, workspace):
+    def __init__(self, workspace, now):
         self.workspace = Path(workspace)
+        self.now = now
         self.index = {}
         self.epics = set()
         self.owners = {}
@@ -162,7 +163,7 @@ class Tasks:
     def owner(self, task):
         task = Path(task)
         if task not in self.owners:
-            self.owners[task] = Owner(task)
+            self.owners[task] = Owner(task, self.now)
         return self.owners[task]
 
 
@@ -254,7 +255,7 @@ class Classifier:
         self.roots = roots
         self.now = now
         self.policy = policy
-        self.tasks = Tasks(roots.workspace)
+        self.tasks = Tasks(roots.workspace, now)
         self.processes = processes if processes is not None else ProcessUse()
         self.merged = merged if merged is not None else MergedPullRequests()
         self.listed_artifacts = shared_artifacts(roots.workspace)

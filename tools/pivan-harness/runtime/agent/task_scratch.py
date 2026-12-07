@@ -4,6 +4,8 @@ import os
 import re
 import stat
 
+from task_run_state import checklist_status, session_protects
+
 EPIC_ID = re.compile(r"^E[0-9]{4}-.+$")
 TASK_ID = re.compile(r"^T(?!0000)[0-9]{4}-.+$")
 WORKSPACE_SCRATCH_DIR = "scratch.noindex"
@@ -67,8 +69,7 @@ def protected_reason(task):
         return "execution lock present"
     try:
         text = (task / "checklist.md").read_text(encoding="utf-8")
-        statuses = re.findall(r"^(?:## Status:|\*\*Status:\*\*)\s*(.+)$", text, re.M)
-        if len(statuses) != 1 or statuses[0] not in ("✅ Done", "❌ Cancelled"):
+        if checklist_status(text) not in ("✅ Done", "❌ Cancelled"):
             return "unfinished or ambiguous checklist status"
         path = task / "kanban.json"
         if path.is_symlink():
@@ -80,11 +81,13 @@ def protected_reason(task):
             scheduler = data.get("scheduler") or {}
             if not isinstance(scheduler, dict):
                 return "malformed scheduler metadata"
-            if data.get("ownerSession") or scheduler.get("runState") not in (None, "succeeded", "stopped", "cancelled"):
+            if session_protects(data, text):
                 return "live or unresolved session/scheduler"
+            if (data.get("remoteCi") or {}).get("activeRequests"):
+                return "unresolved Remote CI work"
             if data.get("currentLane") not in (None, "Done"):
                 return "nonterminal Kanban lane conflicts with checklist"
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, AttributeError):
         return "unreadable or malformed task state"
     return None
 

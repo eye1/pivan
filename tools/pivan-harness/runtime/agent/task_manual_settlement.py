@@ -17,14 +17,14 @@ RECOVERY_0994 = "T0994 reviewed historical start recovery — checklist-created"
 STATUS = r"^(?:## Status:|\*\*Status:\*\*)\s*(.+)$"
 
 
-def protected(task, metadata):
+def protected(task, metadata, checklist, *, now=None):
     if metadata:
         scheduler = metadata.get("scheduler") or {}
         if (metadata.get("stopConditions") or metadata.get("pushback")
                 or metadata.get("targetReturnLane")
                 or scheduler.get("stopRequested") or scheduler.get("pauseRequested")):
             return "unresolved Stop/Pause/return/pushback"
-    return retention.protected(task, metadata)
+    return retention.protected(task, metadata, checklist, now=now)
 
 
 def current_use(task):
@@ -134,7 +134,7 @@ def read_task(root, task):
     if task_admitted and (not generation["terminalAt"]
             or any(instant(entry["at"]) > instant(generation["terminalAt"]) for entry in task_admitted)):
         raise ValueError("resource admission after retained settlement; current inactivity is uncertain")
-    reason = protected(task, metadata)
+    reason = protected(task, metadata, checklist)
     if reason:
         raise ValueError(reason)
     return checklist, metadata, [path_identity(task), history[0], admitted,

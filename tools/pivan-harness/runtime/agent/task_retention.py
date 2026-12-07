@@ -26,6 +26,7 @@ from task_retention_provenance import snapshot, terminal_transition
 from task_scratch import WORKSPACE_SCRATCH_DIR, EPIC_ID, TASK_ID, no_symlink_components, path_identity, task_scratch_path, task_workspace
 
 import task_retention_identity as identities
+from task_run_state import session_protects
 
 LEDGER = "retention-v1.json"
 REPORT_LIMIT = 200
@@ -186,13 +187,12 @@ def read_task(root, task, now=None, provenance=None, *, scheduled=False, scratch
     return checklist, metadata, [path_identity(task), revision, admitted, raw_terminal]
 
 
-def protected(task, metadata):
+def protected(task, metadata, checklist, *, now=None):
     if os.path.lexists(task / ".lock"):
         return "execution lock present"
     if metadata is None:
         return None
-    scheduler = metadata.get("scheduler") or {}
-    if metadata.get("ownerSession") or scheduler.get("runState") not in (None, "succeeded", "stopped", "cancelled"):
+    if session_protects(metadata, checklist, now=now):
         return "live or unresolved session/scheduler"
     if (metadata.get("remoteCi") or {}).get("activeRequests"):
         return "unresolved Remote CI work"
