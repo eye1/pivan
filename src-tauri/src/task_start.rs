@@ -488,6 +488,32 @@ impl Channel {
     }
 
     pub(crate) fn check_connection_recovery(&self, task: &str, rpc: &str) -> Result<(), String> {
+        self.check_continuation(task, rpc, |metadata| {
+            metadata["substate"] == "Running"
+                && !matches!(metadata["currentLane"].as_str(), Some("Done" | "Cancelled"))
+        })
+    }
+
+    pub(crate) fn check_auto_continue(
+        &self,
+        task: &str,
+        rpc: &str,
+        history: &str,
+    ) -> Result<(), String> {
+        if self.context.session_path.as_deref() != Some(history) {
+            return Err("Task session history changed".into());
+        }
+        self.check_continuation(task, rpc, |metadata| {
+            auto_continue_card(metadata, task, rpc, history)
+        })
+    }
+
+    fn check_continuation(
+        &self,
+        task: &str,
+        rpc: &str,
+        eligible: impl FnOnce(&Value) -> bool,
+    ) -> Result<(), String> {
         if self.invalidated
             || self.delegation_only
             || !self.worker_started
@@ -506,8 +532,7 @@ impl Channel {
             .ok_or("Current task run unavailable")?;
         if metadata["scheduler"]["runId"].as_str() != Some(run)
             || metadata["scheduler"]["runState"] != "running"
-            || metadata["substate"] != "Running"
-            || matches!(metadata["currentLane"].as_str(), Some("Done" | "Cancelled"))
+            || !eligible(&metadata)
             || metadata["hitlGates"]
                 .as_object()
                 .is_none_or(|gates| gates.values().any(|gate| gate != &Value::Bool(false)))
@@ -559,6 +584,36 @@ impl Channel {
         self.completion_enabled = false;
         Ok(())
     }
+}
+
+fn auto_continue_card(metadata: &Value, task: &str, rpc: &str, history: &str) -> bool {
+    let scheduler = &metadata["scheduler"];
+    matches!(
+        (
+            metadata["currentLane"].as_str(),
+            metadata["substate"].as_str()
+        ),
+        (Some("Coding" | "QA"), Some("Running"))
+            | (
+                Some("Review/PR"),
+                Some("Running" | "Delivering" | "PR open")
+            )
+    ) && scheduler["taskPath"].as_str() == Some(task)
+        && scheduler["piSessionPath"].as_str() == Some(history)
+        && scheduler["piSession"].as_str().is_some_and(|session| {
+            session == rpc
+                || session
+                    .split_once(" cockpit:")
+                    .is_some_and(|(id, cockpit)| id == rpc && cockpit.parse::<u32>().is_ok())
+        })
+        && ["stopRequested", "pauseRequested"]
+            .iter()
+            .all(|key| matches!(scheduler.get(*key), Some(Value::Null | Value::Bool(false))))
+        && metadata["hitlGates"].as_object().is_some_and(|gates| {
+            ["reviewPr", "qaManualSmoke", "deployRelease"]
+                .iter()
+                .all(|key| gates.get(*key) == Some(&Value::Bool(false)))
+        })
 }
 
 fn canonical_target(workspace: &Path, target: &str) -> Result<(), String> {

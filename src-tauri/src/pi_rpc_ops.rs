@@ -118,6 +118,15 @@ impl Drop for PiRpcSessionHandle {
 }
 
 impl PiRpcSessionHandle {
+    pub(crate) fn reset_auto_continue(&mut self) -> Result<(), String> {
+        self.recovery
+            .lock()
+            .map_err(|error| error.to_string())?
+            .auto_continue
+            .operator_input();
+        Ok(())
+    }
+
     pub(crate) fn terminate_child(&self) {
         if let Some(channel) = &self.start_channel {
             if let Ok(mut channel) = channel.lock() {
@@ -378,6 +387,8 @@ impl RpcGlobalState {
     }
 }
 
+#[path = "pi_live/auto_continue.rs"]
+pub(crate) mod auto_continue;
 #[path = "pi_live/commands.rs"]
 mod commands;
 #[path = "pi_live/connection_recovery.rs"]
@@ -1618,6 +1629,7 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
                             return Ok(StreamItem::Skip);
                         }
                     }
+                    self.auto_continue_response(&value);
                     let mut renewal = None;
                     if let Ok(mut sessions) = self.state.lock() {
                         if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
@@ -1703,6 +1715,9 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
                 .lock()
                 .map_err(|error| error.to_string())?
                 .settle(cancelled)?;
+        }
+        if !cancelled {
+            self.begin_auto_continue();
         }
         Ok(())
     }

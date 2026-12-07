@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
@@ -398,15 +399,19 @@ def main(selected_workspace: str | None = None) -> int:
     def before_write():
         invalidate(workspace, kanban_path.parent if (kanban_path.parent / "checklist.md").is_file() else None)
 
-    with admission(workspace):
-        if root_bookkeeping:
-            from task_completion import task_writer
-            try:
-                with task_writer(kanban_path.parent, workspace) as writer_state:
+    from task_completion import kanban_writer, task_writer
+    task = kanban_path.parent
+    canonical_task = (task.parent.parent == workspace / "epics"
+                      and re.fullmatch(r"E\d{4}-.+", task.parent.name)
+                      and re.fullmatch(r"T\d{4}-.+", task.name))
+    try:
+        with admission(workspace), kanban_writer(task) if canonical_task else nullcontext():
+            if root_bookkeeping:
+                with task_writer(task, workspace) as writer_state:
                     return apply_transition(args, kanban_path, before_write=before_write, writer_state=writer_state)
-            except (ValueError, OSError) as error:
-                raise SystemExit(f"kanban-transition: {error}") from error
-        return apply_transition(args, kanban_path, before_write=before_write)
+            return apply_transition(args, kanban_path, before_write=before_write)
+    except (ValueError, OSError) as error:
+        raise SystemExit(f"kanban-transition: {error}") from error
 
 
 def implementation_instant(value):

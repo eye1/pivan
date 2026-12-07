@@ -13,6 +13,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Default)]
 pub(crate) struct LiveRecovery {
     pub(super) connection: super::connection_recovery::SessionRecovery,
+    pub(super) auto_continue: super::auto_continue::Continuation,
     pub(crate) workspace: Option<String>,
     pub(crate) context: Option<PiRpcShellContextInput>,
     pub(crate) cockpit_id: u32,
@@ -160,6 +161,15 @@ impl LiveRecovery {
         ))
     }
 
+    pub(super) fn auto_continue_healthy(&self) -> bool {
+        !self.timing_closed
+            && !self.compacting
+            && self.invalid.is_none()
+            && self.question.is_none()
+            && self.tools.is_empty()
+            && !self.connection.blocks_auto_continue()
+    }
+
     pub(super) fn connection_history(&self) -> Option<String> {
         if self.timing_closed
             || self.running
@@ -176,7 +186,9 @@ impl LiveRecovery {
     }
 
     pub(crate) fn command(&mut self, value: &Value) {
-        self.connection.command(value);
+        if !self.auto_continue.command(value) {
+            self.connection.command(value);
+        }
         match value["type"].as_str().unwrap_or("") {
             "get_state" => {
                 if self.grouping_reads.len() == 32 {
@@ -208,6 +220,8 @@ impl LiveRecovery {
         wire_bytes: usize,
         measurement: Option<Snapshot>,
     ) -> bool {
+        let healthy = self.auto_continue_healthy();
+        self.auto_continue.turn.observe(&value, healthy);
         self.connection.observe(&value);
         if value["type"] == "response"
             && value["command"] == "get_state"

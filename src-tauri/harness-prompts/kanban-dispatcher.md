@@ -64,11 +64,9 @@ Then, as needed: `plan.md` for rationale; the epic `repos.json` and the reposito
 
 ## 5. Stopping and reporting
 
-Before ending with unfinished work, name the actual blocker, operator decision or operator-directed stop. Finishing a phase, writing a summary, routine debugging with a safe next step or a progressing CI wait are not reasons to stop.
+Before stopping, record the reason with `kanban-transition`: `needs-operator`, `blocked`, `ci-failed`, `validation-failed`, or `done` when finished. Otherwise Pivan may send `Continue from where you left off.` automatically. Phase boundaries, summaries, safe next steps and progressing CI are not reasons to stop.
 
-**Unfinished:** give one concise visible reply, without a separate Task handoff heading, presentation token or disclosure, following the shared stop-message rule. Include useful progress and remaining work when they help the decision. Preserve questionnaire-only transport when clarification is required.
-
-Do not append a routine PR/N/A, repository/branch/commit, validation-command, CI, smoke, inspector or worktree inventory. Keep remaining delivery obligations visible; include a relevant PR link or failed-check fact when it helps the decision. Persist technical evidence in task/PR state as usual.
+**Unfinished:** give one concise visible reply under the shared stop-message rule, without a Task handoff heading, token or disclosure. Keep remaining obligations visible; include progress, a PR link or a failed check only when it helps the decision. Keep technical evidence and inventories in task/PR state. Clarification remains questionnaire-only.
 
 **Done or Cancelled:** put `Task handoff` last, using the exact level-two heading `## Task handoff <!-- pivan-task-handoff: done -->`, or `cancelled` instead of `done` for an actual Cancelled judgment. This token controls disclosure presentation only: it is not lifecycle evidence or authority. Do not infer completion from a session ending, a finished phase or a merged PR. The handoff defaults expanded. Its first content line is `PR: <url>`, or `PR: N/A — <concrete reason>`. Include final task and Kanban state; repo, branch and base; commit SHAs; validation commands and results; CI/check state; smoke evidence or N/A reason; release-note decision; `task-finalize` `RESULT` and any pending or refused closing step, or `not run` with the reason if the command was not invoked; PR merge state; worktree/branch state; and the exact next action or gate. Report the lifecycle judgment separately from PR state, test results and open obligations. Cancelled is not Done and implies neither successful tests nor merged delivery.
 

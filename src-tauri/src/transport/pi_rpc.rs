@@ -334,6 +334,7 @@ pub(crate) fn pi_rpc_send_input(
                 .map_err(|e| e.to_string())?
                 .operator_input(&message)?;
         }
+        handle.reset_auto_continue()?;
     }
     handle.send_prompt_with_id(
         &message,

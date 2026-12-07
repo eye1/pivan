@@ -564,6 +564,9 @@
     "src/pi_protocol.rs": {
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
+    "src/pi_live/auto_continue_record.rs": {
+      "workspace_ops": "Resolve the selected workspace and record only the current Kanban worker's outcome using expected bytes; no launch or lifecycle authority."
+    },
     "src/pi_rpc_ops.rs": {
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
@@ -678,7 +681,7 @@
       "outer:resource-admission": "Hold native admission through the entire filesystem/Git/session operation.",
       "outer:task-authority": "Native session lifetime provisions/invalidates receipt, start-claim and successor channels and inherits the origin storage lease (T1020 seam); no command transport, cached consent or registry back-edge.",
       "outer:task-metadata": "Fresh runtime/association observations shared by native catalog and channel adapters.",
-      "outer:workspace": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
+      "outer:workspace": "Fresh selected-root observation, or the expected-content write for a verified current Kanban worker's automatic continuation record; no cached authorization."
     },
     "outer:readiness": {
       "outer:resource-admission": "T1429 retention-only native transport observations use shared pinned no-follow maintenance storage after helper termination; no lifecycle or deletion authority is added and the helper ledger is never written here.",

@@ -153,6 +153,98 @@ mod contract {
         c: PathBuf,
         channel: Channel,
     }
+    #[test]
+    fn auto_continue_requires_current_live_ungated_worker_in_an_eligible_lane() {
+        let mut fixture = Fixture::new();
+        let task = fixture.a.to_str().unwrap();
+        let history = "/session/a.jsonl";
+        let path = fixture.a.join("kanban.json");
+        let checklist = fixture.a.join("checklist.md");
+        let active = json!({
+            "currentLane": "Coding", "substate": "Running",
+            "hitlGates":{"qaManualSmoke":false,"reviewPr":false,"deployRelease":false},
+            "scheduler":{"runId":"run-1","runState":"running","taskPath":task,
+                "piSession":"rpc-1 cockpit:12","piSessionPath":history,"pauseRequested":null,"stopRequested":null}
+        });
+        fs::write(&checklist, "## Status: 🟡 In progress\n").unwrap();
+        write(&path, &active).unwrap();
+        assert!(fixture
+            .channel
+            .check_auto_continue(task, "rpc-1", history)
+            .is_err());
+        fixture.channel.worker_started();
+        for (lane, substate) in [
+            ("Coding", "Running"),
+            ("QA", "Running"),
+            ("Review/PR", "Delivering"),
+            ("Review/PR", "PR open"),
+        ] {
+            let mut card = active.clone();
+            card["currentLane"] = json!(lane);
+            card["substate"] = json!(substate);
+            write(&path, &card).unwrap();
+            assert!(
+                fixture
+                    .channel
+                    .check_auto_continue(task, "rpc-1", history)
+                    .is_ok(),
+                "{lane}/{substate}"
+            );
+        }
+        for (pointer, value) in [
+            ("/currentLane", json!("Done")),
+            ("/currentLane", json!("Cancelled")),
+            ("/currentLane", json!("Intake")),
+            ("/substate", json!("Runner merge pending")),
+            ("/scheduler/runState", json!("needs-operator")),
+            ("/scheduler/runState", json!("blocked")),
+            ("/scheduler/runState", json!("failed")),
+            ("/scheduler/runState", json!("succeeded")),
+            ("/scheduler/runState", json!("timeout")),
+            ("/scheduler/runId", json!("new run")),
+            ("/scheduler/taskPath", json!("/other")),
+            ("/scheduler/piSession", json!("rpc-10 cockpit:12")),
+            ("/scheduler/piSessionPath", json!("/other/session")),
+            ("/scheduler/pauseRequested", json!(true)),
+            ("/scheduler/stopRequested", json!(true)),
+            ("/hitlGates/qaManualSmoke", json!(true)),
+            ("/hitlGates/reviewPr", json!(true)),
+            ("/hitlGates/deployRelease", json!(true)),
+            ("/hitlGates", Value::Null),
+        ] {
+            let mut card = active.clone();
+            *card.pointer_mut(pointer).unwrap() = value;
+            write(&path, &card).unwrap();
+            assert!(
+                fixture
+                    .channel
+                    .check_auto_continue(task, "rpc-1", history)
+                    .is_err(),
+                "{pointer}"
+            );
+        }
+        write(&path, &active).unwrap();
+        assert!(fixture
+            .channel
+            .check_auto_continue(task, "another-rpc", history)
+            .is_err());
+        assert!(fixture
+            .channel
+            .check_auto_continue(task, "rpc-1", "/another-history")
+            .is_err());
+        fs::write(&checklist, "## Status: 🔴 Blocked\n").unwrap();
+        assert!(fixture
+            .channel
+            .check_auto_continue(task, "rpc-1", history)
+            .is_err());
+        fs::write(&checklist, "## Status: 🟡 In progress\n").unwrap();
+        fixture.channel.invalidate();
+        assert!(fixture
+            .channel
+            .check_auto_continue(task, "rpc-1", history)
+            .is_err());
+    }
+
     impl Fixture {
         fn new() -> Self {
             let root = tempfile::tempdir().unwrap();

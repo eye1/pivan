@@ -1990,6 +1990,14 @@
   box-shadow: 0 0 0 1px rgba(84, 138, 247, 0.24);
 }
 
+.app-setting-row .kanban-auto-continue-cap {
+  flex: 0 0 auto;
+  width: 4rem;
+  min-height: 2rem;
+  padding: 4px 8px;
+  font: inherit;
+}
+
 .app-setting-copy {
   display: flex;
   min-width: 0;

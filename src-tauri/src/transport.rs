@@ -1032,6 +1032,23 @@ pub(crate) async fn recheck_claude_code_subscription(
 }
 
 #[tauri::command]
+pub(crate) async fn get_kanban_auto_continue() -> Result<pi_rpc_ops::auto_continue::Settings, String>
+{
+    tauri::async_runtime::spawn_blocking(pi_rpc_ops::auto_continue::settings)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn save_kanban_auto_continue(
+    settings: pi_rpc_ops::auto_continue::Settings,
+) -> Result<pi_rpc_ops::auto_continue::Settings, String> {
+    tauri::async_runtime::spawn_blocking(move || pi_rpc_ops::auto_continue::save_settings(settings))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub(crate) async fn get_task_cleanup_preferences(
 ) -> Result<crate::task_cleanup_preferences::Preference, String> {
     tauri::async_runtime::spawn_blocking(crate::task_cleanup_preferences::get)

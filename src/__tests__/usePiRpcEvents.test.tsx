@@ -844,6 +844,28 @@ describe("usePiRpcEvents", () => {
     expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
   });
 
+  it("shows the Kanban auto-continue stop notice without restarting an idle session", async () => {
+    const store = configureStore({
+      reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },
+    });
+    store.dispatch(sessionConnecting("sid-1"));
+    renderHook(() => usePiRpcEvents("sid-1", null, store.dispatch as never, makeSetters()));
+    await flush();
+    const notice = "Stopped 3 times without a recorded blocker.";
+    act(() =>
+      handlers.progress?.({
+        sessionId: "sid-1",
+        eventType: "kanban_auto_continue",
+        message: notice,
+      }),
+    );
+    const session = store.getState().piRpc.sessions["sid-1"];
+    expect(session.isRunning).toBe(false);
+    expect(session.activityLog).toEqual(
+      expect.arrayContaining([expect.objectContaining({ type: "status", status: notice })]),
+    );
+  });
+
   it("accepts deferred work after settlement without reentrant start or duplicate git flush", async () => {
     const store = configureStore({
       reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },

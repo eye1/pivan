@@ -109,14 +109,17 @@ describe("dispatcher prompt structure and routing", () => {
     expect(prompt).not.toContain("Terminal handoff");
     const unfinished = prompt.split("**Unfinished:**")[1].split("**Done or Cancelled:**")[0];
     expect(unfinished).toContain("one concise visible reply");
-    expect(unfinished).toContain(
-      "without a separate Task handoff heading, presentation token or disclosure",
-    );
+    expect(unfinished).toContain("without a Task handoff heading, token or disclosure");
     expect(unfinished).toContain("shared stop-message rule");
-    expect(unfinished).toContain("useful progress and remaining work");
-    expect(unfinished).toContain("Preserve questionnaire-only transport");
-    expect(unfinished).toContain("remaining delivery obligations visible");
-    expect(unfinished).toContain("Persist technical evidence in task/PR state");
+    expect(unfinished).toContain("Clarification remains questionnaire-only");
+    expect(unfinished).toContain("Keep remaining obligations visible");
+    expect(unfinished).toContain("Keep technical evidence and inventories in task/PR state");
+    const stopRule = prompt.split(sections[4])[1].split("**Unfinished:**")[0];
+    expect(stopRule).toContain("Before stopping, record the reason with `kanban-transition`");
+    for (const phase of ["needs-operator", "blocked", "ci-failed", "validation-failed", "done"]) {
+      expect(stopRule).toContain(`\`${phase}\``);
+    }
+    expect(stopRule).toContain("`Continue from where you left off.` automatically");
     expect(unfinished).not.toContain("has not followed the session");
     expect(unfinished).not.toContain("never an invented cause");
     expect(prompt).not.toContain("pivan-task-handoff: unfinished");

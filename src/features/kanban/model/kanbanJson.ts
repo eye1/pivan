@@ -854,6 +854,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
           stopRequested: scheduler.stopRequested as boolean | null,
           stopReason: nullableString(scheduler.stopReason, "kanban.json.scheduler.stopReason"),
           lastOutcome: nullableString(scheduler.lastOutcome, "kanban.json.scheduler.lastOutcome"),
+          ...(scheduler.autoContinue === undefined ? {} : { autoContinue: scheduler.autoContinue }),
         }
       : null,
     warnings: strings(item.warnings, "kanban.json.warnings"),

@@ -204,6 +204,9 @@ function recordWorkerObservation(
     stopReason: normalizeSingleLine(request.stopReason) || null,
     lastOutcome: request.lastOutcome ?? null,
   };
+  if (previous?.runId !== request.runId || previous.piSession !== request.piSession) {
+    delete metadata.scheduler.autoContinue;
+  }
 }
 
 export function buildKanbanSchedulerFiles({
