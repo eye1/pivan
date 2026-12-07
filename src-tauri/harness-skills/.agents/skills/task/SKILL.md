@@ -108,7 +108,7 @@ Lifecycle judgment, test results, worker outcome and provider facts are independ
 
 Before closing a task as Done:
 
-1. Confirm from current provider facts (not cached Kanban labels) that **every PR required for the agreed delivery is merged**, and that the rest of the agreed work is finished. One merged PR does not finish a multi-PR task; local passes, an open PR or a structural "close-eligible" result are not merged delivery.
+1. Confirm from current provider facts (not cached Kanban labels) that **every PR required for the agreed delivery is merged**, and that the rest of the agreed work is finished. One merged PR does not finish a multi-PR task; local passes, an open PR or a structural "close-eligible" result are not merged delivery. Apply [reported-case and recurring-bug checks](task-execution.md#diagnosis-and-bounded-necessary-repair).
 2. If something blocks delivery, leave the task unfinished in its delivery stage with the exact PR, head, check facts, owner and next action. A session ending is not completion, and a progressing CI timeout is not a reason to stop.
 3. **Only the operator may explicitly accept completion with this particular unfinished delivery.** Record their decision, the remaining obligations and how they will be handled; `pivan-harness kanban-pr-disposition <task> --repo <name> --pr-number <n> --reason "..."` records an accepted unmerged PR. You cannot self-accept, and acceptance is never inferred from A3, Start, absent HITL gates, end-to-end instructions, runner acknowledgment, actor-name attribution or silence.
 
