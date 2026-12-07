@@ -88,6 +88,21 @@ fn grouping_uses_current_correlated_identity_and_rejects_switch_close_and_no_tas
     );
 }
 
+#[test]
+fn auto_continue_preserves_health_checks_before_settlement_clears_live_state() {
+    for event in [
+        json!({"type":"tool_execution_start", "toolName":"test", "toolCallId":"unfinished"}),
+        json!({"type":"extension_ui_request", "method":"input", "id":"question", "title":"Wait"}),
+        json!({"type":"compaction_start"}),
+    ] {
+        let mut live = LiveRecovery::default();
+        observe(&mut live, json!({"type":"agent_start"}));
+        observe(&mut live, event.clone());
+        observe(&mut live, json!({"type":"agent_settled"}));
+        assert!(!live.auto_continue.turn.take_ready(), "{event}");
+    }
+}
+
 fn observe(live: &mut LiveRecovery, value: Value) {
     let bytes = value.to_string().len();
     live.observe(value, bytes);

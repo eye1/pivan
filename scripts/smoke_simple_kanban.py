@@ -30,6 +30,7 @@ def main():
     parser.add_argument("--retention", action="store_true", help="prove lease-based cleanup during Start and Resume using disposable channels")
     parser.add_argument("--attributed", action="store_true", help="accept fixture completion with failed worker, open PR, unfinished work and malformed optional reports")
     parser.add_argument("--continuation", action="store_true", help="explicitly start a failed/blocked fixture, then Resume with changed saved gates and preserved failure")
+    parser.add_argument("--auto-continue", action="store_true", help="prove capped continuation, model escalation and no input after a recorded stop")
     parser.add_argument("--mechanical-readiness", action="store_true", help="inspect an incomplete packet through public CLI/app operations and Start with missing trace")
     args = parser.parse_args()
     root = args.scratch.resolve()
@@ -62,11 +63,15 @@ def main():
         (root / "start-lifecycle").touch()
         (root / "lifecycle-scenario").write_text("idle")
         lifecycle_tasks = [finalize(workspace / f"epics/E9999-test-epic/T{number:04d}-{slug}") for number, slug in ((7, "rejected-start"), (8, "bookkeeping-failure"), (9, "passive-actions"), (10, "start-again"))]
-    for fixture_task in (task, newer, *historical, conflicting, malformed, *lifecycle_tasks):
+    auto_tasks = []
+    if args.auto_continue:
+        (root / "auto-continue-scenario").touch()
+        auto_tasks = [finalize(workspace / "epics/E9999-test-epic/T0007-recorded-stop")]
+    for fixture_task in (task, newer, *historical, conflicting, malformed, *lifecycle_tasks, *auto_tasks):
         checklist = fixture_task / "checklist.md"
         checklist.write_text(checklist.read_text().replace("**Task creation state:**", f"**Created at:** {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}\n**Task creation state:**") + "\n## Phases\n\n### Phase 1 — Isolated smoke\n\n- [ ] Verify the isolated fixture.\n\n")
     canonical_kanban = runpy.run_path(str(REPO / "scripts/tests/test_kanban_session_transition.py"))["canonical_kanban"]
-    for start_target in (task, *lifecycle_tasks):
+    for start_target in (task, *lifecycle_tasks, *auto_tasks):
         start_metadata = canonical_kanban()
         start_metadata.update(currentLane="Intake", substate="Ready", scheduler=None)
         (start_target / "kanban.json").write_text(json.dumps(start_metadata, indent=2) + "\n")
@@ -168,6 +173,90 @@ def main():
     def capture(name):
         if not args.retention:
             bridge("capture-self", str(screenshots / name))
+
+    def auto_continue_smoke():
+        def start(target):
+            bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
+            selector = f'.kanban-card:has(.kanban-card-main[title*="{target.name[:5]}"]) .kanban-card-actions button:last-child'
+            bridge("wait-for-selector", selector, "10000")
+            bridge("click-selector", selector)
+            bridge("wait-for-selector", '.kanban-start-dialog button[type="submit"]:not(:disabled)', "10000")
+            bridge("click-selector", '.kanban-start-dialog button[type="submit"]')
+
+        bridge("click-selector", '[aria-label="App Settings"]')
+        cap = 'select[aria-label="Automatic continues"]'
+        bridge("wait-for-selector", cap + ':not(:disabled)', "10000")
+        bridge("set-input-value", cap, "1")
+        bridge("wait-for-selector", cap + ':not(:disabled)', "10000")
+        saved = run / "home/Library/Application Support/com.pivan.app/kanban-auto-continue.json"
+        wait(lambda: saved.exists() and json.loads(saved.read_text())["cap"] == 1, "native cap save")
+        assert saved.resolve().is_relative_to(run.resolve()) and not saved.is_symlink()
+        close = '.app-settings-modal > .modal-actions > button'
+        bridge("click-selector", close)
+        seeded = saved.with_suffix(".fixture")
+        seeded.write_text(json.dumps({"cap": 1, "escalationModel": {"provider": "fixture", "id": "escalation"}}))
+        seeded.replace(saved)
+        bridge("click-selector", '[aria-label="App Settings"]')
+        section = 'section[aria-labelledby="app-settings-kanban-title"]'
+        bridge("wait-for-text", "fixture/escalation", "10000", f'{section} .app-setting-value')
+        scroll = ".app-settings-scroll-body"
+        scroll_top = bridge("assert-selector", section)["bounds"]["y"] - bridge("assert-selector", scroll)["bounds"]["y"] - 12
+        bridge("scroll-selector", scroll, str(max(0, round(scroll_top))))
+        bridge("capture-self", str(screenshots / "01-kanban-settings.png"), section)
+        bridge("click-selector", close)
+        start(task)
+
+        def in_feed(text):
+            bridge("wait-for-text", text, "15000", ".pi-activity-feed")
+            bridge("scroll-selector", ".pi-activity-feed", "100000")
+
+        def collapse_initial_prompt():
+            bridge("wait-for-selector", ".pi-entry-initial-prompt > summary", "10000")
+            bridge("click-selector", ".pi-entry-initial-prompt[open] > summary")
+            bridge("wait-for-selector", ".pi-entry-initial-prompt:not([open])", "10000")
+
+        collapse_initial_prompt()
+        in_feed("Automatic continue 1/1")
+        first = state()
+        assert first["scheduler"]["autoContinue"]["model"] == "fixture/smoke"
+        capture("02-regular-continue.png")
+        (root / "release-auto-turn-2").touch()
+        in_feed("Automatic continue 2 on the escalation model")
+        escalated = state()["scheduler"]["autoContinue"]
+        assert escalated["count"] == 2 and escalated["model"] == "fixture/escalation" and escalated["escalated"]
+        capture("03-escalated-continue.png")
+        (root / "release-auto-turn-3").touch()
+        reason = "Stopped 3 times without a recorded blocker."
+        in_feed(reason)
+        capture("04-exhausted-continue.png")
+        stopped = state()
+        assert stopped["scheduler"]["runState"] == "running"
+        assert stopped["scheduler"]["lastOutcome"] == reason
+        assert stopped["handoffNextAction"] == first["handoffNextAction"]
+        assert stopped["scheduler"]["autoContinue"]["model"] == "fixture/escalation"
+        trace = (task / "trace.md").read_text()
+        assert "Automatic continue 1/1 (model fixture/smoke)" in trace
+        assert "Automatic continue 2/1 (model fixture/escalation, escalated)" in trace
+        assert reason in trace
+
+        gate_task = auto_tasks[0]
+        start(gate_task)
+        collapse_initial_prompt()
+        in_feed("Recorded operator wait.")
+        wait(lambda: json.loads((gate_task / "kanban.json").read_text())["scheduler"]["runState"] == "needs-operator", "recorded operator wait")
+        bridge("assert-selector", ".pi-activity-feed")
+        bridge("capture-self", str(screenshots / "05-recorded-operator-wait.png"))
+        gated = json.loads((gate_task / "kanban.json").read_text())
+        assert "autoContinue" not in gated["scheduler"]
+        prompts = [json.loads(line) for line in (root / "dispatched-prompts.jsonl").read_text().splitlines()]
+        first_history = stopped["scheduler"]["piSessionPath"]
+        second_history = gated["scheduler"]["piSessionPath"]
+        auto = [row for row in prompts if (row["requestId"] or "").startswith("pivan-auto-continue-")]
+        assert len(auto) == 2 and all(row["session"] == first_history and row["message"] == "Continue from where you left off." for row in auto)
+        assert len({row["requestId"] for row in auto}) == 2
+        assert len([row for row in prompts if row["session"] == second_history]) == 1
+        (root / "result.json").write_text(json.dumps({"result": "passed", "automatic": auto, "stopped": reason, "recordedWait": gated["scheduler"]["runState"]}, indent=2) + "\n")
+        print(f"PASS: two correlated continues on one session, escalation retained, final stop visible, recorded wait received no continuation; inspect {screenshots}")
 
     def lifecycle_smoke():
         original_checklists = {path: (path / "checklist.md").read_bytes() for path in (task, *lifecycle_tasks)}
@@ -275,6 +364,9 @@ def main():
         about = bridge("get-about-info")["about"]
         assert Path(about["workspaceRoot"]).resolve() == workspace
         assert about["buildMode"] == "development"
+        if args.auto_continue:
+            auto_continue_smoke()
+            return
         if args.start_lifecycle:
             lifecycle_smoke()
             return

@@ -223,6 +223,8 @@ pub fn run() {
             transport::get_claude_code_subscription,
             transport::save_claude_code_subscription,
             transport::recheck_claude_code_subscription,
+            transport::get_kanban_auto_continue,
+            transport::save_kanban_auto_continue,
             transport::get_task_cleanup_preferences,
             transport::save_task_cleanup_preferences,
             transport::start_task_retention_scheduler,

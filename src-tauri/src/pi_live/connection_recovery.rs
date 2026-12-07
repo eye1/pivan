@@ -28,6 +28,12 @@ pub(super) struct SessionRecovery {
     last_failure_at: u64,
 }
 impl SessionRecovery {
+    pub(super) fn blocks_auto_continue(&self) -> bool {
+        !ONLINE.load(Ordering::Acquire)
+            || self.policy.exhausted(now())
+            || self.pending.is_some() && self.acknowledgment != Some(true)
+    }
+
     pub(super) fn command(&mut self, value: &Value) {
         if self.pending.as_deref().is_some_and(|id| value["id"] == id) {
             return;

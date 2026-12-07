@@ -60,6 +60,17 @@ provider facts distinct from native notification wiring, actual OS wake and real
 provider behavior. Capture and inspect the changed/adjacent Session rendering using
 the common evidence recipe.
 
+## Kanban auto-continue
+
+Run `scripts/smoke_simple_kanban.py --auto-continue` with a fresh disposable
+instance and the usual scratch and port arguments (`--help` lists them). It saves
+cap 1 through App Settings and seeds a synthetic escalation model in the isolated
+profile because the fake Pi process is not a bundled model catalog. It then uses
+real Kanban Start and native settlement to verify two same-session inputs, the
+retained escalation model, an idle stop notice and no input after a recorded
+operator wait. Inspect the Settings and Session captures. This fixture does not
+exercise a real provider or catalog, and the launcher stops its owned app afterward.
+
 <a id="saved-operator-message-indicator-smoke-t1487"></a>
 
 ## Saved operator-message indicator smoke

@@ -1,0 +1,133 @@
+use super::Model;
+use chrono::{SecondsFormat, Utc};
+use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
+use serde_json::{json, Value};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
+    os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+};
+
+pub(super) struct Target {
+    path: PathBuf,
+    trace: File,
+    expected: String,
+    card: Value,
+    _writer: File,
+    _admission: crate::task_resource_fence::AdmissionLease,
+}
+
+impl Target {
+    pub(super) fn open(task: &str) -> Result<Self, String> {
+        let root = crate::workspace_ops::current_workspace_root()?;
+        let root = Path::new(&root);
+        let task = Path::new(task);
+        if task.canonicalize().map_err(|error| error.to_string())? != task {
+            return Err("Kanban task directory is not canonical".into());
+        }
+        let (epic_id, task_id) = pivan_domain::workspace::files::screenshot_task_parts(root, task)?;
+        let admission = crate::task_resource_fence::admit(root)?;
+        let mut scratch = root.to_path_buf();
+        for part in [WORKSPACE_SCRATCH_DIR, &epic_id[..5], &task_id[..5]] {
+            scratch.push(part);
+            match fs::create_dir(&scratch) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error.to_string()),
+            }
+            if scratch.canonicalize().map_err(|error| error.to_string())? != scratch {
+                return Err("Kanban writer directory is not canonical".into());
+            }
+        }
+        let writer = File::options()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+            .open(&scratch)
+            .map_err(|error| error.to_string())?;
+        writer
+            .try_lock()
+            .map_err(|error| format!("Kanban writer unavailable: {error}"))?;
+        let path = task.join("kanban.json");
+        let card_file = File::options()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&path)
+            .map_err(|error| error.to_string())?;
+        let trace = OpenOptions::new()
+            .append(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(task.join("trace.md"))
+            .map_err(|error| error.to_string())?;
+        if !card_file
+            .metadata()
+            .map_err(|error| error.to_string())?
+            .is_file()
+            || !trace
+                .metadata()
+                .map_err(|error| error.to_string())?
+                .is_file()
+        {
+            return Err("Kanban or trace is not a regular file".into());
+        }
+        let mut expected = String::new();
+        card_file
+            .take(1_048_577)
+            .read_to_string(&mut expected)
+            .map_err(|error| error.to_string())?;
+        if expected.len() > 1_048_576 {
+            return Err("Kanban record is oversized".into());
+        }
+        let card: Value = serde_json::from_str(&expected).map_err(|error| error.to_string())?;
+        if card["schemaVersion"] != 1 || !card["scheduler"].is_object() {
+            return Err("Unsupported Kanban scheduler record".into());
+        }
+        Ok(Self {
+            path,
+            trace,
+            expected,
+            card,
+            _writer: writer,
+            _admission: admission,
+        })
+    }
+
+    pub(super) fn record(
+        mut self,
+        count: u8,
+        cap: u8,
+        model: &Model,
+        escalated: bool,
+        reason: Option<&str>,
+    ) -> Result<(), String> {
+        let now = Utc::now();
+        let model = model.label();
+        let scheduler = &mut self.card["scheduler"];
+        scheduler["autoContinue"] = json!({
+            "count": count, "cap": cap, "model": model, "escalated": escalated,
+            "lastAt": now.to_rfc3339_opts(SecondsFormat::Secs, true), "stopReason": reason,
+        });
+        let entry = if let Some(reason) = reason {
+            scheduler["lastOutcome"] = json!(reason);
+            format!("Automatic continuation stopped after {count}/{cap} continues (model {model}): {reason}")
+        } else {
+            let escalation = if escalated { ", escalated" } else { "" };
+            format!("Automatic continue {count}/{cap} (model {model}{escalation})")
+        };
+        let content =
+            serde_json::to_string_pretty(&self.card).map_err(|error| error.to_string())? + "\n";
+        let result = crate::workspace_ops::write_workspace_file(
+            self.path.to_string_lossy().into_owned(),
+            content,
+            Some(self.expected),
+        );
+        let stamp = now.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M");
+        let trace_result = writeln!(
+            self.trace,
+            "\n### {stamp} — Kanban automatic continuation\n\n- {entry}"
+        )
+        .and_then(|_| self.trace.flush())
+        .map_err(|error| error.to_string());
+        result.and(trace_result)
+    }
+}

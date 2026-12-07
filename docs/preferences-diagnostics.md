@@ -84,6 +84,15 @@ new sessions pick up the choice.
 
 App Settings → AI sessions holds the **Reopen AI sessions on launch** toggle, on by default and stored as `pivan.restore-open-sessions`. Its behavior, record and skip rules are owned by [session launch workflows](session-launch-workflows.md#reopening-open-sessions-on-launch).
 
+### Kanban auto-continue
+
+In **App Settings → Kanban**, **Automatic continues** sets the number of regular
+attempts (0–10). An optional **Escalation model** adds one attempt after that limit,
+even when the number is 0. The default is 0 and no escalation model, which turns
+the feature off. Settings apply to all workspaces at the next eligible turn end.
+See [unrecorded stops](kanban-workflows.md#automatic-continuation-after-an-unrecorded-stop)
+for the stop rules and exclusions.
+
 <a id="deliberate-toolbar-details-t1530"></a>
 
 ## Deliberate toolbar details

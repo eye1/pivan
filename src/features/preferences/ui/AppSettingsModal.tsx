@@ -34,6 +34,7 @@ import { PiConfigSettingsSection } from "./PiConfigSettingsSection";
 import { CleanupSettingsSection } from "./CleanupSettingsSection";
 import { ClaudeCodeSubscriptionSection } from "./ClaudeCodeSubscriptionSection";
 import { WorkspaceSourceAvailableSetting } from "./WorkspaceSourceAvailableSetting";
+import { KanbanAutoContinueSettings } from "./KanbanAutoContinueSettings";
 
 export function AppSettingsModal({
   onClose,
@@ -450,6 +451,7 @@ export function AppSettingsModal({
                 onChange={(e) => dispatch(showKanbanStartApprovalOptionsSet(e.target.checked))}
               />
             </label>
+            <KanbanAutoContinueSettings />
           </section>
           <PiConfigSettingsSection focusOnOpen={initialSection === "pi"} />
         </div>

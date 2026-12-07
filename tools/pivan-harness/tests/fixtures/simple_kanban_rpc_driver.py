@@ -30,6 +30,8 @@ def run():
     name = "Simple rollback fixture"
     model = {"id": "smoke", "provider": "fixture", "name": "No provider", "contextWindow": 200000, "maxTokens": 4096, "reasoning": True, "input": ["text"], "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}
     running = threading.Event()
+    auto_scenario = (root / "auto-continue-scenario").exists()
+    escalation = {**model, "id": "escalation", "name": "Escalation fixture"}
 
     def emit(value):
         print(json.dumps(value), flush=True)
@@ -65,6 +67,29 @@ def run():
                 if time.monotonic() >= deadline:
                     raise RuntimeError("Start persistence did not finish")
                 time.sleep(.05)
+            if auto_scenario:
+                self_count = sum(json.loads(line)["session"] == str(session)
+                                 for line in (root / "workers.jsonl").read_text().splitlines())
+                if task.name.endswith("recorded-stop"):
+                    assert self_count == 1, "A recorded stop must receive no automatic input"
+                    declare("needs-operator", "Approve the disposable fixture's next step.")
+                    text = "Recorded operator wait."
+                else:
+                    assert self_count <= 3
+                    text = f"Fixture turn {self_count} on {model['id']}."
+                    if self_count > 1:
+                        deadline = time.monotonic() + 45
+                        while not (root / f"release-auto-turn-{self_count}").exists():
+                            if time.monotonic() >= deadline:
+                                raise RuntimeError("Controller did not inspect automatic continue")
+                            time.sleep(.05)
+                message = {"role": "assistant", "content": [{"type": "text", "text": text}], "stopReason": "stop", "timestamp": int(time.time() * 1000), "provider": model["provider"], "model": model["id"]}
+                append(session, {"type": "message", "id": str(uuid.uuid4()), "parentId": None, "timestamp": now, "message": message})
+                emit({"type": "message_end", "message": message})
+                running.clear()
+                emit({"type": "agent_end", "messages": [message]})
+                emit({"type": "agent_settled", "aborted": False})
+                return
             if not (root / "first-start").exists():
                 declare("qa", "Inspect the explicit QA lane.")
                 (root / "first-start").touch()
@@ -115,13 +140,23 @@ def run():
         kind = request.get("type")
         if kind == "prompt":
             append(root / "dispatched-prompts.jsonl", {"session": str(session), "requestId": request.get("id"), "message": request.get("message", "")})
+            recorded_stop = workspace / "epics/E9999-test-epic/T0007-recorded-stop"
+            if auto_scenario and str(recorded_stop) in request.get("message", ""):
+                task = recorded_stop
         data = {}
         if kind == "set_session_name":
             name = request["name"]
             append(session, {"type": "session_info", "id": str(uuid.uuid4()), "parentId": None, "timestamp": now, "name": name})
         elif kind == "get_state":
-            data = {"sessionName": name, "sessionFile": str(session), "sessionId": session.stem, "isStreaming": running.is_set(), "model": model, "thinkingLevel": "medium", "messageCount": 0}
-        elif kind == "get_available_models": data = {"models": [model]}
+            data = {"sessionName": name, "sessionFile": str(session), "sessionId": session.stem, "isStreaming": running.is_set(), "isCompacting": False, "pendingMessageCount": 0, "model": model, "thinkingLevel": "medium", "messageCount": 0}
+        elif kind == "get_available_models": data = {"models": [model, escalation] if auto_scenario else [model]}
+        elif kind == "set_model" and auto_scenario:
+            if request.get("provider") != "fixture" or request.get("modelId") not in {"smoke", "escalation"}:
+                emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Unknown fixture model"})
+                continue
+            if request["modelId"] == "escalation":
+                model = escalation
+            data = model
         elif kind == "get_available_thinking_levels": data = {"levels": ["off", "medium", "high"]}
         elif kind == "get_messages": data = {"messages": []}
         elif kind == "get_commands": data = {"commands": []}

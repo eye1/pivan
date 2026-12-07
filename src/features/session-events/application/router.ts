@@ -296,10 +296,15 @@ export function createPiRpcEventRouter(
 
     handleProgress(payload: PiRpcProgressPayload, receivedAt = clock.now()) {
       if (!shouldHandle(payload.sessionId)) return;
-      if (payload.eventType === "connection_recovery") {
+      if (["connection_recovery", "kanban_auto_continue"].includes(payload.eventType ?? "")) {
         facts.statusReceived({
           sessionId: payload.sessionId,
-          status: sanitizePiDiagnostic(payload.message ?? "Connection recovery"),
+          status: sanitizePiDiagnostic(
+            payload.message ??
+              (payload.eventType === "connection_recovery"
+                ? "Connection recovery"
+                : "Automatic continuation"),
+          ),
         });
         return;
       }

@@ -91,6 +91,9 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
       case "get_claude_code_subscription":
         expect(args).toBeUndefined();
         return { enabled: false, revision: 0, presence: "present", reason: null };
+      case "get_kanban_auto_continue":
+        expect(args).toBeUndefined();
+        return { cap: 0, escalationModel: null };
       case "get_task_cleanup_preferences":
         expect(args).toBeUndefined();
         return {
@@ -277,6 +280,9 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   });
   await waitFor(() => expect(sourceChoice).toBeEnabled());
   expect(sourceChoice).not.toBeChecked();
+  const autoContinue = within(settings).getByRole("combobox", { name: "Automatic continues" });
+  await waitFor(() => expect(autoContinue).toHaveValue("0"));
+  expect(autoContinue).toBeEnabled();
   fireEvent.click(
     within(settings).getByRole("checkbox", { name: "Show approval options at task start" }),
   );

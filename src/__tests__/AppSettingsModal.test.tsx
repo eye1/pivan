@@ -9,6 +9,7 @@ import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
 import { getWorkspaceAutoSync, setWorkspaceAutoSync } from "../services/git";
 import { getClaudeCodeSubscription } from "../services/claudeCodeSubscription";
+import { getKanbanAutoContinue, saveKanbanAutoContinue } from "../services/kanbanAutoContinue";
 import { getWorkspaceSourceAvailable, setWorkspaceSourceAvailable } from "../services/workspace";
 
 type UiPrefsState = ReturnType<typeof uiPrefsSlice.reducer>;
@@ -22,6 +23,10 @@ vi.mock("../services/claudeCodeSubscription", () => ({
   })),
   saveClaudeCodeSubscription: vi.fn(),
   recheckClaudeCodeSubscription: vi.fn(),
+}));
+vi.mock("../services/kanbanAutoContinue", () => ({
+  getKanbanAutoContinue: vi.fn(),
+  saveKanbanAutoContinue: vi.fn(),
 }));
 vi.mock("../services/taskRetention", () => ({
   getCleanupPreferences: vi.fn(async () => ({
@@ -97,6 +102,10 @@ function renderModal(preloadedState = {}) {
 
 beforeEach(() => {
   modelChoices.invalidate();
+  vi.mocked(getKanbanAutoContinue).mockReset().mockResolvedValue({ cap: 0, escalationModel: null });
+  vi.mocked(saveKanbanAutoContinue)
+    .mockReset()
+    .mockImplementation(async (settings) => settings);
   vi.mocked(getWorkspaceSourceAvailable).mockReset().mockResolvedValue(false);
   vi.mocked(setWorkspaceSourceAvailable).mockReset();
   vi.mocked(getClaudeCodeSubscription).mockResolvedValue({
@@ -819,6 +828,28 @@ describe("AppSettingsModal", () => {
     fireEvent.keyDown(window, { key: "Escape" });
 
     expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it("defaults auto-continue off and saves the limit and chosen escalation model", async () => {
+    renderModal();
+    const section = within(screen.getByRole("region", { name: "Kanban" }));
+    const cap = section.getByRole("combobox", { name: "Automatic continues" });
+    await waitFor(() => expect(cap).toHaveValue("0"));
+    expect(section.getByText("None")).toBeVisible();
+    expect(saveKanbanAutoContinue).not.toHaveBeenCalled();
+    fireEvent.change(cap, { target: { value: "1" } });
+    await waitFor(() => expect(cap).toHaveValue("1"));
+    fireEvent.click(section.getByRole("button", { name: "Choose model" }));
+    const picker = await screen.findByRole("dialog", { name: "Choose escalation model" });
+    fireEvent.click(await within(picker).findByText("anthropic/claude-sonnet"));
+    await waitFor(() => expect(section.getByText("anthropic/claude-sonnet")).toBeVisible());
+    expect(saveKanbanAutoContinue).toHaveBeenLastCalledWith({
+      cap: 1,
+      escalationModel: { provider: "anthropic", id: "claude-sonnet" },
+    });
+    fireEvent.click(section.getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(section.getByText("None")).toBeVisible());
+    expect(saveKanbanAutoContinue).toHaveBeenLastCalledWith({ cap: 1, escalationModel: null });
   });
 
   it("offers one opt-in Kanban Start visibility checkbox", () => {
