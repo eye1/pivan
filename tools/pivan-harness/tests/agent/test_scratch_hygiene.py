@@ -42,6 +42,65 @@ def node(base):
     return base
 
 
+def make_advisory_bulk(parent):
+    paths = (parent / "rust-tools", parent / "python-tools", parent / "Staged.app")
+    home, venv, app = paths
+    (home / "registry").mkdir(parents=True)
+    (home / ".package-cache").touch()
+    venv.mkdir()
+    (venv / "pyvenv.cfg").write_text("home = fixture")
+    (app / "Contents/build").mkdir(parents=True)
+    (app / "Contents/build/binary").write_bytes(b"fixture")
+    return paths
+
+
+def placement_findings(report):
+    return {row["path"]: row for row in report["findings"] if row["code"] == "rebuildable-bulk-outside-disposable"}
+
+
+@pytest.mark.parametrize("category", [None, "evidence", "disposable"])
+def test_recognized_bulk_placement_is_topmost_and_advisory(allocation, category):
+    _, task, scratch = allocation
+    parent = resolve(task, category, create=True) if category else scratch
+    paths = make_advisory_bulk(parent)
+    before = snapshot(scratch)
+    report = hygiene.inspect(task)
+    assert snapshot(scratch) == before
+    assert hygiene.exit_code(report) == 0 and not report["refuseClose"]
+    findings = placement_findings(report)
+    assert set(findings) == ({str(p.relative_to(scratch)) for p in paths} if category != "disposable" else set())
+    for path in paths if category != "disposable" else ():
+        entry = findings[str(path.relative_to(scratch))]
+        allocated = sum(f.stat().st_blocks * 512 for f in path.rglob("*") if f.is_file())
+        assert entry["severity"] == "warning" and f"{allocated} allocated bytes" in entry["detail"]
+    assert {row["classification"] for row in report["allocations"]} == {
+        f"verified-{category}" if category else "default-unclassified"
+    }
+
+
+def test_placement_warnings_cannot_exhaust_required_finding_budget(allocation, monkeypatch):
+    _, task, scratch = allocation
+    make_advisory_bulk(scratch)
+    advisory = hygiene.inspect(task, limits={"findings": 1})
+    assert advisory["complete"] and hygiene.exit_code(advisory) == 0
+    assert len(placement_findings(advisory)) == 1 and advisory["omittedFindings"] == 2
+
+    cargo(scratch / "target/debug")
+    inject_bulk(monkeypatch)
+    monkeypatch.setattr(hygiene, "ATTENTION", float("inf"))
+    guarded = hygiene.inspect(task, limits={"findings": 1})
+    assert guarded["complete"] and hygiene.exit_code(guarded) == 2
+    assert not placement_findings(guarded) and guarded["omittedFindings"] == 4
+
+
+def test_incomplete_placement_warning_reports_visited_lower_bound(allocation):
+    _, task, scratch = allocation
+    make_advisory_bulk(scratch)
+    report = hygiene.inspect(task, limits={"entries": 2})
+    assert hygiene.exit_code(report) == 3 and not report["refuseClose"]
+    assert "visited lower bound" in placement_findings(report)["Staged.app"]["detail"]
+
+
 def inject_bulk(monkeypatch):
     original = hygiene.sizes
     def measured(info):

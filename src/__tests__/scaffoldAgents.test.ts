@@ -160,6 +160,17 @@ describe("app-owned harness skill packaging", () => {
     expect(context).not.toContain("documentation");
   });
 
+  it("bundles disposable placement guidance for toolchains and staged apps", () => {
+    const path = resolve(bundleRoot, ".agents/skills/task/task-execution.md");
+    const placement = readFileSync(path, "utf8")
+      .split("## Shared smoke and resource placement\n")[1]
+      .split("\n## ")[0];
+    expect(placement).toMatch(/compact logs[^.]*`evidence\/`/);
+    expect(placement).toMatch(
+      /toolchain homes \(`CARGO_HOME`, Python venvs, package caches\), staged app or binary copies[^.]*`disposable\/`/,
+    );
+  });
+
   it("resolves task-entry routes to the packaged execution helper", () => {
     const taskRoot = resolve(bundleRoot, ".agents/skills/task");
     const entry = readFileSync(resolve(taskRoot, "SKILL.md"), "utf8");
