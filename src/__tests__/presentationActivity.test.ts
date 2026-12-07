@@ -78,7 +78,7 @@ it("moves a pending frame off RAF on blur and resumes pending work on refocus on
   expect(flush).toHaveBeenCalledTimes(2);
 });
 
-it("admits busy motion only inside the focused, no-reduced-motion rules", () => {
+it("pauses attached busy animations on inactivity and omits them for reduced motion", () => {
   const css = readAppCssWithImports();
   const gatedBlocks = [
     ...css.matchAll(
@@ -94,9 +94,16 @@ it("admits busy motion only inside the focused, no-reduced-motion rules", () => 
     [".button-spinner", "button-spinner-spin"],
   ];
   const ungated = gatedBlocks.reduce((remaining, block) => remaining.replace(block, ""), css);
+  const activeRule = /:root\[data-presentation-active\]\s*\{([^{}]*)\}/.exec(css);
+  expect(activeRule?.[1].trim()).toBe("--busy-animation-play-state: running;");
+  const rules = gatedBlocks.flatMap((block) => [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)]);
   for (const [selector, animation] of busyAnimations) {
-    const rule = gatedBlocks.find((block) => block.includes(`animation: ${animation} `));
-    expect(rule).toContain(`:root[data-presentation-active] ${selector}`);
+    const rule = rules.find(
+      ([, selectors, declarations]) =>
+        selectors.split(",").some((part) => part.trim() === selector) &&
+        declarations.includes(`animation: ${animation} `),
+    );
+    expect(rule?.[2]).toContain("animation-play-state: var(--busy-animation-play-state, paused);");
     expect(ungated).not.toContain(`animation: ${animation} `);
   }
 });
