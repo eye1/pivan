@@ -109,7 +109,6 @@ while [ $# -gt 0 ]; do
 done
 
 command -v git >/dev/null 2>&1 || fail "git is required but was not found in PATH"
-# pivan-harness runs this script from the workspace; PIVAN_INVOKER_CWD carries the directory the operator invoked from.
 if [ -n "${PIVAN_INVOKER_CWD:-}" ]; then
   CALLER_DIR="$PIVAN_INVOKER_CWD"
 elif ! CALLER_DIR=$(pwd -P 2>/dev/null); then
