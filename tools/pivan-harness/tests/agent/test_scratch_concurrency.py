@@ -219,7 +219,7 @@ categories.resolve(task, 'disposable', create=True)
         _, error = process.communicate(timeout=10)
         assert process.returncode == 17, error
     before = snapshot(scratch)
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(ValueError, match="was not created by task-scratch"):
         resolve(task, "disposable", create=True)
     assert snapshot(scratch) == before
     assert resolve(peer(task), "evidence", create=True).is_dir()
