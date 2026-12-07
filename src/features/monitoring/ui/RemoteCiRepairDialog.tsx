@@ -171,7 +171,6 @@ export function RemoteCiRepairDialog({
         overrides,
       );
       if (current === generation.current) {
-        // A confirmed Start closes the dialog silently; other outcomes stay visible.
         if (created.start.state === "confirmed") onClose();
         else setResult(created);
       }
