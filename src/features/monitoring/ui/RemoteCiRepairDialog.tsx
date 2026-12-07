@@ -170,7 +170,11 @@ export function RemoteCiRepairDialog({
         () => current === generation.current,
         overrides,
       );
-      if (current === generation.current) setResult(created);
+      if (current === generation.current) {
+        // A confirmed Start closes the dialog silently; other outcomes stay visible.
+        if (created.start.state === "confirmed") onClose();
+        else setResult(created);
+      }
     } catch (cause) {
       if (current === generation.current) setError(String(cause));
     } finally {

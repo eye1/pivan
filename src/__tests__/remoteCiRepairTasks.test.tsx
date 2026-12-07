@@ -69,7 +69,7 @@ const result: RemoteCiRepairResult = {
   taskId: "T0999",
   taskPath: "/ws/repair",
   publication: { state: "published" },
-  start: { state: "confirmed", message: "Normal Start confirmed" },
+  start: { state: "confirmed" },
   replayed: false,
   nextAction: "Inspect exact task/session",
 };
@@ -135,10 +135,10 @@ describe("explicit protected whole-run repair", () => {
         undefined,
       ),
     );
-    expect(await screen.findByRole("status", { name: "Repair outcome" })).toHaveTextContent(
-      "T0999 · published · confirmed: Normal Start confirmed",
-    );
-    expect(screen.queryByRole("button", { name: /only/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(indicator()).toHaveFocus();
+    expect(screen.queryByRole("status", { name: "Repair outcome" })).toBeNull();
+    expect(screen.queryByText(/Normal Start confirmed/)).toBeNull();
   });
   it("discards pending inspection when the protected run changes", async () => {
     let resolve!: (inspection: RemoteCiRepairInspection) => void;
@@ -182,8 +182,7 @@ describe("explicit protected whole-run repair", () => {
         { model: { provider: "fixture", id: "repair" }, thinkingLevel: "high" },
       ),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(indicator()).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await inspect();
     expect(inspectRemoteCiRepair).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("button", { name: "Choose thinking override" })).toBeDisabled();
@@ -378,7 +377,9 @@ describe("explicit protected whole-run repair", () => {
     expect(dialog()).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Creating repair…" }));
     expect(onRepair).toHaveBeenCalledTimes(1);
-    await act(async () => resolve(result));
+    await act(async () =>
+      resolve({ ...result, start: { state: "refused", message: "Start refused." } }),
+    );
     expect(within(dialog()).getByRole("button", { name: "Close" })).toBeEnabled();
   });
   it("invalidates an in-flight create instead of retargeting the new run", async () => {
@@ -421,6 +422,19 @@ describe("explicit protected whole-run repair", () => {
       expect(onRepair).toHaveBeenCalledTimes(1);
     },
   );
+  it("a refused Start stays visible in the dialog and does not close it", async () => {
+    const onRepair = vi.fn().mockResolvedValue({
+      ...result,
+      start: { state: "refused", message: "Provider refused the Start." },
+    });
+    render(indicatorView(onRepair));
+    await inspect();
+    fireEvent.click(screen.getByRole("button", { name: "Create and start repair" }));
+    expect(await screen.findByRole("status", { name: "Repair outcome" })).toHaveTextContent(
+      "refused: Provider refused the Start.",
+    );
+    expect(dialog()).toBeVisible();
+  });
   it("published-but-unstarted outcome keeps task/session recovery visible", async () => {
     const onRepair = vi.fn().mockResolvedValue({
       ...result,

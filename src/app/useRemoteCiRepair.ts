@@ -59,7 +59,6 @@ export function useRemoteCiRepair(): RemoteCiRepairHandler {
         ...result,
         start: {
           state: "confirmed",
-          message: "Normal Start confirmed. Open this repair task's linked AI Session.",
         },
       };
     } catch (cause) {
