@@ -5,7 +5,7 @@ resolver = "2"
 
 [package]
 name = "pivan"
-version = "0.5.11"
+version = "0.5.12"
 description = "Pivan desktop engineering workspace"
 authors = ["Ivan Mlinaric"]
 edition = "2021"
