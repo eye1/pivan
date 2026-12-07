@@ -50,6 +50,7 @@ function setup(onStart = vi.fn(async () => {}), root = rootA) {
     store,
     onStart,
     switchWorkspace: (next: string) => result.rerender(board(next)),
+    hideBoard: () => result.rerender(<div />),
   };
 }
 function open() {
@@ -69,7 +70,7 @@ async function closed() {
 
 beforeEach(() => localStorage.clear());
 
-describe("successful Start workspace preference", () => {
+describe("Start handoff workspace preference", () => {
   it("orders footer controls as Stay in Kanban, Cancel, Start task", () => {
     setup();
     const checkbox = open();
@@ -84,7 +85,7 @@ describe("successful Start workspace preference", () => {
     expect(checkbox).toBeChecked();
   });
 
-  it("defaults off, saves checked only on success, restores across tasks/restart and commits false", async () => {
+  it("defaults off, saves checked on handoff, restores across tasks/restart and commits false", async () => {
     const result = setup();
     const checkbox = open();
     expect(checkbox).not.toBeChecked();
@@ -95,6 +96,7 @@ describe("successful Start workspace preference", () => {
     expect(result.onStart).toHaveBeenCalledWith(task, undefined, undefined, {
       stayInKanban: true,
     });
+    await waitFor(() => expect(result.store.getState().kanbanStartDialog.pending).toBe(false));
     expect(open()).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     result.unmount();
@@ -104,10 +106,11 @@ describe("successful Start workspace preference", () => {
     submit();
     await closed();
     expect(JSON.parse(localStorage.getItem(key)!)[rootA]).toBe(false);
+    await waitFor(() => expect(restarted.store.getState().kanbanStartDialog.pending).toBe(false));
     expect(open()).not.toBeChecked();
   });
 
-  it("does not save Cancel or failed Start and discards cancelled drafts", async () => {
+  it("discards cancelled drafts but retains the preference when the background start fails", async () => {
     localStorage.setItem(key, JSON.stringify({ [rootA]: true }));
     const result = setup(
       vi.fn(async () => {
@@ -119,14 +122,18 @@ describe("successful Start workspace preference", () => {
     expect(open()).toBeChecked();
     fireEvent.click(screen.getByRole("checkbox", { name: "Stay in Kanban" }));
     submit();
-    await screen.findByText("late startup failure");
-    expect(result.store.getState().uiPrefs.kanbanStayInKanbanByWorkspace[rootA]).toBe(true);
-    expect(JSON.parse(localStorage.getItem(key)!)[rootA]).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(open()).toBeChecked();
+    expect(screen.queryByRole("form")).toBeNull();
+    await waitFor(() =>
+      expect(result.store.getState().kanbanStartDialog.failure?.message).toBe(
+        "late startup failure",
+      ),
+    );
+    expect(result.store.getState().uiPrefs.kanbanStayInKanbanByWorkspace[rootA]).toBe(false);
+    expect(JSON.parse(localStorage.getItem(key)!)[rootA]).toBe(false);
+    expect(open()).not.toBeChecked();
   });
 
-  it("locks pending choice, prevents duplicate starts and saves to the captured workspace after switching", async () => {
+  it("closes before the start settles, prevents duplicate starts across board remount and scopes the preference", async () => {
     let resolve!: () => void;
     const onStart = vi.fn(
       () =>
@@ -137,27 +144,27 @@ describe("successful Start workspace preference", () => {
     const result = setup(onStart);
     fireEvent.click(open());
     submit();
-    expect(screen.getByRole("checkbox", { name: "Stay in Kanban" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
-    submit();
-    expect(onStart).toHaveBeenCalledTimes(1);
-    result.switchWorkspace(rootB);
-    act(() => resolve());
-    await closed();
+    expect(screen.queryByRole("form")).toBeNull();
     expect(result.store.getState().uiPrefs.kanbanStayInKanbanByWorkspace).toEqual({
       [rootA]: true,
     });
+    result.hideBoard();
+    result.switchWorkspace(rootB);
+    const start = screen.getByRole("button", { name: "Start task" });
+    expect(start).toBeDisabled();
+    fireEvent.click(start);
+    expect(onStart).toHaveBeenCalledTimes(1);
+    await act(async () => resolve());
+    expect(result.store.getState().kanbanStartDialog.failure).toBeNull();
     expect(open()).not.toBeChecked();
     submit();
-    act(() => resolve());
-    await closed();
+    await act(async () => resolve());
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ [rootA]: true, [rootB]: false });
     result.switchWorkspace(rootA);
     expect(open()).toBeChecked();
   });
 
-  it("retains successful preference when navigation unmounts the board before fulfillment", async () => {
+  it("retains the handed-off preference when navigation unmounts the board before fulfillment", async () => {
     let resolve!: () => void;
     const result = setup(
       vi.fn(

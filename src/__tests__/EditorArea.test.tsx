@@ -8,6 +8,7 @@ import { openIndicatorDetails, renderWithProviders } from "./test-utils";
 import { chartLatest, chartPoints, resetMemoryChartMock } from "./factories/memoryChartMock";
 vi.mock("echarts/core", async () => (await import("./factories/memoryChartMock")).echartsCoreMock);
 import { EditorArea } from "../surfaces/EditorArea";
+import { useEditorKanban } from "../app/hooks/useEditorKanban";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import type { GitRepoStatus } from "../shared/git";
 import type { OpenTab, MarkdownMode } from "../shared/editorTabs";
@@ -369,16 +370,14 @@ vi.mock("../features/git/state/explicitCleanup", () => ({
 
 const WORKSPACE_CI_ERROR_PERSISTENCE_DELAY_MS = 60_000;
 
+function EditorAreaFixture() {
+  const kanban = useEditorKanban(true);
+  return React.createElement(EditorArea, { kanban });
+}
+
 function renderEditorArea(store = createTestStore()) {
-  const setIsWhatsLeftExpanded = vi.fn();
   return {
-    ...renderWithProviders(
-      React.createElement(EditorArea, {
-        isWhatsLeftExpanded: false,
-        setIsWhatsLeftExpanded,
-      }),
-      { store },
-    ),
+    ...renderWithProviders(React.createElement(EditorAreaFixture), { store }),
     store,
   };
 }

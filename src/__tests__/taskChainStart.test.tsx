@@ -29,8 +29,6 @@ function render() {
         path: chain[0].taskPath,
         kanban: makeKanbanMetadata({ successor: "epics/E0005-test/T0002-next" }),
       })}
-      saving={false}
-      error={null}
       onCancel={vi.fn()}
       onStart={onStart}
     />,

@@ -58,7 +58,7 @@ Five columns, in order:
 
 **Cards** show the task, its checklist progress and the state of its session. A card can carry a badge: **Blocked**, **Needs operator**, **CI failed**, **QA failed**, **Done · PR open**, or a lock when a session holds the task. Each card has **Details**, and **Start task** or **Resume task** depending on its state.
 
-**Start task** opens a confirmation dialog before anything runs. It offers a model and thinking-level override for this run, optional points where the run stops and waits for you (none is ticked by default), and **Stay in Kanban** to remain on the board.
+**Start task** opens a confirmation dialog for model and thinking overrides, optional approvals, and **Stay in Kanban**. The dialog closes as the launch begins in the background. See [Starting a task and following it](user-guide.md#starting-a-task-and-following-it) for what happens if a launch fails.
 
 ![The Start task dialog](images/start-task-dialog.webp)
 

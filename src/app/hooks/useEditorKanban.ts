@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { reportRecoverySurface, noteRecoverySurfaceIntent } from "../frontendRecovery";
 import { LIVE_COCKPIT_TAB_ID } from "../../shared/editorTabs";
-import { useAppSelector } from "../../store/hooks";
+import { useAppDispatch, useAppSelector } from "../../store/hooks";
+import { startDialogClosed } from "../../features/kanban/state/kanbanStartDialogSlice";
 import {
   selectActiveTabId,
   selectTabActivationRequestId,
@@ -11,7 +12,8 @@ import type { KanbanFilterToolbarState } from "../../features/kanban/ui/KanbanBo
 const KANBAN_EMPTY_ANCHOR = "__kanban-empty-anchor__";
 type KanbanAnchor = { tabId: string; activationRequestId: number };
 
-export function useEditorKanban() {
+export function useEditorKanban(enabled = true) {
+  const dispatch = useAppDispatch();
   const activeTabId = useAppSelector(selectActiveTabId);
   const activationRequestId = useAppSelector(selectTabActivationRequestId);
   const currentAnchor = activeTabId ?? KANBAN_EMPTY_ANCHOR;
@@ -22,24 +24,29 @@ export function useEditorKanban() {
   const [filterToolbar, setFilterToolbar] = useState<KanbanFilterToolbarState | null>(null);
   const [velocityOpen, setVelocityOpen] = useState(false);
   const visible =
-    anchor?.tabId === currentAnchor && anchor.activationRequestId === activationRequestId;
+    enabled &&
+    anchor?.tabId === currentAnchor &&
+    anchor.activationRequestId === activationRequestId;
 
   useEffect(() => {
+    if (!enabled) return;
     reportRecoverySurface(
       visible ? "kanban" : activeTabId === LIVE_COCKPIT_TAB_ID ? "cockpit" : "editor",
     );
-  }, [visible, activeTabId]);
+  }, [enabled, visible, activeTabId]);
 
   const open = useCallback(() => {
     noteRecoverySurfaceIntent();
+    dispatch(startDialogClosed());
     setVelocityOpen(false);
     setAnchor({ tabId: currentAnchor, activationRequestId });
-  }, [currentAnchor, activationRequestId]);
+  }, [dispatch, currentAnchor, activationRequestId]);
   const hide = useCallback(() => {
     noteRecoverySurfaceIntent();
+    dispatch(startDialogClosed());
     setVelocityOpen(false);
     setAnchor(null);
-  }, []);
+  }, [dispatch]);
   const onFilterToolbarStateChange = useCallback(
     (state: KanbanFilterToolbarState | null) => setFilterToolbar(state),
     [],

@@ -450,6 +450,14 @@ An explicit all-off selection clears the three optional approvals for that run;
 Cancel never writes them. Guided, shared and successor Starts send no gate override.
 Absent saved choices mean no optional approvals, not an exemption from required policy.
 
+The confirmation stays open for chain checks. At handoff the board closes it and
+saves the workspace's Stay in Kanban choice. The transient start state disables
+card Start and Resume through navigation and holds one failure for the app shell.
+For this explicit dialog origin, the launch failure uses the modal instead of the
+workspace-error banner. Other origins keep their own reporting. The modal only
+offers to reopen Start after checking current workspace/task and session eligibility;
+it does not retry or relax native admission.
+
 ## Await and failure contract
 
 | Stage                                                                                                         | Preserved outcome / authority                                                                                                                                                                                                                                                                                   |

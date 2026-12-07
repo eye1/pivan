@@ -3,11 +3,13 @@ import { useStore } from "react-redux";
 import type { RootState } from "../../../store/store";
 import { PiSessionSelectionContext } from "../../session-launch/hooks/usePiSessionShell";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
-import type { ResumeDispatcherHandler, StartDispatcherHandler } from "./kanbanBoardUi";
+import {
+  canShowKanbanCardStart,
+  type ResumeDispatcherHandler,
+  type StartDispatcherHandler,
+} from "./kanbanBoardUi";
 import type { KanbanCard } from "../model/kanbanBoard";
 import { deriveKanbanSessionTraceability } from "../model/kanbanScheduler";
-import { deriveSingleCardDispatcherEligibility } from "../index";
-import { deriveStartWorkflowEligibility } from "../model/kanbanWorkflow";
 import { piSessionStatusClass } from "../../session-launch/domain/shellModel";
 import { useAppSelector } from "../../../store/hooks";
 import { isDoneTask } from "../../../parsers/status-helpers";
@@ -192,7 +194,6 @@ export function KanbanCardView({
   ciMonitorRecord?: CiMonitorRecord;
 }) {
   const task = card.task;
-  const metadata = card.metadata;
   const mapping = useAppSelector((state) => state.harness.piRpcSessionIdByCockpitId);
   const sessionPaths = useAppSelector(selectKanbanSessionPaths);
   const { liveLinkedSession, resumeAvailable } = deriveKanbanSessionTraceability(
@@ -202,15 +203,8 @@ export function KanbanCardView({
     mapping,
     sessionPaths,
   );
-  const workflowEligibility = deriveStartWorkflowEligibility(task);
-  const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
-  const canStartTask = Boolean(
-    !liveLinkedSession &&
-    !resumeAvailable &&
-    onStartDispatcher &&
-    ((!metadata && workflowEligibility.eligible) ||
-      (metadata?.modeType === "Dispatcher-managed" && dispatcherEligibility.eligible)),
-  );
+  const canStartTask =
+    onStartDispatcher && canShowKanbanCardStart(task, { liveLinkedSession, resumeAvailable });
   const stateClasses = [selected ? "selected" : "", "compact"].filter(Boolean).join(" ");
 
   return (

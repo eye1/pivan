@@ -1,4 +1,10 @@
-import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useAppDispatch, useAppSelector, useAppStore } from "../store/hooks";
+import { ErrorDetailsDialog } from "../components/ErrorDetailsDialog";
+import {
+  startDialogOpened,
+  startFailureDismissed,
+} from "../features/kanban/state/kanbanStartDialogSlice";
+import { useStartRetryAvailable } from "../features/kanban/ui/useStartRetryAvailable";
 import { openTaskArtifactForTask } from "../features/editor/commands";
 import { userTabActivated } from "../features/editor/state/tabsSlice";
 import { userCockpitShown } from "../store/slices/uiPrefsSlice";
@@ -54,7 +60,13 @@ export function EditorKanbanBoard({
     navigation?: KanbanStartNavigationOptions,
   ) {
     await dispatch(
-      startKanbanSchedulerDispatcher({ task, hitlGates, sessionOverrides, navigation }),
+      startKanbanSchedulerDispatcher({
+        task,
+        hitlGates,
+        sessionOverrides,
+        navigation,
+        origin: "start-dialog",
+      }),
     ).unwrap();
   }
 
@@ -73,6 +85,46 @@ export function EditorKanbanBoard({
       liveCockpitSessionIds={liveCockpitSessionIds}
       ciMonitorRecordsByTaskPath={ciMonitorRecordsByTaskPath}
       onFilterToolbarStateChange={onFilterToolbarStateChange}
+    />
+  );
+}
+
+export function EditorKanbanStartFailure({ openBoard }: { openBoard: () => void }) {
+  const store = useAppStore();
+  const dispatch = useAppDispatch();
+  const failure = useAppSelector((state) => state.kanbanStartDialog.failure);
+  const workspace = useAppSelector((state) => state.workspace.summary);
+  const canRetry = useStartRetryAvailable(failure);
+
+  if (!failure) return null;
+
+  function close() {
+    dispatch(startFailureDismissed());
+  }
+
+  function reopen() {
+    const state = store.getState();
+    if (
+      !failure ||
+      !canRetry ||
+      state.workspace.summary !== workspace ||
+      state.kanbanStartDialog.failure !== failure ||
+      state.kanbanStartDialog.pending
+    )
+      return;
+    openBoard();
+    dispatch(
+      startDialogOpened({ workspaceRoot: failure.workspaceRoot, taskPath: failure.taskPath }),
+    );
+    close();
+  }
+
+  return (
+    <ErrorDetailsDialog
+      title={`Could not start ${failure.taskId}`}
+      message={failure.message}
+      onClose={close}
+      action={canRetry ? { label: "Open Start again", onClick: reopen } : undefined}
     />
   );
 }

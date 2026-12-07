@@ -20,6 +20,7 @@ export type KanbanStartRequest = {
   successorRequestId?: string;
   repairStartKey?: string;
   taskStartClaim?: TaskStartClaim;
+  origin?: "start-dialog";
 };
 type AdmissionResult = { status: string; taskPath?: string; message?: string };
 type Model = { provider: string; id: string };

@@ -4,6 +4,11 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createTestStore } from "./factories/store";
 import { installScrollIntoViewMock, renderWithProviders } from "./test-utils";
 import { EditorArea } from "../surfaces/EditorArea";
+import { useEditorKanban } from "../app/hooks/useEditorKanban";
+
+function EditorAreaFixture() {
+  return <EditorArea kanban={useEditorKanban(true)} />;
+}
 import { RecentsPickerModal } from "../features/editor/ui/RecentsPickerModal";
 import {
   PiSessionShellContext,
@@ -140,7 +145,7 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
 
     renderWithProviders(
       <PiSessionShellContext.Provider value={piSessionShellTestValue}>
-        <EditorArea />
+        <EditorAreaFixture />
         <RecentsPickerModal />
       </PiSessionShellContext.Provider>,
       { store },
@@ -214,7 +219,7 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
 
     renderWithProviders(
       <PiSessionShellContext.Provider value={piSessionShellTestValue}>
-        <EditorArea />
+        <EditorAreaFixture />
         <RecentsPickerModal />
       </PiSessionShellContext.Provider>,
       { store },
