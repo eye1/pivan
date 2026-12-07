@@ -2,6 +2,14 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { AgentStatus } from "../../types";
 import type { PiSessionLaunchIdentity } from "../../shared/piSessionIdentity";
 
+export interface CreateSessionIntake {
+  taskTypeLabel: string;
+  idea: string;
+  activityIdentityGeneration: number;
+}
+
+type RegisteredLaunchIdentity = PiSessionLaunchIdentity & { createIntake?: CreateSessionIntake };
+
 interface PiRpcSessionContext {
   cockpitSessionId: number;
   rpcSessionId: string;
@@ -21,7 +29,7 @@ interface HarnessState {
   piRpcSessionIds: number[];
   piRpcSessionIdByCockpitId: Record<number, string>;
   piRpcSessionLabelByCockpitId: Record<number, string>;
-  piRpcSessionLaunchIdentityByCockpitId: Record<number, PiSessionLaunchIdentity>;
+  piRpcSessionLaunchIdentityByCockpitId: Record<number, RegisteredLaunchIdentity>;
   piRpcSessionContextByCockpitId: Record<number, PiRpcSessionContext>;
 }
 
@@ -63,7 +71,7 @@ export const harnessSlice = createSlice({
             cockpitSessionId: number;
             rpcSessionId: string;
             label?: string | null;
-            launchIdentity?: PiSessionLaunchIdentity;
+            launchIdentity?: RegisteredLaunchIdentity;
             context?: PiRpcSessionContextInput | null;
           }
       >,
