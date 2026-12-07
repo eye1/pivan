@@ -102,15 +102,32 @@ def check_marker_content(category, content):
         raise ValueError("category marker content changed; preserve unclassified data")
 
 
+def unregistered_message(target, category, task):
+    return (f"{target} exists but was not created by task-scratch, so it cannot be classified; "
+            f"move it aside, then rerun pivan-harness task-scratch path {task} --category {category} --create")
+
+
+def receipt_present(workspace, name):
+    try:
+        with state_directory(workspace) as fd:
+            os.stat(name, dir_fd=fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def verify(task, category, workspace=None):
     selected = paths(task, category, workspace)
     root, target = selected["root"], selected["target"]
     no_symlink_components(target, selected["workspace"])
+    name = receipt_name(selected["task"], category)
+    if not receipt_present(selected["workspace"], name):
+        raise ValueError(unregistered_message(target, category, selected["task"]))
     root_info, info = private_directory(root, container=True), private_directory(target)
     if info.st_dev != root_info.st_dev:
         raise ValueError("category mount/device boundary; preserve")
     with state_directory(selected["workspace"]) as fd:
-        data = read_receipt(fd, receipt_name(selected["task"], category))
+        data = read_receipt(fd, name)
     check_receipt(data, selected, category)
     marker = target / (".pivan-category-" + data["marker"]["name"])
     handle = os.open(marker, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)

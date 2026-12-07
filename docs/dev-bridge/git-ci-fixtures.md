@@ -182,6 +182,8 @@ normal dispatcher/positive prompt acknowledgment and refusal remain real. No liv
 provider/worker, historical lifecycle rewrite, receipt adoption or disposal is input.
 
 ```bash
+pivan-harness task-scratch path "$PIVAN_TASK_PATH" --category disposable --create
+pivan-harness task-scratch path "$PIVAN_TASK_PATH" --category evidence --create
 python3 tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --prepare "$PIVAN_TASK_SCRATCH/disposable/repair-smoke"
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
   --scratch "$PIVAN_TASK_SCRATCH" --task-path "$PIVAN_TASK_PATH" \

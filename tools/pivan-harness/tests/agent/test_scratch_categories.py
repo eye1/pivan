@@ -256,7 +256,7 @@ def test_historical_marker_without_registration_is_not_adopted(workspace):
     historical_marker(task, disposable)
     (root / "scratch.noindex/.pivan-maintenance" / receipt_name(task, "disposable")).unlink()
     before = snapshot(root)
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(ValueError, match="was not created by task-scratch"):
         resolve(task, "disposable", create=True)
     assert snapshot(root) == before
 
@@ -361,3 +361,35 @@ def test_real_source_category_cli_and_retired_preserve_refusal(workspace):
     assert not result.stdout
     assert snapshot(root) == before
     verify(task, "disposable")
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o700])
+def test_unregistered_category_folder_names_cause_and_fix(workspace, mode):
+    _, task, scratch = workspace
+    scratch.chmod(0o700)
+    target = scratch / "disposable"
+    target.mkdir()
+    target.chmod(mode)
+    (target / "old").write_text("unclassified")
+    with pytest.raises(ValueError) as refused:
+        resolve(task, "disposable", create=True)
+    message = str(refused.value)
+    assert "was not created by task-scratch" in message
+    assert f"rerun pivan-harness task-scratch path {task} --category disposable --create" in message
+    assert "Errno" not in message and "owner-private" not in message
+    with pytest.raises(ValueError, match="was not created by task-scratch"):
+        verify(task, "disposable")
+    assert (target / "old").read_text() == "unclassified"
+    assert stat.S_IMODE(target.stat().st_mode) == mode
+
+
+def test_registered_category_still_verifies_after_unregistered_sibling_refused(workspace):
+    _, task, scratch = workspace
+    scratch.chmod(0o700)
+    evidence = resolve(task, "evidence", create=True)
+    disposable = scratch / "disposable"
+    disposable.mkdir(mode=0o700)
+    with pytest.raises(ValueError, match="was not created by task-scratch"):
+        resolve(task, "disposable", create=True)
+    assert resolve(task, "evidence", create=True) == evidence
+    assert verify(task, "evidence")["category"] == "evidence"

@@ -650,6 +650,26 @@ if __name__ == "__main__":'''))
         self.assertFalse(target.exists())
         self.assertEqual(list(foreign.iterdir()), [])
 
+    def test_managed_unregistered_category_folder_refuses_with_cause_and_fix(self):
+        task, disposable = self.managed_checkout()
+        from task_scratch_categories import receipt_name
+        receipt = self.root / 'managed/scratch.noindex/.pivan-maintenance' / receipt_name(task, 'disposable')
+        original = receipt.read_bytes()
+        receipt.unlink()
+        message = f'was not created by task-scratch, so it cannot be classified; move it aside, then rerun pivan-harness task-scratch path {task} --category disposable --create'
+        for mode in (0o755, 0o700):
+            with self.subTest(mode=oct(mode)):
+                disposable.chmod(mode)
+                result = self.start(f'unregistered{mode:o}', extra=('--task-path', str(task)))
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn(message, result.stderr)
+                self.assertNotIn('Errno', result.stderr)
+                self.assertNotIn('owner-private', result.stderr)
+                self.assertFalse((disposable / f'unregistered{mode:o}').exists())
+                self.assertFalse((self.scratch / 'evidence').exists())
+        receipt.write_bytes(original)
+        disposable.chmod(0o700)
+
     def test_managed_primary_foreign_owner_and_replaced_identity_refuse(self):
         task, disposable = self.managed_checkout()
         from task_worktree_owner import NAME, registration
