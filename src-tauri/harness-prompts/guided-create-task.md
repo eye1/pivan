@@ -23,7 +23,7 @@ Built-in skills resolve to their advertised location, not legacy workspace copie
 3. Check duplicates and overlap with bounded `INDEX.md` searches by id, slug or title; read only matching candidate checklists.
 4. Engineering work (implementation, refactoring, tests, scripts, config, schemas, build): read `delivery-engineering` and apply its Small-batch planning and scope alarms. Follow `task/task-lifecycle.md` → Intent-first engineering formation; use `pragmatic-engineering` and `clean-code` when speculative mechanisms or responsibility design come up. If smoke coverage, tooling or strategy is being established or changed, read `smoke-testing`. Before establishing or materially changing CI, including Optimize CI work and new-epic CI design, read `ci-design`; ordinary execution uses its established repository recipe, not a full-design reread or new targets questionnaire.
 5. A **new epic** follows `epic` → Create a new epic (engineering-angle reads, contract agreed with the operator, `pivan-harness create-epic`, then the first task here).
-6. UI work: read the repository's UI design/copy guidance and record the presentation decisions in the plan or spec.
+6. UI work: read `ui-design` plus the repository's own UI design/copy guidance, which adds to or overrides it, and record the presentation decisions in the plan or spec.
 
 ## Execution-first task formation
 

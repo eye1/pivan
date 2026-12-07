@@ -84,6 +84,10 @@ const ASSETS: &[(&str, &[u8])] = &[
         ".agents/skills/smoke-testing/SKILL.md",
         include_bytes!("../harness-skills/.agents/skills/smoke-testing/SKILL.md"),
     ),
+    (
+        ".agents/skills/ui-design/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/ui-design/SKILL.md"),
+    ),
 ];
 
 pub(crate) fn browser_assets() -> impl Iterator<Item = (&'static str, &'static [u8])> {

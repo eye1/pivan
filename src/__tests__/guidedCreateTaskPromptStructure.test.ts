@@ -220,7 +220,9 @@ for (const path of ["direct", "compiled asset"] as const) {
       "keeps UI discovery conditional without reclassifying operator intent: %s",
       (idea) => {
         const prompt = render({ idea, category: "general", target: { mode: "new" } });
-        expect(prompt).toContain("UI design/copy guidance");
+        expect(prompt).toContain(
+          "UI work: read `ui-design` plus the repository's own UI design/copy guidance",
+        );
         const operator = sections(prompt).find(({ title }) =>
           title.startsWith("Operator additions"),
         )!;

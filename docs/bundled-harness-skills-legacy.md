@@ -16,10 +16,12 @@ materializes a retired asset, and a partial historical set fails closed.
 - **Later additions.** Historical inventories may omit the later `smoke-testing`,
   `pragmatic-engineering` and `ci-design` skills, in the order they were added. They
   may also omit the later repository-catalog schema helper. Generations that already
-  use canonical skill names recognize three complete inventories: before
-  `documentation`, with `documentation` but before `task/task-execution.md`, and
-  with both. The execution helper without the preceding documentation skill is
-  not a historical inventory. Other missing canonical assets still refuse;
+  use canonical skill names recognize four complete inventories: before
+  `documentation`, with `documentation` but before `task/task-execution.md`, with
+  both but before `ui-design`, and with all three. Each later asset without the one
+  added before it (the execution helper without `documentation`, or `ui-design`
+  without the execution helper) is not a historical inventory. Other missing
+  canonical assets still refuse;
   current validation requires the complete compiled inventory exactly.
 - **Skill count.** Historical eight-, nine- and ten-skill fixture labels include the
   retired fleet skill and are not today's skill count.

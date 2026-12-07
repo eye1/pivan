@@ -56,7 +56,7 @@ files are under `.agents/skills/<name>/` inside that generation.
 and cannot establish bundled-name authority. Pivan instead uses Pi's native local
 package resource interface, `--extension <native-resource-package>`: CLI package skills
 precede discovered and configured skills. The package explicitly declares **zero
-executable extensions**, prompts and themes, and eleven skills; the explicit empty arrays
+executable extensions**, prompts and themes, and twelve skills; the explicit empty arrays
 stop conventional package discovery from adding prompts. `--no-extensions` and the
 separately explicit Pivan tool-boundary guard remain in force, and unrelated extension
 discovery stays disabled.
@@ -196,6 +196,10 @@ not future model compliance.
   owns advisory targets and Optimize CI intake, separate from saved CI admission setup.
 - [Pragmatic engineering](../src-tauri/harness-skills/.agents/skills/pragmatic-engineering/SKILL.md)
   supplies design alternatives, not enforcement or check-removal authority.
+- [UI design](../src-tauri/harness-skills/.agents/skills/ui-design/SKILL.md) owns the
+  general UI design and copy default for any repository; a repository's own UI guidance
+  adds to or overrides it. Guided Create and the Kanban dispatcher route UI work to both;
+  Pivan's own additions are in [UI design and copy](ui-design-and-copy.md#ui-design-and-copy).
 - **Task execution.** The [task entry](../src-tauri/harness-skills/.agents/skills/task/SKILL.md)
   keeps the frequent run and completion contract. Its action-specific headings
   require only the applicable section of [execution details](../src-tauri/harness-skills/.agents/skills/task/task-execution.md).
@@ -229,7 +233,7 @@ After `npm run bundled-pi:prepare`, run:
 npm run smoke:bundled-skills -- /absolute/task-scratch/fresh-resource-fixture
 ```
 
-The pinned native loader fixture checks all eleven skill paths/bytes against global,
+The pinned native loader fixture checks all twelve skill paths/bytes against global,
 workspace, configured and package collisions; preserves custom/plugin and legacy
 bytes; and verifies zero executable extensions, no app-owned prompts and
 resource-free probes. It also proves that an independent same-name custom prompt is

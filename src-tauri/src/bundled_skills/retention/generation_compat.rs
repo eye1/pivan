@@ -8,6 +8,7 @@ pub(super) const RETIRED_HELPER_ANCHOR: &str = ".agents/skills/rh-task/SKILL.md"
 pub(super) const RETIRED_HELPER: &str = ".agents/skills/rh-task/e0001-proposals.md";
 pub(super) const LATER_CANONICAL_SKILL: &str = ".agents/skills/documentation/SKILL.md";
 pub(super) const LATER_CANONICAL_HELPER: &str = ".agents/skills/task/task-execution.md";
+pub(super) const LATEST_CANONICAL_SKILL: &str = ".agents/skills/ui-design/SKILL.md";
 pub(super) const RETIRED_SKILL_ASSETS: [&str; 5] = [
     ".agents/skills/rh-gh-git-fleet/SKILL.md",
     ".agents/skills/rh-gh-git-fleet/bulk-config-patterns.md",
@@ -69,11 +70,16 @@ pub(super) fn owned(path: &Path, name: &str) -> Result<(), String> {
         {
             return Err("unknown additive canonical helper inventory".into());
         }
+        if inventory.contains(LATEST_CANONICAL_SKILL) && !inventory.contains(LATER_CANONICAL_HELPER)
+        {
+            return Err("unknown additive canonical skill inventory".into());
+        }
         let expected: BTreeSet<_> = ASSETS
             .iter()
             .map(|(p, _)| p.to_string())
             .filter(|p| p != LATER_CANONICAL_SKILL || inventory.contains(LATER_CANONICAL_SKILL))
             .filter(|p| p != LATER_CANONICAL_HELPER || inventory.contains(LATER_CANONICAL_HELPER))
+            .filter(|p| p != LATEST_CANONICAL_SKILL || inventory.contains(LATEST_CANONICAL_SKILL))
             .chain(std::iter::once("pivan-skill-context.txt".to_string()))
             .collect();
         if inventory != expected {
@@ -126,6 +132,7 @@ pub(super) fn owned(path: &Path, name: &str) -> Result<(), String> {
                             | ".agents/skills/pragmatic-engineering/SKILL.md"
                             | ".agents/skills/ci-design/SKILL.md"
                             | LATER_CANONICAL_SKILL
+                            | LATEST_CANONICAL_SKILL
                     )
                     && !RETIRED_SKILL_ASSETS.contains(p)
             })
