@@ -42,6 +42,7 @@ const names = [
   "resolve-conflicts",
   "task",
   "smoke-testing",
+  "ui-design",
 ];
 function skill(base, name, bytes) {
   const directory = join(base, name);
@@ -158,6 +159,10 @@ assert(
 );
 const judgmentSkill = result.skills.find((skill) => skill.name === "pragmatic-engineering");
 assert(judgmentSkill.description.length > 0 && judgmentSkill.description.length <= 1024);
+const uiSkill = result.skills.find((skill) => skill.name === "ui-design");
+assert(uiSkill.description.length > 0 && uiSkill.description.length <= 1024);
+assert.match(uiSkill.description, /UI-affecting/);
+assert.match(uiSkill.description, /repository's own UI guidance/);
 const smokeSkill = result.skills.find((skill) => skill.name === "smoke-testing");
 assert.match(smokeSkill.description, /new epic/);
 assert.match(smokeSkill.description, /materially adjusted/);
@@ -169,8 +174,8 @@ for (const path of legacySkills) {
 }
 assert.equal(
   result.skills.filter((skill) => skill.filePath.startsWith(`${packageRoot}/`)).length,
-  11,
-  "exactly eleven app-owned identities, with no old-name aliases",
+  12,
+  "exactly twelve app-owned identities, with no old-name aliases",
 );
 for (const relative of ["task/task-state.md", "epic/repo-catalog-schema.md"]) {
   assert.deepEqual(

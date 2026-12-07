@@ -92,9 +92,10 @@ describe("dispatcher prompt structure and routing", () => {
         `${skill}/${file} → ${section}`,
       ).toBe(true);
     }
-    for (const skill of ["clean-code", "bash-cli", "gh-git", "smoke-testing"]) {
+    for (const skill of ["clean-code", "bash-cli", "gh-git", "smoke-testing", "ui-design"]) {
       expect(prompt).toContain(`\`${skill}\``);
     }
+    expect(prompt).toMatch(/For UI work, read `ui-design` plus the repository's own UI guidance/);
   });
 
   it("delivers one visible unfinished reply and retains terminal handoffs without changing authority", async () => {

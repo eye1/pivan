@@ -237,7 +237,7 @@ class TestPluginRegistry(unittest.TestCase):
                                 for v in mod.validate_plugin_registry(root)))
 
     def test_additive_bases_are_extendable_but_their_names_are_reserved(self):
-        for base in ("pragmatic-engineering", "ci-design", "documentation"):
+        for base in ("pragmatic-engineering", "ci-design", "documentation", "ui-design"):
             with self.subTest(base=base), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 write_minimal_core(root)

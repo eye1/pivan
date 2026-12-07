@@ -23,6 +23,7 @@ describe("app-owned harness skill packaging", () => {
       "resolve-conflicts",
       "smoke-testing",
       "task",
+      "ui-design",
     ]);
     for (const name of names) {
       const path = `.agents/skills/${name}/SKILL.md`;
@@ -158,6 +159,31 @@ describe("app-owned harness skill packaging", () => {
     const native = readFileSync(resolve(bundleRoot, "../src/bundled_skills.rs"), "utf8");
     const context = native.slice(native.indexOf("fn context("), native.indexOf("fn asset_paths"));
     expect(context).not.toContain("documentation");
+  });
+
+  it("keeps UI design guidance general, deferring to repository guidance and smoke evidence", () => {
+    const text = readFileSync(resolve(bundleRoot, ".agents/skills/ui-design/SKILL.md"), "utf8");
+    expect(text).not.toMatch(/\/Users\/|epics\/E\d{4}|Pivan/);
+    expect(text).toContain("repository's own UI guidance");
+    expect(text).toMatch(/4\.5:1/);
+    expect(text).toContain("could not be checked visually");
+    const links = [...text.matchAll(/\]\((\.\.\/[^)#]+)(?:#([^)]*))?\)/g)];
+    expect(links.map(([, path]) => path)).toContain("../smoke-testing/SKILL.md");
+    for (const [, path, anchor] of links) {
+      const target = readFileSync(resolve(bundleRoot, ".agents/skills/ui-design", path), "utf8");
+      if (anchor) {
+        const anchors = [...target.matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) =>
+          heading
+            .toLowerCase()
+            .replace(/[^a-z0-9 -]/g, "")
+            .replace(/ /g, "-"),
+        );
+        expect(anchors, path).toContain(anchor);
+      }
+    }
+    const native = readFileSync(resolve(bundleRoot, "../src/bundled_skills.rs"), "utf8");
+    const context = native.slice(native.indexOf("fn context("), native.indexOf("fn asset_paths"));
+    expect(context).not.toContain("ui-design");
   });
 
   it("bundles disposable placement guidance for toolchains and staged apps", () => {

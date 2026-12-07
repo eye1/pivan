@@ -18,6 +18,7 @@ EPICS = ROOT / "epics"
 BUNDLED_SKILL_NAMES = frozenset({
     "bash-cli", "ci-design", "clean-code", "delivery-engineering", "documentation",
     "pragmatic-engineering", "epic", "gh-git", "resolve-conflicts", "task", "smoke-testing",
+    "ui-design",
 })
 LEGACY_SKILL_TARGETS = {
     "rh-epic": "epic",

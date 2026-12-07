@@ -1,7 +1,7 @@
 use super::super::{context, generation, materialize, preview_path, validate};
 use super::generation_compat::{
-    LATER_CANONICAL_HELPER, LATER_CANONICAL_SKILL, RETIRED_HELPER, RETIRED_HELPER_ANCHOR,
-    RETIRED_SKILL_ANCHOR, RETIRED_SKILL_ASSETS,
+    LATER_CANONICAL_HELPER, LATER_CANONICAL_SKILL, LATEST_CANONICAL_SKILL, RETIRED_HELPER,
+    RETIRED_HELPER_ANCHOR, RETIRED_SKILL_ANCHOR, RETIRED_SKILL_ASSETS,
 };
 use super::*;
 use sha2::{Digest, Sha256};
@@ -68,6 +68,7 @@ fn seed_inventory_with_retired(
             && (*p != ".agents/skills/ci-design/SKILL.md" || skills >= 11)
             && (*p != ".agents/skills/rh-epic/repo-catalog-schema.md" || skills >= 12)
             && *p != LATER_CANONICAL_SKILL
+            && *p != LATEST_CANONICAL_SKILL
     });
     if retired {
         let anchor = assets
@@ -364,13 +365,57 @@ fn seed_canonical_without(support: &Path, omitted: &[&str]) -> (PathBuf, String)
 }
 
 fn seed_pre_documentation_canonical(support: &Path) -> (PathBuf, String) {
-    seed_canonical_without(support, &[LATER_CANONICAL_SKILL, LATER_CANONICAL_HELPER])
+    seed_canonical_without(
+        support,
+        &[
+            LATER_CANONICAL_SKILL,
+            LATER_CANONICAL_HELPER,
+            LATEST_CANONICAL_SKILL,
+        ],
+    )
+}
+
+#[test]
+fn canonical_generation_before_ui_design_skill_is_preserved() {
+    let support = tempfile::tempdir().unwrap();
+    let (old, name) = seed_canonical_without(support.path(), &[LATEST_CANONICAL_SKILL]);
+    owned(&old, &name).unwrap();
+    assert!(validate(&old).is_err(), "history is not current inventory");
+    let skill = old.join(".agents/skills/task/SKILL.md");
+    let before = fs::read(&skill).unwrap();
+    let current = materialize(support.path()).unwrap();
+    assert_ne!(current, old);
+    assert!(old.join(LATER_CANONICAL_HELPER).is_file());
+    assert!(!old.join(".agents/skills/ui-design").exists());
+    assert!(current.join(LATEST_CANONICAL_SKILL).is_file());
+    assert_eq!(fs::read(&skill).unwrap(), before);
+    assert_eq!(
+        preview_path(support.path(), &skill),
+        Some(skill.canonicalize().unwrap())
+    );
+    assert_eq!(materialize(support.path()).unwrap(), current);
+}
+
+#[test]
+fn ui_design_skill_without_its_preceding_helper_is_not_historical() {
+    let support = tempfile::tempdir().unwrap();
+    let (old, name) = seed_canonical_without(support.path(), &[LATER_CANONICAL_HELPER]);
+    let skill = old.join(LATEST_CANONICAL_SKILL);
+    let before = fs::read(&skill).unwrap();
+    assert!(owned(&old, &name)
+        .unwrap_err()
+        .contains("unknown additive canonical skill inventory"));
+    assert!(materialize(support.path()).is_err());
+    assert_eq!(fs::read(&skill).unwrap(), before);
 }
 
 #[test]
 fn canonical_generation_before_execution_helper_is_preserved() {
     let support = tempfile::tempdir().unwrap();
-    let (old, name) = seed_canonical_without(support.path(), &[LATER_CANONICAL_HELPER]);
+    let (old, name) = seed_canonical_without(
+        support.path(),
+        &[LATER_CANONICAL_HELPER, LATEST_CANONICAL_SKILL],
+    );
     owned(&old, &name).unwrap();
     assert!(validate(&old).is_err(), "history is not current inventory");
     let skill = old.join(".agents/skills/task/SKILL.md");
@@ -391,7 +436,10 @@ fn canonical_generation_before_execution_helper_is_preserved() {
 #[test]
 fn execution_helper_without_its_preceding_skill_is_not_historical() {
     let support = tempfile::tempdir().unwrap();
-    let (old, name) = seed_canonical_without(support.path(), &[LATER_CANONICAL_SKILL]);
+    let (old, name) = seed_canonical_without(
+        support.path(),
+        &[LATER_CANONICAL_SKILL, LATEST_CANONICAL_SKILL],
+    );
     let helper = old.join(LATER_CANONICAL_HELPER);
     let before = fs::read(&helper).unwrap();
     assert!(owned(&old, &name)
