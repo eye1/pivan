@@ -109,10 +109,22 @@ while [ $# -gt 0 ]; do
 done
 
 command -v git >/dev/null 2>&1 || fail "git is required but was not found in PATH"
-if ! CALLER_DIR=$(pwd -P 2>/dev/null); then
+# pivan-harness runs this script from the workspace; PIVAN_INVOKER_CWD carries the directory the operator invoked from.
+if [ -n "${PIVAN_INVOKER_CWD:-}" ]; then
+  CALLER_DIR="$PIVAN_INVOKER_CWD"
+elif ! CALLER_DIR=$(pwd -P 2>/dev/null); then
   fail "could not resolve caller directory"
 fi
+
+absolute_from_caller() {
+  case "$1" in
+    /*) printf '%s\n' "$1" ;;
+    *) printf '%s/%s\n' "$CALLER_DIR" "$1" ;;
+  esac
+}
+
 [ -n "$REPO" ] || fail "--repo is required"
+REPO=$(absolute_from_caller "$REPO")
 [ -d "$REPO" ] || fail "repository path is not a directory: $REPO"
 if ! REPO=$(cd "$REPO" 2>/dev/null && pwd -P); then
   fail "could not resolve repository path: $REPO"
@@ -124,26 +136,21 @@ fi
 if [ -z "$HEAD" ]; then
   HEAD=$(git -C "$REPO" branch --show-current 2>/dev/null || true)
 fi
-[ -n "$HEAD" ] || fail "could not determine head branch; pass --head"
+[ -n "$HEAD" ] || fail "could not determine head branch in repository $REPO; pass --head"
 git check-ref-format --branch "$BASE" >/dev/null 2>&1 || fail "invalid base branch name: $BASE"
 git check-ref-format --branch "$HEAD" >/dev/null 2>&1 || fail "invalid head branch name: $HEAD"
-[ "$HEAD" != "$BASE" ] || fail "head branch and base branch are both $BASE; create a task feature branch first"
+[ "$HEAD" != "$BASE" ] || fail "head branch and base branch are both $BASE (repository: $REPO, branch: $HEAD); create a task feature branch first"
 if ! git -C "$REPO" rev-parse --verify "$BASE^{commit}" >/dev/null 2>&1 && \
    ! git -C "$REPO" rev-parse --verify "origin/$BASE^{commit}" >/dev/null 2>&1; then
-  fail "base branch was not found in the selected repository: $BASE"
+  fail "base branch was not found in the selected repository: $BASE (repository: $REPO)"
 fi
 if ! git -C "$REPO" rev-parse --verify "$HEAD^{commit}" >/dev/null 2>&1 && \
    ! git -C "$REPO" rev-parse --verify "origin/$HEAD^{commit}" >/dev/null 2>&1; then
-  fail "head branch was not found in the selected repository: $HEAD"
+  fail "head branch was not found in the selected repository: $HEAD (repository: $REPO)"
 fi
 if [ -n "$BODY_FILE" ]; then
+  BODY_FILE=$(absolute_from_caller "$BODY_FILE")
   [ -f "$BODY_FILE" ] || fail "body file not found: $BODY_FILE"
-  case "$BODY_FILE" in
-    /*) ;;
-    *)
-      BODY_FILE="$CALLER_DIR/$BODY_FILE"
-      ;;
-  esac
 fi
 
 PR_JSON_FIELDS="number,url,state,mergeStateStatus,headRefName,baseRefName,headRefOid,isDraft,statusCheckRollup"

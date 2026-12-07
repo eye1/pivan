@@ -549,6 +549,7 @@ def main(argv: list[str] | None = None) -> int:
     identity_sensitive = relative.startswith("agent/") or relative in {
         "ci/validate-harness.sh",
     }
+    invoker = Path.cwd() if command == "task-pr" else None
     if identity_sensitive and relative not in identity_independent:
         sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
         from task_ids import require_task_id, validate_task_path_argument, validate_workspace_ids
@@ -558,7 +559,7 @@ def main(argv: list[str] | None = None) -> int:
             for index, value in enumerate(args):
                 if command == "create-task-stub" and index and args[index - 1] in ("--work-type", "--area"):
                     continue
-                validate_task_path_argument(value, workspace)
+                validate_task_path_argument(value, workspace, invoker)
                 if index and args[index - 1] == "--task-id":
                     require_task_id(value)
         except ValueError as exc:
@@ -568,6 +569,9 @@ def main(argv: list[str] | None = None) -> int:
     from task_resource_fence import admission
     lease = nullcontext() if relative == "agent/rh-task-retention.py" else admission(workspace)
     with lease, execution_environment(workspace, version()) as env:
+        env.pop("PIVAN_INVOKER_CWD", None)
+        if invoker is not None:
+            env["PIVAN_INVOKER_CWD"] = str(invoker)
         completed = subprocess.run(command_argv(path, args), cwd=workspace, env=env, check=False)
         return completed.returncode
 
