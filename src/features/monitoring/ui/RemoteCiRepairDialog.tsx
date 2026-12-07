@@ -170,7 +170,10 @@ export function RemoteCiRepairDialog({
         () => current === generation.current,
         overrides,
       );
-      if (current === generation.current) setResult(created);
+      if (current === generation.current) {
+        if (created.start.state === "confirmed") onClose();
+        else setResult(created);
+      }
     } catch (cause) {
       if (current === generation.current) setError(String(cause));
     } finally {
