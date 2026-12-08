@@ -86,6 +86,10 @@ _Not a wall of logs, and not a black box._
 
 **Coding agents write code. Pivan makes them do engineering.** It is the same model, but a more reliable engineer and a clearer communicator: it plans, it tests, and it tells you what passed and what is still open. Every change goes through the same steps: a written plan, implementation guided by bundled engineering skills, tests and smoke checks, then a pull request that merges only after CI passes on that exact commit.
 
+![The Smoke tab of the Cockpit showing a screenshot the agent took of the running app, a phone map in airplane mode with a route, waypoints and a downloaded-2-days-ago badge](docs/images/smoke-evidence.webp)
+
+_Evidence, not claims: the agent's own smoke screenshots, attached to the task._
+
 The flow is a default, not a cage: a project can state its own exceptions in plain text, and the agents follow them.
 
 ### Cost you can see and tune
