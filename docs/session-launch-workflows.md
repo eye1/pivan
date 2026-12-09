@@ -77,6 +77,12 @@ there is no guessing/backfill for arbitrary old names. Durable type takes preced
 over this legacy cosmetic-name recognition, so renaming an ordinary session to a
 canonical-looking label cannot promote it or rewrite its type. Epic-only v1 remains
 group-only.
+
+Sidebar AI Sessions uses the resolved type for a monochrome icon at the lower right
+of Epic assistant, Create task and implementation rows; ordinary rows stay unmarked.
+The status dot stays with its text at the lower left, separate from the icon and the
+checklist-progress fill. The row's accessible description identifies the type.
+
 The v2 companion uses the same exact identity/key and generation fence. New readers
 accept v1; absent fields preserve prior facts on an eligible update. Old strict v1
 readers/writers refuse v2, so rollback loses display recovery but cannot erase newer

@@ -1324,8 +1324,17 @@ describe("PiSessionPanel", () => {
       renderPiSessionPanel(store, savedName, savedName);
       fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
       await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toContain(7));
-      const labels = screen.getAllByRole("tab").map((node) => node.textContent);
-      expect(labels.some((label) => label?.includes(savedName))).toBe(true);
+      const rows = screen.getAllByRole("tab");
+      const labels = rows.map((node) => node.textContent);
+      const resumed = rows.find((node) => node.textContent?.includes(savedName))!;
+      expect(resumed).toBeDefined();
+      if (displayType === "other") {
+        expect(resumed.querySelector(".pi-session-tab-type-icon")).toBeNull();
+      } else {
+        expect(
+          resumed.querySelector(".pi-session-tab-subtitle .pi-session-tab-type-icon"),
+        ).not.toBeNull();
+      }
       expect(labels.some((label) => label?.includes("Task peer"))).toBe(true);
       expect(
         labels.findIndex((label) => label?.includes(savedName)) <

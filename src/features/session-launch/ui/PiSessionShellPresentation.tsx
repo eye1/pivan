@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, type RefObject } from "react";
+import type { PiSessionDisplayType } from "../../../shared/piSessionIdentity";
 import { EmptyState } from "../../../sharedComponents";
 import { usePiSessionShell, type PiSessionTabView } from "../hooks/usePiSessionShell";
 import { piSessionStatusClass } from "../domain/shellModel";
@@ -201,6 +202,48 @@ function useSessionListInteraction(
   };
 }
 
+const sidebarTypeMarkers: Record<PiSessionDisplayType, { label: string; path: string } | null> = {
+  epic: {
+    label: "Epic assistant",
+    path: "M1 4 6 1l5 3-5 3-5-3Zm0 4 5 3 5-3",
+  },
+  creator: {
+    label: "Create task",
+    path: "M3 1h4l2 2v8H3z M4.5 6.5h3m-1.5-1.5v3",
+  },
+  task: {
+    label: "Implementation task",
+    path: "M1.5 1.5h9v9h-9z M3.5 6l1.6 1.6L8.5 4",
+  },
+  other: null,
+};
+
+function SidebarSessionTypeIcon({ role = "other" }: { role?: PiSessionDisplayType }) {
+  const marker = sidebarTypeMarkers[role];
+  if (!marker) return null;
+  return (
+    <svg
+      className="pi-session-tab-type-icon"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.25}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={marker.path} />
+    </svg>
+  );
+}
+
+function sidebarTabDescription({ displayRole = "other", taskProgressPercent }: PiSessionTabView) {
+  const type = sidebarTypeMarkers[displayRole]?.label;
+  const progress =
+    taskProgressPercent == null ? undefined : `Task checklist progress: ${taskProgressPercent}%`;
+  return [type, progress].filter(Boolean).join(" · ") || undefined;
+}
+
 export function PiSessionsSidebarPane() {
   const {
     tabs,
@@ -263,11 +306,7 @@ export function PiSessionsSidebarPane() {
                 }}
                 role="tab"
                 aria-selected={tab.isActive}
-                aria-description={
-                  tab.taskProgressPercent != null
-                    ? `Task checklist progress: ${tab.taskProgressPercent}%`
-                    : undefined
-                }
+                aria-description={sidebarTabDescription(tab)}
                 title={`Pi Harness · ${tab.label}`}
               >
                 {tab.taskProgressPercent != null ? (
@@ -279,11 +318,12 @@ export function PiSessionsSidebarPane() {
                 ) : null}
                 <span className="pi-session-tab-main">
                   <span className="pi-session-tab-label">
-                    <span className="pi-session-tab-status-dot" aria-hidden="true" />
                     <span>{tab.label}</span>
                   </span>
                   <span className="pi-session-tab-subtitle">
-                    {tab.status === "connected" ? "idle" : tab.status}
+                    <span className="pi-session-tab-status-dot" aria-hidden="true" />
+                    <span>{tab.status === "connected" ? "idle" : tab.status}</span>
+                    <SidebarSessionTypeIcon role={tab.displayRole} />
                   </span>
                 </span>
                 <span

@@ -87,6 +87,7 @@
 
 .pi-session-tab-main {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
@@ -111,7 +112,21 @@
   text-overflow: ellipsis;
 }
 
+.pi-session-tab-type-icon {
+  flex: 0 0 10px;
+  width: 10px;
+  height: 10px;
+  color: #a4a7ae;
+  margin-inline-start: auto;
+  margin-inline-end: 4px;
+  pointer-events: none;
+}
+
 .pi-session-tab-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
   color: var(--text-muted);
   font-size: 10px;
   text-transform: capitalize;
