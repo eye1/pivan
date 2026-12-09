@@ -37,13 +37,13 @@ def queued(tmp_path, monkeypatch):
     return path, request, pr
 
 
-def observe_inert_records(root):
+def observe_inert_records(root, repository="example/fixture"):
     def query(endpoint):
-        if endpoint == "repos/example/fixture":
-            return {"id": 1, "full_name": "example/fixture"}
-        if endpoint.startswith("repos/example/fixture/branches?"):
+        if endpoint == f"repos/{repository}":
+            return {"id": 1, "full_name": repository}
+        if endpoint.startswith(f"repos/{repository}/branches?"):
             return []
-        if endpoint.startswith("repos/example/fixture/actions/workflows?"):
+        if endpoint.startswith(f"repos/{repository}/actions/workflows?"):
             return {"total_count": 0, "workflows": []}
         raise AssertionError("unexpected provider query: " + endpoint)
     provider = Provider(query)

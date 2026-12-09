@@ -4,8 +4,7 @@ import pytest
 
 import repo_ci_expectations as setup
 from test_required_hosted_checks import HEAD, Provider, exercise_merge_entrypoints
-from test_exact_merge_delegation import queued, stored, execute, mod, seed
-import remote_ci_observation as observation
+from test_exact_merge_delegation import queued, stored, observe_inert_records, mod, seed
 
 REPOSITORY = "codexa-bh/ai-garmin-trainer"
 
@@ -49,8 +48,7 @@ def test_trainer_foreground_and_inert_legacy_paths(tmp_path, monkeypatch, capsys
     assert not any("nightly" in call or "/git/" in call for call in provider.calls)
 
 
-@pytest.mark.parametrize("outcome", ["success", "pending", "failure", "empty"])
-def test_legacy_trainer_handoff_never_executes(queued, monkeypatch, outcome):
+def test_legacy_trainer_handoff_stays_inert_during_observation(queued):
     path, request, _ = queued
     provider = TrainerProvider()
     request.update(mod.build_request(kanban_path=path, owner="codexa-bh", name="ai-garmin-trainer",
@@ -63,9 +61,9 @@ def test_legacy_trainer_handoff_never_executes(queued, monkeypatch, outcome):
     path.write_text(json.dumps(data))
     saved = seed(queued, 2)
     assert saved["version"] == 2 and saved["history"][0]["action"] == "handoff"
-    monkeypatch.setattr(observation, "_gh_json", lambda _: pytest.fail("retired execution queried provider"))
     assert not hasattr(mod, "gh_command")
     before = path.read_bytes()
-    with pytest.raises(RuntimeError, match="retired"): execute(queued)
+    report = observe_inert_records(path.parents[3], REPOSITORY)
+    assert "delegations" not in report and report["schemaVersion"] == 2
     assert path.read_bytes() == before
     assert stored(queued)["remoteCi"]["activeRequests"][0]["mergeDelegation"] == saved
