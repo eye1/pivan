@@ -48,6 +48,7 @@ const snapshot: StorageUsageSnapshot = {
     observed,
     observed,
     observed,
+    { ...observed, allocatedBytes: 8192 },
   ],
 };
 
@@ -83,7 +84,7 @@ beforeEach(() => {
 });
 
 describe("storage cleanup prompt", () => {
-  it("renders literal context and measured categories without passing Task files", () => {
+  it("renders literal context and measured categories without passing Task files or System temp", () => {
     const root = '/fixture/"line\n{{notASecondPass}}';
     const prompt = buildStorageCleanupPrompt(template, {
       workspaceRoot: root,

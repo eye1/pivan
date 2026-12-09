@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { renderWithProviders } from "./test-utils";
@@ -314,7 +314,19 @@ describe("Sidebar", () => {
     store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("project"));
     renderSidebar(store, { isFileSearchVisible: true, fileSearchQuery: "plan" });
     const footer = screen.getByRole("region", { name: "Storage usage estimates" });
-    expect(footer.querySelectorAll("dt")).toHaveLength(6);
+    expect(
+      within(footer)
+        .getAllByRole("term")
+        .map((term) => term.textContent),
+    ).toEqual([
+      "Main repos",
+      "Worktrees",
+      "Task files",
+      "Artifacts",
+      "Disposable scratches",
+      "Other scratches",
+      "System temp (Pivan)",
+    ]);
     expect(footer.parentElement).toHaveClass("project-tree-section");
     const workspace = screen.getByRole("tab", { name: "Workspace" });
     const sources = screen.getByRole("tab", { name: "Sources" });

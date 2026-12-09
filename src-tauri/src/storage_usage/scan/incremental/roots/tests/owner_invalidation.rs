@@ -69,7 +69,7 @@ fn four_category_surviving_child_changes_converge_at_real_owner_opportunities() 
                     std::array::from_fn::<_, 6, _>(|i| cycle.rows[i].allocated_bytes),
                 ))
                 .unwrap();
-                cycle
+                (cycle, Category::empty())
             },
         );
     });
@@ -185,7 +185,7 @@ fn warm_external_deletion_converges_through_real_owner_cooldown_and_passive_read
                 );
                 worker_clock.fetch_add(10, Ordering::AcqRel);
                 send.send((start, cycle.rows[4].allocated_bytes)).unwrap();
-                cycle
+                (cycle, Category::empty())
             },
         );
     });

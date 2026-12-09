@@ -168,7 +168,13 @@ fn real_owner_serializes_replacements_slow_scans_close_and_fake_clock_wake() {
                     .send((root.to_path_buf(), cancellation.load(Ordering::Acquire)))
                     .unwrap();
                 permits.recv_timeout(Duration::from_secs(3)).unwrap();
-                std::array::from_fn(|_| Category::empty())
+                (
+                    std::array::from_fn(|_| Category::empty()),
+                    Category {
+                        allocated_bytes: Some(4096),
+                        ..Category::empty()
+                    },
+                )
             },
         )
     });
@@ -197,6 +203,11 @@ fn real_owner_serializes_replacements_slow_scans_close_and_fake_clock_wake() {
         })
         .unwrap();
     assert_eq!(state.next_at, Some(base + INTERVAL));
+    let snapshot = serde_json::to_value(state.snapshot.as_ref().unwrap()).unwrap();
+    let rows = snapshot["categories"].as_array().unwrap();
+    assert_eq!(rows.len(), 7);
+    assert!(rows[..6].iter().all(|row| row["allocatedBytes"] == 0));
+    assert_eq!(rows[6]["allocatedBytes"], 4096);
     drop(state);
     advance_clock_and_wake(&owner, &clock, 7200);
     observed.recv_timeout(Duration::from_secs(3)).unwrap();
