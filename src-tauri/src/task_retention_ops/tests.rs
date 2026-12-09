@@ -831,7 +831,8 @@ fn source_native_configured_periods_preserve_independent_categories() {
     let _repositories = EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", root.join("repositories"));
     let _worktrees = EnvVarGuard::set("PIVAN_WORKTREE_ROOT", root.join("worktrees"));
     let policy = serde_json::json!({"worktreeSeconds":28800, "disposableScratchSeconds":28800,
-                                       "evidenceScratchSeconds":3600, "originBranchSeconds":7200});
+                                       "evidenceScratchSeconds":3600, "originBranchSeconds":7200,
+                                       "systemTempSeconds":86400});
     crate::task_cleanup_preferences::save(serde_json::from_value(policy.clone()).unwrap(), 0)
         .unwrap();
     let (send, receive) = sync_channel(1);
@@ -861,7 +862,8 @@ fn source_native_configured_periods_preserve_independent_categories() {
             )
             .exists());
             let shorter = serde_json::json!({"worktreeSeconds":3600, "disposableScratchSeconds":3600,
-                                                "evidenceScratchSeconds":3600, "originBranchSeconds":7200});
+                                                "evidenceScratchSeconds":3600, "originBranchSeconds":7200,
+                                                "systemTempSeconds":172800});
             crate::task_cleanup_preferences::save(serde_json::from_value(shorter).unwrap(), 1)
                 .unwrap();
             send.send(Signal::Stop).unwrap();
@@ -874,6 +876,7 @@ fn source_native_configured_periods_preserve_independent_categories() {
     )
     .unwrap();
     assert_eq!(next["effectivePolicy"]["worktreeSeconds"], 3600);
+    assert_eq!(next["effectivePolicy"]["systemTempSeconds"], 172800);
     assert!(!Path::new(before["paths"]["expired"].as_str().unwrap()).exists());
     assert!(!Path::new(before["paths"]["category-six-hour"].as_str().unwrap()).exists());
     assert!(Path::new(before["paths"]["reopened"].as_str().unwrap()).exists());
