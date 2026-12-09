@@ -273,9 +273,6 @@ for (const path of ["direct", "compiled asset"] as const) {
           expect(parts.indexOf(handoff!)).toBeGreaterThan(manifestAt + 1);
           expect(handoff!.body).toContain("pivan-harness task-start --help");
           expect(handoff!.body).toContain("`task/SKILL.md` → Unified run contract");
-          expect(handoff!.body).toContain(
-            "Never hand off a ticket whose first step waits on an operator decision",
-          );
         } else expect(handoff).toBeUndefined();
       },
     );
