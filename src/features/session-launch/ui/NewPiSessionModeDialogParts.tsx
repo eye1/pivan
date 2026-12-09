@@ -1,12 +1,12 @@
 import type { ClipboardEventHandler, ReactNode, RefObject } from "react";
 import { isEpicTaskTemplateId } from "../domain/epicTaskTemplates";
-import type { GuidedCreateTaskTemplateId } from "../../../lib/guidedTaskCreation";
-import { GUIDED_CREATE_TASK_FRICTION_LOOKBACKS } from "../../../lib/guidedTaskCreation";
+import type { GuidedCreateTaskTemplateId } from "../prompts/guidedTaskCreation";
+import { GUIDED_CREATE_TASK_FRICTION_LOOKBACKS } from "../prompts/guidedTaskCreation";
 import { formatRelativeTime } from "../../../lib/format";
-import type { NewPiSessionMode } from "../../../lib/newPiSessionModes";
+import type { NewPiSessionMode } from "../domain/newPiSessionModes";
 import type { EpicSummary } from "../../../types";
 import type { PiResumeEpicFilter, PiResumeSessionSummary } from "../../../types/piRpc";
-import { FilterableSingleSelectField } from "../../../components/FilterableSingleSelectField";
+import { FilterableSingleSelectField } from "./FilterableSingleSelectField";
 
 export const MODE_LABELS: Record<NewPiSessionMode, string> = {
   "create-task": "Create task",

@@ -9,7 +9,7 @@ import {
   validateGuidedCreateTaskIntake,
   type GuidedCreateTaskIntake,
   guidedCreateTaskCategoryGuidance,
-} from "../lib/guidedTaskCreation";
+} from "../features/session-launch/prompts/guidedTaskCreation";
 import { buildWorkspaceGuidedCreateTaskPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { readBundledPromptTemplate } from "../services/promptTemplates";
 import type { WorkspaceSummary } from "../types";

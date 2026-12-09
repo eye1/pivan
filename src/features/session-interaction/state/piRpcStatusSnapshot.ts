@@ -3,8 +3,8 @@ import {
   normalizeContextPct,
   normalizeSessionUsage,
   type PiSessionStatusSnapshot,
-} from "../../shared/piSessionStatus";
-import type { PiRpcSessionState } from "../../features/session-interaction/state/piRpcSlice";
+} from "../../../shared/piSessionStatus";
+import type { PiRpcSessionState } from "./piRpcSlice";
 
 export function applyPiRpcStatusSnapshot(
   session: PiRpcSessionState,

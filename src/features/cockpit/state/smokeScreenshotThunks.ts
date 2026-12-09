@@ -1,5 +1,8 @@
-import type { AppDispatch, RootState } from "../store";
-import { smokeScreenshotSelected, type SmokeScreenshotSelection } from "../slices/uiPrefsSlice";
+import type { AppDispatch, RootState } from "../../../store/store";
+import {
+  smokeScreenshotSelected,
+  type SmokeScreenshotSelection,
+} from "../../../store/slices/uiPrefsSlice";
 
 export const chooseSmokeScreenshot =
   (selection: SmokeScreenshotSelection & { cockpitSessionId: number }) =>

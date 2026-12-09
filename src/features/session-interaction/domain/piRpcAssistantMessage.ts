@@ -1,5 +1,5 @@
-import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
-import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { trimAndCompactActivity } from "../../../shared/piRpcActivityLog";
+import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 
 type AssistantEntry = Extract<PiRpcActivityEntry, { type: "text" | "thinking" | "compact" }>;
 interface FinalMessage {

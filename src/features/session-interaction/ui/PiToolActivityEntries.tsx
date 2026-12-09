@@ -1,6 +1,6 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { formatToolResultMeta, getToolDisplayInfo, isReadEquivalentTool } from "../../../shared/pi";
-import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
+import { ToolRouteIndicator } from "./ToolRouteIndicator";
 import { isSuccessfulReadFile } from "../domain/readFilePresentation";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";

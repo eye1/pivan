@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ActivityEntry } from "../features/session-interaction/ui/PiActivityEntry";
 import { LazyActivityDetails } from "../features/session-interaction/ui/LazyActivityDetails";
-import { ToolRouteIndicator } from "../components/ToolRouteIndicator";
+import { ToolRouteIndicator } from "../features/session-interaction/ui/ToolRouteIndicator";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 

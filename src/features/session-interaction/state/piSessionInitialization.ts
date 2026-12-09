@@ -6,7 +6,7 @@ import {
   type PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
-import { applyPiRpcStatusSnapshot } from "../../../store/slices/piRpcStatusSnapshot";
+import { applyPiRpcStatusSnapshot } from "./piRpcStatusSnapshot";
 import { freezeSessionTiming, observeTiming } from "./piSessionTimingState";
 import { resetActivityIdentity } from "./piSessionActivityRangeState";
 import { resetQueuedInput } from "./piOperatorInputState";
