@@ -1,6 +1,6 @@
 import { configDefaults, defineConfig } from "vitest/config";
-import { nodeTestFiles } from "./tooling/vitest-node-tests.ts";
-import FrontendSequencer from "./tooling/vitest-sequencer.ts";
+import { nodeTestFiles } from "./frontend-tooling/vitest-node-tests.ts";
+import FrontendSequencer from "./frontend-tooling/vitest-sequencer.ts";
 
 export default defineConfig({
   cacheDir: ".vitest-cache",

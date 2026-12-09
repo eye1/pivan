@@ -125,7 +125,7 @@ print_config() {
   echo "sign_identity=${SIGN_IDENTITY:-<none>}"
   echo "no_sign=$NO_SIGN"
   echo "arch_label=$ARCH_LABEL"
-  echo "setup_script=scripts/pivan_prereq_setup.sh"
+  echo "setup_script=installer/pivan_prereq_setup.sh"
 }
 
 check_tools() {
@@ -151,7 +151,7 @@ check_tools
 if [ "$DRY_RUN" -eq 1 ]; then
   print_config
   echo ""
-  scripts/pivan_prereq_setup.sh --dry-run
+  installer/pivan_prereq_setup.sh --dry-run
   echo ""
   echo "✅ dry-run checks passed; would create: $PKG_PATH"
   exit 0
@@ -165,13 +165,13 @@ POSTINSTALL="$SCRIPTS_DIR/postinstall"
 
 rm -rf "$TMP_ROOT"
 mkdir -p "$INSTALL_DIR" "$SCRIPTS_DIR" "$(dirname "$PKG_PATH")"
-cp scripts/pivan_managed_layout.sh "$INSTALL_DIR/pivan_managed_layout.sh"
-cp scripts/pivan_git_tools_setup.sh tools/pivan-harness/managed_tools.py "$INSTALL_DIR/"
-cp scripts/pivan_git_tools_setup.sh tools/pivan-harness/managed_tools.py "$SCRIPTS_DIR/"
-cp scripts/pivan_prereq_setup.sh scripts/pivan_managed_layout.sh scripts/pivan-python-requirements.txt "$SCRIPTS_DIR/"
+cp installer/pivan_managed_layout.sh "$INSTALL_DIR/pivan_managed_layout.sh"
+cp installer/pivan_git_tools_setup.sh tools/pivan-harness/managed_tools.py "$INSTALL_DIR/"
+cp installer/pivan_git_tools_setup.sh tools/pivan-harness/managed_tools.py "$SCRIPTS_DIR/"
+cp installer/pivan_prereq_setup.sh installer/pivan_managed_layout.sh installer/pivan-python-requirements.txt "$SCRIPTS_DIR/"
 chmod 0755 "$SCRIPTS_DIR/pivan_prereq_setup.sh"
-cp scripts/pivan_prereq_setup.sh "$INSTALL_DIR/pivan_prereq_setup.sh"
-cp scripts/pivan-python-requirements.txt "$INSTALL_DIR/pivan-python-requirements.txt"
+cp installer/pivan_prereq_setup.sh "$INSTALL_DIR/pivan_prereq_setup.sh"
+cp installer/pivan-python-requirements.txt "$INSTALL_DIR/pivan-python-requirements.txt"
 chmod 0644 "$INSTALL_DIR/pivan-python-requirements.txt"
 chmod 0755 "$INSTALL_DIR/pivan_prereq_setup.sh"
 

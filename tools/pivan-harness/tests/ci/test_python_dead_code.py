@@ -248,7 +248,7 @@ def test_missing_or_wrong_tool_has_actionable_dev_setup(repo, monkeypatch):
     with pytest.raises(check.CheckError) as refusal:
         check.scanner()
     message = str(refusal.value)
-    for essential in ("scripts/pivan-python-requirements.txt",
+    for essential in ("installer/pivan-python-requirements.txt",
                       "scripts/python-dead-code-requirements.txt",
                       "PIVAN_HARNESS_PYTHON",
                       "env -u BASH_ENV",

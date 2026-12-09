@@ -157,7 +157,7 @@ their identity/stale-read/admission checks.
 
 ## Enforced dependencies and current composition
 
-`tooling/frontend-ownership.json` declares owners, outside-feature assignments and
+`frontend-tooling/frontend-ownership.json` declares owners, outside-feature assignments and
 exact permissions. Session-event files derive ownership from their declared feature
 folder and remain in complete browser coverage/graph checks. Domain/application use only
 own inward modules and checked pure leaves. Existing reused DTOs/diagnostic/name helpers

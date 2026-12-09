@@ -423,7 +423,7 @@ applies. Resource prose follows the current
   mechanics remain platform-owned. Claim/verify/begin/finish payloads are unchanged.
 
 Named cross-feature public entrypoints, acyclic dependencies and exact compatibility
-edges are checked in `tooling/frontend-ownership.json`. No runtime mega-barrel is
+edges are checked in `frontend-tooling/frontend-ownership.json`. No runtime mega-barrel is
 introduced. The existing prompt compatibility aggregation is app composition rather
 than a reverse session-launch → Kanban feature dependency. Kanban uses public session
 launch preference adapters and session interaction fact actions.
@@ -431,7 +431,7 @@ launch preference adapters and session interaction fact actions.
 App composition binds cockpit activation and shared harness facts, Workspace's public
 refresh API, Git projections and platform services through the checked named public
 contracts. Shared root/store contracts and platform transport have explicit owners in
-`tooling/frontend-ownership.json`; there is no pending migration ledger. Task-created
+`frontend-tooling/frontend-ownership.json`; there is no pending migration ledger. Task-created
 receipt/recovery and retention protocols retain their own transport and lifetime owners.
 
 Kanban exposes only the three Start gesture types through `domain/startIntent.ts` for

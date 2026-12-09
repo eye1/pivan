@@ -108,7 +108,7 @@ class TestLocalCiEnvironment(unittest.TestCase):
                 output = self.run_ci(profile="harness", scenario=scenario, success=False)
                 self.assertIn("Missing or unusable pytest-xdist plugin", output)
                 self.assertIn("portable harness tests require pytest -n 8", output)
-                self.assertIn("scripts/pivan-python-requirements.txt", output)
+                self.assertIn("installer/pivan-python-requirements.txt", output)
                 self.assert_no_heavy_work()
                 probes = [c for c in self.commands() if c["name"] == "python3" and c["args"][:2] == ["-m", "pytest"]]
                 self.assertEqual([c["args"][2:] for c in probes], [["--version"], ["--help"]])

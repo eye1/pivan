@@ -18,7 +18,7 @@ repair worker or CI-driven Git sync.
 | Pure remote decisions      | `features/monitoring/domain/branchHealth.ts`, indicator/policy helpers: versioned projection, branch attention and unavailable/freshness semantics                                           |
 | Local lifetime/history     | `application/localMonitor.ts` and existing local owners; no remote fact can clear a local failure                                                                                            |
 | UI                         | Existing monitoring indicators/details; Task Details separately projects finite checked results and read-only historical records                                                             |
-| Wire values                | `shared/monitoring.ts`; exact public feature entrypoints/dependencies in `tooling/frontend-ownership.json`                                                                                   |
+| Wire values                | `shared/monitoring.ts`; exact public feature entrypoints/dependencies in `frontend-tooling/frontend-ownership.json`                                                                                   |
 
 Application capabilities expose clocks, subscription/start/stop and facts, not
 Redux/React/native implementation. Monitoring never changes task selection,

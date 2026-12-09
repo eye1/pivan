@@ -17,7 +17,7 @@ installer-managed runtime):
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
+.venv/bin/python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r installer/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
 .venv/bin/python3 scripts/check_python_dead_code.py
 ```
 

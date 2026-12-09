@@ -105,7 +105,7 @@ def test_pivan_ci_owns_portable_harness_tests():
         assert "runs-on: ubuntu-latest" in job
         assert "needs: classify-changes" in job
         assert "needs.classify-changes.outputs.harness_ci == 'true'" in job
-        assert "scripts/pivan-python-requirements.txt" in job
+        assert "installer/pivan-python-requirements.txt" in job
         assert "scripts/prepare-ci-git.sh" in job
         assert "run: nproc" in job
         assert ("python3 -m pytest -p scripts.harness_test_batches tools/pivan-harness/tests "

@@ -28,7 +28,7 @@ configuration.
 ## Resolved feature ownership
 
 `frontend-boundaries/imports` in the real flat config checks browser production imports
-against `tooling/frontend-ownership.json`, including type-only imports, re-exports,
+against `frontend-tooling/frontend-ownership.json`, including type-only imports, re-exports,
 import types, literal dynamic imports and relative/index resolution via TypeScript.
 Named re-exports written as `export type { RootState }` or
 `export { type RootState }` (including aliases and multiple all-type specifiers)
@@ -66,7 +66,7 @@ globals except `Date`, since projections may read the clock. Existing legacy rou
 are unchanged. This is bounded static enforcement, not whole-program effect analysis;
 see [feature boundaries](frontend-feature-boundaries.md) for APIs, inventory rationale,
 exact migration debt and connected behavioral evidence. The exact development-only
-`tooling/frontend-boundaries.mjs` is excluded from production knip, not source code.
+`frontend-tooling/frontend-boundaries.mjs` is excluded from production knip, not source code.
 
 Per-feature enforcement:
 
@@ -170,7 +170,7 @@ outside this bounded analysis. It is not an interprocedural execution proof.
 Both dispatch rules recognize `dispatch(...)` or a static member
 `.dispatch(...)`/`['dispatch'](...)`, whose first argument calls either a
 `user[A-Z]...` action/thunk or a name in the shared explicit `userIntentNames` set
-in [`tooling/eslint/architecture.mjs`](../tooling/eslint/architecture.mjs).
+in [`frontend-tooling/eslint/architecture.mjs`](../frontend-tooling/eslint/architecture.mjs).
 The [A14.2 inventory](state-architecture.md#a142--event-contract-what-external-events-may-and-may-not-do)
 covers raw slice spellings, navigation, document viewing, reveals, inspection and
 known direct gesture commands. Named imported aliases and static member action
@@ -184,7 +184,7 @@ something visible. Explicit `export type`/`export { type ... }` is
 supported; implicit type re-exports, export-star, default-helper exports and
 destructuring exports are not whole-module type/dataflow analyzed.
 
-The focused module `tooling/eslint/architecture.mjs` owns shared lexical binding
+The focused module `frontend-tooling/eslint/architecture.mjs` owns shared lexical binding
 and dispatch analysis; the flat config still owns plugin IDs and routing. No
 runtime code imports tooling, and no dependency upgrade or app behavior change
 is required. `.knip.json` excludes this exact development-only module from

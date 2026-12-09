@@ -74,7 +74,7 @@ Retention continues using that independent proof; neither display date authorize
 deletion. Board `terminalAt` retains its generic activity-heading compatibility,
 sharing one optional trace read with the stricter completion projection.
 
-The shared `tooling/fixtures/completion-evidence.json` is asserted through the
+The shared `test-fixtures/completion-evidence.json` is asserted through the
 native scanner and Daily/Weekly analytics regression boundaries. Content-only
 domain/application tests protect parsing, read-only scans and lazy reads. The
 historical examples are sanitized; no exact replacement live total is promised.

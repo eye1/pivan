@@ -37,7 +37,7 @@ public diagnostics/readiness types; onboarding uses the public session-interacti
 Pi auth dialog. Native workspace selection remains authoritative; the existing App
 callback consumes the selected summary through the workspace API. Exact remaining
 root DTO/format/typed-service edges belong to named app/platform/shared owners
-in `tooling/frontend-ownership.json`. There are no onboarding legacy
+in `frontend-tooling/frontend-ownership.json`. There are no onboarding legacy
 edges or old onboarding forwarding modules. Shared selection diagnostics DTOs remain
 at their existing path as an approved pure shared contract.
 

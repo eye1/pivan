@@ -86,7 +86,7 @@ DMG artifacts such as `Pivan_<version>_<arch>.dmg` remain maintainer/support art
 
 The lower-level `Pivan Prerequisites.pkg` support artifact may still be built for maintainer diagnostics, but it is no longer the normal operator install path.
 
-Local beta DMGs and prerequisite support PKGs are separate maintainer workflows, not the standard release path. Releases publish the unified installer PKG and its `.sha256` checksum file.
+Local beta DMGs (`scripts/package-release-dmg.sh`) and prerequisite support PKGs are separate maintainer workflows, not the standard release path. Releases publish the unified installer PKG and its `.sha256` checksum file. See the [source map](agent-codebase-guide.md#source-map) for where packaging and payload files live.
 
 Useful checks:
 

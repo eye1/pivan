@@ -16,10 +16,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const setupScript = resolve(repoRoot, "scripts/pivan_prereq_setup.sh");
+const setupScript = resolve(repoRoot, "installer/pivan_prereq_setup.sh");
 const packageScript = resolve(repoRoot, "scripts/package-prerequisite-pkg.sh");
 const unifiedInstallerScript = resolve(repoRoot, "scripts/package-unified-installer-pkg.sh");
-const dmgScript = resolve(repoRoot, "package-release-dmg.sh");
+const dmgScript = resolve(repoRoot, "scripts/package-release-dmg.sh");
 const policyPython = spawnSync("python3", ["-c", "import sys; print(sys.executable)"], {
   encoding: "utf8",
 }).stdout.trim();
@@ -40,6 +40,7 @@ function fakeToolDir() {
 
 function unifiedInstallerFixture() {
   const root = mkdtempSync(resolve(tmpdir(), "pivan-unified-version-"));
+  mkdirSync(resolve(root, "installer"), { recursive: true });
   mkdirSync(resolve(root, "scripts"), { recursive: true });
   mkdirSync(resolve(root, "src-tauri"), { recursive: true });
   mkdirSync(resolve(root, "tools/pivan-harness/runtime"), { recursive: true });
@@ -64,9 +65,9 @@ function unifiedInstallerFixture() {
     resolve(root, "src-tauri/Cargo.lock"),
     '[[package]]\nname = "pivan"\nversion = "1.2.3"\n',
   );
-  writeExecutable(resolve(root, "scripts/pivan_prereq_setup.sh"), "#!/bin/sh\nexit 0\n");
+  writeExecutable(resolve(root, "installer/pivan_prereq_setup.sh"), "#!/bin/sh\nexit 0\n");
   for (const path of [
-    "scripts/pivan_git_tools_setup.sh",
+    "installer/pivan_git_tools_setup.sh",
     "tools/pivan-harness/managed_tools.py",
     "tools/pivan-harness/app_interface.py",
     "tools/pivan-harness/runtime_context.py",
@@ -74,12 +75,12 @@ function unifiedInstallerFixture() {
     copyFileSync(resolve(repoRoot, path), resolve(root, path));
   }
   copyFileSync(
-    resolve(repoRoot, "scripts/pivan_managed_layout.sh"),
-    resolve(root, "scripts/pivan_managed_layout.sh"),
+    resolve(repoRoot, "installer/pivan_managed_layout.sh"),
+    resolve(root, "installer/pivan_managed_layout.sh"),
   );
   copyFileSync(
-    resolve(repoRoot, "scripts/pivan-python-requirements.txt"),
-    resolve(root, "scripts/pivan-python-requirements.txt"),
+    resolve(repoRoot, "installer/pivan-python-requirements.txt"),
+    resolve(root, "installer/pivan-python-requirements.txt"),
   );
   writeExecutable(resolve(root, "tools/pivan-harness/cli.py"), "#!/usr/bin/env python3\n");
   writeExecutable(
@@ -334,7 +335,7 @@ describe("Pivan prerequisite packaging scripts", () => {
   it("packages the same pinned Python dependency manifest in both installer paths", () => {
     for (const script of [packageScript, unifiedInstallerScript]) {
       expect(readFileSync(script, "utf8")).toContain(
-        'cp scripts/pivan-python-requirements.txt "$INSTALL_DIR/pivan-python-requirements.txt"',
+        'cp installer/pivan-python-requirements.txt "$INSTALL_DIR/pivan-python-requirements.txt"',
       );
     }
   });
@@ -347,7 +348,7 @@ describe("Pivan prerequisite packaging scripts", () => {
       expect(source.match(/pivan_prepare_install_layout \/Library\/Pivan/g)).toHaveLength(2);
       expect(source).toContain('SETUP_SCRIPT="$SCRIPT_DIR/pivan_prereq_setup.sh"');
       expect(source).toContain(
-        'scripts/pivan_managed_layout.sh scripts/pivan-python-requirements.txt "$SCRIPTS_DIR/"',
+        'installer/pivan_managed_layout.sh installer/pivan-python-requirements.txt "$SCRIPTS_DIR/"',
       );
       expect(source).toContain("--ownership recommended");
       expect(source).not.toContain("/usr/local/share/pivan");
@@ -363,7 +364,7 @@ describe("Pivan prerequisite packaging scripts", () => {
     });
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("setup_script=scripts/pivan_prereq_setup.sh");
+    expect(result.stdout).toContain("setup_script=installer/pivan_prereq_setup.sh");
     expect(result.stdout).toContain("Pivan prerequisite setup action matrix");
     expect(result.stdout).toContain("would create:");
     expect(result.stdout).toContain("Pivan.Prerequisites_");
@@ -383,7 +384,7 @@ describe("Pivan prerequisite packaging scripts", () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("payload_app_path=/Applications/Pivan.app");
-    expect(result.stdout).toContain("setup_script=scripts/pivan_prereq_setup.sh");
+    expect(result.stdout).toContain("setup_script=installer/pivan_prereq_setup.sh");
     expect(result.stdout).toContain("Pivan prerequisite setup action matrix");
     expect(result.stdout).toContain("would create:");
     expect(result.stdout).toContain("Install.Pivan_");

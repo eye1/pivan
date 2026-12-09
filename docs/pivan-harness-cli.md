@@ -664,7 +664,7 @@ JSON failures propagate nonzero rather than reporting a successful empty request
 ## Installer-managed pytest
 
 The unified installer and support prerequisite PKG share the same helper and
-`scripts/pivan-python-requirements.txt`. Fresh installation and repair provision
+`installer/pivan-python-requirements.txt`. Fresh installation and repair provision
 Python 3.12 with pytest 9.0.2 and its complete pinned dependency closure in a
 Pivan-owned venv. Updating these pins requires reviewing/testing the whole closure;
 provisioning uses binary wheels only, `--no-deps`, isolated pip configuration and

@@ -133,7 +133,7 @@ require_pytest_xdist() {
     if [ -n "$local_ci_python" ]; then
       printf 'Repair the installer-managed Python/pytest runtime with Install Pivan.pkg: %s\n' "$local_ci_python" >&2
     else
-      echo "Install the pinned closure from scripts/pivan-python-requirements.txt in this checkout's Python environment." >&2
+      echo "Install the pinned closure from installer/pivan-python-requirements.txt in this checkout's Python environment." >&2
     fi
     echo "Then rerun scripts/local-full-ci.sh; parallel support is never silently disabled." >&2
     exit 1

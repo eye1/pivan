@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import fixtures from "../../tooling/fixtures/checklist-progress.json";
+import fixtures from "../../test-fixtures/checklist-progress.json";
 import {
   checklistProgress,
   parseChecklistDocument,

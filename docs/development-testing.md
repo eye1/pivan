@@ -107,7 +107,7 @@ an ordinary project venv (no installer needed):
 ```bash
 python3.12 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
+python3 -m pip install --only-binary=:all: --no-deps -r installer/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
 ```
 
 The second pin is development-only Vulture for the [Python production-only

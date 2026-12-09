@@ -147,13 +147,13 @@ def test_hosted_harness_uses_managed_python_and_test_dependency_pins(workflow):
                 for batch in (1, 2)]
     for job in jobs:
         assert 'uses: actions/setup-python@v6\n        with:\n          python-version: "3.12"' in job
-        assert "install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt" in job
+        assert "install --only-binary=:all: --no-deps -r installer/pivan-python-requirements.txt" in job
         if workflow == "ci.yaml":
             assert "-p scripts.harness_test_batches tools/pivan-harness/tests -q -n 4" in job
         else:
             assert "scripts/nightly_macos_selection.py python" in job
-    assert "pytest-xdist==3.8.0" in (ROOT / "scripts/pivan-python-requirements.txt").read_text()
-    assert "execnet==2.1.2" in (ROOT / "scripts/pivan-python-requirements.txt").read_text()
+    assert "pytest-xdist==3.8.0" in (ROOT / "installer/pivan-python-requirements.txt").read_text()
+    assert "execnet==2.1.2" in (ROOT / "installer/pivan-python-requirements.txt").read_text()
     assert "pip install pytest" not in content
 
 

@@ -1,5 +1,5 @@
 import js from "@eslint/js";
-import { frontendBoundaries, pureSharedFiles } from "./tooling/frontend-boundaries.mjs";
+import { frontendBoundaries, pureSharedFiles } from "./frontend-tooling/frontend-boundaries.mjs";
 import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 import sonarjs from "eslint-plugin-sonarjs";
@@ -9,7 +9,7 @@ import {
   noUserDispatchInEffect,
   noRawTauriInvoke,
   nativeTransportOnlyThroughSeam,
-} from "./tooling/eslint/architecture.mjs";
+} from "./frontend-tooling/eslint/architecture.mjs";
 
 const noHarnessUiDispatch = {
   meta: {
