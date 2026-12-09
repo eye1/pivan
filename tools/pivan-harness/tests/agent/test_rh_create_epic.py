@@ -17,6 +17,7 @@ SCRIPT_NAMES = [
     "rh-create-epic.py",
     "repo_catalog.py",
     "repo_ci_expectations.py",
+    "git_probe.py",
     "rh-create-task-stub.py",
     "kanban_classification.py",
     "workspace_mutation.py",
