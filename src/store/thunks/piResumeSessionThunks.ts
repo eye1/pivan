@@ -13,7 +13,7 @@ import {
 } from "../../features/session-interaction/state/piRpcSlice";
 import { selectSessionActivityHistoryRequestIsCurrent } from "../../features/session-interaction/state/piRpcSelectors";
 import { sessionCleared } from "../slices/sessionsSlice";
-import { inferTaskForResumedPiSession } from "../../lib/piSessionTaskInference";
+import { inferTaskForResumedPiSession } from "../../features/session-launch/adapters/taskAssociation";
 import { processTaskActivatedForLivePiRpcSession } from "./harnessThunks";
 
 function beginSessionHistoryRead(

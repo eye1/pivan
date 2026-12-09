@@ -1,6 +1,6 @@
-import type { TaskSummary, WorkspaceSummary } from "../types";
-import { isCanonicalTaskId } from "./taskIdentity";
-import type { PiRpcActivityEntry } from "../shared/piActivity";
+import type { TaskSummary, WorkspaceSummary } from "../../../types";
+import { isCanonicalTaskId } from "../../../lib/taskIdentity";
+import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 
 const MAX_COMMAND_CHARS = 20_000;
 const MAX_RESULT_CHARS = 200_000;

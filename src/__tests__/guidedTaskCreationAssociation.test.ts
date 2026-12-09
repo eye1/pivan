@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   findGuidedTaskCreationEvidenceInActivity,
   validateGuidedTaskCreationEvidence,
-} from "../lib/guidedTaskCreationAssociation";
+} from "../features/session-launch/model/guidedTaskCreationAssociation";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { makePivanEpicWithTasks, makeTaskSummary, makeWorkspaceSummary } from "./factories/index";
 

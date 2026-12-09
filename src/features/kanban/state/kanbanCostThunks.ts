@@ -1,6 +1,6 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { updateKanbanPlanningSessionCostContent } from "../model/kanbanMetadataWriter";
-import { isGuidedCreateTaskSessionReference } from "../../../lib/piSessionTaskAssociation";
+import { isGuidedCreateTaskSessionReference } from "../../session-launch/adapters/taskAssociation";
 import { readWorkspaceFile, writeWorkspaceFile } from "../../../services/workspace";
 import type { RootState } from "../../../store/store";
 import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";

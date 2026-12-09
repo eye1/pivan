@@ -5,7 +5,7 @@ import type { RootState } from "../store/store";
 import type { WorkspaceSummary } from "../types";
 import type { PiResumeSessionSummary } from "../types/piRpc";
 import type { AppDispatch } from "../store/store";
-import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
+import { inferTaskForResumedPiSession } from "../features/session-launch/model/piSessionTaskInference";
 import { piRpcLoadSessionActivity, piRpcSendRawAndWaitForResponsePayload } from "../services/piRpc";
 import {
   activityLoaded,
@@ -55,7 +55,9 @@ vi.mock("../services/piRpc", () => ({
   piRpcLoadSessionActivity: vi.fn(),
   piRpcSendRawAndWaitForResponsePayload: vi.fn(),
 }));
-vi.mock("../lib/piSessionTaskInference", () => ({ inferTaskForResumedPiSession: vi.fn() }));
+vi.mock("../features/session-launch/model/piSessionTaskInference", () => ({
+  inferTaskForResumedPiSession: vi.fn(),
+}));
 vi.mock("../store/thunks/harnessThunks", () => ({
   processTaskActivatedForLivePiRpcSession: vi.fn(() => activationThunk),
 }));
