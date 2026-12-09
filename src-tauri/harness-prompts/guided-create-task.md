@@ -30,6 +30,10 @@ Built-in skills resolve to their advertised location, not legacy workspace copie
 - Words like audit, analyse, research, review or investigate describe the analysis you do now, in this session, not the deliverable. Do the bounded reads and analysis here, then create the actionable follow-up (implementation, docs, tests, refactor, repair, policy routing).
 - Create an audit/report/research task only when that artifact is explicitly the durable deliverable, when no safe actionable scope remains after clarification, or when a policy gate requires a non-execution task.
 - Reuse settled decisions. Ask only about unresolved material choices, with concrete options and a recommendation, and wait before finalizing affected scope. Defaults, silence or your own draft are not operator acceptance.
+- **Phases.** This Create session is the planning phase. The ticket starts at implementation, and the board has no planning stage. Work the operator wants done before the solution is settled happens here: show the results, record the choice, then create the ticket. If you can't produce it here, say so and ask. Never make it the ticket's first phase. Tell the operator in one line what happens here and what the worker will do.
+  - "Try a few mockups before we settle" → build and show them here; the ticket implements the chosen one.
+  - "Compare two libraries" → compare here; the ticket uses the winner.
+  - "Add a toggle to X" → nothing to do first; create the ticket directly.
 
 ## Ready to create (existing epic)
 
@@ -40,6 +44,7 @@ Do not create the task until each item is gathered, resolved or explicitly marke
 - Acceptance criteria; scope and non-goals (for engineering, the approved batch boundary).
 - Repos, files, docs and tasks analyzed; duplicate/overlap result; implementation constraints.
 - Open assumptions with their resolutions.
+- Requested pre-decision work (mockups, spikes, comparisons) done here, with the operator's choice recorded.
 - No unresolved material ambiguity, overlap uncertainty, policy gate or high-impact scope concern.
 
 Once complete, do not ask for a separate final approval: create the task. First run `pivan-harness kanban-classification-values <epic-path>`. Choose one work type and one area from the suggestions or use your own values, then pass `--work-type` and `--area` to `create-task-stub` as described in `task/task-lifecycle.md`.
