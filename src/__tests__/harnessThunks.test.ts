@@ -284,6 +284,68 @@ describe("explicit task-created delivery", () => {
     await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
     expect(mockStatsResponse.mock.calls).toHaveLength(calls);
   });
+  function laterReceipt(sequence: number, taskId: string, slug: string) {
+    return {
+      ...RECEIPT,
+      sequence,
+      eventId: String(sequence).repeat(40),
+      commit: String(sequence).repeat(40),
+      taskId,
+      taskPath: `epics/E0001-test-epic/${taskId}-${slug}`,
+    };
+  }
+  it("renames the tab after each later publication from the same session", async () => {
+    const { store, savedName } = await namingSetup();
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(savedName()).toBe("Create task · T0002 · other-task");
+    await store
+      .dispatch(
+        processTaskCreatedReceipt({
+          ...payload,
+          acknowledgedSequence: 1,
+          receipt: laterReceipt(2, "T0001", "test-task"),
+        }),
+      )
+      .unwrap();
+    expect(store.getState().sessions.byId[2].taskPath).toBe(TASK_PATH);
+    expect(savedName()).toBe("Create task · T0001 · test-task");
+    expect(store.getState().harness.piRpcSessionLabelByCockpitId[2]).toBe(savedName());
+  });
+  it("warns once when the first name is unconfirmed, then names the next publication", async () => {
+    const { store, savedName } = await namingSetup();
+    const normal = mockStatsResponse.getMockImplementation()!;
+    let failNextState = false;
+    mockStatsResponse.mockImplementation(async (sid: string, json: string, ...rest: unknown[]) => {
+      const command = JSON.parse(json);
+      if (command.type === "get_state" && failNextState) {
+        failNextState = false;
+        throw new Error("Pi RPC response timed out");
+      }
+      const result = await normal(sid, json, ...rest);
+      if (command.type === "set_session_name") failNextState = true;
+      return result;
+    });
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(savedName()).toBe("Create task · T0002 · other-task");
+    expect(store.getState().uiPrefs.notifications).toEqual([
+      expect.objectContaining({
+        type: "warning",
+        message: expect.stringContaining("session name could not be confirmed"),
+      }),
+    ]);
+    mockStatsResponse.mockImplementation(normal);
+    await store
+      .dispatch(
+        processTaskCreatedReceipt({
+          ...payload,
+          acknowledgedSequence: 1,
+          receipt: laterReceipt(2, "T0001", "test-task"),
+        }),
+      )
+      .unwrap();
+    expect(savedName()).toBe("Create task · T0001 · test-task");
+    expect(store.getState().harness.piRpcSessionLabelByCockpitId[2]).toBe(savedName());
+  });
   it("isolates rename failure from accepted assignment and artifact loading, with bounded replay diagnostics", async () => {
     const { store } = await namingSetup();
     mockStatsResponse.mockRejectedValue(new Error("Pi unavailable"));

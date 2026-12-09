@@ -180,6 +180,50 @@ describe("created-task naming transaction", () => {
     expect(writes()).toHaveLength(0);
     expect(project).not.toHaveBeenCalled();
   });
+  function failConfirmationOnce() {
+    const normal = rpc.getMockImplementation()!;
+    let failed = false;
+    rpc.mockImplementation(async (...args) => {
+      const result = await normal(...args);
+      if (!failed && JSON.parse(args[1]).type === "set_session_name") {
+        failed = true;
+        rpc.mockImplementationOnce(async () => {
+          throw new Error("Pi RPC response timed out");
+        });
+      }
+      return result;
+    });
+  }
+  it("a later publication still renames after an applied write whose confirmation failed", async () => {
+    await rememberAutomaticSessionName(sid, initial);
+    failConfirmationOnce();
+    await expect(rename()).rejects.toThrow("timed out");
+    expect(name).toBe(target);
+    const second = createdTaskSessionName("T0872", "second");
+    await renameCreatedTaskSession(sid, second, () => true, project);
+    expect(name).toBe(second);
+    const third = createdTaskSessionName("T0873", "third");
+    await renameCreatedTaskSession(sid, third, () => true, project);
+    expect(name).toBe(third);
+    expect(project.mock.calls).toEqual([[second], [third]]);
+  });
+  it("an operator name set after an unconfirmed automatic write stays", async () => {
+    await rememberAutomaticSessionName(sid, initial);
+    failConfirmationOnce();
+    await expect(rename()).rejects.toThrow("timed out");
+    await renameOperatorSession(sid, "Operator title", project);
+    await renameCreatedTaskSession(sid, createdTaskSessionName("T0872", "x"), () => true, project);
+    expect(name).toBe("Operator title");
+  });
+  it("an unconfirmed automatic write grants no ownership over a different later name", async () => {
+    await rememberAutomaticSessionName(sid, initial);
+    failConfirmationOnce();
+    await expect(rename()).rejects.toThrow("timed out");
+    name = "Create task · My custom title";
+    await renameCreatedTaskSession(sid, createdTaskSessionName("T0872", "x"), () => true, project);
+    expect(name).toBe("Create task · My custom title");
+    expect(project).not.toHaveBeenCalled();
+  });
   it("does not project rejected persistence or failed confirmation", async () => {
     await rememberAutomaticSessionName(sid, initial);
     rpc.mockResolvedValueOnce({ success: true, data: { sessionName: initial, sessionFile: file } });

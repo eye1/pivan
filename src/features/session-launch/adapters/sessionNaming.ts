@@ -6,7 +6,7 @@ import {
 } from "../../../services/piRpcMutations";
 import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../../../lib/piSessionName";
 
-const owners = new WeakMap<object, { name: string; sessionFile: string }>();
+const owners = new WeakMap<object, { name: string; sessionFile: string; issued?: string }>();
 
 function forgetAutomaticSessionName(sessionId: string) {
   owners.delete(piSessionMutationToken(sessionId));
@@ -52,14 +52,18 @@ export function renameCreatedTaskSession(
     if (!current()) return;
     const before = await request(sessionId, "get_state");
     if (!current()) return;
+    const named = confirmedPiSessionName(before);
     if (
       sessionFile(before) !== owner.sessionFile ||
-      confirmedPiSessionName(before) !== owner.name
+      (named !== owner.name && named !== owner.issued)
     ) {
       forgetAutomaticSessionName(sessionId);
       return;
     }
-    if (owner.name !== name) await request(sessionId, "set_session_name", name);
+    if (named !== name) {
+      owner.issued = name;
+      await request(sessionId, "set_session_name", name);
+    }
     if (!ownsName()) return;
     const after = await request(sessionId, "get_state");
     if (!ownsName()) return;
@@ -68,6 +72,7 @@ export function renameCreatedTaskSession(
       throw new Error("Pi did not confirm the automatic session name.");
     }
     owner.name = name;
+    owner.issued = undefined;
     if (current()) project(name);
   });
 }
