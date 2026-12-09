@@ -1,4 +1,4 @@
-declare module "*tooling/frontend-boundaries.mjs" {
+declare module "*frontend-tooling/frontend-boundaries.mjs" {
   type Owners = Record<string, { files: string[] }>;
 
   export function createOwnerLookup(owners: Owners): (file: string) => string | undefined;

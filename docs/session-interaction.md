@@ -339,7 +339,7 @@ visible errors, never permission to erase the file or report success.
   launch, retaining the single draft owner and using interaction public UI contracts.
 
 Exact public modules, acyclic public dependencies and legacy edges are checked in
-`tooling/frontend-ownership.json`; no barrel imports all features. Existing event and
+`frontend-tooling/frontend-ownership.json`; no barrel imports all features. Existing event and
 launch APIs are reused, not reimplemented. The old moved owners have no source/test
 consumers; no runtime compatibility wrappers were left. Slice/auth type re-exports
 remain only where mixed imports have real consumers; unused model re-exports were removed.

@@ -313,6 +313,6 @@ full historical warning; essential billing/privacy/application meaning stays vis
   their actual readers/ownership.
 
 Exact public feature entrypoints and retained outer imports are checked in
-`tooling/frontend-ownership.json`. [App composition](frontend-app-composition.md)
+`frontend-tooling/frontend-ownership.json`. [App composition](frontend-app-composition.md)
 closes shared state/store/hooks, platform services, modal/tooltip leaves and root
 DTO routing. Removed feature paths have no compatibility facades.

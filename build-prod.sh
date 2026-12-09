@@ -82,7 +82,7 @@ echo "📦 Binary: $(pwd)/src-tauri/target/release/Pivan"
 echo "🍎 App bundle: $app_bundle"
 if [ "$BUNDLE_SUMMARY" = "all configured bundles" ]; then
   echo "💿 Raw Tauri DMG dir: $(pwd)/src-tauri/target/release/bundle/dmg/"
-  echo "📀 Verified release DMG: run ./package-release-dmg.sh"
+  echo "📀 Verified release DMG: run scripts/package-release-dmg.sh"
 else
   echo "💿 Raw Tauri DMG: skipped (bundles: $BUNDLE_SUMMARY)"
 fi

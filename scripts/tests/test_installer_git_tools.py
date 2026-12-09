@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def installation(tmp_path):
     root = tmp_path.resolve()
     for name in ("pivan_managed_layout.sh", "pivan_git_tools_setup.sh"):
-        shutil.copy2(ROOT / "scripts" / name, root)
+        shutil.copy2(ROOT / "installer" / name, root)
     shutil.copy2(ROOT / "tools/pivan-harness/managed_tools.py", root)
     python = root / "python/bin/python3"
     python.parent.mkdir(parents=True)
@@ -39,7 +39,7 @@ else: sys.exit(10)
 ''')
     brew.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable) + " " + shlex.quote(str(brew_body)) + ' "$@"\n')
     brew.chmod(0o755)
-    prefix = (ROOT / "scripts/pivan_prereq_setup.sh").read_text().split('log "Pivan prerequisite setup starting')[0]
+    prefix = (ROOT / "installer/pivan_prereq_setup.sh").read_text().split('log "Pivan prerequisite setup starting')[0]
     script = root / "setup.sh"
     script.write_text(prefix + '''
 brew_bin() { [ "${NO_BREW:-0}" = 1 ] || printf '%s\\n' "$FIXTURE_ROOT/brew"; }
@@ -117,9 +117,9 @@ def test_unsafe_destination_rejected_before_brew(installation):
 def test_both_package_payloads_carry_the_same_policy():
     for name in ("package-unified-installer-pkg.sh", "package-prerequisite-pkg.sh"):
         script = (ROOT / "scripts" / name).read_text()
-        assert 'cp scripts/pivan_git_tools_setup.sh tools/pivan-harness/managed_tools.py "$INSTALL_DIR/"' in script
-        assert 'cp scripts/pivan_git_tools_setup.sh tools/pivan-harness/managed_tools.py "$SCRIPTS_DIR/"' in script
-    assert "git-tools" in (ROOT / "scripts/pivan_managed_layout.sh").read_text()
+        assert 'cp installer/pivan_git_tools_setup.sh tools/pivan-harness/managed_tools.py "$INSTALL_DIR/"' in script
+        assert 'cp installer/pivan_git_tools_setup.sh tools/pivan-harness/managed_tools.py "$SCRIPTS_DIR/"' in script
+    assert "git-tools" in (ROOT / "installer/pivan_managed_layout.sh").read_text()
 
 
 @pytest.mark.parametrize("failure", ["failure", "interrupt"])

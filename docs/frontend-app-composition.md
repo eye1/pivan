@@ -2,7 +2,7 @@
 
 # Frontend app composition
 
-The feature migration is complete. `tooling/frontend-ownership.json` declares feature
+The feature migration is complete. `frontend-tooling/frontend-ownership.json` declares feature
 owners and explicit assignments outside `src/features/`. Within a declared feature,
 the folder determines ownership without per-file entries; unknown feature folders
 are rejected. Complete browser enumeration checks every source, CSS asset and ambient

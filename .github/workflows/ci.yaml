@@ -146,7 +146,7 @@ jobs:
           python-version: "3.12"
       - name: Install pinned harness test dependencies
         run: |
-          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
+          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r installer/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
       - name: Compatible Git for isolated fixtures
         run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
       - name: Runner capacity
@@ -171,7 +171,7 @@ jobs:
           python-version: "3.12"
       - name: Install pinned harness test dependencies
         run: |
-          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
+          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r installer/pivan-python-requirements.txt -r scripts/python-dead-code-requirements.txt
       - name: Compatible Git for isolated fixtures
         run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
       - name: Runner capacity

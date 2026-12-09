@@ -19,4 +19,4 @@ Broad complexity thresholds of 20 or 35 were noisy across the frontend, while a 
 ## Code location
 
 - `eslint.config.mjs` — `noHarnessUiDispatch`, complexity and `max-lines` blocks
-- `tooling/eslint/architecture.mjs`
+- `frontend-tooling/eslint/architecture.mjs`

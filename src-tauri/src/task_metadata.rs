@@ -131,10 +131,9 @@ mod tests {
     #[test]
     fn cross_language_progress_fixtures() {
         use pivan_domain::task::{metadata::parse_task_status, progress::summarize_phase_leaves};
-        let cases: serde_json::Value = serde_json::from_str(include_str!(
-            "../../tooling/fixtures/checklist-progress.json"
-        ))
-        .unwrap();
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../../test-fixtures/checklist-progress.json"))
+                .unwrap();
         for case in cases.as_array().unwrap() {
             let content = case["content"].as_str().unwrap();
             let (checked, total) = summarize_phase_leaves(content);

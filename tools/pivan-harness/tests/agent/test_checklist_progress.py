@@ -7,7 +7,7 @@ import pytest
 from checklist_progress import derived_progress_percent, summarize_phase_leaves
 
 ROOT = Path(__file__).resolve().parents[4]
-FIXTURES = json.loads((ROOT / 'tooling/fixtures/checklist-progress.json').read_text())
+FIXTURES = json.loads((ROOT / 'test-fixtures/checklist-progress.json').read_text())
 
 
 def load(name):

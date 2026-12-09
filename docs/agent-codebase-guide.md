@@ -44,10 +44,14 @@ src-tauri/
 ├── harness-skills/        bundled skills package, compiled into the app
 └── workspace-scaffold/    files seeded into a new workspace
 
-tools/pivan-harness/       pivan-harness CLI and Python runtime helpers, with tests
-scripts/                   CI, build, smoke and release scripts; scripts/tests/
-tooling/                   frontend ownership declarations, ESLint boundaries, Vitest sequencing
+tools/pivan-harness/       shipped pivan-harness CLI and Python runtime, with tests
+installer/                 files shipped inside the installer PKG
+scripts/                   repo automation: CI, guardrails, build, packaging, release, smoke, dev and demo
+frontend-tooling/          frontend ownership declarations, ESLint boundaries and Vitest sequencing
+test-fixtures/             test data shared by Rust, TypeScript and Python
 ```
+
+The root holds the public `install.sh` and daily developer entry points (`build-prod.sh`, `install-prod.sh`, `launch-dev.sh` and `launch-prod.sh`). Package builders live in `scripts/`, not alongside the files they ship.
 
 When Tauri command registrations in `src-tauri/src/lib.rs` or the registered commands’ argument names change, update [`src-tauri/command-contract.json`](../src-tauri/command-contract.json) alongside them. See [Final composition and local reasoning](backend-architecture.md#final-composition-and-local-reasoning) for what the snapshot pins.
 
@@ -55,7 +59,7 @@ The features are `cockpit`, `editor`, `git`, `kanban`, `monitoring`, `onboarding
 
 ## Frontend feature ownership
 
-`tooling/frontend-ownership.json` declares feature owners, explicit outside-tree assignments and exact named permissions, with no temporary edges. Files in a declared `src/features/<name>/` folder are owned without per-file entries; complete browser scanning still rejects unknown feature folders, unowned files and stale or duplicate assignments. Folder ownership does not make private modules public. [Feature boundaries](frontend-feature-boundaries.md) owns the allowed graph and public APIs; [app composition](frontend-app-composition.md) owns app/store/provider lifetimes, shared/platform contracts and cycle/import enforcement. Prefer feature-local code over the retained horizontal folders.
+`frontend-tooling/frontend-ownership.json` declares feature owners, explicit outside-tree assignments and exact named permissions, with no temporary edges. Files in a declared `src/features/<name>/` folder are owned without per-file entries; complete browser scanning still rejects unknown feature folders, unowned files and stale or duplicate assignments. Folder ownership does not make private modules public. [Feature boundaries](frontend-feature-boundaries.md) owns the allowed graph and public APIs; [app composition](frontend-app-composition.md) owns app/store/provider lifetimes, shared/platform contracts and cycle/import enforcement. Prefer feature-local code over the retained horizontal folders.
 
 Each area has one contract guide. Before changing that area, read its introduction
 and read map, the contracts selected for the affected operation, and its state

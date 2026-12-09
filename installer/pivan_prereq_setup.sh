@@ -15,7 +15,7 @@ source "$SETUP_DIR/pivan_git_tools_setup.sh"
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/pivan_prereq_setup.sh [--dry-run|--verify|--install] [--log PATH]
+Usage: installer/pivan_prereq_setup.sh [--dry-run|--verify|--install] [--log PATH]
 
 Modes:
   --dry-run   Print detection and the exact safe setup action matrix; make no changes.

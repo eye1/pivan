@@ -19,12 +19,12 @@ class TestInstallerPython(unittest.TestCase):
         self.root = Path(temporary.name).resolve()
         self.runtime = self.root / "managed/python"
         self.entry = self.runtime / "bin/python3"
-        shutil.copy2(ROOT / "scripts/pivan_managed_layout.sh", self.root)
-        shutil.copy2(ROOT / "scripts/pivan_git_tools_setup.sh", self.root)
+        shutil.copy2(ROOT / "installer/pivan_managed_layout.sh", self.root)
+        shutil.copy2(ROOT / "installer/pivan_git_tools_setup.sh", self.root)
         shutil.copy2(ROOT / "tools/pivan-harness/managed_tools.py", self.root)
         self.manifest = self.root / "pivan-python-requirements.txt"
-        shutil.copy2(ROOT / "scripts/pivan-python-requirements.txt", self.manifest)
-        source = (ROOT / "scripts/pivan_prereq_setup.sh").read_text()
+        shutil.copy2(ROOT / "installer/pivan-python-requirements.txt", self.manifest)
+        source = (ROOT / "installer/pivan_prereq_setup.sh").read_text()
         self.script = self.root / "setup.sh"
         self.script.write_text(source.split('log "Pivan prerequisite setup starting')[0] + '''
 find_harness_python_source() { printf '%s\n' "$FIXTURE_SOURCE"; }

@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
-import { createOwnership, productionFiles } from "../../tooling/frontend-boundaries.mjs";
+import { createOwnership, productionFiles } from "../../frontend-tooling/frontend-boundaries.mjs";
 import { dirname, relative, resolve } from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
 
-const inventory = JSON.parse(readFileSync("tooling/frontend-ownership.json", "utf8")) as {
+const inventory = JSON.parse(readFileSync("frontend-tooling/frontend-ownership.json", "utf8")) as {
   owners: Record<string, { files: string[] }>;
 };
 const files = [...createOwnership(inventory.owners, productionFiles("src")).keys()];

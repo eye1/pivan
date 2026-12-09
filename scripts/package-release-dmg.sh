@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 APP_NAME="Pivan.app"
 DEFAULT_OUTPUT_DIR="src-tauri/target/release/bundle/dmg"
@@ -21,7 +21,7 @@ ARCH_LABEL=""
 
 usage() {
   cat <<'USAGE'
-Usage: ./package-release-dmg.sh [options]
+Usage: scripts/package-release-dmg.sh [options]
 
 Build/install Pivan, repackage the installed signed app into the canonical DMG,
 mount the DMG, verify the mounted app signature/version, and print SHA-256.
@@ -44,9 +44,9 @@ Options:
 
 Examples:
   PIVAN_CODESIGN_IDENTITY="Apple Development: Jane Doe (TEAMID)" \
-    ./package-release-dmg.sh --version 0.1.5-b01
+    scripts/package-release-dmg.sh --version 0.1.5-b01
 
-  ./package-release-dmg.sh --version 0.1.5 --persist-version --sign "Developer ID Application: Example (TEAMID)"
+  scripts/package-release-dmg.sh --version 0.1.5 --persist-version --sign "Developer ID Application: Example (TEAMID)"
 
 Notes:
   - Local beta versions should use prerelease names such as 0.1.5-b01.

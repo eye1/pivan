@@ -2,7 +2,7 @@
 
 Feature ownership and the whole-frontend composition boundary are enforced across the browser inventory.
 The machine-readable owner declarations, outside-feature file assignments and public
-contracts live in `tooling/frontend-ownership.json`, with no temporary cross-owner
+contracts live in `frontend-tooling/frontend-ownership.json`, with no temporary cross-owner
 exemptions. Files under `src/features/<name>/` derive ownership from a declared
 feature owner; app/platform/shared are not feature declarations. Every browser
 production file (including CSS, assets and ambient types) has one owner.

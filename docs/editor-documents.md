@@ -41,7 +41,7 @@ The checked inventory declares all public state/selector/UI contracts and an acy
 feature graph pointing **toward editor**, never editor back into Workspace/Cockpit.
 Shared renderer modules carry no feature navigation/IO policy. Exact remaining outer
 edges (root store/hooks, preferences, native wrappers, formatting and shared UI) are
-listed in `tooling/frontend-ownership.json`: app owns composition, platform owns
+listed in `frontend-tooling/frontend-ownership.json`: app owns composition, platform owns
 transport, shared owns reused leaves, Preferences owns its UI, and Git owns the URL resolver.
 No directory-wide dependency exclusion was introduced. A13–A17 rules continue at moved
 paths, including shared renderer UI/logic; inward/private/type-import rejection fixtures

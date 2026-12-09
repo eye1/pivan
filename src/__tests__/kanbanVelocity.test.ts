@@ -17,8 +17,8 @@ function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) 
   return makeMetadata({ implementationStartedAt: overrides.transitions?.[0]?.at, ...overrides });
 }
 
-import migratedFixtures from "../../tooling/fixtures/migrated-execution-timing.json";
-import completionFixture from "../../tooling/fixtures/completion-evidence.json";
+import migratedFixtures from "../../test-fixtures/migrated-execution-timing.json";
+import completionFixture from "../../test-fixtures/completion-evidence.json";
 
 import { coverageVariants, decodedCoverageMetadata } from "./factories/coverageMetadata";
 import {

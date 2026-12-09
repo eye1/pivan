@@ -7,7 +7,7 @@ import {
   createOwnerLookup,
   createOwnership,
   productionFiles,
-} from "../../tooling/frontend-boundaries.mjs";
+} from "../../frontend-tooling/frontend-boundaries.mjs";
 
 const eslint = new ESLint();
 const rule = "frontend-boundaries/imports";
@@ -921,7 +921,9 @@ type Inventory = {
   appEntrypoints: string[];
   stateTypeEntrypoints: string[];
 };
-const inventory: Inventory = JSON.parse(readFileSync("tooling/frontend-ownership.json", "utf8"));
+const inventory: Inventory = JSON.parse(
+  readFileSync("frontend-tooling/frontend-ownership.json", "utf8"),
+);
 const files = productionFiles("src");
 const ownership = createOwnership(inventory.owners, files);
 

@@ -760,7 +760,7 @@ fn test_read_task_lock_invalid_json() {
 #[test]
 fn test_shared_completion_evidence_native_scan_preserves_bytes_and_maintenance_stability() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../tooling/fixtures/completion-evidence.json"
+        "../../../test-fixtures/completion-evidence.json"
     ))
     .unwrap();
     for row in fixture["cases"].as_array().unwrap() {
@@ -813,7 +813,7 @@ fn test_shared_completion_evidence_native_scan_preserves_bytes_and_maintenance_s
 #[test]
 fn test_shared_migrated_v1_timing_fixture_wire_parity_and_input_bytes() {
     let fixtures: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../tooling/fixtures/migrated-execution-timing.json"
+        "../../../test-fixtures/migrated-execution-timing.json"
     ))
     .unwrap();
     for fixture in fixtures.as_array().unwrap() {

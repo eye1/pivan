@@ -20,7 +20,7 @@ session is unregistered or its RPC mapping changes.
 | Cross-feature composition         | `store/thunks/harnessThunks.ts`: binds Cockpit capabilities to workspace, editor, native services, shared reducers, receipt delivery, naming and Kanban planning cost |
 
 The checked feature owner declarations, explicit outside-feature assignments and
-named public entrypoint/dependency lists live in `tooling/frontend-ownership.json`.
+named public entrypoint/dependency lists live in `frontend-tooling/frontend-ownership.json`.
 Cockpit files derive ownership from their declared feature folder; complete browser
 coverage and import graph checks still include every file. There is no new root store, persisted selection,
 workflow bus. The root type barrel retains only consumed

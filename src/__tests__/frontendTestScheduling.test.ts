@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { TestSpecification, Vitest } from "vitest/node";
-import FrontendSequencer, { estimatedSeconds } from "../../tooling/vitest-sequencer";
+import FrontendSequencer, { estimatedSeconds } from "../../frontend-tooling/vitest-sequencer";
 
 function partition(names: string[], index: number, count = 3, root = "/checkout") {
   const sequencer = new FrontendSequencer({ config: { root, shard: { index, count } } } as Vitest);

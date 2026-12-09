@@ -34,7 +34,7 @@ def scanner():
         import vulture
     except ImportError as error:
         raise CheckError("Vulture unavailable. Use Python 3.12 in a checkout-local venv; "
-                         "install scripts/pivan-python-requirements.txt and "
+                         "install installer/pivan-python-requirements.txt and "
                          "scripts/python-dead-code-requirements.txt into it. "
                          "Select that venv with PIVAN_HARNESS_PYTHON=<absolute venv python> "
                          "and run local-full CI as `env -u BASH_ENV ...` (BASH_ENV reselects "
