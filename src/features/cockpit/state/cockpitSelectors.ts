@@ -1,7 +1,7 @@
 import { createSelector } from "@reduxjs/toolkit";
 import { projectTaskArtifacts } from "../domain/artifactProjection";
 import type { RootState } from "../../../store/store";
-import { isGuidedCreateTaskSessionReference } from "../../../lib/piSessionTaskAssociation";
+import { isGuidedCreateTaskSessionReference } from "../../session-launch/adapters/taskAssociation";
 
 const EMPTY_EXPLICIT_SESSION_CONTEXT_BY_ID = {};
 

@@ -28,8 +28,8 @@ compatibility exports; new inward contracts use leaf shared types.
 
 The shared `AiTraceControl`/`MessageTraceControl` leaf components express an inspection
 callback, not Cockpit navigation. Session interaction consumes them without importing
-Cockpit UI. Shared legacy task-association/inference helpers serve launch/resume and
-receipt composition; they are not duplicated inside Cockpit. Cockpit's artifact renderers import their own parser directly; shared document
+Cockpit UI. Session launch owns legacy task association and inference. Cockpit imports
+only its public guided-session predicate. Cockpit's artifact renderers import their own parser directly; shared document
 parsers serve other consumers without an aggregate compatibility barrel.
 
 The outer header accepts a thin session-control slot. The far-right
