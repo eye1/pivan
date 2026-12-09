@@ -1,4 +1,4 @@
-# Attributed completion and retired terminal evidence reports
+# Attributed completion
 
 <a id="attributed-completion-t1229"></a>
 
@@ -82,13 +82,3 @@ not report adequacy. Apply [runtime adoption](components-overview.md#runtime-dep
 roll back app/runtime/guidance together only after reviewing already-authored
 completion state. Prefer forward-fix if old readers would reinterpret
 it; never manufacture passing certificates or delete adverse evidence for rollback.
-
-<a id="retired-terminal-evidence-reports-t1743"></a>
-
-## Retired terminal evidence reports
-
-The optional `pivan-harness terminal-evidence` report protocol (record, validate,
-activate, adopt, assess) and its internal modules are removed. Existing
-`terminal-evidence.json` / `terminal-readiness.json` files remain readable as plain
-history; nothing reads or acts on them and completion does not depend on them. Record validation, smoke and delivery
-evidence in the task trace and PR instead. The command refuses without effects.

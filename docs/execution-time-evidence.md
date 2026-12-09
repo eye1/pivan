@@ -105,42 +105,11 @@ before enabling new writes or merging a historical data patch into a workspace
 used by an older app. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery);
 never bypass an old validator.
 
-## Reviewed historical normalization
+## Repository values, finalization and corrections
 
-T0969's one-workspace recovery is an explicit, approval-gated operation, not an
-application feature or a general migration framework. It preserves an existing
-valid field, otherwise resolves:
-
-1. Valid existing implementation transitions or explicit historical start markers.
-2. The first user prompt in a verifiably linked original implementation session.
-3. The original workspace file's filesystem Created/birth timestamp.
-4. The persisted `Created at` timestamp **inside** `checklist.md`, when file birth
-   is unavailable or later than completion.
-
-The last two are operator-selected estimates, not proof of execution launch.
-Creation can precede work and include planning/queue time. File copying,
-replacement and identity migrations can change filesystem birth time. Never use
-birth time from a fresh worktree or substitute mtime, ctime or Git timestamps.
-Do not replace contradictory explicit starts with an optimistic fallback. Reject
-unavailable or inverted final estimates; do not clamp negative durations. Zero
-recovery durations are unknown: leave `implementationStartedAt` absent/null and
-do not append a recovery event. These tasks retain completion bars but contribute
-no execution-time sample. Do not persist a zero-duration estimate as known work.
-
-The review binds input/evidence digests, original-file birth identity when used,
-source method and timestamp, proposed field/provenance, duration and output
-digest. Existing valid transition starts also need field materialization. Tasks
-without Kanban metadata and records incompatible with a consumer stay separate
-from accepted candidates. Apply only the approved, still-current manifest in an
-isolated worktree, with atomic per-file writes, backups/journal and idempotency.
-Preserve task status, lane, scheduler, completion derivation and trace history.
-
-## Recent exclusions and lifecycle repair
-
-T0994 found rollout-window omissions as well as older schema and chronology
-problems. An absent field on a pre-upgrade launch is not proof that updated launch
-writers failed. The chart remains field-only; there is no automatic historical
-migration or lower sample floor.
+The chart stays field-only: there is no automatic historical migration or lower
+sample floor. An absent field on a launch recorded before the writers existed is
+not proof that the writers failed.
 
 New repository values supplied to the phase helper must use JSON `null` for
 absence, not `"none"`, `"pending"` or other frontend-rejected prose sentinels.
@@ -150,7 +119,7 @@ historical files. Real identifiers such as `feature/none` remain unchanged.
 
 Finalization records a new completion after a task reopens. Its idempotency is
 scoped to the current lifecycle, rather than any previous successful close.
-Original events and the canonical first start are preserved. This writer fix does
+Original events and the canonical first start are preserved. Finalization does
 not retroactively reinterpret old completions or treat later trace activity as
 proof of successful closure.
 
@@ -164,6 +133,6 @@ retain preimages/journal, refuse stale inputs, and verify zero-write repeat appl
 Missing Kanban records remain untouched. Conflicting chronology and unproven local
 time remain unknown; never clamp a duration or apply a blanket timezone shift.
 
-Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery) to writer fixes.
+Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery) to writer changes.
 Historical integration still requires installed-reader compatibility verification
 and separate manifest approval.

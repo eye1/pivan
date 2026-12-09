@@ -21,10 +21,6 @@ imports. The Kanban Start gesture is exposed to the app only through the pure ty
 module `features/kanban/domain/startIntent.ts` (Start gates, model/thinking overrides,
 GUI navigation options), not through scheduler implementation.
 
-## Change-impact probes and costs
-
-Moved to [evidence](evidence/frontend-public-contracts.md#change-impact-probes-and-costs).
-
 ## Reassessment
 
 Ownership migration and inward import enforcement are complete within the checked

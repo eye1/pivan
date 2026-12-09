@@ -310,10 +310,6 @@ project configuration may override them. Already connected processes are unchang
 Malformed/unreadable configuration, wrong types, busy locks and failed writes are
 visible errors, never permission to erase the file or report success.
 
-## Change-impact probe
-
-Moved to [evidence](evidence/session-interaction.md#change-impact-probe).
-
 ## Delivered APIs and migration ledger
 
 - `features/session-interaction/ui/`: session panel, input/status controls, transcript,

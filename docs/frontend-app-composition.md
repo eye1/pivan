@@ -97,10 +97,6 @@ identity is not promised; draft continuity is. No new store, persistence or feat
 dependency edge is required. The inventory admits only the named feature views;
 Kanban composition remains app-owned rather than a new feature-to-app entrypoint.
 
-### Connected evidence and change-impact probes
-
-Moved to [evidence](evidence/frontend-app-composition.md#editor-composition-responsibilities-t1018--connected-evidence-and-change-impact-probes).
-
 <a id="public-contract-follow-up-t1019"></a>
 
 <a id="public-contract-follow-up"></a>
@@ -138,11 +134,3 @@ mixed parser barrel is removed; consumers use shared document parsers, path/stat
 helpers or the Workspace public tree model. Runtime/test imports and mocks were
 resolved before removal. CSS classes, asset paths, reducer keys, persistence formats,
 native commands and public behavior are unchanged.
-
-## Evidence and limits
-
-Moved to [evidence](evidence/frontend-app-composition.md#evidence-and-limits).
-
-## Change-impact probes
-
-Moved to [evidence](evidence/frontend-app-composition.md#change-impact-probes).

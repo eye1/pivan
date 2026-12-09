@@ -305,7 +305,3 @@ advancement, live index-lock refusal, unrelated staging, races and retained part
 publication). These are integrity tests, not live protected-branch bypass tests.
 Apply [installed-helper compatibility](pivan-harness-cli.md#pivan-harness-cli-and-command-manifest)
 to retention/sync/task-creation helpers.
-
-## Protected evidence and change-impact probe
-
-Moved to [evidence](evidence/git-workflows.md#protected-evidence-and-change-impact-probe).

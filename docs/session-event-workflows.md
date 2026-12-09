@@ -183,7 +183,3 @@ These are checked current composition contracts, not promised future removals.
 Inward code cannot import outer adapters through a historical ledger. Do not recreate deleted
 `hooks/piRpcEventRouter`, `hooks/piRpcResponseHandlers`, `hooks/piRpcEventRouting` or
 `lib/piRpcToolMetadata`; policy belongs to this feature.
-
-## Behavioral evidence and change-impact probe
-
-Moved to [evidence](evidence/session-event-workflows.md#behavioral-evidence-and-change-impact-probe).

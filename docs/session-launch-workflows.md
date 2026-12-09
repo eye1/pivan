@@ -311,11 +311,3 @@ interpretation and verification in durable task text. Future submissions only;
 historical content and cleanup timing are unchanged. This is a creator instruction
 contract, not a native guarantee that a model obeyed it or restart recovery for
 session temp files.
-
-## Behavioral evidence and reasoning cost
-
-Moved to [evidence](evidence/session-launch-workflows.md#behavioral-evidence-and-reasoning-cost).
-
-## Migration handoff
-
-Moved to [evidence](evidence/session-launch-workflows.md#migration-handoff).

@@ -316,11 +316,3 @@ Exact public feature entrypoints and retained outer imports are checked in
 `tooling/frontend-ownership.json`. [App composition](frontend-app-composition.md)
 closes shared state/store/hooks, platform services, modal/tooltip leaves and root
 DTO routing. Removed feature paths have no compatibility facades.
-
-## Behavioral evidence
-
-Moved to [evidence](evidence/preferences-diagnostics.md#behavioral-evidence).
-
-## Change-impact probe
-
-Moved to [evidence](evidence/preferences-diagnostics.md#change-impact-probe).
