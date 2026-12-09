@@ -2,14 +2,17 @@ from collections import OrderedDict
 import json
 import os
 import re
-import subprocess
+
+from git_probe import run_git_probe
 
 
 def git(root, *args, optional=False):
     from task_retention_progress import probe_timeout
-    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True,
-                            text=True, timeout=probe_timeout("committedObject" if args[0] == "show" else "lifecycle"), check=False,
-                            env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
+    result = run_git_probe(
+        root, *args, text=True,
+        timeout=probe_timeout("committedObject" if args[0] == "show" else "lifecycle"),
+        env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
+    )
     if result.returncode or result.stderr.strip():
         if optional:
             return None

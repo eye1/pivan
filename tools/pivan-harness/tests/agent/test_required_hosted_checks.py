@@ -478,7 +478,7 @@ def test_actual_foreground_subprocess_imports_without_packaged_classifier(tmp_pa
     package = tmp_path / "observer-only-package"
     package.mkdir()
     for name in ("rh-task-pr-merge.py", "task_worktree_preflight.py", "required_hosted_checks.py",
-                 "repo_ci_expectations.py", "repo_catalog.py"):
+                 "repo_ci_expectations.py", "repo_catalog.py", "git_probe.py"):
         shutil.copyfile(gate.__file__.replace("required_hosted_checks.py", name), package / name)
     fixture.script = package / "rh-task-pr-merge.py"
     code, report = fixture.invoke("--skip-main-sync")
