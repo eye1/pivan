@@ -467,6 +467,37 @@ describe("piSessionShellModel", () => {
     expect(piSessionStatusClass("disconnected")).toBe("pi-session-tab-status-unknown");
   });
 
+  it("carries the projected display roles alongside independent task progress", () => {
+    const roles = ["epic", "creator", "task", "other"] as const;
+    const tabs = roles.map((displayRole, index) => ({
+      displayRole,
+      sessionId: displayRole,
+      cockpitSessionId: index,
+      label: `Renamed ${index}`,
+      groupId: "E0005",
+    }));
+    const views = buildPiSessionTabViews(
+      tabs,
+      "task",
+      { task: "running" },
+      {
+        byTaskPath: new Map([["/task", 43]]),
+        creationSessionIds: new Set(["creator"]),
+        sessionsById: { 1: { taskPath: "/task" }, 2: { taskPath: "/task" } },
+        contextByCockpitId: {},
+      },
+    );
+    expect(
+      views.map(({ displayRole, taskProgressPercent }) => [displayRole, taskProgressPercent]),
+    ).toEqual([
+      ["epic", null],
+      ["creator", null],
+      ["task", 43],
+      ["other", null],
+    ]);
+    expect(views[2]).toMatchObject({ isActive: true, status: "running" });
+  });
+
   it.each([0, 37, 100, -10, 120, null, NaN, Infinity])(
     "projects canonical progress %s independently of runtime status and bounds finite values",
     (progress) => {

@@ -9,7 +9,32 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe("AI sessions sidebar cursor CSS", () => {
+describe("AI sessions sidebar layout CSS", () => {
+  it("keeps status and type on the foreground line without blocking the progress fill or pointer", () => {
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.append(style);
+    document.body.innerHTML = `
+      <button class="tree-button pi-session-tab-button pi-session-tab-status-busy active">
+        <span class="pi-session-tab-progress-fill" style="width: 43%"></span>
+        <span class="pi-session-tab-main">
+          <span class="pi-session-tab-label"><span>Session title</span></span>
+          <span class="pi-session-tab-subtitle">
+            <span class="pi-session-tab-status-dot"></span><span>Running</span>
+            <svg class="pi-session-tab-type-icon"></svg>
+          </span>
+        </span>
+      </button>`;
+    const styleOf = (selector: string) => getComputedStyle(document.querySelector(selector)!);
+    expect(styleOf(".pi-session-tab-progress-fill").zIndex).toBe("0");
+    expect(styleOf(".pi-session-tab-progress-fill").opacity).toBe("0.18");
+    expect(styleOf(".pi-session-tab-main").zIndex).toBe("1");
+    expect(styleOf(".pi-session-tab-subtitle").display).toBe("flex");
+    expect(styleOf(".pi-session-tab-type-icon").marginInlineStart).toBe("auto");
+    expect(styleOf(".pi-session-tab-type-icon").pointerEvents).toBe("none");
+    expect(styleOf(".pi-session-tab-status-dot").display).toBe("block");
+  });
+
   it.each(["", "active"])(
     "removes drag styling and keeps the close cursor ordinary in state %s",
     (state) => {

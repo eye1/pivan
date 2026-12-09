@@ -268,6 +268,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     return nextPlacement.rows.map((row) => ({
       ...byId.get(row.sessionId)!,
       groupId: row.identity.epicId,
+      displayRole: row.identity.role,
     }));
   }, [mergedPiTabs, nextPlacement]);
   const creationSessionIds = useMemo(

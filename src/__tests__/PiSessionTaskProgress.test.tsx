@@ -34,8 +34,12 @@ function summary(first: number | null, second: number | null) {
   });
 }
 
-function progress(label: string) {
+function description(label: string) {
   return screen.getByRole("tab", { name: new RegExp(label) }).getAttribute("aria-description");
+}
+
+function taskDescription(percent: number) {
+  return `Implementation task · Task checklist progress: ${percent}%`;
 }
 
 describe("connected sidebar task progress", () => {
@@ -75,28 +79,28 @@ describe("connected sidebar task progress", () => {
       { store },
     );
     fireEvent.click(screen.getByRole("tab", { name: /Ordinary chat/ }));
-    expect(progress("First task")).toBe("Task checklist progress: 0%");
-    expect(progress("Resumed task")).toBe("Task checklist progress: 0%");
-    expect(progress("Second task")).toBe("Task checklist progress: 100%");
-    expect(progress("Ordinary chat")).toBeNull();
-    expect(progress("Guided creation")).toBeNull();
+    expect(description("First task")).toBe(taskDescription(0));
+    expect(description("Resumed task")).toBe(taskDescription(0));
+    expect(description("Second task")).toBe(taskDescription(100));
+    expect(description("Ordinary chat")).toBeNull();
+    expect(description("Guided creation")).toBe("Create task");
     const before = store.getState();
     act(() => {
       store.dispatch(summaryRefreshed(summary(56, 75)));
     });
-    expect(progress("First task")).toBe("Task checklist progress: 56%");
-    expect(progress("Resumed task")).toBe("Task checklist progress: 56%");
-    expect(progress("Second task")).toBe("Task checklist progress: 75%");
+    expect(description("First task")).toBe(taskDescription(56));
+    expect(description("Resumed task")).toBe(taskDescription(56));
+    expect(description("Second task")).toBe(taskDescription(75));
     act(() => {
       store.dispatch(taskRemembered({ sessionId: 2, taskPath: secondPath }));
     });
-    expect(progress("Resumed task")).toBe("Task checklist progress: 75%");
+    expect(description("Resumed task")).toBe(taskDescription(75));
     act(() => {
       store.dispatch(summaryRefreshed(summary(25, null)));
     });
-    expect(progress("First task")).toBe("Task checklist progress: 25%");
-    expect(progress("Resumed task")).toBeNull();
-    expect(progress("Second task")).toBeNull();
+    expect(description("First task")).toBe(taskDescription(25));
+    expect(description("Resumed task")).toBe("Implementation task");
+    expect(description("Second task")).toBe("Implementation task");
     const after = store.getState();
     expect(after.harness).toBe(before.harness);
     expect(after.selection).toBe(before.selection);
@@ -109,8 +113,9 @@ describe("connected sidebar task progress", () => {
     act(() => {
       store.dispatch(summaryRefreshed(makeWorkspaceSummary({ root: "/other" })));
     });
-    expect(screen.getAllByRole("tab").every((row) => !row.hasAttribute("aria-description"))).toBe(
-      true,
-    );
+    for (const row of screen.getAllByRole("tab")) {
+      expect(row.getAttribute("aria-description") ?? "").not.toContain("Task checklist progress:");
+      expect(row.querySelector(".pi-session-tab-progress-fill")).toBeNull();
+    }
   });
 });

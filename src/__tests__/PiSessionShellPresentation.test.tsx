@@ -181,6 +181,47 @@ describe("grouped AI sessions presentation", () => {
     },
   );
 
+  it("puts status on the lower left and distinct type icons on the lower right", () => {
+    const f = fixture();
+    const cases = [
+      { displayRole: "epic", status: "connected", text: "idle", type: "Epic assistant" },
+      { displayRole: "creator", status: "running", text: "running", type: "Create task" },
+      { displayRole: "task", status: "running", text: "running", type: "Implementation task" },
+      { displayRole: "other", status: "disconnected", text: "disconnected", type: null },
+    ] as const;
+    f.update(
+      cases.map(({ displayRole, status }, index) => ({
+        ...f.tabs[0],
+        sessionId: String(index),
+        label: `Renamed ${index}`,
+        displayRole,
+        status,
+      })),
+    );
+    const paths = new Set<string | null | undefined>();
+    screen.getAllByRole("tab").forEach((row, index) => {
+      const { text, type } = cases[index];
+      const title = row.querySelector(".pi-session-tab-label")!;
+      expect(title).toHaveTextContent(`Renamed ${index}`);
+      expect(title.querySelector("svg, .pi-session-tab-status-dot")).toBeNull();
+      const status = row.querySelector(".pi-session-tab-subtitle")!;
+      expect(status.firstElementChild).toHaveClass("pi-session-tab-status-dot");
+      expect(status.firstElementChild).toHaveAttribute("aria-hidden", "true");
+      expect(status).toHaveTextContent(text);
+      const icon = status.querySelector("svg");
+      if (type) {
+        expect(row).toHaveAccessibleDescription(type);
+        expect(icon).toBe(status.lastElementChild);
+        expect(icon).toHaveAttribute("aria-hidden", "true");
+        paths.add(icon?.querySelector("path")?.getAttribute("d"));
+      } else {
+        expect(row).not.toHaveAttribute("aria-description");
+        expect(icon).toBeNull();
+      }
+    });
+    expect(paths.size).toBe(3);
+  });
+
   it.each([0, 43, 100, null, undefined])(
     "keeps progress %s decorative and independent of focus/selection",
     (taskProgressPercent) => {
@@ -188,16 +229,22 @@ describe("grouped AI sessions presentation", () => {
       f.update(
         f.tabs.map((tab, i) => ({
           ...tab,
+          displayRole: i === 0 ? "task" : "other",
           taskProgressPercent: i === 0 ? taskProgressPercent : null,
         })),
       );
       const row = screen.getAllByRole("tab")[0];
       const fill = row.querySelector(".pi-session-tab-progress-fill");
-      if (taskProgressPercent == null) expect(fill).toBeNull();
-      else {
+      expect(row.querySelector(".pi-session-tab-type-icon")).not.toBeNull();
+      if (taskProgressPercent == null) {
+        expect(fill).toBeNull();
+        expect(row).toHaveAccessibleDescription("Implementation task");
+      } else {
         expect(fill).toHaveStyle({ width: `${taskProgressPercent}%` });
         expect(fill).toHaveAttribute("aria-hidden", "true");
-        expect(row).toHaveAccessibleDescription(`Task checklist progress: ${taskProgressPercent}%`);
+        expect(row).toHaveAccessibleDescription(
+          `Implementation task · Task checklist progress: ${taskProgressPercent}%`,
+        );
       }
       act(() => row.focus());
       expect(row).not.toHaveClass("active");

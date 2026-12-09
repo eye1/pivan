@@ -19,11 +19,15 @@ export interface PiSessionTabInfo {
   };
 }
 
-export interface PiSessionTabView extends PiSessionTabInfo {
+interface DisplayedPiSessionTab extends PiSessionTabInfo {
+  groupId?: string | null;
+  displayRole?: PiSessionDisplayType;
+}
+
+export interface PiSessionTabView extends DisplayedPiSessionTab {
   status: string;
   isActive: boolean;
   taskProgressPercent?: number | null;
-  groupId?: string | null;
 }
 
 interface PiSessionTaskProgressFacts {
@@ -277,7 +281,7 @@ export function findLiveRegisteredPiTab(
 }
 
 export function buildPiSessionTabViews(
-  displayedTabs: PiSessionTabInfo[],
+  displayedTabs: DisplayedPiSessionTab[],
   effectiveActivePiSessionId: string | null,
   statuses: Record<string, string>,
   taskProgress?: PiSessionTaskProgressFacts,
