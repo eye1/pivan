@@ -1,5 +1,17 @@
 # Pivan
 
+## Install
+
+On an Apple Silicon Mac with [Homebrew](https://brew.sh), run this in Terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/eye1/pivan/main/install.sh | bash
+```
+
+The command downloads the latest release, verifies its checksum and asks for your Mac password to install. To update, quit Pivan and run the same command again. Your workspace and settings are kept.
+
+See [setup and first launch](SETUP.md) or the [manual installer instructions](docs/installer.md#manual-install).
+
 ![Coding agents are creative. Engineering is disciplined. Pivan is where they meet.](docs/images/pitch-cover.webp)
 
 Leave an agent to itself and it is fast at first. Then it forgets what the project is, changes more than you asked, and says it is done when it isn't. Tie it down with rigid rules and you lose the judgment and creativity you wanted a model for in the first place.
@@ -128,16 +140,6 @@ The other 299 tasks ran across six more projects in the same workspace.
 - **People who understand good engineering process** without writing the code themselves.
 
 The longer a project lives, the more Pivan pays back, but it does not need to be a long project to be worth it.
-
-## Install
-
-Most users **do not need this source repository**.
-
-1. Make sure [Homebrew](https://brew.sh) is installed; it is the only prerequisite.
-2. Download and install from Terminal with the four commands in [SETUP.md](SETUP.md#install).
-3. Open Pivan, choose a workspace and sign in to a model provider; credentials stay yours.
-
-[SETUP.md](SETUP.md) has the commands. The [installer reference](docs/installer.md) covers the signing caveat, install locations and repair.
 
 ## Licence
 

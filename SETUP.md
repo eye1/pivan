@@ -2,28 +2,22 @@
 
 ← [README](README.md)
 
-Pivan is a macOS desktop app. You install it from Terminal with four commands; the installer sets up everything else it needs.
+Pivan is a macOS desktop app for Apple Silicon Macs. Install it from Terminal with one command.
 
 ## Before you start
 
-- An Apple Silicon Mac with [Homebrew](https://brew.sh) installed. The installer uses Homebrew to provision Git, GitHub CLI, Python and Node.
-- An account with a model provider. You sign in inside the app after installing.
-- Access to your Git host (an SSH key or `gh auth login`), so Pivan can clone your workspace and repositories.
+- Install [Homebrew](https://brew.sh). The installer uses it to provision Git, GitHub CLI, Python and Node.
+- For first launch, have a model-provider account and access to your Git host (for example, an SSH key or `gh auth login` for GitHub). You do not need a GitHub login to install Pivan.
 
 ## Install
 
-These commands use GitHub CLI to download the installer. If you have not set it up yet, run `brew install gh && gh auth login`.
+Run this in Terminal:
 
 ```bash
-cd "$(mktemp -d)"
-gh release download --repo eye1/pivan --pattern 'Install.Pivan_*_aarch64.pkg'
-shasum -a 256 Install.Pivan_*_aarch64.pkg
-sudo installer -pkg Install.Pivan_*_aarch64.pkg -target /
+curl -fsSL https://raw.githubusercontent.com/eye1/pivan/main/install.sh | bash
 ```
 
-Before you run the last command, check that the `shasum` output matches the `sha256` value on the [latest release page](https://github.com/eye1/pivan/releases/latest). The installer asks for your password because it writes to `/Applications`, `/Library/Pivan` and `/usr/local/bin`.
-
-Installing from Terminal matters: the installer is not signed or notarized by Apple, and a copy downloaded with a browser is blocked by macOS. See [signing and Gatekeeper](docs/installer.md#signing-and-gatekeeper) if you already downloaded it that way.
+The command checks the download against the published SHA-256 checksum before asking for your Mac password. See the [manual install](docs/installer.md#manual-install) or [signing and Gatekeeper](docs/installer.md#signing-and-gatekeeper) if you prefer to download and verify the PKG yourself.
 
 ## First launch
 
@@ -45,7 +39,7 @@ To run sessions on a Claude subscription, install the Claude Code CLI yourself, 
 
 ## Update
 
-Quit Pivan, then run the [Install](#install) commands again. They download and install the latest release over the existing one; your workspace and settings are kept.
+Quit Pivan, then run the [Install](#install) command again. It installs the latest release over the existing one and keeps your workspace and settings.
 
 ## If something goes wrong
 

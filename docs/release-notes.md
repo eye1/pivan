@@ -29,7 +29,7 @@ This is the standard process for **routine version/release-note-only releases**.
 | **1. Check readiness**    | Record the exact current `origin/main` SHA and clean source state. The existing **Codexa Pivan** identity is usable. Record hosted CI observations as asynchronous evidence, not a green prerequisite.                     |
 | **2. Cut and merge**      | Create a task worktree from that main commit, review/promote notes and bump the version with the cut helper. Deliver through a normal checked PR. After merge, sync clean canonical main and record the exact release SHA. |
 | **3. Build and sign**     | Build once from that recorded main commit. Sign **Pivan.app with Codexa Pivan** and put it inside an **unsigned PKG**. Verify the extracted app signature/certificate, versions, payload and checksum.                     |
-| **4. Publish and verify** | Publish the verified PKG/tag/release with the signing caveat. Verify the remote tag SHA, latest release and uploaded asset digest. Clean up and finalize the task when authorized; leave the installed app alone.          |
+| **4. Publish and verify** | Publish the verified PKG and its `.sha256` file with the signing caveat. Verify the remote tag, latest release, PKG digest and downloaded checksum. Finalize the task when authorized; leave the installed app alone.      |
 
 **No local CI-suite prerequisite:** do not rerun `ci:local-*`, frontend/Rust test suites, clippy or the old local-fast release checklist for a routine cut. The ordinary [hosted-merge contract](#asynchronous-ci-and-lifecycle-close) still applies. Dependency preparation, the actual production build, version/fragment sanity checks and artifact verification are still necessary; a failing build/signature/check blocks publication.
 
@@ -159,7 +159,10 @@ Require command success before publication. It verifies the **extracted** strict
 Prepare a reviewed release-body file under task scratch containing the version notes, migration warnings, asset name/checksum, certificate fingerprint, **app self-signed / installer unsigned / not notarized** caveat, prerequisite log `/var/log/pivan-prerequisites.log`, and post-install readiness/auth/model/workspace responsibilities. `release_full.py release-body` formats it from the reviewed per-version notes plus `--version`, `--asset`, `--sha256` and an explicit multiline `--signing-status`; it does not sign, publish or discover a certificate. The helper inserts the signing text unchanged, so supply the whole [Signing contract](#signing-contract) statement, including the pinned certificate SHA-256, rather than only a status phrase. From the release checkout, with `VERSION`, `PKG` and `PIVAN_TASK_SCRATCH` set as above:
 
 ```bash
-set -e
+set -euo pipefail
+ASSET="$(basename "$PKG")"
+SHA256="$(shasum -a 256 "$PKG" | awk '{print $1}')"
+[[ "$SHA256" =~ ^[0-9a-f]{64}$ ]]
 # Read the pin from the Signing contract table (the sole authority); never retype it.
 CERT_SHA256="$(sed -n 's/^| Certificate SHA-256 .*`\([0-9A-F:]\{95\}\)`.*/\1/p' docs/release-notes.md)"
 test "${#CERT_SHA256}" -eq 95
@@ -170,25 +173,32 @@ SIGNING_STATUS="$(cat <<STATUS
 STATUS
 )"
 python3 scripts/release_full.py release-body \
-  --version "$VERSION" --asset "$(basename "$PKG")" \
-  --sha256 "$(shasum -a 256 "$PKG" | awk '{print $1}')" \
+  --version "$VERSION" --asset "$ASSET" \
+  --sha256 "$SHA256" \
   --signing-status "$SIGNING_STATUS" --output "$PIVAN_TASK_SCRATCH/release-body.md"
 grep -qF "$CERT_SHA256" "$PIVAN_TASK_SCRATCH/release-body.md"
 ```
 
 The unquoted `STATUS` here-document expands only `CERT_SHA256`; the escaped backticks stay literal. Review the written file for the fingerprint, all three caveats, the reviewed version notes and migration warnings, asset name/checksum, prerequisite log and readiness responsibilities before publishing.
 
-Fetch `origin/main` and recheck that canonical main is clean at `RELEASE_SHA`, `origin/main` has not moved, no known required check/guardrail failed, the PKG checksum is unchanged, and the tag/release do not already exist. Record any bounded hosted observation as asynchronous evidence; pending/unavailable hosted status alone does not delay publication. With publication authority:
+Fetch `origin/main` and recheck that canonical main is clean at `RELEASE_SHA`, `origin/main` has not moved, no known required check/guardrail failed, `SHA256` matches the artifact-verification result, and the tag/release do not already exist. Record any bounded hosted observation as asynchronous evidence; pending/unavailable hosted status alone does not delay publication. With publication authority:
 
 ```bash
+test "$(shasum -a 256 "$PKG" | awk '{print $1}')" = "$SHA256"
+CHECKSUM_DIR="$(mktemp -d "$RELEASE_DISPOSABLE/publish-checksum.XXXXXX")"
+CHECKSUM="$CHECKSUM_DIR/$ASSET.sha256"
+printf '%s  %s\n' "$SHA256" "$ASSET" > "$CHECKSUM"
 git tag -a "v$VERSION" -m "Pivan $VERSION" "$RELEASE_SHA"
 git push origin "refs/tags/v$VERSION"
-gh release create "v$VERSION" "$PKG" --repo eye1/pivan --verify-tag --latest \
+gh release create "v$VERSION" "$PKG" "$CHECKSUM" --repo eye1/pivan \
+  --target "$RELEASE_SHA" --verify-tag --latest \
   --title "Pivan $VERSION" --notes-file "$PIVAN_TASK_SCRATCH/release-body.md"
-gh api repos/eye1/pivan/releases/latest
+test "$(git ls-remote origin "refs/tags/v$VERSION^{}" | awk '{print $1}')" = "$RELEASE_SHA"
+TMPDIR="$RELEASE_DISPOSABLE" python3 scripts/release_full.py verify-published-assets \
+  --repo eye1/pivan --tag "v$VERSION" --asset "$ASSET" --sha256 "$SHA256"
 ```
 
-Verify latest points to `v$VERSION`, the remote tag resolves to `RELEASE_SHA`, the uploaded asset is the expected PKG, and its digest equals the verified local SHA-256. If no remote digest is exposed, download that asset into task scratch and compare hashes. Stop and record partial state on failure; never blindly repeat tag/release creation, overwrite an asset, or rebuild it during upload recovery.
+The verifier requires both assets on the latest release, the PKG asset digest to equal the verified local SHA-256, and the downloaded `.sha256` file to contain exactly that digest and PKG filename. A missing digest or checksum file is a verification failure. Stop and record partial state on failure; never blindly repeat tag/release creation, overwrite an asset, or rebuild it during upload recovery.
 
 Finish with the release URL, checksum, signing status, exact source/PR provenance, registered remote-CI state and task evidence. Clean task worktrees according to normal policy, then perform the authorized evidence-backed lifecycle close described above without adding a separate confirmation. Preserve any explicit human gate or unfinished release work. **Do not open the installer or alter the running application.**
 
