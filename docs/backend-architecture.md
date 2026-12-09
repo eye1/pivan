@@ -97,8 +97,10 @@ Application `workspace::metadata` owns reads and their lazy precedence:
 - Explicit creation markers precede (and avoid reading) plan stub evidence;
   absent/unreadable markerless files remain finalized.
 - Missing/unreadable Kanban is absent; malformed/schema-invalid readable Kanban
-  yields the original warning-bearing empty value. Checklist PR fallback reads
-  only when no repository already has a PR. Legacy deadline is inert/omitted.
+  yields empty metadata and a diagnostic on the task summary. Checklist PR
+  fallback reads only when no repository already has a PR. The summary carries
+  read diagnostics separately from the persisted `warnings` array. Legacy deadline
+  is inert/omitted.
 - Completion requires successful Done status; latest valid Done transition wins
   by RFC3339 instant without reading trace. Otherwise only affirmative dated
   finalizer-result evidence is accepted, never arbitrary activity headings. See

@@ -10,6 +10,7 @@ import { uiPrefsSlice } from "../../store/slices/uiPrefsSlice";
 import { recentsSlice } from "../../features/editor/state/recentsSlice";
 import { modalSlice } from "../../features/workspace/state/modalSlice";
 import { piRpcSlice } from "../../features/session-interaction/state/piRpcSlice";
+import { pullRequestStateSlice } from "../../features/kanban/state/pullRequestStateSlice";
 import { kanbanStartDialogSlice } from "../../features/kanban/state/kanbanStartDialogSlice";
 import { ciMonitorSlice } from "../../features/monitoring/state/ciMonitorSlice";
 import { remoteCiMonitorSlice } from "../../features/monitoring/state/remoteCiMonitorSlice";
@@ -28,6 +29,7 @@ const ALL_REDUCERS = {
   modal: modalSlice.reducer,
   piRpc: piRpcSlice.reducer,
   kanbanStartDialog: kanbanStartDialogSlice.reducer,
+  pullRequestStates: pullRequestStateSlice.reducer,
   ciMonitor: ciMonitorSlice.reducer,
   remoteCiMonitor: remoteCiMonitorSlice.reducer,
 };

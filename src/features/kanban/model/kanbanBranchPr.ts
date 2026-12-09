@@ -2,6 +2,7 @@ import type { GitRepoStatus, MultiRepoGitStatus } from "../../../shared/git";
 import type { KanbanMetadata, KanbanPullRequest, KanbanRepository } from "../../../shared/kanban";
 
 import type { GitStatusInventory } from "../../git/domain/gitInventory";
+import { recordedOpenPullRequest } from "./prDeliveryFeedback";
 
 type KanbanObservedState = {
   stateLabel: string;
@@ -27,6 +28,7 @@ type KanbanBranchPrRecord = {
     stateLabel: string;
     ciLabel: string;
     taskLinkLabel: string;
+    openRequestKey: string | null;
   }>;
 };
 
@@ -121,6 +123,7 @@ function repositoryRecord(
       stateLabel: pr.state ?? "Not recorded",
       ciLabel: pr.ci ?? "Not recorded",
       taskLinkLabel: pr.taskLink ?? "—",
+      openRequestKey: recordedOpenPullRequest(repo.name, pr, index)?.key ?? null,
     })),
   };
 }

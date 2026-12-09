@@ -59,7 +59,11 @@ mod tests {
         ))
         .unwrap();
         let metadata = parse_kanban_metadata(&value.to_string());
-        assert!(metadata.warnings.is_empty(), "{:?}", metadata.warnings);
+        assert!(
+            metadata.read_warnings.is_empty(),
+            "{:?}",
+            metadata.read_warnings
+        );
         assert_eq!(
             metadata.scheduler.as_ref().unwrap().stop_requested,
             Some(true)
@@ -108,7 +112,7 @@ mod tests {
             }
             assert!(
                 !parse_kanban_metadata(&value.to_string())
-                    .warnings
+                    .read_warnings
                     .is_empty(),
                 "accepted {pointer}"
             );
@@ -390,7 +394,7 @@ mod tests {
         fs::write(dir.path().join("kanban.json"), value.to_string()).unwrap();
 
         let metadata = read_task_kanban_metadata(dir.path()).unwrap();
-        assert!(metadata.warnings.is_empty());
+        assert!(metadata.read_warnings.is_empty());
         let remote_ci = metadata.remote_ci.as_ref().unwrap();
         assert!(remote_ci.active_requests.is_empty());
         assert_eq!(remote_ci.run_history.len(), 1);
@@ -446,7 +450,7 @@ mod tests {
         value["remoteCi"] = serde_json::json!({"activeRequests": {}, "runHistory": []});
         fs::write(dir.path().join("kanban.json"), value.to_string()).unwrap();
         let metadata = read_task_kanban_metadata(dir.path()).unwrap();
-        assert!(metadata.warnings[0].contains("Could not parse schemaVersion 1 kanban.json"));
+        assert!(metadata.read_warnings[0].contains("Could not parse schemaVersion 1 kanban.json"));
 
         let mut invalid_observed_at: serde_json::Value =
             serde_json::from_str(&canonical_kanban(serde_json::json!([]))).unwrap();
@@ -596,7 +600,45 @@ mod tests {
 
         let metadata = read_task_kanban_metadata(dir.path()).unwrap();
         assert_eq!(metadata.current_lane.as_deref(), Some("Review/PR"));
-        assert!(metadata.warnings.is_empty());
+        assert!(metadata.read_warnings.is_empty());
+    }
+
+    #[test]
+    fn test_stored_kanban_notes_survive_read_errors_without_persisting_diagnostics() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("kanban.json");
+        let mut stored: serde_json::Value =
+            serde_json::from_str(&canonical_kanban(serde_json::json!([]))).unwrap();
+        stored["warnings"] = serde_json::json!(["Historical note"]);
+        fs::write(&path, stored.to_string()).unwrap();
+        let clean = read_task_kanban_metadata(dir.path()).unwrap();
+        assert_eq!(clean.warnings, ["Historical note"]);
+        assert!(clean.read_warnings.is_empty());
+
+        fs::write(dir.path().join("checklist.md"), "PR: #42\n").unwrap();
+        let fallback = read_task_kanban_metadata(dir.path()).unwrap();
+        assert_eq!(fallback.warnings, clean.warnings);
+        assert_eq!(fallback.read_warnings.len(), 1);
+        assert!(fallback.read_warnings[0].contains("Checklist PR fallback"));
+        let encoded = serde_json::to_value(fallback).unwrap();
+        assert_eq!(encoded, serde_json::to_value(clean).unwrap());
+        assert!(encoded.get("readWarnings").is_none());
+
+        for (invalid, reason) in [
+            ("{".to_string(), "Could not parse"),
+            (
+                {
+                    stored["schemaVersion"] = 2.into();
+                    stored.to_string()
+                },
+                "Invalid schemaVersion",
+            ),
+        ] {
+            fs::write(&path, invalid).unwrap();
+            let metadata = read_task_kanban_metadata(dir.path()).unwrap();
+            assert!(metadata.warnings.is_empty());
+            assert!(metadata.read_warnings[0].starts_with(reason));
+        }
     }
 
     #[test]

@@ -70,6 +70,7 @@
   "get_scheduler_observations": [],
   "get_storage_usage": ["app"],
   "record_local_ci_history_error": ["state", "request"],
+  "query_pull_request_state": ["pr_ref", "repo_path"],
   "start_ci_monitor_scheduler": ["app", "state", "request"],
   "request_ci_monitor_run": ["state"],
   "stop_ci_monitor_scheduler": ["state"],

@@ -18,6 +18,8 @@ import { TaskDetailBranchContextSection } from "./TaskDetailBranchContextSection
 import { TaskDetailFilesSection } from "./TaskDetailFilesSection";
 import { TaskDetailEvidenceSection } from "./TaskDetailEvidenceSection";
 import { TaskDetailRawTransitions } from "./TaskDetailRawTransitions";
+import { selectPullRequestStateChecks } from "../state/pullRequestStateSlice";
+import { shouldCheckRecordedPullRequests } from "../model/prDeliveryFeedback";
 import type { ResumeDispatcherHandler } from "./kanbanBoardUi";
 
 type KanbanTaskDetailContentMode = "kanban" | "cockpit";
@@ -78,6 +80,7 @@ export function KanbanTaskDetailContent({
   const scheduler = metadata?.scheduler ?? null;
   const mapping = useAppSelector((state) => state.harness.piRpcSessionIdByCockpitId);
   const sessionPaths = useAppSelector(selectKanbanSessionPaths);
+  const prChecks = useAppSelector(selectPullRequestStateChecks);
   const traceability = deriveKanbanSessionTraceability(
     task,
     liveCockpitSessionIds ?? [],
@@ -96,7 +99,7 @@ export function KanbanTaskDetailContent({
     dispatcherEligibilityReasons:
       metadata?.modeType === "Dispatcher-managed" ? dispatcherEligibility.reasons : [],
     autonomyGates: autonomy.gates,
-    metadataWarnings: metadata?.warnings ?? [],
+    metadataWarnings: task.kanbanReadWarnings ?? [],
   });
   const blockerItems = blockerPresentation.actionableBlockers;
   const scrollClassName = [
@@ -126,6 +129,7 @@ export function KanbanTaskDetailContent({
         hasRecordedPullRequests={hasRecordedPullRequests}
         ciMonitorRecord={ciMonitorRecord}
         checkedResults={checkedResults}
+        prChecks={shouldCheckRecordedPullRequests(task) ? prChecks : undefined}
         remoteCi={metadata?.remoteCi}
       />
       <TaskGeneralInfoSection
@@ -163,7 +167,11 @@ export function KanbanTaskDetailContent({
         evidence={metadata?.handoffEvidence}
         fallback={scheduler?.lastOutcome}
       />
-      <TaskDetailRawTransitions transitions={metadata?.transitions} warnings={metadata?.warnings} />
+      <TaskDetailRawTransitions
+        transitions={metadata?.transitions}
+        warnings={task.kanbanReadWarnings}
+        storedNotes={metadata?.warnings}
+      />
     </div>
   );
 }

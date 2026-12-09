@@ -56,7 +56,7 @@ Five columns, in order:
 | Delivery       | Tasks getting their result to where it belongs, such as a merged pull request |
 | Done           | Tasks that are accepted, closed or cancelled                                  |
 
-**Cards** show the task, its checklist progress and the state of its session. A card can carry a badge: **Blocked**, **Needs operator**, **CI failed**, **QA failed**, **Done · PR open**, or a lock when a session holds the task. A neutral **friction · N** badge counts recorded friction entries on open tasks and tasks closed in the last 72 hours. Details shows the same badge. It is hidden when there are no entries or a closed task has no known closure time. Each card has **Details**, and **Start task** or **Resume task** depending on its state.
+**Cards** show the task, its checklist progress and the state of its session. Badges can flag **blocked**, **QA failed**, **CI failed**, **CI unavailable**, **resume available** or a **metadata warning**. A lock marks a held task. Recently closed cards can show [**Done · PR open** or **Done · PR open?**](kanban-workflows.md#recorded-pr-delivery-feedback). A neutral **friction · N** badge counts recorded friction entries on open tasks and tasks closed in the last 72 hours. Details shows the same badge. It is hidden when there are no entries or a closed task has no known closure time. Each card has **Details**, and **Start task** or **Resume task** depending on its state.
 
 **Start task** opens a confirmation dialog for model and thinking overrides, optional approvals, and **Stay in Kanban**. The dialog closes as the launch begins in the background. See [Starting a task and following it](user-guide.md#starting-a-task-and-following-it) for what happens if a launch fails.
 

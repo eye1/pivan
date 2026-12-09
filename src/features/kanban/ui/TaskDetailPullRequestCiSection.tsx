@@ -3,6 +3,11 @@ import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { selectTaskBranchCiResults } from "../../monitoring/state/remoteCiMonitorSelectors";
 import type { KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
 import {
+  pullRequestProviderState,
+  type PullRequestStateCheck,
+  type PullRequestStateChecks,
+} from "../model/prDeliveryFeedback";
+import {
   remoteCiRequestGroups,
   remoteCiHistoryGroups,
   remoteCiRequestAttempt,
@@ -49,10 +54,33 @@ function remoteCiRequestDetail(request: KanbanRemoteCiRequest) {
   return null;
 }
 
+function GitHubPullRequestState({
+  check,
+  hasReference,
+}: {
+  check: PullRequestStateCheck | undefined;
+  hasReference: boolean;
+}) {
+  if (!hasReference) return <p>GitHub: no PR number or URL recorded.</p>;
+  if (check?.status === "failed") return <p>GitHub: could not confirm open — {check.error}</p>;
+  if (check?.status === "checked") {
+    const state = pullRequestProviderState(check);
+    return (
+      <p>
+        GitHub: {state ?? `unrecognized state (${check.state || "empty"})`} · checked{" "}
+        <CheckedTime value={check.checkedAt} />
+      </p>
+    );
+  }
+  return <p>GitHub: {check?.status === "pending" ? "checking…" : "not checked yet"}</p>;
+}
+
 function PullRequestEvidenceList({
   repositoryRecords,
+  prChecks,
 }: {
   repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
+  prChecks?: PullRequestStateChecks;
 }) {
   return (
     <ul
@@ -79,8 +107,14 @@ function PullRequestEvidenceList({
               pr.label
             )}
             <span className="kanban-branch-muted">
-              {` · review ${pr.stateLabel} · CI ${pr.ciLabel}`}
+              {` · ${prChecks && pr.openRequestKey ? "recorded" : "review"} ${pr.stateLabel} · CI ${pr.ciLabel}`}
             </span>
+            {prChecks && pr.openRequestKey ? (
+              <GitHubPullRequestState
+                check={prChecks[pr.openRequestKey]}
+                hasReference={Boolean(pr.href?.trim()) || pr.numberLabel !== "—"}
+              />
+            ) : null}
           </li>
         )),
       )}
@@ -94,6 +128,7 @@ export function TaskDetailPullRequestCiSection({
   hasRecordedPullRequests,
   ciMonitorRecord,
   checkedResults,
+  prChecks,
   remoteCi,
 }: {
   taskId: string;
@@ -101,13 +136,14 @@ export function TaskDetailPullRequestCiSection({
   hasRecordedPullRequests: boolean;
   ciMonitorRecord?: CiMonitorRecord;
   checkedResults: ReturnType<typeof selectTaskBranchCiResults>;
+  prChecks?: PullRequestStateChecks;
   remoteCi?: KanbanRemoteCi;
 }) {
   return (
     <section className="kanban-detail-section kanban-pr-ci-section" aria-label="PR/CI section">
       <h3>PR/CI</h3>
       {hasRecordedPullRequests ? (
-        <PullRequestEvidenceList repositoryRecords={repositoryRecords} />
+        <PullRequestEvidenceList repositoryRecords={repositoryRecords} prChecks={prChecks} />
       ) : (
         <p className="kanban-branch-muted">No repository PR/CI metadata recorded.</p>
       )}

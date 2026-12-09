@@ -34,6 +34,7 @@ import { useDevBridge } from "./hooks/useDevBridge";
 import { useCiFailureMonitor } from "./features/monitoring/hooks/useCiFailureMonitor";
 import { useRemoteCiMonitor } from "./features/monitoring/hooks/useRemoteCiMonitor";
 import { useTaskRetention } from "./app/hooks/useTaskRetention";
+import { useClosedTaskPullRequests } from "./features/kanban/hooks/useClosedTaskPullRequests";
 import { useTaskSuccessors } from "./features/kanban/events/useTaskSuccessors";
 import { useCreatorRequests } from "./features/session-launch/hooks/useCreatorRequests";
 import { useStartupGateState } from "./features/onboarding/hooks/useStartupGateState";
@@ -78,6 +79,7 @@ function App() {
   useDevBridge();
   useCiFailureMonitor(backgroundJobsEnabled);
   useRemoteCiMonitor(backgroundJobsEnabled);
+  useClosedTaskPullRequests(backgroundJobsEnabled);
   useTaskRetention(backgroundJobsEnabled);
   useTaskSuccessors(backgroundJobsEnabled);
   useCreatorRequests(backgroundJobsEnabled);

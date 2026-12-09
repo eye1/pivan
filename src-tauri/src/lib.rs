@@ -215,6 +215,7 @@ pub fn run() {
             transport::get_scheduler_observations,
             transport::get_storage_usage,
             transport::record_local_ci_history_error,
+            transport::query_pull_request_state,
             transport::start_ci_monitor_scheduler,
             transport::request_ci_monitor_run,
             transport::stop_ci_monitor_scheduler,

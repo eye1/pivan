@@ -72,6 +72,7 @@ export type TaskSummary = {
   };
   lock: LockInfo | null;
   kanban?: KanbanMetadata | null;
+  kanbanReadWarnings?: string[];
 };
 
 type RepoSummary = {

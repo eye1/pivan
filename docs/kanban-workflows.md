@@ -44,8 +44,10 @@ task metadata, including for previously converted records. Failed CI and retaine
 running/blocked scheduler facts remain independent; conversion grants no Start/Resume,
 cleanup, ownership, passing-check or release authority.
 
-Unsupported versions retain metadata warnings and strict codec refusal. Native
-task-file mutations reread persisted unsupported discriminators and refuse writes,
+The metadata warning badge and Details diagnostics show only errors from the
+current read, including unsupported versions and PR fallback failures. Legacy
+notes stored in `warnings` are preserved but shown separately as notes. Unsupported
+versions retain strict codec refusal. Native task-file mutations reread persisted unsupported discriminators and refuse writes,
 creation and removal, including nested journals/receipts; raw files stay readable.
 No startup, scan or render migration exists. Byte-exact backups outside task
 discovery are not executable metadata. Apply [runtime adoption](components-overview.md#runtime-dependencies-and-delivery);
@@ -114,7 +116,8 @@ The dispatcher renderer rejects obsolete constraints in the app-owned compiled c
 
 ## Current QA failure projection
 
-The QA failed card badge reflects a current failed guardrail status or the explicit
+Done and Cancelled cards do not show **blocked** or **QA failed**. On unfinished
+cards, **QA failed** reflects a current failed guardrail status or the explicit
 current substates `QA failed`, `Validation failed`, `Failed guardrail`, and
 `Failed guardrail — Needs operator` (case and whitespace normalized). Narrative
 handoff, history and worker outcomes do not establish a current QA failure; absence
@@ -252,11 +255,17 @@ Rerun `kanban-json-validate` to verify the result. There is no automatic migrati
 
 ## Recorded PR delivery feedback
 
-Canonical Done cards with explicitly recorded `open`/`OPEN` PRs show one persistent
-**Done · PR open** badge. Its accessible label/tooltip lists repository/PR identities
-and explains these are local records, not newly verified GitHub state. Null, unknown,
-closed and merged states do not count; URLs, CI and merge delegation cannot infer open.
-Acknowledgement never hides the badge or changes lifecycle/PR facts.
+Done and Cancelled cards are eligible for a PR badge for 72 hours after a known
+closure, and only for PRs explicitly recorded as open. **Done · PR open** means
+GitHub confirmed at least one is open. **Done · PR open?** means open is not yet
+confirmed; it also covers failed checks. The badge is hidden once GitHub reports
+all candidates merged or closed. The tooltip names the PRs and their results;
+Details keeps the recorded PRs and shows GitHub's separate result or error when checked.
+Older or undated cards are not checked and show no PR badge.
+
+Each candidate PR is checked at most once per app session as the workspace loads
+or refreshes. There is no polling, write-back, or change to CI monitoring.
+Acknowledgement does not affect the badge or change lifecycle/PR facts.
 
 Each successful `sync-progress` prints unresolved Done/open delivery advisories or
 nonterminal QA/open lane hints, followed by one reconciliation reminder. Done wins

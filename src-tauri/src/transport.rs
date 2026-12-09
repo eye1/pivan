@@ -838,6 +838,18 @@ pub(crate) fn get_scheduler_observations(
 }
 
 #[tauri::command]
+pub(crate) async fn query_pull_request_state(
+    pr_ref: String,
+    repo_path: Option<String>,
+) -> Result<ci_monitor_ops::PullRequestState, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ci_monitor_ops::query_pull_request_state(pr_ref, repo_path)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub(crate) fn start_ci_monitor_scheduler(
     app: AppHandle,
     state: State<CiMonitorSchedulerState>,

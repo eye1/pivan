@@ -303,6 +303,10 @@ The `kanbanStartDialog` slice owns the transient Start target, pending handoff a
 failure shared between the board and app shell. It owns neither launch admission
 nor the persisted Stay in Kanban preference.
 
+The `pullRequestStates` slice owns session-only GitHub observations for
+[recently closed cards](kanban-workflows.md#recorded-pr-delivery-feedback), separate
+from both CI monitors and persisted PR state.
+
 The `sourceBrowser` slice independently owns the nonpersisted Sources catalog, shallow listings, request/error/generation lifecycle and controlled expansion/selection. It resets on workspace identity changes and has no watcher listeners. See [Sources browser](sources-browser.md) for refresh and capability ownership.
 
 ### Model-choice preparation resource

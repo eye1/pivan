@@ -33,18 +33,22 @@ import { coverageVariants, decodedCoverageMetadata } from "./factories/coverageM
 it.each(
   coverageVariants.flatMap((variant) => [false, true].map((warning) => ({ variant, warning }))),
 )(
-  "keeps Done card/detail warnings truthful with $variant coverage (saved warning $warning)",
+  "shows only read warnings as diagnostics with $variant coverage (read warning $warning)",
   ({ variant, warning }) => {
     const kanban = decodedCoverageMetadata(
       {
         currentLane: "Done",
         substate: "Complete",
-        warnings: warning ? ["genuine saved diagnostic"] : [],
+        warnings: ["historical note"],
       },
       variant,
     );
     const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({ statusText: "✅ Done", kanban }),
+      makeTaskSummary({
+        statusText: "✅ Done",
+        kanban,
+        kanbanReadWarnings: warning ? ["Failed to read metadata"] : undefined,
+      }),
     ]);
     const card = deriveKanbanCards(workspace.epics)[0];
     const view = renderWithProviders(
@@ -55,7 +59,11 @@ it.each(
     renderWithProviders(
       <KanbanTaskDetailContent card={card} mode="kanban" onOpenArtifact={vi.fn()} />,
     );
-    expect(Boolean(screen.queryByText("genuine saved diagnostic"))).toBe(warning);
+    expect(Boolean(screen.queryByText("Failed to read metadata"))).toBe(warning);
+    expect(screen.queryByLabelText("Current blockers and gates")).toBeNull();
+    const notes = screen.getByLabelText("Stored notes");
+    expect(notes).not.toHaveClass("warning");
+    expect(notes).toHaveTextContent("historical note");
   },
 );
 

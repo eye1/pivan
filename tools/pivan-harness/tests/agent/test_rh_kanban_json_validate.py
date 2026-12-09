@@ -133,6 +133,22 @@ def test_creation_check_accepts_defaults_and_preserves_all_bytes(creation_task):
     assert {p.name: p.read_bytes() for p in creation_task.iterdir()} == before
 
 
+def test_stored_warnings_are_advisory_and_do_not_change_creation_readiness(creation_task):
+    path = creation_task / "kanban.json"
+    baseline = mod.validate_creation_configuration(creation_task)
+    data = json.loads(path.read_text())
+    data["warnings"] = ["Historical note"]
+    path.write_text(json.dumps(data))
+    before = path.read_bytes()
+    result = subprocess.run([sys.executable, str(VALIDATOR), str(path)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout
+    assert "warnings: 1" in result.stdout
+    assert "WARN: " in result.stdout and "free-text notes belong in trace.md" in result.stdout
+    assert "failures: 0" in result.stdout
+    assert mod.validate_creation_configuration(creation_task) == baseline
+    assert path.read_bytes() == before
+
+
 @pytest.mark.parametrize("field,invalid", [
     ("modeType", None), ("modeType", ""), ("modeType", "  "), ("modeType", "Monitor"),
     ("autonomyLevel", None), ("autonomyLevel", ""), ("autonomyLevel", "  "),

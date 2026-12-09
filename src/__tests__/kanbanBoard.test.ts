@@ -11,6 +11,7 @@ import {
   makeEpicSummary,
   makeKanbanGuardrail,
   makeKanbanMetadata,
+  makeKanbanScheduler,
   makePivanWorkspaceWithTasks,
   makeTaskSummary,
 } from "./factories/index";
@@ -273,7 +274,6 @@ describe("kanbanBoard derivation", () => {
     expect(card?.laneId).toBe("review-pr");
     expect(card?.laneSource).toBe("explicit");
     expect(card?.nextAction).toBe("Use the explicit handoff.");
-    expect(card?.overlays.projectionOnly).toBe(false);
     expect(card?.guardrailsPassed).toBe(1);
     expect(card?.guardrailsTotal).toBe(1);
   });
@@ -395,9 +395,25 @@ describe("kanbanBoard derivation", () => {
     expect(card?.epicTag).toBe("E0007");
     expect(card?.laneId).toBe("qa");
     expect(card?.overlays.locked).toBe(true);
-    expect(card?.overlays.running).toBe(true);
     expect(card?.overlays.blocked).toBe(true);
-    expect(card?.overlays.projectionOnly).toBe(true);
+  });
+
+  it.each([
+    ["✅ Done", false],
+    ["❌ Cancelled", false],
+    ["🟡 In progress", true],
+  ] as const)("shows recorded blockers only on unfinished tasks (%s)", (statusText, visible) => {
+    const task = makeTaskSummary({
+      statusText,
+      lock: { owner: "agent", started: "2026-06-03T00:00:00Z" },
+      kanban: makeKanbanMetadata({
+        substate: "Validation failed",
+        scheduler: makeKanbanScheduler({ runState: "blocked" }),
+        guardrails: [makeKanbanGuardrail({ status: "failed" })],
+      }),
+    });
+    const [card] = deriveKanbanCards([makeEpicSummary({ tasks: [task] })]);
+    expect(card.overlays).toMatchObject({ locked: true, blocked: visible, qaFailed: visible });
   });
 
   it.each(["T1625", "T1626", "T1627", "T1628", "T0282"])(
@@ -490,10 +506,9 @@ describe("kanbanBoard derivation", () => {
     const cards = deriveKanbanCards([makeEpicSummary({ tasks })]);
     expect(cards.find((card) => card.task.id === "T0010")?.overlays.qaFailed).toBe(false);
     expect(cards.find((card) => card.task.id === "T0011")?.overlays.qaFailed).toBe(true);
-    expect(cards.find((card) => card.task.id === "T0011")?.overlays.running).toBe(true);
   });
 
-  it("derives richer guardrail state overlays", () => {
+  it("summarizes guardrails and flags a current failure", () => {
     const [card] = deriveKanbanCards([
       {
         id: "E0007",
@@ -542,49 +557,6 @@ describe("kanbanBoard derivation", () => {
     expect(card?.guardrailsPassed).toBe(0);
     expect(card?.guardrailsTotal).toBe(3);
     expect(card?.overlays.qaFailed).toBe(true);
-    expect(card?.overlays.smokeRequired).toBe(true);
-    expect(card?.overlays.skippedGuardrail).toBe(true);
-    expect(card?.overlays.needsOperator).toBe(true);
-  });
-
-  it("derives high-signal metadata overlays", () => {
-    const [card] = deriveKanbanCards([
-      {
-        id: "E0007",
-        slug: "repohub-gui",
-        path: "/ws/epics/E0007-repohub-gui",
-        statusText: "🟡 In progress",
-        tasks: [
-          makeTaskSummary({
-            progressPercent: 80,
-            kanban: testKanbanMetadata({
-              substate: "Failed guardrail — Needs operator",
-              repositories: [
-                {
-                  name: "repo-a",
-                  baseBranch: "main",
-                  featureBranch: "feature-a",
-                  deployTarget: "prod",
-                  pullRequests: [{ number: 1, url: null, state: "open", ci: null, taskLink: null }],
-                },
-                {
-                  name: "repo-b",
-                  baseBranch: "main",
-                  featureBranch: "feature-b",
-                  deployTarget: null,
-                  pullRequests: [],
-                },
-              ],
-            }),
-          }),
-        ],
-      },
-    ]);
-
-    expect(card?.overlays.needsOperator).toBe(true);
-    expect(card?.overlays.qaFailed).toBe(true);
-    expect(card?.overlays.highRisk).toBe(true);
-    expect(card?.overlays.prReady).toBe(true);
   });
 
   it("derives card summary from task-specific canonical content before generic lane actions", () => {

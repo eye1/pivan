@@ -75,6 +75,8 @@ pub struct TaskSummary {
     pub brief_sources: TaskBriefSources,
     pub lock: Option<LockInfo>,
     pub kanban: Option<crate::task::metadata::KanbanMetadata>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kanban_read_warnings: Vec<String>,
 }
 
 #[derive(Serialize)]

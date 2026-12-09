@@ -305,3 +305,8 @@ credentials and changes no installed tool. Ordinary launch never inherits this
 override. The receipt labels these provider facts synthetic; use real disposable
 Git commits/refs for topology, index/disk content and native reads. This is not
 live-provider or installed-app proof.
+
+For recently closed Kanban cards, `prViews` maps each exact PR URL or number
+string to a `gh pr view` response (`number`, `url`, `state`) or an `error` string.
+The adapter logs attempted references in the disposable run's `gh-pr-view.jsonl`.
+Unlisted references fail without contacting GitHub.

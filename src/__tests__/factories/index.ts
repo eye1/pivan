@@ -3,7 +3,7 @@ export { makeProjectFileTab, makeTaskArtifactTab, makeLiveCockpitTab, makeGitDif
 export { createTestStore } from "./store";
 export { makeWorkspaceSummary } from "./workspace";
 export { makeEpicSummary } from "./epic";
-export { makeKanbanMetadata, makeKanbanGuardrail } from "./kanban";
+export { makeKanbanMetadata, makeKanbanGuardrail, makeKanbanScheduler } from "./kanban";
 export { makeCiMonitorRecord, makeCiMonitorSnapshot, makeWorkspaceCiMonitorRecord } from "./ci";
 export {
   makeTaskInEpic,
