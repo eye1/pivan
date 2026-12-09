@@ -179,9 +179,7 @@ it.each(["storage-usage", "retention"])(
     invoke.mockResolvedValue([observation]);
     const view = renderDialog();
     const label =
-      jobId === "storage-usage"
-        ? "Storage usage estimates"
-        : "Task and system temp folder cleanup";
+      jobId === "storage-usage" ? "Storage usage estimates" : "Task and system temp folder cleanup";
     const assertHeading = (state: string) => {
       const article = screen.getByRole("article", { name: label });
       const heading = article.querySelector(".scheduler-job-heading > strong")!;
@@ -411,9 +409,9 @@ it("keeps the cleanup summaries compact", () => {
     within(screen.getByRole("article", { name: "Stale dev-process cleanup" })).getByText(
       /safely stops eligible/i,
     ),
-    within(
-      screen.getByRole("article", { name: "Task and system temp folder cleanup" }),
-    ).getByText(/removes eligible closed-task/i),
+    within(screen.getByRole("article", { name: "Task and system temp folder cleanup" })).getByText(
+      /removes eligible closed-task/i,
+    ),
   ];
   for (const summary of summaries) {
     expect(summary.textContent!.trim().split(/\s+/).length).toBeLessThan(40);
