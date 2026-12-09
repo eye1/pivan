@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseStreamingToolArgs } from "../lib/piStreamingToolArgs";
+import { parseStreamingToolArgs } from "../features/session-interaction/domain/piStreamingToolArgs";
 
 const extractStreamingPreview = (argsJson: string) => parseStreamingToolArgs("", argsJson).preview;
 

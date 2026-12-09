@@ -309,8 +309,6 @@ full historical warning; essential billing/privacy/application meaning stays vis
   with separate [opt-in controls](state-architecture.md#action-log-and-perf-trace).
 - `hooks/useDevBridge.ts`, capture helpers and typed About/dev-bridge/state-log
   services remain browser/native adapters. Production opt-in gates are unchanged.
-- Shared `ToolRouteIndicator` and the session-interaction tool-guard thunk retain
-  their actual readers/ownership.
 
 Exact public feature entrypoints and retained outer imports are checked in
 `frontend-tooling/frontend-ownership.json`. [App composition](frontend-app-composition.md)

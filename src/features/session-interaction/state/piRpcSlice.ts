@@ -59,7 +59,7 @@ import {
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
 import type { PiSessionStatusSnapshot } from "../../../shared/piSessionStatus";
 import { isIdentifiableActivityMessage } from "../../../shared/aiActivityMessageIdentity";
-import { finalizeAssistantMessage } from "../../../lib/piRpcAssistantMessage";
+import { finalizeAssistantMessage } from "../domain/piRpcAssistantMessage";
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import {
   compactionStatusLabel,

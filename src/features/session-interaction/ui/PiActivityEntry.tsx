@@ -1,6 +1,6 @@
 import React from "react";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
-import { MessageTraceControl } from "../../../components/MessageTraceControl";
+import { MessageTraceControl } from "./MessageTraceControl";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { isHydratableActivityType } from "../../../shared/piRpcActivityLog";
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";

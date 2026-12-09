@@ -1,5 +1,5 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import { MessageTraceControl } from "../../../components/MessageTraceControl";
+import { MessageTraceControl } from "./MessageTraceControl";
 import { piImageAttachmentActivityLabel } from "../../../services/piImageAttachments";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { PiTextBody } from "./PiMarkdown";

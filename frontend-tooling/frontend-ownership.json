@@ -14,23 +14,12 @@
     "session-launch": {
       "task": "T0992",
       "responsibility": "Session launch/close/resume and guided creation",
-      "files": [
-        "src/components/ManualPiSessionDialog.tsx",
-        "src/lib/guidedTaskCreation.ts",
-        "src/lib/newPiSessionModes.ts",
-        "src/store/thunks/guidedTaskCreationThunks.ts",
-        "src/surfaces/PiSessionPanel.tsx"
-      ]
+      "files": ["src/components/ManualPiSessionDialog.tsx", "src/surfaces/PiSessionPanel.tsx"]
     },
     "session-interaction": {
       "task": "T0993",
       "responsibility": "Session interaction, authentication and transcript",
-      "files": [
-        "src/store/slices/piRpcStatusSnapshot.ts",
-        "src/store/thunks/toolBoundaryGuardThunks.ts",
-        "src/styles/70-pi-session-shell.css",
-        "src/styles/90-pi-panel.css"
-      ]
+      "files": ["src/styles/70-pi-session-shell.css", "src/styles/90-pi-panel.css"]
     },
     "cockpit": {
       "task": "T0996",
@@ -179,25 +168,19 @@
       "task": "T1003",
       "responsibility": "Reused contracts, pure projections, presentation primitives and typed Redux adapters",
       "files": [
-        "src/components/AiTraceControl.tsx",
         "src/components/CopyableStatusTooltip.tsx",
         "src/components/ErrorDetailsDialog.tsx",
         "src/components/ErrorMessagePreview.tsx",
-        "src/components/FilterableSingleSelectField.tsx",
-        "src/components/MessageTraceControl.tsx",
-        "src/components/ToolRouteIndicator.tsx",
         "src/hooks/useModalEscapeClose.ts",
         "src/hooks/usePanelResize.ts",
         "src/lib/format.ts",
         "src/lib/guidedTaskCreationAssociation.ts",
         "src/lib/piDiagnostic.ts",
-        "src/lib/piRpcAssistantMessage.ts",
         "src/lib/piRpcShellContext.ts",
         "src/lib/piSessionName.ts",
         "src/lib/piSessionOverrides.ts",
         "src/lib/piSessionTaskAssociation.ts",
         "src/lib/piSessionTaskInference.ts",
-        "src/lib/piStreamingToolArgs.ts",
         "src/lib/piThinkingCapabilities.ts",
         "src/lib/taskIdentity.ts",
         "src/lib/repairDiagnosticPresentation.ts",
@@ -270,9 +253,7 @@
         "src/store/slices/harnessSlice.ts",
         "src/store/slices/sessionsSlice.ts",
         "src/store/slices/uiPrefsSlice.ts",
-        "src/store/thunks/smokeScreenshotThunks.ts",
         "src/store/thunks/workspaceAutoSyncThunks.ts",
-        "src/store/thunks/cleanupPreferencesThunks.ts",
         "src/store/thunks/kanbanAutoContinueThunks.ts",
         "src/store/thunks/claudeCodeSubscriptionThunks.ts",
         "src/styles/20-shared-controls.css",

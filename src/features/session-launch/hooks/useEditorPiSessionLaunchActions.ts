@@ -9,14 +9,14 @@ import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
 import {
   buildEpicAssistantPiSessionLabel,
   buildEpicAssistantPiSessionName,
-} from "../../../lib/newPiSessionModes";
+} from "../domain/newPiSessionModes";
 import { buildWorkspaceEpicAssistantPrompt } from "../prompts/epicAssistantPrompt";
 import { buildEpicPiRpcShellContext } from "../../../lib/piRpcShellContext";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../prompts/harnessSyncRepairPrompt";
 import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../../monitoring/prompts/localHarnessCheckRepairPrompt";
 import type { HarnessDivergenceIndicatorView } from "../../../shared/git";
 import { useAppDispatch } from "../../../store/hooks";
-import { startGuidedCreateTaskSession } from "../../../store/thunks/guidedTaskCreationThunks";
+import { startGuidedCreateTaskSession } from "../state/guidedTaskCreationThunks";
 import { openResumeSessionPaths } from "../domain/resumeAvailability";
 import { useStartOrdinaryPiSession, type OpenPiSession } from "./useStartOrdinaryPiSession";
 

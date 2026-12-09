@@ -1,5 +1,5 @@
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
-import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
+import { ToolRouteIndicator } from "./ToolRouteIndicator";
 import {
   formatToolInput,
   formatToolResultMeta,

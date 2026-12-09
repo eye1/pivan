@@ -1,47 +1,44 @@
-import {
-  launchGuidedSession,
-  applyLaunchPreferences,
-} from "../../features/session-launch/application/index";
-import { launchPreferenceCapabilities } from "../../features/session-launch/index";
+import { launchGuidedSession, applyLaunchPreferences } from "../application/index";
+import { launchPreferenceCapabilities } from "../index";
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import {
   createGuidedTaskSessionId,
   guidedCreateTaskCategoryLabel,
   type GuidedCreateTaskIntake,
-} from "../../lib/guidedTaskCreation";
+} from "../prompts/guidedTaskCreation";
 import {
   buildWorkspaceGuidedCreateTaskPrompt,
   prepareGuidedCreateTaskLaunchPrompt,
-} from "../../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
-import { formatError } from "../../lib/format";
-import { creatorSlugSessionName } from "../../lib/piSessionName";
+} from "../prompts/guidedCreateTaskPromptBuilder";
+import { formatError } from "../../../lib/format";
+import { creatorSlugSessionName } from "../../../lib/piSessionName";
 import {
   piRpcCloseSession,
   piRpcPrepareGuidedImages,
   piRpcSendInput,
   piRpcSendRawAndWaitForResponse,
   piRpcStartSession,
-} from "../../services/piRpc";
-import type { PiSessionOverrides } from "../../lib/piSessionOverrides";
-import { LIVE_COCKPIT_TAB_ID } from "../../shared/editorTabs";
-import { piRpcSessionRegistered, userLiveSessionChanged } from "../slices/harnessSlice";
+} from "../../../services/piRpc";
+import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
+import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
+import { piRpcSessionRegistered, userLiveSessionChanged } from "../../../store/slices/harnessSlice";
 import {
   initialPromptSent,
   sessionConnected,
   sessionConnecting,
   turnRunning,
-} from "../../features/session-interaction/state/piRpcSlice";
-import { userTabActivated } from "../../features/editor/state/tabsSlice";
+} from "../../session-interaction/state/piRpcSlice";
+import { userTabActivated } from "../../editor/state/tabsSlice";
 import {
   cockpitRailPanelSet,
   sidebarViewChanged,
   userCockpitShown,
   workspaceErrorSet,
-} from "../slices/uiPrefsSlice";
-import type { RootState } from "../store";
-import { rememberAutomaticSessionName } from "../../features/session-launch/adapters/sessionNaming";
-import { configureTaskAutostart } from "../../services/taskReady";
-import type { CreatorClaim } from "../../services/taskCreateSession";
+} from "../../../store/slices/uiPrefsSlice";
+import type { RootState } from "../../../store/store";
+import { rememberAutomaticSessionName } from "../adapters/sessionNaming";
+import { configureTaskAutostart } from "../../../services/taskReady";
+import type { CreatorClaim } from "../../../services/taskCreateSession";
 
 async function retainSessionUnlessCloseConfirmed(sessionId: string): Promise<string | undefined> {
   try {

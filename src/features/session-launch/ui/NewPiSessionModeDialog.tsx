@@ -6,13 +6,13 @@ import type { PiSessionTabInfo } from "../domain/shellModel";
 import type {
   GuidedCreateTaskIntake,
   GuidedCreateTaskTemplateId,
-} from "../../../lib/guidedTaskCreation";
+} from "../prompts/guidedTaskCreation";
 import {
   GUIDED_CREATE_TASK_CATEGORIES,
   roughIdeaOptional,
   validateGuidedCreateTaskIntake,
-} from "../../../lib/guidedTaskCreation";
-import type { NewPiSessionMode } from "../../../lib/newPiSessionModes";
+} from "../prompts/guidedTaskCreation";
+import type { NewPiSessionMode } from "../domain/newPiSessionModes";
 import { piRpcResolveSessionPath } from "../../../services/piRpc";
 import { isResumeSessionOpenNow as isResumeSessionOpenNowInState } from "../hooks/resumeSessionOpenNow";
 import { useResumePicker } from "../hooks/useResumePicker";
