@@ -109,9 +109,8 @@ live-effect authority. See [registration reconciliation and scope](task-scratch.
 `remote-ci.merge-control`, `remote-ci.merge-handoff` and `remote-ci.execute-delegation`
 are unsupported app operations. Old app-interface requests refuse before effects.
 Native/application observation never merges or starts a session. The task-start
-channel ignores leftover `merge-request-*.json` and `merge-outcome-*.json` files;
-the separate old handoff channel still retains a refusal for stale submissions
-without calling a helper. See [merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230)
+channel ignores leftover merge and handoff request or outcome files without writing
+new outcomes. See [merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230)
 for historical records, foreground delivery and how to reconcile unknown effects.
 
 <a id="deterministic-owning-remote-ci-repair-t1545"></a>

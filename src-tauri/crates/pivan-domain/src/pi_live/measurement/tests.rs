@@ -6,8 +6,8 @@ fn changed_output_meaning_does_not_mix_delivery_populations_or_reset_first_calls
     m.start(0);
     m.set_output_rate_basis(OutputRateBasis::NativeDelivery);
     m.model_start(1, OutputSubtype::Text, 0);
-    m.model_delta(10, OutputSubtype::Text, 0, "abc", str::len);
-    m.model_delta(20, OutputSubtype::Text, 0, "def", str::len);
+    m.model_delta_at(10, 10, OutputSubtype::Text, 0, "abc", str::len);
+    m.model_delta_at(20, 20, OutputSubtype::Text, 0, "def", str::len);
     m.model_end(30, OutputSubtype::Text, 0);
     m.first_output(10);
     m.finish_outcome(40, Some(9999.0), Outcome::Completed);
@@ -15,8 +15,8 @@ fn changed_output_meaning_does_not_mix_delivery_populations_or_reset_first_calls
     m.set_output_rate_basis(OutputRateBasis::GenerationUnavailable);
     assert!(m.current_snapshot(50).model_output.decode.is_none());
     m.model_start(51, OutputSubtype::Arguments, 0);
-    m.model_delta(60, OutputSubtype::Arguments, 0, "123", str::len);
-    m.model_delta(61, OutputSubtype::Arguments, 0, "456789", str::len);
+    m.model_delta_at(60, 60, OutputSubtype::Arguments, 0, "123", str::len);
+    m.model_delta_at(61, 61, OutputSubtype::Arguments, 0, "456789", str::len);
     m.model_end(70, OutputSubtype::Arguments, 0);
     m.first_output(60);
     m.finish_outcome(80, None, Outcome::Cancelled);
@@ -38,8 +38,8 @@ fn changed_output_meaning_does_not_mix_delivery_populations_or_reset_first_calls
     m.set_output_rate_basis(OutputRateBasis::NativeDelivery);
     assert!(m.current_snapshot(90).model_output.decode.is_none());
     m.model_start(91, OutputSubtype::Text, 0);
-    m.model_delta(100, OutputSubtype::Text, 0, "one", str::len);
-    m.model_delta(200, OutputSubtype::Text, 0, "two", str::len);
+    m.model_delta_at(100, 100, OutputSubtype::Text, 0, "one", str::len);
+    m.model_delta_at(200, 200, OutputSubtype::Text, 0, "two", str::len);
     let d = m.current_snapshot(200).model_output.decode.unwrap();
     assert_eq!((d.tokens, d.elapsed_ms), (3, 100));
     m.reset();
@@ -104,18 +104,19 @@ fn decode_pairs_exclude_initial_population_gaps_and_end_tail_without_tokenizer_w
     let mut m = Measurements::default();
     m.start(0);
     m.model_start(100, OutputSubtype::Text, 0);
-    m.model_delta(1000, OutputSubtype::Text, 0, "12345", tokenize);
+    m.model_delta_at(1000, 1000, OutputSubtype::Text, 0, "12345", tokenize);
     assert!(m.current_snapshot(1000).model_output.decode.is_none());
-    m.model_delta(1500, OutputSubtype::Text, 0, "6789", tokenize);
-    m.model_delta(2000, OutputSubtype::Text, 0, "abcdef", tokenize);
+    m.model_delta_at(1500, 1500, OutputSubtype::Text, 0, "6789", tokenize);
+    m.model_delta_at(2000, 2000, OutputSubtype::Text, 0, "abcdef", tokenize);
     let d = m.current_snapshot(8000).model_output.decode.unwrap();
     assert_eq!((d.tokens, d.elapsed_ms), (10, 1000));
     m.model_end(9000, OutputSubtype::Text, 0);
     m.model_end(9000, OutputSubtype::Text, 0);
     m.model_thinking(10000, true);
     m.model_start(11000, OutputSubtype::Arguments, 2);
-    m.model_delta(12000, OutputSubtype::Arguments, 2, "first", tokenize);
-    m.model_delta(
+    m.model_delta_at(12000, 12000, OutputSubtype::Arguments, 2, "first", tokenize);
+    m.model_delta_at(
+        15000,
         15000,
         OutputSubtype::Arguments,
         2,
@@ -138,14 +139,14 @@ fn decode_bursts_do_not_poison_later_measurable_spans_and_reset_clears_pairs() {
     let mut m = Measurements::default();
     m.start(0);
     m.model_start(0, OutputSubtype::Arguments, 0);
-    m.model_delta(1, OutputSubtype::Arguments, 0, &"a".repeat(50), str::len);
-    m.model_delta(1, OutputSubtype::Arguments, 0, "more", str::len);
+    m.model_delta_at(1, 1, OutputSubtype::Arguments, 0, &"a".repeat(50), str::len);
+    m.model_delta_at(1, 1, OutputSubtype::Arguments, 0, "more", str::len);
     m.model_end(5000, OutputSubtype::Arguments, 0);
     assert!(m.current_snapshot(5000).model_output.decode.is_none());
     m.model_start(6000, OutputSubtype::Text, 1);
-    m.model_delta(6000, OutputSubtype::Text, 1, "first", str::len);
-    m.model_delta(6000, OutputSubtype::Text, 1, "same", str::len);
-    m.model_delta(6001, OutputSubtype::Text, 1, "x", str::len);
+    m.model_delta_at(6000, 6000, OutputSubtype::Text, 1, "first", str::len);
+    m.model_delta_at(6000, 6000, OutputSubtype::Text, 1, "same", str::len);
+    m.model_delta_at(6001, 6001, OutputSubtype::Text, 1, "x", str::len);
     let d = m.current_snapshot(10000).model_output.decode.unwrap();
     assert_eq!((d.tokens, d.elapsed_ms), (1, 1));
     m.finish_outcome(10000, None, Outcome::Failed);
@@ -171,7 +172,8 @@ fn decode_many_unicode_spans_keep_bounded_state_and_existing_estimator_call_coun
                 reference.set(reference.get() + 1);
                 s.chars().count()
             });
-            m.model_delta(
+            m.model_delta_at(
+                index * 10 + offset,
                 index * 10 + offset,
                 OutputSubtype::Arguments,
                 index,
@@ -196,13 +198,13 @@ fn decode_recovers_on_later_block_after_decreasing_estimate() {
     let mut m = Measurements::default();
     m.start(0);
     m.model_start(10, OutputSubtype::Text, 0);
-    m.model_delta(100, OutputSubtype::Text, 0, "a", |_| 5);
-    m.model_delta(200, OutputSubtype::Text, 0, "b", |_| 4);
+    m.model_delta_at(100, 100, OutputSubtype::Text, 0, "a", |_| 5);
+    m.model_delta_at(200, 200, OutputSubtype::Text, 0, "b", |_| 4);
     assert!(m.current_snapshot(200).model_output.decode.is_none());
     m.model_end(300, OutputSubtype::Text, 0);
     m.model_start(400, OutputSubtype::Arguments, 1);
-    m.model_delta(500, OutputSubtype::Arguments, 1, "first", str::len);
-    m.model_delta(700, OutputSubtype::Arguments, 1, " more", str::len);
+    m.model_delta_at(500, 500, OutputSubtype::Arguments, 1, "first", str::len);
+    m.model_delta_at(700, 700, OutputSubtype::Arguments, 1, " more", str::len);
     let output = m.current_snapshot(700).model_output;
     assert!(
         !output.complete,
@@ -217,22 +219,22 @@ fn recovery_discards_prior_pairs_and_never_reuses_contaminated_block() {
     let mut m = Measurements::default();
     m.start(0);
     m.model_start(10, OutputSubtype::Text, 0);
-    m.model_delta(20, OutputSubtype::Text, 0, "a", str::len);
-    m.model_delta(30, OutputSubtype::Text, 0, "bc", str::len);
+    m.model_delta_at(20, 20, OutputSubtype::Text, 0, "a", str::len);
+    m.model_delta_at(30, 30, OutputSubtype::Text, 0, "bc", str::len);
     m.model_end(40, OutputSubtype::Text, 0);
     assert_eq!(
         m.current_snapshot(40).model_output.decode.unwrap().tokens,
         2
     );
     m.model_start(50, OutputSubtype::Text, 1);
-    m.model_delta(60, OutputSubtype::Text, 1, "a", |_| 5);
-    m.model_delta(70, OutputSubtype::Text, 1, "b", |_| 4);
-    m.model_delta(80, OutputSubtype::Text, 1, "c", |_| 9);
+    m.model_delta_at(60, 60, OutputSubtype::Text, 1, "a", |_| 5);
+    m.model_delta_at(70, 70, OutputSubtype::Text, 1, "b", |_| 4);
+    m.model_delta_at(80, 80, OutputSubtype::Text, 1, "c", |_| 9);
     assert!(m.current_snapshot(80).model_output.decode.is_none());
     m.model_end(90, OutputSubtype::Text, 1);
     m.model_start(100, OutputSubtype::Arguments, 2);
-    m.model_delta(110, OutputSubtype::Arguments, 2, "x", str::len);
-    m.model_delta(130, OutputSubtype::Arguments, 2, "yz", str::len);
+    m.model_delta_at(110, 110, OutputSubtype::Arguments, 2, "x", str::len);
+    m.model_delta_at(130, 130, OutputSubtype::Arguments, 2, "yz", str::len);
     let d = m.current_snapshot(130).model_output.decode.unwrap();
     assert_eq!(
         (d.tokens, d.elapsed_ms, d.coverage.as_deref()),
@@ -251,17 +253,17 @@ fn repeated_declines_discard_measurable_intervals_and_allow_known_zero_afterward
     for index in 0..2 {
         let t = index * 100;
         m.model_start(t + 1, OutputSubtype::Text, index);
-        m.model_delta(t + 2, OutputSubtype::Text, index, "a", |_| 5);
-        m.model_delta(t + 12, OutputSubtype::Text, index, "b", |_| 8);
+        m.model_delta_at(t + 2, t + 2, OutputSubtype::Text, index, "a", |_| 5);
+        m.model_delta_at(t + 12, t + 12, OutputSubtype::Text, index, "b", |_| 8);
         let d = m.current_snapshot(t + 12).model_output.decode.unwrap();
         assert_eq!((d.tokens, d.elapsed_ms), (3, 10));
-        m.model_delta(t + 22, OutputSubtype::Text, index, "c", |_| 4);
+        m.model_delta_at(t + 22, t + 22, OutputSubtype::Text, index, "c", |_| 4);
         assert!(m.current_snapshot(t + 22).model_output.decode.is_none());
         m.model_end(t + 23, OutputSubtype::Text, index);
     }
     m.model_start(201, OutputSubtype::Arguments, 2);
-    m.model_delta(202, OutputSubtype::Arguments, 2, "a", |_| 1);
-    m.model_delta(212, OutputSubtype::Arguments, 2, "b", |_| 1);
+    m.model_delta_at(202, 202, OutputSubtype::Arguments, 2, "a", |_| 1);
+    m.model_delta_at(212, 212, OutputSubtype::Arguments, 2, "b", |_| 1);
     let d = m.current_snapshot(212).model_output.decode.unwrap();
     assert_eq!(
         (d.tokens, d.elapsed_ms, d.coverage.as_deref()),
@@ -274,14 +276,14 @@ fn recovery_can_begin_in_a_later_attempt_without_recounting() {
     let mut m = Measurements::default();
     m.start(0);
     m.model_start(1, OutputSubtype::Text, 0);
-    m.model_delta(2, OutputSubtype::Text, 0, "x", |_| 4);
-    m.model_delta(3, OutputSubtype::Text, 0, "y", |_| 3);
+    m.model_delta_at(2, 2, OutputSubtype::Text, 0, "x", |_| 4);
+    m.model_delta_at(3, 3, OutputSubtype::Text, 0, "y", |_| 3);
     m.finish_outcome(4, None, Outcome::Failed);
     assert!(m.current_snapshot(4).model_output.decode.is_none());
     m.start(10);
     m.model_start(11, OutputSubtype::Text, 0);
-    m.model_delta(12, OutputSubtype::Text, 0, "hello", str::len);
-    m.model_delta(22, OutputSubtype::Text, 0, " world", str::len);
+    m.model_delta_at(12, 12, OutputSubtype::Text, 0, "hello", str::len);
+    m.model_delta_at(22, 22, OutputSubtype::Text, 0, " world", str::len);
     m.model_end(23, OutputSubtype::Text, 0);
     m.finish_outcome(24, None, Outcome::Completed);
     let output = m.current_snapshot(24).model_output;
@@ -298,14 +300,14 @@ fn decode_estimator_zero_is_known_but_decrease_and_bad_boundaries_fail_closed() 
         let mut m = Measurements::default();
         m.start(0);
         m.model_start(10, OutputSubtype::Text, 0);
-        m.model_delta(100, OutputSubtype::Text, 0, "a", |_| 5);
+        m.model_delta_at(100, 100, OutputSubtype::Text, 0, "a", |_| 5);
         match case {
-            0 => m.model_delta(200, OutputSubtype::Text, 0, "b", |_| 5),
-            1 => m.model_delta(200, OutputSubtype::Text, 0, "b", |_| 4),
-            2 => m.model_delta(90, OutputSubtype::Text, 0, "b", |_| 6),
+            0 => m.model_delta_at(200, 200, OutputSubtype::Text, 0, "b", |_| 5),
+            1 => m.model_delta_at(200, 200, OutputSubtype::Text, 0, "b", |_| 4),
+            2 => m.model_delta_at(90, 90, OutputSubtype::Text, 0, "b", |_| 6),
             3 => m.model_start(200, OutputSubtype::Arguments, 1),
             4 => m.model_thinking(200, true),
-            _ => m.model_delta(200, OutputSubtype::Text, 1, "b", |_| 6),
+            _ => m.model_delta_at(200, 200, OutputSubtype::Text, 1, "b", |_| 6),
         }
         let s = m.current_snapshot(300);
         assert_eq!(s.model_output.complete, case == 0, "case {case}");
@@ -332,7 +334,8 @@ fn model_output_is_bounded_chunk_independent_disjoint_and_survives_record_evicti
             "repeat"
         };
         for chunk in text.chars() {
-            m.model_delta(
+            m.model_delta_at(
+                attempt * 100,
                 attempt * 100,
                 OutputSubtype::Arguments,
                 0,

@@ -381,8 +381,8 @@ worker/merge certificate.
 
 This is a compatibility anchor, not a handoff recipe. No new v1 grant/v2 handoff,
 background executor or timeout fallback exists. Native/application observers have
-no merge or dispatch port; stale submissions refuse. Foreground delivery
-alone owns authorized checked merge and provider confirmation.
+no merge or dispatch port. Foreground delivery alone owns authorized checked
+merge and provider confirmation.
 
 For managed delivery, apply [task's unified run contract](../src-tauri/harness-skills/.agents/skills/task/SKILL.md#unified-run-contract).
 The [foreground observer](pivan-harness-cli.md#bounded-foreground-ci-observation)

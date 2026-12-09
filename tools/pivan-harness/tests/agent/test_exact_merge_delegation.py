@@ -1,4 +1,3 @@
-import copy
 import json
 import io
 import subprocess
@@ -38,17 +37,13 @@ def queued(tmp_path, monkeypatch):
     return path, request, pr
 
 
-def execute(queued, generation=1):
-    return mod.observe_workspace_result(queued[0].parents[3], allow_merge=True)
-
-
-def observe_inert_records(root):
+def observe_inert_records(root, repository="example/fixture"):
     def query(endpoint):
-        if endpoint == "repos/example/fixture":
-            return {"id": 1, "full_name": "example/fixture"}
-        if endpoint.startswith("repos/example/fixture/branches?"):
+        if endpoint == f"repos/{repository}":
+            return {"id": 1, "full_name": repository}
+        if endpoint.startswith(f"repos/{repository}/branches?"):
             return []
-        if endpoint.startswith("repos/example/fixture/actions/workflows?"):
+        if endpoint.startswith(f"repos/{repository}/actions/workflows?"):
             return {"total_count": 0, "workflows": []}
         raise AssertionError("unexpected provider query: " + endpoint)
     provider = Provider(query)
@@ -95,12 +90,11 @@ def test_shared_control_wire_and_unsupported_shape(queued, version):
 
 @pytest.mark.parametrize("version", [None, 1, 2])
 @pytest.mark.parametrize("state,marker", [("granted", False), ("revoked", False), ("executing", True), ("merged", True)])
-def test_every_old_record_inert_after_restart_or_direct_execution(queued, version, state, marker):
+def test_every_old_record_stays_inert_during_repeated_observation(queued, version, state, marker):
     if version: seed(queued, version, state, marker)
     before = queued[0].read_bytes()
     assert not hasattr(mod, "gh_command")
     for _ in range(2):
-        with pytest.raises(RuntimeError, match="retired"): execute(queued)
         report = observe_inert_records(queued[0].parents[3])
         assert "delegations" not in report and report["schemaVersion"] == 2
         assert report["summary"]["attention"] == report["summary"]["branches"] == 0

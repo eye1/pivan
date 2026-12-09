@@ -386,12 +386,6 @@ pub(crate) fn pi_rpc_send_raw_inner<R: Runtime>(
     if let Ok(val) = serde_json::from_str::<serde_json::Value>(&json) {
         let cmd = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
         match cmd {
-            "ci_notifications_ready" => {
-                return Err(
-                    "Task-history CI notifications retired; inspect protected-branch CI details"
-                        .into(),
-                )
-            }
             "get_settings" => {
                 let settings = pi_history::control_settings_snapshot()?;
                 let _ = app.emit(

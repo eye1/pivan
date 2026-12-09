@@ -119,22 +119,6 @@ pub struct StartRequest {
     pub selection: Option<StartSelection>,
 }
 
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct MergeHandoffRequest {
-    pub merge_handoff: u8,
-    pub id: String,
-    pub target: PathBuf,
-    pub target_identity: String,
-    pub request_id: String,
-    pub expected_head: String,
-    pub base_branch: String,
-    pub generation: String,
-    pub repository: String,
-    pub pr_number: String,
-    pub pending_refusal: String,
-}
-
 pub struct StartAttempt {
     pub request: StartRequest,
     pub status: String,

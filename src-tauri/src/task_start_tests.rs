@@ -122,6 +122,38 @@ mod contract {
     }
 
     #[test]
+    fn pending_ignores_stale_handoffs_without_writing_outcomes() {
+        let mut fixture = Fixture::new();
+        let workspace = fixture.workspace();
+        let channel = &mut fixture.channel;
+        let id = "a".repeat(64);
+        let request = channel.directory.join(format!("handoff-request-{id}.json"));
+        let outcome = channel.directory.join(format!("handoff-outcome-{id}.json"));
+        fs::write(&request, b"{\"stale\":true}").unwrap();
+        assert_eq!(
+            channel
+                .operation(&workspace, "pending", None, None)
+                .unwrap(),
+            json!([])
+        );
+        assert!(!outcome.exists());
+        assert!(!channel
+            .directory
+            .join(format!("outcome-{id}.json"))
+            .exists());
+
+        fs::write(&outcome, b"{\"status\":\"unknown\"}").unwrap();
+        assert_eq!(
+            channel
+                .operation(&workspace, "pending", None, None)
+                .unwrap(),
+            json!([])
+        );
+        assert_eq!(fs::read(&request).unwrap(), b"{\"stale\":true}");
+        assert_eq!(fs::read(&outcome).unwrap(), b"{\"status\":\"unknown\"}");
+    }
+
+    #[test]
     fn revocation_marker_write_failure_does_not_restore_native_authority() {
         let mut fixture = Fixture::new();
         let workspace = fixture.workspace();

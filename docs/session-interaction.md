@@ -46,20 +46,12 @@ UI, workflow and transport contracts remain covered. This is the operator-approv
 frontend correction accompanying the behavior-preserving Rust auth extraction;
 it does not change native prompt matching or credential semantics.
 
-<a id="remote-ci-notification-readiness-t1041"></a>
+## Remote CI and session input
 
-## Remote CI notification readiness
-
-`/ci-notifications-ready` and stale readiness/control routes are retired and
-refuse new effects; protected-branch observations do not resume historical sessions
-or send task-history prompts. The candidate/executor/storage worker is removed,
-while existing ledgers, claims, receipts and uncertain effects remain untouched,
-without replay or a rollback claim. Retained historical-session safety adapters do
-not revive delivery. See [monitoring compatibility](monitoring-workflows.md#remote-failure-notifications-t1041).
-
-Use [monitoring compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230)
-for old participants' outstanding effects and [runtime adoption](components-overview.md#runtime-dependencies-and-delivery)
-for updates. Explicit repair and ordinary Resume retain their independent native gates.
+[Protected-branch CI](monitoring-workflows.md#protected-branch-health-t1625) reports
+observations without resuming sessions or sending prompts. Explicit repair and ordinary
+Resume retain their independent native gates. Unknown slash commands are sent to Pi
+as ordinary prompts.
 
 <a id="questionnaire-detection-allocation-cost-t1239"></a>
 

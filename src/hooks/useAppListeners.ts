@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { listenForNotificationSessions } from "../app/events/remoteCiNotifications";
 import { store, type RootState } from "../store/store";
 import {
   startFileWatcherListener,
@@ -16,8 +15,6 @@ export function useAppListeners() {
   useEffect(() => {
     void store.dispatch(applyWorkspaceAutoSync());
   }, [workspaceRoot]);
-
-  useEffect(() => listenForNotificationSessions(store.dispatch, store.getState), []);
 
   useEffect(() => startFileWatcherScope(store.getState, store.subscribe, store.dispatch), []);
 

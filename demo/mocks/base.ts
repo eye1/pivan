@@ -1212,7 +1212,6 @@ export default function baseMock(now: number): DemoMock {
       "workspace-git-background",
       "ci-monitor:snapshot",
       "remote-ci-monitor:snapshot",
-      "remote-ci-notification:session",
       "show-about",
       "pi-auth-event",
     ],

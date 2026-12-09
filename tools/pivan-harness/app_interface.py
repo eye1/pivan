@@ -152,8 +152,6 @@ def validation_pipeline(workspace: Path, repair: bool) -> dict:
 
 
 def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) -> dict:
-    if operation in {"remote-ci.execute-delegation", "remote-ci.merge-handoff"}:
-        raise ContractError("retired-operation", "Unattended merge execution/handoff retired; observation only")
     if operation == "storage.disposable-inventory":
         return load_domain("agent/storage_disposable.py").inventory(workspace)
     if operation.startswith("source-worktree."):
@@ -204,8 +202,7 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
             return repair.create_protected(workspace, payload["epicPath"], payload["selection"], payload["action"])
     if operation == "remote-ci.observe":
         remote = load_domain("agent/rh-kanban-remote-ci.py")
-        return remote.observe_workspace_result(workspace, allow_merge=False,
-                                               refresh_metadata=payload.get("refreshMetadata", False))
+        return remote.observe_workspace_result(workspace, refresh_metadata=payload.get("refreshMetadata", False))
     if operation == "summaries.regenerate":
         domain = load_domain("agent/rh-sync-progress.py")
         out, err = io.StringIO(), io.StringIO()

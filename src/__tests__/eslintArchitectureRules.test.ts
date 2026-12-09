@@ -272,13 +272,6 @@ useEffect(() => {
         effectRule,
       ),
     ).toHaveLength(0);
-    expect(
-      await findings(
-        `const notification = () => dispatch(${name}());`,
-        "src/app/events/remoteCiNotifications.ts",
-        harnessRule,
-      ),
-    ).toHaveLength(0);
   });
   it.each([
     ["sonarjs/no-inverted-boolean-check", "const result = !(left === right);", 1],
@@ -511,7 +504,6 @@ function useProbe() { const dispatch = useAppDispatch(); ${body} }`;
     ["src/hooks/useProbe.ts", effectRule, 1],
     ["src/store/probe.ts", effectRule, 0],
     ["src/__tests__/probe.test.ts", effectRule, 0],
-    ["src/app/events/remoteCiNotifications.ts", harnessRule, 1],
     ["src/app/events/fileWatcher.ts", harnessRule, 1],
     ["src/store/thunks/harnessThunks.ts", harnessRule, 1],
     ["src/store/ordinary.ts", harnessRule, 0],

@@ -133,11 +133,9 @@ Explicit saved hosted-CI gates require a separate provider-bound workflow and sa
 
 ## Exact delayed merge handoff
 
-Retired; this heading is a compatibility anchor. Direct unattended execution
-refuses without new effects, and the `task-merge` CLI command itself is retired.
-Historical v1/v2 records remain readable as inert history, without a control operation.
-For old participants' issued effects and supported reconciliation, use
-[merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
+There is no unattended merge CLI command. See
+[merge compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230)
+for historical records, supported reconciliation and checked foreground delivery.
 
 ## Saved repository CI setup
 
