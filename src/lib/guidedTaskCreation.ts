@@ -1,4 +1,5 @@
 import type { WorkspaceSummary } from "../types";
+import { validCreatorSlug } from "./piSessionName";
 import {
   isEpicTaskTemplateId,
   type EpicTaskTemplate,
@@ -107,6 +108,7 @@ export type GuidedCreateTaskIntake = {
   images?: readonly GuidedTaskImage[];
   autostartImplementation?: boolean;
   idea: string;
+  proposedSlug?: string;
   category: GuidedCreateTaskTemplateId;
   epicTemplate?: EpicTaskTemplate;
   frictionLookbackSessions?: number;
@@ -182,6 +184,10 @@ export function validateGuidedCreateTaskIntake(
   workspace: WorkspaceSummary | null,
 ): GuidedCreateTaskValidation {
   const errors: string[] = [];
+  if (intake.proposedSlug !== undefined && !validCreatorSlug(intake.proposedSlug))
+    errors.push(
+      "slug must be 1–64 lowercase letters or digits separated by optional single hyphens",
+    );
   const ideaOptional = roughIdeaOptional(intake, workspace);
   if (!compact(intake.idea) && !intake.images?.length && !ideaOptional)
     errors.push("Describe the task idea before starting clarification.");

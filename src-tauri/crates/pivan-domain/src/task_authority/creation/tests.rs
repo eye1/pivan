@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::Value;
-fn request(input: Value) -> Result<Request, serde_json::Error> {
-    serde_json::from_value(serde_json::json!({"version":1,"id":"a".repeat(32),"input":input}))
+fn request(input: Value) -> Result<Request, String> {
+    Request::decode(serde_json::json!({"version":1,"id":"a".repeat(32),"input":input}))
 }
 #[test]
 fn defaults_and_independent_overrides_are_strict_data() {
@@ -10,6 +10,7 @@ fn defaults_and_independent_overrides_are_strict_data() {
             .unwrap();
     assert!(default.validate().is_ok());
     assert!(!default.input.autostart_implementation);
+    assert_eq!(default.input.slug, None);
     let input = serde_json::json!({"epicId":"E0005","idea":"idea","planningOverrides":{"thinkingLevel":"max"},"autostartImplementation":true,"implementationOverrides":{"model":{"provider":"openai","id":"gpt-6-sol"},"thinkingLevel":"off"}});
     let explicit = request(input).unwrap();
     assert!(explicit.validate().is_ok());
@@ -41,6 +42,40 @@ fn built_in_types_survive_serialized_request_round_trip_without_execution_consen
         assert_eq!(decoded, original);
         assert_eq!(decoded.input.task_type.as_deref(), Some(category));
         assert!(!decoded.input.autostart_implementation);
+    }
+}
+#[test]
+fn optional_slug_uses_task_folder_syntax_and_bounds() {
+    for slug in [
+        Value::Null,
+        "a".into(),
+        "billing-r2".into(),
+        "9".repeat(64).into(),
+    ] {
+        let parsed =
+            request(serde_json::json!({"epicId":"E0005","idea":"idea","slug":slug})).unwrap();
+        assert_eq!(parsed.validate(), Ok(()));
+        assert_eq!(parsed.input.slug.as_deref(), slug.as_str());
+        assert_eq!(
+            serde_json::to_value(&parsed.input).unwrap().get("slug"),
+            slug.as_str().map(|_| &slug)
+        );
+    }
+    for slug in [
+        Value::from(""),
+        "UPPER".into(),
+        "-edge".into(),
+        "edge-".into(),
+        "double--hyphen".into(),
+        "private_value".into(),
+        "å".into(),
+        "word\n".into(),
+        "x".repeat(65).into(),
+        42.into(),
+    ] {
+        let result = request(serde_json::json!({"epicId":"E0005","idea":"idea","slug":slug}))
+            .and_then(|parsed| parsed.validate());
+        assert_eq!(result, Err(SLUG_ERROR.into()));
     }
 }
 #[test]

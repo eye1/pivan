@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 
 pub const RECORD_LIMIT: u64 = 32768;
 pub const CAPACITY: usize = 64;
+const SLUG_ERROR: &str =
+    "slug must be 1–64 lowercase letters or digits separated by optional single hyphens";
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -20,6 +22,8 @@ pub struct Overrides {
 pub struct Input {
     pub epic_id: String,
     pub idea: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slug: Option<String>,
     pub task_type: Option<String>,
     pub friction_lookback_sessions: Option<u8>,
     pub planning_overrides: Option<Overrides>,
@@ -41,6 +45,15 @@ pub fn valid_id(id: &str) -> bool {
             .bytes()
             .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
+pub fn valid_slug(slug: &str) -> bool {
+    slug.len() <= 64
+        && slug.split('-').all(|segment| {
+            !segment.is_empty()
+                && segment
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        })
+}
 fn identifier(value: &str, max: usize) -> bool {
     !value.is_empty()
         && value.len() <= max
@@ -49,6 +62,16 @@ fn identifier(value: &str, max: usize) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"._-/:@+".contains(&c))
 }
 impl Request {
+    pub fn decode(value: serde_json::Value) -> Result<Self, String> {
+        if value
+            .pointer("/input/slug")
+            .is_some_and(|slug| !slug.is_null() && !slug.is_string())
+        {
+            return Err(SLUG_ERROR.into());
+        }
+        serde_json::from_value(value).map_err(|_| "Invalid creation request schema".into())
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         let input = &self.input;
         let epic = &input.epic_id;
@@ -63,6 +86,9 @@ impl Request {
             return Err(
                 "Invalid creator version, ID, epicId or idea (maximum 24000 UTF-8 bytes)".into(),
             );
+        }
+        if input.slug.as_deref().is_some_and(|slug| !valid_slug(slug)) {
+            return Err(SLUG_ERROR.into());
         }
         let category = input.task_type.as_deref().unwrap_or("general");
         let preset = category.strip_prefix(&format!("epic:{epic}:"));

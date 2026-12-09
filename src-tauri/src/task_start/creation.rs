@@ -61,7 +61,7 @@ impl Requests {
         if enabled {
             write(
                 &directory.join("create-context.json"),
-                &json!({"taskCreateSession":1,"workspaceRoot":workspace}),
+                &json!({"taskCreateSession":1,"slugHint":1,"workspaceRoot":workspace}),
             )?;
         }
         Ok(Self {
@@ -94,11 +94,10 @@ impl Channel {
         if !valid_id(id) {
             return Err("Invalid creator request ID".into());
         }
-        let request: Request = serde_json::from_value(super::read_limited(
+        let request = Request::decode(super::read_limited(
             &self.directory.join(format!("create-request-{id}.json")),
             LIMIT,
-        )?)
-        .map_err(|_| "Invalid creation request schema")?;
+        )?)?;
         if request.id != id {
             return Err("Mismatched creator request ID".into());
         }
@@ -173,13 +172,13 @@ impl Channel {
                     "workspaceRoot": workspace,
                     "input": request.input,
                 })),
-                Err(_) => {
+                Err(reason) => {
                     write(
                         &self.directory.join(format!("create-outcome-{id}.json")),
                         &json!({
                             "requestId": id,
                             "status": "rejected",
-                            "message": "Invalid creator input or unavailable epic; no launch attempted. Use documented input or manual Create.",
+                            "message": format!("{reason}. No launch attempted. Use documented input or manual Create."),
                         }),
                     )?;
                 }
