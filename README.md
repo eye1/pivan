@@ -1,5 +1,7 @@
 # Pivan
 
+![Coding agents are creative. Engineering is disciplined. Pivan is where they meet.](docs/images/pitch-cover.webp)
+
 ## Install
 
 On an Apple Silicon Mac with [Homebrew](https://brew.sh), run this in Terminal:
@@ -40,8 +42,6 @@ Pivan is a local desktop workbench for running several coding agents at once, ac
 The [product overview](docs/product-overview.md#what-pivan-is-not) describes the limits in more detail.
 
 ## Overview
-
-![Coding agents are creative. Engineering is disciplined. Pivan is where they meet.](docs/images/pitch-cover.webp)
 
 Leave an agent to itself and it is fast at first. Then it forgets what the project is, changes more than you asked, and says it is done when it isn't. Tie it down with rigid rules and you lose the judgment and creativity you wanted a model for in the first place.
 
