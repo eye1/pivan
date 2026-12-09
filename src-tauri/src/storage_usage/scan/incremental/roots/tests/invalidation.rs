@@ -240,10 +240,7 @@ fn old_checkpoint_after_lost_mutation_or_contended_write_cannot_restore_fresh_sc
         let path = f._temp.path().canonicalize().unwrap().join("cache");
         let run = |s: &mut RootSession, now| {
             s.cycle_at(
-                &f.workspace,
-                1,
-                Some(&f.repos),
-                Some(&f.trees),
+                ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
                 &AtomicBool::new(false),
                 now,
                 Some(10000),

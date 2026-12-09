@@ -36,10 +36,7 @@ fn tiny_cycles_publish_small_roots_before_a_large_peer_and_cancel_releases_strea
     }
     assert!(progressive && complete);
     let cancelled = s.cycle_at(
-        &f.workspace,
-        1,
-        Some(&f.repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
         &AtomicBool::new(true),
         1_300_000,
         Some(7),
@@ -134,10 +131,7 @@ fn replacement_and_configuration_changes_cannot_inherit_old_observation_times() 
     let new_repos = f._temp.path().canonicalize().unwrap().join("other-repos");
     fs::create_dir_all(new_repos.join("other/.git")).unwrap();
     let rebound = s.cycle_at(
-        &f.workspace,
-        1,
-        Some(&new_repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 1, Some(&new_repos), Some(&f.trees)),
         &AtomicBool::new(false),
         1_600_000,
         Some(4096),
@@ -456,10 +450,7 @@ fn path_pool_and_non_utf8_root_keys_do_not_turn_cache_failure_into_scan_failure(
     let cache_dir = f._temp.path().canonicalize().unwrap().join("cache");
     let mut actual = RootSession::default();
     let result = actual.cycle_at(
-        &f.workspace,
-        1,
-        Some(&f.repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
         &AtomicBool::new(false),
         1_000_000,
         Some(4096),
@@ -507,10 +498,7 @@ fn cache_failures_preserve_a_valid_slot_and_interrupted_temps_recover_under_the_
     let path = f._temp.path().canonicalize().unwrap().join("cache");
     let mut s = RootSession::default();
     let initial = s.cycle_at(
-        &f.workspace,
-        1,
-        Some(&f.repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
         &AtomicBool::new(false),
         1_000_000,
         Some(4096),

@@ -53,10 +53,7 @@ fn four_category_surviving_child_changes_converge_at_real_owner_opportunities() 
                 assert_eq!(root, workspace);
                 let start = worker_clock.load(Ordering::Acquire);
                 let cycle = session.borrow_mut().cycle_with_clock(
-                    root,
-                    generation,
-                    Some(&repos),
-                    Some(&trees),
+                    ScanBinding::new(root, generation, Some(&repos), Some(&trees)),
                     cancelled,
                     || 1_000_000 + worker_clock.load(Ordering::Acquire) as i64 * 1000,
                     || base + Duration::from_secs(worker_clock.load(Ordering::Acquire)),
@@ -173,10 +170,7 @@ fn warm_external_deletion_converges_through_real_owner_cooldown_and_passive_read
                 assert_eq!(root, workspace);
                 let start = worker_clock.load(Ordering::Acquire);
                 let cycle = session.borrow_mut().cycle_with_clock(
-                    root,
-                    generation,
-                    Some(&repos),
-                    Some(&trees),
+                    ScanBinding::new(root, generation, Some(&repos), Some(&trees)),
                     cancelled,
                     || 1_000_000 + worker_clock.load(Ordering::Acquire) as i64 * 1000,
                     || base + Duration::from_secs(worker_clock.load(Ordering::Acquire)),

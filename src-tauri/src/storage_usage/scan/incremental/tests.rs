@@ -32,10 +32,7 @@ impl Fixture {
     }
     fn cycle(&self, session: &mut Session, budget: usize) -> Cycle {
         session.cycle_with_budget(
-            &self.workspace,
-            1,
-            Some(&self.repos),
-            Some(&self.trees),
+            ScanBinding::new(&self.workspace, 1, Some(&self.repos), Some(&self.trees)),
             &AtomicBool::new(false),
             budget,
             MAX_TIME,
@@ -214,10 +211,7 @@ fn rebind_generation_cancel_and_replaced_ancestors_release_streams() {
     assert_eq!(changed.stage, "invalidated");
     cancel.store(true, Ordering::Release);
     let cancelled = session.cycle_with_budget(
-        &f.workspace,
-        1,
-        Some(&f.repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
         &cancel,
         7,
         MAX_TIME,
@@ -225,10 +219,7 @@ fn rebind_generation_cancel_and_replaced_ancestors_release_streams() {
     assert_eq!(cancelled.outcome, "cancelled");
     assert_eq!(session.frame_count(), 0);
     let rebound = session.cycle_with_budget(
-        &f.workspace,
-        2,
-        Some(&f.repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 2, Some(&f.repos), Some(&f.trees)),
         &AtomicBool::new(false),
         0,
         MAX_TIME,
@@ -248,10 +239,7 @@ fn zero_time_zero_entries_and_unsafe_roots_are_truthful() {
         .iter()
         .all(|r| !r.attempted && r.allocated_bytes.is_none()));
     let timed = session.cycle_with_budget(
-        &f.workspace,
-        1,
-        Some(&f.repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
         &AtomicBool::new(false),
         10,
         Duration::ZERO,
@@ -259,10 +247,7 @@ fn zero_time_zero_entries_and_unsafe_roots_are_truthful() {
     assert_eq!(timed.cause, "time-budget");
     assert_eq!(timed.steps, 0);
     let unsafe_scope = session.cycle_with_budget(
-        &f.workspace,
-        1,
-        Some(&f.workspace),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 1, Some(&f.workspace), Some(&f.trees)),
         &AtomicBool::new(false),
         10,
         MAX_TIME,
@@ -280,10 +265,7 @@ fn same_cycle_verification_clock_yields_and_session_envelope_are_bounded() {
     assert_eq!(f.cycle(&mut session, 1000).outcome, "success");
     let ticks = std::cell::Cell::new(0);
     let timed = session.cycle_with_clock(
-        &f.workspace,
-        1,
-        Some(&f.repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
         &AtomicBool::new(false),
         1000,
         Duration::from_millis(4),
@@ -332,10 +314,7 @@ fn physical_carving_and_cross_scratch_links_match_reference_across_cycles() {
     let mut session = Session::default();
     for _ in 0..1000 {
         let cycle = session.cycle_with_budget(
-            &f.workspace,
-            1,
-            Some(&f.repos),
-            Some(&f.trees),
+            ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
             &AtomicBool::new(false),
             7,
             MAX_TIME,

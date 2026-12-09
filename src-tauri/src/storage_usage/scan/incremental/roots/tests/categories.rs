@@ -278,10 +278,7 @@ fn container_notification_survives_failed_checkpoint_and_old_slot_restart() {
         let cache = f._temp.path().canonicalize().unwrap().join("cache");
         let run = |s: &mut RootSession, now| {
             s.cycle_at(
-                &f.workspace,
-                1,
-                Some(&f.repos),
-                Some(&f.trees),
+                ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
                 &AtomicBool::new(false),
                 now,
                 Some(10000),
@@ -410,10 +407,7 @@ fn native_partial_delete_old_slot_reload_and_failed_checkpoint_preserve_obligati
         let cache = f._temp.path().canonicalize().unwrap().join("cache");
         let run = |s: &mut RootSession, now| {
             s.cycle_at(
-                &f.workspace,
-                1,
-                Some(&f.repos),
-                Some(&f.trees),
+                ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
                 &AtomicBool::new(false),
                 now,
                 Some(10000),
@@ -462,10 +456,7 @@ fn persisted_child_fingerprint_rejects_old_slot_freshness_without_root_stamp_cha
     let cache = f._temp.path().canonicalize().unwrap().join("cache");
     let run = |s: &mut RootSession, now| {
         s.cycle_at(
-            &f.workspace,
-            1,
-            Some(&f.repos),
-            Some(&f.trees),
+            ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
             &AtomicBool::new(false),
             now,
             Some(10000),
@@ -613,10 +604,7 @@ fn wide_shallow_pass_continues_under_tiny_budget_without_refreshing_stable_peer(
         peer
     );
     let _ = s.cycle_at(
-        &f.workspace,
-        1,
-        Some(&f.repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
         &AtomicBool::new(true),
         3_400_001,
         Some(64),

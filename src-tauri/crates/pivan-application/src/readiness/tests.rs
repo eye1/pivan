@@ -2,9 +2,10 @@ use super::{
     run_pi_readiness_check, run_prerequisite_checks, PiReadinessProbes, PrerequisiteProbes,
 };
 use pivan_domain::readiness::{
-    check_result, evaluate_managed_python, evaluate_node, pi_auth_check_from_parsed, CommandRun,
-    PiAuthCheckResult, PiAuthCheckStatus, PiAuthTarget, PiAuthType, PiRuntimeComponentDiagnostic,
-    PiRuntimeDiagnostics, PiRuntimeIdentity, PrerequisiteCheckResult, RpcModelsRun,
+    check_result, evaluate_managed_python, evaluate_node, pi_auth_check_from_parsed,
+    CheckResultFields, CommandRun, PiAuthCheckResult, PiAuthCheckStatus, PiAuthTarget, PiAuthType,
+    PiRuntimeComponentDiagnostic, PiRuntimeDiagnostics, PiRuntimeIdentity, PrerequisiteCheckResult,
+    RpcModelsRun,
 };
 use std::cell::RefCell;
 
@@ -289,9 +290,18 @@ struct Prerequisites(RefCell<Vec<&'static str>>);
 impl Prerequisites {
     fn check(&self, id: &'static str, status: &str) -> PrerequisiteCheckResult {
         self.0.borrow_mut().push(id);
-        check_result(
-            id, id, "warning", status, "fixture", None, None, None, None, true,
-        )
+        check_result(CheckResultFields {
+            id,
+            title: id,
+            severity: "warning",
+            status,
+            explanation: "fixture",
+            command: None,
+            output_summary: None,
+            remediation_command: None,
+            docs_url: None,
+            retryable: true,
+        })
     }
 }
 impl PrerequisiteProbes for Prerequisites {
