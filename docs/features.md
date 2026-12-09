@@ -185,21 +185,21 @@ A read-only list of the app's recurring background jobs and when each last ran. 
 - validating workspace state;
 - automatic workspace Git sync, when it is on;
 - watching remote CI;
-- cleaning up worktrees, scratch files and merged branches after tasks close.
+- cleaning up closed-task worktrees, scratch and eligible remote feature branches, plus old Pivan temporary items and Node compile-cache files.
 
 ## App Settings
 
 ![App Settings: display, workspace and workspace Git sections](images/app-settings.webp)
 
-| Section                      | Settings                                                                                                                                                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Display                      | Show the memory indicator                                                                                                                                                                        |
+| Section                      | Settings                                                                                                                                                                                                                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Display                      | Show the memory indicator                                                                                                                                                                                                                                                        |
 | Workspace                    | Shows the selected workspace and task worktree location. **Reset workspace** forgets the selection and restarts Pivan without deleting files. **Pivan source available for changes** tells new AI sessions whether this workspace can change Pivan’s own source. Off by default. |
-| Workspace Git                | **Automatic workspace Git sync**: commit, pull and push workspace state automatically. Off on a fresh install                                                                                    |
-| Scheduled cleanup expiration | How many hours to keep task worktrees, scratch files, evidence and remote feature branches after a task closes. Cleanup runs hourly and the periods apply to every workspace                     |
-| Claude Code                  | Run sessions on a Claude subscription. Off by default. See [Claude Code subscription](claude-code-subscription.md)                                                                               |
-| AI sessions                  | Default model and default thinking level                                                                                                                                                         |
-| Pi configuration             | Settings of the agent runtime. Changes apply to new sessions                                                                                                                                     |
+| Workspace Git                | **Automatic workspace Git sync**: commit, pull and push workspace state automatically. Off on a fresh install                                                                                                                                                                    |
+| Scheduled cleanup expiration | How long to keep closed-task resources and supported items in the system temp folder. The [hourly cleanup periods](task-scratch.md#current-closure-policy) apply across workspaces                                                                                               |
+| Claude Code                  | Run sessions on a Claude subscription. Off by default. See [Claude Code subscription](claude-code-subscription.md)                                                                                                                                                               |
+| AI sessions                  | Default model and default thinking level                                                                                                                                                                                                                                         |
+| Pi configuration             | Settings of the agent runtime. Changes apply to new sessions                                                                                                                                                                                                                     |
 
 ## Skills
 

@@ -247,11 +247,11 @@ export const SCHEDULER_JOBS = [
   },
   {
     id: "retention",
-    label: "Task worktree, scratch and origin cleanup",
+    label: "Task and system temp folder cleanup",
     owner: "native",
     schedule: "Immediate at open/resume; hourly after completion",
     description:
-      "Removes eligible closed-task worktrees, scratch and origin-only feature branches using App Settings retention periods. Local branches and workspace folders stay; success may remove nothing.",
+      "Removes eligible closed-task worktrees, scratch, origin-only feature branches and old items in the system temp folder using App Settings retention periods. Local branches and workspace folders stay; success may remove nothing.",
   },
   {
     id: "process-cleanup",

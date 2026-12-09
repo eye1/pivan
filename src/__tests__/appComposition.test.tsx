@@ -103,6 +103,7 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
             disposableScratchSeconds: 21600,
             evidenceScratchSeconds: 604800,
             originBranchSeconds: 604800,
+            systemTempSeconds: 86400,
           },
         };
       case "get_workspace_auto_sync":

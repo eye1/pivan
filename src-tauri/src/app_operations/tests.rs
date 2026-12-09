@@ -57,7 +57,7 @@ fn worktree_contract_never_confuses_inspection_removal_or_effects() {
 }
 
 #[test]
-fn retention_requires_explicit_matching_local_and_origin_effect_inventory() {
+fn retention_requires_explicit_matching_local_origin_and_temp_effect_inventory() {
     let result = json!({"schemaVersion": 1, "workspace": "/fixture", "applied": true,
             "items": [], "counts": {"deleted": 0, "skipped": 0, "failed": 0, "cancelled": 0,
             "eligible": 0, "retained": 0, "nonterminal": 0}, "nextSweepSeconds": 3600});
@@ -69,13 +69,27 @@ fn retention_requires_explicit_matching_local_and_origin_effect_inventory() {
         "retention.sweep"
     )
     .is_err());
-    envelope["effects"] = json!(["task-local-resource-deletion", "origin-branch-deletion"]);
+    envelope["effects"] = json!([
+        "task-local-resource-deletion",
+        "origin-branch-deletion",
+        "system-temp-deletion"
+    ]);
     assert!(decode(
         &serde_json::to_vec(&envelope).unwrap(),
         "x",
         "retention.sweep"
     )
     .is_ok());
+    envelope["result"]["systemTemp"] = json!({"removed":1,"keptYoung":2,"skipped":0,"errors":0,
+        "capped":false,"cancelled":false,"reason":null});
+    assert!(validate_result("retention.sweep", &envelope["result"]).is_ok());
+    assert!(validate_result("retention.inspect", &envelope["result"]).is_err());
+    envelope["result"]["systemTemp"]["removed"] = json!("not a count");
+    assert!(validate_result("retention.sweep", &envelope["result"]).is_err());
+    envelope["result"]
+        .as_object_mut()
+        .unwrap()
+        .remove("systemTemp");
     envelope["effects"] = json!(["origin-branch-deletion"]);
     assert!(decode(
         &serde_json::to_vec(&envelope).unwrap(),
@@ -423,7 +437,7 @@ subprocess.run([sys.executable, '-c', 'import time; time.sleep(0.2)'], check=Tru
 counts = dict.fromkeys(['deleted', 'skipped', 'failed', 'cancelled', 'eligible', 'retained', 'nonterminal'], 0)
 counts['cancelled'] = int(bool(select.select([sys.stdin], [], [], 0)[0]))
 result = {'schemaVersion': 1, 'workspace': str(root), 'applied': True, 'counts': counts, 'items': []}
-print(json.dumps({'version': 1, 'id': request['id'], 'operation': request['operation'], 'ok': True, 'result': result, 'effects': ['task-local-resource-deletion', 'origin-branch-deletion'], 'error': None}))
+print(json.dumps({'version': 1, 'id': request['id'], 'operation': request['operation'], 'ok': True, 'result': result, 'effects': ['task-local-resource-deletion', 'origin-branch-deletion', 'system-temp-deletion'], 'error': None}))
 "#).unwrap();
     std::fs::set_permissions(&fixture, std::fs::Permissions::from_mode(0o755)).unwrap();
     let cancelled = std::sync::Arc::new(AtomicBool::new(false));

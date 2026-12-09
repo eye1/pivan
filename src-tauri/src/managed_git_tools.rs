@@ -163,60 +163,75 @@ pub(crate) fn select_for_diagnostics(tool: &str) -> Result<Selection, String> {
 }
 
 fn adapters() -> Result<PathBuf, String> {
-    type AdapterCache = HashMap<(PathBuf, String), tempfile::TempDir>;
-    static ADAPTERS: OnceLock<Mutex<AdapterCache>> = OnceLock::new();
+    use sha2::{Digest, Sha256};
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    use std::path::Path;
+
     let root = managed_root();
     let (interpreter, managed) = python()?;
-    let key = (root.clone(), interpreter.clone());
-    let mut cache = ADAPTERS
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-        .map_err(|error| error.to_string())?;
-    if let Some(directory) = cache.get(&key) {
-        if ["git", "gh", "managed_tools.py"]
-            .iter()
-            .all(|name| directory.path().join(name).is_file())
-        {
-            return Ok(directory.path().to_path_buf());
-        }
+    let scripts = |module: &Path| {
+        [
+            git_adapter_script(module, &root, &interpreter, managed),
+            format!(
+                "#!/bin/sh\n# Pivan Git/gh adapter\nset -- -I -B {} run gh --managed-root {} -- \"$@\"\n{}",
+                quote(&module.to_string_lossy()),
+                quote(&root.to_string_lossy()),
+                crate::managed_python::owned_script(&interpreter, managed)
+            ),
+        ]
+    };
+    let mut hash = Sha256::new();
+    hash.update(SOURCE);
+    for script in scripts(Path::new("managed_tools.py")) {
+        hash.update(script.len().to_be_bytes());
+        hash.update(script);
     }
-    let directory = {
-        let directory = tempfile::Builder::new()
-            .prefix("pivan-git-tools-")
-            .tempdir()
-            .map_err(|error| error.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700));
-        }
-        let module = directory.path().join("managed_tools.py");
-        fs::write(&module, SOURCE).map_err(|error| error.to_string())?;
-        for tool in ["git", "gh"] {
-            let wrapper = directory.path().join(tool);
-            let content = if tool == "git" {
-                git_adapter_script(&module, &root, &interpreter, managed)
-            } else {
-                format!(
-                    "#!/bin/sh\n# Pivan Git/gh adapter\nset -- -I -B {} run {tool} --managed-root {} -- \"$@\"\n{}",
-                    quote(&module.to_string_lossy()),
-                    quote(&root.to_string_lossy()),
-                    crate::managed_python::owned_script(&interpreter, managed)
-                )
-            };
-            fs::write(&wrapper, content).map_err(|error| error.to_string())?;
-            #[cfg(unix)]
+    let key = format!("{:x}", hash.finalize());
+    #[cfg(not(test))]
+    let support = crate::app_paths::pivan_app_support_dir()
+        .filter(|path| path.is_absolute())
+        .ok_or("Git/gh adapter storage unavailable")?;
+    #[cfg(test)]
+    let support =
+        crate::app_paths::test_runtime_support_dir().map_err(|error| error.to_string())?;
+
+    let install = || -> std::io::Result<PathBuf> {
+        fs::create_dir_all(&support)?;
+        let mut directory = support;
+        for component in ["runtime", "git-tools", &key[..24]] {
+            directory.push(component);
+            match fs::DirBuilder::new().mode(0o700).create(&directory) {
+                Ok(()) => (),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => (),
+                Err(error) => return Err(error),
+            }
+            let info = fs::symlink_metadata(&directory)?;
+            if !info.is_dir() || info.uid() != unsafe { libc::getuid() } || info.mode() & 0o022 != 0
             {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))
-                    .map_err(|error| error.to_string())?;
+                return Err(std::io::Error::other("unsafe Git/gh adapter directory"));
             }
         }
-        directory
+        let module = directory.join("managed_tools.py");
+        let [git, gh] = scripts(&module);
+        for (file, bytes, mode) in [
+            (module, SOURCE.as_bytes(), 0o600),
+            (directory.join("git"), git.as_bytes(), 0o755),
+            (directory.join("gh"), gh.as_bytes(), 0o755),
+        ] {
+            let matches = fs::symlink_metadata(&file).is_ok_and(|info| {
+                info.is_file()
+                    && info.uid() == unsafe { libc::getuid() }
+                    && info.mode() & 0o7777 == mode
+                    && info.len() == bytes.len() as u64
+                    && fs::read(&file).is_ok_and(|current| current == bytes)
+            });
+            if !matches {
+                crate::atomic_file::replace_with_mode(&file, bytes, mode)?;
+            }
+        }
+        Ok(directory)
     };
-    let path = directory.path().to_path_buf();
-    cache.insert(key, directory);
-    Ok(path)
+    install().map_err(|error| format!("Cannot prepare Git/gh adapters: {error}"))
 }
 
 fn git_adapter_script(

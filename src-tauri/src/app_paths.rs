@@ -86,4 +86,6 @@ mod test_support;
 #[cfg(test)]
 use test_support::{current_account_home_dir, current_process_uid};
 #[cfg(test)]
-pub(crate) use test_support::{set_account_home_override, set_process_uid_override};
+pub(crate) use test_support::{
+    set_account_home_override, set_process_uid_override, test_runtime_support_dir,
+};

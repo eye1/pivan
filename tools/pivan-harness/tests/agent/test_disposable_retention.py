@@ -103,7 +103,7 @@ def test_six_hour_disposable_expiry_preserves_default_and_origin(branch_fixture)
     assert git(primary, "show-ref") == refs
     assert result["nextSweepSeconds"] == 3600
     assert result["effectivePolicy"] == {"worktreeSeconds": 21600, "disposableScratchSeconds": 21600,
-                                         "evidenceScratchSeconds": 604800, "originBranchSeconds": 604800}
+                                         "evidenceScratchSeconds": 604800, "originBranchSeconds": 604800, "systemTempSeconds": 86400}
     assert "captured effectivePolicy" in result["eligibility"]
 
 

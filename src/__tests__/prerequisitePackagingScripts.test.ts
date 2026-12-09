@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const setupScript = resolve(repoRoot, "installer/pivan_prereq_setup.sh");
@@ -30,8 +30,19 @@ function writeExecutable(path: string, body: string) {
   spawnSync("chmod", ["755", path]);
 }
 
+const tempDirs: string[] = [];
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function tempFixture(prefix: string) {
+  const dir = mkdtempSync(resolve(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
 function fakeToolDir() {
-  const dir = mkdtempSync(resolve(tmpdir(), "pivan-prereq-tools-"));
+  const dir = tempFixture("pivan-prereq-tools-");
   for (const tool of ["pkgbuild", "pkgutil"]) {
     writeExecutable(resolve(dir, tool), "#!/bin/sh\necho fake tool $0\n");
   }
@@ -39,7 +50,7 @@ function fakeToolDir() {
 }
 
 function unifiedInstallerFixture() {
-  const root = mkdtempSync(resolve(tmpdir(), "pivan-unified-version-"));
+  const root = tempFixture("pivan-unified-version-");
   mkdirSync(resolve(root, "installer"), { recursive: true });
   mkdirSync(resolve(root, "scripts"), { recursive: true });
   mkdirSync(resolve(root, "src-tauri"), { recursive: true });
@@ -175,7 +186,7 @@ function runUnifiedInstallerFixture(
 }
 
 function fakePrereqInstallToolDir() {
-  const dir = mkdtempSync(resolve(tmpdir(), "pivan-prereq-install-tools-"));
+  const dir = tempFixture("pivan-prereq-install-tools-");
   mkdirSync(resolve(dir, "bin"));
   for (const [tool, version] of [
     ["git", "2.55.0"],
@@ -272,8 +283,8 @@ describe("Pivan prerequisite packaging scripts", () => {
   });
 
   it("verifies the managed harness Python even when an older python3 is first in PATH", () => {
-    const tools = mkdtempSync(resolve(tmpdir(), "pivan-prereq-python-tools-"));
-    const managedRoot = realpathSync(mkdtempSync(resolve(tmpdir(), "pivan-managed-python-")));
+    const tools = tempFixture("pivan-prereq-python-tools-");
+    const managedRoot = realpathSync(tempFixture("pivan-managed-python-"));
     const managedPython = resolve(managedRoot, "python/bin/python3");
     mkdirSync(dirname(managedPython), { recursive: true });
     writeExecutable(
@@ -302,7 +313,7 @@ describe("Pivan prerequisite packaging scripts", () => {
 
   it("reports missing system Pi as info-only during install mode without mutating npm or filesystem", () => {
     const tools = fakePrereqInstallToolDir();
-    const tempRoot = realpathSync(mkdtempSync(resolve(tmpdir(), "pivan-prereq-install-")));
+    const tempRoot = realpathSync(tempFixture("pivan-prereq-install-"));
     const logPath = resolve(tempRoot, "prerequisites.log");
     const result = spawnSync("bash", [setupScript, "--install", "--log", logPath], {
       encoding: "utf8",
@@ -357,7 +368,7 @@ describe("Pivan prerequisite packaging scripts", () => {
 
   it("dry-runs the prerequisite PKG builder and setup helper", () => {
     const tools = fakeToolDir();
-    const outputDir = mkdtempSync(resolve(tmpdir(), "pivan-prereq-pkg-"));
+    const outputDir = tempFixture("pivan-prereq-pkg-");
     const result = spawnSync("bash", [packageScript, "--dry-run", "--output-dir", outputDir], {
       encoding: "utf8",
       env: { ...process.env, PATH: `${tools}:${process.env.PATH ?? ""}` },
@@ -372,7 +383,7 @@ describe("Pivan prerequisite packaging scripts", () => {
 
   it("dry-runs the unified one-step installer builder and reuses the setup helper", () => {
     const tools = fakeToolDir();
-    const outputDir = mkdtempSync(resolve(tmpdir(), "pivan-unified-installer-"));
+    const outputDir = tempFixture("pivan-unified-installer-");
     const result = spawnSync(
       "bash",
       [unifiedInstallerScript, "--dry-run", "--no-sign", "--output-dir", outputDir],
@@ -597,7 +608,7 @@ describe("Pivan prerequisite packaging scripts", () => {
 
   it("preserves seeded selected-workspace state while staging the unified installer payload", () => {
     const root = unifiedInstallerFixture();
-    const home = mkdtempSync(resolve(tmpdir(), "pivan-selected-workspace-home-"));
+    const home = tempFixture("pivan-selected-workspace-home-");
     const stateDir = resolve(home, "Library/Application Support/com.pivan.app");
     const statePath = resolve(stateDir, "workspace.json");
     mkdirSync(stateDir, { recursive: true });
@@ -695,7 +706,6 @@ describe("Pivan prerequisite packaging scripts", () => {
   });
 
   it("documents both support and unified installer packaging helpers", () => {
-    mkdirSync(resolve(tmpdir(), "pivan-prereq-docs"), { recursive: true });
     const dmgResult = spawnSync("bash", [dmgScript, "--help"], { encoding: "utf8" });
     const unifiedResult = spawnSync("bash", [unifiedInstallerScript, "--help"], {
       encoding: "utf8",

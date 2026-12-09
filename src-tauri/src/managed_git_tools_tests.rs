@@ -17,6 +17,34 @@ fn fake_git(path: &Path, version: &str, label: &str) {
     ));
 }
 
+#[test]
+fn adapters_reuse_app_owned_path_and_repair_changed_wrappers() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let _env = env_guard();
+    let temporary = tempfile::tempdir().unwrap();
+    let home = temporary.path().canonicalize().unwrap();
+    let _support = crate::app_paths::set_account_home_override(Some(home.clone()));
+    let path = adapters().unwrap();
+    assert!(path.starts_with(
+        home.join(crate::app_paths::PIVAN_APP_SUPPORT_RELATIVE_DIR)
+            .join("runtime/git-tools")
+    ));
+    let git = path.join("git");
+    let gh = path.join("gh");
+    let original = fs::read(&git).unwrap();
+    let other = fs::read(&gh).unwrap();
+    fs::write(&git, b"tampered").unwrap();
+    fs::remove_file(&gh).unwrap();
+    assert_eq!(path, adapters().unwrap());
+    assert_eq!(fs::read(&git).unwrap(), original);
+    assert_eq!(fs::read(&gh).unwrap(), other);
+    assert_eq!(
+        fs::metadata(git).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+}
+
 #[cfg(test)]
 #[test]
 fn native_selection_cache_tracks_managed_repair_and_shared_source_replacement() {

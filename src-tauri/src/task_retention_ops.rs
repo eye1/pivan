@@ -104,9 +104,10 @@ pub(crate) fn start(
                         })
                         .unwrap_or_default();
                     eprintln!(
-                        "Task retention {}: {}; {}",
+                        "Task retention {}: {}; system temp: {}; {}",
                         requested.display(),
                         report["counts"],
+                        report["systemTemp"],
                         diagnostics
                     );
                 }
@@ -128,6 +129,7 @@ fn attempt_outcome(cancelled: bool, result: &Result<serde_json::Value, String>) 
         "cancelled"
     } else if result.as_ref().map_or(true, |report| {
         report["counts"]["failed"].as_u64().unwrap_or(0) > 0
+            || report["systemTemp"]["errors"].as_u64().unwrap_or(0) > 0
     }) {
         "failure"
     } else if result

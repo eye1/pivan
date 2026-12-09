@@ -220,11 +220,11 @@ protect copy/ARIA, independent freshness, hidden/unmount behavior and primary ex
 
 The toolbar Scheduler dialog is **observation-only**. While open (and only then) it reads `get_scheduler_observations` plus process-memory frontend facts every two seconds in a completion-delayed loop. Opening, reading, Close and Escape never request a poll, scan, sync, cleanup, merge, worker or preference change, and it never mounts Git's effectful background projection.
 
-**Rows**, in fixed order (activity never reorders or hides them): Workspace state validation → automatic workspace Git → Remote CI → task worktree/scratch cleanup → stale dev-process cleanup → storage estimates → native lifecycle heartbeat → memory sampling → **Task launch queue**. There is no Network recovery job. Grouping is presentation, not eligibility, cadence or priority. What each row means:
+**Rows**, in fixed order (activity never reorders or hides them): Workspace state validation → automatic workspace Git → Remote CI → task and system temp folder cleanup → stale dev-process cleanup → storage estimates → native lifecycle heartbeat → memory sampling → **Task launch queue**. There is no Network recovery job. Grouping is presentation, not eligibility, cadence or priority. What each row means:
 
 - **Workspace state validation** (`local-check`): validates local harness/task state and repairs generated summaries; no worktree deletion or hosted CI.
 - **Remote CI**: immediate, then at least 180 s between starts (57 s of work leaves 123 s); lower requested intervals clamp to 180 s; an overrun gets one opportunity without overlap or catch-up.
-- **Task worktree, scratch and origin cleanup** (`retention`): removes eligible terminal-task resources using App Settings periods from canonical `Closed at` (defaults: six hours for source worktrees and registered disposable scratch; seven days for evidence/default/unclassified scratch and eligible origin-only feature branches), under [retention safety rules](task-scratch.md#automatic-terminal-task-retention). Local branch refs and workspace folders are kept. Runs at open/resume, then hourly after each completed sweep; nothing accelerates it.
+- **Task and system temp folder cleanup** (`retention`): removes eligible closed-task resources and supported temporary items under the [retention policy](task-scratch.md#automatic-terminal-task-retention). Local branches and workspace folders stay. Runs at open/resume, then hourly after each completed sweep; nothing accelerates it.
 - **Stale dev-process cleanup**: stops eligible leftover task-testing servers/apps (for example an orphaned Vite server), skipping active, protected or ambiguous groups. It stops processes, never files or worktrees.
 - **Storage usage estimates** (`storage-usage`): see below.
 - **Native lifecycle heartbeat**: writes a bounded diagnostic log entry; success means only the entry was written.
@@ -246,7 +246,7 @@ Quiet-turn status checks have no Scheduler presentation, including running, fail
 
 ## Scheduled cleanup settings
 
-Settings presents four whole-hour expiration fields and saves changed, valid policies
+Settings presents five whole-hour expiration fields and saves changed, valid policies
 after a short typing pause. A dismissal flushes a valid pending draft; writes are
 serialized against the latest acknowledged revision. A reopened form waits for an
 outstanding save before editing its snapshot. Errors stop automatic retry and offer
@@ -258,8 +258,8 @@ Fresh reads never invent defaults after failure. Native atomic revision-checked
 persistence is installation-wide, independent of workspace selection or browser storage.
 Opening, reloading and saving only perform configuration IO, never retention start/stop
 or a sweep. Each ordinary helper sweep reads one immutable snapshot; changed settings
-apply to existing/future closed tasks on subsequent opportunities. Four durations are
-independent even when evidence retention is shorter than disposable retention. See
+apply on subsequent opportunities. Periods are independent even when evidence
+retention is shorter than disposable retention. See
 [configuration and containment](task-scratch.md#automatic-terminal-task-retention).
 
 ## About workspace-template observation

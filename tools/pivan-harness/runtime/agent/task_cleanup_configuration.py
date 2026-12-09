@@ -14,6 +14,7 @@ class Policy:
     disposableScratchSeconds: int = 21600
     evidenceScratchSeconds: int = 604800
     originBranchSeconds: int = 604800
+    systemTempSeconds: int = 86400
 
     def __post_init__(self):
         for value in asdict(self).values():
@@ -36,8 +37,10 @@ def configuration_path():
 def validate(value):
     if (not isinstance(value, dict) or type(value.get("schemaVersion")) is not int
             or value["schemaVersion"] != 1 or type(value.get("revision")) is not int
-            or not 0 <= value["revision"] <= 9007199254740991 or not isinstance(value.get("policy"), dict)
-            or set(value["policy"]) != set(Policy().as_dict())):
+            or not 0 <= value["revision"] <= 9007199254740991 or not isinstance(value.get("policy"), dict)):
+        raise ValueError("Malformed or unsupported cleanup settings; preserve resources")
+    fields = set(Policy().as_dict())
+    if set(value["policy"]) not in (fields, fields - {"systemTempSeconds"}):
         raise ValueError("Malformed or unsupported cleanup settings; preserve resources")
     return Policy(**value["policy"])
 

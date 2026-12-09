@@ -89,4 +89,5 @@ def isolate_app_workspace_selection(monkeypatch: pytest.MonkeyPatch, tmp_path_fa
     if real and (Path(real) / ".gitconfig").is_file():
         (home / ".gitconfig").write_bytes((Path(real) / ".gitconfig").read_bytes())
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("TMPDIR", raising=False)
 

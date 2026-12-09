@@ -31,7 +31,7 @@ OPERATIONS = {
     "processes.cleanup-safe": ["safe-stale-process-termination"],
     "storage.disposable-inventory": [],
     "retention.inspect": [],
-    "retention.sweep": ["task-local-resource-deletion", "origin-branch-deletion"],
+    "retention.sweep": ["task-local-resource-deletion", "origin-branch-deletion", "system-temp-deletion"],
     "source-worktree.inspect": [],
     "source-worktree.remove": ["worktree-only-removal"],
     "source-worktree.inspect-destructive": [],
