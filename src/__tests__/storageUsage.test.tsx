@@ -62,6 +62,9 @@ const labels = [
   "Disposable scratches",
   "Other scratches",
 ];
+const tempLabel = "System temp (Pivan)";
+const tempScope =
+  "Pivan items and the Node compile cache in the system temp folder that scheduled cleanup covers. Other temp files are not counted.";
 const displayedLabels = () =>
   screen.getAllByRole("term").map((row) => row.querySelector("span")?.textContent);
 const categoryDefinition = (label: string) =>
@@ -71,6 +74,41 @@ const categoryDefinition = (label: string) =>
     .querySelector("dd")!;
 
 describe("storage footer facts", () => {
+  it("sorts and scales System temp independently of scratch compatibility, with accessible scope", () => {
+    const store = storeWithRoot();
+    const used = { allocatedBytes: 8192, status: "complete", issues: 0 } as const;
+    const main = { ...used, allocatedBytes: 4096 };
+    const value = snapshot({
+      scratchDefinition: undefined,
+      categories: [main, main, main, main, main, main, used],
+    });
+    receive(store, value);
+    renderWithProviders(<StorageUsageFooter />, { store });
+    const temp = categoryDefinition(tempLabel);
+    expect(displayedLabels()).toEqual([tempLabel, ...labels]);
+    expect(temp.closest(".storage-usage-row")).toHaveAttribute("title", tempScope);
+    expect(temp).toHaveAttribute("aria-label", `${tempLabel}: 8 KiB, ${tempScope}`);
+    expect(temp.querySelector<HTMLElement>(".storage-usage-fill")!.style.width).toBe("100%");
+    expect(
+      categoryDefinition("Main repos").querySelector<HTMLElement>(".storage-usage-fill")!.style
+        .width,
+    ).toBe("50%");
+    expect(categoryDefinition("Other scratches")).toHaveTextContent("Not measured");
+    const refused: StorageUsageSnapshot["categories"][number] = {
+      allocatedBytes: null,
+      status: "unavailable",
+      issues: 1,
+      reasons: ["unsafe-or-unreadable"],
+    };
+    act(() =>
+      receive(store, { ...value, categories: [main, main, main, main, main, main, refused] }),
+    );
+    expect(temp).toHaveAttribute(
+      "aria-label",
+      `${tempLabel}: Not measured, Unsafe / unreadable, ${tempScope}`,
+    );
+    expect(temp.querySelector(".storage-usage-track")).toHaveClass("storage-usage-unknown");
+  });
   it("projects decreasing native scratch values, preserving evidence and passive compact output", () => {
     const store = storeWithRoot();
     const before = snapshot();
@@ -180,6 +218,7 @@ describe("storage footer facts", () => {
         labels[4],
         labels[5],
         labels[3],
+        tempLabel,
       ]);
       const values = ["1 KiB", "4 KiB", "2 KiB", "0 B", "512 B", "256 B"];
       for (const [index, label] of labels.entries()) {
@@ -402,6 +441,7 @@ describe("storage footer facts", () => {
       "Main repos",
       "Artifacts",
       "Task files",
+      tempLabel,
     ]);
     for (const [index, label] of labels.entries()) {
       const definition = categoryDefinition(label);
@@ -450,6 +490,7 @@ describe("storage footer facts", () => {
       labels[0],
       labels[4],
       labels[5],
+      tempLabel,
     ]);
     expect(within(categoryDefinition("Main repos")).getByText("1 KiB")).toBeInTheDocument();
     expect(within(categoryDefinition("Worktrees")).getByText("1 KiB")).toBeInTheDocument();
@@ -459,7 +500,7 @@ describe("storage footer facts", () => {
     const update = snapshot({ generation: 2 });
     update.categories[5] = { allocatedBytes: 4096, status: "complete", issues: 0 };
     act(() => receive(store, update));
-    expect(displayedLabels()).toEqual([labels[5], ...labels.slice(0, 5)]);
+    expect(displayedLabels()).toEqual([labels[5], ...labels.slice(0, 5), tempLabel]);
     expect(tuple.map((row) => row.allocatedBytes)).toEqual([1024, 1025, 2048, 2048, 0, 0]);
     expect(store.getState().workspace.storageUsage.snapshot!.categories).toBe(update.categories);
     expect(store.getState().workspace.directoryEntries).toBe(before.workspace.directoryEntries);
@@ -499,6 +540,7 @@ describe("storage footer facts", () => {
         labels[1],
         labels[3],
         labels[5],
+        tempLabel,
       ]);
       expect(categoryDefinition("Task files")).toHaveAttribute(
         "aria-label",
@@ -542,7 +584,7 @@ describe("storage footer facts", () => {
     expect(screen.queryByText("Incomplete", { exact: true })).not.toBeInTheDocument();
     expect(read).not.toHaveBeenCalled();
   });
-  it("shows six ordered plain rows, loading and real empty zeros without help or About", () => {
+  it("shows seven plain rows and leaves System temp unknown in a six-entry snapshot", () => {
     const store = storeWithRoot();
     const view = renderWithProviders(<StorageUsageFooter />, { store });
     expect(screen.getByText("Measuring…")).toBeInTheDocument();
@@ -556,11 +598,19 @@ describe("storage footer facts", () => {
       "Artifacts",
       "Disposable scratches",
       "Other scratches",
+      tempLabel,
     ]);
     expect(footer.queryByText("0 B")).not.toBeInTheDocument();
     act(() => receive(store, snapshot()));
     expect(footer.getAllByText("0 B")).toHaveLength(6);
-    expect(displayedLabels()).toEqual(labels);
+    expect(displayedLabels()).toEqual([...labels, tempLabel]);
+    expect(categoryDefinition(tempLabel)).toHaveAttribute(
+      "aria-label",
+      `${tempLabel}: Not measured, ${tempScope}`,
+    );
+    expect(categoryDefinition(tempLabel).querySelector(".storage-usage-track")).toHaveClass(
+      "storage-usage-unknown",
+    );
     expect(footer.getByText("Storage")).toBeInTheDocument();
     expect(footer.queryByText("About")).toBeNull();
     expect(footer.queryByText(/APFS blocks|including recovery data|Bars: largest/)).toBeNull();
@@ -587,7 +637,7 @@ describe("storage footer facts", () => {
       "aria-label",
       "Disposable scratches: 1 KiB, Partial",
     );
-    expect(screen.getByText("Not measured")).toBeInTheDocument();
+    expect(categoryDefinition("Other scratches")).toHaveTextContent("Not measured");
     expect(
       screen.queryByText("Partial", { selector: ".storage-usage-heading span" }),
     ).not.toBeInTheDocument();
@@ -619,7 +669,7 @@ describe("storage footer facts", () => {
     receive(store, null, "unavailable");
     const view = renderWithProviders(<StorageUsageFooter />, { store });
     expect(screen.getByText("Unavailable")).toBeInTheDocument();
-    expect(screen.getAllByText("Not measured")).toHaveLength(6);
+    expect(screen.getAllByText("Not measured")).toHaveLength(7);
     expect(screen.queryByText("0 B")).not.toBeInTheDocument();
     view.unmount();
     renderWithProviders(<StorageUsageFooter />, { store: createTestStore() });
@@ -661,7 +711,7 @@ describe("storage footer facts", () => {
     const view = renderWithProviders(<StorageUsageFooter />, { store });
     const tracks = view.container.querySelectorAll(".storage-usage-track");
     const fills = view.container.querySelectorAll<HTMLElement>(".storage-usage-fill");
-    expect(fills).toHaveLength(6);
+    expect(fills).toHaveLength(7);
     expect(
       labels.map(
         (label) =>
@@ -679,7 +729,7 @@ describe("storage footer facts", () => {
     expect(categoryDefinition("Artifacts").querySelector(".storage-usage-track")).not.toHaveClass(
       "storage-usage-unknown",
     );
-    expect(screen.getAllByText("Not measured")).toHaveLength(2);
+    expect(screen.getAllByText("Not measured")).toHaveLength(3);
     const retained = screen.getByText("4 KiB").parentElement!;
     expect(retained).toHaveAttribute("aria-label", "Main repos: 4 KiB, Retained, Time limit");
     expect(store.getState().workspace.storageUsage.snapshot?.categories[0].observedAt).toBe(1000);
@@ -693,7 +743,7 @@ describe("storage footer facts", () => {
       view.container.querySelectorAll(".storage-category-help, details, summary"),
     ).toHaveLength(0);
     act(() => receive(store, snapshot()));
-    expect(Array.from(fills, (fill) => fill.style.width)).toEqual(Array(6).fill("0%"));
+    expect(Array.from(fills, (fill) => fill.style.width)).toEqual(Array(7).fill("0%"));
   });
   it("does not fabricate measurements from row timestamps or initial partial zeros", () => {
     const store = storeWithRoot();
@@ -707,15 +757,15 @@ describe("storage footer facts", () => {
     })) as StorageUsageSnapshot["categories"];
     receive(store, value);
     const view = renderWithProviders(<StorageUsageFooter />, { store });
-    expect(screen.getAllByText("Not measured").length).toBeGreaterThanOrEqual(6);
+    expect(screen.getAllByText("Not measured").length).toBeGreaterThanOrEqual(7);
     expect(screen.queryByText("0 B")).not.toBeInTheDocument();
-    expect(displayedLabels()).toEqual(labels);
+    expect(displayedLabels()).toEqual([...labels, tempLabel]);
     expect(
       Array.from(
         view.container.querySelectorAll<HTMLElement>(".storage-usage-fill"),
         (fill) => fill.style.width,
       ),
-    ).toEqual(Array(6).fill("0%"));
+    ).toEqual(Array(7).fill("0%"));
   });
   it("never relabels old proof-based retained samples as fresh physical categories", () => {
     const store = storeWithRoot();
@@ -734,7 +784,7 @@ describe("storage footer facts", () => {
     expect(screen.getByLabelText("Other scratches: Not measured")).toBeInTheDocument();
     expect(screen.getAllByText("0 B")).toHaveLength(4);
     act(() => receive(store, { ...value, scratchDefinition: "unknown-future" }));
-    expect(screen.getAllByText("Not measured")).toHaveLength(2);
+    expect(screen.getAllByText("Not measured")).toHaveLength(3);
     act(() => receive(store, { ...value, scratchDefinition: "physical-v1" }));
     expect(screen.getByLabelText("Disposable scratches: 8 KiB, Retained")).toBeInTheDocument();
     expect(screen.getByLabelText("Other scratches: 16 KiB")).toBeInTheDocument();

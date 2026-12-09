@@ -1,6 +1,7 @@
 #[cfg(test)]
 use std::collections::{HashMap, HashSet};
 mod incremental;
+pub(super) mod system_temp;
 pub(super) use incremental::{
     roots::{Provenance, RootSession as Session},
     Cycle,
@@ -79,6 +80,9 @@ impl Node {
         })
     }
     fn at(fd: RawFd, name: &CStr) -> std::io::Result<Self> {
+        Self::at_with_uid(fd, name).map(|(node, _)| node)
+    }
+    fn at_with_uid(fd: RawFd, name: &CStr) -> std::io::Result<(Self, libc::uid_t)> {
         let mut raw = std::mem::MaybeUninit::<libc::stat>::uninit();
         if unsafe {
             libc::fstatat(
@@ -100,7 +104,7 @@ impl Node {
         let links = m.st_nlink;
         #[cfg(not(target_os = "linux"))]
         let links = u64::from(m.st_nlink);
-        Ok(Self {
+        let node = Self {
             device,
             inode: m.st_ino,
             blocks: u64::try_from(m.st_blocks)
@@ -120,7 +124,8 @@ impl Node {
                 m.st_ctime_nsec,
                 m.st_size,
             ],
-        })
+        };
+        Ok((node, m.st_uid))
     }
     fn identity(self) -> (u64, u64) {
         (self.device, self.inode)

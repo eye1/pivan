@@ -23,6 +23,15 @@ interface StorageCategory {
     clockUncertain?: boolean;
   };
 }
+type WorkspaceStorageCategories = [
+  StorageCategory,
+  StorageCategory,
+  StorageCategory,
+  StorageCategory,
+  StorageCategory,
+  StorageCategory,
+];
+
 export interface StorageUsageSnapshot {
   workspaceRoot: string;
   generation: number;
@@ -31,14 +40,7 @@ export interface StorageUsageSnapshot {
   stale: boolean;
   durationMs: number;
   scratchDefinition?: string;
-  categories: [
-    StorageCategory,
-    StorageCategory,
-    StorageCategory,
-    StorageCategory,
-    StorageCategory,
-    StorageCategory,
-  ];
+  categories: WorkspaceStorageCategories | [...WorkspaceStorageCategories, StorageCategory];
   error: string | null;
   refresh?: StorageRefreshFacts;
 }

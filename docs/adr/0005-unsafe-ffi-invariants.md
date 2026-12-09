@@ -9,7 +9,7 @@ The backend calls libc, kernel and Objective-C interfaces directly: descriptor-r
 Every production `unsafe` block relies on the invariant stated here for its call. Similar calls share one invariant, grouped by pattern; Code location lists, per file, the names called inside its `unsafe` blocks.
 
 - **Path and descriptor-relative file calls** (`openat`, `mkdirat`, `unlinkat`, `renameat`, `renameatx_np`, `renameat2`, `fstatat`, `access`):
-  - A directory descriptor comes from a `File` that the caller holds for the whole call.
+  - A directory descriptor comes from a `File` that the caller holds for the whole call. The temp observer opens its root using `AT_FDCWD` with an absolute path, so the current directory is not consulted.
   - Every name or path is a `CString` or `c"…"` literal that outlives the call, so the pointer is valid and NUL-terminated.
   - Flags and modes are plain integers; `openat` ignores its mode argument unless `O_CREAT` is set.
   - `fstatat` writes a complete `stat` into a `MaybeUninit` buffer, and `assume_init` is reached only after it returned 0.
@@ -94,6 +94,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/storage_usage/scan/incremental/roots.rs` — `flock`, `from_raw_fd`, `openat`
 - `src-tauri/src/storage_usage/scan/incremental/roots/cache.rs` — `flock`, `from_raw_fd`, `mkdirat`, `openat`, `renameat`, `unlinkat`
 - `src-tauri/src/storage_usage/scan/incremental/roots/shallow.rs` — `dirfd`
+- `src-tauri/src/storage_usage/scan/system_temp.rs` — `getuid`
 - `src-tauri/src/task_created.rs` — `flock`
 - `src-tauri/src/task_created/notification.rs` — `from_raw_fd`, `kevent`, `kqueue`, `null`, `null_mut`, `zeroed`
 - `src-tauri/src/task_resource_fence.rs` — `flock`, `from_raw_fd`, `mkdirat`, `openat`, `renameat`, `unlinkat`

@@ -1,3 +1,4 @@
+export const SYSTEM_TEMP_LABEL = "System temp (Pivan)";
 export const STORAGE_CATEGORY_LABELS = [
   "Main repos",
   "Worktrees",
@@ -5,6 +6,7 @@ export const STORAGE_CATEGORY_LABELS = [
   "Artifacts",
   "Disposable scratches",
   "Other scratches",
+  SYSTEM_TEMP_LABEL,
 ] as const;
 
 type StorageReading = {
@@ -21,8 +23,9 @@ export function readStorageCategory<T extends StorageReading>(
   } | null,
   index: number,
 ) {
+  const isScratch = index === 4 || index === 5;
   const row =
-    index < 4 || snapshot?.scratchDefinition === "physical-v1"
+    !isScratch || snapshot?.scratchDefinition === "physical-v1"
       ? snapshot?.categories[index]
       : undefined;
   if (!row) return { row, bytes: null };

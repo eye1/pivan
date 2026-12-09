@@ -60,7 +60,7 @@ impl Category {
     }
 }
 
-fn work_order(previous: &[Category; 6]) -> [usize; 5] {
+fn work_order(previous: &[Category; 7]) -> [usize; 5] {
     let key = |i: usize| {
         let row = &previous[i];
         (
@@ -124,7 +124,7 @@ pub(crate) struct Snapshot {
     stale: bool,
     duration_ms: u64,
     scratch_definition: &'static str,
-    categories: [Category; 6],
+    categories: [Category; 7],
     #[serde(skip_serializing_if = "Option::is_none")]
     refresh: Option<RefreshFacts>,
     error: Option<String>,
@@ -250,13 +250,14 @@ fn run(owner: Arc<Owner>) {
         |root, cancelled, _order, generation| {
             let repositories = crate::app_paths::pivan_repositories_root();
             let worktrees = crate::app_paths::pivan_worktrees_root();
-            session.borrow_mut().cycle(
+            let cycle = session.borrow_mut().cycle(
                 root,
                 generation,
                 repositories.as_deref(),
                 worktrees.as_deref(),
                 cancelled,
-            )
+            );
+            (cycle, scan::system_temp::measure_app_temp(cancelled))
         },
     );
 }
@@ -265,7 +266,7 @@ fn run_with<R: Into<scan::Cycle>>(
     owner: Arc<Owner>,
     now: impl Fn() -> Instant,
     mut discard: impl FnMut(),
-    mut measure: impl FnMut(&std::path::Path, &AtomicBool, [usize; 5], u64) -> R,
+    mut measure: impl FnMut(&std::path::Path, &AtomicBool, [usize; 5], u64) -> (R, Category),
 ) {
     let mut measurement_generation = None;
     loop {
@@ -327,9 +328,10 @@ fn run_with<R: Into<scan::Cycle>>(
         );
         let attempt = observer.start();
         let started = Instant::now();
-        let cycle: scan::Cycle =
-            measure(&root, &cancelled, work_order(&previous), generation).into();
-        let complete = cycle.rows.iter().all(|c| c.status == "complete");
+        let (cycle, system_temp) = measure(&root, &cancelled, work_order(&previous), generation);
+        let cycle: scan::Cycle = cycle.into();
+        let complete =
+            cycle.rows.iter().all(|c| c.status == "complete") && system_temp.status == "complete";
         let Ok(mut state) = owner.state.lock() else {
             return;
         };
@@ -338,9 +340,14 @@ fn run_with<R: Into<scan::Cycle>>(
             continue;
         }
         let observed_at = chrono::Utc::now().timestamp_millis();
-        let categories = std::array::from_fn(|i| {
-            merge_category(&previous[i], cycle.rows[i].clone(), observed_at, ordinal)
-        });
+        let mut categories = previous;
+        for (row, next) in categories[..6].iter_mut().zip(cycle.rows) {
+            *row = merge_category(row, next, observed_at, ordinal);
+        }
+        if system_temp.status == "unavailable" {
+            categories[6] = Category::unknown();
+        }
+        categories[6] = merge_category(&categories[6], system_temp, observed_at, ordinal);
         state.next_at = Some(now() + INTERVAL);
         state.snapshot = Some(Snapshot {
             workspace_root: root.to_string_lossy().into_owned(), generation,

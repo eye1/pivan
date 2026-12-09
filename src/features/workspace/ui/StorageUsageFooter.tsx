@@ -1,9 +1,15 @@
 import { ManualPiSessionDialog } from "../../../components/ManualPiSessionDialog";
 import { useAppSelector } from "../../../store/hooks";
-import { readStorageCategory, STORAGE_CATEGORY_LABELS } from "../domain/storageUsageCompatibility";
+import {
+  readStorageCategory,
+  STORAGE_CATEGORY_LABELS,
+  SYSTEM_TEMP_LABEL,
+} from "../domain/storageUsageCompatibility";
 import { STORAGE_CLEANUP_TITLE, useStorageCleanupAction } from "../hooks/useStorageCleanupAction";
 
 const CLEANUP_LABEL = "Find storage to clean up";
+const SYSTEM_TEMP_SCOPE =
+  "Pivan items and the Node compile cache in the system temp folder that scheduled cleanup covers. Other temp files are not counted.";
 const REASONS: Record<string, string> = {
   "time-budget": "Time limit",
   "entry-budget": "Entry limit",
@@ -58,11 +64,16 @@ export function StorageUsageFooter() {
     const old = stale || retained || Boolean(row?.stale);
     const quality =
       bytes === null ? "" : retained ? "Retained" : old ? "Stale" : partial ? "Partial" : "";
-    const reasons = (row?.reasons ?? []).map((reason) => REASONS[reason] ?? "Incomplete");
+    const scope = label === SYSTEM_TEMP_LABEL ? SYSTEM_TEMP_SCOPE : undefined;
+    const reasons = (row?.reasons ?? []).map((reason) =>
+      scope && reason === "root-missing"
+        ? "Temp folder missing"
+        : (REASONS[reason] ?? "Incomplete"),
+    );
     const value = bytes === null ? "Not measured" : formatAllocated(bytes);
-    if (snapshot?.refresh?.cacheWriteError || snapshot?.refresh?.cacheError)
+    if (!scope && (snapshot?.refresh?.cacheWriteError || snapshot?.refresh?.cacheError))
       reasons.push("Cache write failed; current measurements are memory-only");
-    return { label, index, bytes, partial, retained, old, quality, reasons, value };
+    return { label, index, bytes, partial, retained, old, quality, reasons, value, scope };
   }).sort((a, b) => {
     if (a.bytes === null) return b.bytes === null ? a.index - b.index : 1;
     if (b.bytes === null) return -1;
@@ -108,12 +119,16 @@ export function StorageUsageFooter() {
       </div>
       {confirmation}
       <dl>
-        {rows.map(({ label, bytes, partial, old, quality, reasons, value }) => (
-          <div className="storage-usage-row" key={label}>
+        {rows.map(({ label, bytes, partial, old, quality, reasons, value, scope }) => (
+          <div className="storage-usage-row" key={label} title={scope}>
             <dt>
               <span>{label}</span>
             </dt>
-            <dd aria-label={[`${label}: ${value}`, quality, ...reasons].filter(Boolean).join(", ")}>
+            <dd
+              aria-label={[`${label}: ${value}`, quality, ...reasons, scope]
+                .filter(Boolean)
+                .join(", ")}
+            >
               <span
                 className={`storage-usage-track${bytes === null ? " storage-usage-unknown" : ""}${old || partial ? " storage-usage-incomplete" : ""}`}
                 aria-hidden="true"
