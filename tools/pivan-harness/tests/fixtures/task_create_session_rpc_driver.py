@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 import uuid
-from task_ready_rpc_driver import run, prepare_ready, create_tickets, append, REPO
+from task_ready_rpc_driver import run, prepare_ready, create_tickets, append, rough_idea, REPO
 
 pending_prompt = None
 
@@ -15,6 +15,14 @@ def assistant(emit, session, text):
     message = {"role": "assistant", "content": [{"type": "text", "text": text}], "api": "openai-responses", "provider": "fixture", "model": "smoke", "stopReason": "stop", "timestamp": int(time.time() * 1000), "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}}
     emit({"type": "message_end", "message": message})
     append(session, {"type": "message", "id": uuid.uuid4().hex, "parentId": None, "message": message})
+
+
+def name_creator(workspace, root, slug):
+    result = subprocess.run(["pivan-harness", "task-create-name", "--slug", slug],
+                            cwd=workspace, capture_output=True, text=True, timeout=5)
+    append(root / "creator-names.jsonl", {"slug": slug, "returncode": result.returncode, "error": result.stderr})
+    if result.returncode:
+        raise RuntimeError("fixture self-naming helper refused; see creator-names.jsonl")
 
 
 def handle(workspace, root, message, emit, session, model, thinking):
@@ -71,6 +79,10 @@ def handle(workspace, root, message, emit, session, model, thinking):
         pending_prompt = message
         slug_hint = next((line for line in message.splitlines() if line.startswith("Proposed slug (caller hint, refinable): ")), None)
         append(root / "creators.jsonl", {"session": str(session), "model": model["id"], "thinking": thinking, "autostart": "Autostart implementation — captured" in message, "slugHint": slug_hint})
+        if "Delegated creator smoke self-name" in rough_idea(message):
+            if "pivan-harness task-create-name --slug <slug>" not in message:
+                raise RuntimeError("fixture creator did not receive the self-naming rule")
+            name_creator(workspace, root, "temporary-billing")
         questionnaire = {"type": "pivan-questionnaire", "questions": [{"id": "scope", "label": "Delegated creator", "prompt": "Confirm the disposable integration ticket?", "options": [{"value": "yes", "label": "Create fixture ticket"}], "allowOther": False}]}
         assistant(emit, session, "Background guided creator is ready.\n\n~~~json\n" + json.dumps(questionnaire) + "\n~~~")
         return
@@ -79,7 +91,11 @@ def handle(workspace, root, message, emit, session, model, thinking):
         pending_prompt = None
         assistant(emit, session, "Disposable ticket finalized through the canonical publication helper.")
         return
-    assistant(emit, session, "Caller ready. Send delegate defaults, delegate hint, delegate invalid-slug, delegate overrides, delegate replay or delegate negative.")
+    if message == "late name" and "PIVAN_TASK_CREATED_CHANNEL" in os.environ:
+        name_creator(workspace, root, "late-name")
+        assistant(emit, session, "Late naming record sent by the fixture.")
+        return
+    assistant(emit, session, "Caller ready. Send delegate defaults, delegate hint, delegate invalid-slug, delegate self-name, delegate overrides, delegate replay or delegate negative.")
 
 
 if __name__ == "__main__":

@@ -69,7 +69,7 @@ The operator is the final authority over Pivan-authored guidance. If a request c
 ## Clarification behavior
 
 Do not create files while material details are missing, ambiguous or high-impact; ask and wait.
-Treat a proposed slug in the launch metadata as a starting point. Refine it when the scope warrants and pass the final slug to `create-task-stub`.
+Treat a proposed slug in the launch metadata as a starting point. If none was supplied, pick a temporary slug as soon as the intent is clear (normally before the first questionnaire) and run `pivan-harness task-create-name --slug <slug>`. Run it again if the scope changes the slug, but not after publication. If naming is unavailable, continue clarification. Pass the final slug to `create-task-stub`.
 
 ## Creation, verification and summary
 

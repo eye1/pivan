@@ -758,6 +758,13 @@ fn provision_session_channels(
     } else {
         None
     };
+    #[cfg(unix)]
+    let created = created.map(|mut channel| {
+        if session_file.is_none() {
+            channel.enable_creator_name(harness_runtime_root);
+        }
+        channel
+    });
     let successor = match (task, session_file) {
         (Some(task), Some(session)) => crate::task_successor::provision(
             workspace_root,

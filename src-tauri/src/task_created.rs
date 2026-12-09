@@ -9,6 +9,7 @@ use std::{
 #[cfg(test)]
 use std::process::Command;
 
+mod creator_name;
 mod notification;
 mod pending;
 mod producer_compat;
@@ -36,6 +37,8 @@ pub(crate) struct Snapshot {
     pub(crate) capable: bool,
     origin: Option<String>,
     acknowledged_sequence: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    creator_slug: Option<String>,
     receipts: Vec<Receipt>,
     pending_publications: Vec<pending::PendingPublication>,
     pub(crate) diagnostics: Vec<String>,
@@ -53,6 +56,7 @@ pub(crate) struct Channel {
     invalidated: bool,
     directory_identity: notification::Identity,
     notification: Option<notification::Notification>,
+    creator_name_lease: Option<creator_name::Lease>,
     ready_consent: Option<bool>,
     implementation_overrides: Option<ready::ImplementationOverrides>,
 }
@@ -167,6 +171,7 @@ impl Channel {
                     session_path: context.session_path.clone(),
                     directory_identity: notification::identity(&directory)?,
                     notification: None,
+                    creator_name_lease: None,
                     directory,
                     context,
                     accepted: Default::default(),
@@ -221,6 +226,7 @@ impl Channel {
         Ok(Some(Self {
             directory_identity: notification::identity(&directory)?,
             notification: None,
+            creator_name_lease: None,
             directory,
             session_path,
             context,
@@ -354,6 +360,7 @@ impl Channel {
 
     pub(crate) fn invalidate(&mut self) -> Result<(), String> {
         self.invalidated = true;
+        self.creator_name_lease = None;
         self.notification = None;
         match fs::remove_file(self.directory.join("planner-history.json")) {
             Ok(()) => Ok(()),
@@ -367,6 +374,7 @@ impl Channel {
             capable: true,
             origin: Some(self.context.origin.clone()),
             acknowledged_sequence: self.acknowledged_sequence,
+            creator_slug: None,
             receipts: vec![],
             pending_publications: self.pending_publications.values().cloned().collect(),
             diagnostics: vec![],
@@ -380,6 +388,7 @@ impl Channel {
                 .push("origin-session-switched: reconnect the originating guided session".into());
             return snapshot;
         }
+        snapshot.creator_slug = self.creator_slug(workspace);
         let Ok(entries) = fs::read_dir(&self.directory) else {
             snapshot.diagnostics.push("channel-unavailable".into());
             return snapshot;
@@ -466,6 +475,7 @@ pub(crate) fn unsupported() -> Snapshot {
         capable: false,
         origin: None,
         acknowledged_sequence: 0,
+        creator_slug: None,
         receipts: vec![],
         pending_publications: vec![],
         diagnostics: vec![],

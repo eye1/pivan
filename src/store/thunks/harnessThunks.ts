@@ -6,7 +6,11 @@ import {
   type ArtifactReadCapabilities,
 } from "../../features/cockpit/application/artifactReads";
 import { piRpcSessionLabelChanged } from "../slices/harnessSlice";
-import { createdTaskSessionName } from "../../lib/piSessionName";
+import {
+  createdTaskSessionName,
+  creatorSlugSessionName,
+  validCreatorSlug,
+} from "../../lib/piSessionName";
 import { renameCreatedTaskSession } from "../../features/session-launch/adapters/sessionNaming";
 import {
   taskRemembered,
@@ -281,6 +285,7 @@ export const reconcileTaskCreatedReceipts = createAsyncThunk<
 >(
   "harness/reconcileTaskCreatedReceipts",
   async ({ sessionId, rpcSessionId, excluded }, { dispatch, getState }) => {
+    const startedWorkspace = (getState() as RootState).workspace.summary?.root;
     const snapshot = await taskCreatedSnapshot(rpcSessionId);
     const state = getState() as RootState;
     if (state.harness.piRpcSessionIdByCockpitId[sessionId] !== rpcSessionId)
@@ -300,6 +305,7 @@ export const reconcileTaskCreatedReceipts = createAsyncThunk<
     if (
       !previous ||
       previous.capable !== snapshot.capable ||
+      previous.origin !== (snapshot.origin ?? undefined) ||
       previous.channelDiagnostic !== channelDiagnostic
     ) {
       dispatch(
@@ -336,6 +342,42 @@ export const reconcileTaskCreatedReceipts = createAsyncThunk<
           acknowledgedSequence: snapshot.acknowledgedSequence,
         }),
       ).unwrap();
+    }
+    if (
+      snapshot.capable &&
+      snapshot.origin &&
+      snapshot.receipts.length === 0 &&
+      snapshot.acknowledgedSequence === 0 &&
+      validCreatorSlug(snapshot.creatorSlug)
+    ) {
+      const name = creatorSlugSessionName(snapshot.creatorSlug);
+      const canRename = () => {
+        const latest = getState() as RootState;
+        const delivery = latest.sessions.taskCreationByRpcId?.[rpcSessionId];
+        return (
+          startedWorkspace !== undefined &&
+          latest.workspace.summary?.root === startedWorkspace &&
+          latest.harness.piRpcSessionIdByCockpitId[sessionId] === rpcSessionId &&
+          !latest.sessions.byId[sessionId]?.taskPath &&
+          delivery?.origin === snapshot.origin &&
+          !delivery.eventId &&
+          !delivery.pendingEventId &&
+          latest.harness.piRpcSessionLabelByCockpitId[sessionId] !== name
+        );
+      };
+      if (canRename())
+        await renameCreatedTaskSession(rpcSessionId, name, canRename, (label) =>
+          dispatch(piRpcSessionLabelChanged({ cockpitSessionId: sessionId, label })),
+        ).catch(() => {
+          if (canRename())
+            dispatch(
+              notificationPush({
+                id: `creator-name-${sessionId}`,
+                type: "warning",
+                message: "The temporary Create tab name could not be confirmed.",
+              }),
+            );
+        });
     }
     const current = getState() as RootState;
     const accepted = current.sessions.taskCreationByRpcId?.[rpcSessionId];

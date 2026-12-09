@@ -32,13 +32,10 @@ import sys
 import time
 import uuid
 
+from creator_slug import SLUG_ERROR, valid_slug
+
 LIMIT = 32768
 FIELDS = {"epicId", "idea", "slug", "taskType", "frictionLookbackSessions", "planningOverrides", "autostartImplementation", "implementationOverrides"}
-SLUG_ERROR = "slug must be 1–64 lowercase letters or digits separated by optional single hyphens"
-
-
-def valid_slug(slug):
-    return 1 <= len(slug) <= 64 and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug) is not None
 
 
 def validate(value):
@@ -49,7 +46,7 @@ def validate(value):
     if not isinstance(value.get("idea"), str) or not value["idea"].strip() or len(value["idea"].encode()) > 24000:
         raise ValueError("idea must be nonblank and at most 24000 UTF-8 bytes")
     slug = value.get("slug")
-    if slug is not None and (not isinstance(slug, str) or not valid_slug(slug)):
+    if slug is not None and not valid_slug(slug):
         raise ValueError(SLUG_ERROR)
     if "taskType" in value and (not isinstance(value["taskType"], str) or not 1 <= len(value["taskType"]) <= 128):
         raise ValueError("taskType must be a supported creator type or epic preset ID")

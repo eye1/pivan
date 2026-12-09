@@ -63,7 +63,7 @@ exit 1; other returned statuses exit 0. No native request/outcome fields are add
 
 A hint names the Sidebar tab `Create · <slug>` from launch. Guided Create receives
 it as separate launch metadata and can refine it. Without a hint, launch keeps
-`Create task · <type label>`. Publication uses the final task ID and slug if the
+`Create task · <type label>` until [the creator sets a temporary slug](#temporary-creator-name). Publication uses the final task ID and slug if the
 app still owns the name. If the live app doesn't support hints, the helper
 refuses a supplied hint before submitting; upgrade the app/runtime together or
 omit `slug`.
@@ -78,6 +78,18 @@ epics and invalid identifier/size bounds reject before launch. Thinking-only or
 unset-model choices retain the normal App Settings/Pi default semantics. From a
 [discovery result](pivan-harness-cli.md#discover-models-for-task-sessions), copy
 only `provider` and `id` into the override's `model` object; `ref` is for Task Start.
+
+## Temporary creator name
+
+In a fresh guided Create session (delegated or manual), run
+`pivan-harness task-create-name --slug <slug>` as soon as the intent is clear if
+there is no caller hint. Use the same slug rule as the [delegation input](#public-helper)
+and run the command again when the slug changes. It names only that creator's tab;
+it accepts no task, workspace or session selector. Zero exit means the update was
+sent or was unchanged, not that the app renamed the tab. Operator `/name` wins, and
+the published task name takes over if the app still owns the name. Don't run the
+command after publication. If the command is unavailable, continue clarification
+and creation normally. Saved and resumed sessions are not renamed retroactively.
 
 ## Correlation, lifetime and recovery
 

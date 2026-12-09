@@ -67,7 +67,10 @@ import {
   type TaskCreatedReceipt,
 } from "../services/taskCreated";
 import receiptFixture from "../../tools/pivan-harness/tests/fixtures/task-created-v1.json";
-import { rememberAutomaticSessionName } from "../features/session-launch/adapters/sessionNaming";
+import {
+  rememberAutomaticSessionName,
+  renameOperatorSession,
+} from "../features/session-launch/adapters/sessionNaming";
 import { invalidatePiSessionMutation } from "../services/piRpcMutations";
 
 const TASK_PATH = "/ws/epics/E0001-test-epic/T0001-test-task";
@@ -125,6 +128,7 @@ function processTaskCreatedReceipt(payload: {
 
 describe("explicit task-created delivery", () => {
   function setup() {
+    vi.clearAllMocks();
     const store = createHarnessStore();
     invalidatePiSessionMutation("guided-create-task-current");
     store.dispatch({
@@ -227,6 +231,47 @@ describe("explicit task-created delivery", () => {
     await rememberAutomaticSessionName(payload.rpcSessionId, name);
     return { store, savedName: () => name };
   }
+  function readCreatorSlug(creatorSlug: string, receipts: TaskCreatedReceipt[] = []) {
+    vi.mocked(taskCreatedSnapshot).mockResolvedValueOnce({
+      capable: true,
+      origin: RECEIPT.origin,
+      acknowledgedSequence: 0,
+      creatorSlug,
+      receipts,
+      diagnostics: [],
+    });
+    return reconcileTaskCreatedReceipts(payload);
+  }
+  it("drains a temporary slug without assigning a task and keeps publication as the final name", async () => {
+    const { store, savedName } = await namingSetup();
+    await store.dispatch(readCreatorSlug("first-draft")).unwrap();
+    expect(savedName()).toBe("Create · first-draft");
+    expect(store.getState().harness.piRpcSessionLabelByCockpitId[2]).toBe(savedName());
+    expect(store.getState().sessions.byId[2]?.taskPath).toBeFalsy();
+    expect(store.getState().harness.liveCockpitSessionId).toBeNull();
+    expect(acknowledgeTaskCreated).not.toHaveBeenCalled();
+    expect(mockUpdateShellContext).not.toHaveBeenCalled();
+    const calls = mockStatsResponse.mock.calls.length;
+    await store.dispatch(readCreatorSlug("first-draft")).unwrap();
+    await store.dispatch(readCreatorSlug("MALFORMED")).unwrap();
+    expect(mockStatsResponse.mock.calls).toHaveLength(calls);
+    await store.dispatch(readCreatorSlug("refined-draft")).unwrap();
+    expect(savedName()).toBe("Create · refined-draft");
+    await store.dispatch(readCreatorSlug("simultaneous-draft", [RECEIPT])).unwrap();
+    expect(savedName()).toBe("Create task · T0002 · other-task");
+    await store.dispatch(readCreatorSlug("late-draft")).unwrap();
+    expect(savedName()).toBe("Create task · T0002 · other-task");
+    expect(store.getState().harness.piRpcSessionLabelByCockpitId[2]).toBe(savedName());
+  });
+  it("does not replace an operator name with a later temporary slug or publication name", async () => {
+    const { store, savedName } = await namingSetup();
+    await store.dispatch(readCreatorSlug("initial-draft")).unwrap();
+    await renameOperatorSession(payload.rpcSessionId, "Operator name", () => {});
+    await store.dispatch(readCreatorSlug("new-draft")).unwrap();
+    await store.dispatch(processTaskCreatedReceipt(payload)).unwrap();
+    expect(savedName()).toBe("Operator name");
+    expect(store.getState().sessions.byId[2]?.taskPath).toBe(OTHER_TASK_PATH);
+  });
   it("renames the accepted originating background session with persisted confirmed labels, without replay writes", async () => {
     const { store, savedName } = await namingSetup();
     const ui = store.getState().uiPrefs;
