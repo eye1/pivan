@@ -69,6 +69,7 @@ The operator is the final authority over Pivan-authored guidance. If a request c
 ## Clarification behavior
 
 Do not create files while material details are missing, ambiguous or high-impact; ask and wait.
+Treat a proposed slug in the launch metadata as a starting point. Refine it when the scope warrants and pass the final slug to `create-task-stub`.
 
 ## Creation, verification and summary
 

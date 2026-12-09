@@ -113,6 +113,46 @@ fn submit(channel: &Channel, id: &str) {
     .unwrap();
 }
 #[test]
+fn native_admits_only_valid_slug_hints_and_reports_the_rule_without_echoing_input() {
+    let (_root, mut channel, workspace) = fixture();
+    assert_eq!(
+        read(&channel.directory.join("create-context.json")).unwrap()["slugHint"],
+        1
+    );
+    for (index, slug) in [
+        json!("triage-r2"),
+        Value::Null,
+        json!("SECRET_HINT"),
+        json!(42),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = format!("{index:032x}");
+        write(
+            &channel.directory.join(format!("create-request-{id}.json")),
+            &json!({"version":1,"id":id,"input":{"epicId":"E0005","idea":"idea","slug":slug}}),
+        )
+        .unwrap();
+        let pending = channel.creator_pending(&workspace).unwrap();
+        if index < 2 {
+            assert_eq!(
+                pending[0]["input"].get("slug"),
+                slug.as_str().map(|_| &slug)
+            );
+            channel.creator_operation(&workspace, &id, "claim").unwrap();
+        } else {
+            assert_eq!(pending, json!([]));
+            let outcome =
+                read(&channel.directory.join(format!("create-outcome-{id}.json"))).unwrap();
+            assert_eq!(outcome["status"], "rejected");
+            let message = outcome["message"].as_str().unwrap();
+            assert!(message.starts_with("slug must be "));
+            assert!(!message.contains("SECRET_HINT"));
+        }
+    }
+}
+#[test]
 fn creator_claim_and_commit_are_at_most_once_and_replay_preserves_identity() {
     let (_root, mut channel, workspace) = fixture();
     let id = "a".repeat(32);

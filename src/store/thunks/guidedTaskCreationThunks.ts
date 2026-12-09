@@ -14,6 +14,7 @@ import {
   prepareGuidedCreateTaskLaunchPrompt,
 } from "../../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { formatError } from "../../lib/format";
+import { creatorSlugSessionName } from "../../lib/piSessionName";
 import {
   piRpcCloseSession,
   piRpcPrepareGuidedImages,
@@ -81,7 +82,9 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
         preparedPrompt?.prompt ??
         (await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }));
       const taskTypeLabel = guidedCreateTaskCategoryLabel(intake);
-      const sessionName = `Create task · ${taskTypeLabel}`;
+      const sessionName = intake.proposedSlug
+        ? creatorSlugSessionName(intake.proposedSlug)
+        : `Create task · ${taskTypeLabel}`;
       let sessionImages = intake.images;
 
       return await launchGuidedSession(

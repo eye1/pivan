@@ -43,6 +43,7 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     expect(at("pivan-harness task-create-session --input <JSON-file>")).toBeGreaterThan(
       at("Create nothing while waiting"),
     );
+    expect(section).toContain("Include a proposed `slug` when possible");
     expect(section).toContain("read its checklist, plan and trace");
     expect(section).toMatch(/offer to prepare its content[\s\S]*only after the operator confirms/);
     expect(section).toContain("building, testing and CI belong to that task");

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createdTaskSessionName } from "../lib/piSessionName";
+import { createdTaskSessionName, validCreatorSlug } from "../lib/piSessionName";
 import {
   rememberAutomaticSessionName,
   renameCreatedTaskSession,
@@ -32,6 +32,26 @@ function writes() {
     .map((call) => JSON.parse(call[1]))
     .filter((command) => command.type === "set_session_name");
 }
+
+describe("creator slug", () => {
+  it.each(["a", "billing-r2", "9".repeat(64)])("accepts %s", (slug) => {
+    expect(validCreatorSlug(slug)).toBe(true);
+  });
+  it.each([
+    "",
+    "UPPER",
+    "-edge",
+    "edge-",
+    "double--hyphen",
+    "private_value",
+    "å",
+    "word\n",
+    "x".repeat(65),
+    42,
+  ])("rejects %s", (slug) => {
+    expect(validCreatorSlug(slug)).toBe(false);
+  });
+});
 
 describe("created-task naming transaction", () => {
   it("formats canonical long/unicode slugs without slicing ticket identity", () => {

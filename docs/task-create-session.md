@@ -44,6 +44,7 @@ exit 1; other returned statuses exit 0. No native request/outcome fields are add
 {
   "epicId": "E0005",
   "idea": "Describe the intended outcome, constraints and relevant evidence",
+  "slug": "improve-billing-workflow",
   "taskType": "general",
   "autostartImplementation": false
 }
@@ -53,11 +54,19 @@ exit 1; other returned statuses exit 0. No native request/outcome fields are add
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `epicId`                   | Required existing, unambiguous epic in the caller's selected workspace. No new epic creation.                                                                                         |
 | `idea`                     | Required nonblank text, preserved as data; at most 24000 UTF-8 bytes.                                                                                                                 |
+| `slug`                     | Optional, recommended: 1–64 lowercase ASCII letters or digits, with optional single hyphens between groups. No task ID, edge hyphens or double hyphens. Omit or use `null` if unknown. |
 | `taskType`                 | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller. |
 | `frictionLookbackSessions` | Required for `friction-scan`: 5, 10 or 20.                                                                                                                                            |
 | `planningOverrides`        | Optional `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply.                                                         |
 | `autostartImplementation`  | Omitted → false, **regardless of remembered manual-dialog preference**. True captures existing verified creator-to-worker handoff consent; it grants no bypass of saved gates.        |
 | `implementationOverrides`  | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes.                                                    |
+
+A hint names the Sidebar tab `Create · <slug>` from launch. Guided Create receives
+it as separate launch metadata and can refine it. Without a hint, launch keeps
+`Create task · <type label>`. Publication uses the final task ID and slug if the
+app still owns the name. If the live app doesn't support hints, the helper
+refuses a supplied hint before submitting; upgrade the app/runtime together or
+omit `slug`.
 
 Built-in IDs are `friction-scan`, `improve-code-abstraction-refactoring`,
 `improve-documentation`, `improve-architectural-guardrails`, `optimize-ci`,

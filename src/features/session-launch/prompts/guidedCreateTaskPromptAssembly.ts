@@ -106,10 +106,15 @@ function buildGuidedCreateTaskPromptValues({
     frictionLookbackSessions: intake.frictionLookbackSessions,
     epicTemplate: intake.epicTemplate,
   });
+  const launchContext = [
+    `Started: ${now.toISOString()}`,
+    `Task template: ${templateSummary}${frictionLookbackLine}`,
+    `Target: ${targetSummary}`,
+  ];
+  if (intake.proposedSlug)
+    launchContext.push(`Proposed slug (caller hint, refinable): ${intake.proposedSlug}`);
   return {
-    launchContextBlock: renderGuidedCreateTaskLiteralContext(
-      `Started: ${now.toISOString()}\nTask template: ${templateSummary}${frictionLookbackLine}\nTarget: ${targetSummary}`,
-    ),
+    launchContextBlock: renderGuidedCreateTaskLiteralContext(launchContext.join("\n")),
     workspaceContext: renderGuidedCreateTaskLiteralContext(workspaceContext),
     inputContextBlock: renderGuidedCreateTaskInputContext({
       idea: intake.idea,

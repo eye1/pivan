@@ -54,6 +54,14 @@ def main(tmp_path, monkeypatch, capsys):
     return invoke
 
 
+def test_help_recommends_an_optional_refinable_slug_without_channel(monkeypatch):
+    monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
+    result = subprocess.run([sys.executable, str(MODULE), "--help"], capture_output=True, text=True, check=True)
+    assert "optional slug" in result.stdout
+    assert "Pass a proposed slug" in result.stdout
+    assert "guided Create can refine it" in result.stdout
+
+
 MALFORMED = [
     ('{"epicId":"E0005","idea":"' + SECRET + '\nliteral"}').encode(),
     ('{"idea":"' + SECRET).encode(),
