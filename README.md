@@ -12,6 +12,33 @@ The command downloads the latest release, verifies its checksum and asks for you
 
 See [setup and first launch](SETUP.md) or the [manual installer instructions](docs/installer.md#manual-install).
 
+## Is Pivan for you?
+
+Pivan is a local desktop workbench for running several coding agents at once, across one or more projects, on work that has to stay manageable as it grows. Every task follows the same engineering process: a plan, a checklist, tests, CI and a pull request.
+
+**A good fit if you:**
+
+- work alone or in a small team, each person running their own agents, mostly on their own projects
+- want a deterministic workflow instead of relying on agents to follow skills and prompt instructions. Routine steps such as worktrees, merges, CI and cleanup are tested commands that run the same way every time.
+- want the harness to handle memory across sessions for you. Every task is a ticket kept in Git (plan, checklist and trace) that any session can pick up. You can copy tickets to other tools, but agents don't depend on reading them there.
+- don't want to be locked into one AI vendor. Pivan works with Anthropic, OpenAI, Google and many other providers, and you choose the model per task or session. Since the project's memory lives in files, switching providers loses nothing.
+- want a continuous improvement loop built in. Agents record where they got stuck, and one click turns any hurdle into an improvement task. Each fix goes where it works best: a tool, a check or a clearer instruction.
+- want a harness that respects your time. The board shows which session needs you and why, agents ask their questions in short questionnaires, and you don't have to babysit a chat or repeat the same instructions.
+- keep projects in Git, with GitHub pull requests and CI on GitHub Actions
+- are fine with agents coding and running basic tests on your own machine
+- want little or no dependence on cloud infrastructure
+- build desktop, mobile or web apps, or use agents for other work such as video production, documentation or presentations
+
+**Not a fit if you:**
+
+- want agents running in the cloud, without your machine
+- need an existing tracker such as Jira or Linear to be where agents read and track their work
+- use Windows, Linux or an Intel Mac
+- need roles, permissions and central administration
+- want a blank canvas: the plan, checklist and trace are a deliberate part of the design
+
+The [product overview](docs/product-overview.md#what-pivan-is-not) describes the limits in more detail.
+
 ## Overview
 
 ![Coding agents are creative. Engineering is disciplined. Pivan is where they meet.](docs/images/pitch-cover.webp)
@@ -125,23 +152,6 @@ Pivan is built with Pivan, by its first user. In the 12 weeks to 15 November 202
 ![Kanban analytics chart of completed tasks per week stacked by epic, with a line for median execution time over the last twelve weeks](docs/images/kanban-analytics.webp)
 
 The other 299 tasks ran across six more projects in the same workspace.
-
-## What Pivan is not
-
-- **Not a cloud service.** Pivan runs on your Mac and keeps its state in your own Git repository. There is no Pivan account, server or telemetry. Your model provider and GitHub are still online services.
-- **Not a smarter model.** It is the same model, and plausible but wrong code can still happen. Pivan makes it a more reliable engineer and a clearer communicator: the work is planned, tested and checked by CI before it merges.
-- **Not a blank canvas.** Every task gets a plan before work starts, a checklist while it runs and a trace of what happened. That part is deliberate and stays. The steps around it are a default: each project can write its own rules, and the same structure carries work that isn't code, such as research or documents. The default flow is the recommended one.
-- **Not for every setup.** Apple Silicon Macs only. Agent sessions run on the bundled Pi runtime. GitHub pull requests are the default and preferred way to deliver, but they are not enforced: a project can stay in local Git.
-- **Not an enterprise product.** It is built for an engineer or a small team, each person running their own agents. There are no roles, permissions or central administration.
-
-## Who it is for
-
-- **Solo engineers and small teams** who build with coding agents every day, with whichever model they prefer.
-- **Vibe coders who want more than vibe coding**: the same speed, with a plan, tests and a pull request behind every change.
-- **Anyone starting something new.** An MVP built this way is one you can keep building on.
-- **People who understand good engineering process** without writing the code themselves.
-
-The longer a project lives, the more Pivan pays back, but it does not need to be a long project to be worth it.
 
 ## Licence
 
