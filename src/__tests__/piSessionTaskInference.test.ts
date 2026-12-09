@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
+import { inferTaskForResumedPiSession } from "../features/session-launch/model/piSessionTaskInference";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import {
   makePivanEpicWithTasks,

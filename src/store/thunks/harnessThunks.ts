@@ -35,8 +35,10 @@ import { buildTaskPiRpcShellContext } from "../../lib/piRpcShellContext";
 import { tabsRefreshedFromDisk } from "../../features/editor/state/tabsSlice";
 import { persistGuidedCreatePlanningSessionCost } from "../../features/kanban/state/kanbanCostThunks";
 import { refreshWorkspaceSummary } from "../../features/workspace";
-import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";
-import { validateGuidedTaskCreationEvidence } from "../../lib/guidedTaskCreationAssociation";
+import {
+  isGuidedCreateTaskSessionReference,
+  validateGuidedTaskCreationEvidence,
+} from "../../features/session-launch/adapters/taskAssociation";
 
 function resolveTaskActivationTargetSessionId(
   state: RootState,
