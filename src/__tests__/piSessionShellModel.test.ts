@@ -35,6 +35,28 @@ const localTabs: PiSessionTabInfo[] = [
 ];
 
 describe("piSessionShellModel", () => {
+  it("keeps creator identity with a short slug name without guessing an epic", () => {
+    const tab = {
+      sessionId: "guided-create-task-2",
+      cockpitSessionId: 12,
+      label: "Create · e0007",
+    };
+    const plain = { ...tab, sessionId: "pi-session-manual" };
+    const empty = { rows: [], pending: false, removalHold: false, release: 0 };
+    const facts = {
+      epicIds: new Set(["E0007"]),
+      tasks: new Map(),
+      sessionsById: {},
+      contextByCockpitId: {},
+    };
+    const { rows } = reconcilePiSessionPlacement(empty, [plain, tab], facts, false, 0);
+    expect(
+      rows.map(({ sessionId, identity }) => [sessionId, identity.role, identity.epicId]),
+    ).toEqual([
+      [tab.sessionId, "creator", null],
+      [plain.sessionId, "other", null],
+    ]);
+  });
   it("confines saved display grouping to exact history/workspace and retains current task precedence and holds", () => {
     const tab: PiSessionTabInfo = {
       sessionId: "rpc",

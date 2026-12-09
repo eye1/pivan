@@ -174,6 +174,37 @@ describe("startGuidedCreateTaskSession", () => {
       "started",
     );
   });
+  it("starts with the slug name and passes the hint as separate launch metadata", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    pendingCreatorMock.mockResolvedValue([
+      { ...delegatedRequest, input: { ...delegatedRequest.input, slug: "billing-r2" } },
+    ]);
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(store.getState().harness.piRpcSessionLabelByCockpitId[42]).toBe("Create · billing-r2");
+    expect(piRpcSendRawMock).toHaveBeenCalledWith(
+      "guided-create-task-request-abc",
+      JSON.stringify({ type: "set_session_name", name: "Create · billing-r2" }),
+    );
+    const prompt = piRpcSendInputMock.mock.calls[0][1] as string;
+    const hint = "Proposed slug (caller hint, refinable): billing-r2";
+    expect(prompt).toContain(hint);
+    expect(prompt.indexOf(hint)).toBeLessThan(prompt.indexOf(delegatedRequest.input.idea));
+    expect(prompt.match(/billing-r2/g)).toHaveLength(1);
+  });
+  it("never starts a creator for an invalid slug from the request boundary", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    pendingCreatorMock.mockResolvedValue([
+      { ...delegatedRequest, input: { ...delegatedRequest.input, slug: "NOT A SLUG" } },
+    ]);
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(piRpcStartSessionMock).not.toHaveBeenCalled();
+    expect(creatorOperationMock).toHaveBeenLastCalledWith(
+      { sessionId: "caller", requestId: delegatedRequest.id },
+      "rejected",
+    );
+  });
   it.each([
     { mode: "new" as const, proposedEpicName: "New 🧭 workspace" },
     { mode: "new" as const },

@@ -48,6 +48,10 @@ def handle(workspace, root, message, emit, session, model, thinking):
             saved = json.loads((root / "last-create-request.json").read_text())
         else:
             value = {"epicId": "E1111" if scenario == "negative" else "E9999", "idea": "Delegated creator smoke " + scenario}
+            if scenario == "hint":
+                value["slug"] = "billing-r2"
+            elif scenario == "invalid-slug":
+                value["slug"] = "INVALID_HINT"
             if scenario == "overrides":
                 value.update(autostartImplementation=True, planningOverrides={"model": {"provider": "fixture", "id": "smoke"}, "thinkingLevel": "high"}, implementationOverrides={"model": {"provider": "fixture", "id": "worker"}, "thinkingLevel": "off"})
             saved = {"id": uuid.uuid4().hex, "input": value}
@@ -65,7 +69,8 @@ def handle(workspace, root, message, emit, session, model, thinking):
     if ("Operator's rough idea:" in message or
             "### Operator additions — rough idea from creation dialog\n\n" in message):
         pending_prompt = message
-        append(root / "creators.jsonl", {"session": str(session), "model": model["id"], "thinking": thinking, "autostart": "Autostart implementation — captured" in message})
+        slug_hint = next((line for line in message.splitlines() if line.startswith("Proposed slug (caller hint, refinable): ")), None)
+        append(root / "creators.jsonl", {"session": str(session), "model": model["id"], "thinking": thinking, "autostart": "Autostart implementation — captured" in message, "slugHint": slug_hint})
         questionnaire = {"type": "pivan-questionnaire", "questions": [{"id": "scope", "label": "Delegated creator", "prompt": "Confirm the disposable integration ticket?", "options": [{"value": "yes", "label": "Create fixture ticket"}], "allowOther": False}]}
         assistant(emit, session, "Background guided creator is ready.\n\n~~~json\n" + json.dumps(questionnaire) + "\n~~~")
         return
@@ -74,7 +79,7 @@ def handle(workspace, root, message, emit, session, model, thinking):
         pending_prompt = None
         assistant(emit, session, "Disposable ticket finalized through the canonical publication helper.")
         return
-    assistant(emit, session, "Caller ready. Send delegate defaults, delegate overrides, delegate replay or delegate negative.")
+    assistant(emit, session, "Caller ready. Send delegate defaults, delegate hint, delegate invalid-slug, delegate overrides, delegate replay or delegate negative.")
 
 
 if __name__ == "__main__":

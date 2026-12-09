@@ -50,6 +50,7 @@ export const reconcileCreatorRequests = createAsyncThunk<void, { workspaceRoot: 
         if (!current()) throw new Error("Creator workspace changed.");
         const intake: GuidedCreateTaskIntake = {
           idea: input.idea,
+          proposedSlug: input.slug ?? undefined,
           category: category as GuidedCreateTaskIntake["category"],
           target: { mode: "existing", epicId: input.epicId },
           frictionLookbackSessions: input.frictionLookbackSessions ?? undefined,

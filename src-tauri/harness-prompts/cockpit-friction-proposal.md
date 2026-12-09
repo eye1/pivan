@@ -10,7 +10,7 @@ Your job: decide whether this one finding deserves a ticket and, if so, propose 
 4. Check for duplicates and existing owners with bounded INDEX searches; link an existing owner instead of creating a new ticket. If the owner is Done but this drag happened after its completion, check whether the installed version includes that fix before proposing more work.
 5. Check recurrence with one bounded exact-term search of other friction files (for example `rg -l -F '<distinctive term>' epics/*/T*/friction.md`), using the entry's `Recurs` field when present. Recurrence across tasks strengthens the case.
 6. If a ticket is warranted, present one focused proposal in this conversation: title, destination epic, problem and outcome, scope and non-goals, observable acceptance, evidence and owner/overlap, risks and known implementation context. Then wait for explicit operator approval.
-7. Only after approval, delegate creation with `pivan-harness task-create-session --input <JSON-file>`, passing the destination epic and the proposal/evidence as idea data. The background guided Create session owns clarification, creation and publication.
+7. Only after approval, delegate creation with `pivan-harness task-create-session --input <JSON-file>`, passing the destination epic and the proposal/evidence as idea data. Include a proposed `slug` when possible so the tab is recognizable from launch. The background guided Create session owns clarification, creation and publication.
 
 ## Boundaries
 

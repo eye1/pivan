@@ -530,6 +530,11 @@ it("keeps Create-specific safeguards while the shared startup asset owns clarifi
       .split("## Clarification behavior\n")[1]
       .split("## Creation, verification and summary\n")[0];
     expect(clarification).toContain("Do not create files while material details are missing");
+    expect(clarification).toContain(
+      "Treat a proposed slug in the launch metadata as a starting point.",
+    );
+    expect(clarification).toContain("pass the final slug to `create-task-stub`");
+    expect(prompt).not.toContain("Proposed slug (caller hint, refinable):");
     expect(clarification).not.toContain("Pivan questionnaire block");
     expect(prompt).toContain("do not ask for a separate final approval");
   }

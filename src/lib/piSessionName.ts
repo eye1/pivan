@@ -1,5 +1,17 @@
 import type { PiRpcResponsePayload } from "../types/piRpc";
 
+export function validCreatorSlug(slug: unknown): slug is string {
+  return (
+    typeof slug === "string" &&
+    slug.length <= 64 &&
+    slug.split("-").every((segment) => segment.length > 0 && !/[^a-z0-9]/.test(segment))
+  );
+}
+
+export function creatorSlugSessionName(slug: string): string {
+  return `Create · ${slug}`;
+}
+
 export function createdTaskSessionName(taskId: string, slug: string): string {
   return `Create task · ${taskId} · ${slug}`;
 }

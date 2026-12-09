@@ -77,6 +77,7 @@ fn materialized_context_carries_orientation_once_on_creation_and_reuse() {
     assert_eq!(initial.matches(GUI_CREATION_ROUTING).count(), 1);
     assert!(initial.contains(&root.join(".agents/skills").display().to_string()));
     assert!(GUI_CREATION_ROUTING.contains("task-create-session --input"));
+    assert!(GUI_CREATION_ROUTING.contains("include a proposed slug when possible"));
     assert!(GUI_CREATION_ROUTING.contains("explicit operator instruction"));
     assert!(GUI_CREATION_ROUTING.contains("friction sweeps"));
     assert!(GUI_CREATION_ROUTING.contains("dedicated guided Create session"));

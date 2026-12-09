@@ -214,6 +214,7 @@ describe("app-owned prompt corpus", () => {
     expect(owner).toMatch(/Do not install dependencies, build, run test suites or CI/);
     expect(owner).toMatch(/remove what you created once the handoff is stored/);
     expect(owner).toMatch(/app-assembly inputs, not docs-only/);
+    expect(owner).toContain("plus a proposed `slug` when possible");
     expect(owner).toContain("git apply --index --3way");
     expect(owner).toMatch(/fixes what validation finds/);
     expect(owner).toContain("#bounded-implementation-deviation");
@@ -228,9 +229,9 @@ describe("app-owned prompt corpus", () => {
     expect(readFileSync(join(skills, "task/SKILL.md"), "utf8")).toContain(
       "task-lifecycle.md#prepared-change-bookkeeping-delivery",
     );
-    expect(readFileSync(join(root, "cockpit-widget-analysis.md"), "utf8")).not.toContain(
-      "Prepared change",
-    );
+    const widget = readFileSync(join(root, "cockpit-widget-analysis.md"), "utf8");
+    expect(widget).not.toContain("Prepared change");
+    expect(widget).toContain("include a proposed `slug` when possible");
   });
 
   it("keeps the costly friction bar and record-only improvement entries in the task-state owner", () => {

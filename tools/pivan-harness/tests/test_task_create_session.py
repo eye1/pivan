@@ -27,6 +27,33 @@ def test_defaults_preserve_idea_as_data_without_implying_implementation(channel)
     assert not (channel / "nope").exists()
 
 
+@pytest.mark.parametrize("slug", [None, "a", "billing-r2", "9" * 64])
+def test_optional_slug_survives_as_data_except_null_is_omitted(channel, slug):
+    (channel / "create-context.json").write_text('{"taskCreateSession":1,"slugHint":1}')
+    value = {"epicId": "E0005", "idea": "unchanged idea", "slug": slug}
+    request_id = "a" * 32
+    assert creator.request(value, request_id, wait=0)["status"] == "unknown"
+    payload = json.loads((channel / f"create-request-{request_id}.json").read_text())
+    expected = value if slug is not None else {"epicId": "E0005", "idea": "unchanged idea"}
+    assert payload["input"] == expected
+
+
+@pytest.mark.parametrize("slug", ["", "UPPER", "-edge", "edge-", "double--hyphen", "private_value", "å", "word\n", "x" * 65, 42])
+def test_invalid_slug_never_publishes_or_echoes_value(channel, slug):
+    with pytest.raises(creator.LocalError) as error:
+        creator.request({"epicId": "E0005", "idea": "idea", "slug": slug}, "a" * 32, wait=0)
+    assert str(error.value) == "Local input validation failed: " + creator.SLUG_ERROR
+    assert not list(channel.glob("create-request-*"))
+
+
+def test_older_app_accepts_no_hint_but_rejects_hint_before_writing(channel):
+    value = {"epicId": "E0005", "idea": "idea"}
+    with pytest.raises(creator.LocalError, match="upgrade app/runtime together or omit slug"):
+        creator.request({**value, "slug": "billing"}, "a" * 32, wait=0)
+    assert not list(channel.glob("create-request-*"))
+    assert creator.request({**value, "slug": None}, "a" * 32, wait=0)["status"] == "unknown"
+
+
 @pytest.mark.parametrize("task_type", ["optimize-ci", "remove-dormant-code", "improve-architectural-guardrails", "dependency-audit"])
 def test_built_in_type_identity_survives_immutable_request_readback_and_replay(channel, task_type):
     value = {"epicId": "E0005", "idea": "one investment\n`literal`", "taskType": task_type}

@@ -2,8 +2,10 @@
 """Request a background guided Create session from a live Pivan GUI session.
 
 Input is a JSON object via --input FILE (or --input - for stdin): epicId, idea,
-optional taskType (general), frictionLookbackSessions, planningOverrides,
-autostartImplementation (false), implementationOverrides. Overrides use
+optional slug, taskType (general), frictionLookbackSessions, planningOverrides,
+autostartImplementation (false), implementationOverrides. Pass a proposed slug to
+name the tab from launch (1–64 lowercase letters or digits, optional single
+hyphens between words); guided Create can refine it. Overrides use
 {model: {provider, id}, thinkingLevel}; App defaults apply when omitted.
 Implementation overrides require explicit autostart true. No ticket is published.
 Use --request-id to reconcile the SAME request; never use a new ID after unknown.
@@ -31,7 +33,12 @@ import time
 import uuid
 
 LIMIT = 32768
-FIELDS = {"epicId", "idea", "taskType", "frictionLookbackSessions", "planningOverrides", "autostartImplementation", "implementationOverrides"}
+FIELDS = {"epicId", "idea", "slug", "taskType", "frictionLookbackSessions", "planningOverrides", "autostartImplementation", "implementationOverrides"}
+SLUG_ERROR = "slug must be 1–64 lowercase letters or digits separated by optional single hyphens"
+
+
+def valid_slug(slug):
+    return 1 <= len(slug) <= 64 and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug) is not None
 
 
 def validate(value):
@@ -41,6 +48,9 @@ def validate(value):
         raise ValueError("epicId must identify an existing epic, e.g. E0005")
     if not isinstance(value.get("idea"), str) or not value["idea"].strip() or len(value["idea"].encode()) > 24000:
         raise ValueError("idea must be nonblank and at most 24000 UTF-8 bytes")
+    slug = value.get("slug")
+    if slug is not None and (not isinstance(slug, str) or not valid_slug(slug)):
+        raise ValueError(SLUG_ERROR)
     if "taskType" in value and (not isinstance(value["taskType"], str) or not 1 <= len(value["taskType"]) <= 128):
         raise ValueError("taskType must be a supported creator type or epic preset ID")
     if "autostartImplementation" in value and type(value["autostartImplementation"]) is not bool:
@@ -123,6 +133,8 @@ def request(value, request_id, wait=15, observe=False):
         raise LocalError("Local input validation failed: text must be valid UTF-8") from None
     except ValueError as error:
         raise LocalError("Local input validation failed: " + str(error)) from None
+    if value.get("slug") is None:
+        value = {key: field for key, field in value.items() if key != "slug"}
     if not re.fullmatch(r"[a-f0-9]{32}", request_id):
         raise LocalError("Local input validation failed: request-id must be 32 lowercase hex characters")
     root = os.environ.get("PIVAN_TASK_START_CHANNEL")
@@ -160,6 +172,8 @@ def request(value, request_id, wait=15, observe=False):
             raise LocalError("Local creator channel context read failed; inspect private records and app/runtime compatibility, not caller JSON") from None
         if not isinstance(fresh, dict) or fresh.get("taskCreateSession") != 1:
             raise LocalError("Unsupported creator capability; upgrade app/runtime together or use manual Create")
+        if "slug" in value and fresh.get("slugHint") != 1:
+            raise LocalError("Creator slug hints unavailable; upgrade app/runtime together or omit slug. Nothing was submitted.")
     payload = {"version": 1, "id": request_id, "input": value}
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     if len(encoded) > LIMIT:
