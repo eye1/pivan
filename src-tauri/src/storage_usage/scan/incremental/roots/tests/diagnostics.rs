@@ -6,10 +6,7 @@ fn valid_high_identity_count_persists_and_keeps_the_previous_slot() {
     let path = f._temp.path().canonicalize().unwrap().join("cache");
     let mut s = RootSession::default();
     let initial = s.cycle_at(
-        &f.workspace,
-        1,
-        Some(&f.repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
         &AtomicBool::new(false),
         1_000_000,
         Some(4096),
@@ -160,10 +157,7 @@ fn repeated_committed_directory_pressure_retains_errors_but_allows_peer_refresh_
     assert!(recovered.refresh.unwrap().diagnostics.is_empty());
     assert!(s.records[&key].sample.as_ref().unwrap().end > old);
     let cancelled = s.cycle_at(
-        &f.workspace,
-        1,
-        Some(&f.repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
         &AtomicBool::new(true),
         400_000_000,
         Some(4),
@@ -190,10 +184,7 @@ fn walker_reports_the_bound_without_changing_the_failure_cause() {
         let mut walk = s.start(&key, 1_000_001).unwrap();
         walk.walker.directory_limit = Some(1);
         let result = walk.walker.cycle_with_budget(
-            &f.workspace,
-            1,
-            Some(&f.repos),
-            Some(&f.trees),
+            ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
             &AtomicBool::new(false),
             4096,
             Duration::from_secs(2),
@@ -205,10 +196,7 @@ fn walker_reports_the_bound_without_changing_the_failure_cause() {
     }
     let mut walk = s.start(&key, 1_000_002).unwrap();
     let result = walk.walker.cycle_with_budget(
-        &f.workspace,
-        1,
-        Some(&f.repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
         &AtomicBool::new(false),
         4096,
         Duration::from_secs(2),

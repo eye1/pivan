@@ -9,11 +9,11 @@ use pivan_domain::readiness::{
 use pivan_domain::readiness::{
     check_result, display_exit_code, evaluate_git, evaluate_github_ssh, evaluate_keychain,
     evaluate_managed_python, evaluate_node, evaluate_npm, pi_auth_check_from_parsed,
-    pi_runtime_unavailable_check, summarize_found_command, summarize_run, CommandRun,
-    PiAuthCheckResult, PiAuthTarget, RpcModelsRun, GH_DOCS_URL, GH_FOUND_OFF_PATH_EXPLANATION,
-    GH_NOT_FOUND_SUMMARY, GH_OFF_PATH_NOTE, INSTALL_DOCS_URL, PI_CLI_DOCS_URL,
-    PI_FOUND_OFF_PATH_EXPLANATION, PI_INSTALL_COMMAND, PI_NOT_FOUND_SUMMARY, PI_OFF_PATH_NOTE,
-    PI_PROVIDERS_DOCS_URL, UNIFIED_INSTALLER_DOCS_URL,
+    pi_runtime_unavailable_check, summarize_found_command, summarize_run, CheckResultFields,
+    CommandRun, PiAuthCheckResult, PiAuthTarget, RpcModelsRun, GH_DOCS_URL,
+    GH_FOUND_OFF_PATH_EXPLANATION, GH_NOT_FOUND_SUMMARY, GH_OFF_PATH_NOTE, INSTALL_DOCS_URL,
+    PI_CLI_DOCS_URL, PI_FOUND_OFF_PATH_EXPLANATION, PI_INSTALL_COMMAND, PI_NOT_FOUND_SUMMARY,
+    PI_OFF_PATH_NOTE, PI_PROVIDERS_DOCS_URL, UNIFIED_INSTALLER_DOCS_URL,
 };
 use pivan_domain::readiness::{
     PiReadinessReport, PrerequisiteCheckReport, PrerequisiteCheckResult,
@@ -55,31 +55,31 @@ pub(crate) fn run_github_auth_setup_git(
     }
     let run = run_command("gh", &["auth", "setup-git"], None, Duration::from_secs(10));
     if run.success() {
-        Ok(check_result(
-            "gh-setup-git",
-            "GitHub Git credential setup",
-            "warning",
-            "passed",
-            "GitHub CLI configured Git credential integration for authenticated HTTPS operations.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            None,
-            Some(GH_DOCS_URL),
-            true,
-        ))
+        Ok(check_result(CheckResultFields {
+            id: "gh-setup-git",
+            title: "GitHub Git credential setup",
+            severity: "warning",
+            status: "passed",
+            explanation: "GitHub CLI configured Git credential integration for authenticated HTTPS operations.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(&run)),
+            remediation_command: None,
+            docs_url: Some(GH_DOCS_URL),
+            retryable: true,
+        }))
     } else {
-        Ok(check_result(
-            "gh-setup-git",
-            "GitHub Git credential setup",
-            "warning",
-            "failed",
-            "GitHub CLI could not configure Git credential integration. Run the terminal fallback after completing `gh auth login`, then retry checks.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            Some("gh auth login && gh auth setup-git"),
-            Some(GH_DOCS_URL),
-            true,
-        ))
+        Ok(check_result(CheckResultFields {
+            id: "gh-setup-git",
+            title: "GitHub Git credential setup",
+            severity: "warning",
+            status: "failed",
+            explanation: "GitHub CLI could not configure Git credential integration. Run the terminal fallback after completing `gh auth login`, then retry checks.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(&run)),
+            remediation_command: Some("gh auth login && gh auth setup-git"),
+            docs_url: Some(GH_DOCS_URL),
+            retryable: true,
+        }))
     }
 }
 
@@ -100,34 +100,35 @@ fn pi_auth_check_status(
 fn map_pi_auth_check_run(run: &CommandRun) -> PrerequisiteCheckResult {
     let command = Some(run.command.clone());
     if run.timed_out || run.spawn_error.is_some() {
-        return check_result(
-            "pi-auth",
-            "Provider authentication",
-            "warning",
-            "warning",
-            "Pi auth readiness could not complete within the bounded non-interactive check.",
+        return check_result(CheckResultFields {
+            id: "pi-auth",
+            title: "Provider authentication",
+            severity: "warning",
+            status: "warning",
+            explanation:
+                "Pi auth readiness could not complete within the bounded non-interactive check.",
             command,
-            Some(summarize_run(run)),
-            Some("pi"),
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        );
+            output_summary: Some(summarize_run(run)),
+            remediation_command: Some("pi"),
+            docs_url: Some(PI_PROVIDERS_DOCS_URL),
+            retryable: true,
+        });
     }
 
     match parse_pi_auth_check_result(&run.stdout, run.exit_code) {
         Ok(parsed) => pi_auth_check_from_parsed(run, &parsed),
-        Err(err) => check_result(
-            "pi-auth",
-            "Provider authentication",
-            "warning",
-            "warning",
-            "Pi auth readiness returned an unsupported or malformed structured response. Pivan discarded raw output and did not treat credentials as ready.",
+        Err(err) => check_result(CheckResultFields {
+            id: "pi-auth",
+            title: "Provider authentication",
+            severity: "warning",
+            status: "warning",
+            explanation: "Pi auth readiness returned an unsupported or malformed structured response. Pivan discarded raw output and did not treat credentials as ready.",
             command,
-            Some(err),
-            Some("pi"),
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        ),
+            output_summary: Some(err),
+            remediation_command: Some("pi"),
+            docs_url: Some(PI_PROVIDERS_DOCS_URL),
+            retryable: true,
+        }),
     }
 }
 
@@ -217,39 +218,39 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
     let resolution = crate::exec_env::resolve_executable("gh");
     let path_only_known = matches!(resolution, ExecResolution::KnownLocation(_));
     let Some(gh_path) = resolution.path().map(str::to_string) else {
-        return check_result(
-            "gh-auth",
-            "GitHub CLI",
-            "warning",
-            "warning",
-            "GitHub CLI is used for PR and CI workflows. Install Pivan.pkg can install `gh` through an existing Homebrew setup, but `gh auth login` remains an interactive operator-owned step.",
-            Some("which gh".to_string()),
-            Some(crate::managed_git_tools::select("gh").err().unwrap_or_else(|| GH_NOT_FOUND_SUMMARY.to_string())),
-            Some("brew install gh && gh auth login && gh auth setup-git"),
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        );
+        return check_result(CheckResultFields {
+            id: "gh-auth",
+            title: "GitHub CLI",
+            severity: "warning",
+            status: "warning",
+            explanation: "GitHub CLI is used for PR and CI workflows. Install Pivan.pkg can install `gh` through an existing Homebrew setup, but `gh auth login` remains an interactive operator-owned step.",
+            command: Some("which gh".to_string()),
+            output_summary: Some(crate::managed_git_tools::select("gh").err().unwrap_or_else(|| GH_NOT_FOUND_SUMMARY.to_string())),
+            remediation_command: Some("brew install gh && gh auth login && gh auth setup-git"),
+            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+            retryable: true,
+        });
     };
 
     let version = run_command("gh", &["--version"], None, Duration::from_secs(3));
     if !version.success() {
-        return check_result(
-            "gh-auth",
-            "GitHub CLI",
-            "warning",
-            "warning",
-            "GitHub CLI was found, but the bounded version check failed. It is recommended for PR and CI workflows, but not required for the first useful Pivan session.",
-            Some(version.command.clone()),
-            Some(summarize_found_command(
+        return check_result(CheckResultFields {
+            id: "gh-auth",
+            title: "GitHub CLI",
+            severity: "warning",
+            status: "warning",
+            explanation: "GitHub CLI was found, but the bounded version check failed. It is recommended for PR and CI workflows, but not required for the first useful Pivan session.",
+            command: Some(version.command.clone()),
+            output_summary: Some(summarize_found_command(
                 &version,
                 &gh_path,
                 path_only_known,
                 GH_OFF_PATH_NOTE,
             )),
-            Some("brew install gh && gh auth login && gh auth setup-git"),
-            Some(GH_DOCS_URL),
-            true,
-        );
+            remediation_command: Some("brew install gh && gh auth login && gh auth setup-git"),
+            docs_url: Some(GH_DOCS_URL),
+            retryable: true,
+        });
     }
 
     let mut auth = run_command(
@@ -260,67 +261,67 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
     );
     auth.stderr.push_str(&format!("\n{}", version.stdout));
     if auth.success() {
-        check_result(
-            "gh-auth",
-            "GitHub CLI",
-            "warning",
-            "passed",
-            if path_only_known {
+        check_result(CheckResultFields {
+            id: "gh-auth",
+            title: "GitHub CLI",
+            severity: "warning",
+            status: "passed",
+            explanation: if path_only_known {
                 GH_FOUND_OFF_PATH_EXPLANATION
             } else {
                 "GitHub CLI is installed and authenticated for GitHub PR/CI workflows."
             },
-            Some(auth.command.clone()),
-            Some(summarize_found_command(
+            command: Some(auth.command.clone()),
+            output_summary: Some(summarize_found_command(
                 &auth,
                 &gh_path,
                 path_only_known,
                 GH_OFF_PATH_NOTE,
             )),
-            None,
-            Some(GH_DOCS_URL),
-            true,
-        )
+            remediation_command: None,
+            docs_url: Some(GH_DOCS_URL),
+            retryable: true,
+        })
     } else {
-        check_result(
-            "gh-auth",
-            "GitHub CLI",
-            "warning",
-            "warning",
-            if path_only_known {
+        check_result(CheckResultFields {
+            id: "gh-auth",
+            title: "GitHub CLI",
+            severity: "warning",
+            status: "warning",
+            explanation: if path_only_known {
                 "GitHub CLI is installed outside the app launch PATH, but it is not authenticated. PR/CI actions may need terminal setup later."
             } else {
                 "GitHub CLI is installed but not authenticated. PR/CI actions may need terminal setup later."
             },
-            Some(auth.command.clone()),
-            Some(summarize_found_command(
+            command: Some(auth.command.clone()),
+            output_summary: Some(summarize_found_command(
                 &auth,
                 &gh_path,
                 path_only_known,
                 GH_OFF_PATH_NOTE,
             )),
-            Some("gh auth login && gh auth setup-git"),
-            Some(GH_DOCS_URL),
-            true,
-        )
+            remediation_command: Some("gh auth login && gh auth setup-git"),
+            docs_url: Some(GH_DOCS_URL),
+            retryable: true,
+        })
     }
 }
 
 fn check_gui_pi_runtime(resource_dir: Option<&Path>) -> PrerequisiteCheckResult {
     let diagnostics = pi_runtime::diagnostics(resource_dir);
     match pi_runtime::resolve_pi_command(resource_dir) {
-        Ok(command) => check_result(
-            "pi-runtime",
-            "GUI Pi runtime",
-            "required",
-            "passed",
-            if command.source == "bundled" {
+        Ok(command) => check_result(CheckResultFields {
+            id: "pi-runtime",
+            title: "GUI Pi runtime",
+            severity: "required",
+            status: "passed",
+            explanation: if command.source == "bundled" {
                 "GUI RPC sessions will use the bundled pinned Pi CLI by default and execute it with external Node. npm is not required at runtime."
             } else {
                 "GUI RPC sessions are using the explicit system-Pi override for development/testing."
             },
-            Some(command.command_display(&["--version"])),
-            Some(format!(
+            command: Some(command.command_display(&["--version"])),
+            output_summary: Some(format!(
                 "active source: {}; bundled: {} at {}; system: {}; node: {}; npm role: {}",
                 command.source,
                 diagnostics.bundled.status,
@@ -329,10 +330,10 @@ fn check_gui_pi_runtime(resource_dir: Option<&Path>) -> PrerequisiteCheckResult 
                 diagnostics.node.path.as_deref().unwrap_or("not found"),
                 diagnostics.npm_role,
             )),
-            None,
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        ),
+            remediation_command: None,
+            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+            retryable: true,
+        }),
         Err(error) => pi_runtime_unavailable_check(&diagnostics, &error),
     }
 }
@@ -341,56 +342,56 @@ fn check_system_pi_cli() -> PrerequisiteCheckResult {
     let resolution = locate_pi_binary();
     let path_only_known = matches!(resolution, ExecResolution::KnownLocation(_));
     let Some(pi_path) = resolution.path().map(str::to_string) else {
-        return check_result(
-            "system-pi-cli",
-            "System Pi CLI",
-            "warning",
-            "warning",
-            "System Pi is optional for GUI RPC because Pivan uses bundled Pi by default. Install or expose system Pi only for Terminal convenience or PIVAN_PI_RPC_SOURCE=system development/testing.",
-            Some("which pi".to_string()),
-            Some(PI_NOT_FOUND_SUMMARY.to_string()),
-            Some(PI_INSTALL_COMMAND),
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        );
+        return check_result(CheckResultFields {
+            id: "system-pi-cli",
+            title: "System Pi CLI",
+            severity: "warning",
+            status: "warning",
+            explanation: "System Pi is optional for GUI RPC because Pivan uses bundled Pi by default. Install or expose system Pi only for Terminal convenience or PIVAN_PI_RPC_SOURCE=system development/testing.",
+            command: Some("which pi".to_string()),
+            output_summary: Some(PI_NOT_FOUND_SUMMARY.to_string()),
+            remediation_command: Some(PI_INSTALL_COMMAND),
+            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+            retryable: true,
+        });
     };
 
     let run = run_command(&pi_path, &["--version"], None, PI_VERSION_TIMEOUT);
     if run.success() {
-        check_result(
-            "system-pi-cli",
-            "System Pi CLI",
-            "warning",
-            "passed",
-            if path_only_known {
+        check_result(CheckResultFields {
+            id: "system-pi-cli",
+            title: "System Pi CLI",
+            severity: "warning",
+            status: "passed",
+            explanation: if path_only_known {
                 PI_FOUND_OFF_PATH_EXPLANATION
             } else {
                 "System Pi CLI is available for Terminal convenience and explicit PIVAN_PI_RPC_SOURCE=system testing."
             },
-            Some(run.command.clone()),
-            Some(summarize_found_command(
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_found_command(
                 &run,
                 &pi_path,
                 path_only_known,
                 PI_OFF_PATH_NOTE,
             )),
-            None,
-            Some(PI_CLI_DOCS_URL),
-            true,
-        )
+            remediation_command: None,
+            docs_url: Some(PI_CLI_DOCS_URL),
+            retryable: true,
+        })
     } else {
-        check_result(
-            "system-pi-cli",
-            "System Pi CLI",
-            "warning",
-            "warning",
-            "System Pi was found but did not return a version within the bounded check; bundled Pi remains the GUI RPC default.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            Some(PI_INSTALL_COMMAND),
-            Some(PI_CLI_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "system-pi-cli",
+            title: "System Pi CLI",
+            severity: "warning",
+            status: "warning",
+            explanation: "System Pi was found but did not return a version within the bounded check; bundled Pi remains the GUI RPC default.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(&run)),
+            remediation_command: Some(PI_INSTALL_COMMAND),
+            docs_url: Some(PI_CLI_DOCS_URL),
+            retryable: true,
+        })
     }
 }
 
@@ -435,18 +436,19 @@ fn join_bounded_paths(paths: &[String]) -> String {
 
 fn check_workspace_template_drift(workspace_path: Option<&Path>) -> PrerequisiteCheckResult {
     let Some(workspace_path) = workspace_path else {
-        return check_result(
-            "workspace-template",
-            "Workspace template drift",
-            "warning",
-            "pending",
-            "Pivan has not selected a workspace yet, so template drift cannot be checked.",
-            None,
-            None,
-            None,
-            Some(INSTALL_DOCS_URL),
-            true,
-        );
+        return check_result(CheckResultFields {
+            id: "workspace-template",
+            title: "Workspace template drift",
+            severity: "warning",
+            status: "pending",
+            explanation:
+                "Pivan has not selected a workspace yet, so template drift cannot be checked.",
+            command: None,
+            output_summary: None,
+            remediation_command: None,
+            docs_url: Some(INSTALL_DOCS_URL),
+            retryable: true,
+        });
     };
 
     let report = workspace_ops::check_workspace_template_drift(workspace_path);
@@ -478,73 +480,75 @@ fn check_workspace_template_drift(workspace_path: Option<&Path>) -> Prerequisite
                 join_bounded_paths(&report.changed_required_files)
             ));
         }
-        return check_result(
-            "workspace-template",
-            "Workspace template drift",
-            "warning",
-            "warning",
-            "The selected workspace differs from Pivan's app-maintained scaffold for template-owned harness files. This is a non-blocking warning; review the listed files before relying on old workspace helpers.",
-            None,
-            Some(format!(
+        return check_result(CheckResultFields {
+            id: "workspace-template",
+            title: "Workspace template drift",
+            severity: "warning",
+            status: "warning",
+            explanation: "The selected workspace differs from Pivan's app-maintained scaffold for template-owned harness files. This is a non-blocking warning; review the listed files before relying on old workspace helpers.",
+            command: None,
+            output_summary: Some(format!(
                 "checked {} template-owned harness file(s); {}; {}",
                 report.checked_required_file_count,
                 parts.join("; "),
                 extra_summary
             )),
-            Some("Update the workspace harness files from the current Pivan scaffold or app release notes if the warning is unexpected"),
-            Some(INSTALL_DOCS_URL),
-            true,
-        );
+            remediation_command: Some("Update the workspace harness files from the current Pivan scaffold or app release notes if the warning is unexpected"),
+            docs_url: Some(INSTALL_DOCS_URL),
+            retryable: true,
+        });
     }
 
-    check_result(
-        "workspace-template",
-        "Workspace template drift",
-        "warning",
-        "passed",
-        "Template-owned harness files in the selected workspace match Pivan's app-maintained scaffold baseline. Workspace-side extra files are ignored as informational.",
-        None,
-        Some(format!(
+    check_result(CheckResultFields {
+        id: "workspace-template",
+        title: "Workspace template drift",
+        severity: "warning",
+        status: "passed",
+        explanation: "Template-owned harness files in the selected workspace match Pivan's app-maintained scaffold baseline. Workspace-side extra files are ignored as informational.",
+        command: None,
+        output_summary: Some(format!(
             "checked {} template-owned harness file(s); {}",
             report.checked_required_file_count, extra_summary
         )),
-        None,
-        Some(INSTALL_DOCS_URL),
-        true,
-    )
+        remediation_command: None,
+        docs_url: Some(INSTALL_DOCS_URL),
+        retryable: true,
+    })
 }
 
 fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckResult {
     let Some(workspace_path) = workspace_path else {
-        return check_result(
-            "harness-validation",
-            "Harness validation",
-            "required",
-            "pending",
-            "Connect or validate a Pivan workspace before running harness validation.",
-            None,
-            None,
-            Some("Select an existing pivan-workspace folder or confirm the workspace clone flow"),
-            Some(INSTALL_DOCS_URL),
-            true,
-        );
+        return check_result(CheckResultFields {
+            id: "harness-validation",
+            title: "Harness validation",
+            severity: "required",
+            status: "pending",
+            explanation: "Connect or validate a Pivan workspace before running harness validation.",
+            command: None,
+            output_summary: None,
+            remediation_command: Some(
+                "Select an existing pivan-workspace folder or confirm the workspace clone flow",
+            ),
+            docs_url: Some(INSTALL_DOCS_URL),
+            retryable: true,
+        });
     };
 
     let Some(harness_path) =
         crate::app_operations::executable(workspace_path).map(|path| path.display().to_string())
     else {
-        return check_result(
-            "harness-validation",
-            "Harness validation",
-            "required",
-            "failed",
-            "The installed Pivan harness CLI was not found. Reinstall a compatible Install Pivan.pkg before using workspace lifecycle operations.",
-            Some("pivan-harness --version".to_string()),
-            Some("pivan-harness not found on PATH or in known install locations".to_string()),
-            Some("Reinstall the current Pivan unified installer PKG"),
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        );
+        return check_result(CheckResultFields {
+            id: "harness-validation",
+            title: "Harness validation",
+            severity: "required",
+            status: "failed",
+            explanation: "The installed Pivan harness CLI was not found. Reinstall a compatible Install Pivan.pkg before using workspace lifecycle operations.",
+            command: Some("pivan-harness --version".to_string()),
+            output_summary: Some("pivan-harness not found on PATH or in known install locations".to_string()),
+            remediation_command: Some("Reinstall the current Pivan unified installer PKG"),
+            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+            retryable: true,
+        });
     };
 
     let outcome =
@@ -565,31 +569,32 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
         spawn_error: None,
     };
     if run.success() {
-        check_result(
-            "harness-validation",
-            "Harness validation",
-            "required",
-            "passed",
-            "The selected Pivan workspace passed the Pivan harness validation script.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            None,
-            Some(INSTALL_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "harness-validation",
+            title: "Harness validation",
+            severity: "required",
+            status: "passed",
+            explanation: "The selected Pivan workspace passed the Pivan harness validation script.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(&run)),
+            remediation_command: None,
+            docs_url: Some(INSTALL_DOCS_URL),
+            retryable: true,
+        })
     } else {
-        check_result(
-            "harness-validation",
-            "Harness validation",
-            "required",
-            "failed",
-            "Pivan harness validation failed. Fix the reported workspace issue, then retry.",
-            Some(run.command.clone()),
-            Some(summarize_run(&run)),
-            Some("pivan-harness validate-harness"),
-            Some(INSTALL_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "harness-validation",
+            title: "Harness validation",
+            severity: "required",
+            status: "failed",
+            explanation:
+                "Pivan harness validation failed. Fix the reported workspace issue, then retry.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(&run)),
+            remediation_command: Some("pivan-harness validate-harness"),
+            docs_url: Some(INSTALL_DOCS_URL),
+            retryable: true,
+        })
     }
 }
 

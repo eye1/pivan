@@ -61,9 +61,42 @@ pub(in super::super) struct Cycle {
     pub refresh: Option<roots::RefreshFacts>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ScanBinding<P> {
+    workspace: P,
+    generation: u64,
+    repositories: Option<P>,
+    worktrees: Option<P>,
+}
+
+impl<'a> ScanBinding<&'a Path> {
+    fn new(
+        workspace: &'a Path,
+        generation: u64,
+        repositories: Option<&'a Path>,
+        worktrees: Option<&'a Path>,
+    ) -> Self {
+        Self {
+            workspace,
+            generation,
+            repositories,
+            worktrees,
+        }
+    }
+
+    fn owned(self) -> ScanBinding<PathBuf> {
+        ScanBinding {
+            workspace: self.workspace.to_owned(),
+            generation: self.generation,
+            repositories: self.repositories.map(Path::to_owned),
+            worktrees: self.worktrees.map(Path::to_owned),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(in super::super) struct Session {
-    binding: Option<(PathBuf, u64, Option<PathBuf>, Option<PathBuf>)>,
+    binding: Option<ScanBinding<PathBuf>>,
     units: Vec<Unit>,
     rows: [Category; 6],
     shared: roots::SharedMap,
@@ -96,12 +129,18 @@ impl Session {
         }
     }
     fn reset_sweep(&mut self) {
-        let Some((workspace, _, repos, trees)) = &self.binding else {
+        let Some(ScanBinding {
+            workspace,
+            repositories,
+            worktrees,
+            ..
+        }) = &self.binding
+        else {
             return;
         };
         self.units = [
-            repos.clone(),
-            trees.clone(),
+            repositories.clone(),
+            worktrees.clone(),
             Some(workspace.join("epics")),
             Some(workspace.join("artifacts")),
             Some(workspace.join(WORKSPACE_SCRATCH_DIR)),
@@ -529,47 +568,27 @@ impl Session {
         self.units[unit].frames.push(frame);
         Ok(())
     }
-    #[allow(clippy::too_many_arguments)]
     fn cycle_with_budget(
         &mut self,
-        workspace: &Path,
-        generation: u64,
-        repositories: Option<&Path>,
-        worktrees: Option<&Path>,
+        binding: ScanBinding<&Path>,
         cancelled: &AtomicBool,
         max_entries: usize,
         max_time: Duration,
     ) -> Cycle {
         let started = Instant::now();
-        self.cycle_with_clock(
-            workspace,
-            generation,
-            repositories,
-            worktrees,
-            cancelled,
-            max_entries,
-            max_time,
-            || started.elapsed(),
-        )
+        self.cycle_with_clock(binding, cancelled, max_entries, max_time, || {
+            started.elapsed()
+        })
     }
-    #[allow(clippy::too_many_arguments)]
     fn cycle_with_clock(
         &mut self,
-        workspace: &Path,
-        generation: u64,
-        repositories: Option<&Path>,
-        worktrees: Option<&Path>,
+        binding: ScanBinding<&Path>,
         cancelled: &AtomicBool,
         max_entries: usize,
         max_time: Duration,
         elapsed: impl Fn() -> Duration,
     ) -> Cycle {
-        let binding = (
-            workspace.to_owned(),
-            generation,
-            repositories.map(Path::to_owned),
-            worktrees.map(Path::to_owned),
-        );
+        let binding = binding.owned();
         if self.binding.as_ref() != Some(&binding) {
             *self = Self::default();
             self.binding = Some(binding);

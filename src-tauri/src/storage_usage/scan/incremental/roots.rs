@@ -1,6 +1,6 @@
 use super::{
-    io_reason, open_at, pin, Category, Cycle, Directory, Node, Session, Unit, MAX_BYTES,
-    MAX_FRAMES, MAX_PATH,
+    io_reason, open_at, pin, Category, Cycle, Directory, Node, ScanBinding, Session, Unit,
+    MAX_BYTES, MAX_FRAMES, MAX_PATH,
 };
 use accounting::{
     aggregate, Membership, Sample, MAX_DIRECTORY_IDS, MAX_IDENTITIES, MAX_ROOTS,
@@ -214,7 +214,7 @@ struct Walking {
 }
 #[derive(Default)]
 pub(in super::super::super) struct RootSession {
-    binding: Option<(PathBuf, u64, Option<PathBuf>, Option<PathBuf>)>,
+    binding: Option<ScanBinding<PathBuf>>,
     physical_binding: Option<Vec<Option<PhysicalIdentity>>>,
     records: BTreeMap<String, Record>,
     directory_index: Rc<RefCell<DirectoryIndex>>,
@@ -368,7 +368,7 @@ impl RootSession {
         }
         let mut paths = Vec::with_capacity(3);
         if matches!(desc.category, 2 | 3) {
-            let workspace = &self.binding.as_ref().ok_or("catalog-error")?.0;
+            let workspace = &self.binding.as_ref().ok_or("catalog-error")?.workspace;
             paths.push(workspace.join(if desc.category == 2 {
                 "epics"
             } else {
@@ -398,7 +398,7 @@ impl RootSession {
         if desc.category != 5 || desc.container {
             return Ok(None);
         }
-        let Some((workspace, _, _, _)) = &self.binding else {
+        let Some(ScanBinding { workspace, .. }) = &self.binding else {
             return Err("catalog-error");
         };
         if self.category_errors[2].is_some()
@@ -569,10 +569,11 @@ impl RootSession {
                     return None;
                 }
                 *bytes -= 40960;
-                let path = self.binding.as_ref().and_then(|(workspace, _, repos, _)| {
-                    repos
+                let path = self.binding.as_ref().and_then(|binding| {
+                    binding
+                        .repositories
                         .as_ref()
-                        .and_then(|repos| policy::worktree_task(desc, workspace, repos))
+                        .and_then(|repos| policy::worktree_task(desc, &binding.workspace, repos))
                 });
                 self.worktree_hints.insert(key.clone(), (now, mono, path));
             }
@@ -619,7 +620,7 @@ impl RootSession {
         let mut walker = Session {
             binding: Some(binding.clone()),
             retain_completed: true,
-            scratch_root: Some(binding.0.join(WORKSPACE_SCRATCH_DIR)),
+            scratch_root: Some(binding.workspace.join(WORKSPACE_SCRATCH_DIR)),
             rows: std::array::from_fn(|_| Category::empty()),
             frame_limit: Some(frames),
             directory_limit: Some(directories),
@@ -675,10 +676,7 @@ impl RootSession {
         let cache =
             crate::app_paths::pivan_app_support_dir().map(|p| p.join("storage-usage-cache"));
         self.cycle_with_clock(
-            workspace,
-            generation,
-            repositories,
-            worktrees,
+            ScanBinding::new(workspace, generation, repositories, worktrees),
             cancelled,
             || chrono::Utc::now().timestamp_millis(),
             Instant::now,
@@ -686,13 +684,9 @@ impl RootSession {
             cache.as_deref(),
         )
     }
-    #[allow(clippy::too_many_arguments)]
     fn cycle_with_clock(
         &mut self,
-        workspace: &Path,
-        generation: u64,
-        repositories: Option<&Path>,
-        worktrees: Option<&Path>,
+        binding: ScanBinding<&Path>,
         cancelled: &AtomicBool,
         wall_clock: impl Fn() -> i64,
         monotonic: impl Fn() -> Instant,
@@ -724,12 +718,13 @@ impl RootSession {
                 refresh: None,
             };
         }
-        let binding = (
-            workspace.to_owned(),
-            generation,
-            repositories.map(Path::to_owned),
-            worktrees.map(Path::to_owned),
-        );
+        let ScanBinding {
+            workspace,
+            repositories,
+            worktrees,
+            ..
+        } = binding;
+        let owned_binding = binding.owned();
         let mut resolution_error = false;
         let physical: Vec<_> = [Some(workspace), repositories, worktrees]
             .into_iter()
@@ -748,11 +743,11 @@ impl RootSession {
                 })
             })
             .collect();
-        if self.binding.as_ref() != Some(&binding)
+        if self.binding.as_ref() != Some(&owned_binding)
             || (!resolution_error && self.physical_binding.as_ref() != Some(&physical))
         {
             *self = Self::default();
-            self.binding = Some(binding);
+            self.binding = Some(owned_binding);
             self.physical_binding = Some(physical);
             self.cache_status = "memory-only";
             if let Some(path) = cache_dir {
@@ -1181,10 +1176,7 @@ impl RootSession {
             walk.walker.directory_limit = Some(directories);
             walk.walker.shared_limit = Some(shared);
             let result = walk.walker.cycle_with_budget(
-                workspace,
-                generation,
-                repositories,
-                worktrees,
+                binding,
                 cancelled,
                 slice,
                 duration.saturating_sub(started.elapsed()),

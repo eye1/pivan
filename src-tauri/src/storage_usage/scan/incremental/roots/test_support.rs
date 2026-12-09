@@ -1,13 +1,9 @@
 use super::*;
 
 impl RootSession {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn cycle_at(
         &mut self,
-        workspace: &Path,
-        generation: u64,
-        repositories: Option<&Path>,
-        worktrees: Option<&Path>,
+        binding: ScanBinding<&Path>,
         cancelled: &AtomicBool,
         now: i64,
         budget: Option<usize>,
@@ -23,16 +19,6 @@ impl RootSession {
                 .unwrap_or(at)
             })
             .unwrap_or_else(Instant::now);
-        self.cycle_with_clock(
-            workspace,
-            generation,
-            repositories,
-            worktrees,
-            cancelled,
-            || now,
-            || mono,
-            budget,
-            cache_dir,
-        )
+        self.cycle_with_clock(binding, cancelled, || now, || mono, budget, cache_dir)
     }
 }

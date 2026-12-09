@@ -150,17 +150,29 @@ pub fn summarize_found_command(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
+pub struct PiReadinessFacts<'a> {
+    pub pi_path: Option<String>,
+    pub version: Option<String>,
+    pub selected_model: Option<String>,
+    pub model_count: usize,
+    pub agent_dir: &'a str,
+    pub runtime_diagnostics: &'a PiRuntimeDiagnostics,
+    pub checks: Vec<PrerequisiteCheckResult>,
+}
+
 pub fn build_pi_readiness_report(
     outcome: (String, String, Option<String>),
-    pi_path: Option<String>,
-    version: Option<String>,
-    selected_model: Option<String>,
-    model_count: usize,
-    agent_dir: &str,
-    runtime_diagnostics: &PiRuntimeDiagnostics,
-    checks: Vec<PrerequisiteCheckResult>,
+    facts: PiReadinessFacts<'_>,
 ) -> PiReadinessReport {
+    let PiReadinessFacts {
+        pi_path,
+        version,
+        selected_model,
+        model_count,
+        agent_dir,
+        runtime_diagnostics,
+        checks,
+    } = facts;
     let (status, summary, smoke_command) = outcome;
     let setup_log = build_setup_log(&checks);
     PiReadinessReport {
@@ -189,24 +201,24 @@ pub fn pi_runtime_unavailable_check(
     runtime: &PiRuntimeDiagnostics,
     error: &str,
 ) -> PrerequisiteCheckResult {
-    check_result(
-        "pi-runtime",
-        "Pi runtime",
-        "required",
-        "failed",
-        "Pivan starts GUI AI sessions with bundled Pi by default and executes it with external Node; set PIVAN_PI_RPC_SOURCE=system only for deliberate development/testing.",
-        Some("resolve bundled Pi + external node".to_string()),
-        Some(format!(
+    check_result(CheckResultFields {
+        id: "pi-runtime",
+        title: "Pi runtime",
+        severity: "required",
+        status: "failed",
+        explanation: "Pivan starts GUI AI sessions with bundled Pi by default and executes it with external Node; set PIVAN_PI_RPC_SOURCE=system only for deliberate development/testing.",
+        command: Some("resolve bundled Pi + external node".to_string()),
+        output_summary: Some(format!(
             "active source: {}; bundled: {}; node: {}; system: {}; error: {error}",
             runtime.active_source,
             runtime.bundled.status,
             runtime.node.status,
             runtime.system.status,
         )),
-        Some("Install Node.js or reinstall/rebuild Pivan so the bundled Pi resource is present"),
-        Some(UNIFIED_INSTALLER_DOCS_URL),
-        true,
-    )
+        remediation_command: Some("Install Node.js or reinstall/rebuild Pivan so the bundled Pi resource is present"),
+        docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+        retryable: true,
+    })
 }
 
 pub fn pi_runtime_version_check(
@@ -215,18 +227,18 @@ pub fn pi_runtime_version_check(
     runtime: &PiRuntimeDiagnostics,
 ) -> PrerequisiteCheckResult {
     if version_run.success() {
-        check_result(
-            "pi-runtime",
-            "Pi runtime",
-            "required",
-            "passed",
-            if pi_command.source == "bundled" {
+        check_result(CheckResultFields {
+            id: "pi-runtime",
+            title: "Pi runtime",
+            severity: "required",
+            status: "passed",
+            explanation: if pi_command.source == "bundled" {
                 "GUI RPC sessions use the bundled pinned Pi CLI by default, executed with external Node. System Pi remains available only through PIVAN_PI_RPC_SOURCE=system."
             } else {
                 "System Pi override is active for GUI RPC sessions through PIVAN_PI_RPC_SOURCE=system."
             },
-            Some(version_run.command.clone()),
-            Some(format!(
+            command: Some(version_run.command.clone()),
+            output_summary: Some(format!(
                 "{}\nactive source: {}\npi path: {}\nnode: {}\nsystem pi: {}\nnpm role: {}",
                 summarize_run(version_run),
                 pi_command.source,
@@ -235,83 +247,84 @@ pub fn pi_runtime_version_check(
                 runtime.system.path.as_deref().unwrap_or("not found"),
                 runtime.npm_role,
             )),
-            None,
-            Some(PI_CLI_DOCS_URL),
-            true,
-        )
+            remediation_command: None,
+            docs_url: Some(PI_CLI_DOCS_URL),
+            retryable: true,
+        })
     } else {
-        check_result(
-            "pi-runtime",
-            "Pi runtime",
-            "required",
-            "failed",
-            "The active Pi runtime was found, but it did not return a version within the bounded check.",
-            Some(version_run.command.clone()),
-            Some(summarize_run(version_run)),
-            Some("Reinstall/rebuild Pivan or set PIVAN_PI_RPC_SOURCE=system for development testing with a known-good system Pi"),
-            Some(PI_CLI_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "pi-runtime",
+            title: "Pi runtime",
+            severity: "required",
+            status: "failed",
+            explanation: "The active Pi runtime was found, but it did not return a version within the bounded check.",
+            command: Some(version_run.command.clone()),
+            output_summary: Some(summarize_run(version_run)),
+            remediation_command: Some("Reinstall/rebuild Pivan or set PIVAN_PI_RPC_SOURCE=system for development testing with a known-good system Pi"),
+            docs_url: Some(PI_CLI_DOCS_URL),
+            retryable: true,
+        })
     }
 }
 
 pub fn pi_rpc_check(rpc: &RpcModelsRun) -> PrerequisiteCheckResult {
     if rpc.success {
-        check_result(
-            "pi-rpc",
-            "Pi RPC",
-            "required",
-            "passed",
-            "Pi RPC answered a bounded `get_available_models` request without loading project resources.",
-            Some(rpc.command.clone()),
-            Some(rpc.output_summary.clone()),
-            None,
-            Some(PI_CLI_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "pi-rpc",
+            title: "Pi RPC",
+            severity: "required",
+            status: "passed",
+            explanation: "Pi RPC answered a bounded `get_available_models` request without loading project resources.",
+            command: Some(rpc.command.clone()),
+            output_summary: Some(rpc.output_summary.clone()),
+            remediation_command: None,
+            docs_url: Some(PI_CLI_DOCS_URL),
+            retryable: true,
+        })
     } else {
-        check_result(
-            "pi-rpc",
-            "Pi RPC",
-            "required",
-            "failed",
-            "Pi was found, but `pi --mode rpc` could not answer the readiness request.",
-            Some(rpc.command.clone()),
-            Some(rpc.output_summary.clone()),
-            Some("pi --mode rpc"),
-            Some(PI_CLI_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "pi-rpc",
+            title: "Pi RPC",
+            severity: "required",
+            status: "failed",
+            explanation:
+                "Pi was found, but `pi --mode rpc` could not answer the readiness request.",
+            command: Some(rpc.command.clone()),
+            output_summary: Some(rpc.output_summary.clone()),
+            remediation_command: Some("pi --mode rpc"),
+            docs_url: Some(PI_CLI_DOCS_URL),
+            retryable: true,
+        })
     }
 }
 
 pub fn pi_models_check(model_count: usize) -> PrerequisiteCheckResult {
     if model_count > 0 {
-        check_result(
-            "pi-models",
-            "Model catalog",
-            "required",
-            "passed",
-            "Pi returned model catalog entries. Catalog availability is separate from provider credential readiness.",
-            Some("get_available_models".to_string()),
-            Some(format!("{} available model(s); authentication checked separately", model_count)),
-            None,
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "pi-models",
+            title: "Model catalog",
+            severity: "required",
+            status: "passed",
+            explanation: "Pi returned model catalog entries. Catalog availability is separate from provider credential readiness.",
+            command: Some("get_available_models".to_string()),
+            output_summary: Some(format!("{} available model(s); authentication checked separately", model_count)),
+            remediation_command: None,
+            docs_url: Some(PI_PROVIDERS_DOCS_URL),
+            retryable: true,
+        })
     } else {
-        check_result(
-            "pi-models",
-            "Model catalog",
-            "required",
-            "failed",
-            "Pi RPC started, but no available models were returned. In Terminal run `pi`, then use Pi's `/login` flow or configure API-key/provider settings before starting Pivan AI work.",
-            Some("get_available_models".to_string()),
-            Some("0 available models; manual alternatives: configure API-key env vars or ~/.pi/agent/models.json".to_string()),
-            Some("pi"),
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "pi-models",
+            title: "Model catalog",
+            severity: "required",
+            status: "failed",
+            explanation: "Pi RPC started, but no available models were returned. In Terminal run `pi`, then use Pi's `/login` flow or configure API-key/provider settings before starting Pivan AI work.",
+            command: Some("get_available_models".to_string()),
+            output_summary: Some("0 available models; manual alternatives: configure API-key env vars or ~/.pi/agent/models.json".to_string()),
+            remediation_command: Some("pi"),
+            docs_url: Some(PI_PROVIDERS_DOCS_URL),
+            retryable: true,
+        })
     }
 }
 
@@ -336,57 +349,57 @@ pub fn pi_auth_check_from_parsed(
     };
     let details = safe_pi_auth_summary(parsed);
     if run.exit_code != expected_exit {
-        return check_result(
-            "pi-auth",
-            "Provider authentication",
-            "warning",
-            "warning",
-            "Pi auth readiness returned a structured status with an unexpected exit code. Pivan kept the safe status facts but did not treat credentials as ready.",
-            Some(run.command.clone()),
-            Some(format!("{details}; exit code {:?}, expected {:?}", run.exit_code, expected_exit)),
-            Some("pi"),
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        );
+        return check_result(CheckResultFields {
+            id: "pi-auth",
+            title: "Provider authentication",
+            severity: "warning",
+            status: "warning",
+            explanation: "Pi auth readiness returned a structured status with an unexpected exit code. Pivan kept the safe status facts but did not treat credentials as ready.",
+            command: Some(run.command.clone()),
+            output_summary: Some(format!("{details}; exit code {:?}, expected {:?}", run.exit_code, expected_exit)),
+            remediation_command: Some("pi"),
+            docs_url: Some(PI_PROVIDERS_DOCS_URL),
+            retryable: true,
+        });
     }
 
     match parsed.status {
-        PiAuthCheckStatus::Ready => check_result(
-            "pi-auth",
-            "Provider authentication",
-            "warning",
-            "passed",
-            "Pi reports local provider credentials are configured and resolvable without refresh. This does not perform a provider network request.",
-            Some(run.command.clone()),
-            Some(details),
-            None,
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        ),
-        PiAuthCheckStatus::NotReady => check_result(
-            "pi-auth",
-            "Provider authentication",
-            "warning",
-            "warning",
-            "Pi reports the selected provider/model is not locally credential-ready. Use Pi-owned setup in Terminal; Pivan did not read, display, or refresh credentials.",
-            Some(run.command.clone()),
-            Some(details),
-            Some("pi"),
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        ),
-        PiAuthCheckStatus::Invalid => check_result(
-            "pi-auth",
-            "Provider authentication",
-            "warning",
-            "warning",
-            "Pi reports the selected provider/model auth state is invalid. Use Pi-owned setup in Terminal; Pivan did not read, display, or refresh credentials.",
-            Some(run.command.clone()),
-            Some(details),
-            Some("pi"),
-            Some(PI_PROVIDERS_DOCS_URL),
-            true,
-        ),
+        PiAuthCheckStatus::Ready => check_result(CheckResultFields {
+            id: "pi-auth",
+            title: "Provider authentication",
+            severity: "warning",
+            status: "passed",
+            explanation: "Pi reports local provider credentials are configured and resolvable without refresh. This does not perform a provider network request.",
+            command: Some(run.command.clone()),
+            output_summary: Some(details),
+            remediation_command: None,
+            docs_url: Some(PI_PROVIDERS_DOCS_URL),
+            retryable: true,
+        }),
+        PiAuthCheckStatus::NotReady => check_result(CheckResultFields {
+            id: "pi-auth",
+            title: "Provider authentication",
+            severity: "warning",
+            status: "warning",
+            explanation: "Pi reports the selected provider/model is not locally credential-ready. Use Pi-owned setup in Terminal; Pivan did not read, display, or refresh credentials.",
+            command: Some(run.command.clone()),
+            output_summary: Some(details),
+            remediation_command: Some("pi"),
+            docs_url: Some(PI_PROVIDERS_DOCS_URL),
+            retryable: true,
+        }),
+        PiAuthCheckStatus::Invalid => check_result(CheckResultFields {
+            id: "pi-auth",
+            title: "Provider authentication",
+            severity: "warning",
+            status: "warning",
+            explanation: "Pi reports the selected provider/model auth state is invalid. Use Pi-owned setup in Terminal; Pivan did not read, display, or refresh credentials.",
+            command: Some(run.command.clone()),
+            output_summary: Some(details),
+            remediation_command: Some("pi"),
+            docs_url: Some(PI_PROVIDERS_DOCS_URL),
+            retryable: true,
+        }),
     }
 }
 
@@ -484,32 +497,34 @@ pub fn check_github_access(
             (false, true) => "HTTPS/GitHub CLI auth is ready; SSH diagnostics remain visible for the default clone path.",
             (false, false) => unreachable!("handled by outer readiness branch"),
         };
-        return check_result(
-            "github-access",
-            "GitHub access",
-            "required",
-            "passed",
-            transport,
-            Some("ssh -T git@github.com or gh auth status --hostname github.com".to_string()),
-            Some(output_summary),
-            None,
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        );
+        return check_result(CheckResultFields {
+            id: "github-access",
+            title: "GitHub access",
+            severity: "required",
+            status: "passed",
+            explanation: transport,
+            command: Some(
+                "ssh -T git@github.com or gh auth status --hostname github.com".to_string(),
+            ),
+            output_summary: Some(output_summary),
+            remediation_command: None,
+            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+            retryable: true,
+        });
     }
 
-    check_result(
-        "github-access",
-        "GitHub access",
-        "required",
-        "failed",
-        "Pivan needs at least one GitHub transport before startup: SSH authorization for the default clone path, or GitHub CLI authentication for HTTPS-backed Git operations. Pivan never stores GitHub credentials.",
-        Some("ssh -T git@github.com or gh auth status --hostname github.com".to_string()),
-        Some(output_summary),
-        Some("gh auth login && gh auth setup-git"),
-        Some(UNIFIED_INSTALLER_DOCS_URL),
-        true,
-    )
+    check_result(CheckResultFields {
+        id: "github-access",
+        title: "GitHub access",
+        severity: "required",
+        status: "failed",
+        explanation: "Pivan needs at least one GitHub transport before startup: SSH authorization for the default clone path, or GitHub CLI authentication for HTTPS-backed Git operations. Pivan never stores GitHub credentials.",
+        command: Some("ssh -T git@github.com or gh auth status --hostname github.com".to_string()),
+        output_summary: Some(output_summary),
+        remediation_command: Some("gh auth login && gh auth setup-git"),
+        docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+        retryable: true,
+    })
 }
 
 pub fn python_version_is_supported(output: &str) -> bool {
@@ -592,42 +607,42 @@ pub fn default_model_check_status(
     selected_model_found: bool,
 ) -> PrerequisiteCheckResult {
     match selected_model {
-        Some(model) if selected_model_found => check_result(
-            "pi-default-model",
-            "Default model",
-            "warning",
-            "passed",
-            "The configured default provider/model is present in Pi's available model list.",
-            None,
-            Some(model.clone()),
-            None,
-            Some(PI_SETTINGS_DOCS_URL),
-            true,
-        ),
-        Some(model) => check_result(
-            "pi-default-model",
-            "Default model",
-            "warning",
-            "warning",
-            "A default provider/model is configured, but it was not returned by Pi's available model check. In Terminal run `pi`, then use Pi's `/model` picker to select a model that appears in the list.",
-            None,
-            Some(model.clone()),
-            Some("pi"),
-            Some(PI_SETTINGS_DOCS_URL),
-            true,
-        ),
-        None => check_result(
-            "pi-default-model",
-            "Default model",
-            "warning",
-            "pending",
-            "No explicit default provider/model was found in global Pi settings. Pi can still use CLI defaults or prompt for model selection; to configure one, run `pi` in Terminal and use Pi's `/model` picker.",
-            None,
-            Some("missing ~/.pi/agent/settings.json defaultProvider/defaultModel; manual alternative: edit ~/.pi/agent/settings.json with defaultProvider/defaultModel".to_string()),
-            Some("pi"),
-            Some(PI_SETTINGS_DOCS_URL),
-            true,
-        ),
+        Some(model) if selected_model_found => check_result(CheckResultFields {
+            id: "pi-default-model",
+            title: "Default model",
+            severity: "warning",
+            status: "passed",
+            explanation: "The configured default provider/model is present in Pi's available model list.",
+            command: None,
+            output_summary: Some(model.clone()),
+            remediation_command: None,
+            docs_url: Some(PI_SETTINGS_DOCS_URL),
+            retryable: true,
+        }),
+        Some(model) => check_result(CheckResultFields {
+            id: "pi-default-model",
+            title: "Default model",
+            severity: "warning",
+            status: "warning",
+            explanation: "A default provider/model is configured, but it was not returned by Pi's available model check. In Terminal run `pi`, then use Pi's `/model` picker to select a model that appears in the list.",
+            command: None,
+            output_summary: Some(model.clone()),
+            remediation_command: Some("pi"),
+            docs_url: Some(PI_SETTINGS_DOCS_URL),
+            retryable: true,
+        }),
+        None => check_result(CheckResultFields {
+            id: "pi-default-model",
+            title: "Default model",
+            severity: "warning",
+            status: "pending",
+            explanation: "No explicit default provider/model was found in global Pi settings. Pi can still use CLI defaults or prompt for model selection; to configure one, run `pi` in Terminal and use Pi's `/model` picker.",
+            command: None,
+            output_summary: Some("missing ~/.pi/agent/settings.json defaultProvider/defaultModel; manual alternative: edit ~/.pi/agent/settings.json with defaultProvider/defaultModel".to_string()),
+            remediation_command: Some("pi"),
+            docs_url: Some(PI_SETTINGS_DOCS_URL),
+            retryable: true,
+        }),
     }
 }
 
@@ -702,222 +717,222 @@ pub enum GithubSshState {
 
 pub fn evaluate_git(run: &CommandRun) -> PrerequisiteCheckResult {
     if run.success() {
-        check_result(
-            "git",
-            "Git",
-            "required",
-            "passed",
-            "Git is available for cloning and syncing the Pivan workspace.",
-            Some(run.command.clone()),
-            Some(summarize_run(run)),
-            None,
-            Some(INSTALL_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "git",
+            title: "Git",
+            severity: "required",
+            status: "passed",
+            explanation: "Git is available for cloning and syncing the Pivan workspace.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(run)),
+            remediation_command: None,
+            docs_url: Some(INSTALL_DOCS_URL),
+            retryable: true,
+        })
     } else {
-        check_result(
-            "git",
-            "Git",
-            "required",
-            "failed",
-            "Compatible Git is required to clone and sync the workspace. Repair Install Pivan.pkg to restore the managed Homebrew-backed entrypoint.",
-            Some(run.command.clone()),
-            Some(summarize_run(run)),
-            Some("/Library/Pivan/prerequisites/pivan_prereq_setup.sh --install"),
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "git",
+            title: "Git",
+            severity: "required",
+            status: "failed",
+            explanation: "Compatible Git is required to clone and sync the workspace. Repair Install Pivan.pkg to restore the managed Homebrew-backed entrypoint.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(run)),
+            remediation_command: Some("/Library/Pivan/prerequisites/pivan_prereq_setup.sh --install"),
+            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+            retryable: true,
+        })
     }
 }
 
 pub fn evaluate_github_ssh(run: &CommandRun) -> PrerequisiteCheckResult {
     match classify_github_ssh(run) {
-        GithubSshState::Authenticated => check_result(
-            "github-ssh",
-            "GitHub SSH",
-            "warning",
-            "passed",
-            "GitHub SSH authentication is ready for SSH git clone/push operations. SSH remains Pivan's default clone transport.",
-            Some(run.command.clone()),
-            Some(summarize_run(run)),
-            None,
-            Some(GITHUB_SSH_DOCS_URL),
-            true,
-        ),
-        GithubSshState::NotAuthorized => check_result(
-            "github-ssh",
-            "GitHub SSH",
-            "warning",
-            "failed",
-            "GitHub answered over SSH, but your SSH key is not authorized yet (\"Permission denied (publickey)\"). Add your SSH public key to use the default SSH clone path, or use the HTTPS/GitHub CLI path if it is ready. Pivan never changes your SSH keys for you.",
-            Some(run.command.clone()),
-            Some(summarize_run(run)),
-            Some("pbcopy < ~/.ssh/id_ed25519.pub  # then add it at https://github.com/settings/ssh/new"),
-            Some(GITHUB_SSH_DOCS_URL),
-            true,
-        ),
-        GithubSshState::NetworkOrTimeout => check_result(
-            "github-ssh",
-            "GitHub SSH",
-            "warning",
-            "failed",
-            "Couldn't reach github.com over SSH (timed out or network error). SSH clone/push may not work until the network allows port 22, but HTTPS/GitHub CLI access can still satisfy Pivan startup readiness when available. The check is non-interactive and never prompts.",
-            Some(run.command.clone()),
-            Some(summarize_run(run)),
-            Some("ssh -T git@github.com"),
-            Some(GITHUB_SSH_DOCS_URL),
-            true,
-        ),
-        GithubSshState::Unknown => check_result(
-            "github-ssh",
-            "GitHub SSH",
-            "warning",
-            "failed",
-            "GitHub SSH access could not be verified. SSH remains the default clone path, but HTTPS/GitHub CLI access can also satisfy Pivan startup readiness when available. The check is non-interactive and fails instead of prompting. Review the command output, then retry.",
-            Some(run.command.clone()),
-            Some(summarize_run(run)),
-            Some("ssh -T git@github.com"),
-            Some(GITHUB_SSH_DOCS_URL),
-            true,
-        ),
+        GithubSshState::Authenticated => check_result(CheckResultFields {
+            id: "github-ssh",
+            title: "GitHub SSH",
+            severity: "warning",
+            status: "passed",
+            explanation: "GitHub SSH authentication is ready for SSH git clone/push operations. SSH remains Pivan's default clone transport.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(run)),
+            remediation_command: None,
+            docs_url: Some(GITHUB_SSH_DOCS_URL),
+            retryable: true,
+        }),
+        GithubSshState::NotAuthorized => check_result(CheckResultFields {
+            id: "github-ssh",
+            title: "GitHub SSH",
+            severity: "warning",
+            status: "failed",
+            explanation: "GitHub answered over SSH, but your SSH key is not authorized yet (\"Permission denied (publickey)\"). Add your SSH public key to use the default SSH clone path, or use the HTTPS/GitHub CLI path if it is ready. Pivan never changes your SSH keys for you.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(run)),
+            remediation_command: Some("pbcopy < ~/.ssh/id_ed25519.pub  # then add it at https://github.com/settings/ssh/new"),
+            docs_url: Some(GITHUB_SSH_DOCS_URL),
+            retryable: true,
+        }),
+        GithubSshState::NetworkOrTimeout => check_result(CheckResultFields {
+            id: "github-ssh",
+            title: "GitHub SSH",
+            severity: "warning",
+            status: "failed",
+            explanation: "Couldn't reach github.com over SSH (timed out or network error). SSH clone/push may not work until the network allows port 22, but HTTPS/GitHub CLI access can still satisfy Pivan startup readiness when available. The check is non-interactive and never prompts.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(run)),
+            remediation_command: Some("ssh -T git@github.com"),
+            docs_url: Some(GITHUB_SSH_DOCS_URL),
+            retryable: true,
+        }),
+        GithubSshState::Unknown => check_result(CheckResultFields {
+            id: "github-ssh",
+            title: "GitHub SSH",
+            severity: "warning",
+            status: "failed",
+            explanation: "GitHub SSH access could not be verified. SSH remains the default clone path, but HTTPS/GitHub CLI access can also satisfy Pivan startup readiness when available. The check is non-interactive and fails instead of prompting. Review the command output, then retry.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(run)),
+            remediation_command: Some("ssh -T git@github.com"),
+            docs_url: Some(GITHUB_SSH_DOCS_URL),
+            retryable: true,
+        }),
     }
 }
 
 pub fn evaluate_keychain(helper_text: &str) -> PrerequisiteCheckResult {
     if credential_helper_uses_keychain(helper_text) {
-        check_result(
-            "github-keychain",
-            "GitHub keychain access",
-            "warning",
-            "passed",
-            "Your Git stores github.com credentials in the macOS keychain. The first time Git accesses github.com over HTTPS, macOS may ask: \"git-credential-osxkeychain wants to use your confidential information stored in github.com\". This is expected and safe — choose \"Always Allow\" to stop repeated prompts. Pivan never reads or stores your password.",
-            Some("git config --get credential.helper".to_string()),
-            Some(summarize_credential_helper(helper_text)),
-            None,
-            Some(GITHUB_KEYCHAIN_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "github-keychain",
+            title: "GitHub keychain access",
+            severity: "warning",
+            status: "passed",
+            explanation: "Your Git stores github.com credentials in the macOS keychain. The first time Git accesses github.com over HTTPS, macOS may ask: \"git-credential-osxkeychain wants to use your confidential information stored in github.com\". This is expected and safe — choose \"Always Allow\" to stop repeated prompts. Pivan never reads or stores your password.",
+            command: Some("git config --get credential.helper".to_string()),
+            output_summary: Some(summarize_credential_helper(helper_text)),
+            remediation_command: None,
+            docs_url: Some(GITHUB_KEYCHAIN_DOCS_URL),
+            retryable: true,
+        })
     } else {
-        check_result(
-            "github-keychain",
-            "GitHub keychain access",
-            "warning",
-            "passed",
-            "No macOS keychain credential helper is configured for Git, so Pivan setup won't trigger github.com keychain prompts. If you later see a keychain prompt, choosing \"Always Allow\" is safe.",
-            Some("git config --get credential.helper".to_string()),
-            Some(summarize_credential_helper(helper_text)),
-            None,
-            Some(GITHUB_KEYCHAIN_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "github-keychain",
+            title: "GitHub keychain access",
+            severity: "warning",
+            status: "passed",
+            explanation: "No macOS keychain credential helper is configured for Git, so Pivan setup won't trigger github.com keychain prompts. If you later see a keychain prompt, choosing \"Always Allow\" is safe.",
+            command: Some("git config --get credential.helper".to_string()),
+            output_summary: Some(summarize_credential_helper(helper_text)),
+            remediation_command: None,
+            docs_url: Some(GITHUB_KEYCHAIN_DOCS_URL),
+            retryable: true,
+        })
     }
 }
 
 pub fn evaluate_managed_python(program: &str, run: &CommandRun) -> PrerequisiteCheckResult {
     if run.success() && python_version_is_supported(&run.combined_output()) {
-        check_result(
-            "python3",
-            "Pivan-managed Python",
-            "required",
-            "passed",
-            "Pivan-managed Python 3.12 is available for harness helpers and Pi RPC source-repository/worktree context. Subsequent task Bash calls recheck task-local source metadata automatically.",
-            Some(run.command.clone()),
-            Some(summarize_run(run)),
-            None,
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "python3",
+            title: "Pivan-managed Python",
+            severity: "required",
+            status: "passed",
+            explanation: "Pivan-managed Python 3.12 is available for harness helpers and Pi RPC source-repository/worktree context. Subsequent task Bash calls recheck task-local source metadata automatically.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(run)),
+            remediation_command: None,
+            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+            retryable: true,
+        })
     } else {
         let reason = if run.success() {
             "The managed runtime returned an unsupported or malformed version."
         } else {
             "The managed runtime could not complete its version check."
         };
-        check_result(
-            "python3",
-            "Pivan-managed Python",
-            "required",
-            "failed",
-            &format!("{reason} Python 3.12 is required at {program} for harness helpers and Pi RPC source-repository/worktree context. System/PATH Python is not a substitute. Repair or reinstall using Install Pivan.pkg, then choose Retry checks. An app-only rebuild or relaunch does not install this package-owned runtime. Checks never install or repair software."),
-            Some(run.command.clone()),
-            Some(summarize_run(run)),
-            None,
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "python3",
+            title: "Pivan-managed Python",
+            severity: "required",
+            status: "failed",
+            explanation: &format!("{reason} Python 3.12 is required at {program} for harness helpers and Pi RPC source-repository/worktree context. System/PATH Python is not a substitute. Repair or reinstall using Install Pivan.pkg, then choose Retry checks. An app-only rebuild or relaunch does not install this package-owned runtime. Checks never install or repair software."),
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(run)),
+            remediation_command: None,
+            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+            retryable: true,
+        })
     }
 }
 
 pub fn evaluate_node(run: &CommandRun) -> PrerequisiteCheckResult {
     if run.success() && node_version_satisfies_minimum(run.stdout.trim()) {
-        check_result(
-            "node",
-            "Node.js",
-            "required",
-            "passed",
-            "Node.js is available as the external runtime for bundled Pi CLI GUI RPC sessions and for Pivan development workflows.",
-            Some(run.command.clone()),
-            Some(summarize_run(run)),
-            None,
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "node",
+            title: "Node.js",
+            severity: "required",
+            status: "passed",
+            explanation: "Node.js is available as the external runtime for bundled Pi CLI GUI RPC sessions and for Pivan development workflows.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(run)),
+            remediation_command: None,
+            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+            retryable: true,
+        })
     } else if run.success() {
-        check_result(
-            "node",
-            "Node.js",
-            "required",
-            "failed",
-            "Bundled Pi 0.87.1 requires external Node.js 22.19.0 or newer before GUI AI sessions can start.",
-            Some(run.command.clone()),
-            Some(summarize_run(run)),
-            Some("brew install node  # or install Node.js >=22.19.0 with nvm"),
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "node",
+            title: "Node.js",
+            severity: "required",
+            status: "failed",
+            explanation: "Bundled Pi 0.87.1 requires external Node.js 22.19.0 or newer before GUI AI sessions can start.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(run)),
+            remediation_command: Some("brew install node  # or install Node.js >=22.19.0 with nvm"),
+            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+            retryable: true,
+        })
     } else {
-        check_result(
-            "node",
-            "Node.js",
-            "required",
-            "failed",
-            "Node.js was not available to the app. Pivan bundles Pi CLI but intentionally does not bundle Node; install Node.js 22.19.0 or newer or make node visible to Pivan before starting GUI AI sessions.",
-            Some(run.command.clone()),
-            Some(summarize_run(run)),
-            Some("brew install node  # or install Node.js with nvm"),
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "node",
+            title: "Node.js",
+            severity: "required",
+            status: "failed",
+            explanation: "Node.js was not available to the app. Pivan bundles Pi CLI but intentionally does not bundle Node; install Node.js 22.19.0 or newer or make node visible to Pivan before starting GUI AI sessions.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(run)),
+            remediation_command: Some("brew install node  # or install Node.js with nvm"),
+            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+            retryable: true,
+        })
     }
 }
 
 pub fn evaluate_npm(run: &CommandRun) -> PrerequisiteCheckResult {
     if run.success() {
-        check_result(
-            "npm",
-            "npm",
-            "warning",
-            "passed",
-            "npm is available for Pivan development/build workflows and optional terminal/system Pi installation guidance; GUI RPC runtime does not require npm.",
-            Some(run.command.clone()),
-            Some(summarize_run(run)),
-            None,
-            Some(INSTALL_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "npm",
+            title: "npm",
+            severity: "warning",
+            status: "passed",
+            explanation: "npm is available for Pivan development/build workflows and optional terminal/system Pi installation guidance; GUI RPC runtime does not require npm.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(run)),
+            remediation_command: None,
+            docs_url: Some(INSTALL_DOCS_URL),
+            retryable: true,
+        })
     } else {
-        check_result(
-            "npm",
-            "npm",
-            "warning",
-            "warning",
-            "npm was not available to the app. GUI RPC can still use bundled Pi with external Node; npm is only needed for development/build workflows or optional terminal/system Pi installation.",
-            Some(run.command.clone()),
-            Some(summarize_run(run)),
-            Some("brew install node  # npm ships with Node.js"),
-            Some(UNIFIED_INSTALLER_DOCS_URL),
-            true,
-        )
+        check_result(CheckResultFields {
+            id: "npm",
+            title: "npm",
+            severity: "warning",
+            status: "warning",
+            explanation: "npm was not available to the app. GUI RPC can still use bundled Pi with external Node; npm is only needed for development/build workflows or optional terminal/system Pi installation.",
+            command: Some(run.command.clone()),
+            output_summary: Some(summarize_run(run)),
+            remediation_command: Some("brew install node  # npm ships with Node.js"),
+            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+            retryable: true,
+        })
     }
 }
 
@@ -948,19 +963,32 @@ pub struct PiRuntimeIdentity {
     pub pi_path: String,
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn check_result(
-    id: &str,
-    title: &str,
-    severity: &str,
-    status: &str,
-    explanation: &str,
-    command: Option<String>,
-    output_summary: Option<String>,
-    remediation_command: Option<&str>,
-    docs_url: Option<&str>,
-    retryable: bool,
-) -> PrerequisiteCheckResult {
+pub struct CheckResultFields<'a> {
+    pub id: &'a str,
+    pub title: &'a str,
+    pub severity: &'a str,
+    pub status: &'a str,
+    pub explanation: &'a str,
+    pub command: Option<String>,
+    pub output_summary: Option<String>,
+    pub remediation_command: Option<&'a str>,
+    pub docs_url: Option<&'a str>,
+    pub retryable: bool,
+}
+
+pub fn check_result(fields: CheckResultFields<'_>) -> PrerequisiteCheckResult {
+    let CheckResultFields {
+        id,
+        title,
+        severity,
+        status,
+        explanation,
+        command,
+        output_summary,
+        remediation_command,
+        docs_url,
+        retryable,
+    } = fields;
     PrerequisiteCheckResult {
         id: id.to_string(),
         title: title.to_string(),
@@ -976,16 +1004,16 @@ pub fn check_result(
 }
 
 pub fn auth_target_missing() -> PrerequisiteCheckResult {
-    check_result(
-            "pi-auth",
-            "Provider authentication",
-            "warning",
-            "pending",
-            "Provider authentication was not checked because no configured provider/model target was unambiguously present in the model catalog. Pivan will not infer credentials from catalog size.",
-            None,
-            Some("no auth-check target selected; configure a default Pi model/provider to enable local credential readiness diagnostics".to_string()),
-            Some("pi"),
-            Some(PI_SETTINGS_DOCS_URL),
-            true,
-        )
+    check_result(CheckResultFields {
+        id: "pi-auth",
+        title: "Provider authentication",
+        severity: "warning",
+        status: "pending",
+        explanation: "Provider authentication was not checked because no configured provider/model target was unambiguously present in the model catalog. Pivan will not infer credentials from catalog size.",
+        command: None,
+        output_summary: Some("no auth-check target selected; configure a default Pi model/provider to enable local credential readiness diagnostics".to_string()),
+        remediation_command: Some("pi"),
+        docs_url: Some(PI_SETTINGS_DOCS_URL),
+        retryable: true,
+    })
 }

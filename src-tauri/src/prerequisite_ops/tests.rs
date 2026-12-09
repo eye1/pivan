@@ -124,18 +124,18 @@ fn test_summarize_credential_helper_reports_empty_and_configured() {
 }
 
 fn prerequisite_for_transport(id: &str, title: &str, status: &str) -> PrerequisiteCheckResult {
-    check_result(
+    check_result(CheckResultFields {
         id,
         title,
-        "warning",
+        severity: "warning",
         status,
-        "transport fixture",
-        None,
-        None,
-        None,
-        None,
-        true,
-    )
+        explanation: "transport fixture",
+        command: None,
+        output_summary: None,
+        remediation_command: None,
+        docs_url: None,
+        retryable: true,
+    })
 }
 
 #[test]
@@ -411,18 +411,18 @@ fn test_resolve_pi_auth_target_never_selects_first_catalog_item() {
 
 #[test]
 fn test_pi_readiness_outcome_requires_auth_ready_for_ready_status() {
-    let auth_pending = check_result(
-        "pi-auth",
-        "Provider authentication",
-        "warning",
-        "pending",
-        "not checked",
-        None,
-        None,
-        None,
-        None,
-        true,
-    );
+    let auth_pending = check_result(CheckResultFields {
+        id: "pi-auth",
+        title: "Provider authentication",
+        severity: "warning",
+        status: "pending",
+        explanation: "not checked",
+        command: None,
+        output_summary: None,
+        remediation_command: None,
+        docs_url: None,
+        retryable: true,
+    });
     let auth_ready = PrerequisiteCheckResult {
         status: "passed".to_string(),
         ..auth_pending.clone()

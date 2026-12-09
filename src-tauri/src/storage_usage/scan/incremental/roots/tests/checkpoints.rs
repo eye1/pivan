@@ -193,10 +193,7 @@ fn native_checkpoint_process_smoke() {
     }
     let mut session = RootSession::default();
     let cycle = session.cycle_at(
-        &workspace,
-        77,
-        Some(&repos),
-        Some(&trees),
+        ScanBinding::new(&workspace, 77, Some(&repos), Some(&trees)),
         &flag,
         now + if phase == "seed" { 0 } else { 1000 },
         Some(100000),
@@ -232,10 +229,7 @@ fn native_checkpoint_process_smoke() {
         fs::create_dir_all(repos.join("repo00/.git")).unwrap();
         fs::write(repos.join("repo00/new"), vec![2; 8192]).unwrap();
         let replaced = session.cycle_at(
-            &workspace,
-            77,
-            Some(&repos),
-            Some(&trees),
+            ScanBinding::new(&workspace, 77, Some(&repos), Some(&trees)),
             &flag,
             now + 601000,
             Some(100000),

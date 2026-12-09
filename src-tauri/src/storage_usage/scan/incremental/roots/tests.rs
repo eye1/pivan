@@ -48,10 +48,7 @@ impl Fixture {
     }
     fn cycle(&self, s: &mut RootSession, now: i64, budget: usize) -> Cycle {
         s.cycle_at(
-            &self.workspace,
-            1,
-            Some(&self.repos),
-            Some(&self.trees),
+            ScanBinding::new(&self.workspace, 1, Some(&self.repos), Some(&self.trees)),
             &AtomicBool::new(false),
             now,
             Some(budget),
@@ -167,10 +164,7 @@ fn cache_reload_preserves_times_and_corruption_contention_and_aliases_are_bounde
     let path = f._temp.path().canonicalize().unwrap().join("cache");
     let mut first = RootSession::default();
     let cold = first.cycle_at(
-        &f.workspace,
-        1,
-        Some(&f.repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
         &AtomicBool::new(false),
         1_000_000,
         Some(10000),
@@ -186,10 +180,7 @@ fn cache_reload_preserves_times_and_corruption_contention_and_aliases_are_bounde
         .collect::<Vec<_>>();
     let mut second = RootSession::default();
     let warm = second.cycle_at(
-        &f.workspace,
-        2,
-        Some(&f.repos),
-        Some(&f.trees),
+        ScanBinding::new(&f.workspace, 2, Some(&f.repos), Some(&f.trees)),
         &AtomicBool::new(false),
         1_001_000,
         Some(10000),
@@ -271,10 +262,7 @@ fn stable_closed_cost_is_catalog_only_and_active_nested_changes_are_eventually_m
     let path = f._temp.path().canonicalize().unwrap().join("cache");
     let run = |state: &mut RootSession, now: i64| {
         state.cycle_at(
-            &f.workspace,
-            1,
-            Some(&f.repos),
-            Some(&f.trees),
+            ScanBinding::new(&f.workspace, 1, Some(&f.repos), Some(&f.trees)),
             &AtomicBool::new(false),
             now,
             Some(10000),

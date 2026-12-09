@@ -4,7 +4,7 @@ use pivan_domain::readiness::{
     auth_target_missing, build_pi_readiness_report, build_setup_log, check_github_access,
     default_model_check_status, pi_models_check, pi_readiness_outcome, pi_rpc_check,
     pi_runtime_unavailable_check, pi_runtime_version_check, resolve_pi_auth_target, CommandRun,
-    PiAuthTarget, PiReadinessReport, PiRuntimeDiagnostics, PiRuntimeIdentity,
+    PiAuthTarget, PiReadinessFacts, PiReadinessReport, PiRuntimeDiagnostics, PiRuntimeIdentity,
     PrerequisiteCheckReport, PrerequisiteCheckResult, RpcModelsRun,
 };
 
@@ -68,13 +68,15 @@ pub fn run_pi_readiness_check(probes: &impl PiReadinessProbes) -> PiReadinessRep
             checks.push(pi_runtime_unavailable_check(&runtime_diagnostics, &error));
             return build_pi_readiness_report(
                 ("missing".to_string(), error, None),
-                None,
-                None,
-                selected_model,
-                0,
-                &agent_dir_text,
-                &runtime_diagnostics,
-                checks,
+                PiReadinessFacts {
+                    pi_path: None,
+                    version: None,
+                    selected_model,
+                    model_count: 0,
+                    agent_dir: &agent_dir_text,
+                    runtime_diagnostics: &runtime_diagnostics,
+                    checks,
+                },
             );
         }
     };
@@ -97,13 +99,15 @@ pub fn run_pi_readiness_check(probes: &impl PiReadinessProbes) -> PiReadinessRep
                 "Pi was found, but the CLI version check failed.".to_string(),
                 None,
             ),
-            Some(pi_command.pi_path.clone()),
-            version,
-            selected_model,
-            0,
-            &agent_dir_text,
-            &runtime_diagnostics,
-            checks,
+            PiReadinessFacts {
+                pi_path: Some(pi_command.pi_path.clone()),
+                version,
+                selected_model,
+                model_count: 0,
+                agent_dir: &agent_dir_text,
+                runtime_diagnostics: &runtime_diagnostics,
+                checks,
+            },
         );
     }
 
@@ -117,13 +121,15 @@ pub fn run_pi_readiness_check(probes: &impl PiReadinessProbes) -> PiReadinessRep
                 "Pi is installed, but RPC startup/readiness failed.".to_string(),
                 None,
             ),
-            Some(pi_command.pi_path.clone()),
-            version,
-            selected_model,
-            0,
-            &agent_dir_text,
-            &runtime_diagnostics,
-            checks,
+            PiReadinessFacts {
+                pi_path: Some(pi_command.pi_path.clone()),
+                version,
+                selected_model,
+                model_count: 0,
+                agent_dir: &agent_dir_text,
+                runtime_diagnostics: &runtime_diagnostics,
+                checks,
+            },
         );
     }
 
@@ -147,12 +153,14 @@ pub fn run_pi_readiness_check(probes: &impl PiReadinessProbes) -> PiReadinessRep
     );
     build_pi_readiness_report(
         outcome,
-        Some(pi_command.pi_path.clone()),
-        version,
-        selected_model,
-        rpc.model_count,
-        &agent_dir_text,
-        &runtime_diagnostics,
-        checks,
+        PiReadinessFacts {
+            pi_path: Some(pi_command.pi_path.clone()),
+            version,
+            selected_model,
+            model_count: rpc.model_count,
+            agent_dir: &agent_dir_text,
+            runtime_diagnostics: &runtime_diagnostics,
+            checks,
+        },
     )
 }
