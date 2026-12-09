@@ -7,17 +7,17 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import uuid
 
+from git_probe import run_git_probe
 from local_smoke_evidence import PREFIX, raster
 from task_scratch import no_symlink_components, task_scratch_path
 
 
 def git(source, *args):
-    result = subprocess.run(["git", "-C", str(source), *args], text=True, capture_output=True, check=False)
+    result = run_git_probe(source, *args, text=True)
     if result.returncode:
         raise ValueError("source Git probe failed: " + result.stderr.strip())
     return result.stdout.strip()

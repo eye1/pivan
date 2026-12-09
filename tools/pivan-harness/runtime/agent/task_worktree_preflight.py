@@ -7,8 +7,9 @@ import json
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
+
+from git_probe import run_git_probe
 
 
 TASK_STATE = re.compile(
@@ -20,10 +21,7 @@ OPERATIONS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "
 
 
 def git(repo: Path, *args: str) -> bytes:
-    result = subprocess.run(
-        ["git", "-C", str(repo), *args], capture_output=True, check=False,
-        env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
-    )
+    result = run_git_probe(repo, *args, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
     if result.returncode:
         raise ValueError("Git preflight probe failed: " + os.fsdecode(result.stderr)[:400])
     return result.stdout

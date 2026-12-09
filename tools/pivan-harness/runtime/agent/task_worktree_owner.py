@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from atomic_write import write_atomic
+from git_probe import run_git_probe
 from task_scratch import path_identity, same_object, task_workspace
 
 
@@ -17,8 +17,7 @@ NAME = "pivan-task-owner-v1.json"
 
 def git(path, *args):
     from task_retention_progress import probe_timeout
-    result = subprocess.run(["git", "-C", str(path), *args], text=True, capture_output=True,
-                            check=False, timeout=probe_timeout("ownership"))
+    result = run_git_probe(path, *args, text=True, timeout=probe_timeout("ownership"))
     if result.returncode:
         raise ValueError("Git ownership probe failed: " + result.stderr.strip()[:500])
     return result.stdout.strip()

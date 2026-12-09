@@ -9,6 +9,7 @@ import stat
 import threading
 
 from atomic_write import PersistedWriteError as PersistedWriteError, write_atomic
+from git_probe import run_git_probe
 from task_resource_fence import admission
 from task_scratch import (ACTIVE_DISPATCHER_STATES, WORKSPACE_SCRATCH_DIR, task_workspace,
                           no_symlink_components, TASK_ID, EPIC_ID)
@@ -23,10 +24,9 @@ def git(workspace, *args, index=None):
         env["GIT_INDEX_FILE"] = str(index)
     env = managed_tools.helper_git_environment(env, private_index=index is not None)
     try:
-        result = subprocess.run(
-            ["git", "-C", str(workspace), "-c", "core.fsmonitor=false",
-             "-c", "core.untrackedCache=false", *args],
-            env=env, capture_output=True, timeout=120,
+        result = run_git_probe(
+            workspace, "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
+            *args, env=env, timeout=120,
         )
     except subprocess.TimeoutExpired as error:
         raise ValueError(f"Git {args[0]} timed out; inspect retained state before retrying.") from error
