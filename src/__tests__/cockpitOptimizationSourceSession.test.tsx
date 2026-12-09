@@ -4,7 +4,7 @@ import { useCockpitWidgetAnalysisAction } from "../features/cockpit/hooks/useCoc
 import { useOpenPiSession } from "../features/session-launch/hooks/usePiSessionShellActions";
 import type { PiSessionShellContextValue } from "../features/session-launch/hooks/usePiSessionShell";
 import { piRpcSendInput, piRpcStartSession } from "../services/piRpc";
-import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
+import { inferTaskForResumedPiSession } from "../features/session-launch/model/piSessionTaskInference";
 import { summaryRefreshed } from "../features/workspace/state/workspaceSlice";
 import { makePivanTask, makePivanWorkspaceWithTasks } from "./factories/index";
 import {

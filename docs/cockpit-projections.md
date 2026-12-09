@@ -27,9 +27,10 @@ workflow bus. The root type barrel retains only consumed
 compatibility exports; new inward contracts use leaf shared types.
 
 Session interaction owns `AiTraceControl`/`MessageTraceControl`. These components express
-an inspection callback, not Cockpit navigation, and do not import Cockpit UI. Shared legacy task-association/inference helpers serve launch/resume and
-receipt composition; they are not duplicated inside Cockpit. Cockpit's artifact renderers import their own parser directly; shared document
-parsers serve other consumers without an aggregate compatibility barrel.
+an inspection callback, not Cockpit navigation, and do not import Cockpit UI.
+Session launch owns legacy task association and inference; Cockpit imports only its
+public guided-session predicate. Cockpit's artifact renderers import their own parser
+directly; shared document parsers serve other consumers without a compatibility barrel.
 
 The outer header accepts a thin session-control slot. The far-right
 Tool-boundary guard checkbox consumes the session-interaction owner, not task
