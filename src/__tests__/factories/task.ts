@@ -7,6 +7,7 @@ export function makeTaskSummary(overrides: Partial<TaskSummary> = {}): TaskSumma
     path: "/ws/epics/E0001-test/T0001-test",
     hasChecklist: true,
     hasTechSpec: false,
+    frictionEntryCount: null,
     statusText: "🟡 In progress",
     progressText: "50%",
     progressPercent: 50,

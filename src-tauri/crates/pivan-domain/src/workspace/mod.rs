@@ -58,6 +58,7 @@ pub struct TaskSummary {
     pub path: String,
     pub has_checklist: bool,
     pub has_tech_spec: bool,
+    pub friction_entry_count: Option<u32>,
     pub status_text: Option<String>,
     pub progress_text: Option<String>,
     pub progress_percent: Option<u8>,

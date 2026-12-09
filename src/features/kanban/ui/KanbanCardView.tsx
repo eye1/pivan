@@ -9,6 +9,7 @@ import {
   type StartDispatcherHandler,
 } from "./kanbanBoardUi";
 import type { KanbanCard } from "../model/kanbanBoard";
+import { shouldShowFrictionBadge } from "../model/frictionBadge";
 import { deriveKanbanSessionTraceability } from "../model/kanbanScheduler";
 import { piSessionStatusClass } from "../../session-launch/domain/shellModel";
 import { useAppSelector } from "../../../store/hooks";
@@ -24,13 +25,22 @@ function KanbanBadge({
   children,
   tone = "neutral",
   className = "",
+  label,
 }: {
   children: ReactNode;
   tone?: string;
   className?: string;
+  label?: string;
 }) {
   return (
-    <span className={["kanban-badge", tone, className].filter(Boolean).join(" ")}>{children}</span>
+    <span
+      className={["kanban-badge", tone, className].filter(Boolean).join(" ")}
+      role={label ? "note" : undefined}
+      title={label}
+      aria-label={label}
+    >
+      {children}
+    </span>
   );
 }
 function DispatcherSessionDot({
@@ -122,6 +132,7 @@ export function CardSignalBadges({
   const openPrs = isDoneTask(card.task)
     ? recordedOpenPullRequests(card.metadata?.repositories ?? [])
     : [];
+  const frictionCount = card.task.frictionEntryCount ?? 0;
   const deliveryExplanation = `Done · PR open — ${openPrs.join(", ")} locally recorded open, not newly verified against GitHub. Completion and acknowledgement do not imply merge.`;
   const traceability = deriveKanbanSessionTraceability(
     card.task,
@@ -165,6 +176,13 @@ export function CardSignalBadges({
       ) : null}
       {card.metadata?.warnings.length ? (
         <KanbanBadge tone="danger">metadata warning</KanbanBadge>
+      ) : null}
+      {shouldShowFrictionBadge(card.task) ? (
+        <KanbanBadge
+          label={`${frictionCount} friction ${frictionCount === 1 ? "entry" : "entries"} recorded`}
+        >
+          friction · {frictionCount}
+        </KanbanBadge>
       ) : null}
     </>
   );

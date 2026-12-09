@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import sharedCases from "../../test-fixtures/friction-entries.json";
 import {
   countFrictionEntries,
   parseFrictionEntries,
@@ -8,6 +9,10 @@ import {
 const heading = "### 2026-09-06 08:10 — Finding";
 
 describe("countFrictionEntries", () => {
+  it.each(sharedCases)("matches the native summary: $name", ({ content, count }) => {
+    expect(countFrictionEntries(content)).toBe(count);
+  });
+
   it("retains all introductory markdown without changing canonical bodies or count", () => {
     const intro =
       "← [checklist](checklist.md)\n# Friction — Task\n\nKeep this context.\n```md\n" +

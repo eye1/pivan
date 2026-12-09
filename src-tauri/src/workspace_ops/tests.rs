@@ -1181,6 +1181,75 @@ fn test_scan_workspace_with_epic_and_tasks() {
 }
 
 #[test]
+fn test_scan_workspace_matches_shared_cockpit_friction_cases() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        name: String,
+        content: String,
+        count: u32,
+    }
+
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("../../../test-fixtures/friction-entries.json")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let task_dir = dir.path().join("epics/E0007-demo/T0001-sample");
+    fs::create_dir_all(&task_dir).unwrap();
+    let friction = task_dir.join("friction.md");
+    for case in cases {
+        fs::write(&friction, case.content).unwrap();
+        let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
+        assert_eq!(
+            summary.epics[0].tasks[0].friction_entry_count,
+            Some(case.count),
+            "{}",
+            case.name
+        );
+    }
+}
+
+#[test]
+fn test_scan_workspace_counts_only_readable_regular_friction_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let task_dir = dir.path().join("epics/E0007-demo/T0001-sample");
+    fs::create_dir_all(&task_dir).unwrap();
+    let friction = task_dir.join("friction.md");
+    let count = || {
+        let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
+        summary.epics[0].tasks[0].friction_entry_count
+    };
+    assert_eq!(count(), None);
+
+    fs::write(&friction, "# Friction\n").unwrap();
+    assert_eq!(count(), Some(0));
+    let entry = "### 2026-12-09 12:00 — One\n";
+    fs::write(&friction, entry).unwrap();
+    assert_eq!(count(), Some(1));
+
+    fs::write(&friction, [0xff]).unwrap();
+    assert_eq!(count(), None);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&friction)
+        .unwrap()
+        .set_len(pivan_domain::workspace::files::MAX_PREVIEW_FILE_SIZE + 1)
+        .unwrap();
+    assert_eq!(count(), None);
+
+    fs::remove_file(&friction).unwrap();
+    fs::create_dir(&friction).unwrap();
+    assert_eq!(count(), None);
+
+    #[cfg(unix)]
+    {
+        fs::remove_dir(&friction).unwrap();
+        let target = task_dir.join("target.md");
+        fs::write(&target, entry).unwrap();
+        std::os::unix::fs::symlink(&target, &friction).unwrap();
+        assert_eq!(count(), None);
+    }
+}
+
+#[test]
 fn test_scan_workspace_reads_task_creator_metadata_from_checklist() {
     let dir = tempfile::tempdir().unwrap();
     fs::create_dir(dir.path().join("epics")).unwrap();

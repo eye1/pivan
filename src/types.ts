@@ -49,6 +49,7 @@ export type TaskSummary = {
   path: string;
   hasChecklist: boolean;
   hasTechSpec?: boolean;
+  frictionEntryCount?: number | null;
   artifactRoot?: string | null;
   statusText: string | null;
   progressText: string | null;

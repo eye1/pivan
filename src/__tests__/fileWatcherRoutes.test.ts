@@ -200,20 +200,18 @@ describe("computeFileWatchRoutes", () => {
           .refreshWorkspaceSummary,
       ).toBe(true);
       expect(
-        computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0001-sample/T0001-task/friction.md`),
-          state(),
-        ).refreshWorkspaceSummary,
+        computeFileWatchRoutes(fileEvent(`${ROOT}/friction.md`), state()).refreshWorkspaceSummary,
       ).toBe(false);
     });
 
     it.each(["changed", "deleted"] as const)(
-      "invalidates successor display inputs on %s without requesting local CI",
+      "invalidates task display inputs on %s without requesting local CI",
       (kind) => {
         for (const path of [
           ".pivan/task-successors/ledger.json",
           "epics/E0001-sample/T0001-task/.lock",
           "epics/E0001-sample/T0001-task/tech-spec.md",
+          "epics/E0001-sample/T0001-task/friction.md",
         ]) {
           const routes = computeFileWatchRoutes(fileEvent(`${ROOT}/${path}`, kind), state());
           expect(routes.refreshWorkspaceSummary).toBe(true);

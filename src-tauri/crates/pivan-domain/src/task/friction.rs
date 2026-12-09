@@ -1,0 +1,66 @@
+pub fn count_entries(content: &str) -> u32 {
+    let mut fence = None;
+    let mut count = 0;
+    for line in content.lines() {
+        let delimiter = fence_delimiter(line);
+        if let Some((marker, length)) = fence {
+            if delimiter.is_some_and(|(m, n, rest)| {
+                m == marker && n >= length && rest.chars().all(markdown_whitespace)
+            }) {
+                fence = None;
+            }
+        } else if let Some((marker, length, _)) =
+            delimiter.filter(|(marker, _, rest)| *marker == b'~' || !rest.contains('`'))
+        {
+            fence = Some((marker, length));
+        } else if is_entry_heading(line) {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn fence_delimiter(line: &str) -> Option<(u8, usize, &str)> {
+    let trimmed = line.trim_start_matches(' ');
+    if line.len() - trimmed.len() > 3 {
+        return None;
+    }
+    let marker = *trimmed.as_bytes().first()?;
+    if !matches!(marker, b'`' | b'~') {
+        return None;
+    }
+    let length = trimmed.bytes().take_while(|byte| *byte == marker).count();
+    let rest = &trimmed[length..];
+    (length >= 3 && !rest.contains(['\r', '\u{2028}', '\u{2029}']))
+        .then_some((marker, length, rest))
+}
+
+fn is_entry_heading(line: &str) -> bool {
+    let Some(rest) = line.strip_prefix("### ") else {
+        return false;
+    };
+    let Some(stamp) = rest.get(..16) else {
+        return false;
+    };
+    stamp
+        .bytes()
+        .zip(b"dddd-dd-dd dd:dd")
+        .all(|(byte, expected)| {
+            if *expected == b'd' {
+                byte.is_ascii_digit()
+            } else {
+                byte == *expected
+            }
+        })
+        && rest[16..].strip_prefix(" — ").is_some_and(|title| {
+            title
+                .chars()
+                .next()
+                .is_some_and(|ch| !markdown_whitespace(ch))
+                && !title.contains(['\r', '\u{2028}', '\u{2029}'])
+        })
+}
+
+fn markdown_whitespace(ch: char) -> bool {
+    (ch.is_whitespace() && ch != '\u{0085}') || ch == '\u{feff}'
+}

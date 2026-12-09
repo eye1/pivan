@@ -36,6 +36,11 @@ impl WorkspaceCatalog for Catalog {
     fn path_is_symlink(&self, path: &Path) -> bool {
         self.symlinks.contains(path)
     }
+    fn read_friction_text(&self, path: &Path) -> Option<String> {
+        (!self.path_is_symlink(path))
+            .then(|| self.read_text(path))
+            .flatten()
+    }
     fn sorted_directories(&self, path: &Path) -> Result<Vec<Directory>, String> {
         if self.failures.contains(path) {
             return Err("catalog enumeration refused".into());
@@ -88,13 +93,17 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
         "## Stub notice",
     );
     catalog.file("/ws/epics/E0001-example/T0001-example/.lock", "malformed");
+    catalog.file(
+        "/ws/epics/E0001-example/T0001-example/friction.md",
+        "### 2026-12-09 12:00 — One\n```\n### 2026-12-09 12:01 — Not an entry\n```\n### 2026-12-09 12:02 — Two",
+    );
     catalog.file("/repos/example/.git", "gitdir: elsewhere");
     let before = catalog.files.clone();
     let summary = scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/repos")).unwrap();
     let json = serde_json::to_value(summary).unwrap();
     let expected: serde_json::Value = serde_json::from_str(r#"{
         "id":"T0001","slug":"example","path":"/ws/epics/E0001-example/T0001-example",
-        "hasChecklist":true,"hasTechSpec":false,"statusText":"🟡 Not started","progressText":"0%","progressPercent":0,
+        "hasChecklist":true,"hasTechSpec":false,"frictionEntryCount":2,"statusText":"🟡 Not started","progressText":"0%","progressPercent":0,
         "taskCreationState":"creating","createdBy":null,"createdDate":null,"completedAt":null,"terminalAt":null,
         "goalText":"Keep bytes","whatsLeftText":null,"notesText":null,"planGoalText":null,"planSummaryText":null,"briefSources":{"goalText":"Keep bytes","notesText":null,"planGoalText":null,"planSummaryText":null},"lock":null,"kanban":null
     }"#).unwrap();
@@ -104,6 +113,10 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
         "finalized"
     );
     assert_eq!(json["epics"][0]["tasks"][1]["hasChecklist"], false);
+    assert_eq!(
+        json["epics"][0]["tasks"][1]["frictionEntryCount"],
+        serde_json::Value::Null
+    );
     assert_eq!(json["repos"][0]["isGitRepo"], true);
     assert_eq!(json["repositoriesRoot"], "/repos");
     assert_eq!(catalog.files, before);

@@ -13,7 +13,7 @@ use metadata::{
     read_task_brief_sources, read_task_created_by, read_task_created_date,
     read_task_creation_state, read_task_lock, read_task_status, TaskRead,
 };
-use pivan_domain::task::{identity, metadata::split_prefixed_name};
+use pivan_domain::task::{friction, identity, metadata::split_prefixed_name};
 use pivan_domain::workspace::{
     EpicSummary, RepoSummary, TaskSummary, WorkspaceCurrentUser, WorkspaceSummary,
 };
@@ -30,6 +30,7 @@ pub trait WorkspaceCatalog: TaskRead {
     fn path_is_directory(&self, path: &Path) -> bool;
     fn path_is_file(&self, path: &Path) -> bool;
     fn path_is_symlink(&self, path: &Path) -> bool;
+    fn read_friction_text(&self, path: &Path) -> Option<String>;
     fn sorted_directories(&self, path: &Path) -> Result<Vec<Directory>, String>;
     fn current_user(&self, root: &Path) -> WorkspaceCurrentUser;
     fn historical_paths(&self, root: &Path) -> Result<BTreeMap<String, String>, String>;
@@ -161,6 +162,9 @@ fn scan_tasks(
             path: task_path.display().to_string(),
             has_checklist,
             has_tech_spec,
+            friction_entry_count: catalog
+                .read_friction_text(&task_path.join("friction.md"))
+                .map(|content| friction::count_entries(&content)),
             status_text,
             progress_text,
             progress_percent,
