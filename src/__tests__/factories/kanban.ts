@@ -13,6 +13,32 @@ export function makeKanbanGuardrail(overrides: Partial<KanbanGuardrail> = {}): K
   };
 }
 
+export function makeKanbanScheduler(
+  overrides: Partial<NonNullable<KanbanMetadata["scheduler"]>> = {},
+): NonNullable<KanbanMetadata["scheduler"]> {
+  return {
+    runState: "running",
+    runId: "saved-run",
+    attempt: 1,
+    controller: "fixture",
+    taskPath: "/fixture/task",
+    version: null,
+    piSession: null,
+    piSessionName: null,
+    piSessionPath: null,
+    continuationOf: null,
+    executionModel: null,
+    sessionCostUsd: null,
+    started: null,
+    lastHeartbeat: null,
+    pauseRequested: null,
+    stopRequested: null,
+    stopReason: null,
+    lastOutcome: null,
+    ...overrides,
+  };
+}
+
 export function makeKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return {
     schemaVersion: 1,

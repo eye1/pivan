@@ -465,6 +465,8 @@ pub struct KanbanMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_implementation_pivan_version: Option<String>,
     pub warnings: Vec<String>,
+    #[serde(skip)]
+    pub read_warnings: Vec<String>,
     pub historical_execution_evidence: Vec<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_ci: Option<KanbanRemoteCi>,
@@ -548,6 +550,7 @@ impl KanbanMetadata {
             planner_model: None,
             first_implementation_pivan_version: None,
             warnings: Vec::new(),
+            read_warnings: Vec::new(),
             historical_execution_evidence: Vec::new(),
             remote_ci: None,
         }
@@ -1240,7 +1243,7 @@ pub fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
             Ok(()) => metadata,
             Err(error) => {
                 let mut invalid = KanbanMetadata::empty();
-                invalid.warnings.push(format!(
+                invalid.read_warnings.push(format!(
                     "Invalid schemaVersion 1 kanban.json: {error}; run pivan-harness kanban-json-validate"
                 ));
                 invalid
@@ -1253,7 +1256,7 @@ pub fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
             } else {
                 String::new()
             };
-            metadata.warnings.push(format!(
+            metadata.read_warnings.push(format!(
                 "Could not parse schemaVersion 1 kanban.json: {error}{help}"
             ));
             metadata
@@ -1299,7 +1302,7 @@ pub fn apply_checklist_pr_fallback(
         })
         .or_else(|| (metadata.repositories.len() == 1).then_some(0));
     let Some(repository_index) = repository_index else {
-        metadata.warnings.push(format!(
+        metadata.read_warnings.push(format!(
             "Checklist PR fallback could not identify one repository for {pr_value}"
         ));
         return;

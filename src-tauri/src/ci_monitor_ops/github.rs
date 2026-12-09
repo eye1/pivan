@@ -92,6 +92,87 @@ fn run_gh_command(action: &str, args: &[&str], cwd: Option<&Path>) -> Result<Out
         .map_err(|error| gh_spawn_error_message(action, &resolution, &error))
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PullRequestState {
+    state: String,
+    pr_number: u64,
+    pr_url: String,
+    checked_at: String,
+}
+
+#[derive(serde::Deserialize)]
+struct GhPullRequestState {
+    state: String,
+    number: u64,
+    url: String,
+}
+
+fn positive_pr_number(value: &str) -> Option<u64> {
+    if !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    value.parse().ok().filter(|number| *number > 0)
+}
+
+fn github_pr_number(url: &str) -> Option<u64> {
+    let mut parts = url.strip_prefix("https://github.com/")?.split('/');
+    let valid_name = |name: &str| {
+        !matches!(name, "" | "." | "..")
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+    };
+    if !valid_name(parts.next()?) || !valid_name(parts.next()?) || parts.next()? != "pull" {
+        return None;
+    }
+    let number = positive_pr_number(parts.next()?)?;
+    parts.next().is_none().then_some(number)
+}
+
+pub(crate) fn query_pull_request_state(
+    pr_ref: String,
+    repo_path: Option<String>,
+) -> Result<PullRequestState, String> {
+    let reference = pr_ref.trim();
+    let number_ref = reference.strip_prefix('#').unwrap_or(reference);
+    let cwd = repo_path
+        .as_deref()
+        .map(Path::new)
+        .filter(|path| path.is_absolute());
+    let (reference, expected_number, cwd) = if let Some(number) = github_pr_number(reference) {
+        (reference, number, None)
+    } else if let Some(number) = positive_pr_number(number_ref) {
+        let cwd =
+            cwd.ok_or_else(|| "No local Git repository matches this PR number".to_string())?;
+        (number_ref, number, Some(cwd))
+    } else {
+        return Err("PR reference must be a positive number or a GitHub pull request URL".into());
+    };
+    let output = run_gh_command(
+        "gh pr view",
+        &["pr", "view", reference, "--json", "number,url,state"],
+        cwd,
+    )?;
+    if !output.status.success() {
+        return Err(gh_command_failure_message(
+            "gh pr view",
+            &String::from_utf8_lossy(&output.stderr),
+        ));
+    }
+    let pr: GhPullRequestState = serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("Could not read GitHub PR state: {error}"))?;
+    if pr.number != expected_number || github_pr_number(&pr.url) != Some(expected_number) {
+        return Err("GitHub returned an unexpected PR identity".into());
+    }
+    Ok(PullRequestState {
+        state: pr.state,
+        pr_number: pr.number,
+        pr_url: pr.url,
+        checked_at: now_iso_string(),
+    })
+}
+
 pub(crate) fn query_pr_ci_status(
     pr_ref: String,
     repo_path: Option<String>,

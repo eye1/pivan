@@ -140,7 +140,11 @@ fn scan_tasks(
             .as_ref()
             .and_then(|path| read_optional_section(catalog, path, "Approach"));
         let lock = read_task_lock(catalog, &task_path.join(".lock"));
-        let kanban = metadata::read_task_kanban_metadata(catalog, &task_path);
+        let mut kanban = metadata::read_task_kanban_metadata(catalog, &task_path);
+        let kanban_read_warnings = kanban
+            .as_mut()
+            .map(|metadata| std::mem::take(&mut metadata.read_warnings))
+            .unwrap_or_default();
         let task_creation_state =
             read_task_creation_state(catalog, &checklist_path, plan_path.as_deref());
         let created_by = if has_checklist {
@@ -185,6 +189,7 @@ fn scan_tasks(
             ),
             lock,
             kanban,
+            kanban_read_warnings,
         });
     }
 

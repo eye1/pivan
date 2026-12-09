@@ -18,7 +18,11 @@ fn canonical_coverage_wire_parity_and_preservation() {
         let mut value = wire["metadata"].clone();
         value["remoteCi"]["runHistory"][0]["coverage"] = witness.clone();
         let parsed = parse_kanban_metadata(&value.to_string());
-        assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
+        assert!(
+            parsed.read_warnings.is_empty(),
+            "{:?}",
+            parsed.read_warnings
+        );
         assert_eq!(serde_json::to_value(&parsed).unwrap(), value);
         assert_eq!(
             parsed.implementation_started_at.as_deref(),
@@ -36,13 +40,17 @@ fn canonical_coverage_wire_parity_and_preservation() {
     .unwrap();
     delegated["remoteCi"]["runHistory"][0]["mergeError"] = json!("retained failure");
     let parsed = parse_kanban_metadata(&delegated.to_string());
-    assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
+    assert!(
+        parsed.read_warnings.is_empty(),
+        "{:?}",
+        parsed.read_warnings
+    );
     assert_eq!(serde_json::to_value(parsed).unwrap(), delegated);
     for witness in wire["invalid"].as_array().unwrap() {
         let mut value = wire["metadata"].clone();
         value["remoteCi"]["runHistory"][0]["coverage"] = witness.clone();
         let parsed = parse_kanban_metadata(&value.to_string());
-        assert!(!parsed.warnings.is_empty(), "accepted {witness}");
+        assert!(!parsed.read_warnings.is_empty(), "accepted {witness}");
         assert!(parsed.implementation_started_at.is_none());
     }
     for level in ["top", "history"] {
@@ -53,7 +61,7 @@ fn canonical_coverage_wire_parity_and_preservation() {
             value["remoteCi"]["runHistory"][0]["unexpected"] = json!(true);
         }
         let parsed = parse_kanban_metadata(&value.to_string());
-        assert!(parsed.warnings.is_empty());
+        assert!(parsed.read_warnings.is_empty());
         assert_eq!(serde_json::to_value(parsed).unwrap(), value);
     }
     let mut value = wire["metadata"].clone();
@@ -127,11 +135,13 @@ fn coverage_scan_preserves_timing_and_rescans_only_explicit_cost_update() {
         value["remoteCi"]["runHistory"][0]["coverage"] = Value::Null;
         fs::write(&path, value.to_string()).unwrap();
         let rejected = scan(root.path());
-        assert!(!rejected["epics"][0]["tasks"][0]["kanban"]["warnings"]
+        let rejected_task = &rejected["epics"][0]["tasks"][0];
+        assert_eq!(rejected_task["kanban"]["warnings"], json!([]));
+        assert!(!rejected_task["kanbanReadWarnings"]
             .as_array()
             .unwrap()
             .is_empty());
-        assert!(rejected["epics"][0]["tasks"][0]["kanban"]["implementationStartedAt"].is_null());
+        assert!(rejected_task["kanban"]["implementationStartedAt"].is_null());
         assert_eq!(
             fs::read_to_string(task.join("checklist.md")).unwrap(),
             "## Status: ✅ Done"

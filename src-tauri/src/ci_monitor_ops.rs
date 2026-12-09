@@ -2,7 +2,7 @@ mod delivery;
 pub(crate) use delivery::deliver_snapshot;
 mod github;
 mod scheduler;
-pub(crate) use github::query_pr_ci_status;
+pub(crate) use github::{query_pr_ci_status, query_pull_request_state, PullRequestState};
 use pivan_application::ci_monitor::{self as application, LocalCheck, Monitor};
 use pivan_domain::ci_monitor::CiMonitorTaskCandidate;
 #[cfg(test)]

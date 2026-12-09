@@ -1,6 +1,13 @@
 import type { TaskSummary } from "../../../types";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 
+const CLOSED_BADGE_WINDOW_MS = 72 * 60 * 60 * 1000;
+
+export function closedWithinBadgeWindow(task: TaskSummary, nowMs: number): boolean {
+  const terminalAt = readTaskTerminalTimestamp(task);
+  return terminalAt !== null && terminalAt >= nowMs - CLOSED_BADGE_WINDOW_MS;
+}
+
 function parseTerminalSummaryTime(value: string | null | undefined): number | null {
   const instant = parseImplementationTimestamp(value);
   if (instant !== null) return instant;

@@ -857,7 +857,7 @@ fn test_shared_migrated_v1_timing_fixture_wire_parity_and_input_bytes() {
             json["kanban"]["implementationStartedAt"],
             fixture["implementationStartedAt"]
         );
-        assert!(item.kanban.as_ref().unwrap().warnings.is_empty());
+        assert!(item.kanban_read_warnings.is_empty());
         assert_eq!(
             json["kanban"]["scheduler"]["runState"],
             fixture["schedulerRunState"]
@@ -908,7 +908,13 @@ fn test_historical_scan_and_refused_mutations_preserve_all_files() {
                 .flat_map(|e| &e.tasks)
                 .find(|t| t.path == task.display().to_string())
                 .unwrap();
-            assert!(!item.kanban.as_ref().unwrap().warnings.is_empty());
+            assert!(!item.kanban_read_warnings.is_empty());
+            let wire = serde_json::to_value(item).unwrap();
+            assert_eq!(
+                wire["kanbanReadWarnings"],
+                serde_json::json!(item.kanban_read_warnings)
+            );
+            assert_eq!(wire["kanban"]["warnings"], serde_json::json!([]));
             assert_eq!(item.progress_percent, Some(100));
             assert!(item.completed_at.is_none());
             assert!(item
@@ -955,7 +961,7 @@ fn test_historical_scan_and_refused_mutations_preserve_all_files() {
             .flat_map(|e| &e.tasks)
             .find(|t| t.path == task.display().to_string())
             .unwrap();
-        assert!(!item.kanban.as_ref().unwrap().warnings.is_empty());
+        assert!(!item.kanban_read_warnings.is_empty());
         assert!(item.completed_at.is_none());
         assert!(item
             .kanban
@@ -1089,7 +1095,8 @@ fn test_scan_story_preserves_inputs_and_rescans_only_explicit_edit() {
     assert_eq!(summary["progressPercent"], 50);
     assert!(summary["lock"].is_null());
     assert!(summary["completedAt"].is_null());
-    assert!(summary["kanban"]["warnings"][0]
+    assert_eq!(summary["kanban"]["warnings"], serde_json::json!([]));
+    assert!(summary["kanbanReadWarnings"][0]
         .as_str()
         .unwrap()
         .starts_with("Could not parse schemaVersion 1 kanban.json:"));

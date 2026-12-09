@@ -13,8 +13,8 @@ import { shouldShowFrictionBadge } from "../model/frictionBadge";
 import { deriveKanbanSessionTraceability } from "../model/kanbanScheduler";
 import { piSessionStatusClass } from "../../session-launch/domain/shellModel";
 import { useAppSelector } from "../../../store/hooks";
-import { isDoneTask } from "../../../parsers/status-helpers";
-import { recordedOpenPullRequests } from "../model/prDeliveryFeedback";
+import { closedTaskPullRequestBadge } from "../model/prDeliveryFeedback";
+import { selectPullRequestStateChecks } from "../state/pullRequestStateSlice";
 import {
   selectKanbanDispatcherSession,
   selectKanbanDispatcherStatus,
@@ -129,11 +129,9 @@ export function CardSignalBadges({
 }) {
   const mapping = useAppSelector((state) => state.harness.piRpcSessionIdByCockpitId);
   const sessionPaths = useAppSelector(selectKanbanSessionPaths);
-  const openPrs = isDoneTask(card.task)
-    ? recordedOpenPullRequests(card.metadata?.repositories ?? [])
-    : [];
+  const prChecks = useAppSelector(selectPullRequestStateChecks);
+  const prBadge = closedTaskPullRequestBadge(card.task, prChecks);
   const frictionCount = card.task.frictionEntryCount ?? 0;
-  const deliveryExplanation = `Done · PR open — ${openPrs.join(", ")} locally recorded open, not newly verified against GitHub. Completion and acknowledgement do not imply merge.`;
   const traceability = deriveKanbanSessionTraceability(
     card.task,
     liveCockpitSessionIds,
@@ -146,15 +144,10 @@ export function CardSignalBadges({
   return (
     <>
       {showProgress ? <CardProgressBadge progress={card.task.progressPercent} /> : null}
-      {openPrs.length ? (
-        <span
-          className="kanban-badge warning"
-          role="note"
-          title="Completion is recorded; a PR is still open. See Details."
-          aria-label={deliveryExplanation}
-        >
-          Done · PR open
-        </span>
+      {prBadge ? (
+        <KanbanBadge tone={prBadge.confirmedOpen ? "warning" : "neutral"} label={prBadge.hint}>
+          {prBadge.confirmedOpen ? "Done · PR open" : "Done · PR open?"}
+        </KanbanBadge>
       ) : null}
       {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
       {card.overlays.qaFailed ? <KanbanBadge tone="danger">QA failed</KanbanBadge> : null}
@@ -174,7 +167,7 @@ export function CardSignalBadges({
       {traceability.resumeAvailable ? (
         <KanbanBadge tone="warning">resume available</KanbanBadge>
       ) : null}
-      {card.metadata?.warnings.length ? (
+      {card.task.kanbanReadWarnings?.length ? (
         <KanbanBadge tone="danger">metadata warning</KanbanBadge>
       ) : null}
       {shouldShowFrictionBadge(card.task) ? (

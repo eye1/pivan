@@ -164,6 +164,17 @@ class SmokeLaunchTests(unittest.TestCase):
         self.assertIn("Fixture provider unavailable", result.stderr)
         result = subprocess.run([str(executable), "auth", "login"], text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
+        url = "https://github.com/fixture/repo/pull/42"
+        pr = {"url": url, "number": 42, "state": "MERGED"}
+        provider.write_text(json.dumps({"prViews": {url: pr, "43": {"error": "Fixture offline"}}}))
+        def view(ref):
+            return subprocess.run([str(executable), "pr", "view", ref, "--json", "number,url,state"], text=True, capture_output=True)
+        result = view(url)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), pr)
+        self.assertIn("Fixture offline", view("43").stderr)
+        self.assertIn("No fixture PR view", view("44").stderr)
+        self.assertEqual([json.loads(line) for line in (run / "gh-pr-view.jsonl").read_text().splitlines()], [url, "43", "44"])
         with patch.dict(os.environ, {**self.env, "PIVAN_MANAGED_GIT_TOOLS_ROOT": "/hostile/tools"}, clear=True):
             env = launcher.child_environment(self.fixture, run, "gate", [1234, 1235, 1236])
             self.assertNotIn("PIVAN_MANAGED_GIT_TOOLS_ROOT", env)

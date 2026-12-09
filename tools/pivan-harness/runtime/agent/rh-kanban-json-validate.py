@@ -299,8 +299,10 @@ def validate(
     ):
         nullable_string(data[key], key)
     nullable_timestamp(data["lastUpdated"], "lastUpdated")
-    for key in ("allowedActions", "forbiddenActions", "stopConditions", "warnings"):
+    for key in ("allowedActions", "forbiddenActions", "stopConditions"):
         string_array(data[key], key)
+    if string_array(data["warnings"], "warnings"):
+        diagnostics.append("stored warnings is non-empty; free-text notes belong in trace.md")
     if data["currentLane"] not in CURRENT_LANES:
         raise ValidationError(f"unsupported currentLane: {data['currentLane']!r}")
     if not isinstance(data["substate"], str) or not data["substate"]:

@@ -654,7 +654,7 @@ describe("KanbanBoardPane", () => {
   );
 
   it.each([undefined, { kind: "accepted-unmerged" as const, reason: "Keep for review" }])(
-    "keeps one accessible Done/open PR signal even when acknowledged %j",
+    "keeps one accessible unconfirmed PR badge even when acknowledged %j",
     (deliveryDisposition) => {
       localStorage.setItem("pivan.kanban-filters", JSON.stringify({ taskAgeFilter: "all" }));
       const pr = {
@@ -674,6 +674,7 @@ describe("KanbanBoardPane", () => {
       };
       const task = makeTaskSummary({
         statusText: "✅ Done",
+        terminalAt: new Date().toISOString(),
         kanban: makeKanbanMetadata({
           currentLane: "QA",
           repositories: [repo, { ...repo, name: "other" }],
@@ -686,12 +687,11 @@ describe("KanbanBoardPane", () => {
         onOpenArtifact,
       });
       const card = screen.getByText(task.slug).closest("article")!;
-      expect(within(card).getAllByText("Done · PR open")).toHaveLength(1);
-      const badge = within(card).getByRole("note", { name: /locally recorded open/ });
-      expect(badge.getAttribute("aria-label")).toContain("locally recorded open");
-      expect(badge.title).toBe("Completion is recorded; a PR is still open. See Details.");
-      expect(badge.getAttribute("aria-label")).toContain("pivan/#42");
-      expect(badge.getAttribute("aria-label")).toContain("other/#42");
+      expect(within(card).getAllByText("Done · PR open?")).toHaveLength(1);
+      const hint = "other #42: open not confirmed; pivan #42: open not confirmed";
+      const badge = within(card).getByRole("note", { name: hint });
+      expect(badge.title).toBe(hint);
+      expect(badge).toHaveClass("neutral");
       expect(screen.getByLabelText("Done lane").contains(card)).toBe(true);
     },
   );
@@ -726,7 +726,7 @@ describe("KanbanBoardPane", () => {
         onOpenTask,
         onOpenArtifact,
       });
-      expect(screen.queryByText("Done · PR open")).toBeNull();
+      expect(screen.queryByText(/^Done · PR open/)).toBeNull();
     },
   );
 

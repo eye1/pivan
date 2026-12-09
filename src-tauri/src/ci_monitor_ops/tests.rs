@@ -485,6 +485,64 @@ esac
 }
 
 #[test]
+fn one_time_pr_state_query_uses_the_minimal_gh_request_and_reports_errors() {
+    let _env = env_guard();
+    let home = tempfile::tempdir().unwrap();
+    let _home = HomeGuard::set(home.path());
+    let bin = home.path().join("bin");
+    let _path = PathGuard::set(&format!("{}:/usr/bin:/bin", bin.display()));
+    write_fake_gh(
+        &bin.join("gh"),
+        r#"#!/bin/sh
+case "$*" in
+  "--version") echo "gh version 2.98.0"; exit 0 ;;
+  "pr view https://github.com/acme/repo/pull/1 --json number,url,state") state=OPEN; number=1 ;;
+  "pr view 2 --json number,url,state") test -f repo-marker || exit 3; state=MERGED; number=2 ;;
+  "pr view https://github.com/acme/repo/pull/3 --json number,url,state") state=CLOSED; number=3 ;;
+  "pr view https://github.com/acme/repo/pull/4 --json number,url,state") echo 'network is unreachable' >&2; exit 1 ;;
+  "pr view https://github.com/acme/repo/pull/5 --json number,url,state") echo 'unexpected response'; exit 0 ;;
+  "pr view https://github.com/acme/repo/pull/6 --json number,url,state") state=OPEN; number=7 ;;
+  "pr view https://github.com/acme/repo/pull/8 --json number,url,state") state=FUTURE; number=8 ;;
+  *) echo "unexpected gh args: $*" >&2; exit 2 ;;
+esac
+printf '{"number":%s,"url":"https://github.com/acme/repo/pull/%s","state":"%s"}\n' "$number" "$number" "$state"
+"#,
+    );
+    fs::write(home.path().join("repo-marker"), "").unwrap();
+    let query_url = |number| {
+        query_pull_request_state(format!("https://github.com/acme/repo/pull/{number}"), None)
+    };
+    for (number, state) in [(1, "OPEN"), (2, "MERGED"), (3, "CLOSED"), (8, "FUTURE")] {
+        let result = if number == 2 {
+            query_pull_request_state("#2".into(), Some(home.path().display().to_string()))
+        } else {
+            query_url(number)
+        };
+        let result = serde_json::to_value(result.ok().unwrap()).unwrap();
+        assert_eq!(result["state"], state);
+        assert_eq!(result["prNumber"], number);
+        assert_eq!(
+            result["prUrl"],
+            format!("https://github.com/acme/repo/pull/{number}")
+        );
+        assert!(result["checkedAt"].as_str().unwrap().ends_with('Z'));
+    }
+    for (number, reason) in [
+        (4, "network is unreachable"),
+        (5, "Could not read"),
+        (6, "unexpected PR identity"),
+    ] {
+        assert!(query_url(number).err().unwrap().contains(reason));
+    }
+    for reference in ["2", "--repo", "https://elsewhere.test/acme/repo/pull/1"] {
+        let error = query_pull_request_state(reference.into(), None)
+            .err()
+            .unwrap();
+        assert!(!error.contains("unexpected gh args"));
+    }
+}
+
+#[test]
 fn gh_missing_message_is_actionable_without_raw_os_error() {
     let message = gh_not_found_message("gh run list");
 

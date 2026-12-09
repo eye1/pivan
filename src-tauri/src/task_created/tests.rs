@@ -308,7 +308,7 @@ fn actual_helper_publication_reconciles_and_replays() {
     let metadata = pivan_domain::task::metadata::parse_kanban_metadata(
         &fs::read_to_string(task.join("kanban.json")).unwrap(),
     );
-    assert!(metadata.warnings.is_empty());
+    assert!(metadata.read_warnings.is_empty());
     assert_eq!(
         metadata.created_with_pivan_version.as_deref(),
         Some("2.7.0-native-fixture")

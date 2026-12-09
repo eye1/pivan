@@ -50,7 +50,6 @@ it("shows migrated Done metadata, original PRs and timing without Start/Resume",
   const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
   expect(card.laneId).toBe("done");
   expect(card.metadata).toEqual(metadata);
-  expect(card.overlays.projectionOnly).toBe(false);
   expect(deriveSingleCardDispatcherEligibility(task).eligible).toBe(false);
   const onOpenArtifact = vi.fn();
   const onResumeDispatcher = vi.fn();

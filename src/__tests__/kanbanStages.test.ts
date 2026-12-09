@@ -8,41 +8,19 @@ import {
 import { normalizePersistedLaneIds, ALL_LANE_IDS } from "../features/kanban/ui/kanbanBoardUi";
 import { buildKanbanSchedulerFiles } from "../features/kanban/model/kanbanMetadataWriter";
 import { parseKanbanJsonContent } from "../features/kanban/model/kanbanJson";
-import { makeEpicSummary, makeKanbanMetadata, makeTaskSummary } from "./factories/index";
-import type { KanbanMetadata, KanbanSchedulerRunState } from "../shared/kanban";
+import {
+  makeEpicSummary,
+  makeKanbanMetadata,
+  makeKanbanScheduler,
+  makeTaskSummary,
+} from "./factories/index";
+import type { KanbanSchedulerRunState } from "../shared/kanban";
 import {
   buildKanbanPreflightResumePrompt,
   buildKanbanRunningResumePrompt,
   buildKanbanCleanSessionResumePrompt,
   buildKanbanInterruptedResumePrompt,
 } from "../features/kanban/model/kanbanHandoffPrompts";
-type KanbanSchedulerMetadata = NonNullable<KanbanMetadata["scheduler"]>;
-
-function makeKanbanScheduler(
-  overrides: Partial<KanbanSchedulerMetadata> = {},
-): KanbanSchedulerMetadata {
-  return {
-    runState: "running",
-    runId: "saved-run",
-    attempt: 1,
-    controller: "fixture",
-    taskPath: "/fixture/task",
-    version: null,
-    piSession: null,
-    piSessionName: null,
-    piSessionPath: null,
-    continuationOf: null,
-    executionModel: null,
-    sessionCostUsd: null,
-    started: null,
-    lastHeartbeat: null,
-    pauseRequested: null,
-    stopRequested: null,
-    stopReason: null,
-    lastOutcome: null,
-    ...overrides,
-  };
-}
 
 describe("five compatible Kanban stages", () => {
   it("routes every direct Resume compatibility helper to the same stage guide", () => {

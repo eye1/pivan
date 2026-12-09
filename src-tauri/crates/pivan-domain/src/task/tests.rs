@@ -24,7 +24,11 @@ fn planner_model_is_optional_validated_and_lossless() {
         base["plannerModel"] = value.clone();
         base["opaque"] = serde_json::json!({"future": [1, false]});
         let parsed = parse_kanban_metadata(&base.to_string());
-        assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
+        assert!(
+            parsed.read_warnings.is_empty(),
+            "{:?}",
+            parsed.read_warnings
+        );
         let output = serde_json::to_value(parsed).unwrap();
         assert_eq!(output["plannerModel"], value);
         assert_eq!(output["opaque"], base["opaque"]);
@@ -57,7 +61,11 @@ fn version_provenance_is_optional_typed_and_lossless() {
             value[key] = version.clone();
             value["opaque"] = serde_json::json!({"future": [1, false]});
             let parsed = parse_kanban_metadata(&value.to_string());
-            assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
+            assert!(
+                parsed.read_warnings.is_empty(),
+                "{:?}",
+                parsed.read_warnings
+            );
             let roundtrip = serde_json::to_value(parsed).unwrap();
             assert_eq!(roundtrip[key], version);
             assert_eq!(roundtrip["opaque"], value["opaque"]);
@@ -71,7 +79,7 @@ fn version_provenance_is_optional_typed_and_lossless() {
             let mut value = base.clone();
             value[key] = bad;
             assert!(!parse_kanban_metadata(&value.to_string())
-                .warnings
+                .read_warnings
                 .is_empty());
         }
     }
@@ -103,7 +111,11 @@ fn delivery_disposition_is_known_validated_and_retained() {
         serde_json::json!({"kind":"accepted-unmerged", "reason":"Separate review", "future":42});
     value["repositories"][0]["pullRequests"][0]["deliveryDisposition"] = disposition.clone();
     let parsed = parse_kanban_metadata(&value.to_string());
-    assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
+    assert!(
+        parsed.read_warnings.is_empty(),
+        "{:?}",
+        parsed.read_warnings
+    );
     assert_eq!(
         serde_json::to_value(parsed).unwrap()["repositories"][0]["pullRequests"][0]
             ["deliveryDisposition"],
@@ -119,12 +131,12 @@ fn delivery_disposition_is_known_validated_and_retained() {
     ] {
         value["repositories"][0]["pullRequests"][0]["deliveryDisposition"] = bad;
         assert!(!parse_kanban_metadata(&value.to_string())
-            .warnings
+            .read_warnings
             .is_empty());
     }
     value["repositories"][0]["pullRequests"][0]["deliveryDisposition"] = serde_json::Value::Null;
     assert!(parse_kanban_metadata(&value.to_string())
-        .warnings
+        .read_warnings
         .is_empty());
 }
 
@@ -140,13 +152,13 @@ fn unsupported_kanban_versions_have_no_executable_or_timing_metadata() {
         .unwrap();
         value["schemaVersion"] = serde_json::json!(version);
         let parsed = parse_kanban_metadata(&value.to_string());
-        assert!(!parsed.warnings.is_empty());
+        assert!(!parsed.read_warnings.is_empty());
         assert!(parsed.implementation_started_at.is_none());
         assert!(parsed.repositories.is_empty());
         assert!(latest_kanban_done_transition_at(Some(&parsed)).is_none());
     }
     for content in ["malformed", "null", "{}", r#"{"schemaVersion":"3"}"#] {
-        assert!(!parse_kanban_metadata(content).warnings.is_empty());
+        assert!(!parse_kanban_metadata(content).read_warnings.is_empty());
     }
 }
 
@@ -174,7 +186,11 @@ fn migrated_v1_keeps_stored_starts_and_latest_done_instants() {
             {"toLane":"Coding", "at":"2026-10-03T00:00:00Z"}
         ]);
         let parsed = parse_kanban_metadata(&value.to_string());
-        assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
+        assert!(
+            parsed.read_warnings.is_empty(),
+            "{:?}",
+            parsed.read_warnings
+        );
         assert_eq!(parsed.implementation_started_at.as_deref(), Some(start));
         let completed = latest_kanban_done_transition_at(Some(&parsed)).unwrap();
         assert_eq!(
@@ -185,7 +201,7 @@ fn migrated_v1_keeps_stored_starts_and_latest_done_instants() {
         );
         value["localValidation"] = serde_json::json!({"observations": []});
         let extended = parse_kanban_metadata(&value.to_string());
-        assert!(extended.warnings.is_empty());
+        assert!(extended.read_warnings.is_empty());
         assert_eq!(
             serde_json::to_value(extended).unwrap()["localValidation"],
             value["localValidation"]
@@ -209,14 +225,18 @@ fn migrated_v1_keeps_stored_starts_and_latest_done_instants() {
         {"toLane":"Done","at":"2026-03-29T01:45:00Z"}
     ]);
     let parsed = parse_kanban_metadata(&value.to_string());
-    assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
+    assert!(
+        parsed.read_warnings.is_empty(),
+        "{:?}",
+        parsed.read_warnings
+    );
     assert_eq!(
         latest_kanban_done_transition_at(Some(&parsed)).as_deref(),
         Some("2026-03-29T01:45:00+00:00")
     );
     value["implementationStartedAt"] = serde_json::json!("2026-03-29T01:30:00.123+01:00");
     assert!(!parse_kanban_metadata(&value.to_string())
-        .warnings
+        .read_warnings
         .is_empty());
 }
 
@@ -349,16 +369,16 @@ fn kanban_serialization_fallback_and_completion_remain_tolerant() {
     scheduler["deadline"] = serde_json::Value::String("not a timestamp".into());
     value["scheduler"] = scheduler;
     let parsed = parse_kanban_metadata(&value.to_string());
-    assert!(parsed.warnings.is_empty());
+    assert!(parsed.read_warnings.is_empty());
     assert!(serde_json::to_value(parsed).unwrap()["scheduler"]
         .get("deadline")
         .is_none());
     value["successor"] = serde_json::Value::Null;
-    assert!(parse_kanban_metadata(&value.to_string()).warnings[0]
+    assert!(parse_kanban_metadata(&value.to_string()).read_warnings[0]
         .starts_with("Could not parse schemaVersion 1 kanban.json:"));
     value.as_object_mut().unwrap().remove("successor");
     value["lastUpdated"] = serde_json::Value::String("2026-99-22T00:00:00Z".into());
-    assert!(parse_kanban_metadata(&value.to_string()).warnings[0]
+    assert!(parse_kanban_metadata(&value.to_string()).read_warnings[0]
         .starts_with("Invalid schemaVersion 1 kanban.json:"));
     let mut metadata = KanbanMetadata {
         repositories: vec![KanbanRepository {

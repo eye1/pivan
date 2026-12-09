@@ -77,6 +77,7 @@ vi.mock("../store/hooks", () => ({
       },
       modal: { createEntryRequest: null, deleteEntryRequest: null },
       kanbanStartDialog: { target: null, pending: false, failure: null },
+      pullRequestStates: {},
       recents: { entries: [] },
       piRpc: { sessions: {} },
       ciMonitor: { recordsByTaskPath: {}, inFlight: false, lastSweepAt: null },

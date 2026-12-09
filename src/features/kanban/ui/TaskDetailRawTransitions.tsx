@@ -4,9 +4,11 @@ import { formatKanbanLane } from "../model/kanbanBoard";
 export function TaskDetailRawTransitions({
   transitions,
   warnings,
+  storedNotes,
 }: {
   transitions: KanbanTransition[] | undefined;
   warnings: string[] | undefined;
+  storedNotes: string[] | undefined;
 }) {
   return (
     <details className="kanban-detail-section kanban-advanced-controls">
@@ -36,6 +38,16 @@ export function TaskDetailRawTransitions({
             <li key={warning}>{warning}</li>
           ))}
         </ul>
+      ) : null}
+      {storedNotes?.length ? (
+        <>
+          <p>Stored notes</p>
+          <ul className="kanban-detail-list" aria-label="Stored notes">
+            {storedNotes.map((note, index) => (
+              <li key={`${index}:${note}`}>{note}</li>
+            ))}
+          </ul>
+        </>
       ) : null}
     </details>
   );

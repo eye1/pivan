@@ -92,14 +92,7 @@ export type KanbanCard = {
   overlays: {
     locked: boolean;
     blocked: boolean;
-    projectionOnly: boolean;
-    running: boolean;
-    needsOperator: boolean;
     qaFailed: boolean;
-    smokeRequired: boolean;
-    skippedGuardrail: boolean;
-    highRisk: boolean;
-    prReady: boolean;
   };
 };
 
@@ -139,25 +132,6 @@ function guardrailSummary(metadata: KanbanMetadata | null) {
       .length,
     total: guardrails.length,
   };
-}
-
-function hasGuardrailStatus(metadata: KanbanMetadata | null, statuses: KanbanGuardrailStatus[]) {
-  return (metadata?.guardrails ?? []).some((guardrail) =>
-    statuses.includes(getKanbanGuardrailStatus(guardrail)),
-  );
-}
-
-function isSmokeGuardrail(guardrail: KanbanGuardrail) {
-  const haystack = `${guardrail.group ?? ""} ${guardrail.label}`.toLowerCase();
-  return haystack.includes("smoke");
-}
-
-function needsSmoke(metadata: KanbanMetadata | null) {
-  return (metadata?.guardrails ?? []).some((guardrail) => {
-    if (!isSmokeGuardrail(guardrail)) return false;
-    const status = getKanbanGuardrailStatus(guardrail);
-    return status !== "passed" && status !== "not-required" && status !== "skipped";
-  });
 }
 
 function normalizedStatus(task: TaskSummary) {
@@ -331,36 +305,6 @@ function taskStatusCategory(task: TaskSummary): KanbanCardStatus {
   return "todo";
 }
 
-function lowerOverlaySignalParts(metadata: KanbanMetadata | null) {
-  if (!metadata) return "";
-  return [
-    metadata.substate,
-    metadata.handoffNextAction,
-    metadata.handoffResumePrompt,
-    metadata.handoffEvidence,
-    metadata.pushback?.failedCheck,
-    metadata.pushback?.observed,
-    metadata.pushback?.expected,
-    metadata.pushback?.repro,
-    metadata.pushback?.evidence,
-    metadata.pushback?.returnCriteria,
-    metadata.scheduler?.runState,
-    metadata.scheduler?.lastOutcome,
-    ...metadata.warnings,
-    ...metadata.guardrails.flatMap((guardrail) => [
-      guardrail.label,
-      guardrail.status,
-      guardrail.group,
-      guardrail.evidence,
-      guardrail.reason,
-      guardrail.command,
-    ]),
-  ]
-    .filter((part): part is string => typeof part === "string" && part.length > 0)
-    .join(" ")
-    .toLowerCase();
-}
-
 function normalizeKanbanUserName(value: string | null | undefined) {
   const normalized = value?.trim().toLocaleLowerCase() ?? "";
   return normalized.length > 0 ? normalized : null;
@@ -419,67 +363,25 @@ function sortKanbanCardsByCreatedAt(cards: KanbanCard[]) {
     .map(({ card }) => card);
 }
 
-function deriveOverlays({
-  task,
-  metadata,
-  laneId,
-}: {
-  task: TaskSummary;
-  metadata: KanbanMetadata | null;
-  laneId: KanbanLaneId;
-}) {
-  const metadataText = lowerOverlaySignalParts(metadata);
+function deriveOverlays(task: TaskSummary, metadata: KanbanMetadata | null) {
+  const locked = Boolean(task.lock);
+  if (isDoneTask(task)) return { locked, blocked: false, qaFailed: false };
+
   const substate = metadata?.substate?.toLowerCase() ?? "";
   const schedulerState = metadata?.scheduler?.runState?.toLowerCase() ?? "";
-  const deployTargets = (metadata?.repositories ?? [])
-    .map((repo) => repo.deployTarget?.toLowerCase() ?? "")
-    .filter(Boolean);
   const blocked =
     isBlockedTask(task) || substate.includes("blocked") || schedulerState === "blocked";
-  const running =
-    Boolean(task.lock) ||
-    substate.includes("running") ||
-    schedulerState === "starting" ||
-    schedulerState === "running";
-  const needsOperator =
-    substate.includes("needs operator") ||
-    substate.includes("waiting external") ||
-    schedulerState === "needs-operator" ||
-    hasGuardrailStatus(metadata, ["needs-operator"]) ||
-    metadataText.includes("operator approval") ||
-    metadataText.includes("operator decision");
   const qaFailed =
     [
       "qa failed",
       "validation failed",
       "failed guardrail",
       "failed guardrail — needs operator",
-    ].includes(substate.trim().replace(/\s+/g, " ")) || hasGuardrailStatus(metadata, ["failed"]);
-  const smokeRequired = needsSmoke(metadata);
-  const skippedGuardrail = hasGuardrailStatus(metadata, ["skipped"]);
-  const highRisk =
-    deployTargets.some((target) => ["prod", "production", "staging"].includes(target)) ||
-    (metadata?.repositories.length ?? 0) > 1 ||
-    metadataText.includes("protected") ||
-    metadataText.includes("deploy") ||
-    metadataText.includes("security") ||
-    metadataText.includes("migration");
-  const prReady =
-    laneId === "review-pr" ||
-    Boolean(metadata?.repositories.some((repo) => repo.pullRequests.length > 0));
-
-  return {
-    locked: Boolean(task.lock),
-    blocked,
-    projectionOnly: !metadata,
-    running,
-    needsOperator,
-    qaFailed,
-    smokeRequired,
-    skippedGuardrail,
-    highRisk,
-    prReady,
-  };
+    ].includes(substate.trim().replace(/\s+/g, " ")) ||
+    (metadata?.guardrails ?? []).some(
+      (guardrail) => getKanbanGuardrailStatus(guardrail) === "failed",
+    );
+  return { locked, blocked, qaFailed };
 }
 
 export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
@@ -530,7 +432,7 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
         metadata,
         guardrailsPassed: passed,
         guardrailsTotal: total,
-        overlays: deriveOverlays({ task, metadata, laneId }),
+        overlays: deriveOverlays(task, metadata),
       } satisfies KanbanCard;
     }),
   );
