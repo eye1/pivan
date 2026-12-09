@@ -4,7 +4,7 @@ import { readBundledPromptTemplate } from "../services/promptTemplates";
 import { makeReleaseTemplate } from "./factories/epicTaskTemplate";
 import { configureTaskAutostart } from "../services/taskReady";
 import { guidedCreateAutostartChosen } from "../store/slices/uiPrefsSlice";
-import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
+import { startGuidedCreateTaskSession } from "../features/session-launch/state/guidedTaskCreationThunks";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { userTabActivated } from "../features/editor/state/tabsSlice";
@@ -16,7 +16,7 @@ import {
   sidebarViewChanged,
 } from "../store/slices/uiPrefsSlice";
 import { createTestStore } from "./factories/store";
-import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
+import type { GuidedCreateTaskIntake } from "../features/session-launch/prompts/guidedTaskCreation";
 import type { WorkspaceSummary } from "../types";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import type { AppDispatch, RootState } from "../store/store";

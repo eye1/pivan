@@ -14,7 +14,7 @@ import { aiActivityMessageTarget } from "../shared/aiActivityMessageIdentity";
 import { deriveAiActivityBrowser } from "../features/cockpit/domain/aiActivityBrowser";
 import { projectAiInspection } from "../features/cockpit/domain/aiInspection";
 import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
-import { finalizeAssistantMessage } from "../lib/piRpcAssistantMessage";
+import { finalizeAssistantMessage } from "../features/session-interaction/domain/piRpcAssistantMessage";
 import {
   cockpitAiMessageInspected,
   cockpitAiActivityCategoryEnabledSet,

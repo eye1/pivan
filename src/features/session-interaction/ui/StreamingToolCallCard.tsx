@@ -1,9 +1,9 @@
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
 import { ToolLogText } from "./ToolLogText";
-import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
+import { ToolRouteIndicator } from "./ToolRouteIndicator";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { getToolDisplayInfo } from "../../../shared/pi";
-import { parseStreamingToolArgs } from "../../../lib/piStreamingToolArgs";
+import { parseStreamingToolArgs } from "../domain/piStreamingToolArgs";
 
 interface StreamingToolCallCardProps {
   name: string;

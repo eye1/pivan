@@ -12,7 +12,7 @@ const DEFAULT_CLEANUP_POLICY = {
   originBranchSeconds: 604800,
   systemTempSeconds: 86400,
 };
-import { applyCleanupPreferences } from "../store/thunks/cleanupPreferencesThunks";
+import { applyCleanupPreferences } from "../features/preferences/state/cleanupPreferencesThunks";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const native = vi.mocked(invoke);

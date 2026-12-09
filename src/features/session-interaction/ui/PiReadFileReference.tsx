@@ -1,4 +1,4 @@
-import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
+import { ToolRouteIndicator } from "./ToolRouteIndicator";
 import { openFile } from "../../editor/commands";
 import { useAppDispatch } from "../../../store/hooks";
 

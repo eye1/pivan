@@ -5,7 +5,7 @@ import {
   GUIDED_CREATE_TASK_CATEGORIES,
   guidedCreateTaskCategoryGuidance,
   type GuidedCreateTaskIntake,
-} from "../lib/guidedTaskCreation";
+} from "../features/session-launch/prompts/guidedTaskCreation";
 import {
   buildGuidedCreateTaskPrompt,
   prepareWorkspaceGuidedCreateTaskPrompt,

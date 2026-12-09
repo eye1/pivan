@@ -1,9 +1,9 @@
-import type { AppDispatch, RootState } from "../store";
+import type { AppDispatch, RootState } from "../../../store/store";
 import {
   getToolBoundaryGuardEnabled,
   setToolBoundaryGuardEnabled,
-} from "../../services/toolBoundaryGuard";
-import { piRpcSlice } from "../../features/session-interaction/state/piRpcSlice";
+} from "../../../services/toolBoundaryGuard";
+import { piRpcSlice } from "./piRpcSlice";
 
 let nextRequestId = 0;
 

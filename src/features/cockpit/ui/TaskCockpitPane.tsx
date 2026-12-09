@@ -62,7 +62,7 @@ import {
 } from "./TaskCockpitArtifactPanes";
 import { SmokeScreenshots } from "./SmokeScreenshots";
 import { selectSmokeScreenshotSelection } from "../../../store/selectors/uiPrefsSelectors";
-import { chooseSmokeScreenshot } from "../../../store/thunks/smokeScreenshotThunks";
+import { chooseSmokeScreenshot } from "../state/smokeScreenshotThunks";
 import { useSmokeScreenshotList } from "../hooks/useSmokeScreenshotList";
 import { TaskCockpitGitStateTab, type GitOpeningFocus } from "./TaskCockpitGitStateTab";
 import { useTaskComparisons } from "../../git/hooks/useTaskGitInventory";

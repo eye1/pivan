@@ -46,7 +46,7 @@ vi.mock("../app/frontendRecovery", async (original) => {
     },
   };
 });
-vi.mock("../store/thunks/toolBoundaryGuardThunks", () => ({
+vi.mock("../features/session-interaction/state/toolBoundaryGuardThunks", () => ({
   applyToolBoundaryGuard: () => async () => {},
 }));
 vi.mock("../App", async () => {

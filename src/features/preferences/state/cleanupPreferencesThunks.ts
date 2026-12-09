@@ -1,8 +1,12 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import type { AppDispatch, RootState } from "../store";
-import type { CleanupPolicy } from "../../shared/taskCleanup";
-import { getCleanupPreferences, saveCleanupPreferences } from "../../services/taskRetention";
-import { cleanupRequested, cleanupReceived, cleanupFailed } from "../slices/uiPrefsSlice";
+import type { AppDispatch, RootState } from "../../../store/store";
+import type { CleanupPolicy } from "../../../shared/taskCleanup";
+import { getCleanupPreferences, saveCleanupPreferences } from "../../../services/taskRetention";
+import {
+  cleanupRequested,
+  cleanupReceived,
+  cleanupFailed,
+} from "../../../store/slices/uiPrefsSlice";
 
 type CleanupQueue = { pending: CleanupPolicy | null; running: boolean };
 const queues = new WeakMap<() => RootState, CleanupQueue>();

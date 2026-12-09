@@ -6,7 +6,7 @@ import { TaskCockpitHeader } from "../features/cockpit/ui/TaskCockpitShell";
 import { SessionToolBoundaryGuard } from "../features/session-interaction/ui/SessionToolBoundaryGuard";
 import { openIndicatorDetails, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
-import { applyToolBoundaryGuard } from "../store/thunks/toolBoundaryGuardThunks";
+import { applyToolBoundaryGuard } from "../features/session-interaction/state/toolBoundaryGuardThunks";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";

@@ -1,8 +1,8 @@
-import type { PiRpcActivityEntry } from "../shared/piActivity";
+import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import {
   aiActivityMessageTarget,
   type AiActivityMessageTarget,
-} from "../shared/aiActivityMessageIdentity";
+} from "../../../shared/aiActivityMessageIdentity";
 import { AiTraceControl } from "./AiTraceControl";
 
 export function MessageTraceControl({

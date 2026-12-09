@@ -1,6 +1,6 @@
 import { useEffect, useId } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
-import { applyToolBoundaryGuard } from "../../../store/thunks/toolBoundaryGuardThunks";
+import { applyToolBoundaryGuard } from "../state/toolBoundaryGuardThunks";
 import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
 
 const HELP =

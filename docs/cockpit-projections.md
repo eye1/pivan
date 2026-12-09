@@ -26,9 +26,8 @@ coverage and import graph checks still include every file. There is no new root 
 workflow bus. The root type barrel retains only consumed
 compatibility exports; new inward contracts use leaf shared types.
 
-The shared `AiTraceControl`/`MessageTraceControl` leaf components express an inspection
-callback, not Cockpit navigation. Session interaction consumes them without importing
-Cockpit UI. Shared legacy task-association/inference helpers serve launch/resume and
+Session interaction owns `AiTraceControl`/`MessageTraceControl`. These components express
+an inspection callback, not Cockpit navigation, and do not import Cockpit UI. Shared legacy task-association/inference helpers serve launch/resume and
 receipt composition; they are not duplicated inside Cockpit. Cockpit's artifact renderers import their own parser directly; shared document
 parsers serve other consumers without an aggregate compatibility barrel.
 

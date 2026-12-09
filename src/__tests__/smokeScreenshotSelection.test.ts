@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTestStore, makePivanWorkspaceWithTasks, makeTaskSummary } from "./factories";
-import { chooseSmokeScreenshot } from "../store/thunks/smokeScreenshotThunks";
+import { chooseSmokeScreenshot } from "../features/cockpit/state/smokeScreenshotThunks";
 import { selectSmokeScreenshotSelection } from "../store/selectors/uiPrefsSelectors";
 import {
   agentIdle,

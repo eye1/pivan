@@ -1,16 +1,13 @@
-import type { WorkspaceSummary } from "../types";
-import { validCreatorSlug } from "./piSessionName";
-import {
-  isEpicTaskTemplateId,
-  type EpicTaskTemplate,
-} from "../features/session-launch/domain/epicTaskTemplates";
-import frictionScanGuidance from "../features/session-launch/prompts/categories/friction-scan.md?raw";
-import dependencyAuditGuidance from "../features/session-launch/prompts/categories/dependency-audit.md?raw";
-import guardrailsGuidance from "../features/session-launch/prompts/categories/improve-architectural-guardrails.md?raw";
-import refactoringGuidance from "../features/session-launch/prompts/categories/improve-code-abstraction-refactoring.md?raw";
-import documentationGuidance from "../features/session-launch/prompts/categories/improve-documentation.md?raw";
-import optimizeCiGuidance from "../features/session-launch/prompts/categories/optimize-ci.md?raw";
-import removeDormantCodeGuidance from "../features/session-launch/prompts/categories/remove-dormant-code.md?raw";
+import type { WorkspaceSummary } from "../../../types";
+import { validCreatorSlug } from "../../../lib/piSessionName";
+import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../domain/epicTaskTemplates";
+import frictionScanGuidance from "./categories/friction-scan.md?raw";
+import dependencyAuditGuidance from "./categories/dependency-audit.md?raw";
+import guardrailsGuidance from "./categories/improve-architectural-guardrails.md?raw";
+import refactoringGuidance from "./categories/improve-code-abstraction-refactoring.md?raw";
+import documentationGuidance from "./categories/improve-documentation.md?raw";
+import optimizeCiGuidance from "./categories/optimize-ci.md?raw";
+import removeDormantCodeGuidance from "./categories/remove-dormant-code.md?raw";
 
 type GuidedCreateTaskTarget =
   { mode: "existing"; epicId: string } | { mode: "new"; proposedEpicName?: string };

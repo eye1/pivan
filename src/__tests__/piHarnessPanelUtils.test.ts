@@ -6,7 +6,7 @@ import {
   getToolDisplayInfo,
   formatToolResultMeta,
 } from "../shared/pi";
-import { parseStreamingToolArgs } from "../lib/piStreamingToolArgs";
+import { parseStreamingToolArgs } from "../features/session-interaction/domain/piStreamingToolArgs";
 
 const extractStreamingPreview = (argsJson: string) => parseStreamingToolArgs("", argsJson).preview;
 

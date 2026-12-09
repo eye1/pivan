@@ -23,5 +23,5 @@ When an effect may have happened, code observes the real state and reports it. I
 - `tools/pivan-harness/runtime/agent/rh-workspace-publish.py`
 - `tools/pivan-harness/git_index_lock.py`
 - `src-tauri/src/pi_attachments.rs`
-- `src/store/thunks/guidedTaskCreationThunks.ts`
+- `src/features/session-launch/state/guidedTaskCreationThunks.ts`
 - `src-tauri/crates/pivan-application/src/task_authority/successor.rs` — `launch`

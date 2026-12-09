@@ -10,7 +10,7 @@ import {
   guidedCreateTaskCategorySpec,
   validateGuidedCreateTaskIntake,
   type GuidedCreateTaskIntake,
-} from "../../../lib/guidedTaskCreation";
+} from "./guidedTaskCreation";
 import {
   renderGuidedCreateTaskLiteralContext,
   renderGuidedCreateTaskInputContext,

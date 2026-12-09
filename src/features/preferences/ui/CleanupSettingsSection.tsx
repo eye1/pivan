@@ -6,7 +6,7 @@ import {
   applyCleanupPreferences,
   cancelQueuedCleanupPreferences,
   queueCleanupPreferences,
-} from "../../../store/thunks/cleanupPreferencesThunks";
+} from "../state/cleanupPreferencesThunks";
 import { CLEANUP_FIELDS, MAX_CLEANUP_HOURS, type CleanupPolicy } from "../../../shared/taskCleanup";
 
 const DEBOUNCE_MS = 500;

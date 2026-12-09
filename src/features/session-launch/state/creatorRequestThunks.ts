@@ -7,10 +7,10 @@ import { scanCurrentWorkspace } from "../../../services/workspace";
 import {
   validateGuidedCreateTaskIntake,
   type GuidedCreateTaskIntake,
-} from "../../../lib/guidedTaskCreation";
+} from "../prompts/guidedTaskCreation";
 import { isEpicTaskTemplateId } from "../domain/epicTaskTemplates";
 import { listEpicTaskTemplates } from "../adapters/epicTaskTemplates";
-import { startGuidedCreateTaskSession } from "../../../store/thunks/guidedTaskCreationThunks";
+import { startGuidedCreateTaskSession } from "./guidedTaskCreationThunks";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import type { RootState } from "../../../store/store";
 import type { CreatorResult } from "../../../services/taskCreateSession";

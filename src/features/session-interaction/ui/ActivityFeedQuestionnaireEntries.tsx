@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
-import { MessageTraceControl } from "../../../components/MessageTraceControl";
-import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
+import { MessageTraceControl } from "./MessageTraceControl";
+import { ToolRouteIndicator } from "./ToolRouteIndicator";
 import { formatToolResultMeta, getToolDisplayInfo } from "../../../shared/pi";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";

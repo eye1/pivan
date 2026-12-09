@@ -7,7 +7,7 @@ import {
   prepareGuidedCreateTaskLaunchPrompt,
 } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { readBundledPromptTemplate } from "../services/promptTemplates";
-import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
+import type { GuidedCreateTaskIntake } from "../features/session-launch/prompts/guidedTaskCreation";
 import type { WorkspaceSummary } from "../types";
 
 vi.mock("../services/promptTemplates", () => ({ readBundledPromptTemplate: vi.fn() }));

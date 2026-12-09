@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FilterableSingleSelectField } from "../components/FilterableSingleSelectField";
+import { FilterableSingleSelectField } from "../features/session-launch/ui/FilterableSingleSelectField";
 import { installScrollIntoViewMock } from "./test-utils";
 
 type Option = {
