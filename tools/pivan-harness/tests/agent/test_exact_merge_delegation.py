@@ -1,4 +1,3 @@
-import copy
 import json
 import io
 import subprocess
@@ -36,10 +35,6 @@ def queued(tmp_path, monkeypatch):
           "headRefOid": request["requiredSha"], "baseRefName": "main", "isDraft": False, "statusCheckRollup": []}
     monkeypatch.setattr(observation, "_gh_json", lambda *_: pytest.fail("unexpected unmocked provider query"))
     return path, request, pr
-
-
-def execute(queued, generation=1):
-    return mod.observe_workspace_result(queued[0].parents[3], allow_merge=True)
 
 
 def observe_inert_records(root):
@@ -95,12 +90,11 @@ def test_shared_control_wire_and_unsupported_shape(queued, version):
 
 @pytest.mark.parametrize("version", [None, 1, 2])
 @pytest.mark.parametrize("state,marker", [("granted", False), ("revoked", False), ("executing", True), ("merged", True)])
-def test_every_old_record_inert_after_restart_or_direct_execution(queued, version, state, marker):
+def test_every_old_record_stays_inert_during_repeated_observation(queued, version, state, marker):
     if version: seed(queued, version, state, marker)
     before = queued[0].read_bytes()
     assert not hasattr(mod, "gh_command")
     for _ in range(2):
-        with pytest.raises(RuntimeError, match="retired"): execute(queued)
         report = observe_inert_records(queued[0].parents[3])
         assert "delegations" not in report and report["schemaVersion"] == 2
         assert report["summary"]["attention"] == report["summary"]["branches"] == 0

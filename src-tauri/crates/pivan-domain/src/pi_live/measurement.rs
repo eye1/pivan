@@ -242,17 +242,6 @@ impl Measurements {
         self.latest_time = now;
     }
 
-    pub fn model_delta(
-        &mut self,
-        now: u64,
-        kind: OutputSubtype,
-        index: u64,
-        delta: &str,
-        tokenize: impl Fn(&str) -> usize,
-    ) {
-        self.model_delta_at(now, now, kind, index, delta, tokenize);
-    }
-
     pub fn model_delta_at(
         &mut self,
         now: u64,

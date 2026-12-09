@@ -776,9 +776,7 @@ def operation_lock(path: Path, *, name: str = "remote-ci-operation.lock"):
                 fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def observe_workspace_result(root: Path, *, allow_merge: bool = False, refresh_metadata: bool = False) -> dict[str, Any]:
-    if allow_merge:
-        raise RuntimeError("Unattended merge execution retired; observation only")
+def observe_workspace_result(root: Path, *, refresh_metadata: bool = False) -> dict[str, Any]:
     import branch_health
     return branch_health.observe(root, refresh_metadata=refresh_metadata)
 

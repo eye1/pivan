@@ -5,7 +5,6 @@ use pivan_domain::task_authority::{
 use serde::{Deserialize, Serialize};
 mod creation;
 mod evidence;
-mod merge_handoff;
 mod models;
 mod retention;
 use evidence::NativeStart;
@@ -28,8 +27,6 @@ pub(crate) struct StartClaim {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Context {
     schema_version: u8,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    merge_handoff: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     start_selection: Option<u8>,
     workspace_root: PathBuf,
@@ -162,7 +159,6 @@ impl Channel {
         });
         let context = Context {
             schema_version: 1,
-            merge_handoff: None,
             start_selection: Some(1),
             workspace_root: workspace.to_path_buf(),
             rpc_session_id: rpc.into(),
@@ -236,7 +232,6 @@ impl Channel {
         let _transaction = retention::prepare(root)?;
         let context = Context {
             schema_version: 1,
-            merge_handoff: None,
             start_selection: None,
             workspace_root: self.context.workspace_root.clone(),
             rpc_session_id: self.context.rpc_session_id.clone(),
@@ -324,7 +319,6 @@ impl Channel {
             };
         }
         if operation == "pending" {
-            self.reconcile_merge_handoffs(workspace)?;
             let mut requests = Vec::new();
             let entries = fs::read_dir(&self.directory)
                 .map_err(|_| "Task-start channel unavailable")?
