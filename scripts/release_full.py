@@ -346,6 +346,41 @@ def sha256_file(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
+def sha256_sidecar_text(asset: str, sha256: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9._-]+\.pkg", asset):
+        raise ReleaseError("invalid PKG asset name for checksum sidecar")
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        raise ReleaseError("checksum must be a lowercase SHA-256 digest")
+    return f"{sha256}  {asset}\n"
+
+
+def verify_published_assets(root: pathlib.Path, repo: str, tag: str, asset: str, sha256: str) -> dict[str, Any]:
+    expected = sha256_sidecar_text(asset, sha256).encode("ascii")
+    sidecar = asset + ".sha256"
+    latest = json.loads(run(["gh", "api", f"repos/{repo}/releases/latest"], cwd=root, capture=True))
+    if latest["tag_name"] != tag:
+        raise ReleaseError(f"latest release is {latest['tag_name']}, expected {tag}")
+    for name in (asset, sidecar):
+        matches = [entry for entry in latest["assets"] if entry["name"] == name and entry["state"] == "uploaded"]
+        if len(matches) != 1:
+            raise ReleaseError(f"expected one uploaded asset named {name} on {tag}")
+        if name == asset and matches[0].get("digest") != f"sha256:{sha256}":
+            raise ReleaseError(f"published PKG digest for {asset} differs from the verified checksum or is unavailable")
+    with tempfile.TemporaryDirectory(prefix="pivan-release-checksum-") as temp:
+        downloaded = pathlib.Path(temp) / sidecar
+        run(["gh", "release", "download", tag, "--repo", repo, "--pattern", sidecar,
+             "--output", str(downloaded)], cwd=root)
+        if downloaded.read_bytes() != expected:
+            raise ReleaseError(f"published checksum file {sidecar} does not match the verified PKG")
+    return latest
+
+
+def command_verify_published_assets(args: argparse.Namespace) -> int:
+    latest = verify_published_assets(repo_root(), args.repo, args.tag, args.asset, args.sha256)
+    print(f"Verified {args.asset} and {args.asset}.sha256 on {latest['html_url']}")
+    return 0
+
+
 def run_unchecked(args: list[str], *, cwd: pathlib.Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(args, cwd=str(cwd), text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)  # noqa: S603 - intentional CLI helper
 
@@ -587,7 +622,7 @@ def command_publish(args: argparse.Namespace) -> int:
         print(f"Would sign app with: {app_sign_identity or '<none>'}")
         print(f"Would sign installer with: {installer_sign_identity or '<none>'}")
         print(f"Would create/push tag {tag}")
-        print(f"Would create GitHub release in {args.repo}")
+        print(f"Would create GitHub release in {args.repo} with {asset_name} and {asset_name}.sha256")
         if args.summary_json:
             summary = status_summary(root, args.version, args.repo, args.base, tag)
             summary.update(
@@ -613,10 +648,12 @@ def command_publish(args: argparse.Namespace) -> int:
     body_path = root / "tmp" / f"release-{args.version}.md"
     body_path.parent.mkdir(parents=True, exist_ok=True)
     body_path.write_text(release_body(root, args.version, asset_name, sha256, signing_status))
+    sidecar_path = body_path.parent / f"{asset_name}.sha256"
+    sidecar_path.write_bytes(sha256_sidecar_text(asset_name, sha256).encode("ascii"))
 
     head = run(["git", "rev-parse", "HEAD"], cwd=root, capture=True).strip()
     run(["git", "tag", "-a", tag, "-m", f"Pivan {args.version}", head], cwd=root)
-    run(["git", "push", "origin", tag], cwd=root)
+    run(["git", "push", "origin", f"refs/tags/{tag}"], cwd=root)
     run(
         [
             "gh",
@@ -624,8 +661,13 @@ def command_publish(args: argparse.Namespace) -> int:
             "create",
             tag,
             str(asset_path),
+            str(sidecar_path),
             "--repo",
             args.repo,
+            "--target",
+            head,
+            "--verify-tag",
+            "--latest",
             "--title",
             f"Pivan {args.version}",
             "--notes-file",
@@ -633,10 +675,7 @@ def command_publish(args: argparse.Namespace) -> int:
         ],
         cwd=root,
     )
-    latest = run(["gh", "api", f"repos/{args.repo}/releases/latest", "--jq", ".tag_name"], cwd=root, capture=True).strip()
-    if latest != tag:
-        raise ReleaseError(f"latest release is {latest}, expected {tag}")
-    release = release_exists(root, args.repo, tag)
+    release = verify_published_assets(root, args.repo, tag, asset_name, sha256)
     summary = {
         "version": args.version,
         "tag": tag,
@@ -646,8 +685,10 @@ def command_publish(args: argparse.Namespace) -> int:
         "asset_path": str(asset_path),
         "sha256": sha256,
         "body_path": str(body_path),
-        "release_url": release.get("url"),
-        "latest_tag": latest,
+        "checksum_asset_name": sidecar_path.name,
+        "checksum_asset_path": str(sidecar_path),
+        "release_url": release["html_url"],
+        "latest_tag": release["tag_name"],
         "app_sign_identity": app_sign_identity,
         "installer_sign_identity": installer_sign_identity,
         "signing_status": signing_status,
@@ -693,7 +734,11 @@ def command_self_test(_: argparse.Namespace) -> int:
         data = b"pivan"
         sample = root / "sample.bin"
         sample.write_bytes(data)
-        assert sha256_file(sample) == hashlib.sha256(data).hexdigest()
+        digest = hashlib.sha256(data).hexdigest()
+        assert sha256_file(sample) == digest
+        assert sha256_sidecar_text("Install.Pivan_0.1.1_aarch64.pkg", digest) == (
+            f"{digest}  Install.Pivan_0.1.1_aarch64.pkg\n"
+        )
         assert package_asset_name("0.1.1").startswith("Install.Pivan_0.1.1_")
         app_identity, installer_identity = publish_signing_identities(
             argparse.Namespace(sign="App Identity", sign_installer=None, no_sign=False)
@@ -751,6 +796,13 @@ def build_parser() -> argparse.ArgumentParser:
     publish.add_argument("--summary-json", help="Write machine-readable publish evidence to this path")
     publish.add_argument("--execute", action="store_true", help="Actually package, tag, and publish")
     publish.set_defaults(func=command_publish)
+
+    verify = sub.add_parser("verify-published-assets", help="Verify the latest release PKG digest and downloaded checksum file")
+    verify.add_argument("--repo", default="eye1/pivan")
+    verify.add_argument("--tag", required=True)
+    verify.add_argument("--asset", required=True)
+    verify.add_argument("--sha256", required=True)
+    verify.set_defaults(func=command_verify_published_assets)
 
     status = sub.add_parser("status", help="Summarize release readiness without mutating state")
     status.add_argument("--version", help="Release version to inspect; defaults to package.json version")

@@ -2,7 +2,25 @@
 
 ← [SETUP](../SETUP.md) · [README](../README.md)
 
-[SETUP](../SETUP.md) has the install commands. This page owns the detail behind them: what the installer provisions, the managed Git/gh policy, the signing caveat, readiness checks and support artifacts.
+Start with the [one-line install in SETUP](../SETUP.md#install). This reference covers manual installation, what the installer provisions, signing, readiness checks and support artifacts.
+
+## Manual install
+
+On an Apple Silicon Mac with [Homebrew](https://brew.sh), quit Pivan if it is running. To download the PKG manually in Terminal, use the GitHub CLI (`brew install gh`, then `gh auth login` if needed):
+
+```bash
+cd "$(mktemp -d)"
+gh release download --repo eye1/pivan --pattern 'Install.Pivan_*_aarch64.pkg'
+shasum -a 256 Install.Pivan_*_aarch64.pkg
+```
+
+Compare the hash against the `sha256` value on the [latest release page](https://github.com/eye1/pivan/releases/latest). If it does not match, stop. If it matches, run:
+
+```bash
+sudo installer -pkg Install.Pivan_*_aarch64.pkg -target /
+```
+
+The installer asks for your Mac password to write to the system locations listed below. Afterward, follow [First launch](../SETUP.md#first-launch).
 
 ## What the installer does
 
@@ -28,13 +46,7 @@ Provisioning runs only during installer setup or explicit prerequisite repair. I
 
 Current releases ship a self-signed app (identity **Codexa Pivan**) inside an unsigned installer PKG, and are not notarized. The [signing contract](release-notes.md#signing-contract) owns the details.
 
-macOS Gatekeeper checks files that carry the `com.apple.quarantine` attribute, which browsers add to downloads. A PKG downloaded from Terminal with `gh release download` or `curl` does not carry it, which is why [SETUP](../SETUP.md#install) installs from Terminal. If you already downloaded the PKG with a browser, remove the attribute before installing:
-
-```bash
-xattr -d com.apple.quarantine ~/Downloads/Install.Pivan_<version>_aarch64.pkg
-```
-
-Always compare the SHA-256 with the release page first: with an unsigned installer it is the only integrity check.
+Browsers mark downloaded files for macOS Gatekeeper, which can block the unsigned PKG. If a browser download is blocked, use the [one-line Terminal installer](../SETUP.md#install) instead. It uses `curl` and verifies the published `.sha256` file before running the installer. A matching checksum checks download integrity; it does not turn the PKG into an Apple-signed installer.
 
 If the release notes say the build is not notarized, macOS may require an explicit trust decision before first launch. Broad no-warning distribution requires Developer ID Application signing, Developer ID Installer signing, and Apple notarization/stapling.
 
@@ -74,7 +86,7 @@ DMG artifacts such as `Pivan_<version>_<arch>.dmg` remain maintainer/support art
 
 The lower-level `Pivan Prerequisites.pkg` support artifact may still be built for maintainer diagnostics, but it is no longer the normal operator install path.
 
-Local beta DMGs and prerequisite support PKGs are separate maintainer workflows, not the standard release path. Only the unified installer PKG is published with a release.
+Local beta DMGs and prerequisite support PKGs are separate maintainer workflows, not the standard release path. Releases publish the unified installer PKG and its `.sha256` checksum file.
 
 Useful checks:
 

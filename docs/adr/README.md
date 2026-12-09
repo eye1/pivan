@@ -57,3 +57,4 @@ Rules:
 | [0019](0019-provider-secrets-are-borrowed.md)               | Provider secrets are borrowed for transport only                  |
 | [0020](0020-uncertain-effects-are-observed-not-replayed.md) | An effect that may have happened is observed, never replayed      |
 | [0021](0021-tolerant-tool-path-links.md)                    | Tool-call file links are derived per path, not proven per command |
+| [0022](0022-one-line-installer-verification.md)             | One-line installation requires the published checksum sidecar     |
