@@ -33,7 +33,15 @@ pub(super) fn identity(path: &Path) -> Result<Identity, String> {
     })
 }
 
-type Inventory = BTreeMap<PathBuf, (u64, Option<std::time::SystemTime>)>;
+#[derive(PartialEq, Eq)]
+struct Stamp {
+    size: u64,
+    modified: Option<std::time::SystemTime>,
+    #[cfg(unix)]
+    inode: u64,
+}
+
+type Inventory = BTreeMap<PathBuf, Stamp>;
 fn inventory(directory: &Path) -> Result<Inventory, String> {
     let mut inventory = Inventory::new();
     let entries = fs::read_dir(directory).map_err(|_| "publication directory unavailable")?;
@@ -44,17 +52,28 @@ fn inventory(directory: &Path) -> Result<Inventory, String> {
         let entry = entry.map_err(|_| "publication inventory unavailable")?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if !name.ends_with(".json")
-            || name.ends_with("capability.json")
-            || !["receipt-", "pending-", "ready-", "outcome-"]
-                .iter()
-                .any(|prefix| name.starts_with(prefix))
+        if name != super::creator_name::RECORD
+            && (!name.ends_with(".json")
+                || name.ends_with("capability.json")
+                || !["receipt-", "pending-", "ready-", "outcome-"]
+                    .iter()
+                    .any(|prefix| name.starts_with(prefix)))
         {
             continue;
         }
         let metadata =
             fs::symlink_metadata(entry.path()).map_err(|_| "publication inventory unavailable")?;
-        inventory.insert(entry.path(), (metadata.len(), metadata.modified().ok()));
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        inventory.insert(
+            entry.path(),
+            Stamp {
+                size: metadata.len(),
+                modified: metadata.modified().ok(),
+                #[cfg(unix)]
+                inode: metadata.ino(),
+            },
+        );
     }
     Ok(inventory)
 }

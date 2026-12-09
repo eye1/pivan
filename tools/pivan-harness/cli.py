@@ -25,6 +25,7 @@ COMMANDS = {
     "create-task-stub": "agent/rh-create-task-stub.py",
     "task-start": "agent/rh-task-start.py",
     "task-create-session": "agent/rh-task-create-session.py",
+    "task-create-name": "agent/rh-task-create-name.py",
     "models": "agent/rh-models.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",
     "kanban-classification-values": "agent/rh-kanban-classification-values.py",
@@ -59,6 +60,7 @@ HELP_GROUPS = (
         ("lock", "Acquire or refresh a task lock."),
         ("task-start", "Request an operator-authorized task start or chain approval."),
         ("task-create-session", "Request a background guided Create session from the live GUI."),
+        ("task-create-name", "Set the temporary slug for the current guided Create tab."),
         ("models", "List the live GUI model catalog as JSON (read-only)."),
         ("task-finalize", "Persist attributed task completion and reconcile its close tail."),
     )),
@@ -128,7 +130,7 @@ NOT_SUGGESTED = {"app", "docs", "run", "reserve-task-id", "task-ready", "task-su
                  "validate-harness-core", "task-worktree", "task-merge", "kanban-remote-ci",
                  "kanban-terminal-state", "terminal-evidence", "scan-open-kanban",
                  "task-content", "script-tests", "calc-proposal-cost"}
-WORKSPACE_OPTIONAL = frozenset({"bootstrap", "task-ci-wait", "task-create-session"})
+WORKSPACE_OPTIONAL = frozenset({"bootstrap", "task-ci-wait", "task-create-session", "task-create-name"})
 BUILTINS_WITH_HELP = ("git-record", "git-index-lock")
 
 

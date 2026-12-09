@@ -389,6 +389,16 @@ Legacy command inference is restricted to native-confirmed unsupported/historica
 Read with the [receipt wire/delivery core](#explicit-guided-task-publication-receipts)
 when changing assignment, identity, planning cost or automatic naming.
 
+Temporary [creator names](task-create-session.md#temporary-creator-name) use one
+separate 512-byte `creator-name.json` slot on the same origin. Native advertises
+`creatorName:1` only with a matching producer capability and a naming lease held
+by a new creator; it drops the lease on identity change or close and doesn't
+restore it on Resume. The 24-hour lease, exact directory and origin, schema and
+slug are checked before projecting the latest slot through the same availability
+hint and snapshot. The slot carries no publication or Start evidence. A valid
+slug can rename only a still-app-owned session, before assignment; a receipt
+or operator rename takes precedence.
+
 The task-owned one-time workspace conversion records [historical task identity associations](task-id-migration.md) in `.pivan/task-id-associations.json`. Native validates its exact epic/numeric/slug associations before exposing them as workspace evidence. Original receipt publication paths stay paired with their Git commits; only projected GUI facts change. Resumed-session inference can consult these historical associations without accepting old explicit selectors. File-watcher routing refreshes workspace facts when this sidecar changes.
 
 Accepted explicit assignment also updates a provably app-owned guided Create name to `Create task · <ticket> · <slug>` for future accepted publications; existing saved names are not migrated. Startup establishes authority only after Pi confirms the initial name and session file; prefix resemblance alone grants no authority. Naming checks the accepted event, workspace, task and session identity across awaits, persists through correlated Pi RPC, then projects the confirmed registered label even for background sessions. Operator `/name` revokes automatic authority immediately and is serialized after any already-issued automatic write; underlying session changes invalidate pending naming. Duplicate receipts do not retry names or notifications. Naming failure leaves assignment/artifacts and acknowledgment intact and emits a bounded warning. Reopened/unknown ownership is preserved rather than backfilled; the already saved name survives Resume.

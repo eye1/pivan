@@ -26,6 +26,7 @@ export interface TaskCreatedSnapshot {
   capable: boolean;
   origin: string | null;
   acknowledgedSequence: number;
+  creatorSlug?: string;
   receipts: TaskCreatedReceipt[];
   pendingPublications?: PendingTaskPublication[];
   diagnostics: string[];

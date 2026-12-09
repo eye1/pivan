@@ -22,6 +22,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | `lock`                | Acquire or refresh a task lock.                                  |
 | `task-start`          | Request an operator-authorized task start or chain approval.     |
 | `task-create-session` | Request a background guided Create session from the live GUI.    |
+| `task-create-name`    | Set the temporary slug for the current guided Create tab.        |
 | `models`              | List the live GUI model catalog as JSON (read-only).             |
 | `task-finalize`       | Persist attributed task completion and reconcile its close tail. |
 
@@ -262,7 +263,7 @@ This section owns launcher/workspace/help behavior. Individual interfaces are
 and [checklist editing](#checklist-command); select the command you change rather
 than reading every interface. Commands elsewhere use their named section in this guide.
 
-`pivan-harness` is the stable command surface. Each session works in exactly one workspace: the Pivan session's `PIVAN_WORKSPACE_ROOT` (always set for Pi processes and Bash calls), otherwise the workspace selected in the app (`workspaceRoot` in the app's `workspace.json`). The current directory is never searched, and a configured but invalid source is refused rather than skipped. Without a workspace, commands that need one fail with `no Pivan workspace: run from a Pivan session (PIVAN_WORKSPACE_ROOT) or select a workspace in the Pivan app`. `bootstrap`, `task-ci-wait`, `task-create-session` and every `<command> --help`/`-h` run without a workspace (bootstrap then checks its current directory for first-time setup). An undocumented `--workspace <path>` override exists for tests, scripts and nested helper calls.
+`pivan-harness` is the stable command surface. Each session works in exactly one workspace: the Pivan session's `PIVAN_WORKSPACE_ROOT` (always set for Pi processes and Bash calls), otherwise the workspace selected in the app (`workspaceRoot` in the app's `workspace.json`). The current directory is never searched, and a configured but invalid source is refused rather than skipped. Without a workspace, commands that need one fail with `no Pivan workspace: run from a Pivan session (PIVAN_WORKSPACE_ROOT) or select a workspace in the Pivan app`. `bootstrap`, `task-ci-wait`, `task-create-session`, `task-create-name` and every `<command> --help`/`-h` run without a workspace (bootstrap then checks its current directory for first-time setup). An undocumented `--workspace <path>` override exists for tests, scripts and nested helper calls.
 
 The launcher uses only Pivan's package-owned Python 3.12 at `/Library/Pivan/python/bin/python3` (never Homebrew, `PATH` or system Python) and fails with reinstall/repair guidance if it is missing or not 3.12. `pivan-harness --version` and `doctor` report the product version, runtime source, selected workspace and Python/runtime paths. `doctor` prints one line per area (version/source, package, Python, workspace, git/gh, git operation records) and a `Problems:` list with fixes, or `No problems found.`; it exits 1 when any problem is listed. `doctor --json` prints the full report with the same exit status; other options are refused.
 
@@ -731,6 +732,10 @@ channel and publication/outcome diagnostics are separate; publication may have o
 on a local transport failure, so retain the exact request ID/input for reconciliation.
 Local `rejected` diagnostics are not native launch rejections; result fields and exit
 behavior are unchanged. Notification Open alone changes navigation.
+
+`pivan-harness task-create-name --slug <slug>` sends a [temporary tab name](task-create-session.md#temporary-creator-name)
+from the current guided Create session. It needs a compatible live creator channel
+and does not change task state, publish or start work.
 
 ## GUI prompt helper commands
 
@@ -1771,6 +1776,7 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                                             | `sync-progress`                                                  |
 | Pivan-native command                           | `runtime/agent/rh-task-ci-wait.py`                                              | `task-ci-wait`                                                   |
 | Pivan-native command                           | `runtime/agent/rh-task-create-session.py`                                       | `task-create-session`                                            |
+| Pivan-native command                           | `runtime/agent/rh-task-create-name.py`                                          | `task-create-name`                                               |
 | Live GUI catalog                               | `runtime/agent/rh-models.py`                                                    | `models`                                                         |
 | `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                                             | `task-finalize`                                                  |
 | Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                                             | `task-pr-merge`                                                  |

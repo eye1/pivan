@@ -29,6 +29,32 @@ fn atomic_publication_rename_notifies_but_ack_and_partial_writes_do_not() {
 }
 
 #[test]
+fn creator_name_slot_replacements_use_the_existing_notification() {
+    let root = tempfile::tempdir().unwrap();
+    let (send, events) = channel();
+    let watch = Notification::start(
+        root.path().into(),
+        identity(root.path()).unwrap(),
+        move |available| {
+            send.send(available).unwrap();
+        },
+    )
+    .unwrap();
+    fs::write(
+        root.path().join("creator-name-capability.json"),
+        b"not a name record",
+    )
+    .unwrap();
+    assert!(events.recv_timeout(Duration::from_millis(100)).is_err());
+    let slot = root.path().join(super::super::creator_name::RECORD);
+    for value in [b"first", b"later"] {
+        crate::atomic_file::replace(&slot, value).unwrap();
+        assert!(events.recv_timeout(Duration::from_secs(2)).unwrap());
+    }
+    assert!(watch.is_active());
+}
+
+#[test]
 fn settled_idle_watchers_do_no_inventory_io_and_capacity_fails_closed() {
     let roots: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
     let watches: Vec<_> = roots

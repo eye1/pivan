@@ -123,6 +123,23 @@ describe("created-task naming transaction", () => {
     expect(writes().map((command) => command.name)).toEqual(["Custom"]);
     expect(project.mock.calls).toEqual([["Custom"]]);
   });
+  it("remembers an issued draft write superseded during confirmation without projecting it", async () => {
+    await rememberAutomaticSessionName(sid, initial);
+    const draft = "Create · temporary";
+    const normal = rpc.getMockImplementation()!;
+    let unpublished = true;
+    rpc.mockImplementation(async (...args) => {
+      const command = JSON.parse(args[1]);
+      if (command.type === "set_session_name" && command.name === draft) unpublished = false;
+      return normal(...args);
+    });
+    await renameCreatedTaskSession(sid, draft, () => unpublished, project);
+    expect(name).toBe(draft);
+    expect(project).not.toHaveBeenCalled();
+    await rename();
+    expect(name).toBe(target);
+    expect(project.mock.calls).toEqual([[target]]);
+  });
   it("operator write follows an already-issued automatic write and owns the final projection", async () => {
     await rememberAutomaticSessionName(sid, initial);
     const normal = rpc.getMockImplementation()!;

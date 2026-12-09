@@ -533,7 +533,12 @@ it("keeps Create-specific safeguards while the shared startup asset owns clarifi
     expect(clarification).toContain(
       "Treat a proposed slug in the launch metadata as a starting point.",
     );
-    expect(clarification).toContain("pass the final slug to `create-task-stub`");
+    expect(clarification).toContain("normally before the first questionnaire");
+    expect(clarification).toContain("pivan-harness task-create-name --slug <slug>");
+    expect(clarification).toContain(
+      "Run it again if the scope changes the slug, but not after publication",
+    );
+    expect(clarification).toContain("Pass the final slug to `create-task-stub`");
     expect(prompt).not.toContain("Proposed slug (caller hint, refinable):");
     expect(clarification).not.toContain("Pivan questionnaire block");
     expect(prompt).toContain("do not ask for a separate final approval");

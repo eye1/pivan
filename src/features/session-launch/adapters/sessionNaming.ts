@@ -45,10 +45,9 @@ export function renameCreatedTaskSession(
   const generation = piSessionMutationToken(sessionId);
   const owner = owners.get(generation);
   if (!owner) return Promise.resolve();
-  const current = () =>
-    isCurrent() &&
-    owners.get(generation) === owner &&
-    piSessionMutationToken(sessionId) === generation;
+  const ownsName = () =>
+    owners.get(generation) === owner && piSessionMutationToken(sessionId) === generation;
+  const current = () => isCurrent() && ownsName();
   return serializeSessionMutation(sessionId, async () => {
     if (!current()) return;
     const before = await request(sessionId, "get_state");
@@ -61,15 +60,15 @@ export function renameCreatedTaskSession(
       return;
     }
     if (owner.name !== name) await request(sessionId, "set_session_name", name);
-    if (!current()) return;
+    if (!ownsName()) return;
     const after = await request(sessionId, "get_state");
-    if (!current()) return;
+    if (!ownsName()) return;
     if (sessionFile(after) !== owner.sessionFile || confirmedPiSessionName(after) !== name) {
       forgetAutomaticSessionName(sessionId);
-      throw new Error("Pi did not confirm the created-task session name.");
+      throw new Error("Pi did not confirm the automatic session name.");
     }
     owner.name = name;
-    project(name);
+    if (current()) project(name);
   });
 }
 
