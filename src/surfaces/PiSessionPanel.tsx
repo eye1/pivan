@@ -29,7 +29,7 @@ import {
   sessionRemoved,
 } from "../features/session-interaction/state/piRpcSlice";
 import { usePiSessionShellBridge } from "../features/session-launch/hooks/usePiSessionShellBridge";
-import { isGuidedCreateTaskSessionReference } from "../lib/piSessionTaskAssociation";
+import { isGuidedCreateTaskSessionReference } from "../features/session-launch/model/piSessionTaskAssociation";
 import { renameOperatorSession } from "../features/session-launch/adapters/sessionNaming";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import {

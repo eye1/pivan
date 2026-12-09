@@ -4,7 +4,7 @@ import {
   isCanonicalTaskId,
   isTaskDirectoryCandidate,
 } from "../lib/taskIdentity";
-import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
+import { inferTaskForResumedPiSession } from "../features/session-launch/model/piSessionTaskInference";
 import { makePivanTask, makePivanWorkspaceWithTasks } from "./factories/index";
 import fixture from "../../tools/pivan-harness/tests/fixtures/task-id-contract-v1.json";
 import { buildTaskPiRpcShellContext } from "../lib/piRpcShellContext";

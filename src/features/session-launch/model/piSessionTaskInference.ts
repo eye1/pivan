@@ -1,5 +1,5 @@
-import type { TaskSummary, WorkspaceSummary } from "../types";
-import type { PiRpcActivityEntry } from "../shared/piActivity";
+import type { TaskSummary, WorkspaceSummary } from "../../../types";
+import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { isGuidedCreateTaskSessionReference } from "./piSessionTaskAssociation";
 import { findGuidedTaskCreationEvidenceInActivity } from "./guidedTaskCreationAssociation";
 
