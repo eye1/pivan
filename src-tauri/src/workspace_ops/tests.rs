@@ -1095,7 +1095,8 @@ fn test_scan_story_preserves_inputs_and_rescans_only_explicit_edit() {
     assert_eq!(summary["progressPercent"], 50);
     assert!(summary["lock"].is_null());
     assert!(summary["completedAt"].is_null());
-    assert!(summary["kanban"]["warnings"][0]
+    assert_eq!(summary["kanban"]["warnings"], serde_json::json!([]));
+    assert!(summary["kanbanReadWarnings"][0]
         .as_str()
         .unwrap()
         .starts_with("Could not parse schemaVersion 1 kanban.json:"));

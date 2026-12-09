@@ -135,11 +135,13 @@ fn coverage_scan_preserves_timing_and_rescans_only_explicit_cost_update() {
         value["remoteCi"]["runHistory"][0]["coverage"] = Value::Null;
         fs::write(&path, value.to_string()).unwrap();
         let rejected = scan(root.path());
-        assert!(!rejected["epics"][0]["tasks"][0]["kanban"]["warnings"]
+        let rejected_task = &rejected["epics"][0]["tasks"][0];
+        assert_eq!(rejected_task["kanban"]["warnings"], json!([]));
+        assert!(!rejected_task["kanbanReadWarnings"]
             .as_array()
             .unwrap()
             .is_empty());
-        assert!(rejected["epics"][0]["tasks"][0]["kanban"]["implementationStartedAt"].is_null());
+        assert!(rejected_task["kanban"]["implementationStartedAt"].is_null());
         assert_eq!(
             fs::read_to_string(task.join("checklist.md")).unwrap(),
             "## Status: ✅ Done"
