@@ -16,6 +16,12 @@
   padding: 5px 8px;
   font-size: 13px;
   line-height: 20px;
+  border-color: color-mix(in srgb, var(--text-muted) 65%, var(--bg-panel-strong));
+}
+
+.cleanup-settings-form .cleanup-period-input:focus {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
 }
 
 .cleanup-settings-section .secondary-button {

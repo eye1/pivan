@@ -79,6 +79,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/lib.rs` — `set_app_dock_icon_from_png`, `set_dev_dock_badge`
 - `src-tauri/src/lifecycle_diagnostics.rs` — `pivan_lifecycle_observe`, `pivan_lifecycle_os_version`
 - `src-tauri/src/local_ci_history/storage.rs` — `flock`
+- `src-tauri/src/managed_git_tools.rs` — `getuid`
 - `src-tauri/src/memory_footprint.rs` — `fcntl`, `proc_pid_rusage`, `extern "C"`
 - `src-tauri/src/pi_attachments/temp_storage.rs` — `from_raw_fd`, `geteuid`, `mkdirat`, `openat`, `unlinkat`
 - `src-tauri/src/pi_live/connection_recovery.rs` — `pivan_connection_fixture_wake`, `pivan_connection_observe`
