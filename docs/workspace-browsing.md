@@ -163,11 +163,3 @@ Queued refresh/check work never runs after watcher stop, and a stale disposer ne
 unsubscribes replacement listeners (operator-approved disposal corrections). Route
 decisions, debounce limits, startup cleanup, error visibility and already-admitted
 native operations are otherwise unchanged.
-
-## Protected evidence
-
-Moved to [evidence](evidence/workspace-browsing.md#protected-evidence).
-
-## Change-impact probe
-
-Moved to [evidence](evidence/workspace-browsing.md#change-impact-probe).

@@ -1506,15 +1506,12 @@ The helper validates only the target and new entry. It preserves existing bytes,
 
 Workspace guidance must use `--stdin` only after compatible runtime/guidance adoption: installed `trace append --help` must expose it. Source/copied-package proof is not installed readiness and grants no install/restart. Older helpers retain safely quoted bullet/file transport; never patch installed bytes or rewrite historical packets to adopt this preference. Necessary legacy transport is not a new evidence report.
 
-## Draft terminal evidence declarations
+## Retired terminal evidence command
 
-Retired together with "Opt-in structured terminal readiness": the
-`terminal-evidence` command refuses without effects. See
-[retired terminal evidence reports](terminal-evidence.md#retired-terminal-evidence-reports-t1743).
-
-## Opt-in structured terminal readiness
-
-Retired (see above); these headings remain only as link anchors.
+The `terminal-evidence` command is retired and refuses without effects. Existing
+`terminal-evidence.json` / `terminal-readiness.json` files are plain history that
+nothing reads and completion does not depend on; validation, smoke and delivery
+evidence belong in the task trace and PR.
 
 <a id="explicit-workspace-maintenance-publication-t1740"></a>
 
@@ -1787,10 +1784,6 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                                | `validate-harness`                                               |
 | Explicit approved workspace maintenance        | `runtime/agent/rh-workspace-publish.py` + `runtime/agent/workspace_mutation.py` | `workspace-publish`                                              |
 | `scripts/hygiene/rh-worktree-audit.py`         | `runtime/rh-worktree-audit.py`                                                  | `worktree-audit`                                                 |
-
-## Caller and dependency cutover
-
-Moved to [evidence](evidence/pivan-harness-cli.md#caller-and-dependency-cutover).
 
 ## Validation ownership
 

@@ -61,10 +61,6 @@ cause-first error copy are diagnostic-only, not eligibility or retry authority.
 Retry/recovery sequencing lives in [Git synchronization execution](#git-synchronization-execution);
 concrete Git operations and summary-helper execution remain native.
 
-### Behavioral evidence and local reasoning
-
-Moved to [evidence](evidence/backend-architecture.md#git-sync-capability-contract-t0975--behavioral-evidence-and-local-reasoning).
-
 <a id="task-metadata-and-workspace-scanning-t0978"></a>
 
 ## Task metadata and workspace scanning
@@ -130,10 +126,6 @@ those unchanged excerpts once, using the matching full candidate only in Details
 older summaries without full candidates fall back to their existing text. No new
 command, persisted task field or lifecycle/state owner is introduced.
 
-### Evidence and local reasoning
-
-Moved to [evidence](evidence/backend-architecture.md#task-metadata-and-workspace-scanning-t0978--evidence-and-local-reasoning).
-
 <a id="workspace-lifecycle-and-bounded-files-t0979"></a>
 
 ## Workspace lifecycle and bounded files
@@ -191,10 +183,6 @@ fields; successful selection replaces that file with workspaceRoot rather than
 merging unknown fields. There is no migration or backfill. Watcher
 replacement and maintenance cancellation stay in Tauri composition with unchanged
 ordering; [Source browsing and watch routing](#source-browsing-and-watch-routing) owns its lifecycle.
-
-### Evidence and local reasoning
-
-Moved to [evidence](evidence/backend-architecture.md#workspace-lifecycle-and-bounded-files-t0979--evidence-and-local-reasoning).
 
 <a id="epic-local-guidance-discovery-t1008"></a>
 
@@ -287,10 +275,6 @@ descriptors stay above Darwin's `OPEN_MAX` spawn-file-action boundary so ordinar
 child stdio retains low descriptor numbers. Smaller ceilings retain low-range
 allocation only when the full budget fits; impossible capacity fails explicitly
 before partial registration. There is no broad-observer fallback. See the [event/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
-
-### Evidence and local reasoning
-
-Moved to [evidence](evidence/backend-architecture.md#source-browsing-and-watch-routing-t0980--evidence-and-local-reasoning).
 
 <a id="read-only-storage-observation-t1512"></a>
 
@@ -425,10 +409,6 @@ port in the core.
   is introduced. Status may refresh incidental Git metadata, but refs, index
   entries and authored bytes must not change.
 
-### Evidence, local reasoning and coexistence
-
-Moved to [evidence](evidence/backend-architecture.md#read-only-git-inspection-t0981--evidence-local-reasoning-and-coexistence).
-
 <a id="git-synchronization-execution-t0982"></a>
 
 ## Git synchronization execution
@@ -492,10 +472,6 @@ process, filesystem, runtime environment or lease implementation leaks inward.
   fetch/index/restore/commit effects remain observable if a later step fails.
   No retry count, scheduler, permission, cleanup, timeout or wire shape changes.
 
-### Evidence, local reasoning and remaining indirection
-
-Moved to [evidence](evidence/backend-architecture.md#git-synchronization-execution-t0982--evidence-local-reasoning-and-remaining-indirection).
-
 <a id="consumer-bounds-without-new-ports-t1021"></a>
 
 ### Consumer bounds without new ports
@@ -558,10 +534,6 @@ remains opaque to the use case; only source/path report identity enters policy.
   Other capability ports already consume this adapter (for example Git summary
   regeneration); no universal subprocess interface or legacy CLI fallback is added.
 
-### Evidence, local reasoning and coexistence
-
-Moved to [evidence](evidence/backend-architecture.md#runtime-readiness-and-operational-adapters-t0983--evidence-local-reasoning-and-coexistence).
-
 <a id="persisted-pi-history-settings-attachments-and-diffs-t0984"></a>
 
 ## Persisted Pi history, settings, attachments and diffs
@@ -574,10 +546,6 @@ Static wiring: `lib.rs` commands and file-only RPC interception delegate to `pi_
 - **`SettingsStore`** resolves one global settings path per operation. App Settings exposes six typed boolean controls; the domain maps canonical nested Pi keys, rejects malformed content and preserves unknown keys and model/thinking defaults. Native holds Pi's `settings.json.lock` for the whole read/modify/write (never stealing a busy lock) and replaces atomically, preserving permissions. Only a genuinely missing file starts empty. Thinking commands go to live RPC, never to the settings file.
 - **`AttachmentStorage`** exposes opaque decoded images and sizes. The application checks supported MIME before decode, then empty/50 MiB bounds. The native app-owned temp child is pinned and verified; untrusted sources open no-follow; writes and session cleanup are descriptor-relative and exclusive, removing partial writes; deletion revalidates the root and never removes foreign files. See the [screenshot path contract](session-launch-workflows.md#screenshot-intake). Ordinary prompt batches reuse the guided image-copy primitive and keep UI history human-only without rewriting transcripts.
 - **`pi_rpc_diff`** decodes raw Pi argument aliases and numbered diff lines; domain `pi_history::diff` projects replacements and hunks with Unicode byte caps and truthful provenance (tool-result context is never shown as a full file). `pi_protocol` owns shared decoding and diagnostic redaction, including resolving relative tool paths against the selected workspace. Command discovery is outer-only: shallow `.agents/commands/*.md`, first H1, native order, legacy `.claude` ignored.
-
-### Evidence, local reasoning and coexistence
-
-Moved to [evidence](evidence/backend-architecture.md#persisted-pi-history-settings-attachments-and-diffs-t0984--evidence-local-reasoning-and-coexistence).
 
 <a id="live-pi-lifecycle-t0985"></a>
 
@@ -687,10 +655,6 @@ three pipes. Tests distinguish these facts from registration-failure cleanup,
 normal one-settlement streams and no leaked admission on failed preparation.
 No new data schema, resource deletion, provider call or UI intent is authorized.
 
-### Evidence and local reasoning
-
-Moved to [evidence](evidence/backend-architecture.md#live-pi-lifecycle-t0985--evidence-and-local-reasoning).
-
 <a id="provider-authentication-t0986"></a>
 
 ## Provider authentication
@@ -732,10 +696,6 @@ the focused registry. `NativeAuthStream` feeds decoded records to application `r
   preserved, not newly claimed as universally secret-safe. No new diagnostic logging,
   event retention or credential persistence is introduced; provider policy remains Pi's.
   Event-delivery failure does not suppress cleanup.
-
-### Evidence, local reasoning and coexistence
-
-Moved to [evidence](evidence/backend-architecture.md#provider-authentication-t0986--evidence-local-reasoning-and-coexistence).
 
 <a id="task-publication-start-and-continuation-authority-t0987"></a>
 
@@ -792,10 +752,6 @@ wire models or persisted permission tokens exist.
   `tool_boundary_guard.rs` remains the app-owned preference-file adapter described
   under [Live Pi lifecycle](#live-pi-lifecycle), not task-start permission policy.
 
-### Evidence and local reasoning
-
-Moved to [evidence](evidence/backend-architecture.md#task-publication-start-and-continuation-authority-t0987--evidence-and-local-reasoning).
-
 <a id="ci-monitoring-local-history-and-retention-t0988"></a>
 
 ## CI monitoring, local history and retention
@@ -840,10 +796,6 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   `Closed at` eligibility, safety checks, origin refs, budgets, journals, diagnostics) is
   owned by [task scratch retention](task-scratch.md#automatic-terminal-task-retention) and
   [scheduled compatibility](task-scratch.md#device-independent-scheduled-ownership-t1475).
-
-### Evidence, local reasoning and coexistence
-
-Moved to [evidence](evidence/backend-architecture.md#ci-monitoring-local-history-and-retention-t0988--evidence-local-reasoning-and-coexistence).
 
 <a id="native-diagnostics-and-platform-services-t0989"></a>
 
@@ -900,10 +852,6 @@ Explicit outer-only owners (not incomplete inner migrations):
 production capture-only bridge delegates the two admitted commands (DOM capture
 and read-only memory export) through the same bounded frontend request/result
 correlation as in development. It does not expose generic native invocation.
-
-### Evidence and local reasoning
-
-Moved to [evidence](evidence/backend-architecture.md#native-diagnostics-and-platform-services-t0989--evidence-and-local-reasoning).
 
 <a id="final-composition-and-local-reasoning-t0990"></a>
 

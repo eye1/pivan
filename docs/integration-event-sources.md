@@ -231,7 +231,7 @@ post only isolated in-process notifications, never request host sleep.
 
 ## Pi RPC conformance matrix (current bundle)
 
-Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 1.8.0. [Pi upgrade history](pi-upgrade-history.md) retains the matrix's establishment and offline re-verification provenance. GUI RPC sessions execute that bundle with an external Node.js runtime; Node `>=22.19.0` is enforced by readiness/runtime diagnostics before a bundled session starts.
+Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 1.8.0. GUI RPC sessions execute that bundle with an external Node.js runtime; Node `>=22.19.0` is enforced by readiness/runtime diagnostics before a bundled session starts.
 
 | Pi RPC event family                                                         | Pivan behavior                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -296,8 +296,7 @@ owned supervisor. Fixture duration is not a live-provider measurement.
 ## Current bundled Pi compatibility
 
 The bundled lockfile owns the exact Pi, parser and Claude Code pins. Mermaid rendering
-uses `lovely-mermaid` (Apache-2.0). Historical dispositions live in
-[Pi upgrade history](pi-upgrade-history.md).
+uses `lovely-mermaid` (Apache-2.0).
 
 | Bundle behavior                                            | Pivan behavior                                                                                                                                                                                                                                                                                                                                                            |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -635,7 +634,3 @@ These legacy names are retained here only as migration references; no supported 
 For manual/agent-driven smoke tests, the development bridge emits Tauri events into the live app. Use it to open the cockpit, create Pi sessions, send Pi input, dispatch Redux setup actions, and capture targeted app screenshots. Production builds do not accept UI-driving commands; see the [bridge runbook](dev-bridge.md) for mode, launch and capture details.
 
 ---
-
-## Test coverage
-
-Moved to [evidence](evidence/integration-event-sources.md#test-coverage).

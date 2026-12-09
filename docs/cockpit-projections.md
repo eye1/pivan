@@ -322,14 +322,6 @@ changed/replaced/deleted reads; native decoding rejects partial/corrupt payloads
 Captures publish atomically. Existing cleanup is unchanged and may remove evidence;
 the viewer does not pin, recreate, export or delete screenshots.
 
-## Protected evidence boundaries
-
-Moved to [evidence](evidence/cockpit-projections.md#protected-evidence-boundaries).
-
-## Representative change-impact probe
-
-Moved to [evidence](evidence/cockpit-projections.md#representative-change-impact-probe).
-
 <a id="exact-remaining-integration-seams"></a>
 
 ## Current integration owners

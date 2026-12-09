@@ -15,8 +15,7 @@ map, type/runtime distinction, connected evidence and change-impact probes.
 ## Public contract contraction
 
 [Public contracts](frontend-public-contracts.md) owns retained modules' actual foreign
-consumer rationale; its evidence page retains permission-contraction history and
-chain probes. Start intent has three type-only definitions, not a public scheduler
+consumer rationale. Start intent has three type-only definitions, not a public scheduler
 facade. Modules and owner admissions without actual foreign consumers are private;
 direct feature UI/provider/state composition remains supported.
 Inventory tests require actual foreign consumers and exact observed owner dependencies,
@@ -206,14 +205,6 @@ imports are rejected across registered browser code; reflective access and arbit
 hidden effects in third-party code are not purity proofs. TypeScript
 and runtime tests remain necessary. Production may not import test/Node/Pi runtime
 modules. CSS assets have owners; CSS import ownership is checked by inventory tests.
-
-## Behavioral evidence and protected anchors
-
-Moved to [evidence](evidence/frontend-feature-boundaries.md#behavioral-evidence-and-protected-anchors).
-
-## Representative change-impact probe
-
-Moved to [evidence](evidence/frontend-feature-boundaries.md#representative-change-impact-probe).
 
 ## Ongoing maintenance
 

@@ -256,11 +256,3 @@ SDK fixture with `npm run smoke:tool-log-origin -- <fresh-task-scratch-child>`;
 optionally append an explicit installed SDK package root when the prepared source
 bundle is unavailable. It uses a private home/settings and no provider call.
 Actual dev-app smoke is still required for delivery.
-
-## Protected evidence
-
-Moved to [evidence](evidence/editor-documents.md#protected-evidence).
-
-## Change-impact probe (not a new feature)
-
-Moved to [evidence](evidence/editor-documents.md#change-impact-probe-not-a-new-feature).

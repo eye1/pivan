@@ -277,7 +277,3 @@ cannot expire a new active repair's allocations. This does not convert historica
 unowned sessions or upgrade nonexclusive receipts through reuse. Exact old owner/
 scratch disposition and any compatible reconciliation operation remain separately
 gated; no association with an expired original or improvement ticket is inferred.
-
-## Source-first rollout
-
-Moved to [evidence](evidence/task-scratch.md#source-first-rollout).

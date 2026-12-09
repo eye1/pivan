@@ -22,11 +22,3 @@ Readers validate the exact numeric/epic/slug bijection and real destination. Rec
 Keep this association file tracked as static, permanent migration evidence; any maintenance uses reviewed Git changes, not automatic operational sync. Do not delete it with task scratch or ignore `.pivan/` wholesale. Neighboring [local launch/recovery state](task-successors.md#local-state-and-git) is retained on disk but excluded from Git.
 
 These associations preserve evidence; they do not make legacy IDs valid selectors. New task, PR-asset and release-note writers require four digits.
-
-## One-time workspace conversion
-
-The existing workspace conversion is owned by T0888. Its temporary scripts, exact map, backup and recovery evidence belong to that task, not to a shipped migration CLI or reusable migration framework.
-
-Execute the reviewed workspace change with compatible runtime readiness, a backup and paused writers. Keep the temporary runner/recovery material outside changing task paths, including the migration ticket itself. Reconcile ignored task scratch and task-contained aliases separately from Git delivery. Verify task counts, numeric identities, slugs, statuses, dependencies, retained evidence and navigation before resuming writers; smoke the actual workspace afterward.
-
-No automatic workspace conversion or release/tag/distribution authority is implied.

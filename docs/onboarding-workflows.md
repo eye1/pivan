@@ -56,7 +56,3 @@ Already-admitted native work is not cancelled or rolled back. A frontend generat
 is not native freshness, authorization or atomicity: native confirmation revalidation
 is unchanged. Current preparation/confirmation failures remain visible. Continue
 anyway remains launch-local and never marks failed checks healthy.
-
-## Behavioral evidence and change-impact probe
-
-Moved to [evidence](evidence/onboarding-workflows.md#behavioral-evidence-and-change-impact-probe).

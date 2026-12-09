@@ -69,7 +69,7 @@ probes/selects the checkout's source harness, and stops its owned process group.
 Pi transport is synthetic; real GitHub delivery, installation and live data adoption
 are not certified by this fixture. Inspect the captured PNGs separately.
 
-This schema1 flow reconciles only proven cancellation-only pending replacement; see [the exact observer/terminal contract](monitoring-workflows.md#proven-pending-replacement-t1164).
+This schema1 flow reconciles only proven cancellation-only pending replacement; see [pending and retained failure facts](monitoring-workflows.md#current-revision-and-retained-failure).
 It retains cancelled history and asynchronous ownership, not synthetic success,
 new schema fields, a recovery subsystem or permission to reset failed schedulers.
 
@@ -512,10 +512,6 @@ An interrupted native launch, partial filesystem write or stale cross-process ed
 still requires existing native recovery/operator evidence. Frontend fakes cannot
 prove disk atomicity, consent validity or a live provider outcome.
 
-## Behavioral evidence
-
-Moved to [evidence](evidence/kanban-workflows.md#behavioral-evidence).
-
 <a id="unfinished-task-resume-availability-t1025"></a>
 
 ## Unfinished-task Resume availability
@@ -663,14 +659,6 @@ labels/warnings, thinking order and whether to send continuation input. No extra
 confirmation request, retry or recovery behavior was introduced. Resume accepts both
 `resume_session` and `switch_session` acknowledgements. Transport rejection context
 and error identity remain unchanged.
-
-### Follow-up change-impact probes
-
-Moved to [evidence](evidence/kanban-workflows.md#semantic-session-compatibility-t1017--follow-up-change-impact-probes).
-
-## Change-impact probe and obsolete paths
-
-Moved to [evidence](evidence/kanban-workflows.md#change-impact-probe-and-obsolete-paths).
 
 ## Kanban record operations and history
 

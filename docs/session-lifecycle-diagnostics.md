@@ -158,7 +158,3 @@ lock files or treat the journal as permission to start, close or kill a worker.
 Explicit Resume can refuse a still-live owner; only real exit/release makes Resume
 eligible. Diagnostics do not change navigation persistence, crash fallback or
 retained exclusion.
-
-## Regression and smoke evidence
-
-Moved to [evidence](evidence/session-lifecycle-diagnostics.md#regression-and-smoke-evidence).
