@@ -13,6 +13,10 @@ const MAX_SECONDS: u64 = 87600 * 3600;
 const MAX_REVISION: u64 = 9_007_199_254_740_991;
 const LIMIT: u64 = 65536;
 
+fn default_system_temp_seconds() -> u64 {
+    86400
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Policy {
@@ -20,6 +24,8 @@ pub(crate) struct Policy {
     disposable_scratch_seconds: u64,
     evidence_scratch_seconds: u64,
     origin_branch_seconds: u64,
+    #[serde(default = "default_system_temp_seconds")]
+    system_temp_seconds: u64,
 }
 impl Default for Policy {
     fn default() -> Self {
@@ -28,6 +34,7 @@ impl Default for Policy {
             disposable_scratch_seconds: 21600,
             evidence_scratch_seconds: 604800,
             origin_branch_seconds: 604800,
+            system_temp_seconds: default_system_temp_seconds(),
         }
     }
 }
@@ -38,6 +45,7 @@ impl Policy {
             self.disposable_scratch_seconds,
             self.evidence_scratch_seconds,
             self.origin_branch_seconds,
+            self.system_temp_seconds,
         ] {
             if !(3600..=MAX_SECONDS).contains(&seconds) || seconds % 3600 != 0 {
                 return Err("Cleanup periods must be whole hours from 1 to 87600".into());

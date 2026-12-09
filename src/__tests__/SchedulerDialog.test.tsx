@@ -117,7 +117,7 @@ it("shows captured storage progress separately from an unrelated failure and rem
     expect(row).toHaveTextContent("Entry limit; continuation retained");
     expect(row).toHaveTextContent("99 in this sweep; 3 shared identities, 2 unresolved");
     expect(
-      screen.getByRole("article", { name: "Task worktree, scratch and origin cleanup" }),
+      screen.getByRole("article", { name: "Task and system temp folder cleanup" }),
     ).toHaveTextContent("Failure");
     fireEvent.keyDown(window, { key: "Escape" });
     view.unmount();
@@ -181,7 +181,7 @@ it.each(["storage-usage", "retention"])(
     const label =
       jobId === "storage-usage"
         ? "Storage usage estimates"
-        : "Task worktree, scratch and origin cleanup";
+        : "Task and system temp folder cleanup";
     const assertHeading = (state: string) => {
       const article = screen.getByRole("article", { name: label });
       const heading = article.querySelector(".scheduler-job-heading > strong")!;
@@ -243,7 +243,7 @@ it("does not revive a retired backup row from old observations; reopen remains r
   await waitFor(() => expect(screen.queryByText("Loading native collection…")).toBeNull());
   expect(screen.queryByRole("article", { name: "Artifact Drive backup" })).toBeNull();
   expect(
-    screen.getByRole("article", { name: "Task worktree, scratch and origin cleanup" }),
+    screen.getByRole("article", { name: "Task and system temp folder cleanup" }),
   ).toBeInTheDocument();
   view.unmount();
   renderDialog();
@@ -364,9 +364,10 @@ it("distinguishes workspace-state validation from safe cleanup without claiming 
     validation.getByText(/does not delete task worktrees or run hosted GitHub CI/i),
   ).toBeInTheDocument();
   const cleanup = within(
-    screen.getByRole("article", { name: "Task worktree, scratch and origin cleanup" }),
+    screen.getByRole("article", { name: "Task and system temp folder cleanup" }),
   );
   expect(cleanup.getByText(/removes eligible closed-task worktrees, scratch/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/old items in the system temp folder/i)).toBeInTheDocument();
   expect(cleanup.getByText(/using App Settings retention periods/i)).toBeInTheDocument();
   expect(
     cleanup.getByText(/Immediate at open\/resume; hourly after completion/i),
@@ -411,7 +412,7 @@ it("keeps the cleanup summaries compact", () => {
       /safely stops eligible/i,
     ),
     within(
-      screen.getByRole("article", { name: "Task worktree, scratch and origin cleanup" }),
+      screen.getByRole("article", { name: "Task and system temp folder cleanup" }),
     ).getByText(/removes eligible closed-task/i),
   ];
   for (const summary of summaries) {
@@ -476,7 +477,7 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     "Workspace state validation",
     "Automatic workspace Git",
     "Remote CI monitor",
-    "Task worktree, scratch and origin cleanup",
+    "Task and system temp folder cleanup",
     "Stale dev-process cleanup",
     "Storage usage estimates",
     "Native lifecycle heartbeat",

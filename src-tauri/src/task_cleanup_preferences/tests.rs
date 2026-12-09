@@ -9,12 +9,27 @@ fn absent_read_atomic_save_restart_unknown_fields_and_stale_save() {
     saved
         .unrelated
         .insert("other".into(), serde_json::json!({"keep": true}));
-    write(&path, &saved).unwrap();
+    let mut legacy = serde_json::to_value(&saved).unwrap();
+    legacy["policy"]
+        .as_object_mut()
+        .unwrap()
+        .remove("systemTempSeconds");
+    legacy["policy"]["worktreeSeconds"] = 7200.into();
+    fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    assert_eq!(
+        read(&path).unwrap().policy,
+        Policy {
+            worktree_seconds: 7200,
+            ..Policy::default()
+        }
+    );
+    assert_eq!(read(&path).unwrap().policy.system_temp_seconds, 86400);
     let policy = Policy {
         worktree_seconds: 3600,
         disposable_scratch_seconds: 10800,
         evidence_scratch_seconds: 3600,
         origin_branch_seconds: MAX_SECONDS,
+        system_temp_seconds: 172800,
     };
     let acknowledged = save_at(&path, policy.clone(), 0).unwrap();
     assert_eq!(snapshot(read(&path).unwrap()), acknowledged);
@@ -35,12 +50,12 @@ fn invalid_inputs_and_failed_commit_preserve_acknowledgment() {
         serde_json::json!("3600"),
     ] {
         let mut policy = serde_json::to_value(Policy::default()).unwrap();
-        policy["worktreeSeconds"] = value;
+        policy["systemTempSeconds"] = value;
         assert!(serde_json::from_value::<Policy>(policy).is_err());
     }
     for seconds in [0, 1, MAX_SECONDS + 3600] {
         let invalid = Policy {
-            worktree_seconds: seconds,
+            system_temp_seconds: seconds,
             ..Policy::default()
         };
         assert!(invalid.validate().is_err());

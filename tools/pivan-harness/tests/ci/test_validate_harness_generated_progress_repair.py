@@ -515,6 +515,22 @@ def test_repair_generated_progress_fixes_scoped_drift_locally(tmp_path):
     assert "20%" in (ws / "epics" / "E9999-test-epic" / "INDEX.md").read_text()
 
 
+def test_failed_repair_removes_pre_repair_diff(tmp_path, monkeypatch):
+    ws = prepare_workspace(tmp_path)
+    temp = tmp_path / "private temp"
+    temp.mkdir(mode=0o700)
+    monkeypatch.setenv("TMPDIR", str(temp))
+    (ws / "scripts/agent/rh-index-audit.py").write_text(
+        'import sys\nraise SystemExit(73 if "--repair" in sys.argv else 1)\n'
+    )
+
+    result = run(["bash", "scripts/ci/validate-harness.sh", "--repair-generated-progress"], cwd=ws)
+
+    assert result.returncode == 73, result.stdout + result.stderr
+    assert "Repairing generated progress summaries" in result.stdout
+    assert not list(temp.glob("pivan-pre-repair-diff.*"))
+
+
 def test_repair_scope_does_not_touch_unselected_epic(tmp_path):
     ws = prepare_workspace(tmp_path)
     checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"

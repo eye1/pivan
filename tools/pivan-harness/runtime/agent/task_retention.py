@@ -562,6 +562,16 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
             for row in origin_rows():
                 apply_row(row)
             result = report(root, rows, now, True, policy)
+            if app_pid is not None and smoke_scope is None:
+                from system_temp_cleanup import clean, summary
+                progress.stage("system-temp")
+                try:
+                    result["systemTemp"] = clean(
+                        time.time_ns() - policy.systemTempSeconds * 1_000_000_000,
+                        lambda: cancelled(app_pid, parent_stream),
+                    )
+                except Exception:
+                    result["systemTemp"] = {**summary("System temp cleanup could not finish"), "errors": 1}
             progress.data["resourceResults"] = {
                 kind: {state: sum(row.get("resource", "scratch") == kind and row["state"] == state for row in rows)
                        for state in result["counts"]}

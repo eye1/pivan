@@ -6,6 +6,11 @@ fn shared_deferral_is_not_success_and_cannot_mask_failure() {
     assert_eq!(attempt_outcome(false, &deferred), "cancelled");
     let failed = Ok(serde_json::json!({"deferred":true,"counts":{"failed":1}}));
     assert_eq!(attempt_outcome(false, &failed), "failure");
+    let temp_error = Ok(serde_json::json!({"counts":{"failed":0},"systemTemp":{"errors":1}}));
+    assert_eq!(attempt_outcome(false, &temp_error), "failure");
+    let capped =
+        Ok(serde_json::json!({"counts":{"failed":0},"systemTemp":{"errors":0,"capped":true}}));
+    assert_eq!(attempt_outcome(false, &capped), "success");
     assert_eq!(
         attempt_outcome(false, &Err("transport failed".into())),
         "failure"

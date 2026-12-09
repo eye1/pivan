@@ -3,6 +3,7 @@ export interface CleanupPolicy {
   disposableScratchSeconds: number;
   evidenceScratchSeconds: number;
   originBranchSeconds: number;
+  systemTempSeconds: number;
 }
 export interface CleanupPreference {
   revision: number;
@@ -14,6 +15,7 @@ const DEFAULT_CLEANUP_POLICY: Readonly<CleanupPolicy> = {
   disposableScratchSeconds: 21600,
   evidenceScratchSeconds: 604800,
   originBranchSeconds: 604800,
+  systemTempSeconds: 86400,
 };
 export const CLEANUP_FIELDS = [
   {
@@ -35,6 +37,11 @@ export const CLEANUP_FIELDS = [
     key: "originBranchSeconds",
     label: "Origin feature branches",
     defaultHours: DEFAULT_CLEANUP_POLICY.originBranchSeconds / 3600,
+  },
+  {
+    key: "systemTempSeconds",
+    label: "System temp folder",
+    defaultHours: DEFAULT_CLEANUP_POLICY.systemTempSeconds / 3600,
   },
 ] as const;
 
@@ -64,10 +71,20 @@ export function decodeCleanupPreference(value: unknown): CleanupPreference {
     !("policy" in value) ||
     typeof value.revision !== "number" ||
     !Number.isSafeInteger(value.revision) ||
-    value.revision < 0 ||
-    !validCleanupPolicy(value.policy)
+    value.revision < 0
   ) {
     throw new Error("Invalid native cleanup settings; reload after repairing the configuration.");
   }
-  return { revision: value.revision, policy: value.policy };
+  const { policy } = value;
+  const decoded =
+    policy &&
+    typeof policy === "object" &&
+    !Array.isArray(policy) &&
+    !("systemTempSeconds" in policy)
+      ? { ...policy, systemTempSeconds: DEFAULT_CLEANUP_POLICY.systemTempSeconds }
+      : policy;
+  if (!validCleanupPolicy(decoded)) {
+    throw new Error("Invalid native cleanup settings; reload after repairing the configuration.");
+  }
+  return { revision: value.revision, policy: decoded };
 }

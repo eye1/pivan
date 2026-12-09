@@ -1,15 +1,21 @@
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const versionScript = resolve(repoRoot, "scripts/check-version-consistency.mjs");
 
+const tempDirs: string[] = [];
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
 function versionFixture(tauriVersion = "1.2.3") {
   const fixtureRoot = mkdtempSync(resolve(tmpdir(), "pivan version check With Spaces-"));
+  tempDirs.push(fixtureRoot);
   mkdirSync(resolve(fixtureRoot, "scripts"));
   mkdirSync(resolve(fixtureRoot, "src-tauri"));
   cpSync(versionScript, resolve(fixtureRoot, "scripts/check-version-consistency.mjs"));

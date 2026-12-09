@@ -125,9 +125,9 @@ export function CleanupSettingsSection() {
         Scheduled cleanup expiration
       </h3>
       <p className="app-setting-description">
-        Installation-wide across all workspaces. Age is measured from each task’s current Closed at,
-        including already-closed tasks. Saved changes apply on the next ordinary sweep; an in-flight
-        sweep keeps its captured periods. Saving does not run cleanup or change its hourly schedule.
+        Installation-wide across all workspaces. Task resources age from the task’s current Closed
+        at; temporary items age from when they were last modified. Saved periods apply on the next
+        scheduled cleanup.
       </p>
       {projection.applying && (
         <p role="status">

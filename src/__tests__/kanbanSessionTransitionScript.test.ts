@@ -1,9 +1,9 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 const scriptPath = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -20,8 +20,19 @@ function isolatedFixtureEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
+const tempDirs: string[] = [];
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function tempFixture(prefix: string) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
 function fixtureTask(prefix: string) {
-  const root = mkdtempSync(join(tmpdir(), prefix));
+  const root = tempFixture(prefix);
   const task = join(root, "epics", "E9999-fixture", "T0999-fixture");
   mkdirSync(task, { recursive: true });
   writeFileSync(join(root, "AGENTS.md"), "# rules\n");
@@ -175,7 +186,7 @@ describe("kanban_transition.py", () => {
   });
 
   it("preserves stage with done evidence-pending until the finalizer normalizes Complete", () => {
-    const root = mkdtempSync(join(tmpdir(), "pivan-kanban-transition-done-"));
+    const root = tempFixture("pivan-kanban-transition-done-");
     const workspace = join(root, "workspace");
     const dir = join(workspace, "epics", "E9999-fixture", "T0999-fixture", "v1");
     mkdirSync(dir, { recursive: true });

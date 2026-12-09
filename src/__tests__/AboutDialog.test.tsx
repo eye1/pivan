@@ -26,6 +26,7 @@ vi.mock("../services/taskRetention", () => ({
       disposableScratchSeconds: 21600,
       evidenceScratchSeconds: 604800,
       originBranchSeconds: 604800,
+      systemTempSeconds: 86400,
     },
   })),
   saveCleanupPreferences: vi.fn(),

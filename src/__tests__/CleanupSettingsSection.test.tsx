@@ -10,6 +10,7 @@ const DEFAULT_CLEANUP_POLICY = {
   disposableScratchSeconds: 21600,
   evidenceScratchSeconds: 604800,
   originBranchSeconds: 604800,
+  systemTempSeconds: 86400,
 };
 import { applyCleanupPreferences } from "../store/thunks/cleanupPreferencesThunks";
 
@@ -53,7 +54,7 @@ describe("cleanup Settings acknowledgment", () => {
     }
   });
 
-  it("loads four defaults; autosave commits only complete whole hours, without cleanup", async () => {
+  it("loads five defaults; autosave commits only complete whole hours, without cleanup", async () => {
     renderSection();
     const worktree = await screen.findByRole("spinbutton", { name: "Task worktrees (hours)" });
     await waitFor(() => expect(worktree).toHaveValue(6));
@@ -96,6 +97,27 @@ describe("cleanup Settings acknowledgment", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/Reopen a task before expiry/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Deleted content may not be recoverable/)).not.toBeInTheDocument();
+  });
+
+  it("shows System temp folder last and saves its period in hours", async () => {
+    renderSection();
+    const temp = await screen.findByRole("spinbutton", { name: "System temp folder (hours)" });
+    expect(screen.getAllByRole("spinbutton").at(-1)).toBe(temp);
+    expect(temp).toHaveValue(24);
+    const policy = { ...DEFAULT_CLEANUP_POLICY, systemTempSeconds: 48 * 3600 };
+    native.mockResolvedValueOnce({ revision: 1, policy });
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(temp, { target: { value: "48" } });
+      await act(async () => vi.advanceTimersByTime(500));
+      expect(native).toHaveBeenLastCalledWith("save_task_cleanup_preferences", {
+        policy,
+        expectedRevision: 0,
+      });
+      expect(temp).toHaveValue(48);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the acknowledged policy after failed save; reopening reloads native state", async () => {

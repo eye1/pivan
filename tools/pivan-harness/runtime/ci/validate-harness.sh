@@ -294,12 +294,12 @@ if [ "$audit_status" -ne 0 ]; then
     exit "$audit_status"
   fi
   pre_repair_diff=$(mktemp "${TMPDIR:-/tmp}/pivan-pre-repair-diff.XXXXXX")
+  trap 'rm -f -- "$pre_repair_diff"' EXIT
   git diff --name-only > "$pre_repair_diff"
   echo "Repairing generated progress summaries before strict harness validation..."
   repair_index_audit
   REPAIRED_GENERATED_PROGRESS=1
   validate_generated_progress_diff "$pre_repair_diff"
-  rm -f "$pre_repair_diff"
   if ! generated_progress_writeback_allowed; then
     print_generated_progress_fallback
     exit 1

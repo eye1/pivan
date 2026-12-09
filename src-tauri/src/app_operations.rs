@@ -204,7 +204,11 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         | "remote-ci.repair-inspect" => &[],
         "remote-ci.repair-create" => &["exact-task-publication"],
         "remote-ci.repair-start" => &["repair-start-commitment"],
-        "retention.sweep" => &["task-local-resource-deletion", "origin-branch-deletion"],
+        "retention.sweep" => &[
+            "task-local-resource-deletion",
+            "origin-branch-deletion",
+            "system-temp-deletion",
+        ],
         "source-worktree.inspect" | "source-worktree.inspect-destructive" => &[],
         "source-worktree.remove" => &["worktree-only-removal"],
         "source-worktree.remove-destructive" => &["destructive-worktree-only-removal"],
@@ -417,6 +421,19 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                     .iter()
                     .all(|key| counts.get(key).and_then(Value::as_u64).is_some())
                 })
+                && value.get("systemTemp").is_none_or(|temp| {
+                    operation == "retention.sweep"
+                        && ["removed", "keptYoung", "skipped", "errors"]
+                            .iter()
+                            .all(|key| temp.get(key).and_then(Value::as_u64).is_some())
+                        && ["capped", "cancelled"]
+                            .iter()
+                            .all(|key| temp.get(key).and_then(Value::as_bool).is_some())
+                        && temp.get("reason").is_some_and(|reason| {
+                            reason.is_null()
+                                || reason.as_str().is_some_and(|text| text.len() <= 256)
+                        })
+                })
         }
         "processes.cleanup-safe" => {
             value.get("errors").and_then(Value::as_array).is_some()
@@ -543,6 +560,10 @@ fn call_process(
     }
     let mut command = Command::new(path);
     command.arg("app");
+    #[cfg(test)]
+    if name == "retention.sweep" {
+        command.env_remove("TMPDIR");
+    }
     if graceful_cancellation {
         command.arg("--parent-stream");
     }

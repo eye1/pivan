@@ -5,6 +5,7 @@ import {
   realpathSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -12,15 +13,22 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const worktreeScript = resolve(repoRoot, "tools/pivan-harness/runtime/agent/rh-task-worktree.sh");
 const genericWorktreeScript = worktreeScript;
 const harnessCli = resolve(repoRoot, "tools/pivan-harness/cli.py");
 
+const tempDirs: string[] = [];
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
 function tempHarness(prefix: string) {
-  return mkdtempSync(resolve(tmpdir(), prefix));
+  const dir = mkdtempSync(resolve(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
 }
 
 function isolatedFixtureEnv(overrides: NodeJS.ProcessEnv = {}) {

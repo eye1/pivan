@@ -6,6 +6,7 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  rmSync,
   openSync,
   unlinkSync,
   symlinkSync,
@@ -29,8 +30,11 @@ import sessionCatalog, {
   userFallback,
 } from "../piExtensions/pivanSessionCatalog";
 
+const tempDirs: string[] = [];
+
 function fixture() {
   const home = mkdtempSync(join(tmpdir(), "pivan-catalog-"));
+  tempDirs.push(home);
   vi.stubEnv("HOME", home);
   const state = {
     path: join(home, "session Ω.jsonl") as string | undefined,
@@ -52,6 +56,7 @@ function fixture() {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 describe("durable Pi session catalog", () => {
