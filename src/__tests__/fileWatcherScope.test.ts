@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { startFileWatcherScope } from "../app/events/fileWatcher";
 import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary } from "./factories/workspace";
+import { makeTaskSummary } from "./factories/task";
 import { makeGitDiffTab, makeProjectFileTab } from "./factories/tab";
 import { workspaceLoaded, expandedPathsSet } from "../features/workspace/state/workspaceSlice";
 import { gitDetailsOpened, gitDetailsClosed } from "../features/git/state/gitSlice";
@@ -100,6 +101,51 @@ it("retains only exact open Workspace scratch files, never external source tabs"
     interests: { gitLive: false, liveWorkspaceFiles: [] },
   });
 });
+it("adds exact friction interest for recent closed tasks with readable files only", async () => {
+  const { store } = fixture();
+  const path = "/ws/epics/E0001-example";
+  const recent = new Date(Date.now() - 3_600_000).toISOString();
+  const old = new Date(Date.now() - 4 * 24 * 3_600_000).toISOString();
+  const task = makeTaskSummary({
+    path: `${path}/T0001-recent`,
+    statusText: "✅ Done",
+    terminalAt: recent,
+    frictionEntryCount: 0,
+  });
+  store.dispatch(
+    workspaceLoaded(
+      makeWorkspaceSummary({
+        epics: [
+          {
+            id: "E0001",
+            slug: "example",
+            path,
+            statusText: null,
+            tasks: [
+              task,
+              { ...task, path: `${path}/T0002-old`, terminalAt: old },
+              { ...task, path: `${path}/T0003-open`, statusText: "🟡 In progress" },
+              { ...task, path: `${path}/T0004-absent`, frictionEntryCount: null },
+            ],
+          },
+        ],
+      }),
+    ),
+  );
+  await settle();
+  expect(lastInterests()).toEqual({
+    workspaceRoot: "/ws",
+    interests: { gitLive: false, liveWorkspaceFiles: [`${task.path}/friction.md`] },
+  });
+
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary()));
+  await settle();
+  expect(lastInterests()).toEqual({
+    workspaceRoot: "/ws",
+    interests: { gitLive: false, liveWorkspaceFiles: [] },
+  });
+});
+
 it("serializes admitted updates and discards obsolete A/B/A requests and stale cleanup", async () => {
   let finish!: () => void;
   vi.mocked(invoke).mockImplementationOnce(

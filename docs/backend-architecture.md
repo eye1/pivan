@@ -111,6 +111,7 @@ Application `workspace::metadata` owns reads and their lazy precedence:
   shared optional trace read. Tightening completion evidence does not tighten age.
   Nonterminal tasks bypass
   Kanban age filtering; undated terminal tasks remain available through Show all.
+- `frictionEntryCount` counts the same headings as Cockpit, ignoring fenced examples. The native catalog reads only physical regular UTF-8 files within the Cockpit preview size limit. An unavailable file yields null; a readable file without entries yields zero.
 - Missing epic/repository directories are empty; catalog/enumeration and invalid
   task/association errors propagate, not partial success. Git user failure stays
   a summary value. Optional file failures retain their original defaults.

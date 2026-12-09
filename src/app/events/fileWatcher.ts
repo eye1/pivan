@@ -1,4 +1,6 @@
+import { createSelector } from "@reduxjs/toolkit";
 import { WORKSPACE_SCRATCH_DIR } from "../../shared/workspaceScratch";
+import { recentClosedFrictionFiles } from "../../features/kanban/model/kanbanBoard";
 import {
   subscribeFileWatcher,
   setFileWatcherInterests,
@@ -53,7 +55,11 @@ function isLiveCandidate(path: string, root: string): boolean {
   return path.startsWith(`${root}/`) && TASK_FOLDER_FILE.test(path.slice(root.length + 1));
 }
 
-function liveWorkspaceFiles(state: RootState, root: string): string[] {
+function liveWorkspaceFiles(
+  state: RootState,
+  root: string,
+  recentFrictionFiles: string[],
+): string[] {
   const paths = Object.values(state.tabs.byId)
     .filter((tab) => tab.kind === "project-file" || tab.kind === "task-artifact")
     .map((tab) => tab.path);
@@ -71,7 +77,9 @@ function liveWorkspaceFiles(state: RootState, root: string): string[] {
       ].filter((path): path is string => Boolean(path)),
     );
   }
-  return [...new Set(paths.filter((path) => isLiveCandidate(path, root)))].sort();
+  return [
+    ...new Set([...paths, ...recentFrictionFiles].filter((path) => isLiveCandidate(path, root))),
+  ].sort();
 }
 
 let scopeOwner: AbortController | null = null;
@@ -90,6 +98,10 @@ export function startFileWatcherScope(
   let disposed = false;
   let registeredDirectories = new Set<string>();
   let registeredGeneration: number | null = null;
+  const selectRecentFrictionFiles = createSelector(
+    [(state: RootState) => state.workspace.summary],
+    (summary) => recentClosedFrictionFiles(summary?.epics ?? [], Date.now()),
+  );
   const update = () => {
     const state = getState();
     const root = state.workspace.summary?.root;
@@ -106,7 +118,7 @@ export function startFileWatcherScope(
     const interests: FileWatcherInterests = {
       gitLive: isGitSurfaceLive(state),
       ...(shallowDirectories.length ? { shallowWorkspaceDirectories: shallowDirectories } : {}),
-      liveWorkspaceFiles: liveWorkspaceFiles(state, root),
+      liveWorkspaceFiles: liveWorkspaceFiles(state, root, selectRecentFrictionFiles(state)),
     };
     const key = JSON.stringify([root, generation, interests]);
     if (key === previous) return;

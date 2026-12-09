@@ -256,6 +256,25 @@ describe("KanbanBoardPane", () => {
     vi.useRealTimers();
   });
 
+  it("shows a neutral, accessible count on the card with friction only", () => {
+    const tasks = [2, 0, undefined].map((frictionEntryCount, index) => {
+      const id = `T000${index + 1}`;
+      return makeTaskSummary({
+        id,
+        slug: `friction-test-${index}`,
+        path: `/ws/epics/E0007/${id}-friction-test-${index}`,
+        frictionEntryCount,
+      });
+    });
+    renderWorkspace(makePivanWorkspaceWithTasks(tasks));
+    const card = (index: number) => within(screen.getByText(tasks[index].slug).closest("article")!);
+    const badge = card(0).getByRole("note", { name: "2 friction entries recorded" });
+    expect(badge).toHaveTextContent("friction · 2");
+    expect(badge.className).toBe("kanban-badge neutral");
+    expect(card(1).queryByText(/^friction · /)).toBeNull();
+    expect(card(2).queryByText(/^friction · /)).toBeNull();
+  });
+
   it("keeps the stable filter toggle free of workspace captures across refresh and unmount", async () => {
     const onFilterToolbarStateChange = vi.fn<(state: TestFilterToolbarState) => void>();
     const props = {

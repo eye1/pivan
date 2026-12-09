@@ -32,6 +32,17 @@ function expectTaskFilesThenEvidenceBeforeRawDisclosure(container: HTMLElement) 
 }
 
 describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
+  it("shows the neutral friction count and its accessible explanation", () => {
+    const task = makeTaskSummary({ frictionEntryCount: 4 });
+    const [card] = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics);
+    renderWithProviders(
+      <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+    );
+    const badge = screen.getByRole("note", { name: "4 friction entries recorded" });
+    expect(badge).toHaveTextContent("friction · 4");
+    expect(badge.className).toBe("kanban-badge neutral");
+  });
+
   it.each([false, true])(
     "shows the complete brief without lengthening cards (native full text: %s)",
     (native) => {

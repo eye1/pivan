@@ -1,6 +1,6 @@
 use pivan_application::workspace::{metadata::TaskRead, Directory, WorkspaceCatalog};
-use pivan_domain::workspace::WorkspaceCurrentUser;
-use std::{collections::BTreeMap, fs, path::Path};
+use pivan_domain::workspace::{files::MAX_PREVIEW_FILE_SIZE, WorkspaceCurrentUser};
+use std::{collections::BTreeMap, fs, io::Read, path::Path};
 
 pub(crate) struct FsWorkspaceCatalog;
 impl TaskRead for FsWorkspaceCatalog {
@@ -20,6 +20,28 @@ impl WorkspaceCatalog for FsWorkspaceCatalog {
     }
     fn path_is_symlink(&self, path: &Path) -> bool {
         path.is_symlink()
+    }
+    fn read_friction_text(&self, path: &Path) -> Option<String> {
+        if !fs::symlink_metadata(path).ok()?.is_file() {
+            return None;
+        }
+        let mut options = fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        }
+        let file = options.open(path).ok()?;
+        let metadata = file.metadata().ok()?;
+        if !metadata.is_file() || metadata.len() > MAX_PREVIEW_FILE_SIZE {
+            return None;
+        }
+        let mut text = String::new();
+        file.take(MAX_PREVIEW_FILE_SIZE + 1)
+            .read_to_string(&mut text)
+            .ok()?;
+        (text.len() as u64 <= MAX_PREVIEW_FILE_SIZE).then_some(text)
     }
     fn sorted_directories(&self, path: &Path) -> Result<Vec<Directory>, String> {
         let mut entries = fs::read_dir(path)

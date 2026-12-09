@@ -66,6 +66,7 @@ const SUMMARY_RELEVANT_TASK_FILES = new Set([
   "kanban.json",
   "plan.md",
   "trace.md",
+  "friction.md",
   "tech-spec.md",
   ".lock",
 ]);

@@ -1,0 +1,39 @@
+[
+  { "name": "empty", "content": "", "count": 0 },
+  { "name": "intro only", "content": "# Friction\n\nNo entries.", "count": 0 },
+  {
+    "name": "plain entries",
+    "content": "### 2026-12-09 10:00 — One\n- Scope: task\n### 2026-12-09 10:01 — Two",
+    "count": 2
+  },
+  {
+    "name": "long backtick fence",
+    "content": "   ````markdown\n### 2026-12-09 10:00 — Hidden\n```\n### 2026-12-09 10:00 — Still hidden\n`````\n### 2026-12-09 10:01 — Visible",
+    "count": 1
+  },
+  {
+    "name": "tilde fence and mismatched closers",
+    "content": "~~~ takes `info`\n```\n### 2026-12-09 10:00 — Hidden\n~~~ with text\n### 2026-12-09 10:01 — Still hidden\n  ~~~~  \t\n### 2026-12-09 10:02 — Visible",
+    "count": 1
+  },
+  {
+    "name": "invalid fence openers",
+    "content": "    ```\n### 2026-12-09 10:00 — Visible\n```has`backtick\n### 2026-12-09 10:01 — Visible",
+    "count": 2
+  },
+  {
+    "name": "malformed headings",
+    "content": "### 2026-12-9 10:00 — Date\n### 2026-12-09 1:00 — Time\n### 2026-12-09 10:00 - Dash\n### 2026-12-09 10:00 —  Whitespace\n### 2026-12-09 10:00 — \n#### 2026-12-09 10:00 — Level\n### ٢٠٢٦-12-09 10:00 — Digits",
+    "count": 0
+  },
+  {
+    "name": "CRLF and unclosed fence",
+    "content": "### 2026-12-09 10:00 — Visible\r\n```\r\n### 2026-12-09 10:01 — Hidden\r\n",
+    "count": 1
+  },
+  {
+    "name": "JS whitespace and line separators",
+    "content": "### 2026-12-09 10:00 — \ufeffHidden\n### 2026-12-09 10:00 — \u0085Visible\n### 2026-12-09 10:00 — Broken\u2028Heading\n~~~\n~~~\ufeff\n### 2026-12-09 10:01 — Visible",
+    "count": 2
+  }
+]

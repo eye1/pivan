@@ -13,6 +13,8 @@ import {
 } from "../../../shared/taskCreation";
 import { readTaskTerminalTimestamp } from "./taskTerminalTimestamp";
 
+export { recentClosedFrictionFiles } from "./frictionBadge";
+
 export type KanbanLaneId = "intake" | "coding" | "qa" | "review-pr" | "done";
 export type KanbanTaskAgeFilterValue = "1d" | "2d" | "3d" | "7d" | "14d" | "30d" | "all";
 
