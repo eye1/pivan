@@ -7,6 +7,8 @@ import re
 import subprocess
 import time
 
+from git_probe import run_git_probe
+
 LIMIT = 131072
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 ACTION = "Save explicit CI setup in the selected epic repos.json through a reviewed task; refresh only on operator request."
@@ -68,8 +70,7 @@ def git(workspace, *args, deadline=None):
     remaining = 10 if deadline is None else min(10, deadline - time.monotonic())
     require(remaining > 0, "CI catalog observation budget exhausted")
     try:
-        result = subprocess.run(["git", "-C", str(workspace), *args], env=env,
-                                capture_output=True, text=True, timeout=remaining)
+        result = run_git_probe(workspace, *args, env=env, text=True, timeout=remaining)
     except subprocess.TimeoutExpired as error:
         raise RuntimeError("CI catalog observation read timed out; retain unknown setup") from error
     require(result.returncode == 0, "reviewed primary CI catalog Git read unavailable")

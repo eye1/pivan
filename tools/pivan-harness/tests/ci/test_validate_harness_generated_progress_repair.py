@@ -154,6 +154,7 @@ def write_workspace(ws: Path) -> None:
         "rh-validate-harness.py",
         "repo_catalog.py",
         "repo_ci_expectations.py",
+        "git_probe.py",
         "rh-checklist.py",
         "rh-kanban-json-validate.py",
         "kanban_classification.py",
