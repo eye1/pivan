@@ -6,9 +6,9 @@ export type ChangeSizeCounts = {
   charsRemoved: number;
 };
 
-export type ChangeSizeLanguage = ChangeSizeCounts & { language: string };
+type ChangeSizeLanguage = ChangeSizeCounts & { language: string };
 
-export type ChangeSizeCategory = ChangeSizeCounts & {
+type ChangeSizeCategory = ChangeSizeCounts & {
   id: string;
   label: string;
   headline: boolean;
