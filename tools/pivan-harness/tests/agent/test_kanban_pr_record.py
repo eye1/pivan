@@ -23,7 +23,6 @@ def repository(name="pivan", branch="feature", pull_requests=None):
 
 
 def seed(task, repositories=None):
-    """A Done fixture task with rich scheduler and attribution state that must not move."""
     value = fixture()
     value["repositories"] = repositories if repositories is not None else [repository(), repository("other", None, [])]
     value.update(currentLane="Done", substate="Complete")

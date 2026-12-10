@@ -416,11 +416,6 @@ def pull_request_recovery(task, pr, row, ci):
 
 def record_task_pull_request(task, pr, *, ci=None, default_ci=None, repo=None, branch=None,
                              require_kanban=False):
-    """Upsert one PR's metadata; return True only when the Kanban record was written.
-
-    A missing state patch keeps the saved value. A new record needs a state. Execution facts,
-    transitions, scheduler and attribution are never touched.
-    """
     from task_completion import kanban_writer, read_regular
     from task_resource_fence import invalidate
     from task_scratch import task_workspace

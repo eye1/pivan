@@ -1,4 +1,3 @@
-"""Record or correct one task PR's metadata (URL, state, CI); no lifecycle or worker effects."""
 import argparse
 import os
 from pathlib import Path
