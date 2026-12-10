@@ -316,7 +316,7 @@ fn check_gui_pi_runtime(resource_dir: Option<&Path>) -> PrerequisiteCheckResult 
             severity: "required",
             status: "passed",
             explanation: if command.source == "bundled" {
-                "GUI RPC sessions will use the bundled pinned Pi CLI by default and execute it with external Node."
+                "GUI RPC sessions will use the bundled pinned Pi CLI by default and execute it with Pivan's bundled Node."
             } else {
                 "GUI RPC sessions are using the explicit system-Pi override for development/testing."
             },
@@ -409,8 +409,27 @@ fn check_managed_python(program: &str, timeout: Option<Duration>) -> Prerequisit
     evaluate_managed_python(program, &run)
 }
 
-fn check_node() -> PrerequisiteCheckResult {
-    let run = run_command("node", &["--version"], None, Duration::from_secs(3));
+fn check_node(resource_dir: Option<&Path>) -> PrerequisiteCheckResult {
+    let run = match pi_runtime::bundled_node_executable(resource_dir) {
+        Ok(path) => {
+            let program = path.to_string_lossy().to_string();
+            run_resolved_command(
+                &program,
+                &["--version".to_string()],
+                display_command(&program, &["--version"]),
+                None,
+                Some(Duration::from_secs(3)),
+            )
+        }
+        Err(error) => CommandRun {
+            command: "bundled node --version".to_string(),
+            exit_code: None,
+            stdout: String::new(),
+            stderr: error,
+            timed_out: false,
+            spawn_error: None,
+        },
+    };
     evaluate_node(&run)
 }
 
@@ -1038,7 +1057,7 @@ impl pivan_application::readiness::PrerequisiteProbes for NativePrerequisites<'_
         check_python3()
     }
     fn node(&self) -> PrerequisiteCheckResult {
-        check_node()
+        check_node(self.resource_dir)
     }
     fn workspace_template_drift(&self) -> PrerequisiteCheckResult {
         check_workspace_template_drift(self.workspace_path)

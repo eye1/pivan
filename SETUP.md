@@ -6,7 +6,7 @@ Pivan is a macOS desktop app for Apple Silicon Macs. Install it from Terminal wi
 
 ## Before you start
 
-- Install [Homebrew](https://brew.sh). The installer uses it to provision Git, GitHub CLI, Python and Node.
+- Install [Homebrew](https://brew.sh). The installer uses it to provision Git, GitHub CLI and Python.
 - For first launch, have a model-provider account and access to your Git host (for example, an SSH key or `gh auth login` for GitHub). You do not need a GitHub login to install Pivan.
 
 ## Install

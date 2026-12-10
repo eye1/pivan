@@ -147,13 +147,12 @@ Both app and legacy CLI observation are fact-only. Confirmed merge enrolls base 
 
 ## Runtime dependencies and delivery
 
-| Delivery                                                                          | Consumer boundary                                                                                                                                                  |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Bundled app/native/frontend + pinned Pi                                           | Backend defaults to bundled Pi; system Pi is explicit dev/test only. Pi bundling does **not** bundle Node                                                          |
-| Installer-owned launcher/harness + managed Python/pinned helper/test dependencies | Shared agent/app runtime; owned helpers explicitly select managed Python, never a project environment replacement                                                  |
-| Managed external Git/gh                                                           | Homebrew-backed entrypoints with compatible fallback, common minimum/selection across native/helpers/Pi Bash; not embedded binaries. gh serves GitHub workflows    |
-| External Node                                                                     | Node runs bundled Pi and is not part of the app payload. See [installer provisioning](installer.md#what-the-installer-does)                                        |
-| Project/operator prerequisites                                                    | SDKs/compilers/tools/environments and provider/Git credentials depend on project. Rust/Cargo builds Pivan, not normal installed use; credentials are not installed |
+| Delivery                                                                          | Consumer boundary                                                                                                                                                                               |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bundled app/native/frontend + pinned Pi + pinned Node                             | Backend defaults to bundled Pi and always runs it on the app's bundled Node (never PATH or known locations); system Pi is explicit dev/test only. See [bundled Node](installer.md#bundled-node) |
+| Installer-owned launcher/harness + managed Python/pinned helper/test dependencies | Shared agent/app runtime; owned helpers explicitly select managed Python, never a project environment replacement                                                                               |
+| Managed external Git/gh                                                           | Homebrew-backed entrypoints with compatible fallback, common minimum/selection across native/helpers/Pi Bash; not embedded binaries. gh serves GitHub workflows                                 |
+| Project/operator prerequisites                                                    | SDKs/compilers/tools/environments and provider/Git credentials depend on project. Rust/Cargo builds Pivan, not normal installed use; credentials are not installed                              |
 
 Readiness verifies; installation/explicit repair provisions. Startup never silently installs/updates tools. App-bundle installation alone does not provision the operational runtime. The [installer reference](installer.md) and [runtime layout](pivan-harness-cli.md#canonical-package-layout) own versions, paths, repair and authentication.
 
@@ -171,7 +170,7 @@ prompt generations specifically.
 - **Files persist; views project:** watchers refresh artifacts/tabs/summaries; incoming events write domain/session facts, user actions own selection/tabs/Cockpit. Pi transcripts never replace task files.
 - **Scoped watching:** workspace recursive; repo/worktree roots are listings plus narrow Git metadata, not recursive source watching. Source Git/Diff refresh on open/focus/explicit refresh/metadata; Sources browser has its own explicit lifecycle.
 - **Two Git flows:** native sync persists eligible safe control state (off by default on a fresh installation, an upgrade keeps an earlier On; dev builds need a separate opt-in), excluding external clones/worktrees. Source branches require validation/reviewed PRs; sync never commits/approves/merges them.
-- **Local-first ≠ network-free:** model context may reach configured providers; Git/gh sends content/queries hosts. External nodes are intentional, not an all-local-context claim.
+- **Local-first ≠ network-free:** model context may reach configured providers; Git/gh sends content/queries hosts. Remote hosts and providers are intentional, not an all-local-context claim.
 
 ## Deeper references
 

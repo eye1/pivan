@@ -98,3 +98,60 @@ fn cancellation_reaches_registered_and_queued_interest() {
         .unwrap_err()
         .contains("cancelled before admission"));
 }
+
+#[test]
+fn general_catalog_runs_on_the_bundled_node() {
+    use std::os::unix::fs::PermissionsExt;
+    let _environment = crate::test_support::env_guard();
+    std::env::remove_var("PIVAN_BUNDLED_NODE_DIR");
+    std::env::remove_var("PIVAN_PI_RPC_SOURCE");
+    let resource = tempfile::tempdir().unwrap();
+    let cli = resource
+        .path()
+        .join("bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
+    std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
+    std::fs::write(&cli, "").unwrap();
+    let marker = resource.path().join("ran-bundled-node");
+    let node = resource.path().join("bundled-node/bin/node");
+    std::fs::create_dir_all(node.parent().unwrap()).unwrap();
+    std::fs::write(
+        &node,
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo v22.24.0; exit 0; fi\n/usr/bin/touch '{}'\necho '{{\"models\":[{{\"provider\":\"p\",\"id\":\"m\"}}]}}'\n",
+            marker.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let snapshot = source_snapshot(
+        Some(resource.path()),
+        Source::General,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+
+    assert!(marker.exists());
+    assert_eq!(snapshot["models"][0]["id"], "m");
+}
+
+#[test]
+fn catalog_reports_reinstall_hint_when_bundled_node_is_missing() {
+    let _environment = crate::test_support::env_guard();
+    std::env::remove_var("PIVAN_BUNDLED_NODE_DIR");
+    std::env::remove_var("PIVAN_PI_RPC_SOURCE");
+    let resource = tempfile::tempdir().unwrap();
+    let cli = resource
+        .path()
+        .join("bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js");
+    std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
+    std::fs::write(&cli, "").unwrap();
+
+    let error = source_snapshot(
+        Some(resource.path()),
+        Source::General,
+        &AtomicBool::new(false),
+    )
+    .unwrap_err();
+
+    assert!(error.contains("Bundled Node.js runtime missing"));
+}

@@ -12,6 +12,8 @@ node_modules
 /.vitest-cache/
 /.vitest/
 src-tauri/bundled-pi-cli/node_modules/
+src-tauri/bundled-node/*
+!src-tauri/bundled-node/.gitkeep
 /src-tauri/redistribution/THIRD-PARTY-NOTICES.txt
 /src-tauri/redistribution/THIRD-PARTY-NOTICES.txt.tmp
 coverage

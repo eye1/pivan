@@ -204,8 +204,8 @@ pub fn pi_runtime_unavailable_check(
         title: "Pi runtime",
         severity: "required",
         status: "failed",
-        explanation: "Pivan starts GUI AI sessions with bundled Pi by default and executes it with external Node; set PIVAN_PI_RPC_SOURCE=system only for deliberate development/testing.",
-        command: Some("resolve bundled Pi + external node".to_string()),
+        explanation: "Pivan starts GUI AI sessions with bundled Pi by default and executes it with its bundled Node; set PIVAN_PI_RPC_SOURCE=system only for deliberate development/testing.",
+        command: Some("resolve bundled Pi + bundled node".to_string()),
         output_summary: Some(format!(
             "active source: {}; bundled: {}; node: {}; system: {}; error: {error}",
             runtime.active_source,
@@ -213,7 +213,7 @@ pub fn pi_runtime_unavailable_check(
             runtime.node.status,
             runtime.system.status,
         )),
-        remediation_command: Some("Install Node.js or reinstall/rebuild Pivan so the bundled Pi resource is present"),
+        remediation_command: Some("Reinstall or rebuild Pivan so the bundled Pi and Node.js resources are present"),
         docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
         retryable: true,
     })
@@ -231,7 +231,7 @@ pub fn pi_runtime_version_check(
             severity: "required",
             status: "passed",
             explanation: if pi_command.source == "bundled" {
-                "GUI RPC sessions use the bundled pinned Pi CLI by default, executed with external Node. System Pi remains available only through PIVAN_PI_RPC_SOURCE=system."
+                "GUI RPC sessions use the bundled pinned Pi CLI by default, executed with Pivan's bundled Node. System Pi remains available only through PIVAN_PI_RPC_SOURCE=system."
             } else {
                 "System Pi override is active for GUI RPC sessions through PIVAN_PI_RPC_SOURCE=system."
             },
@@ -861,46 +861,36 @@ pub fn evaluate_managed_python(program: &str, run: &CommandRun) -> PrerequisiteC
 }
 
 pub fn evaluate_node(run: &CommandRun) -> PrerequisiteCheckResult {
-    if run.success() && node_version_satisfies_minimum(run.stdout.trim()) {
-        check_result(CheckResultFields {
-            id: "node",
-            title: "Node.js",
-            severity: "required",
-            status: "passed",
-            explanation: "Node.js is available as the external runtime for bundled Pi CLI GUI RPC sessions and for Pivan development workflows.",
-            command: Some(run.command.clone()),
-            output_summary: Some(summarize_run(run)),
-            remediation_command: None,
-            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
-            retryable: true,
-        })
+    let (status, explanation) = if run.success()
+        && node_version_satisfies_minimum(run.stdout.trim())
+    {
+        (
+            "passed",
+            "Pivan's bundled Node.js runs bundled Pi for GUI RPC sessions; no Node.js installation is needed.",
+        )
     } else if run.success() {
-        check_result(CheckResultFields {
-            id: "node",
-            title: "Node.js",
-            severity: "required",
-            status: "failed",
-            explanation: "Bundled Pi 0.87.1 requires external Node.js 22.19.0 or newer before GUI AI sessions can start.",
-            command: Some(run.command.clone()),
-            output_summary: Some(summarize_run(run)),
-            remediation_command: Some("brew install node  # or install Node.js >=22.19.0 with nvm"),
-            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
-            retryable: true,
-        })
+        (
+            "failed",
+            "The bundled Node.js is older than the 22.19.0 that bundled Pi requires before GUI AI sessions can start. Reinstall or rebuild Pivan.",
+        )
     } else {
-        check_result(CheckResultFields {
-            id: "node",
-            title: "Node.js",
-            severity: "required",
-            status: "failed",
-            explanation: "Node.js was not available to the app. Pivan bundles Pi CLI but intentionally does not bundle Node; install Node.js 22.19.0 or newer or make node visible to Pivan before starting GUI AI sessions.",
-            command: Some(run.command.clone()),
-            output_summary: Some(summarize_run(run)),
-            remediation_command: Some("brew install node  # or install Node.js with nvm"),
-            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
-            retryable: true,
-        })
-    }
+        (
+            "failed",
+            "Pivan's bundled Node.js is missing or could not run, so GUI AI sessions cannot start. Reinstall or rebuild Pivan; installing Node.js separately does not help.",
+        )
+    };
+    check_result(CheckResultFields {
+        id: "node",
+        title: "Bundled Node.js",
+        severity: "required",
+        status,
+        explanation,
+        command: Some(run.command.clone()),
+        output_summary: Some(summarize_run(run)),
+        remediation_command: None,
+        docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
+        retryable: true,
+    })
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

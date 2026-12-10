@@ -63,7 +63,7 @@ const readyPrerequisites: PrerequisiteCheckReport = {
     pass("pi-cli", "Pi CLI"),
     pass("harness-validation", "Harness validation"),
     pass("python3", "Python 3"),
-    { ...pass("node", "Node.js"), severity: "warning" },
+    { ...pass("node", "Bundled Node.js"), severity: "required" },
   ],
   setupLog: [],
 };
@@ -147,19 +147,15 @@ describe("evaluateStartupReadiness", () => {
     expect(policy.warnings).toHaveLength(0);
   });
 
-  it("blocks startup when Python is too old but keeps the Node.js warning visible", () => {
+  it("blocks startup when Python is too old", () => {
     const policy = evaluateStartupReadiness({
       setupState,
       prerequisiteReport: {
-        checks: readyPrerequisites.checks.map((check) => {
-          if (check.id === "python3") {
-            return { ...check, status: "failed" as const, explanation: "Python 3.8.2 is too old" };
-          }
-          if (check.id === "node") {
-            return { ...check, status: "warning" as const, explanation: `${check.title} missing` };
-          }
-          return check;
-        }),
+        checks: readyPrerequisites.checks.map((check) =>
+          check.id === "python3"
+            ? { ...check, status: "failed" as const, explanation: "Python 3.8.2 is too old" }
+            : check,
+        ),
         setupLog: [],
       },
       piReport: readyPi,
@@ -171,7 +167,30 @@ describe("evaluateStartupReadiness", () => {
     expect(policy.blockers).toEqual([
       expect.objectContaining({ id: "python3", source: "prerequisite", status: "failed" }),
     ]);
-    expect(policy.warnings.map((warning) => warning.id)).toEqual(["node"]);
+    expect(policy.warnings).toHaveLength(0);
+  });
+
+  it("treats a missing or unusable bundled Node.js as a required startup blocker, not a warning", () => {
+    const policy = evaluateStartupReadiness({
+      setupState,
+      prerequisiteReport: {
+        checks: readyPrerequisites.checks.map((check) =>
+          check.id === "node"
+            ? { ...check, status: "failed" as const, explanation: "Bundled Node.js missing" }
+            : check,
+        ),
+        setupLog: [],
+      },
+      piReport: readyPi,
+      prerequisiteBusy: false,
+      piBusy: false,
+    });
+
+    expect(policy.ready).toBe(false);
+    expect(policy.blockers).toEqual([
+      expect.objectContaining({ id: "node", source: "prerequisite", status: "failed" }),
+    ]);
+    expect(policy.warnings).toHaveLength(0);
   });
 
   it("keeps workspace template drift warning-only and non-blocking with bounded details", () => {

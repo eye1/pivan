@@ -153,6 +153,12 @@ elif [ -n "$SIGN_IDENTITY" ]; then
     exit 1
   fi
   echo "🔏 Signing installed app with: $SIGN_IDENTITY"
+  BUNDLED_NODE="$TMP_APP/Contents/Resources/bundled-node/bin/node"
+  if [ ! -x "$BUNDLED_NODE" ]; then
+    echo "❌ bundled Node missing from the app bundle: $BUNDLED_NODE" >&2
+    exit 1
+  fi
+  codesign --force --options runtime --entitlements "$(pwd -P)/src-tauri/entitlements/bundled-node.entitlements.plist" --sign "$SIGN_IDENTITY" "$BUNDLED_NODE"
   codesign --force --deep --options runtime --sign "$SIGN_IDENTITY" "$TMP_APP"
   codesign --verify --deep --strict "$TMP_APP"
 else

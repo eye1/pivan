@@ -1,4 +1,4 @@
-use crate::exec_env::{self, ExecResolution};
+use crate::exec_env;
 use crate::pi_runtime::{self};
 use pivan_domain::readiness::PiRuntimeComponentDiagnostic;
 use serde::Serialize;
@@ -24,7 +24,7 @@ fn row(
     RuntimeToolDiagnostic {
         id,
         label: match id {
-            "node" => "External Node",
+            "node" => "Node",
             "python" => "Python",
             "pi" => "Pi",
             "git" => "Git",
@@ -32,14 +32,6 @@ fn row(
         },
         source: source.into(),
         component,
-    }
-}
-
-fn external_source(resolution: &ExecResolution) -> &'static str {
-    match resolution {
-        ExecResolution::InPath(_) => "app PATH",
-        ExecResolution::KnownLocation(_) => "known location",
-        ExecResolution::NotFound => "external",
     }
 }
 
@@ -118,13 +110,8 @@ fn managed_row(
 pub(crate) fn collect(resource_dir: Option<&Path>) -> Vec<RuntimeToolDiagnostic> {
     std::thread::scope(|scope| {
         let node_pi = scope.spawn(|| {
-            let resolution = exec_env::resolve_executable("node");
-            let node = row(
-                "node",
-                external_source(&resolution),
-                pi_runtime::node_diagnostic(&resolution),
-            );
-            let (source, mut pi) = pi_runtime::selected_diagnostic(resource_dir, &resolution);
+            let node = row("node", "bundled", pi_runtime::node_diagnostic(resource_dir));
+            let (source, mut pi) = pi_runtime::selected_diagnostic(resource_dir);
             if pi.status == "available" && !pi.version.as_deref().is_some_and(version_is_semver) {
                 pi.status = "unsupported".into();
                 pi.reason = Some("malformed Pi version".into());

@@ -44,6 +44,8 @@ def package(tmp_path, monkeypatch):
         put(tree / "Scripts" / name, b"never execute this", 0o755)
         if name not in ("preinstall", "postinstall", "check-launcher-collision.sh"):
             put(payload / "Library/Pivan/prerequisites" / name, mode=0o755)
+    put(app / "Contents/Resources/bundled-node/bin/node", mode=0o755)
+    put(app / "Contents/Resources/bundled-node/LICENSE")
     pi = app / "Contents/Resources/bundled-pi-cli"
     dependencies = {"@earendil-works/pi-coding-agent": "1.5.0", "web-tree-sitter": "0.27.1", "tree-sitter-bash": "0.25.1"}
     put(pi / "package.json", json.dumps({"dependencies": dependencies}).encode())
@@ -111,6 +113,8 @@ def test_positive_artifact_and_structural_xml_version(package):
     "Payload/Library/Pivan/harness/runtime/repository_paths.py",
     "Payload/Library/Pivan/prerequisites/pivan_prereq_setup.sh",
     "Payload/usr/local/bin/pivan-harness",
+    "Payload/Applications/Pivan.app/Contents/Resources/bundled-node/bin/node",
+    "Payload/Applications/Pivan.app/Contents/Resources/bundled-node/LICENSE",
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/tree-sitter-bash/tree-sitter-bash.wasm",
     "Payload/Applications/Pivan.app/Contents/Resources/bundled-pi-cli/node_modules/@earendil-works/pi-claude-code/LICENSE",
