@@ -17,12 +17,11 @@ from fixtures.retention_git import repository_seed as repository_seed, workspace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime" / "agent"))
 
 
-PIVAN_ROOT_ENV_KEYS = (
-    "PIVAN_WORKSPACE_ROOT",
-    "PIVAN_WORKTREE_ROOT",
-    "PIVAN_REPOSITORIES_ROOT",
-    "PIVAN_STATE_LOG_DIR",
-)
+SHELL_STARTUP_ENV_KEYS = frozenset({"BASH_ENV", "ENV"})
+
+
+def ambient_session_env_keys(environment) -> list[str]:
+    return [key for key in environment if key.startswith("PIVAN_") or key in SHELL_STARTUP_ENV_KEYS]
 
 
 RESERVATION_LOCK_BASELINE = pytest.StashKey[set[str]]()
@@ -60,7 +59,7 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
 
 @pytest.fixture(scope="session", autouse=True)
 def isolate_session_git_operation_store(tmp_path_factory):
-    inherited = {key: os.environ.pop(key) for key in PIVAN_ROOT_ENV_KEYS if key in os.environ}
+    inherited = {key: os.environ.pop(key) for key in ambient_session_env_keys(os.environ)}
     os.environ["PIVAN_STATE_LOG_DIR"] = str(tmp_path_factory.mktemp("session-state-log"))
     try:
         yield
@@ -77,9 +76,8 @@ def select_fixture_git(isolate_session_git_operation_store, tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def isolate_ambient_pivan_roots(monkeypatch: pytest.MonkeyPatch) -> None:
-
-    for key in PIVAN_ROOT_ENV_KEYS:
-        monkeypatch.delenv(key, raising=False)
+    for key in ambient_session_env_keys(os.environ):
+        monkeypatch.delenv(key)
 
 
 @pytest.fixture(autouse=True)
