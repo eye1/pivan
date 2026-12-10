@@ -19,10 +19,6 @@ function oneLine(text: string) {
   return line.length <= MAX_ITEM_LENGTH ? line : `${line.slice(0, MAX_ITEM_LENGTH).trimEnd()}…`;
 }
 
-/**
- * `Now: <phase> — <first open item>` from the checklist's `## Phases`, `Now: all phases complete`
- * when every item is ticked or cancelled, and null when there are no checkable phase items.
- */
 export function deriveTaskNowLine(checklistContent: string | null | undefined): string | null {
   if (!checklistContent) return null;
   const phases = parseChecklistDocument(checklistContent).phases.filter(hasCheckableItem);
