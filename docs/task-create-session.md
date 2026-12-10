@@ -76,8 +76,9 @@ path, and only `friction-scan` needs `frictionLookbackSessions`. See [task types
 Unknown fields, malformed types, unsupported types/presets, unavailable/foreign
 epics and invalid identifier/size bounds reject before launch. Thinking-only or
 unset-model choices retain the normal App Settings/Pi default semantics. From a
-[discovery result](pivan-harness-cli.md#discover-models-for-task-sessions), copy
-only `provider` and `id` into the override's `model` object; `ref` is for Task Start.
+[discovery result](pivan-harness-cli.md#discover-models-for-task-sessions), split a
+ref into the override's `model` `provider` and `id` as described there (longest
+provider prefix); the full ref is for Task Start.
 
 ## Temporary creator name
 
