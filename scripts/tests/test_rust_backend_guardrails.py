@@ -291,6 +291,51 @@ class CapabilityReferenceTests(unittest.TestCase):
         self.assertEqual(len(errors), 1, errors)
         self.assertIn('src-tauri/src/authority.rs:1: app-support path literal', errors[0])
 
+    def test_task_file_literals_require_an_inner_owner(self):
+        literals = ['## Status:', '**Status:**', '**Closed at:**', '🟡 Not started',
+                    '🟡 In progress', '🔴 Blocked', '✅ Done', '❌ Cancelled']
+        source = '\n'.join(f'const VALUE_{i}: &str = "{literal}";'
+                           for i, literal in enumerate(literals))
+        self.file('live.rs', source)
+        with patch.object(guard, 'ROOT', self.root), patch.object(guard, 'TAURI_SRC', self.src):
+            errors = guard.check_task_file_literals([self.src / 'live.rs'], set())
+        self.assertEqual(len(errors), len(literals), errors)
+        for number, (literal, error) in enumerate(zip(literals, errors), 1):
+            self.assertIn(f'src-tauri/src/live.rs:{number}: task-file literal {literal!r}', error)
+            self.assertIn('move the rule to pivan-domain::task', error)
+
+    def test_task_file_literals_exempt_core_and_nested_tests_not_production_routes(self):
+        literal = 'const FIELD: &str = "**Closed at:**";'
+        self.core('pivan-domain', 'lib', literal, 'task')
+        self.file('live.rs', '#[cfg(test)]\n#[path = "live/tests.rs"]\nmod tests;\n'
+                  '#[cfg(test)]\nfn inline_fixture() { let _ = "✅ Done"; }\n'
+                  'use pivan_domain::task::metadata::parse_task_status;\n'
+                  '#[cfg(any(test, unix))]\n#[path = "live/shared.rs"]\nmod shared;')
+        self.file('live/tests.rs', '#[path = "fixture.rs"]\nmod fixture;')
+        self.file('live/fixture.rs', literal)
+        self.file('live/shared.rs', literal)
+        with patch.multiple(guard, ROOT=self.root, TAURI_SRC=self.src,
+                            CORE=self.root / 'src-tauri/crates'):
+            paths = [*self.src.rglob('*.rs'), *guard.CORE.rglob('*.rs')]
+            errors = guard.check_task_file_literals(paths, guard.nested_test_modules())
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn('src-tauri/src/live/shared.rs:1:', errors[0])
+
+    def test_task_file_literal_allowlist_requires_exact_path_and_reason(self):
+        source = 'const FIELD: &str = "**Status:**";'
+        self.file('live.rs', source)
+        self.file('nested/live.rs', source)
+        self.file('authority.rs', source)
+        allowlist = {'src-tauri/src/live.rs': 'Legacy fixture writer',
+                     'src-tauri/src/authority.rs': ' '}
+        with patch.multiple(guard, ROOT=self.root, TAURI_SRC=self.src,
+                            TASK_FILE_LITERAL_ALLOWLIST=allowlist):
+            paths = [self.src / name for name in ('live.rs', 'nested/live.rs', 'authority.rs')]
+            errors = guard.check_task_file_literals(paths, set())
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn('src-tauri/src/nested/live.rs:1:', errors[0])
+        self.assertIn('src-tauri/src/authority.rs:1:', errors[1])
+
     def test_non_ops_group_alias_relative_qualified_and_nested_edges(self):
         for source in ('use crate::commands::launch;',
                        'use crate::{commands::{launch as start}};',

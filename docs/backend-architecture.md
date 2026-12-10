@@ -11,8 +11,13 @@ outer infrastructure/transport/composition. Capability modules live inside:
 - `src/`: native adapters, explicit `transport.rs` command/wire mappings and
   `lib.rs` composition. No remaining legacy production policy bucket.
 
-Dependencies point inward. The core uses reviewed pure serde/JSON and chrono
-parsing dependencies; core chrono disables default/clock features.
+Dependencies point inward. Put new decision logic in `pivan-domain` when it
+interprets Pivan values or formats, and in `pivan-application` when it decides a
+use case from observed facts. Native adapters may sequence effects and map external
+wire or protocol formats; they do not interpret Pivan task-file literals.
+
+The core uses reviewed pure serde/JSON and chrono parsing dependencies; core
+chrono disables default/clock features.
 Do not move TypeScript, Python/Bash harness or Pi-owned policy here to fill layers.
 Not every operation needs every layer, a trait or duplicate wire models.
 
