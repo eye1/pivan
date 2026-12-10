@@ -96,6 +96,10 @@ export const tabsSlice = createSlice({
       recordDocumentView(state, tab.id);
     },
 
+    fileReopenRequested(state) {
+      supersedeLaunchFocus(state);
+    },
+
     editorOpened(state) {
       supersedeLaunchFocus(state);
       const tabId =
@@ -372,6 +376,7 @@ export const tabsSlice = createSlice({
 
 export const {
   tabOpened,
+  fileReopenRequested,
   editorOpened: userOpenEditor,
   logPreviewOpened,
   logAutoRefreshChanged,

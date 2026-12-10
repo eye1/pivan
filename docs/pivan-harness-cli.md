@@ -15,16 +15,16 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 
 **Task and epic lifecycle**
 
-| Command               | What it does                                                     |
-| --------------------- | ---------------------------------------------------------------- |
-| `create-epic`         | Create and publish a canonical epic.                             |
-| `create-task-stub`    | Create and publish a minimal task packet.                        |
-| `lock`                | Acquire or refresh a task lock.                                  |
-| `task-start`          | Request an operator-authorized task start or chain approval.     |
-| `task-create-session` | Request a background guided Create session from the live GUI.    |
-| `task-create-name`    | Set the temporary slug for the current guided Create tab.        |
-| `models`              | List the live GUI model catalog as JSON (read-only).             |
-| `task-finalize`       | Persist attributed task completion and reconcile its close tail. |
+| Command               | What it does                                                      |
+| --------------------- | ----------------------------------------------------------------- |
+| `create-epic`         | Create and publish a canonical epic.                              |
+| `create-task-stub`    | Create and publish a minimal task packet.                         |
+| `lock`                | Acquire or refresh a task lock.                                   |
+| `task-start`          | Request an operator-authorized task start or chain approval.      |
+| `task-create-session` | Request a background guided Create session from the live GUI.     |
+| `task-create-name`    | Set the temporary slug for the current guided Create tab.         |
+| `models`              | List the live GUI model catalog as JSON (read-only).              |
+| `task-finalize`       | Persist attributed task completion and reconcile its close tail.  |
 | `task-reopen`         | Reopen a Done task with follow-up work without starting a worker. |
 
 **Task state and validation**
@@ -48,15 +48,16 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | `task-pr-merge`         | Merge a specific checked PR and safely reconcile the primary checkout.      |
 | `task-ci-wait`          | Observe exact-current-head required CI within a bounded foreground wait.    |
 | `kanban-pr-disposition` | Record descriptive PR delivery intent without executing it.                 |
+| `kanban-pr-record`      | Record or correct one task PR's URL, state and CI without changing task execution state. |
 | `smoke-evidence`        | Record an inspected local smoke screenshot as task evidence (no upload).    |
 
 **Kanban state and diagnostics**
 
-| Command                | What it does                                                           |
-| ---------------------- | ---------------------------------------------------------------------- |
-| `kanban-transition`    | Update saved Kanban lane/state and handoff metadata.                   |
-| `kanban-json-validate` | Check a new task's Kanban configuration (--creation-ready); read-only. |
-| `kanban-classification-values` | List an epic's task classification suggestions (read-only). |
+| Command                        | What it does                                                           |
+| ------------------------------ | ---------------------------------------------------------------------- |
+| `kanban-transition`            | Update saved Kanban lane/state and handoff metadata.                   |
+| `kanban-json-validate`         | Check a new task's Kanban configuration (--creation-ready); read-only. |
+| `kanban-classification-values` | List an epic's task classification suggestions (read-only).            |
 
 **Artifacts and resources**
 
@@ -481,10 +482,10 @@ than the historical branch selector. Closed-unmerged history without an open
 follow-up, ambiguous/truncated metadata, and authentication/query failures stop
 before mutation. Creation failures are never blindly retried.
 
-`--view-only` remains non-creating and may report historical PRs; merged/closed
-history is not registered as a new feature-CI request. `--dry-run` performs no
-GitHub calls. Relative task/body paths remain relative to the invocation directory;
-`--task` accepts either a task folder or its `kanban.json`.
+`--view-only` may report historical PRs but does not write PR metadata or enroll CI.
+`--dry-run` writes nothing and performs no GitHub calls. Relative task/body paths
+remain relative to the invocation directory; `--task` accepts either a task folder
+or its `kanban.json`.
 After a reported PR, an In-progress Kanban task gets the advisory
 [checklist progress reminder](kanban-workflows.md#checklist-progress-reminders-t1751); it never changes the exit code.
 
@@ -497,8 +498,15 @@ The optional original-hash identity extension is not a passing coverage receipt;
 older digest-only readers may conservatively refuse enriched requests. Existing
 legacy duplicate IDs/history are retained, not migrated or dismissed.
 
-Authoritative PR metadata is printed before remote-CI registration. Non-Kanban
-tasks retain warning-success. For Kanban tasks, only the structured skip
+Authoritative PR metadata is printed first. For a created or reused PR with a Kanban
+task, the canonical PR upsert matches the existing repository allocation by exact
+head branch, then GitHub repository name (including a qualified name), then a sole
+row. Missing or ambiguous allocations refuse without inventing a row. The record
+links to the absolute task path and defaults CI to `pending` only if no CI value is
+saved. Exit **3** means the PR exists but recording failed; inspect the printed PR
+and run the printed `kanban-pr-record` recovery command after fixing the cause, rather than repeating creation.
+Remote-CI registration follows recording. Non-Kanban tasks retain warning-success.
+For Kanban tasks, only the structured skip
 `workflow identity unavailable and repository is not enrolled` for the intended
 repository/task is warning-success, provided no existing enrollment/workflow
 contract or explicit structured hosted-CI gate requires registration. This means
@@ -526,8 +534,8 @@ pivan-harness task-pr-merge --repo /path/to/source-worktree --pr 42 \
 ```
 
 This additive **foreground** command does not grant merge authority. Apply current
-caller/task/repository gates first. Unattended merging is retired; the `task-merge` command is retired too. This command neither changes historical
-controls, scheduler state, task lifecycle nor CI enrollment. [Installed-helper
+caller/task/repository gates first. Unattended merging is retired; the `task-merge` command is retired too. This command does not change historical
+controls, scheduler state, task lifecycle or CI enrollment. [Installed-helper
 compatibility](#pivan-harness-cli-and-command-manifest) applies.
 
 `--repo` requires an exact source checkout root, `--pr` an exact positive number or
@@ -579,6 +587,13 @@ checks reduce races; arbitrary Git/editor processes need not honor that lock.
 primary is dirty/unavailable; it does not waive remote checks. Already-merged PRs
 skip the remote mutation and can reconcile safe sync for the same head/base.
 
+With `--task` (or `PIVAN_TASK_PATH`), a confirmed merge records `MERGED` in the same
+allocation as [`task-pr`](#task-pr-selection-and-remote-ci-outcomes), creating the
+PR record if needed. The CI field records `success` for successful required checks
+on the exact head or `not expected (hostedCi false)` for saved CI=no. On already-merged
+reconciliation without fresh check evidence, CI is preserved or left unrecorded.
+Unconfirmed merges do not write PR metadata.
+
 Output is one JSON object with `repository`, `pr`, `url`, independent `merge`
 (`status`, provider `state`, `commit`, optional `reason`/`requestError`, and gate evidence) and `sync`
 (`status`, `reason`, `primary`, `base`, `before`, `after`, `fetched`, optional
@@ -598,6 +613,9 @@ reported the state. `merge.reason` still carries the refusal message.
 - Exit **2** after a valid invocation: confirmed remote merge but
   `awaiting-operational-sync`, `blocked` or `failed` sync. The remote success
   remains real; it was not rolled back.
+- Exit **3**: confirmed merge but Kanban PR recording failed. The JSON retains the
+  separate `merge` and `sync` outcomes, even if sync also failed. Follow the
+  `kanban-pr-record` recovery command on stderr; do not retry the merge mutation.
 
 ### PR change-size breakdown
 
@@ -736,15 +754,18 @@ through a later released installer upgrade/repair, not an app-only rebuild.
 
 Run `pivan-harness models` with no arguments from a live Pivan GUI session. It reads
 fresh choices from the same native catalog as the New AI Session picker, without
-starting a session or changing preferences. Exit 0 returns one JSON object with
-`status: "ok"`, an ordered `models` array, and a `warnings` array. Each model has
-`provider`, `id`, `ref` (`provider/id`), `reasoning`, and `thinkingLevels` (the
-catalog's selectable levels, or `[]` if unreported). No authentication or request
-configuration is included. Disabled Claude Code adds neither models nor a warning;
-an unavailable enabled source adds a warning when a partial catalog is available.
+starting a session or changing preferences. Exit 0 returns one compact JSON object:
+`status: "ok"`, `models` (an ordered list of `provider/id` refs), `thinkingLevels`
+(an object keyed by ref that holds only the models reporting selectable levels; `{}`
+when none do), and `warnings` (partial-catalog notes; `[]` when none). No
+authentication, request configuration or other per-model fields are included.
+Disabled Claude Code adds neither models nor a warning; an unavailable enabled
+source adds a warning when a partial catalog is available.
 
-Use `ref` with `task-start --model` for an operator-authorized Start, or pass only
-`{provider,id}` as the `model` in [guided Create overrides](task-create-session.md#public-helper).
+Use a ref with `task-start --model` for an operator-authorized Start. For a
+[guided Create override](task-create-session.md#public-helper), split the ref into
+`provider` and `id`. Provider ids may themselves contain `/`, so take the longest
+provider name from the catalog's refs that prefixes the ref followed by `/`; the rest is `id`.
 
 Exit 1 returns `{status, message}`. `unavailable` means there is no compatible
 channel or no usable catalog, or another read already occupies this session's slot.
@@ -796,6 +817,27 @@ records inspected **local-only** evidence; it never stages, commits or uploads i
 Inspect the image before writing `--analysis`, then copy the printed `Local smoke evidence: {...}` record verbatim into task state. It holds task identity, scenario, source revision/dirty state, image reference, capture/inspection outcome, analysis, timestamp, size/hash and a temporary-storage declaration. Images expire with scratch retention; the record stays valid. Malformed input refuses this command only. The session judges smoke adequacy; completion does not certify it. Deprecated `--repo`, `--head` and `--durable-ref` are accepted with a diagnostic but produce no links. `--dry-run` validates without writing.
 
 Both commands ship in the package; the old source scripts are compatibility entry points only.
+
+## PR metadata record
+
+```bash
+pivan-harness kanban-pr-record /absolute/workspace/epics/E0005-pivan/T1280-pr-delivery-soft-feedback \
+  --pr-url https://github.com/eye1/pivan/pull/42 --pr-state MERGED --pr-ci success
+```
+
+Records or corrects one task PR's URL, state and CI in `repositories[*].pullRequests` and
+changes nothing else. `--pr-url` is required and is the identity; `--pr-state` and
+`--pr-ci` are optional patches, so an omitted field keeps its saved value. A new PR
+record needs `--pr-state`. `--repo` (exact repository name) and `--feature-branch`
+select the repository row when matching is ambiguous. Rows are never created.
+
+It works on Done/Complete tasks without reopening them or taking an execution lock.
+Scheduler (including `lastHeartbeat`), lane/substate, transitions, attribution,
+`lastUpdated` and handoff fields stay byte-equal. Ambiguous rows, conflicting PR
+identity, a task outside the selected workspace, a missing `kanban.json`, a
+non-canonical URL and a concurrent or stale write refuse before writing. A failed
+`task-pr` or `task-pr-merge` recording prints this command with the saved repository
+selectors. Run it after the cause is fixed; it never invents a CI value.
 
 ## PR delivery disposition
 
@@ -1833,8 +1875,9 @@ untouched. Keep the task scratch recovery record until the partial is resolved.
 | `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                                          | `create-task-stub`                                               |
 | `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                       | `dev-process-audit`                                              |
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                      | `kanban-json-validate`                                           |
-| Task classification suggestions                | `runtime/agent/rh-kanban-classification-values.py`                               | `kanban-classification-values`                                   |
+| Task classification suggestions                | `runtime/agent/rh-kanban-classification-values.py`                              | `kanban-classification-values`                                   |
 | Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`                                        | `kanban-pr-disposition`                                          |
+| Pivan-native command                           | `runtime/agent/kanban_pr_record.py`                                             | `kanban-pr-record`                                               |
 | Shared advisory, no command of its own         | `runtime/agent/checklist_reminder.py`                                           | used by `kanban-transition`, `trace`, `task-pr`, `task-finalize` |
 | Former source compatibility entry point        | `runtime/agent/kanban_transition.py`                                            | `kanban-transition`                                              |
 | `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                                      | `lock`                                                           |
@@ -1847,7 +1890,7 @@ untouched. Keep the task scratch recovery record until the partial is resolved.
 | Pivan-native command                           | `runtime/agent/rh-task-create-name.py`                                          | `task-create-name`                                               |
 | Live GUI catalog                               | `runtime/agent/rh-models.py`                                                    | `models`                                                         |
 | `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                                             | `task-finalize`                                                  |
-| —                                             | `runtime/agent/rh-task-reopen.py`                                               | `task-reopen`                                                    |
+| —                                              | `runtime/agent/rh-task-reopen.py`                                               | `task-reopen`                                                    |
 | Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                                             | `task-pr-merge`                                                  |
 | `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                                   | `task-pr`                                                        |
 | Pivan-native command                           | `runtime/agent/rh-task-retention.py`                                            | `task-retention`                                                 |

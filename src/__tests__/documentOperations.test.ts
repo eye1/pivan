@@ -21,7 +21,7 @@ function fixture() {
   const state: DocumentState = {
     tabs: () => tabs,
     catalog: () => [{ path: "/repos/p" }],
-    fallbackContext: () => ({ workspace: "/ws", current: () => true }),
+    openContext: () => ({ workspace: "/ws", current: () => true }),
     editRevision: () => 0,
     activate: vi.fn(),
     opened: (tab) => {
@@ -170,10 +170,10 @@ describe("framework-independent document operations", () => {
   });
   it("does not hand off stale requests or failed Sources reads", async () => {
     const f = fixture();
-    f.state.fallbackContext = () => ({ workspace: "/ws", current: () => false });
+    f.state.openContext = () => ({ workspace: "/ws", current: () => false });
     await f.operations.open({ path: "/outside/a.md", source: "project" }, f.state);
     expect(f.io.openOutside).not.toHaveBeenCalled();
-    f.state.fallbackContext = () => ({ workspace: "/ws", current: () => true });
+    f.state.openContext = () => ({ workspace: "/ws", current: () => true });
     await f.operations.open({ path: "/repos/p/missing.md", source: "project" }, f.state);
     expect(f.io.openOutside).not.toHaveBeenCalled();
   });

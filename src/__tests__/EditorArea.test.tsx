@@ -1277,7 +1277,7 @@ describe("EditorArea component", () => {
     expect(statusGroup?.contains(memoryIndicator)).toBe(true);
   });
 
-  it("shows bounded refresh only for individual markdown file tabs", () => {
+  it("shows bounded refresh for individual markdown file tabs", () => {
     const markdownTab = makeProjectFileTab({
       id: "project-file:/ws/notes.md",
       name: "notes.md",
@@ -1287,7 +1287,30 @@ describe("EditorArea component", () => {
     const store = createTestStore(makeTabStoreState([markdownTab], markdownTab.id));
     renderEditorArea(store);
 
-    expect(screen.getByTitle("Refresh content")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Refresh content" })).toBeVisible();
+  });
+
+  it("refreshes the displayed image from disk when Refresh content is clicked", async () => {
+    const image = makeProjectFileTab({
+      id: "task-artifact:/ws/artifacts/00-overview.png",
+      kind: "task-artifact",
+      name: "00-overview.png",
+      path: "/ws/artifacts/00-overview.png",
+      isImage: true,
+      isReadOnly: true,
+      imageUrl: "data:image/png;base64,old",
+    });
+    const store = createTestStore(makeTabStoreState([image], image.id));
+    mockTauriInvoke.mockImplementation(async (command: string) =>
+      command === "read_workspace_asset_data_url" ? "data:image/png;base64,new" : undefined,
+    );
+    renderEditorArea(store);
+
+    const preview = screen.getByRole("img", { name: image.name });
+    expect(preview).toHaveAttribute("src", image.imageUrl);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh content" }));
+    await waitFor(() => expect(preview).toHaveAttribute("src", "data:image/png;base64,new"));
+    expect(store.getState().tabs.activeTabId).toBe(image.id);
   });
 
   it("does not show broad refresh on Kanban, cockpit, or git diff surfaces", () => {

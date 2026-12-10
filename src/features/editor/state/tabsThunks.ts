@@ -1,7 +1,7 @@
 import { createAsyncThunk, type Dispatch, type UnknownAction } from "@reduxjs/toolkit";
 import type { TaskSummary } from "../../../types";
 import type { RootState } from "../../../store/store";
-import { joinPath } from "../../../parsers/path-helpers";
+import { buildTabId, joinPath } from "../../../parsers/path-helpers";
 import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
 import { formatError } from "../../../lib/format";
 import {
@@ -13,6 +13,7 @@ import type { OpenDocumentRequest, RefreshRequest } from "../domain/documents";
 import { documentIO } from "../adapters/documentIO";
 import {
   tabOpened,
+  fileReopenRequested,
   userTabActivated,
   tabContentLoaded,
   tabContentSaved,
@@ -38,20 +39,20 @@ function documentState(
   const state = () => getState() as RootState;
   const initial = state();
   const owner = initial.workspace.summary;
-  const activation = initial.tabs.activationRequestId;
-  const activeTab = initial.tabs.activeTabId;
   return {
-    fallbackContext: () =>
-      owner
-        ? {
-            workspace: owner.root,
-            current: () =>
-              !signal?.aborted &&
-              state().workspace.summary === owner &&
-              state().tabs.activationRequestId === activation &&
-              state().tabs.activeTabId === activeTab,
-          }
-        : null,
+    openContext: () => ({
+      workspace: owner?.root ?? null,
+      current: () => {
+        const latest = state();
+        return (
+          !signal?.aborted &&
+          latest.workspace.summary === owner &&
+          latest.tabs.activationRequestId === initial.tabs.activationRequestId &&
+          latest.tabs.focusIntentGeneration === initial.tabs.focusIntentGeneration &&
+          latest.tabs.activeTabId === initial.tabs.activeTabId
+        );
+      },
+    }),
     tabs: () => state().tabs.byId,
     catalog: () => state().sourceBrowser?.catalog ?? [],
     editRevision: (id) => state().tabs.editRevisionByTabId[id] ?? 0,
@@ -107,7 +108,9 @@ export const openFile = command<void, OpenDocumentRequest>(
       return;
     }
     const initial = getState() as RootState;
-    dispatch(userTabActivated(initial.tabs.activeTabId));
+    if (initial.tabs.byId[buildTabId(request.path, request.source)])
+      dispatch(fileReopenRequested());
+    else dispatch(userTabActivated(initial.tabs.activeTabId));
     await documents.open(request, documentState(dispatch, getState, signal));
   },
 );

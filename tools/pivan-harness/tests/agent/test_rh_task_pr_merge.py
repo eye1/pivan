@@ -9,6 +9,7 @@ import sys
 from time import time
 
 import pytest
+from test_rh_kanban_remote_ci import canonical
 
 PACKAGE = Path(__file__).resolve().parents[2]
 SCRIPT = PACKAGE / "runtime/agent/rh-task-pr-merge.py"
@@ -206,7 +207,17 @@ class Fixture:
                                  "--pr", "42", "--head", self.head, "--squash", *args],
                                 env=environment, capture_output=True, text=True)
         assert result.stdout, result.stderr
+        self.stderr = result.stderr
         return result.returncode, json.loads(result.stdout)
+
+    def kanban(self, *, existing=False):
+        path = self.task / 'kanban.json'
+        self.recorded_pr = dict(number=42, url='https://github.com/example/fixture/pull/42',
+                                state='OPEN', ci='pending', taskLink=str(self.task))
+        row = dict(name='local-label', baseBranch='main', featureBranch='task', deployTarget=None,
+                   pullRequests=[self.recorded_pr] if existing else [])
+        path.write_text(json.dumps({**canonical(), 'repositories': [row]}))
+        return path
 
     def calls(self, name):
         path = self.root / f"{name}.log"
@@ -233,6 +244,69 @@ def fixture(tmp_path):
 @pytest.fixture
 def workspace_primary(tmp_path):
     return Fixture(tmp_path, workspace_primary=True)
+
+
+@pytest.mark.parametrize('existing,hosted', [(True, True), (False, True), (False, False)])
+def test_confirmed_merge_records_exact_head_ci(fixture, existing, hosted):
+    from saved_ci_fixtures import record
+    path = fixture.kanban(existing=existing)
+    expected = json.loads(path.read_text())
+    setup = record(hosted=hosted, checks=[dict(context='Fixture CI', appId=1)] if hosted else [])
+    code, result = fixture.invoke('--task', str(fixture.task), SAVED_SETUP=json.dumps(setup),
+                                  CI_EMPTY='' if hosted else '1')
+    assert code == 0, (result, fixture.stderr)
+    assert result['merge']['status'] == 'merged'
+    assert result['merge']['hostedChecks']['target']['headRefOid'] == fixture.head
+    ci = 'success' if hosted else 'not expected (hostedCi false)'
+    expected['repositories'][0]['pullRequests'] = [{**fixture.recorded_pr, 'state': 'MERGED', 'ci': ci}]
+    assert json.loads(path.read_text()) == expected
+    before = path.read_bytes()
+    code, result = fixture.invoke('--task', str(fixture.task))
+    assert code == 0, (result, fixture.stderr)
+    assert result['merge']['status'] == 'already-merged'
+    assert path.read_bytes() == before
+    assert len(fixture.merges()) == 1
+
+
+def test_already_merged_without_check_evidence_does_not_invent_ci(fixture):
+    path = fixture.kanban()
+    code, result = fixture.invoke('--skip-main-sync', MODE='already')
+    assert code == 0, (result, fixture.stderr)
+    assert result['merge']['status'] == 'already-merged'
+    assert json.loads(path.read_text())['repositories'][0]['pullRequests'] == [
+        {**fixture.recorded_pr, 'state': 'MERGED', 'ci': None}]
+    assert not fixture.merges()
+
+
+@pytest.mark.parametrize('mode,status', [('rejected', 'not-merged'), ('post-query-failed', 'unknown')])
+def test_unconfirmed_merge_does_not_write_pr_metadata(fixture, mode, status):
+    path = fixture.kanban(existing=True)
+    before = path.read_bytes()
+    code, result = fixture.invoke(MODE=mode)
+    assert code == 1
+    assert result['merge']['status'] == status
+    assert path.read_bytes() == before
+
+
+def test_record_write_failure_preserves_merge_and_sync(fixture):
+    path = fixture.kanban(existing=True)
+    before = path.read_bytes()
+    scratch = fixture.task.parents[2] / 'scratch.noindex'
+    scratch.mkdir()
+    (scratch / '.pivan-maintenance').touch()
+    code, result = fixture.invoke()
+    assert code == 3
+    assert result['merge']['status'] == 'merged'
+    assert result['merge']['commit'] == fixture.head
+    assert result['sync']['status'] == 'updated'
+    assert 'Kanban PR recording failed' in fixture.stderr
+    assert f"--pr-url {result['url']} --pr-state MERGED" in fixture.stderr
+    assert '--repo local-label --feature-branch task' in fixture.stderr
+    assert 'pivan-harness kanban-pr-record' in fixture.stderr
+    assert 'kanban-transition' not in fixture.stderr
+    assert '--pr-ci success' in fixture.stderr
+    assert path.read_bytes() == before
+    assert len(fixture.merges()) == 1
 
 
 def test_git_proxy_preserves_empty_and_multiline_arguments_and_failure(fixture):

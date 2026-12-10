@@ -183,18 +183,20 @@ describe("tabsThunks — openFile", () => {
     expect(mockOpenDefault).not.toHaveBeenCalled();
   });
 
-  it("activates an existing tab instead of creating a duplicate", async () => {
+  it("activates an existing clean tab after re-reading even when the file is unchanged", async () => {
     mockReadFile.mockResolvedValue("# Content");
     const store = createStore();
     store.dispatch(workspaceLoaded(WS));
 
     await store.dispatch(openFile({ path: "/ws/readme.md", source: "project" }));
+    const original = store.getState().tabs;
     await store.dispatch(openFile({ path: "/ws/readme.md", source: "project" }));
 
     const state = store.getState() as RootState;
-    const tabs = Object.values(state.tabs.byId);
-    expect(tabs).toHaveLength(1);
-    expect(mockReadFile).toHaveBeenCalledTimes(1);
+    expect(state.tabs.activeTabId).toBe(original.activeTabId);
+    expect(state.tabs.order).toEqual(original.order);
+    expect(state.tabs.activationRequestId).toBeGreaterThan(original.activationRequestId);
+    expect(mockReadFile).toHaveBeenCalledTimes(2);
   });
 
   it("opens non-text files in default app instead of a tab", async () => {

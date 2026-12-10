@@ -274,6 +274,7 @@ describe("production tool event → shared rendering → editor command", () => 
             ),
           },
         ],
+        ["read_workspace_file", { path: "/ws/scratch.noindex/E0005/T1185/log.txt" }],
       ]);
     },
   );

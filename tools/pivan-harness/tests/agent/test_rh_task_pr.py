@@ -16,6 +16,10 @@ FIELDS = "number,url,state,mergeStateStatus,headRefName,baseRefName,headRefOid,i
 REPO_URL = "https://github.com/eye1/pivan"
 REASON = "workflow identity unavailable and repository is not enrolled"
 
+
+def allocation(name="pivan", branch="task/quoted-path"):
+    return dict(name=name, baseBranch="main", featureBranch=branch, deployTarget=None, pullRequests=[])
+
 _spec = importlib.util.spec_from_file_location("task_pr_outcomes_test", SCRIPT.with_name("rh-task-pr-outcomes.py"))
 outcomes = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(outcomes)
@@ -84,6 +88,8 @@ class TaskPrTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.workspace = self.root / 'workspace'
         self.workspace.mkdir()
+        for name in ("README.md", "AGENTS.md"):
+            (self.workspace / name).touch()
         subprocess.run(['git', 'init', '-q', str(self.workspace)], check=True, capture_output=True)
         self.repo = self.root / "source repo with spaces"
         self.repo.mkdir()
@@ -135,6 +141,7 @@ class TaskPrTest(unittest.TestCase):
         task = self.workspace / "epics" / "E0007-fixture" / "T0961-task-pr"
         task.mkdir(parents=True, exist_ok=True)
         value = canonical()
+        value["repositories"] = [allocation()]
         value.update(metadata or {})
         (task / "kanban.json").write_text(json.dumps(value) + "\n")
         (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
@@ -145,11 +152,12 @@ class TaskPrTest(unittest.TestCase):
                     baseRefName="main", headRefOid="a" * 40, **overrides)
 
     def fake_registrar(self, output, status=0):
-        runtime = self.root / "runtime"
-        if not runtime.exists():
-            shutil.copytree(SCRIPT.parent, runtime)
-        self.script = runtime / SCRIPT.name
-        (runtime / "rh-kanban-remote-ci.py").write_text(
+        package = self.root / "harness"
+        if not package.exists():
+            shutil.copytree(HARNESS_ROOT / "runtime", package / "runtime")
+            shutil.copy2(HARNESS_ROOT / "managed_tools.py", package)
+        self.script = package / "runtime" / "agent" / SCRIPT.name
+        self.script.with_name("rh-kanban-remote-ci.py").write_text(
             "import sys\n"
             "if __name__ == '__main__':\n"
             f"    print({output!r})\n"
@@ -242,15 +250,22 @@ class TaskPrTest(unittest.TestCase):
         self.assertEqual(self.create_count(), 1)
         self.assertEqual(self.pr_calls()[2]["args"][2], f"{REPO_URL}/pull/43")
 
-    def test_view_only_history_never_registers_or_creates(self):
+    def test_read_only_modes_never_write_or_register(self):
         task = self.task()
+        kanban = task / "kanban.json"
+        before = kanban.read_bytes()
         self.fake_registrar("should not be called", 7)
-        for state in ["MERGED", "CLOSED"]:
+        for state in ["OPEN", "MERGED", "CLOSED"]:
             result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--view-only",
                                      env={**self.env, "GH_EXISTING": "1", "GH_PR_STATE": state})
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(state, result.stdout)
             self.assertNotIn("Registering", result.stdout)
+        calls = self.calls()
+        result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(kanban.read_bytes(), before)
+        self.assertEqual(self.calls(), calls)
         self.assertEqual(self.create_count(), 0)
 
     def test_view_only_open_and_absent(self):
@@ -298,6 +313,60 @@ class TaskPrTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(self.create_count(), before + 1)
                 self.assertRegex(result.stderr, "inspect|Inspect")
+
+    def test_create_and_reuse_record_only_the_branch_matched_row(self):
+        first = allocation("pivan", "other-branch")
+        second = allocation("local-label")
+        task = self.task({"repositories": [first, second]})
+        path = task / "kanban.json"
+        baseline = json.loads(path.read_text())
+        args = ("--repo", str(self.repo), "--task", str(task), "--title", "helper")
+        result = self.run_helper(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        metadata = json.loads(path.read_text())
+        expected = dict(number=42, url=f"{REPO_URL}/pull/42", state="OPEN", ci="pending", taskLink=str(task.resolve()))
+        self.assertEqual(metadata, {**baseline, "repositories": [first, {**second, "pullRequests": [expected]}]})
+        metadata["repositories"][1]["pullRequests"][0].update(ci="success", futureField={"kept": True})
+        path.write_text(json.dumps(metadata))
+        before = path.read_bytes()
+        result = self.run_helper(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(self.create_count(), 1)
+
+    def test_matches_repository_name_then_sole_row(self):
+        for rows, selected in [([allocation("different", "old"), allocation("eye1/pivan", None)], 1),
+                               ([allocation("local-label", "old")], 0)]:
+            with self.subTest(rows=rows):
+                task = self.task({"repositories": rows})
+                result = self.run_helper("--repo", str(self.repo), "--task", str(task),
+                                         env={**self.env, "GH_EXISTING": "1"})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                saved = json.loads((task / "kanban.json").read_text())["repositories"]
+                self.assertEqual([len(row["pullRequests"]) for row in saved],
+                                 [int(i == selected) for i in range(len(rows))])
+
+    def test_unsafe_match_and_identity_refuse_preserving_pr_and_kanban(self):
+        conflicting = allocation()
+        conflicting["pullRequests"] = [dict(number=42, url="https://github.com/other/pivan/pull/42",
+                                            state="OPEN", ci=None, taskLink=None)]
+        for rows, reason in [([], "no recorded repository allocation"),
+                             ([allocation(), allocation()], "ambiguous repository allocation"),
+                             ([allocation(), allocation("other")], "ambiguous repository allocation"),
+                             ([conflicting], "conflicting pull-request identity")]:
+            with self.subTest(reason=reason, rows=rows):
+                task = self.task({"repositories": rows})
+                path = task / "kanban.json"
+                before = path.read_bytes()
+                result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper")
+                self.assertEqual(result.returncode, 3, result.stderr)
+                self.assertIn(f"{REPO_URL}/pull/42", result.stdout)
+                self.assertIn(reason, result.stderr)
+                self.assertIn(f"--pr-url {REPO_URL}/pull/42 --pr-state OPEN", result.stderr)
+                self.assertIn("pivan-harness kanban-pr-record", result.stderr)
+                self.assertNotIn("kanban-transition", result.stderr)
+                self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(self.create_count(), 1)
 
     def test_non_kanban_warns_but_ordinary_activity_enrolls_after_pr_metadata(self):
         for existing in ["0", "1"]:
@@ -373,7 +442,8 @@ class TaskPrTest(unittest.TestCase):
         result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper")
         self.assertEqual(result.returncode, 0, result.stderr)
         for metadata in [{"stopConditions": ["hosted-ci"]},
-                         {"guardrails": [{"label": "hosted ci gate", "status": "pending"}]}]:
+                         {"guardrails": [dict(label="hosted ci gate", status="not-started", checked=False,
+                                              command=None, evidence=None, group=None, reason=None)]}]:
             self.task(metadata)
             result = self.run_helper("--repo", str(self.repo), "--task", str(task))
             self.assertNotEqual(result.returncode, 0)
@@ -386,7 +456,7 @@ class TaskPrTest(unittest.TestCase):
             "allowedActions": [], "forbiddenActions": [], "timeBudget": None, "stopConditions": [],
             "lanePersona": None, "hitlGates": {"qaManualSmoke": False, "reviewPr": False, "deployRelease": False},
             "currentLane": "Coding", "substate": "Running", "returnCount": 0, "targetReturnLane": None,
-            "repositories": [], "guardrails": [], "handoffNextAction": "continue", "handoffResumePrompt": None,
+            "repositories": [allocation()], "guardrails": [], "handoffNextAction": "continue", "handoffResumePrompt": None,
             "handoffEvidence": "fixture", "transitions": [], "pushback": None, "scheduler": None,
             "warnings": [], "historicalExecutionEvidence": [],
         })
@@ -394,12 +464,14 @@ class TaskPrTest(unittest.TestCase):
         workflow.parent.mkdir(parents=True)
         workflow.write_text("name: CI\non: push\n")
         env = {**self.env, "GH_EXISTING": "1", "GH_PR_STATE": "MERGED"}
-        original = (task / 'kanban.json').read_bytes()
+        original = json.loads((task / 'kanban.json').read_text())
+        original["repositories"][0]["pullRequests"] = [dict(number=43, url=f"{REPO_URL}/pull/43",
+                                                              state="OPEN", ci="pending", taskLink=str(task.resolve()))]
         keys = None
         for _ in range(2):
             result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper", env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual((task / 'kanban.json').read_bytes(), original)
+            self.assertEqual(json.loads((task / 'kanban.json').read_text()), original)
             state = json.loads((self.workspace / '.git/pivan-branch-health/state.json').read_text())
             self.assertEqual(list(state['repositories']), ['eye1/pivan'])
             contexts = list(state['tasks'].values())
