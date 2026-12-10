@@ -97,15 +97,6 @@ const TOOLS: RuntimeToolDiagnostic[] = [
     status: "available",
     reason: null,
   },
-  {
-    id: "npm",
-    label: "npm",
-    source: "external",
-    version: null,
-    path: null,
-    status: "unavailable",
-    reason: "not found",
-  },
 ];
 
 const ABOUT_INFO: AboutInfo = {
@@ -136,7 +127,6 @@ const ABOUT_INFO: AboutInfo = {
     },
     system: { status: "available", path: "/usr/local/bin/pi", version: "0.81.1", reason: null },
     node: { status: "available", path: "/usr/local/bin/node", version: "v22.0.0", reason: null },
-    npmRole: "npm is not required at runtime",
   },
 };
 
@@ -362,13 +352,12 @@ describe("AboutDialog", () => {
   it("shows exactly six effective tools and copies the displayed snapshot including failures and full paths", async () => {
     renderAboutDialog();
     const section = screen.getByRole("heading", { name: "Runtime CLI tools" }).closest("section")!;
-    await waitFor(() => expect(section.querySelectorAll("dt")).toHaveLength(6));
+    await waitFor(() => expect(section.querySelectorAll("dt")).toHaveLength(5));
     expect(Array.from(section.querySelectorAll("dt"), (node) => node.textContent)).toEqual([
       "Python",
       "Pi",
       "Git",
       "External Node",
-      "npm",
       "gh",
     ]);
     expect(Array.from(section.querySelectorAll("h4"), (node) => node.textContent)).toEqual([
@@ -379,8 +368,8 @@ describe("AboutDialog", () => {
     expect(within(piSection).queryByText("External Node")).toBeNull();
     const lines = Array.from(section.querySelectorAll("dd"), (node) => node.textContent!);
     expect(lines[3]).toContain(TOOLS[0].path);
-    expect(lines[4]).toContain("not bundled with Pivan");
-    expect(lines[5]).toContain("fallback, not Pivan-managed");
+    expect(lines[3]).toContain("not bundled with Pivan");
+    expect(lines[4]).toContain("fallback, not Pivan-managed");
     expect(appCssSource).toMatch(/\.about-grid dd \{[^}]*overflow-wrap: anywhere;/);
     fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());

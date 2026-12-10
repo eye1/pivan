@@ -111,8 +111,6 @@ const UNKNOWN_ORIGIN_LABELS: Record<string, string> = {
   unknown: "provenance unknown",
 };
 
-const NOT_BUNDLED_TOOL_IDS: ReadonlySet<RuntimeToolDiagnostic["id"]> = new Set(["node", "npm"]);
-
 function presentRuntimeTool(tool: RuntimeToolDiagnostic): RuntimeToolPresentation {
   const providedLabel = PROVIDED_ORIGIN_LABELS[tool.source];
   if (providedLabel) {
@@ -126,15 +124,14 @@ function presentRuntimeTool(tool: RuntimeToolDiagnostic): RuntimeToolPresentatio
     tool,
     group: "detected",
     originLabel,
-    notBundled: NOT_BUNDLED_TOOL_IDS.has(tool.id),
+    notBundled: tool.id === "node",
   };
 }
 
 function runtimeToolSortKey(presentation: RuntimeToolPresentation) {
   if (presentation.group === "provided") return 0;
   if (presentation.tool.id === "node") return 1;
-  if (presentation.tool.id === "npm") return 2;
-  return 3;
+  return 2;
 }
 
 export function groupRuntimeTools(tools: RuntimeToolDiagnostic[]): RuntimeToolGroup[] {

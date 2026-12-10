@@ -8,7 +8,7 @@ use pivan_domain::readiness::{
 };
 use pivan_domain::readiness::{
     check_result, display_exit_code, evaluate_git, evaluate_github_ssh, evaluate_keychain,
-    evaluate_managed_python, evaluate_node, evaluate_npm, pi_auth_check_from_parsed,
+    evaluate_managed_python, evaluate_node, pi_auth_check_from_parsed,
     pi_runtime_unavailable_check, summarize_found_command, summarize_run, CheckResultFields,
     CommandRun, PiAuthCheckResult, PiAuthTarget, RpcModelsRun, GH_DOCS_URL,
     GH_FOUND_OFF_PATH_EXPLANATION, GH_NOT_FOUND_SUMMARY, GH_OFF_PATH_NOTE, INSTALL_DOCS_URL,
@@ -316,19 +316,18 @@ fn check_gui_pi_runtime(resource_dir: Option<&Path>) -> PrerequisiteCheckResult 
             severity: "required",
             status: "passed",
             explanation: if command.source == "bundled" {
-                "GUI RPC sessions will use the bundled pinned Pi CLI by default and execute it with external Node. npm is not required at runtime."
+                "GUI RPC sessions will use the bundled pinned Pi CLI by default and execute it with external Node."
             } else {
                 "GUI RPC sessions are using the explicit system-Pi override for development/testing."
             },
             command: Some(command.command_display(&["--version"])),
             output_summary: Some(format!(
-                "active source: {}; bundled: {} at {}; system: {}; node: {}; npm role: {}",
+                "active source: {}; bundled: {} at {}; system: {}; node: {}",
                 command.source,
                 diagnostics.bundled.status,
                 diagnostics.bundled.path.as_deref().unwrap_or("not found"),
                 diagnostics.system.path.as_deref().unwrap_or("not found"),
                 diagnostics.node.path.as_deref().unwrap_or("not found"),
-                diagnostics.npm_role,
             )),
             remediation_command: None,
             docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
@@ -413,11 +412,6 @@ fn check_managed_python(program: &str, timeout: Option<Duration>) -> Prerequisit
 fn check_node() -> PrerequisiteCheckResult {
     let run = run_command("node", &["--version"], None, Duration::from_secs(3));
     evaluate_node(&run)
-}
-
-fn check_npm() -> PrerequisiteCheckResult {
-    let run = run_command("npm", &["--version"], None, Duration::from_secs(3));
-    evaluate_npm(&run)
 }
 
 fn join_bounded_paths(paths: &[String]) -> String {
@@ -1045,9 +1039,6 @@ impl pivan_application::readiness::PrerequisiteProbes for NativePrerequisites<'_
     }
     fn node(&self) -> PrerequisiteCheckResult {
         check_node()
-    }
-    fn npm(&self) -> PrerequisiteCheckResult {
-        check_npm()
     }
     fn workspace_template_drift(&self) -> PrerequisiteCheckResult {
         check_workspace_template_drift(self.workspace_path)

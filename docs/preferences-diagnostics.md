@@ -15,9 +15,8 @@ information and template drift. Runtime CLI tools
 are a presentation projection in `domain/aboutSummary.ts`: Pivan-provided rows (only
 exact `Pivan-managed`, `managed` and `bundled` origins) list first under one
 "Pivan-provided" heading, and all other rows follow under "Not Pivan-provided", with
-Node then npm adjacent and marked not bundled. Copy diagnostics uses the same order and
-labels. The native collector and resolver facts are unchanged; unknown provenance is
-never shown as managed. It has no memory
+External Node first and marked not bundled. Copy diagnostics uses the same order and
+labels. Unknown provenance is never shown as managed. It has no memory
 reclaim/restart or clipboard memory-export action, dedicated collector, lifecycle
 subscriptions or pressure policy. `ui/copyDiagnosticText.ts` only copies the
 ordinary diagnostic summary and reports unavailable/failed clipboard writes.

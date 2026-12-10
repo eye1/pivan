@@ -27,7 +27,6 @@ pub trait PrerequisiteProbes {
     fn system_pi_cli(&self) -> PrerequisiteCheckResult;
     fn python3(&self) -> PrerequisiteCheckResult;
     fn node(&self) -> PrerequisiteCheckResult;
-    fn npm(&self) -> PrerequisiteCheckResult;
     fn workspace_template_drift(&self) -> PrerequisiteCheckResult;
     fn harness_validation(&self) -> PrerequisiteCheckResult;
 }
@@ -47,7 +46,6 @@ pub fn run_prerequisite_checks(probes: &impl PrerequisiteProbes) -> Prerequisite
         probes.system_pi_cli(),
         probes.python3(),
         probes.node(),
-        probes.npm(),
         probes.workspace_template_drift(),
         probes.harness_validation(),
     ];

@@ -121,7 +121,7 @@ fn bundled_default_fails_when_artifact_is_missing() {
 }
 
 #[test]
-fn diagnostics_report_active_source_and_roles() {
+fn diagnostics_report_active_source_and_node_version() {
     let dir = tempdir().unwrap();
     let cli = fake_bundled_cli(dir.path());
     let node = fake_node(dir.path(), "v22.22.0");
@@ -138,7 +138,7 @@ fn diagnostics_report_active_source_and_roles() {
         diagnostics.bundled.path.as_deref(),
         Some(cli.to_string_lossy().as_ref())
     );
-    assert!(diagnostics.npm_role.contains("does not require npm"));
+    assert_eq!(diagnostics.node.version.as_deref(), Some("v22.22.0"));
 }
 
 #[test]

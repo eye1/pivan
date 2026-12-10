@@ -105,7 +105,6 @@ interface PiRuntimeDiagnostics {
   bundled: PiRuntimeComponentDiagnostic;
   system: PiRuntimeComponentDiagnostic;
   node: PiRuntimeComponentDiagnostic;
-  npmRole: string;
 }
 
 export interface AboutInfo {
@@ -128,7 +127,7 @@ export interface AboutInfo {
 }
 
 export interface RuntimeToolDiagnostic {
-  id: "node" | "python" | "pi" | "gh" | "git" | "npm";
+  id: "node" | "python" | "pi" | "gh" | "git";
   label: string;
   source: string;
   version: string | null;

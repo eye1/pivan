@@ -80,13 +80,13 @@ fn resolve_pi_command_with(
     let cli_path = bundled_pi_cli_path(resource_dir)?;
     if !cli_path.is_file() {
         return Err(format!(
-            "Bundled Pi CLI artifact missing at {}. Rebuild or reinstall Pivan; this app bundles Pi {BUNDLED_PI_VERSION} but does not use npm at runtime.",
+            "Bundled Pi CLI artifact missing at {}. Rebuild or reinstall Pivan to restore bundled Pi {BUNDLED_PI_VERSION}.",
             cli_path.display()
         ));
     }
     let Some(node_path) = node_resolution.path().map(str::to_string) else {
         return Err(
-            "External Node.js runtime not found. Pivan bundles the pinned Pi CLI but intentionally does not bundle Node or npm; install Node.js or make node visible to Pivan, then retry.".to_string(),
+            "External Node.js runtime not found. Install Node.js or make node visible to Pivan, then retry.".to_string(),
         );
     };
     let node_version = command_first_line(&node_path, &["--version"]);
@@ -143,7 +143,6 @@ fn diagnostics_with(
         bundled,
         system,
         node,
-        npm_role: "npm is used only at build/install/setup time; GUI RPC runtime executes bundled Pi with external node and does not require npm.".to_string(),
     }
 }
 

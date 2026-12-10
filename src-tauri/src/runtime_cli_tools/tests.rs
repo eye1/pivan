@@ -25,7 +25,7 @@ fn managed_selection_preserves_origin_and_rejection() {
 }
 
 #[test]
-fn exact_python_path_and_optional_npm_do_not_fall_back() {
+fn exact_python_path_does_not_fall_back() {
     let dir = tempfile::tempdir().unwrap();
     let python = dir.path().join("managed Python ü");
     for (version, status) in [
@@ -51,7 +51,14 @@ fn exact_python_path_and_optional_npm_do_not_fall_back() {
         .status,
         "unavailable"
     );
-    assert_eq!(probe_version(None, version_is_semver).status, "unavailable");
-    assert!(version_is_semver("10.9.3"));
+    assert_eq!(
+        probe_version(None, pivan_domain::readiness::python_version_is_supported).status,
+        "unavailable"
+    );
+}
+
+#[test]
+fn pi_version_probe_requires_semver() {
+    assert!(version_is_semver("1.8.0-rc.1"));
     assert!(!version_is_semver("not a version"));
 }

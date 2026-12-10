@@ -28,8 +28,7 @@ fn row(
             "python" => "Python",
             "pi" => "Pi",
             "git" => "Git",
-            "gh" => "gh",
-            _ => "npm",
+            _ => id,
         },
         source: source.into(),
         component,
@@ -155,14 +154,6 @@ pub(crate) fn collect(resource_dir: Option<&Path>) -> Vec<RuntimeToolDiagnostic>
                 crate::managed_git_tools::select_for_diagnostics("git"),
             )
         });
-        let npm = scope.spawn(|| {
-            let resolution = exec_env::resolve_executable("npm");
-            row(
-                "npm",
-                external_source(&resolution),
-                probe_version(resolution.path().map(str::to_string), version_is_semver),
-            )
-        });
         let failed = |id| {
             row(
                 id,
@@ -179,7 +170,6 @@ pub(crate) fn collect(resource_dir: Option<&Path>) -> Vec<RuntimeToolDiagnostic>
             pi,
             gh.join().unwrap_or_else(|_| failed("gh")),
             git.join().unwrap_or_else(|_| failed("git")),
-            npm.join().unwrap_or_else(|_| failed("npm")),
         ]
     })
 }

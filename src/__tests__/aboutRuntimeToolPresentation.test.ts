@@ -38,7 +38,6 @@ const ABOUT_INFO: AboutInfo = {
     bundled: { status: "available", path: null, version: "0.85.1", reason: null },
     system: { status: "missing", path: null, version: null, reason: null },
     node: { status: "available", path: null, version: "v22.23.4", reason: null },
-    npmRole: "npm is not required at runtime",
   },
 } as unknown as AboutInfo;
 
@@ -48,7 +47,6 @@ const LABELS: Record<RuntimeToolDiagnostic["id"], string> = {
   pi: "Pi",
   gh: "gh",
   git: "Git",
-  npm: "npm",
 };
 
 function tool(
@@ -68,7 +66,6 @@ function tool(
 }
 
 const MIXED: RuntimeToolDiagnostic[] = [
-  tool("npm", { source: "app PATH", status: "available", version: "10.9.9", path: "/nvm/npm" }),
   tool("gh", {
     source: "fallback",
     status: "available",
@@ -103,11 +100,11 @@ const MIXED: RuntimeToolDiagnostic[] = [
 ];
 
 describe("About runtime tool presentation", () => {
-  it("lists Pivan-provided tools first and keeps Node then npm adjacent", () => {
+  it("lists Pivan-provided tools first and puts External Node first among detected tools", () => {
     const groups = groupRuntimeTools(MIXED);
     expect(groups.map((group) => group.title)).toEqual(["Pivan-provided", "Not Pivan-provided"]);
     expect(groups[0].tools.map((item) => item.tool.id)).toEqual(["git", "python", "pi"]);
-    expect(groups[1].tools.map((item) => item.tool.id)).toEqual(["node", "npm", "gh"]);
+    expect(groups[1].tools.map((item) => item.tool.id)).toEqual(["node", "gh"]);
   });
 
   it("uses one management term and never labels fallback or override as provided", () => {
@@ -122,11 +119,9 @@ describe("About runtime tool presentation", () => {
     expect(override.originLabel).toBe("system override");
   });
 
-  it("marks Node and npm as not bundled and keeps unknown provenance visibly unknown", () => {
-    const node = presentRuntimeTool(MIXED[2]);
-    const npm = presentRuntimeTool(MIXED[0]);
+  it("marks External Node as not bundled and keeps unknown provenance visibly unknown", () => {
+    const node = presentRuntimeTool(MIXED[1]);
     expect(node.notBundled).toBe(true);
-    expect(npm.notBundled).toBe(true);
     expect(formatRuntimeTool(node)).toContain("not bundled with Pivan");
     const failed = presentRuntimeTool(
       tool("gh", { source: "managed / compatible fallback", reason: "no compatible candidate" }),
@@ -178,10 +173,11 @@ describe("About runtime tool presentation", () => {
     expect(groupLines[2]).toBe(
       "  Python: Pivan-managed · available · version Python 3.12.9 · /Library/Pivan/python",
     );
-    expect(groupLines[groupLines.indexOf("Not Pivan-provided:")]).toBe("Not Pivan-provided:");
-    const npmIndex = groupLines.findIndex((line) => line.startsWith("  npm:"));
-    expect(groupLines[npmIndex - 1]).toMatch(/^ {2}External Node:/);
-    expect(groupLines[npmIndex]).toContain("not bundled with Pivan");
+    const detectedIndex = groupLines.indexOf("Not Pivan-provided:");
+    expect(detectedIndex).toBeGreaterThan(0);
+    expect(groupLines[detectedIndex + 1]).toMatch(/^ {2}External Node:.*not bundled with Pivan/);
+    expect(groupLines[detectedIndex + 2]).toMatch(/^ {2}gh:/);
+    expect(summary).not.toMatch(/^ {2}npm:/m);
   });
 });
 
