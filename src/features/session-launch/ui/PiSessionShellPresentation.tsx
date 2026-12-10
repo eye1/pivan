@@ -322,7 +322,17 @@ export function PiSessionsSidebarPane() {
                   </span>
                   <span className="pi-session-tab-subtitle">
                     <span className="pi-session-tab-status-dot" aria-hidden="true" />
-                    <span>{tab.status === "connected" ? "idle" : tab.status}</span>
+                    <span
+                      className={
+                        tab.status === "connected" ||
+                        tab.status === "idle" ||
+                        tab.status === "running"
+                          ? "pi-session-tab-status-screen-reader"
+                          : undefined
+                      }
+                    >
+                      {tab.status === "connected" ? "idle" : tab.status}
+                    </span>
                     <SidebarSessionTypeIcon role={tab.displayRole} />
                   </span>
                 </span>
