@@ -53,7 +53,6 @@ const about: AboutInfo = {
     bundled: { status: "available", path: "/fixture/pi", version: "0.81.1", reason: null },
     system: { status: "unavailable", path: null, version: null, reason: "fixture" },
     node: { status: "available", path: "/fixture/node", version: "v22.0.0", reason: null },
-    npmRole: "npm is not required at runtime",
   },
 };
 

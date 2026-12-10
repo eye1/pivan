@@ -54,7 +54,6 @@ describe("about service", () => {
           version: "v22.0.0",
           reason: null,
         },
-        npmRole: "npm is not required at runtime",
       },
     };
     invokeMock.mockResolvedValueOnce(info);

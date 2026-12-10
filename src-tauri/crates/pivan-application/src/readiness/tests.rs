@@ -68,7 +68,6 @@ impl PiReadinessProbes for Probes {
             bundled: component(),
             system: component(),
             node: component(),
-            npm_role: "build only".into(),
         }
     }
     fn agent_settings(&self) -> (String, Option<String>) {
@@ -230,7 +229,6 @@ fn successful_report_keeps_wire_fields_nulls_order_and_setup_log() {
             "modelCount",
             "nodePath",
             "nodeVersion",
-            "npmRuntimeRole",
             "piPath",
             "selectedModel",
             "setupLog",
@@ -329,9 +327,6 @@ impl PrerequisiteProbes for Prerequisites {
     fn node(&self) -> PrerequisiteCheckResult {
         self.check("node", "passed")
     }
-    fn npm(&self) -> PrerequisiteCheckResult {
-        self.check("npm", "warning")
-    }
     fn workspace_template_drift(&self) -> PrerequisiteCheckResult {
         self.check("workspace-template", "warning")
     }
@@ -354,7 +349,6 @@ fn prerequisites_keep_probe_order_transport_alternative_and_report_order() {
             "system-pi-cli",
             "python3",
             "node",
-            "npm",
             "workspace-template",
             "harness-validation"
         ]
@@ -375,13 +369,13 @@ fn prerequisites_keep_probe_order_transport_alternative_and_report_order() {
             "system-pi-cli",
             "python3",
             "node",
-            "npm",
             "workspace-template",
             "harness-validation"
         ]
     );
     assert_eq!(report.checks[1].status, "passed");
     assert_eq!(report.checks[7].status, "failed");
-    assert_eq!(report.checks[11].status, "failed");
-    assert_eq!(report.setup_log.len(), 12);
+    assert_eq!(report.checks[8].status, "passed");
+    assert_eq!(report.checks[10].status, "failed");
+    assert_eq!(report.setup_log.len(), 11);
 }

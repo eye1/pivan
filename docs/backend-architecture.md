@@ -515,9 +515,9 @@ remains opaque to the use case; only source/path report identity enters policy.
   reports. No provider refresh, credential read or installer capability is exposed.
 - `PrerequisiteProbes` composes the existing bounded native checks in the same
   order (SSH/auth before Git), while report order remains Git/access/SSH/keychain/
-  gh/runtime/system Pi/Python/Node/npm/template/validation. Either SSH or gh auth
+  gh/runtime/system Pi/Python/Node/template/validation. Either SSH or gh auth
   can satisfy transport readiness. Probe-specific path/OS diagnostics and scaffold
-  drift presentation stay outer; pure Git/SSH/keychain/Python/Node/npm evaluation,
+  drift presentation stay outer; pure Git/SSH/keychain/Python/Node evaluation,
   final readiness and setup-log aggregation have one domain owner.
 - `exec_env`, `managed_git_tools`, `managed_python`, `pi_runtime`,
   `runtime_cli_tools`, `harness_runtime` and `diagnostic_probe` remain concrete

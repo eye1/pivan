@@ -90,7 +90,6 @@ export type PiReadinessReport = {
   systemPiVersion?: string | null;
   nodePath?: string | null;
   nodeVersion?: string | null;
-  npmRuntimeRole?: string;
   checks: PrerequisiteCheckResult[];
   setupLog: string[];
 };

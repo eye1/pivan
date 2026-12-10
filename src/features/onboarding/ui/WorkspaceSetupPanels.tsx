@@ -190,7 +190,7 @@ function PrerequisitePanel({ flow }: { flow: WorkspaceSetupFlow }) {
       ) : null}
       <div className="workspace-setup-message">
         Run the one-step <strong>Install Pivan.pkg</strong> installer to install Pivan and set up
-        Git, GitHub CLI, Node/npm, and Python 3 in one flow. Pi is bundled with the app for GUI RPC
+        Git, GitHub CLI, Node.js, and Python 3 in one flow. Pi is bundled with the app for GUI RPC
         sessions; the terminal <code>pi</code> command is optional and can be installed separately.
         Authentication remains interactive and operator-owned; use the GitHub CLI fallback commands
         <code>gh auth login</code> and <code>gh auth setup-git</code> when GitHub access cards
@@ -255,8 +255,8 @@ export function StartupReadinessBanner({
         <p>
           Pivan checks workspace, Git/GitHub, Python, Pi RPC/model readiness, and harness validation
           on every launch. Missing software routes to the one-step Install Pivan.pkg path;
-          auth/model setup stays interactive. Warning-only Node.js, npm, Pi CLI/RPC probe, and
-          degraded default-model checks stay visible but do not block startup.
+          auth/model setup stays interactive. Warning-only Node.js, Pi CLI/RPC probe, and degraded
+          default-model checks stay visible but do not block startup.
         </p>
       </div>
       {startupReadiness.ready ? (

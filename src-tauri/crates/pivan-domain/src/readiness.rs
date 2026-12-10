@@ -70,7 +70,6 @@ pub struct PiReadinessReport {
     pub system_pi_version: Option<String>,
     pub node_path: Option<String>,
     pub node_version: Option<String>,
-    pub npm_runtime_role: String,
     pub checks: Vec<PrerequisiteCheckResult>,
     pub setup_log: Vec<String>,
 }
@@ -191,7 +190,6 @@ pub fn build_pi_readiness_report(
         system_pi_version: runtime_diagnostics.system.version.clone(),
         node_path: runtime_diagnostics.node.path.clone(),
         node_version: runtime_diagnostics.node.version.clone(),
-        npm_runtime_role: runtime_diagnostics.npm_role.clone(),
         checks,
         setup_log,
     }
@@ -239,13 +237,12 @@ pub fn pi_runtime_version_check(
             },
             command: Some(version_run.command.clone()),
             output_summary: Some(format!(
-                "{}\nactive source: {}\npi path: {}\nnode: {}\nsystem pi: {}\nnpm role: {}",
+                "{}\nactive source: {}\npi path: {}\nnode: {}\nsystem pi: {}",
                 summarize_run(version_run),
                 pi_command.source,
                 pi_command.pi_path,
                 runtime.node.path.as_deref().unwrap_or("not found"),
                 runtime.system.path.as_deref().unwrap_or("not found"),
-                runtime.npm_role,
             )),
             remediation_command: None,
             docs_url: Some(PI_CLI_DOCS_URL),
@@ -906,36 +903,6 @@ pub fn evaluate_node(run: &CommandRun) -> PrerequisiteCheckResult {
     }
 }
 
-pub fn evaluate_npm(run: &CommandRun) -> PrerequisiteCheckResult {
-    if run.success() {
-        check_result(CheckResultFields {
-            id: "npm",
-            title: "npm",
-            severity: "warning",
-            status: "passed",
-            explanation: "npm is available for Pivan development/build workflows and optional terminal/system Pi installation guidance; GUI RPC runtime does not require npm.",
-            command: Some(run.command.clone()),
-            output_summary: Some(summarize_run(run)),
-            remediation_command: None,
-            docs_url: Some(INSTALL_DOCS_URL),
-            retryable: true,
-        })
-    } else {
-        check_result(CheckResultFields {
-            id: "npm",
-            title: "npm",
-            severity: "warning",
-            status: "warning",
-            explanation: "npm was not available to the app. GUI RPC can still use bundled Pi with external Node; npm is only needed for development/build workflows or optional terminal/system Pi installation.",
-            command: Some(run.command.clone()),
-            output_summary: Some(summarize_run(run)),
-            remediation_command: Some("brew install node  # npm ships with Node.js"),
-            docs_url: Some(UNIFIED_INSTALLER_DOCS_URL),
-            retryable: true,
-        })
-    }
-}
-
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PiRuntimeComponentDiagnostic {
@@ -955,7 +922,6 @@ pub struct PiRuntimeDiagnostics {
     pub bundled: PiRuntimeComponentDiagnostic,
     pub system: PiRuntimeComponentDiagnostic,
     pub node: PiRuntimeComponentDiagnostic,
-    pub npm_role: String,
 }
 
 pub struct PiRuntimeIdentity {

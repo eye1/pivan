@@ -64,7 +64,6 @@ const readyPrerequisites: PrerequisiteCheckReport = {
     pass("harness-validation", "Harness validation"),
     pass("python3", "Python 3"),
     { ...pass("node", "Node.js"), severity: "warning" },
-    { ...pass("npm", "npm"), severity: "warning" },
   ],
   setupLog: [],
 };
@@ -148,7 +147,7 @@ describe("evaluateStartupReadiness", () => {
     expect(policy.warnings).toHaveLength(0);
   });
 
-  it("blocks startup when Python is too old but keeps Node.js and npm warnings visible", () => {
+  it("blocks startup when Python is too old but keeps the Node.js warning visible", () => {
     const policy = evaluateStartupReadiness({
       setupState,
       prerequisiteReport: {
@@ -156,7 +155,7 @@ describe("evaluateStartupReadiness", () => {
           if (check.id === "python3") {
             return { ...check, status: "failed" as const, explanation: "Python 3.8.2 is too old" };
           }
-          if (["node", "npm"].includes(check.id)) {
+          if (check.id === "node") {
             return { ...check, status: "warning" as const, explanation: `${check.title} missing` };
           }
           return check;
@@ -172,7 +171,7 @@ describe("evaluateStartupReadiness", () => {
     expect(policy.blockers).toEqual([
       expect.objectContaining({ id: "python3", source: "prerequisite", status: "failed" }),
     ]);
-    expect(policy.warnings.map((warning) => warning.id)).toEqual(["node", "npm"]);
+    expect(policy.warnings.map((warning) => warning.id)).toEqual(["node"]);
   });
 
   it("keeps workspace template drift warning-only and non-blocking with bounded details", () => {

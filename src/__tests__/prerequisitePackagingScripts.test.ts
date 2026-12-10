@@ -199,10 +199,11 @@ function fakePrereqInstallToolDir() {
     resolve(dir, "brew"),
     `#!/bin/sh
 if [ "$1" = "--prefix" ]; then
-  echo ${dir}
+  echo ${shellQuote(dir)}
   exit 0
 fi
-exit 0
+echo "Unexpected Homebrew action: $*" >&2
+exit 42
 `,
   );
   const pythonBinDir = resolve(dir, "bin");
@@ -227,18 +228,6 @@ echo Python 3.12.14
 `,
   );
   writeExecutable(resolve(dir, "node"), "#!/bin/sh\necho v22.22.0\n");
-  writeExecutable(
-    resolve(dir, "npm"),
-    `#!/bin/sh
-if [ "$1" = "--version" ]; then
-  echo 10.9.4
-  exit 0
-fi
-echo fake npm stdout: install attempted
->&2 echo fake npm stderr: Cannot find module npm-prefix.js
-exit 42
-`,
-  );
   return dir;
 }
 
@@ -276,6 +265,12 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("Pivan prerequisite setup action matrix");
     expect(result.stdout).toContain("Git/gh    verify shared numeric minimum policy");
+    expect(result.stdout).toContain("detect `node --version`");
+    expect(result.stdout).not.toContain("npm");
+    const help = spawnSync("bash", [setupScript, "--help"], { encoding: "utf8" });
+    expect(help.status).toBe(0);
+    expect(help.stdout).toContain("Check Git, gh, Node.js");
+    expect(help.stdout).not.toContain("npm");
     expect(result.stdout).toContain("console user's normal login shell");
     expect(result.stdout).toContain("System Pi is never installed by this setup");
     expect(result.stdout).toContain("Secrets   never written");
@@ -311,36 +306,46 @@ describe("Pivan prerequisite packaging scripts", () => {
     expect(result.stdout).not.toContain("FOUND: python3 at " + resolve(tools, "python3"));
   }, 20_000);
 
-  it("reports missing system Pi as info-only during install mode without mutating npm or filesystem", () => {
+  it("installs and verifies with Node but no npm on PATH, leaving system Pi optional", () => {
     const tools = fakePrereqInstallToolDir();
     const tempRoot = realpathSync(tempFixture("pivan-prereq-install-"));
     const logPath = resolve(tempRoot, "prerequisites.log");
-    const result = spawnSync("bash", [setupScript, "--install", "--log", logPath], {
+    const managedPython = resolve(tempRoot, "managed/python/bin/python3");
+    const path = [tools, ...(process.env.PATH ?? "").split(":")]
+      .filter((dir) => dir && !existsSync(resolve(dir, "npm")))
+      .join(":");
+    const env = {
+      ...process.env,
+      PATH: path,
+      PIVAN_PREREQ_FORCE_PI_MISSING: "1",
+      PIVAN_MANAGED_HARNESS_PYTHON: managedPython,
+      PIVAN_MANAGED_GIT_TOOLS_ROOT: resolve(tempRoot, "managed/git-tools"),
+    };
+    const result = spawnSync("/bin/bash", [setupScript, "--install", "--log", logPath], {
       encoding: "utf8",
-      env: {
-        ...process.env,
-        PATH: `${tools}:${process.env.PATH ?? ""}`,
-        PIVAN_PREREQ_FORCE_PI_MISSING: "1",
-        PIVAN_MANAGED_HARNESS_PYTHON: resolve(tempRoot, "managed/python/bin/python3"),
-        PIVAN_MANAGED_GIT_TOOLS_ROOT: resolve(tempRoot, "managed/git-tools"),
-      },
+      env,
     });
 
-    expect(result.status).toBe(0);
+    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
     expect(result.stdout).toContain(
       "Pi CLI is not available in the console user's normal login shell",
     );
     expect(result.stdout).toContain(
       "GUI RPC uses bundled Pi by default and does not require system Pi",
     );
-    expect(result.stdout).not.toContain("npm install");
-    expect(result.stdout).not.toContain("EXIT: Pi CLI npm install");
+    expect(result.stdout).toContain("SKIP: Node.js already installed.");
+    expect(result.stdout).not.toMatch(/^(?:FOUND|MISSING): npm\b|npm install/m);
     expect(result.stdout).toContain("SUMMARY: failed_actions=0 deferred_actions=0");
-    const managedPython = resolve(tempRoot, "managed/python/bin/python3");
     const managedShim = readFileSync(managedPython, "utf8");
     expect(managedShim).toContain("exec '");
     expect(managedShim).toContain("/environments/env.");
     expect(managedShim).toContain('/bin/python3\' "$@"');
+
+    const verify = spawnSync("/bin/bash", [setupScript, "--verify"], { encoding: "utf8", env });
+    expect(verify.status, `${verify.stdout}\n${verify.stderr}`).toBe(0);
+    expect(verify.stdout).toContain(`FOUND: node at ${resolve(tools, "node")} (v22.22.0)`);
+    expect(verify.stdout).toContain("VERIFY: all required prerequisite tools were found.");
+    expect(verify.stdout).not.toMatch(/^(?:FOUND|MISSING): npm\b/m);
   }, 30_000);
 
   it("packages the same pinned Python dependency manifest in both installer paths", () => {

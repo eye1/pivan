@@ -37,7 +37,6 @@ const report: PiReadinessReport = {
   systemPiVersion: null,
   nodePath: "/opt/homebrew/bin/node",
   nodeVersion: "v22.22.0",
-  npmRuntimeRole: "not required",
   checks: [
     check({
       id: "pi-models",
@@ -62,5 +61,13 @@ describe("PiReadinessPanel", () => {
     expect(screen.getAllByText(/credentials_not_configured/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/--json --no-refresh/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/--credentials/)).not.toBeInTheDocument();
+  });
+
+  it("shows Node without reviving the npm row from an older report", () => {
+    const olderReport = { ...report, npmRuntimeRole: "not required" };
+    render(<PiReadinessPanel report={olderReport} busy={false} />);
+
+    expect(screen.getByText(/v22\.22\.0/)).toBeInTheDocument();
+    expect(screen.queryByText("npm")).not.toBeInTheDocument();
   });
 });

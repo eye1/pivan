@@ -19,14 +19,13 @@ Usage: installer/pivan_prereq_setup.sh [--dry-run|--verify|--install] [--log PAT
 
 Modes:
   --dry-run   Print detection and the exact safe setup action matrix; make no changes.
-  --verify    Check Git, gh, Node/npm, isolated Python 3.12/pytest, and optional Pi without writes.
+  --verify    Check Git, gh, Node.js, isolated Python 3.12/pytest, and optional Pi without writes.
   --install   Run the safe installer-level setup plan, logging installed/skipped/deferred actions.
 
 Safety contract:
   - Does not write SSH keys, GitHub credentials, Pi auth files, provider config, or secrets.
-  - Uses existing Homebrew for managed Git/gh, Node/npm and harness Python.
-  - GUI RPC uses the app-bundled pinned Pi CLI by default and still requires
-    external Node; npm is not required at GUI RPC runtime.
+  - Uses existing Homebrew for managed Git/gh, Node.js and harness Python.
+  - GUI RPC uses the app-bundled pinned Pi CLI by default and requires external Node.js.
   - System Pi is optional and never installed by this setup; operators who need
     terminal Pi for development or PIVAN_PI_RPC_SOURCE=system testing can install
     it manually with curl -fsSL https://pi.dev/install.sh | sh.
@@ -213,7 +212,7 @@ print_action_matrix() {
   cat <<'MATRIX'
 Pivan prerequisite setup action matrix:
   Git/gh    verify shared numeric minimum policy; explicit setup reuses or installs/upgrades only Homebrew git/gh and stages Pivan-owned entrypoints. Compatible installed fallback is allowed; no startup update. Auth stays manual.
-  Node/npm  detect `node --version` and `npm --version`; if missing and Homebrew exists, run `brew install node`.
+  Node.js   detect `node --version`; if Node.js is missing and Homebrew exists, run `brew install node`.
   Python    install/verify isolated Pivan-managed Python 3.12 plus pinned pytest at /Library/Pivan/python/bin/python3; repair stages a private venv from Homebrew python@3.12 before switching the package-owned wrapper. Never installs into system, Homebrew base or user site packages.
   Pi        GUI RPC uses Pivan's bundled pinned Pi CLI by default; detect `pi --version` only for optional Terminal/system override convenience. System Pi is never installed by this setup; operators who need terminal Pi for development can install it manually.
   Secrets   never written; SSH keys, GitHub auth, Pi login/model/provider settings remain operator-owned.
@@ -425,14 +424,11 @@ ensure_git() { ensure_managed_git_tool git; }
 
 ensure_gh() { ensure_managed_git_tool gh; }
 
-ensure_node_npm() {
-  local node_ok=0 npm_ok=0
-  if version_summary node; then node_ok=1; fi
-  if version_summary npm; then npm_ok=1; fi
-  if [ "$node_ok" -eq 1 ] && [ "$npm_ok" -eq 1 ]; then
-    log "SKIP: Node.js and npm already installed."
+ensure_node() {
+  if version_summary node; then
+    log "SKIP: Node.js already installed."
   else
-    brew_install node "Node.js/npm"
+    brew_install node "Node.js"
   fi
 }
 
@@ -494,7 +490,6 @@ verify_all() {
   version_summary git || missing=$((missing + 1))
   version_summary gh || missing=$((missing + 1))
   version_summary node || missing=$((missing + 1))
-  version_summary npm || missing=$((missing + 1))
   version_summary python3 || missing=$((missing + 1))
   terminal_pi_version_summary || log "VERIFY: optional system Pi CLI missing; GUI RPC uses bundled Pi by default."
   if [ "$missing" -eq 0 ]; then
@@ -520,7 +515,7 @@ case "$MODE" in
     ensure_python3
     ensure_git
     ensure_gh
-    ensure_node_npm
+    ensure_node
     ensure_pi
     log "AUTH: Pivan did not run authentication. After installation, run 'gh auth login' and open Pi for /login or model setup if readiness checks request it."
     log "SUMMARY: failed_actions=$FAILED_ACTIONS deferred_actions=$DEFERRED_ACTIONS"

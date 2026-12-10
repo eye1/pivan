@@ -30,7 +30,8 @@ The unified installer:
 
 - installs `Pivan.app` to `/Applications/Pivan.app`;
 - installs the versioned Pivan-owned runtime at `/Library/Pivan/harness` and collision-checked launcher at `/usr/local/bin/pivan-harness`;
-- provisions Homebrew-backed Git/gh entrypoints under `/Library/Pivan/git-tools/bin`, enforcing Git 2.55.0 and gh 2.98.0 minimums; Node/npm and managed Python setup retain their existing policies;
+- provisions Homebrew-backed Git/gh entrypoints under `/Library/Pivan/git-tools/bin`, enforcing Git 2.55.0 and gh 2.98.0 minimums;
+- provisions managed Python and installs Node.js through Homebrew only if Node.js is missing;
 - detects optional system Pi read-only; GUI RPC uses Pivan's bundled Pi by default and system Pi is never installed by the installer;
 - runs prerequisite setup in the same installer session;
 - logs prerequisite setup to `/var/log/pivan-prerequisites.log`;
@@ -51,6 +52,8 @@ Browsers mark downloaded files for macOS Gatekeeper, which can block the unsigne
 If the release notes say the build is not notarized, macOS may require an explicit trust decision before first launch. Broad no-warning distribution requires Developer ID Application signing, Developer ID Installer signing, and Apple notarization/stapling.
 
 ## Readiness checks
+
+Installer verification checks Node.js, not npm. npm is not an installed-app prerequisite; see [GUI contributor setup](development-testing.md#gui-contributor-setup) for source-build requirements.
 
 Run the lightweight harness check:
 

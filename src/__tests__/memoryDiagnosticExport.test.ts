@@ -36,7 +36,6 @@ const ABOUT: AboutInfo = {
     },
     system: { status: "available", path: "/usr/local/bin/pi", version: "0.81.1", reason: null },
     node: { status: "available", path: "/usr/local/bin/node", version: "v22.0.0", reason: null },
-    npmRole: "npm is not required at runtime",
   },
 };
 

@@ -221,10 +221,6 @@ export function PiReadinessPanel({
               <dt>Pi config</dt>
               <dd>{report.agentDir}</dd>
             </div>
-            <div>
-              <dt>npm</dt>
-              <dd>{report.npmRuntimeRole ?? "Not required for GUI RPC runtime"}</dd>
-            </div>
           </dl>
 
           {requiredFailures ? (
