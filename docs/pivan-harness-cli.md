@@ -720,15 +720,18 @@ through a later released installer upgrade/repair, not an app-only rebuild.
 
 Run `pivan-harness models` with no arguments from a live Pivan GUI session. It reads
 fresh choices from the same native catalog as the New AI Session picker, without
-starting a session or changing preferences. Exit 0 returns one JSON object with
-`status: "ok"`, an ordered `models` array, and a `warnings` array. Each model has
-`provider`, `id`, `ref` (`provider/id`), `reasoning`, and `thinkingLevels` (the
-catalog's selectable levels, or `[]` if unreported). No authentication or request
-configuration is included. Disabled Claude Code adds neither models nor a warning;
-an unavailable enabled source adds a warning when a partial catalog is available.
+starting a session or changing preferences. Exit 0 returns one compact JSON object:
+`status: "ok"`, `models` (an ordered list of `provider/id` refs), `thinkingLevels`
+(an object keyed by ref that holds only the models reporting selectable levels; `{}`
+when none do), and `warnings` (partial-catalog notes; `[]` when none). No
+authentication, request configuration or other per-model fields are included.
+Disabled Claude Code adds neither models nor a warning; an unavailable enabled
+source adds a warning when a partial catalog is available.
 
-Use `ref` with `task-start --model` for an operator-authorized Start, or pass only
-`{provider,id}` as the `model` in [guided Create overrides](task-create-session.md#public-helper).
+Use a ref with `task-start --model` for an operator-authorized Start. For a
+[guided Create override](task-create-session.md#public-helper), split the ref into
+`provider` and `id`. Provider ids may themselves contain `/`, so take the longest
+provider name from the catalog's refs that prefixes the ref followed by `/`; the rest is `id`.
 
 Exit 1 returns `{status, message}`. `unavailable` means there is no compatible
 channel or no usable catalog, or another read already occupies this session's slot.
