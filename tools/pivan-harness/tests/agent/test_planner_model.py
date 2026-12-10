@@ -6,7 +6,7 @@ from unittest import mock
 
 import pytest
 
-from test_rh_create_task_stub import create_stub, git, init_repo_with_remote, load_stub_module, run
+from harness_kit import create_stub, git, init_repo_with_remote, load_stub_module, run
 
 
 def history(ws, model="actual/model", *, extra=()):

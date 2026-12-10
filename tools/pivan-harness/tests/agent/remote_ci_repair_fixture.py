@@ -35,7 +35,7 @@ def saved_catalog(names=("source",)):
 
 @pytest.fixture
 def incident(tmp_path, monkeypatch):
-    from test_rh_create_task_stub import git, init_repo_with_remote
+    from harness_kit import git, init_repo_with_remote
 
     ws, remote = init_repo_with_remote(tmp_path)
     task = ws / "epics/E9999-test-epic/T0001-original"

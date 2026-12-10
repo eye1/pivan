@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from test_rh_create_task_stub import HARNESS_ROOT, git, init_repo_with_remote
+from harness_kit import HARNESS_ROOT, git, init_repo_with_remote
 from test_attributed_task_completion import public_finalize
 import terminal_gate_facts as gates
 

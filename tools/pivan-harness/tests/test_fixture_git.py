@@ -332,7 +332,7 @@ def test_no_cache_helpers_leave_native_setup_and_environment_untouched(tmp_path)
 
 
 def test_complete_publication_seed_has_independent_objects_refs_and_origins(tmp_path):
-    from agent.test_rh_create_task_stub import init_repo_with_remote, git
+    from agent.harness_kit import init_repo_with_remote, git
     cache = tmp_path / "seeds"
     cache.mkdir()
     first, second = tmp_path / "first fixture", tmp_path / "second fixture"

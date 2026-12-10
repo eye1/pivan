@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 import pytest
-from test_rh_create_task_stub import HARNESS_ROOT, git, init_repo_with_remote, run
+from harness_kit import HARNESS_ROOT, git, init_repo_with_remote, run
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fixtures"))
 from task_ready_fixture import finalize

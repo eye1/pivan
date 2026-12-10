@@ -1,0 +1,222 @@
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import textwrap
+
+HARNESS_ROOT = Path(__file__).resolve().parents[2]
+AGENT = HARNESS_ROOT / "runtime/agent"
+EPIC = "E9999-test-epic"
+CLASSIFICATION = ["--work-type", "  Fixture change  ", "--area", "Kanban & CI"]
+KINDS = {"workType": "test", "area": "kanban"}
+STUB_SCRIPTS = """atomic_write rh-create-task-stub kanban_classification workspace_mutation rh-reserve-task-id task_ids
+task_scratch checklist_progress checklist_dependencies rh-checklist rh-sync-progress pr_delivery_feedback
+kanban_transition rh-kanban-json-validate""".split()
+PUBLICATION_RACE_COMMANDS = ("push", "fetch", "merge-base", "reset", "merge")
+
+
+def run(args, cwd=None, check=False, env=None):
+    return subprocess.run(args, cwd=cwd, text=True, capture_output=True, check=check, env=env)
+
+
+def git(cwd, *args, check=True):
+    return run(["git", *args], cwd=cwd, check=check)
+
+
+def cli(*argv, cwd=None, env=None):
+    result = run([sys.executable, *map(str, argv)], cwd=cwd, env=env)
+    try:
+        result.json = json.loads(result.stdout)
+    except ValueError:
+        result.json = None
+    return result
+
+
+def head(repo, ref="HEAD"):
+    return git(repo, "rev-parse", ref).stdout.strip()
+
+
+def load_module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def load_stub_module():
+    return load_module(AGENT / "rh-create-task-stub.py", "task_stub_retry_test")
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+        self.delays = []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, delay):
+        self.delays.append(delay)
+        self.now += delay
+
+
+def executable(path, body, shell="sh"):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/bin/{shell}\n{body}")
+    path.chmod(0o755)
+    return path
+
+
+def recording_proxy(directory, name, body, log, fields=()):
+    extra = "".join(f' "${{{field}:-}}"' for field in fields)
+    return executable(Path(directory) / name, f"printf '%s\\0' \"$#\"{extra} \"$@\" >> {shlex.quote(str(log))}\n{body}", "bash")
+
+
+def recorded_calls(log, fields=()):
+    items = iter(Path(log).read_bytes().split(b"\0")[:-1] if Path(log).exists() else [])
+    calls = []
+    for count in items:
+        extra = {field: next(items).decode() or None for field in fields}
+        args = [next(items).decode() for _ in range(int(count))]
+        calls.append({"args": args, **extra} if fields else args)
+    return calls
+
+
+def write_workspace_skeleton(ws, epic_slug=EPIC):
+    (ws / ".gitignore").write_text(".pivan-state-log/\n")
+    scripts = ws / "scripts/agent"
+    scripts.mkdir(parents=True)
+    for name in STUB_SCRIPTS:
+        shutil.copy2(AGENT / f"{name}.py", scripts / f"{name}.py")
+    epic = ws / "epics" / epic_slug
+    epic.mkdir(parents=True)
+    (epic / "INDEX.md").write_text(f"← [README](../../README.md)\n\n# {epic_slug} — Task Index\n\n"
+                                   "| # | Slug | Progress | Status |\n|---|---|---|---|\n")
+    (epic / "epic.md").write_text(f"# {epic_slug}\n\n**Status:** 🟡 In progress\n")
+    (ws / "README.md").write_text("# Pivan\n\n## Ongoing\n\n| Epic | Tasks |\n|---|---|\n"
+                                  f"| [{epic_slug}](epics/{epic_slug}/INDEX.md) | 0 done |\n")
+
+
+def init_repo_with_remote(tmp, epic_slug=EPIC, *, _seeded=True):
+    remote = tmp / "remote.git"
+    fixture = sys.modules.get("fixture_git")
+    if _seeded and fixture and fixture.copy_repository_layout(
+            tmp, key=("publication", epic_slug),
+            build=lambda seed: init_repo_with_remote(seed, epic_slug, _seeded=False)):
+        ws = tmp / "ws"
+        git(ws, "remote", "set-url", "origin", str(remote))
+        return ws, remote
+    if not (fixture and fixture.copy_repository_seed(remote, bare=True, synchronous=True)):
+        git(tmp, "init", "--bare", str(remote))
+        git(remote, "config", "receive.autogc", "false")
+    ws = tmp / "ws"
+    ws.mkdir()
+    write_workspace_skeleton(ws, epic_slug)
+    if not (fixture and fixture.copy_repository_seed(ws, name="Test User", email="test@example.com", synchronous=True)):
+        git(ws, "init", "-b", "main")
+        for key, value in (("gc.autoDetach", "false"), ("maintenance.autoDetach", "false"),
+                           ("user.email", "test@example.com"), ("user.name", "Test User")):
+            git(ws, "config", key, value)
+    git(ws, "add", ".")
+    git(ws, "commit", "-m", "initial")
+    git(ws, "remote", "add", "origin", str(remote))
+    git(ws, "push", "-u", "origin", "main")
+    run(["git", "--git-dir", str(remote), "symbolic-ref", "HEAD", "refs/heads/main"], check=True)
+    return ws, remote
+
+
+class StubWorkspace:
+    def __init__(self, root):
+        self.root = root
+        self.ws, self.remote = init_repo_with_remote(root)
+        self.stub = load_stub_module()
+        self.stub.WORKSPACE, self.stub.README = self.ws, self.ws / "README.md"
+        self.real_run = self.stub.run
+
+    def push_from_clone(self, files, message="remote advancement"):
+        other = self.root / "other"
+        git(self.root, "clone", str(self.remote), str(other))
+        for key, value in (("user.name", "Other"), ("user.email", "other@example.com")):
+            git(other, "config", key, value)
+        for name, text in files.items():
+            (other / name).parent.mkdir(parents=True, exist_ok=True)
+            (other / name).write_text(text)
+        git(other, "add", ".")
+        git(other, "commit", "-m", message)
+        git(other, "push", "origin", "main")
+        return head(other)
+
+
+def create_stub(ws, *extra, env=None, epic=EPIC, slug="new-task", title="New Task", json_output=True):
+    return cli("scripts/agent/rh-create-task-stub.py", f"epics/{epic}", slug, *CLASSIFICATION, "--title", title,
+               *(["--json"] if json_output else []), *extra, cwd=ws, env=env)
+
+
+def tool_env(root, ws, outbox=None, **extra):
+    return {**os.environ, "PATH": f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}", "REAL_GIT": shutil.which("git"),
+            "PIVAN_WORKSPACE_ROOT": str(ws), **({"PIVAN_TASK_CREATED_CHANNEL": str(outbox)} if outbox else {}), **extra}
+
+
+def channel(root, ws, origin, name="channel"):
+    path = root / name
+    path.mkdir()
+    (path / "context.json").write_text(json.dumps({"schemaVersion": 1, "origin": origin,
+                                                   "workspaceRoot": str(ws.resolve())}))
+    return path
+
+
+def receipts(path):
+    return [json.loads(p.read_text()) for p in sorted(Path(path).glob("receipt-*.json"))]
+
+
+SITE_INJECTION = '''\
+import os
+from pathlib import Path
+import subprocess
+import sys
+original_run = subprocess.run
+def owned(kwargs):
+    return (os.environ["RACE_MODE"] != "ordinary"
+            and Path(kwargs.get("cwd", ".")).resolve() == (Path(os.environ["RACE_ROOT"]) / "ws").resolve())
+def run(args, *positional, **kwargs):
+    if isinstance(args, list) and len(args) > 1 and args[0] == "git" and args[1] in RACE_COMMANDS and owned(kwargs):
+        args = [sys.executable, os.environ["RACE_FIXTURE"], *args[1:]]
+    return original_run(args, *positional, **kwargs)
+subprocess.run = run
+original_popen = subprocess.Popen
+def popen(args, *positional, **kwargs):
+    if (isinstance(args, list) and len(args) > 11 and args[5] == "executor" and args[10] == "git"
+            and args[11] in RACE_COMMANDS and owned(kwargs)):
+        args = [*args[:10], sys.executable, os.environ["RACE_FIXTURE"], *args[11:]]
+    return original_popen(args, *positional, **kwargs)
+subprocess.Popen = popen
+'''
+
+
+def publication_race_environment(root, ws, mode="tip", *, source_cli=False):
+    wrapper = root / "bin/git"
+    wrapper.parent.mkdir()
+    with (ws / ".git/info/exclude").open("a") as exclude:
+        exclude.write("\n/scratch.noindex/\n")
+    fixture = HARNESS_ROOT / "tests/fixtures/task_publication_race.py"
+    wrapper.write_text(f'#!/bin/sh\ncase "$1" in {"|".join(PUBLICATION_RACE_COMMANDS)}) ;;\n'
+                       '  *) exec "$REAL_GIT" "$@" ;;\nesac\n'
+                       f'exec {shlex.quote(sys.executable)} {shlex.quote(str(fixture))} "$@"\n')
+    wrapper.chmod(0o755)
+    channel(root, ws, "publication-race")
+    env = {**os.environ, "PATH": str(wrapper.parent) + os.pathsep + os.environ["PATH"],
+           "PYTHONDONTWRITEBYTECODE": "1", "REAL_GIT": shutil.which("git"), "RACE_ROOT": str(root),
+           "RACE_MODE": mode, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(root / "channel")}
+    if source_cli:
+        injection = root / "injection"
+        injection.mkdir()
+        (injection / "sitecustomize.py").write_text(f"RACE_COMMANDS = {PUBLICATION_RACE_COMMANDS!r}\n"
+                                                    + textwrap.dedent(SITE_INJECTION))
+        env.update({"PYTHONPATH": str(injection), "RACE_FIXTURE": str(fixture)})
+    return env

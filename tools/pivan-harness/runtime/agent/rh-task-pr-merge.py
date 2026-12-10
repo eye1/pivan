@@ -22,6 +22,8 @@ from task_worktree_preflight import classify
 FIELDS = "number,url,state,headRefOid,headRefName,baseRefName,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup,mergeCommit,mergedAt"
 SHA = re.compile(r"[0-9a-f]{40}")
 MERGE_STATES = ("BEHIND", "BLOCKED", "CLEAN", "DIRTY", "DRAFT", "HAS_HOOKS", "UNKNOWN", "UNSTABLE")
+CONFIRMED = {"merged", "already-merged"}
+SYNCED = {"updated", "already-current", "skipped-by-option"}
 
 
 class Refusal(RuntimeError):
@@ -115,6 +117,10 @@ def view(repo, repository, number, head, base):
         pr = json.loads(response.stdout)
     except (ValueError, TypeError) as exc:
         raise Refusal("invalid provider metadata; inspect the exact PR") from exc
+    return check_provider_pr(pr, repository, number, head, base), observed_at
+
+
+def check_provider_pr(pr, repository, number, head, base):
     if not isinstance(pr, dict) or pr.get("number") != number or selector(str(pr.get("url")), repository) != number:
         raise Refusal("provider PR identity mismatch")
     if pr.get("headRefOid") != head or pr.get("baseRefName") != base:
@@ -126,7 +132,7 @@ def view(repo, repository, number, head, base):
         commit = merge_commit.get("oid") if isinstance(merge_commit, dict) else None
         if not isinstance(commit, str) or not SHA.fullmatch(commit) or not pr.get("mergedAt"):
             raise Refusal("merged provider metadata lacks commit/time evidence")
-    return pr, observed_at
+    return pr
 
 
 def merge_gates(pr, *, check, observed_at):
@@ -164,9 +170,12 @@ def hosted_gate(repo, repository, pr, setup=None):
             setup.recheck()
         return evidence
     except RuntimeError as exc:
-        return {**evidence, "state": "failed" if evidence.get("state") == "failed" else "unknown",
-                "reason": (evidence.get("reason", "") + "; " + str(exc)).lstrip("; "),
-                "observationError": str(exc)}
+        return observation_failure(evidence, str(exc))
+
+
+def observation_failure(evidence, error):
+    return {**evidence, "state": "failed" if evidence.get("state") == "failed" else "unknown",
+            "reason": (evidence.get("reason", "") + "; " + error).lstrip("; "), "observationError": error}
 
 
 def primary_for(repo):
@@ -184,6 +193,10 @@ def task_state_paths(primary, raw_status):
         entries = list(classify(primary, raw_status=raw_status, git_probe=git_bytes))
     except (Refusal, ValueError, OSError):
         return []
+    return only_task_state(entries)
+
+
+def only_task_state(entries):
     if all(category == "task-state" for category, _, _ in entries):
         return sorted({path for _, _, paths in entries for path in paths})
     return []
@@ -235,10 +248,7 @@ def sync(repo, repository, base, merge_commit, result):
             fetched_output = run(["git", "-C", str(primary), "fetch", "--porcelain", "--refmap=",
                                   "--no-prune", "--no-prune-tags", "--no-tags", "--no-recurse-submodules",
                                   "origin", f"refs/heads/{base}"], primary, timeout=120).stdout.splitlines()
-            receipt = fetched_output[0].split() if len(fetched_output) == 1 else []
-            if len(receipt) != 4 or receipt[3] != "FETCH_HEAD" or not SHA.fullmatch(receipt[2]):
-                raise Refusal("fetch receipt is ambiguous; inspect before updating primary")
-            fetched = receipt[2]
+            fetched = fetch_receipt(fetched_output)
             result["fetched"] = fetched
             if safe_state(primary, common, repository, base, before_update=True) != before:
                 raise Refusal("primary changed during fetch; inspect before updating")
@@ -265,6 +275,27 @@ def sync(repo, repository, base, merge_commit, result):
     except (Refusal, OSError, ValueError) as exc:
         result["reason"] = str(exc)
         result["recovery"] = "Remote merge remains confirmed. Resolve the primary issue, then reinvoke for the same already-merged PR; no blind merge retry."
+
+
+def fetch_receipt(lines):
+    receipt = lines[0].split() if len(lines) == 1 else []
+    if len(receipt) != 4 or receipt[3] != "FETCH_HEAD" or not SHA.fullmatch(receipt[2]):
+        raise Refusal("fetch receipt is ambiguous; inspect before updating primary")
+    return receipt[2]
+
+
+def recorded_ci(evidence):
+    if evidence is None:
+        return None
+    return "not expected (hostedCi false)" if evidence.get("hostedNotApplicable") else "success"
+
+
+def exit_code(result, record_failed=False):
+    if result["merge"]["status"] not in CONFIRMED:
+        return 1
+    if record_failed:
+        return PR_RECORD_FAILURE
+    return 0 if result["sync"]["status"] in SYNCED else 2
 
 
 def record_change_size(args, repo, repository, number, commit):
@@ -368,26 +399,20 @@ def main(argv=None):
         result["merge"]["reason"] = str(exc)
         if isinstance(exc, MergeGateRefusal):
             result["merge"]["mergeGate"] = exc.observation
-    if result["merge"]["status"] not in {"merged", "already-merged"}:
+    if result["merge"]["status"] not in CONFIRMED:
         print(json.dumps(result, sort_keys=True))
-        return 1
+        return exit_code(result)
     task = args.task or os.environ.get("PIVAN_TASK_PATH")
     record_failed = False
     if task:
-        evidence = result["merge"].get("hostedChecks")
-        ci = None
-        if evidence is not None:
-            ci = "not expected (hostedCi false)" if evidence.get("hostedNotApplicable") else "success"
         try:
-            record_task_pull_request(task, pr, ci=ci)
+            record_task_pull_request(task, pr, ci=recorded_ci(result["merge"].get("hostedChecks")))
         except PullRequestRecordError as error:
             record_failed = True
             print(f"ERROR: {error}", file=sys.stderr)
     result["changeSize"] = record_change_size(args, repo, repository, result["pr"], result["merge"]["commit"])
     print(json.dumps(result, sort_keys=True))
-    if record_failed:
-        return PR_RECORD_FAILURE
-    return 0 if result["sync"]["status"] in {"updated", "already-current", "skipped-by-option"} else 2
+    return exit_code(result, record_failed)
 
 
 if __name__ == "__main__":

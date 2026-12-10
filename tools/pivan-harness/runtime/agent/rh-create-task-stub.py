@@ -368,22 +368,26 @@ def helper_generated_paths(epic_dir: Path) -> set[str]:
     }
 
 
-def generated_summary_diff_is_reconcilable(path: str) -> bool:
-    allowed_prefixes = ("|",) if path == rel(README) or path.endswith("/INDEX.md") else ("**Status:**",)
+def summary_diff_is_reconcilable(path: str, readme: str, diff: list[str]) -> bool:
+    allowed_prefixes = ("|",) if path == readme or path.endswith("/INDEX.md") else ("**Status:**",)
     allow_blank = path.endswith("/epic.md")
-    for diff_args in (["git", "diff", "--", path], ["git", "diff", "--cached", "--", path]):
-        diff = run(diff_args, check=False).stdout.splitlines()
-        for line in diff:
-            if not line or line.startswith(("diff --git ", "index ", "@@ ", "--- ", "+++ ")):
-                continue
-            if line[0] not in "+-":
-                continue
-            content = line[1:].strip()
-            if allow_blank and not content:
-                continue
-            if not any(content.startswith(prefix) for prefix in allowed_prefixes):
-                return False
+    for line in diff:
+        if not line or line.startswith(("diff --git ", "index ", "@@ ", "--- ", "+++ ")):
+            continue
+        if line[0] not in "+-":
+            continue
+        content = line[1:].strip()
+        if allow_blank and not content:
+            continue
+        if not any(content.startswith(prefix) for prefix in allowed_prefixes):
+            return False
     return True
+
+
+def generated_summary_diff_is_reconcilable(path: str) -> bool:
+    readme = rel(README)
+    return all(summary_diff_is_reconcilable(path, readme, run(diff_args, check=False).stdout.splitlines())
+               for diff_args in (["git", "diff", "--", path], ["git", "diff", "--cached", "--", path]))
 
 
 def generated_summary_status_is_reconcilable(status: str) -> bool:
@@ -394,14 +398,9 @@ def generated_summary_status_is_reconcilable(status: str) -> bool:
     return True
 
 
-def ensure_worktree_safe_for_stub(epic_dir: Path, slug: str) -> None:
-    status_lines = run(["git", "status", "--porcelain=v1", "--untracked-files=all"]).stdout.splitlines()
-    generated_paths = helper_generated_paths(epic_dir)
-    epic_rel = rel(epic_dir)
-    blocking = []
-    tolerated_generated = []
-    tolerated_tracked = []
-    ignored_untracked = []
+def classify_stub_worktree(status_lines: list[str], generated_paths: set[str], epic_rel: str, slug: str,
+                           generated_ok) -> dict[str, list[str]]:
+    groups: dict[str, list[str]] = {"blocking": [], "generated": [], "tracked": [], "untracked": []}
     for line in status_lines:
         paths = status_paths(line)
         if all(is_reservation_lock_path(path) for path in paths):
@@ -409,19 +408,24 @@ def ensure_worktree_safe_for_stub(epic_dir: Path, slug: str) -> None:
         status = line[:2]
         dirty_generated = [path for path in paths if path in generated_paths]
         if dirty_generated:
-            if generated_summary_status_is_reconcilable(status) and all(
-                generated_summary_diff_is_reconcilable(path) for path in dirty_generated
-            ):
-                tolerated_generated.append(line)
-            else:
-                blocking.append(line)
+            reconcilable = generated_summary_status_is_reconcilable(status) and all(
+                generated_ok(path) for path in dirty_generated)
+            groups["generated" if reconcilable else "blocking"].append(line)
         elif status == "??":
-            if is_target_task_path(paths[-1], epic_rel, slug):
-                blocking.append(line)
-            else:
-                ignored_untracked.append(line)
+            groups["blocking" if is_target_task_path(paths[-1], epic_rel, slug) else "untracked"].append(line)
         else:
-            tolerated_tracked.append(line)
+            groups["tracked"].append(line)
+    return groups
+
+
+def ensure_worktree_safe_for_stub(epic_dir: Path, slug: str) -> None:
+    status_lines = run(["git", "status", "--porcelain=v1", "--untracked-files=all"]).stdout.splitlines()
+    groups = classify_stub_worktree(status_lines, helper_generated_paths(epic_dir), rel(epic_dir), slug,
+                                    generated_summary_diff_is_reconcilable)
+    blocking = groups["blocking"]
+    tolerated_generated = groups["generated"]
+    tolerated_tracked = groups["tracked"]
+    ignored_untracked = groups["untracked"]
     if blocking:
         raise StubError(
             "working tree has changes in paths that task-stub publishing may overwrite, clean, or use for generated summaries; "
@@ -505,13 +509,16 @@ def operational_ahead_path(path: str, base: str, head: str) -> bool:
             return True
         if parts[2] != "epic.md":
             return False
-        diff = run(["git", "diff", "--unified=0", base, head, "--", path]).stdout
-        changed = [line[1:] for line in diff.splitlines()
-                   if line.startswith(("+", "-")) and not line.startswith(("+++ ", "--- "))]
-        return bool(changed) and all(not line.strip() or line.startswith("**Status:**") for line in changed)
+        return status_only_diff(run(["git", "diff", "--unified=0", base, head, "--", path]).stdout)
     return (len(parts) == 4 and parts[2].startswith("T") and parts[3] in {
         "checklist.md", "plan.md", "trace.md", "kanban.json", "friction.md", "tech-spec.md", ".lock"
     })
+
+
+def status_only_diff(diff: str) -> bool:
+    changed = [line[1:] for line in diff.splitlines()
+               if line.startswith(("+", "-")) and not line.startswith(("+++ ", "--- "))]
+    return bool(changed) and all(not line.strip() or line.startswith("**Status:**") for line in changed)
 
 
 def require_publication_ancestry(base: str, head: str) -> None:
@@ -1157,9 +1164,11 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
                     "result": "push-failed-remote-moved", "remote_commit": remote_sha,
                     "remote_task_id_conflict": conflict, "stderr": exc.push.stderr.strip(),
                 })
-                if allow_pending and (not conflict or attempt_no >= max_retries):
+                next_step = after_unlanded_push(allow_pending=allow_pending, conflict=conflict, attempt=attempt_no,
+                                                max_retries=max_retries, remote_moved=remote_sha != exc.base_sha)
+                if next_step == "pending":
                     return pending_result(exc, remote_sha, epic_dir, attempts, conflict=conflict)
-                if remote_sha == exc.base_sha or attempt_no >= max_retries:
+                if next_step == "stop":
                     raise StubError("push failed and automatic retry is not safe or retries are exhausted")
                 reset_unpublished(exc, remote_sha, epic_dir)
             except (StubError, OSError, UnicodeError) as recovery_error:
@@ -1180,6 +1189,15 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
             continue
 
     raise StubError(f"exhausted retries while publishing task stub: {json.dumps(attempts, sort_keys=True)}")
+
+
+def after_unlanded_push(*, allow_pending: bool, conflict: bool, attempt: int, max_retries: int,
+                        remote_moved: bool) -> str:
+    if allow_pending and (not conflict or attempt >= max_retries):
+        return "pending"
+    if not remote_moved or attempt >= max_retries:
+        return "stop"
+    return "retry"
 
 
 def notify_task_created(result: dict[str, Any]) -> None:
@@ -1311,19 +1329,12 @@ def reconcile_creation_attempt(path: Path) -> dict[str, Any]:
 def _reconcile_creation_attempt(path: Path) -> dict[str, Any]:
             request = read_publication_json(path)
             directory, origin = creation_attempt_directory()
-            fields = {"schemaVersion", "type", "attemptId", "workspaceRoot", "origin", "reservation",
-                      "base", "admitted", "creator", "createdAt"}
-            if (set(request) != fields or request["schemaVersion"] != 1
-                    or request["type"] != "task-creation-attempt"
-                    or not re.fullmatch(r"[0-9a-f]{32}", str(request["attemptId"]))
-                    or path.name != f"attempt-{request['attemptId']}.json"
+            if (not attempt_record_matches(request, path.name, origin, str(WORKSPACE))
                     or (directory / "creation-attempts").is_symlink()
-                    or path.parent.resolve() != (directory / "creation-attempts").resolve() or request["origin"] != origin
-                    or request["workspaceRoot"] != str(WORKSPACE)):
+                    or path.parent.resolve() != (directory / "creation-attempts").resolve()):
                 raise StubError("creation attempt provenance mismatch")
             reservation = request["reservation"]
-            if (not isinstance(reservation, dict) or set(reservation) != {"task_id", "task_dir", "version", "version_dir"}
-                    or reservation["version"] is not None or reservation["version_dir"] != reservation["task_dir"]):
+            if not root_reservation(reservation):
                 raise StubError("creation attempt allocation mismatch")
             task = Path(reservation["task_dir"])
             relative = task.relative_to(WORKSPACE)
@@ -1343,15 +1354,10 @@ def _reconcile_creation_attempt(path: Path) -> dict[str, Any]:
             if set(bound) != {"taskIdentity"} or not same_task_identity(bound["taskIdentity"], [info.st_dev, info.st_ino]):
                 raise StubError("creation attempt directory replaced")
             artifacts = read_publication_json(prepared_path)
-            if (set(artifacts) != {"artifacts"} or not isinstance(artifacts["artifacts"], dict)
-                    or not {"checklist.md", "plan.md", "trace.md", "kanban.json"} <= set(artifacts["artifacts"])
-                    or any(not re.fullmatch(r"[a-z-]+\.json|[a-z-]+\.md", name)
-                           or not re.fullmatch(r"[0-9a-f]{64}", str(digest))
-                           for name, digest in artifacts["artifacts"].items())):
+            if not artifact_proof_ok(artifacts):
                 raise StubError("creation attempt artifact proof malformed")
-            for ref in (request["base"], request["admitted"]):
-                if not isinstance(ref, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", ref):
-                    raise StubError("creation attempt ancestry malformed")
+            if not all(is_object_id(ref) for ref in (request["base"], request["admitted"])):
+                raise StubError("creation attempt ancestry malformed")
             run(["git", "fetch", "origin", "refs/heads/main:refs/remotes/origin/main"])
             remote = run(["git", "rev-parse", "refs/remotes/origin/main^{commit}"]).stdout.strip()
             candidates = run(["git", "log", "--format=%H", "--diff-filter=A", "--no-renames",
@@ -1391,6 +1397,56 @@ def _reconcile_creation_attempt(path: Path) -> dict[str, Any]:
             if pending_path.exists():
                 return _reconcile_pending(pending_path)
             return pending_result(exc, remote, task.parent, [])
+
+
+ATTEMPT_FIELDS = {"schemaVersion", "type", "attemptId", "workspaceRoot", "origin", "reservation",
+                  "base", "admitted", "creator", "createdAt"}
+PENDING_FIELDS = {"schemaVersion", "type", "requestId", "origin", "workspaceRoot", "taskIdentity", "result", "failure"}
+PENDING_RESULT_FIELDS = {"task_id", "task_dir", "version", "version_dir", "commit", "push_status", "base_sha", "attempts"}
+
+
+def is_object_id(value) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value) is not None
+
+
+def attempt_record_matches(request: dict[str, Any], name: str, origin: str | None, workspace: str) -> bool:
+    return (set(request) == ATTEMPT_FIELDS and request["schemaVersion"] == 1
+            and request["type"] == "task-creation-attempt"
+            and re.fullmatch(r"[0-9a-f]{32}", str(request["attemptId"])) is not None
+            and name == f"attempt-{request['attemptId']}.json"
+            and request["origin"] == origin and request["workspaceRoot"] == workspace)
+
+
+def root_reservation(reservation) -> bool:
+    return (isinstance(reservation, dict) and set(reservation) == {"task_id", "task_dir", "version", "version_dir"}
+            and reservation["version"] is None and reservation["version_dir"] == reservation["task_dir"])
+
+
+def artifact_proof_ok(artifacts: dict[str, Any]) -> bool:
+    proof = artifacts.get("artifacts")
+    return (set(artifacts) == {"artifacts"} and isinstance(proof, dict)
+            and {"checklist.md", "plan.md", "trace.md", "kanban.json"} <= set(proof)
+            and all(re.fullmatch(r"[a-z-]+\.json|[a-z-]+\.md", name) and re.fullmatch(r"[0-9a-f]{64}", str(digest))
+                    for name, digest in proof.items()))
+
+
+def pending_request_issue(request: dict[str, Any], name: str, workspace: str) -> str | None:
+    if set(request) != PENDING_FIELDS:
+        return "unsupported pending publication record"
+    commit = request["requestId"]
+    if (request["schemaVersion"] != 1 or request["type"] != "task-publication-pending"
+            or not is_object_id(commit) or name != f"pending-{commit}.json" or request["workspaceRoot"] != workspace):
+        return "pending publication identity mismatch"
+    return None
+
+
+def pending_result_issue(result, commit: str) -> str | None:
+    if (not isinstance(result, dict) or set(result) != PENDING_RESULT_FIELDS
+            or result.get("commit") != commit or not is_object_id(result.get("base_sha"))):
+        return "pending publication commit/result mismatch"
+    if result["version"] is not None or result["version_dir"] != result["task_dir"]:
+        return "pending publication requires canonical root task state"
+    return None
 
 
 def same_task_identity(saved, current) -> bool:
@@ -1494,25 +1550,19 @@ def reconcile_pending(path: Path, *, publish: bool = False, native_origin: str |
 
 def _reconcile_pending(path: Path, *, publish: bool = False, native_origin: str | None = None) -> dict[str, Any]:
     request = read_publication_json(path)
-    if set(request) != {"schemaVersion", "type", "requestId", "origin", "workspaceRoot", "taskIdentity", "result", "failure"}:
-        raise StubError("unsupported pending publication record")
+    issue = pending_request_issue(request, path.name, str(WORKSPACE))
+    if issue:
+        raise StubError(issue)
     commit = request["requestId"]
-    if (request["schemaVersion"] != 1 or request["type"] != "task-publication-pending"
-            or not isinstance(commit, str) or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", commit)
-            or path.name != f"pending-{commit}.json" or request["workspaceRoot"] != str(WORKSPACE)):
-        raise StubError("pending publication identity mismatch")
     if native_origin is not None:
         context = read_publication_json(path.parent / "context.json")
         if (request["origin"] != native_origin or context.get("origin") != native_origin
                 or context.get("workspaceRoot") != str(WORKSPACE)):
             raise StubError("pending publication origin mismatch")
     result = request["result"]
-    if (not isinstance(result, dict) or set(result) != {"task_id", "task_dir", "version", "version_dir", "commit", "push_status", "base_sha", "attempts"}
-            or result.get("commit") != commit or not isinstance(result.get("base_sha"), str)
-            or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", result["base_sha"])):
-        raise StubError("pending publication commit/result mismatch")
-    if result["version"] is not None or result["version_dir"] != result["task_dir"]:
-        raise StubError("pending publication requires canonical root task state")
+    issue = pending_result_issue(result, commit)
+    if issue:
+        raise StubError(issue)
     task = Path(result["task_dir"])
     if not task.is_absolute():
         task = WORKSPACE / task
@@ -1657,6 +1707,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print_result(result, args.json)
+    return publication_exit_code(result)
+
+
+def publication_exit_code(result: dict[str, Any]) -> int:
     return {"pending": 2, "uncertain": 3}.get(result.get("publication", {}).get("state"), 0)
 
 

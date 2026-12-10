@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from remote_ci_repair_fixture import create, incident as incident, inspect, provider, repair as repair
-from test_rh_create_task_stub import git
+from harness_kit import git
 
 def test_verified_selection_and_stale_attempt_refusal(repair, incident):
     ws, task, _ = incident

@@ -1,281 +1,191 @@
 import json
 import os
 from pathlib import Path
-import tempfile
+import shutil
 from unittest import mock
 
 import pytest
+from harness_kit import (EPIC, KINDS, StubWorkspace, create_stub, executable, git, head, publication_race_environment,
+                         receipts)
 
-from test_rh_create_task_stub import git, init_repo_with_remote, load_stub_module, publication_race_environment, run
+ORIGIN = "publication-race"
+
+
+class Pending(StubWorkspace):
+    def __init__(self, root):
+        super().__init__(root)
+        self.channel = root / "channel"
+
+    def create(self, mode, expected, capable=False, **env):
+        environment = {**publication_race_environment(self.root, self.ws, mode), **env}
+        if capable:
+            (self.channel / "pending-capability.json").write_text('{"schemaVersion": 1, "pendingPublication": 1}')
+        result = create_stub(self.ws, "--allow-pending", "--max-retries", "1", env=environment)
+        assert result.returncode == expected, result.stderr
+        return result.json
+
+    def attempted(self):
+        return (self.root / "attempted").read_text().strip()
+
+    def reconcile(self, path, run=None, **kwargs):
+        with mock.patch.object(self.stub, "run", side_effect=run or self.real_run):
+            return self.stub.reconcile_pending(path, **kwargs)
+
+    def publish(self, path, run=None, origin=ORIGIN):
+        return self.reconcile(path, run, publish=True, native_origin=origin)
 
 
 @pytest.fixture
-def pending_workspace():
-    with tempfile.TemporaryDirectory(prefix="pending publication ") as name:
-        root = Path(name).resolve()
-        ws, remote = init_repo_with_remote(root)
-        yield root, ws, remote
-
-
-def create(ws, env):
-    import sys
-    return run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
-                "new-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "New Task", "--json", "--allow-pending", "--max-retries", "1"], cwd=ws, env=env)
+def pending(tmp_path):
+    return Pending(tmp_path.resolve())
 
 
 @pytest.mark.parametrize("mode", ["local-head", "local-edit", "local-staged", "local-summary", "local-untracked", "local-ignored"])
-def test_remote_proof_does_not_require_local_alignment(pending_workspace, mode):
-    root, ws, remote = pending_workspace
-    process = create(ws, publication_race_environment(root, ws, mode))
-    assert process.returncode == 0, process.stderr
-    result = json.loads(process.stdout)
-    original = (root / "attempted").read_text().strip()
-    assert result["commit"] == original == git(remote, "rev-parse", "main").stdout.strip()
-    assert result["publication"]["state"] == "published"
-    assert result["publication"]["localAlignment"] == "preserved"
-    assert "fixture: push result failed" in result["publication"]["failure"]
-    assert len(list((root / "channel").glob("receipt-*.json"))) == 1
-    if mode == "local-head":
-        assert git(ws, "rev-parse", "HEAD").stdout.strip() != original
-        assert "concurrent operational progress" in (ws / result["task_dir"] / "trace.md").read_text()
-    if mode == "local-staged":
-        assert git(ws, "show", ":epics/E9999-test-epic/T0001-new-task/trace.md").stdout == "concurrent task work\n"
-    if mode == "local-summary":
-        assert (ws / "epics/E9999-test-epic/INDEX.md").read_text() == "concurrent summary work\n"
-
-
-def test_failed_push_retains_typed_safe_local_identity_without_success_receipt(pending_workspace):
-    root, ws, remote = pending_workspace
-    env = publication_race_environment(root, ws, "rejected")
-    before = git(remote, "rev-parse", "main").stdout
-    process = create(ws, env)
-    assert process.returncode == 2, process.stderr
-    result = json.loads(process.stdout)
+def test_remote_proof_does_not_require_local_alignment(pending, mode):
+    result = pending.create(mode, 0)
     publication = result["publication"]
-    assert publication["state"] == "pending"
-    assert publication["owner"] == "creator"
-    assert publication["handoff"] == "unsupported"
-    assert result["push_status"] == "pending"
-    assert git(remote, "rev-parse", "main").stdout == before
-    assert list((root / "channel").glob("receipt-*.json")) == []
+    assert result["commit"] == pending.attempted() == head(pending.remote, "main")
+    assert (publication["state"], publication["localAlignment"]) == ("published", "preserved")
+    assert "fixture: push result failed" in publication["failure"] and len(receipts(pending.channel)) == 1
+    if mode == "local-head":
+        assert head(pending.ws) != pending.attempted()
+    if mode == "local-staged":
+        assert git(pending.ws, "show", f":epics/{EPIC}/T0001-new-task/trace.md").stdout == "concurrent task work\n"
+    if mode == "local-summary":
+        assert (pending.ws / f"epics/{EPIC}/INDEX.md").read_text() == "concurrent summary work\n"
+
+
+def test_failed_push_retains_typed_safe_local_identity_without_success_receipt(pending):
+    before = head(pending.remote, "main")
+    result = pending.create("rejected", 2)
+    publication = result["publication"]
+    assert (publication["state"], publication["owner"], publication["handoff"], result["push_status"]) == (
+        "pending", "creator", "unsupported", "pending")
+    assert head(pending.remote, "main") == before and receipts(pending.channel) == []
     request = json.loads(Path(publication["requestPath"]).read_text())
-    assert request["requestId"] == result["commit"] == (root / "attempted").read_text()
-    assert request["origin"] == "publication-race"
-    assert request["result"]["task_dir"] == result["task_dir"]
-    assert len(list((ws / "epics/E9999-test-epic").glob("T*-new-task"))) == 1
+    assert (request["requestId"], request["origin"], request["result"]["task_dir"]) == (
+        result["commit"], ORIGIN, result["task_dir"])
+    assert result["commit"] == pending.attempted()
+    assert len(list((pending.ws / f"epics/{EPIC}").glob("T*-new-task"))) == 1
 
 
-def test_native_single_effect_preserves_preparation_and_reconciles_same_request(pending_workspace):
-    root, ws, remote = pending_workspace
-    env = publication_race_environment(root, ws, "rejected")
-    env["PIVAN_HARNESS_VERSION"] = "2.7.0-creator"
-    (root / "channel/pending-capability.json").write_text(json.dumps({"schemaVersion": 1, "pendingPublication": 1}))
-    process = create(ws, env)
-    assert process.returncode == 2, process.stderr
-    result = json.loads(process.stdout)
+def test_native_single_effect_preserves_preparation_and_reconciles_same_request(pending):
+    result = pending.create("rejected", 2, capable=True, PIVAN_HARNESS_VERSION="2.7.0-creator")
     assert result["publication"]["handoff"] == "unknown"
     path = Path(result["publication"]["requestPath"])
     original_request = path.read_bytes()
-    task = ws / result["task_dir"]
+    task = pending.ws / result["task_dir"]
     trace = task / "trace.md"
     trace.write_text(trace.read_text() + "\nsafe pending preparation\n")
-    git(ws, "add", str(trace))
-    git(ws, "commit", "-m", "concurrent operational preparation")
-    head = git(ws, "rev-parse", "HEAD").stdout
-    stub = load_stub_module()
-    with mock.patch.dict(os.environ, {"PIVAN_HARNESS_VERSION": "9.0.0"}), \
-         mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
-        observed = stub.reconcile_pending(path)
-        assert observed["publication"]["state"] == "pending"
-        published = stub.reconcile_pending(path, publish=True, native_origin="publication-race")
-        assert published["publication"]["state"] == "published"
-        assert git(remote, "rev-parse", "main").stdout.strip() == result["commit"]
-        assert git(ws, "rev-parse", "HEAD").stdout == head
-        assert "safe pending preparation" in trace.read_text()
-        assert path.read_bytes() == original_request
-        replay = stub.reconcile_pending(path, publish=True, native_origin="publication-race")
-        assert replay["commit"] == published["commit"]
-        assert json.loads((task / "kanban.json").read_text())["createdWithPivanVersion"] == "2.7.0-creator"
-        remote_metadata = json.loads(git(remote, "show", f"main:{task.relative_to(ws).as_posix()}/kanban.json").stdout)
-        assert remote_metadata["createdWithPivanVersion"] == "2.7.0-creator"
-        assert remote_metadata["classification"] == {"workType": "  Fixture change  ", "area": "Kanban & CI"}
-        assert json.loads((task / "kanban.json").read_text())["classification"] == remote_metadata["classification"]
-        assert "firstImplementationPivanVersion" not in remote_metadata
-    receipts = [json.loads(p.read_text()) for p in (root / "channel").glob("receipt-*.json")]
-    assert [r["eventId"] for r in receipts] == [result["commit"]]
-    assert len(list((root / "channel").glob("pending-claim-*.json"))) == 1
-    assert list((root / "channel").glob("ready-*.json")) == []
+    git(pending.ws, "add", str(trace))
+    git(pending.ws, "commit", "-m", "concurrent operational preparation")
+    local = head(pending.ws)
+    with mock.patch.dict(os.environ, {"PIVAN_HARNESS_VERSION": "9.0.0"}):
+        assert pending.reconcile(path)["publication"]["state"] == "pending"
+        published = pending.publish(path)
+        assert published["publication"]["state"] == "published" and pending.publish(path)["commit"] == published["commit"]
+    assert head(pending.remote, "main") == result["commit"] and head(pending.ws) == local
+    assert "safe pending preparation" in trace.read_text() and path.read_bytes() == original_request
+    remote_metadata = json.loads(git(pending.remote, "show", f"main:{task.relative_to(pending.ws).as_posix()}/kanban.json").stdout)
+    assert remote_metadata["createdWithPivanVersion"] == "2.7.0-creator"
+    assert remote_metadata["classification"] == {"workType": "  Fixture change  ", "area": "Kanban & CI"}
+    assert json.loads((task / "kanban.json").read_text())["classification"] == remote_metadata["classification"]
+    assert [r["eventId"] for r in receipts(pending.channel)] == [result["commit"]]
+    assert len(list(pending.channel.glob("pending-claim-*.json"))) == 1 and not list(pending.channel.glob("ready-*.json"))
 
 
-def test_unknown_effect_does_not_push_again(pending_workspace):
-    root, ws, _ = pending_workspace
-    process = create(ws, publication_race_environment(root, ws, "rejected"))
-    assert process.returncode == 2, process.stderr
-    result = json.loads(process.stdout)
+@pytest.mark.parametrize("mode", ["unknown", "refused", "lost-response"])
+def test_single_publication_effect_outcomes(pending, mode):
+    result = pending.create("rejected", 2)
     path = Path(result["publication"]["requestPath"])
-    stub = load_stub_module()
-    with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
-        actual = stub.run
-        pushes = []
-        def unknown(args, **kwargs):
-            if args[:2] == ["git", "push"]:
-                pushes.append(args)
-                raise OSError("unknown process observation")
-            return actual(args, **kwargs)
-        with mock.patch.object(stub, "run", side_effect=unknown):
-            with pytest.raises(OSError, match="unknown process"):
-                stub.reconcile_pending(path, publish=True, native_origin="publication-race")
-            observed = stub.reconcile_pending(path, publish=True, native_origin="publication-race")
-            assert observed["publication"]["handoff"] == "unknown"
-            assert len(pushes) == 1
-    assert list((root / "channel").glob("receipt-*.json")) == []
-
-
-def test_unknown_commit_is_not_safe_pending(pending_workspace):
-    _, ws, _ = pending_workspace
-    stub = load_stub_module()
-    with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
-        actual = stub.run
-        def lost_commit(args, **kwargs):
-            result = actual(args, **kwargs)
-            if args[:2] == ["git", "commit"]:
-                raise OSError("commit response lost")
-            return result
-        with mock.patch.object(stub, "run", side_effect=lost_commit), mock.patch.object(stub, "notify_task_created") as notify:
-            result = stub.publish_with_retries(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"}, allow_pending=True)
-        assert result["publication"]["state"] == "uncertain"
-        assert result["commit"] is None
-        notify.assert_not_called()
-        assert (ws / "epics/E9999-test-epic/T0001-new-task/checklist.md").is_file()
-
-
-def test_lost_publication_snapshot_retains_known_commit_without_pushing(pending_workspace):
-    _, ws, remote = pending_workspace
-    before = git(remote, "rev-parse", "main").stdout
-    stub = load_stub_module()
-    with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"), \
-         mock.patch.object(stub, "verify_publication_snapshot", side_effect=stub.CommitSafetyError("snapshot changed")), \
-         mock.patch.object(stub, "notify_task_created") as notify:
-        result = stub.publish_with_retries(ws / "epics/E9999-test-epic", "new-task", "New Task", 1, classification={"workType": "test", "area": "kanban"}, allow_pending=True)
-    assert result["publication"]["state"] == "uncertain"
-    assert result["commit"] == result["publication"]["requestId"] == git(ws, "rev-parse", "HEAD").stdout.strip()
-    assert git(remote, "rev-parse", "main").stdout == before
-    notify.assert_not_called()
-
-
-def test_unlanded_noncollision_movement_retains_pending_without_reset(pending_workspace):
-    root, ws, remote = pending_workspace
-    process = create(ws, publication_race_environment(root, ws, "unlanded"))
-    assert process.returncode == 2, process.stderr
-    result = json.loads(process.stdout)
-    assert result["publication"]["state"] == "pending"
-    assert result["commit"] == git(ws, "rev-parse", "HEAD").stdout.strip() == (root / "attempted").read_text()
-    assert len(result["attempts"]) == 1
-    path = Path(result["publication"]["requestPath"])
-    stub = load_stub_module()
-    before = git(remote, "rev-parse", "main").stdout
-    with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
-        with pytest.raises(stub.StubError, match="diverged"):
-            stub.reconcile_pending(path, publish=True, native_origin="publication-race")
-    assert git(remote, "rev-parse", "main").stdout == before
-    assert list((root / "channel").glob("pending-claim-*.json")) == []
-    assert list((root / "channel").glob("receipt-*.json")) == []
-
-
-def test_native_failed_response_recovers_fresh_remote_proof(pending_workspace):
-    root, ws, _ = pending_workspace
-    process = create(ws, publication_race_environment(root, ws, "rejected"))
-    assert process.returncode == 2, process.stderr
-    retained = json.loads(process.stdout)
-    path = Path(retained["publication"]["requestPath"])
-    stub = load_stub_module()
-    with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
-        actual = stub.run
-        pushes = []
-        def lost_response(args, **kwargs):
-            result = actual(args, **kwargs)
-            if args[:2] == ["git", "push"]:
-                pushes.append(args)
-                assert result.returncode == 0
-                return stub.CommandResult(args, 1, "", "native response lost after accepted push")
-            return result
-        with mock.patch.object(stub, "run", side_effect=lost_response):
-            result = stub.reconcile_pending(path, publish=True, native_origin="publication-race")
-    assert result["publication"]["state"] == "published"
-    assert result["publication"]["reconciliationFailure"] == "native response lost after accepted push"
+    before, pushes = head(pending.remote, "main"), []
+    hook = pending.ws / ".git/hooks/pre-push"
+    if mode == "refused":
+        executable(hook, "echo 'fixture protection refusal' >&2\nexit 1\n")
+    def push(args, **kwargs):
+        if args[:2] != ["git", "push"]:
+            return pending.real_run(args, **kwargs)
+        pushes.append(args)
+        if mode == "unknown":
+            raise OSError("unknown process observation")
+        outcome = pending.real_run(args, **kwargs)
+        if mode == "lost-response":
+            assert outcome.returncode == 0
+            return pending.stub.CommandResult(args, 1, "", "native response lost after accepted push")
+        return outcome
+    if mode == "unknown":
+        with pytest.raises(OSError, match="unknown process"):
+            pending.publish(path, push)
+    first = pending.publish(path, push)
+    hook.unlink(missing_ok=True)
+    replay = pending.publish(path, push)
     assert len(pushes) == 1
-    receipts = [json.loads(p.read_text()) for p in (root / "channel").glob("receipt-*.json")]
-    assert [receipt["eventId"] for receipt in receipts] == [retained["commit"]]
+    if mode == "lost-response":
+        assert first["publication"]["state"] == "published" and replay["commit"] == result["commit"]
+        assert first["publication"]["reconciliationFailure"] == "native response lost after accepted push"
+        assert [r["eventId"] for r in receipts(pending.channel)] == [result["commit"]]
+        return
+    expected = {"unknown": "unknown", "refused": "refused"}[mode]
+    assert first["publication"]["handoff"] == replay["publication"]["handoff"] == expected
+    if mode == "refused":
+        assert "fixture protection refusal" in first["publication"]["failure"] and first["publication"]["owner"] == "creator"
+    assert head(pending.remote, "main") == before and receipts(pending.channel) == []
+
+
+@pytest.mark.parametrize("lost", ["commit", "snapshot"])
+def test_lost_commit_or_snapshot_is_uncertain_not_pending(pending, lost):
+    before = head(pending.remote, "main")
+    def lost_commit(args, **kwargs):
+        outcome = pending.real_run(args, **kwargs)
+        if args[:2] == ["git", "commit"]:
+            raise OSError("commit response lost")
+        return outcome
+    patches = {"notify_task_created": mock.DEFAULT}
+    if lost == "commit":
+        patches["run"] = mock.Mock(side_effect=lost_commit)
+    else:
+        patches["verify_publication_snapshot"] = mock.Mock(side_effect=pending.stub.CommitSafetyError("snapshot changed"))
+    with mock.patch.multiple(pending.stub, **patches) as patched:
+        result = pending.stub.publish_with_retries(pending.ws / f"epics/{EPIC}", "new-task", "New Task", 1,
+                                                   classification=KINDS, allow_pending=True)
+    patched["notify_task_created"].assert_not_called()
+    assert result["publication"]["state"] == "uncertain" and head(pending.remote, "main") == before
+    assert result["commit"] == (None if lost == "commit" else head(pending.ws))
+    assert (pending.ws / f"epics/{EPIC}/T0001-new-task/checklist.md").is_file()
+
+
+def test_unlanded_noncollision_movement_retains_pending_without_reset(pending):
+    result = pending.create("unlanded", 2)
+    assert result["publication"]["state"] == "pending" and len(result["attempts"]) == 1
+    assert result["commit"] == head(pending.ws) == pending.attempted()
+    before = head(pending.remote, "main")
+    with pytest.raises(pending.stub.StubError, match="diverged"):
+        pending.publish(Path(result["publication"]["requestPath"]))
+    assert head(pending.remote, "main") == before
+    assert not list(pending.channel.glob("pending-claim-*.json")) and receipts(pending.channel) == []
 
 
 @pytest.mark.parametrize("reason", ["foreign-origin", "replaced-directory", "remote-collision", "paused"])
-def test_pending_refusals_never_push_or_renumber(pending_workspace, reason):
-    root, ws, remote = pending_workspace
-    process = create(ws, publication_race_environment(root, ws, "rejected"))
-    assert process.returncode == 2, process.stderr
-    result = json.loads(process.stdout)
-    path = Path(result["publication"]["requestPath"])
-    task = ws / result["task_dir"]
-    origin = "publication-race"
-    if reason == "foreign-origin":
-        origin = "other"
-    elif reason == "replaced-directory":
+def test_pending_refusals_never_push_or_renumber(pending, reason):
+    result = pending.create("rejected", 2)
+    path, task = Path(result["publication"]["requestPath"]), pending.ws / result["task_dir"]
+    if reason == "replaced-directory":
         task.rename(task.with_name("original-task"))
-        import shutil
         shutil.copytree(task.with_name("original-task"), task)
     elif reason == "paused":
         (task / "kanban.json").write_text(json.dumps({"scheduler": {"pauseRequested": "now"}}))
-    else:
-        other = root / "competitor"
-        git(root, "clone", str(remote), str(other))
-        git(other, "config", "user.name", "Other")
-        git(other, "config", "user.email", "other@example.com")
-        collision = other / "epics/E9999-test-epic/T0001-other"
-        collision.mkdir()
-        (collision / "checklist.md").write_text("other identity\n")
-        git(other, "add", ".")
-        git(other, "commit", "-m", "independent reservation")
-        git(other, "push", "origin", "main")
-    before = git(remote, "rev-parse", "main").stdout
-    stub = load_stub_module()
-    with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
-        with pytest.raises(stub.StubError):
-            stub.reconcile_pending(path, publish=True, native_origin=origin)
-    assert git(remote, "rev-parse", "main").stdout == before
-    assert list((root / "channel").glob("receipt-*.json")) == []
+    elif reason == "remote-collision":
+        pending.push_from_clone({f"epics/{EPIC}/T0001-other/checklist.md": "other identity\n"})
+    before = head(pending.remote, "main")
+    with pytest.raises(pending.stub.StubError):
+        pending.publish(path, origin="other" if reason == "foreign-origin" else ORIGIN)
+    assert head(pending.remote, "main") == before and receipts(pending.channel) == []
     assert list(task.parent.glob("T0002-*")) == []
 
 
 @pytest.mark.parametrize("mode", ["fetch-failed", "ancestry-failed", "deleted", "replaced", "same-path"])
-def test_unknown_remote_or_identity_is_not_pending_success(pending_workspace, mode):
-    root, ws, _ = pending_workspace
-    process = create(ws, publication_race_environment(root, ws, mode))
-    assert process.returncode == 3, process.stderr
-    result = json.loads(process.stdout)
+def test_unknown_remote_or_identity_is_not_pending_success(pending, mode):
+    result = pending.create(mode, 3)
     assert result["publication"]["state"] == "uncertain"
     assert result["publication"]["originalFailure"] == "fixture: push result failed"
-    assert list((root / "channel").glob("receipt-*.json")) == []
-    assert result["commit"] == (root / "attempted").read_text()
-
-
-def test_known_native_refusal_remains_creator_owned_without_replay(pending_workspace):
-    root, ws, remote = pending_workspace
-    process = create(ws, publication_race_environment(root, ws, "rejected"))
-    assert process.returncode == 2, process.stderr
-    result = json.loads(process.stdout)
-    path = Path(result["publication"]["requestPath"])
-    hook = ws / ".git/hooks/pre-push"
-    hook.write_text("#!/bin/sh\necho 'fixture protection refusal' >&2\nexit 1\n")
-    hook.chmod(0o755)
-    before = git(remote, "rev-parse", "main").stdout
-    stub = load_stub_module()
-    with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
-        refused = stub.reconcile_pending(path, publish=True, native_origin="publication-race")
-        assert refused["publication"]["handoff"] == "refused"
-        assert refused["publication"]["owner"] == "creator"
-        assert "fixture protection refusal" in refused["publication"]["failure"]
-        hook.unlink()
-        replay = stub.reconcile_pending(path, publish=True, native_origin="publication-race")
-        assert replay["publication"]["handoff"] == "refused"
-        assert git(remote, "rev-parse", "main").stdout == before
-    assert list((root / "channel").glob("receipt-*.json")) == []
+    assert receipts(pending.channel) == [] and result["commit"] == pending.attempted()

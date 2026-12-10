@@ -3,7 +3,7 @@ import shutil
 
 import pytest
 from remote_ci_repair_fixture import repair as repair, incident as incident, inspect, provider, locator, saved_catalog, create
-from test_rh_create_task_stub import git
+from harness_kit import git
 
 
 def commit_catalog(ws, epic, body):
