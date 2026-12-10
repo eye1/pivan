@@ -28,14 +28,12 @@ EXPECTED_EXIT_WAIT = 30
 
 
 def write_receipt(run: Path, receipt: dict) -> None:
-    pending = run / "receipt.pending"
-    pending.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-    pending.replace(run / "receipt.json")
-    if receipt.get("evidenceDir"):
-        evidence = Path(receipt["evidenceDir"])
-        pending = evidence / "receipt.pending"
-        pending.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-        pending.replace(evidence / "receipt.json")
+    locations = (Path(receipt["evidenceDir"]), run) if receipt.get("evidenceDir") else (run,)
+    content = json.dumps(receipt, indent=2) + "\n"
+    for location in locations:
+        pending = location / "receipt.pending"
+        pending.write_text(content, encoding="utf-8")
+        pending.replace(location / "receipt.json")
 
 
 def read_receipt(run: Path) -> dict:

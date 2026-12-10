@@ -486,6 +486,25 @@ else:
                 self.assertEqual(launcher.read_receipt(run)['status'], 'stopped')
                 self.assertEqual(os.readlink(default_alias), default_link)
 
+    def test_terminal_run_receipt_is_not_visible_before_retained_evidence(self):
+        run, evidence = self.scratch / 'run', self.scratch / 'retained'
+        run.mkdir()
+        evidence.mkdir()
+        receipt = dict(schema=launcher.SCHEMA, runDir=str(run), evidenceDir=str(evidence), status='ready')
+        launcher.write_receipt(run, receipt)
+        replace = Path.replace
+
+        def observe_publication(source, destination):
+            if destination == evidence / 'receipt.json':
+                self.assertEqual(launcher.read_receipt(run)['status'], 'ready')
+            return replace(source, destination)
+
+        terminal = dict(receipt, status='stopped', cleanup=launcher.CLEANUP_CONFIRMED)
+        with patch.object(Path, 'replace', observe_publication):
+            launcher.write_receipt(run, terminal)
+        self.assertEqual(launcher.read_receipt(run), terminal)
+        self.assertEqual(json.loads((evidence / 'receipt.json').read_text()), terminal)
+
     def test_managed_categories_separate_build_runtime_and_persisted_evidence(self):
         task, disposable = self.managed_checkout()
         result = self.start(extra=('--task-path', str(task)))
