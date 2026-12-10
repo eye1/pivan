@@ -94,7 +94,7 @@ One session and, when it has one, its task. The tabs:
 
 A session without a task, such as an epic assistant, shows only Session, Indicators and Debug. Tech Spec appears only when the task has one.
 
-The header above the tabs shows the epic, the task, whether it is active, its column on the board and its checklist progress. At the start of the header row, an info icon, always in the same place, opens the task brief, the same text as Details, in a popover; click it or press Enter or Space, and Escape or a click elsewhere closes it. Use it when the task name alone is not enough. Sessions without a task, and tasks with no brief beyond their name, show no icon. Tabs carry counts where they help: ticked checklist items, friction entries and smoke screenshots.
+The header above the tabs shows the epic, the task, whether it is active, its column on the board and its checklist progress. At the start of the header row, an info icon, always in the same place, opens the task brief, the same text as Details with local file links removed, in a popover, followed by a **Now** line naming the first phase with an open checklist item and that item (or "all phases complete"); click it or press Enter or Space, and Escape or a click elsewhere closes it. Use it when the task name alone is not enough. Sessions without a task, and tasks with neither a brief beyond their name nor a Now line, show no icon. Tabs carry counts where they help: ticked checklist items, friction entries and smoke screenshots.
 
 ### Session
 

@@ -423,6 +423,21 @@ button.task-inline-link {
   overflow-wrap: anywhere;
 }
 
+.task-cockpit-brief-text,
+.task-cockpit-brief-now {
+  display: block;
+}
+
+.task-cockpit-brief-text + .task-cockpit-brief-now {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #4a4d54;
+}
+
+.task-cockpit-brief-now {
+  color: var(--text-soft);
+}
+
 .task-cockpit-planning-chip {
   display: inline-flex;
   align-items: center;
