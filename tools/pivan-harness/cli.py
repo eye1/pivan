@@ -404,36 +404,109 @@ def format_doctor(report: dict[str, object], problems: list[str]) -> str:
     return "\n".join(lines)
 
 
-def main(argv: list[str] | None = None) -> int:
-    raw = list(sys.argv[1:] if argv is None else argv)
-    explicit_workspace, args = parse_global(raw)
+RETIRED = {
+    "run": f"{CLI_NAME}: run is retired; nothing was executed. Use the named command (see: {CLI_NAME} --help).",
+    "calc-proposal-cost": f"{CLI_NAME}: calc-proposal-cost is retired with the Proposed/cost-table workflow; "
+                          "nothing was computed.",
+    "script-tests": f"{CLI_NAME}: script-tests is retired; nothing was run. Run pytest from a Pivan source checkout "
+                    "(see docs/development-testing.md).",
+    "scan-open-kanban": f"{CLI_NAME}: scan-open-kanban is retired; nothing was scanned. The Kanban board shows "
+                        f"open-task state; use {CLI_NAME} validate-harness for consistency checks.",
+    "terminal-evidence": f"{CLI_NAME}: terminal-evidence is retired; nothing was recorded. Record validation and smoke "
+                         "evidence in the task trace and PR; existing report files are inert history.",
+    "kanban-terminal-state": f"{CLI_NAME}: kanban-terminal-state is retired; nothing was inspected. Close with "
+                             f"{CLI_NAME} task-finalize, which performs its own lifecycle checks.",
+    "kanban-remote-ci": f"{CLI_NAME}: kanban-remote-ci is retired; nothing was registered. CI registration is automatic: "
+                        f"{CLI_NAME} task-pr registers the PR (rerun it for a PR made without it) and task-finalize "
+                        "registers the base branch.",
+    "task-merge": f"{CLI_NAME}: task-merge is retired; nothing was inspected or changed. Unattended merging is gone and "
+                  f"historical merge controls are inert; merge with {CLI_NAME} task-pr-merge.",
+    "task-worktree": f"{CLI_NAME}: task-worktree is retired; nothing was created. Use {CLI_NAME} task-source-setup <task> "
+                     "(for workspace changes: --repo pivan-workspace --repo-path <absolute workspace>).",
+    "validate-harness-core": f"{CLI_NAME}: validate-harness-core is retired; nothing was checked. Run {CLI_NAME} "
+                             "validate-harness, which includes the core checks.",
+    "index-audit": f"{CLI_NAME}: index-audit is retired; nothing was checked. Use {CLI_NAME} validate-harness "
+                   f"[--scope <epic>] (add --repair-generated-progress to repair) or "
+                   f"{CLI_NAME} sync-progress <epic> <task> for one task.",
+    "task-successor": f"{CLI_NAME}: task-successor is retired; nothing was registered. Successor registration "
+                      f"is automatic; finish the task with {CLI_NAME} task-finalize.",
+    "task-ready": f"{CLI_NAME}: task-ready is retired; nothing was started or checked. Creators use "
+                  f"{CLI_NAME} task-start <task>; already-started workers never reauthorize themselves.",
+    "reserve-task-id": f"{CLI_NAME}: reserve-task-id is retired; nothing was reserved. Use "
+                       f"{CLI_NAME} create-task-stub, which reserves the ID and publishes the task.",
+}
+RETIRED_UNLESS_DISPATCHED = frozenset({"kanban-terminal-state", "kanban-remote-ci"})
+BUILTIN_COMMANDS = frozenset({"app", "git-index-lock", "git-record", "doctor", "task-content"})
+IDENTITY_INDEPENDENT = frozenset({"agent/rh-pi-session-friction-scan.py", "agent/rh-workspace-publish.py"})
+UNLEASED = frozenset({"agent/rh-task-retention.py"})
+
+
+def retired_message(command: str) -> str | None:
+    if command == "docs":
+        return retired_docs()
+    if command in RETIRED_UNLESS_DISPATCHED and command in COMMANDS:
+        return None
+    return RETIRED.get(command)
+
+
+def route(args: list[str]) -> tuple[str, str | None, list[str]]:
     if args[:1] == ["help"] and len(args) > 1:
         target = args[1]
         if target in BUILTIN_HELP:
-            synopsis, summary = BUILTIN_HELP[target]
-            print(f"Usage: {CLI_NAME} {synopsis}\n\n{summary}")
-            return 0
+            return "builtin-help", target, []
         if target not in COMMANDS and target not in BUILTINS_WITH_HELP:
-            print(unknown_command(target), file=sys.stderr)
-            return 1
+            return "unknown", target, []
         args = [target, "--help"]
     if not args or args[0] in {"-h", "--help", "help"}:
-        print(usage())
-        return 0
+        return "usage", None, []
     if args[0] in {"-V", "--version", "version"}:
-        print(f"{CLI_NAME} {version()}")
-        return 0
+        return "version", None, []
+    command, rest = args[0], args[1:]
+    if command in BUILTIN_COMMANDS:
+        return "builtin", command, rest
+    if retired_message(command) is not None:
+        return "retired", command, rest
+    command = ALIASES.get(command, command)
+    return ("runtime" if COMMANDS.get(command) else "unknown"), command, rest
 
-    command = args.pop(0)
-    if command == "docs":
-        print(retired_docs(), file=sys.stderr)
-        return 1
+
+def workspace_policy(command: str, args: list[str]) -> str:
+    if command == "models":
+        return "none"
+    if args in (["--help"], ["-h"]):
+        return "help"
+    if command == "kanban-classification-values":
+        return "optional-cwd"
+    if command in WORKSPACE_OPTIONAL:
+        return "optional"
+    return "required"
+
+
+def argument_checks(command: str, args: list[str]) -> list[tuple[str, str]] | None:
+    relative = COMMANDS[command]
+    identity_sensitive = relative.startswith("agent/") or relative in {"ci/validate-harness.sh"}
+    if not identity_sensitive or relative in IDENTITY_INDEPENDENT:
+        return None
+    checks = [("workspace-ids", "")] if relative != "agent/rh-task-start.py" else []
+    for index, value in enumerate(args):
+        previous = args[index - 1] if index else None
+        if command == "create-task-stub" and previous in ("--work-type", "--area"):
+            continue
+        checks.append(("path", value))
+        if previous == "--task-id":
+            checks.append(("task-id", value))
+    return checks
+
+
+def builtin(command: str, args: list[str], explicit_workspace: str | None) -> int:
     if command == "app":
         import app_interface
         return app_interface.main(args, version())
     if command == "git-index-lock":
         import git_index_lock
         return git_index_lock.main(args, dict(os.environ))
+    if command == "task-content":
+        return retired_task_content(args, explicit_workspace)
     if command == "git-record":
         if args in (["--help"], ["-h"]):
             print(GIT_RECORD_HELP)
@@ -447,133 +520,85 @@ def main(argv: list[str] | None = None) -> int:
         indent = 2 if pretty or sys.stdout.isatty() else None
         print(json.dumps(result, sort_keys=True, indent=indent))
         return 0 if result["availability"] == "available" else 1
-    if command == "doctor":
-        if args in (["--help"], ["-h"]):
-            synopsis, summary = BUILTIN_HELP["doctor"]
-            print(f"Usage: {CLI_NAME} {synopsis}\n\n{summary}")
-            return 0
-        workspace = optional_workspace(explicit_workspace)
-        if args not in ([], ["--json"]):
-            raise SystemExit(f"{CLI_NAME}: doctor accepts only --json (see: {CLI_NAME} help doctor)")
-        report = diagnostics(workspace)
-        problems = doctor_problems(report)
-        if args == ["--json"]:
-            print(json.dumps(report, indent=2, sort_keys=True))
-        else:
-            print(format_doctor(report, problems))
-        return 1 if problems else 0
+    if args in (["--help"], ["-h"]):
+        synopsis, summary = BUILTIN_HELP["doctor"]
+        print(f"Usage: {CLI_NAME} {synopsis}\n\n{summary}")
+        return 0
+    workspace = optional_workspace(explicit_workspace)
+    if args not in ([], ["--json"]):
+        raise SystemExit(f"{CLI_NAME}: doctor accepts only --json (see: {CLI_NAME} help doctor)")
+    report = diagnostics(workspace)
+    problems = doctor_problems(report)
+    if args == ["--json"]:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        print(format_doctor(report, problems))
+    return 1 if problems else 0
 
-    if command == "run":
-        print(f"{CLI_NAME}: run is retired; nothing was executed. Use the named command "
-              f"(see: {CLI_NAME} --help).", file=sys.stderr)
-        return 1
-    if command == "calc-proposal-cost":
-        print(f"{CLI_NAME}: calc-proposal-cost is retired with the Proposed/cost-table workflow; nothing was computed.",
-              file=sys.stderr)
-        return 1
-    if command == "script-tests":
-        print(f"{CLI_NAME}: script-tests is retired; nothing was run. Run pytest from a Pivan source checkout "
-              f"(see docs/development-testing.md).", file=sys.stderr)
-        return 1
-    if command == "task-content":
-        return retired_task_content(args, explicit_workspace)
-    if command == "scan-open-kanban":
-        print(f"{CLI_NAME}: scan-open-kanban is retired; nothing was scanned. The Kanban board shows "
-              f"open-task state; use {CLI_NAME} validate-harness for consistency checks.", file=sys.stderr)
-        return 1
-    if command == "terminal-evidence":
-        print(f"{CLI_NAME}: terminal-evidence is retired; nothing was recorded. Record validation and smoke "
-              f"evidence in the task trace and PR; existing report files are inert history.", file=sys.stderr)
-        return 1
-    if command == "kanban-terminal-state" and command not in COMMANDS:
-        print(f"{CLI_NAME}: kanban-terminal-state is retired; nothing was inspected. Close with "
-              f"{CLI_NAME} task-finalize, which performs its own lifecycle checks.", file=sys.stderr)
-        return 1
-    if command == "kanban-remote-ci" and command not in COMMANDS:
-        print(f"{CLI_NAME}: kanban-remote-ci is retired; nothing was registered. CI registration is automatic: "
-              f"{CLI_NAME} task-pr registers the PR (rerun it for a PR made without it) and task-finalize "
-              f"registers the base branch.", file=sys.stderr)
-        return 1
-    if command == "task-merge":
-        print(f"{CLI_NAME}: task-merge is retired; nothing was inspected or changed. Unattended merging is gone and "
-              f"historical merge controls are inert; merge with {CLI_NAME} task-pr-merge.", file=sys.stderr)
-        return 1
-    if command == "task-worktree":
-        print(f"{CLI_NAME}: task-worktree is retired; nothing was created. Use {CLI_NAME} task-source-setup <task> "
-              f"(for workspace changes: --repo pivan-workspace --repo-path <absolute workspace>).", file=sys.stderr)
-        return 1
-    if command == "validate-harness-core":
-        print(f"{CLI_NAME}: validate-harness-core is retired; nothing was checked. Run {CLI_NAME} "
-              f"validate-harness, which includes the core checks.", file=sys.stderr)
-        return 1
-    if command == "index-audit":
-        print(f"{CLI_NAME}: index-audit is retired; nothing was checked. Use {CLI_NAME} validate-harness "
-              f"[--scope <epic>] (add --repair-generated-progress to repair) or "
-              f"{CLI_NAME} sync-progress <epic> <task> for one task.", file=sys.stderr)
-        return 1
-    if command == "task-successor":
-        print(f"{CLI_NAME}: task-successor is retired; nothing was registered. Successor registration "
-              f"is automatic; finish the task with {CLI_NAME} task-finalize.", file=sys.stderr)
-        return 1
-    if command == "task-ready":
-        print(f"{CLI_NAME}: task-ready is retired; nothing was started or checked. Creators use "
-              f"{CLI_NAME} task-start <task>; already-started workers never reauthorize themselves.", file=sys.stderr)
-        return 1
-    if command == "reserve-task-id":
-        print(f"{CLI_NAME}: reserve-task-id is retired; nothing was reserved. Use "
-              f"{CLI_NAME} create-task-stub, which reserves the ID and publishes the task.", file=sys.stderr)
-        return 1
-    command = ALIASES.get(command, command)
-    relative = COMMANDS.get(command, "")
-    if not relative:
+
+def main(argv: list[str] | None = None) -> int:
+    raw = list(sys.argv[1:] if argv is None else argv)
+    explicit_workspace, args = parse_global(raw)
+    kind, command, args = route(args)
+    if kind == "builtin-help":
+        synopsis, summary = BUILTIN_HELP[command]
+        print(f"Usage: {CLI_NAME} {synopsis}\n\n{summary}")
+        return 0
+    if kind == "usage":
+        print(usage())
+        return 0
+    if kind == "version":
+        print(f"{CLI_NAME} {version()}")
+        return 0
+    if kind == "unknown":
         print(unknown_command(command), file=sys.stderr)
         return 1
+    if kind == "retired":
+        print(retired_message(command), file=sys.stderr)
+        return 1
+    if kind == "builtin":
+        return builtin(command, args, explicit_workspace)
 
+    relative = COMMANDS[command]
     path = runtime_path(relative)
-    if command == "models":
+    policy = workspace_policy(command, args)
+    if policy == "none":
         with execution_environment(None, version()) as env:
             return subprocess.run(command_argv(path, args), env=env, check=False).returncode
-    if args in (["--help"], ["-h"]):
+    if policy == "help":
         workspace = optional_workspace(explicit_workspace)
         with execution_environment(workspace, version()) as env:
             return subprocess.run(command_argv(path, args), env=env, check=False).returncode
-    if command == "kanban-classification-values":
+    if policy == "optional-cwd":
         workspace = optional_workspace(explicit_workspace)
         with execution_environment(workspace, version()) as env:
             return subprocess.run(command_argv(path, args), cwd=workspace, env=env, check=False).returncode
-    if command in WORKSPACE_OPTIONAL:
+    if policy == "optional":
         workspace = optional_workspace(explicit_workspace)
         if workspace is None:
             with execution_environment(None, version()) as env:
                 return subprocess.run(command_argv(path, args), env=env, check=False).returncode
     else:
         workspace = resolve_workspace(explicit_workspace)
-    identity_independent = {
-        "agent/rh-pi-session-friction-scan.py",
-        "agent/rh-workspace-publish.py",
-    }
-    identity_sensitive = relative.startswith("agent/") or relative in {
-        "ci/validate-harness.sh",
-    }
     invoker = Path.cwd() if command == "task-pr" else None
-    if identity_sensitive and relative not in identity_independent:
+    checks = argument_checks(command, args)
+    if checks is not None:
         sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
         from task_ids import require_task_id, validate_task_path_argument, validate_workspace_ids
         try:
-            if relative != "agent/rh-task-start.py":
-                validate_workspace_ids(workspace)
-            for index, value in enumerate(args):
-                if command == "create-task-stub" and index and args[index - 1] in ("--work-type", "--area"):
-                    continue
-                validate_task_path_argument(value, workspace, invoker)
-                if index and args[index - 1] == "--task-id":
+            for check, value in checks:
+                if check == "workspace-ids":
+                    validate_workspace_ids(workspace)
+                elif check == "path":
+                    validate_task_path_argument(value, workspace, invoker)
+                else:
                     require_task_id(value)
         except ValueError as exc:
             print(f"{CLI_NAME}: {exc}", file=sys.stderr)
             return 1
     sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
     from task_resource_fence import admission
-    lease = nullcontext() if relative == "agent/rh-task-retention.py" else admission(workspace)
+    lease = nullcontext() if relative in UNLEASED else admission(workspace)
     with lease, execution_environment(workspace, version()) as env:
         env.pop("PIVAN_INVOKER_CWD", None)
         if invoker is not None:
