@@ -42,7 +42,7 @@ type StartupReadinessInput = {
 
 const STRICT_PREREQUISITE_IDS = new Set(["git", "github-access", "python3", "harness-validation"]);
 
-const WARNING_ONLY_IDS = new Set(["node", "github-keychain", "github-ssh", "gh-auth", "pi-cli"]);
+const WARNING_ONLY_IDS = new Set(["github-keychain", "github-ssh", "gh-auth", "pi-cli"]);
 
 function checkIsPassing(check: PrerequisiteCheckResult) {
   return check.status === "passed";

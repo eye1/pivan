@@ -105,8 +105,7 @@ fn source_snapshot(
         .as_deref()
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_else(|| "--general".into());
-    let node =
-        crate::exec_env::resolved_path("node").ok_or("Node unavailable for model choices")?;
+    let node = crate::pi_runtime::bundled_node(resource)?;
     let mut command = Command::new(node);
     command
         .args([

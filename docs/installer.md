@@ -31,7 +31,7 @@ The unified installer:
 - installs `Pivan.app` to `/Applications/Pivan.app`;
 - installs the versioned Pivan-owned runtime at `/Library/Pivan/harness` and collision-checked launcher at `/usr/local/bin/pivan-harness`;
 - provisions Homebrew-backed Git/gh entrypoints under `/Library/Pivan/git-tools/bin`, enforcing Git 2.55.0 and gh 2.98.0 minimums;
-- provisions managed Python and installs Node.js through Homebrew only if Node.js is missing;
+- provisions managed Python; it installs no Node.js, because the app carries its own;
 - detects optional system Pi read-only; GUI RPC uses Pivan's bundled Pi by default and system Pi is never installed by the installer;
 - runs prerequisite setup in the same installer session;
 - logs prerequisite setup to `/var/log/pivan-prerequisites.log`;
@@ -53,7 +53,15 @@ If the release notes say the build is not notarized, macOS may require an explic
 
 ## Readiness checks
 
-Installer verification checks Node.js, not npm. npm is not an installed-app prerequisite; see [GUI contributor setup](development-testing.md#gui-contributor-setup) for source-build requirements.
+Installer verification checks Git, gh and managed Python, not Node.js or npm. Neither is an installed-app prerequisite; see [GUI contributor setup](development-testing.md#gui-contributor-setup) for source-build requirements. App readiness checks the bundled Node as a required runtime.
+
+### Bundled Node
+
+`Pivan.app` ships one pinned official `darwin-arm64` Node binary and its `LICENSE` under `Contents/Resources/bundled-node`, next to `bundled-pi-cli`. Pivan runs bundled Pi, the model catalog and the auth bridge only on it; a missing, non-executable or too-old binary fails with a reinstall/rebuild message and never falls back to PATH or known locations. `PIVAN_PI_RPC_SOURCE=system` still runs the developer's own `pi`.
+
+- **Pin:** `scripts/prepare-bundled-node.sh` holds the version and the SHA-256 of the official archive (from `SHASUMS256.txt`). Build and dev launch (`bundled-node:prepare`) download or reuse the cached archive, fail closed on a checksum mismatch and extract only `bin/node` and `LICENSE` into the ignored `src-tauri/bundled-node`. The version must satisfy bundled Pi's Node minimum.
+- **Bump:** change the version and checksum together in that script, rerun `npm run bundled-node:prepare`, then the third-party notices generator and the Node-using smoke; the release note names the new version.
+- **Signing:** `install-prod.sh` signs the nested binary with the app identity, hardened runtime and `src-tauri/entitlements/bundled-node.entitlements.plist` before signing the app. Only `com.apple.security.cs.allow-jit` is granted: without it a hardened Node aborts at start, and with it Node, bundled Pi and its WebAssembly parser run. Library validation stays on, so Node cannot load native add-ons signed by another team; GUI RPC does not use them. Notarization belongs to the release process.
 
 Run the lightweight harness check:
 

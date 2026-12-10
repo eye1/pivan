@@ -1,4 +1,5 @@
 use std::env;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -19,6 +20,11 @@ const BUNDLED_PI_CLI_RELATIVE_PATH: &[&str] = &[
 ];
 const PI_RPC_SOURCE_ENV: &str = "PIVAN_PI_RPC_SOURCE";
 const BUNDLED_PI_DIR_ENV: &str = "PIVAN_BUNDLED_PI_CLI_DIR";
+const BUNDLED_NODE_RESOURCE_DIR: &str = "bundled-node";
+const BUNDLED_NODE_DIR_ENV: &str = "PIVAN_BUNDLED_NODE_DIR";
+const BUNDLED_NODE_RELATIVE_PATH: &[&str] = &["bin", "node"];
+const NODE_REPAIR_HINT: &str =
+    "Reinstall Pivan, or rebuild it so scripts/prepare-bundled-node.sh runs";
 const VERSION_TIMEOUT: Duration = Duration::from_secs(3);
 const MIN_NODE_VERSION_TEXT: &str = "22.19.0";
 
@@ -52,7 +58,6 @@ pub(crate) fn resolve_pi_command(resource_dir: Option<&Path>) -> Result<PiComman
     resolve_pi_command_with(
         resource_dir,
         override_source.as_deref(),
-        exec_env::resolve_executable("node"),
         exec_env::resolve_executable("pi"),
     )
 }
@@ -60,7 +65,6 @@ pub(crate) fn resolve_pi_command(resource_dir: Option<&Path>) -> Result<PiComman
 fn resolve_pi_command_with(
     resource_dir: Option<&Path>,
     override_source: Option<&str>,
-    node_resolution: ExecResolution,
     system_resolution: ExecResolution,
 ) -> Result<PiCommandSpec, String> {
     if matches_system_override(override_source) {
@@ -84,21 +88,7 @@ fn resolve_pi_command_with(
             cli_path.display()
         ));
     }
-    let Some(node_path) = node_resolution.path().map(str::to_string) else {
-        return Err(
-            "External Node.js runtime not found. Install Node.js or make node visible to Pivan, then retry.".to_string(),
-        );
-    };
-    let node_version = command_first_line(&node_path, &["--version"]);
-    if !node_version
-        .as_deref()
-        .is_some_and(pivan_domain::readiness::node_version_satisfies_minimum)
-    {
-        return Err(format!(
-            "External Node.js {MIN_NODE_VERSION_TEXT} or newer is required for bundled Pi {BUNDLED_PI_VERSION}; found {}. Install or expose a newer Node.js runtime, then retry.",
-            node_version.unwrap_or_else(|| "unavailable".to_string())
-        ));
-    }
+    let node_path = bundled_node(resource_dir)?;
 
     Ok(PiCommandSpec {
         source: "bundled".to_string(),
@@ -110,25 +100,18 @@ fn resolve_pi_command_with(
 
 pub(crate) fn diagnostics(resource_dir: Option<&Path>) -> PiRuntimeDiagnostics {
     let override_source = pi_rpc_source_override();
-    let node_resolution = exec_env::resolve_executable("node");
     let system_resolution = exec_env::resolve_executable("pi");
-    diagnostics_with(
-        resource_dir,
-        override_source.as_deref(),
-        node_resolution,
-        system_resolution,
-    )
+    diagnostics_with(resource_dir, override_source.as_deref(), system_resolution)
 }
 
 fn diagnostics_with(
     resource_dir: Option<&Path>,
     override_source: Option<&str>,
-    node_resolution: ExecResolution,
     system_resolution: ExecResolution,
 ) -> PiRuntimeDiagnostics {
-    let bundled = bundled_diagnostic(resource_dir, &node_resolution);
+    let bundled = bundled_diagnostic(resource_dir);
     let system = system_diagnostic(&system_resolution);
-    let node = node_diagnostic(&node_resolution);
+    let node = node_diagnostic(resource_dir);
     let active_source = if matches_system_override(override_source) {
         "system"
     } else {
@@ -146,10 +129,7 @@ fn diagnostics_with(
     }
 }
 
-fn bundled_diagnostic(
-    resource_dir: Option<&Path>,
-    node_resolution: &ExecResolution,
-) -> PiRuntimeComponentDiagnostic {
+fn bundled_diagnostic(resource_dir: Option<&Path>) -> PiRuntimeComponentDiagnostic {
     let cli_path = match bundled_pi_cli_path(resource_dir) {
         Ok(path) => path,
         Err(reason) => {
@@ -169,16 +149,19 @@ fn bundled_diagnostic(
             reason: Some("bundled Pi CLI entrypoint is missing".to_string()),
         };
     }
-    let Some(node_path) = node_resolution.path() else {
-        return PiRuntimeComponentDiagnostic {
-            status: "node-missing".to_string(),
-            path: Some(cli_path.to_string_lossy().to_string()),
-            version: None,
-            reason: Some("external node runtime is missing".to_string()),
-        };
+    let node_path = match bundled_node_executable(resource_dir) {
+        Ok(path) => path,
+        Err(reason) => {
+            return PiRuntimeComponentDiagnostic {
+                status: "node-missing".to_string(),
+                path: Some(cli_path.to_string_lossy().to_string()),
+                version: None,
+                reason: Some(reason),
+            }
+        }
     };
     let version = command_first_line(
-        node_path,
+        &node_path.to_string_lossy(),
         &[cli_path.to_string_lossy().as_ref(), "--version"],
     );
     PiRuntimeComponentDiagnostic {
@@ -217,16 +200,22 @@ fn system_diagnostic(resolution: &ExecResolution) -> PiRuntimeComponentDiagnosti
     }
 }
 
-pub(crate) fn node_diagnostic(resolution: &ExecResolution) -> PiRuntimeComponentDiagnostic {
-    let Some(path) = resolution.path() else {
-        return PiRuntimeComponentDiagnostic {
-            status: "missing".to_string(),
-            path: None,
-            version: None,
-            reason: Some("node not found in PATH or known locations".to_string()),
-        };
+pub(crate) fn node_diagnostic(resource_dir: Option<&Path>) -> PiRuntimeComponentDiagnostic {
+    let path = match bundled_node_executable(resource_dir) {
+        Ok(path) => path,
+        Err(reason) => {
+            return PiRuntimeComponentDiagnostic {
+                status: "missing".to_string(),
+                path: bundled_node_path(resource_dir)
+                    .ok()
+                    .map(|path| path.to_string_lossy().to_string()),
+                version: None,
+                reason: Some(reason),
+            }
+        }
     };
-    let version = command_first_line(path, &["--version"]);
+    let path_text = path.to_string_lossy().to_string();
+    let version = command_first_line(&path_text, &["--version"]);
     let supported = version
         .as_deref()
         .is_some_and(pivan_domain::readiness::node_version_satisfies_minimum);
@@ -239,13 +228,72 @@ pub(crate) fn node_diagnostic(resolution: &ExecResolution) -> PiRuntimeComponent
             "unsupported"
         }
         .to_string(),
-        path: Some(path.to_string()),
+        path: Some(path_text),
         version,
         reason: if supported {
             None
         } else {
-            Some(format!("Node.js {MIN_NODE_VERSION_TEXT} or newer is required for bundled Pi {BUNDLED_PI_VERSION}"))
+            Some(format!(
+                "Bundled Node.js {MIN_NODE_VERSION_TEXT} or newer is required for bundled Pi {BUNDLED_PI_VERSION}. {NODE_REPAIR_HINT}."
+            ))
         },
+    }
+}
+
+pub(crate) fn bundled_node(resource_dir: Option<&Path>) -> Result<String, String> {
+    let path = bundled_node_executable(resource_dir)?;
+    let path_text = path.to_string_lossy().to_string();
+    let version = command_first_line(&path_text, &["--version"]);
+    if !version
+        .as_deref()
+        .is_some_and(pivan_domain::readiness::node_version_satisfies_minimum)
+    {
+        return Err(format!(
+            "Bundled Node.js {MIN_NODE_VERSION_TEXT} or newer is required for bundled Pi {BUNDLED_PI_VERSION}; {} reported {}. {NODE_REPAIR_HINT}.",
+            path.display(),
+            version.unwrap_or_else(|| "no version".to_string())
+        ));
+    }
+    Ok(path_text)
+}
+
+pub(crate) fn bundled_node_executable(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
+    let path = bundled_node_path(resource_dir)?;
+    let executable = std::fs::metadata(&path)
+        .map(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false);
+    if !executable {
+        return Err(format!(
+            "Bundled Node.js runtime missing or not executable at {}. {NODE_REPAIR_HINT}.",
+            path.display()
+        ));
+    }
+    Ok(path)
+}
+
+fn bundled_node_path(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
+    Ok(bundled_node_root(resource_dir)?.join_many(BUNDLED_NODE_RELATIVE_PATH))
+}
+
+fn bundled_node_root(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
+    if let Ok(path) = env::var(BUNDLED_NODE_DIR_ENV) {
+        let trimmed = path.trim();
+        if !trimmed.is_empty() {
+            return Ok(PathBuf::from(trimmed));
+        }
+    }
+    if let Some(resource_dir) = resource_dir {
+        return Ok(resource_dir.join(BUNDLED_NODE_RESOURCE_DIR));
+    }
+    #[cfg(debug_assertions)]
+    {
+        Ok(Path::new(env!("CARGO_MANIFEST_DIR")).join(BUNDLED_NODE_RESOURCE_DIR))
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        Err(format!(
+            "Pivan could not resolve the bundled Node.js resource directory. {NODE_REPAIR_HINT}."
+        ))
     }
 }
 
@@ -310,13 +358,11 @@ fn command_first_line(program: &str, args: &[&str]) -> Option<String> {
 
 pub(crate) fn selected_diagnostic(
     resource_dir: Option<&Path>,
-    node: &ExecResolution,
 ) -> (String, PiRuntimeComponentDiagnostic) {
     let source = pi_rpc_source_override();
     selected_diagnostic_with(
         resource_dir,
         source.as_deref(),
-        node,
         &exec_env::resolve_executable("pi"),
     )
 }
@@ -324,14 +370,13 @@ pub(crate) fn selected_diagnostic(
 fn selected_diagnostic_with(
     resource_dir: Option<&Path>,
     source: Option<&str>,
-    node: &ExecResolution,
     system: &ExecResolution,
 ) -> (String, PiRuntimeComponentDiagnostic) {
     if matches_system_override(source) {
         return ("system".into(), system_diagnostic(system));
     }
-    let mut bundled = bundled_diagnostic(resource_dir, node);
-    let node = node_diagnostic(node);
+    let mut bundled = bundled_diagnostic(resource_dir);
+    let node = node_diagnostic(resource_dir);
     if node.status != "available" && bundled.status == "available" {
         bundled.status = "unavailable".into();
         bundled.reason = node.reason;

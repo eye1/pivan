@@ -54,10 +54,10 @@ const appCssSource = readAppCssWithImports();
 const TOOLS: RuntimeToolDiagnostic[] = [
   {
     id: "node",
-    label: "External Node",
-    source: "known location",
-    version: "v22.22.0",
-    path: "/Users/test/long Application Support/工具/node",
+    label: "Node",
+    source: "bundled",
+    version: "v22.24.0",
+    path: "/Users/test/long Application Support/工具/bundled-node/bin/node",
     status: "available",
     reason: null,
   },
@@ -354,10 +354,10 @@ describe("AboutDialog", () => {
     const section = screen.getByRole("heading", { name: "Runtime CLI tools" }).closest("section")!;
     await waitFor(() => expect(section.querySelectorAll("dt")).toHaveLength(5));
     expect(Array.from(section.querySelectorAll("dt"), (node) => node.textContent)).toEqual([
+      "Node",
       "Python",
       "Pi",
       "Git",
-      "External Node",
       "gh",
     ]);
     expect(Array.from(section.querySelectorAll("h4"), (node) => node.textContent)).toEqual([
@@ -365,10 +365,11 @@ describe("AboutDialog", () => {
       "Not Pivan-provided",
     ]);
     const piSection = screen.getByRole("heading", { name: "Pi runtime" }).closest("section")!;
-    expect(within(piSection).queryByText("External Node")).toBeNull();
+    expect(within(piSection).queryByText("Node")).toBeNull();
     const lines = Array.from(section.querySelectorAll("dd"), (node) => node.textContent!);
-    expect(lines[3]).toContain(TOOLS[0].path);
-    expect(lines[3]).toContain("not bundled with Pivan");
+    expect(lines[0]).toContain(TOOLS[0].path);
+    expect(lines[0]).toContain("bundled with Pivan");
+    expect(lines[0]).not.toContain("not bundled");
     expect(lines[4]).toContain("fallback, not Pivan-managed");
     expect(appCssSource).toMatch(/\.about-grid dd \{[^}]*overflow-wrap: anywhere;/);
     fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
@@ -413,7 +414,8 @@ describe("AboutDialog", () => {
     expect(screen.getByText("bundled")).toBeTruthy();
     expect(screen.getByText("Active source")).toBeTruthy();
     expect(screen.getByText("Bundled Pi")).toBeTruthy();
-    expect(screen.getByText("External Node")).toBeTruthy();
+    expect(screen.getByText("Node")).toBeTruthy();
+    expect(screen.queryByText("External Node")).toBeNull();
     expect(screen.queryByText("System Pi")).toBeNull();
     expect(screen.queryByText("npm role")).toBeNull();
     expect(screen.queryByText(/npm is not required at runtime/)).toBeNull();

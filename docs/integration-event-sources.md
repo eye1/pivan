@@ -231,7 +231,7 @@ post only isolated in-process notifications, never request host sleep.
 
 ## Pi RPC conformance matrix (current bundle)
 
-Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 1.8.0. GUI RPC sessions execute that bundle with an external Node.js runtime; Node `>=22.19.0` is enforced by readiness/runtime diagnostics before a bundled session starts.
+Pivan's default bundled Pi runtime is `@earendil-works/pi-coding-agent` 1.8.0. GUI RPC sessions execute that bundle only on Pivan's [bundled Node](installer.md#bundled-node); Node `>=22.19.0` is enforced by readiness/runtime diagnostics before a bundled session starts.
 
 | Pi RPC event family                                                         | Pivan behavior                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

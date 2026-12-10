@@ -76,7 +76,7 @@ PIVAN_WORKSPACE_ROOT=/path/to/pivan-workspace ./launch-dev.sh
 
 Feature worktrees get isolated Vite/bridge ports and a unique dev app id. Use the bridge port printed by `launch-dev.sh`, or set all ports explicitly as shown in the quick path.
 
-`launch-dev.sh` runs the existing `npm run bundled-pi:prepare` prerequisite before detaching Tauri. A fresh checkout installs the pinned Pi bundle; a warm checkout verifies and reuses it. Preparation errors return nonzero directly to the caller without printing a launch-success message or falling back to system Pi. After preparation succeeds, `wait-health` is still required to verify actual app readiness. If a later Pi session start is rejected, its tab retains the original startup diagnostic in an error state instead of staying Connecting; close it and open a new session after correcting the reported prerequisite.
+`launch-dev.sh` runs `npm run bundled-node:prepare` and `npm run bundled-pi:prepare` before detaching Tauri. A fresh checkout fetches the checksum-verified pinned Node and installs the pinned Pi bundle; a warm checkout verifies and reuses both, so dev sessions run on the bundled Node. Preparation errors return nonzero directly to the caller without printing a launch-success message or falling back to system Pi. After preparation succeeds, `wait-health` is still required to verify actual app readiness. If a later Pi session start is rejected, its tab retains the original startup diagnostic in an error state instead of staying Connecting; close it and open a new session after correcting the reported prerequisite.
 
 Bundled Pi preparation resolves the physical package even through a source alias.
 Cold preparation uses the committed lock with `npm ci`; missing-lock bootstrap uses

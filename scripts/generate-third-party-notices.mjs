@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const native = join(root, "src-tauri");
 const pi = join(native, "bundled-pi-cli");
+const nodeRuntime = join(native, "bundled-node");
 const output = join(native, "redistribution", "THIRD-PARTY-NOTICES.txt");
 const fallback = (name) => join(root, "scripts", "upstream-license-texts", `${name}.txt`);
 const json = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -119,6 +120,26 @@ function npmComponents(directory, bundled) {
   });
 }
 
+function bundledNodeComponent() {
+  const stamp = join(nodeRuntime, ".pivan-node-version");
+  if (!existsSync(stamp))
+    throw new Error("Prepare bundled Node (npm run bundled-node:prepare) before generating notices");
+  const [version] = readFileSync(stamp, "utf8").trim().split(" ");
+  return {
+    name: "Node.js",
+    version,
+    license: "MIT and bundled third-party component licences",
+    links: [
+      `https://nodejs.org/dist/v${version}/node-v${version}-darwin-arm64.tar.gz`,
+      `https://github.com/nodejs/node/tree/v${version}`,
+    ],
+    notes: [
+      "Shipped unmodified as the single bin/node binary from the official release; the LICENSE below also covers Node's bundled components.",
+    ],
+    texts: [["LICENSE", text(join(nodeRuntime, "LICENSE"))]],
+  };
+}
+
 function rustNotices(pkg) {
   const directory = dirname(pkg.manifest_path);
   const files = new Set(noticeFiles(directory));
@@ -207,10 +228,11 @@ const notices = [
   "Pivan third-party notices\nSee LICENSE for Pivan's first-party licence. Third-party components retain their own terms.\n" +
     "Exact upstream source locations are listed for all components, including MPL-2.0 and EPL-2.0 components.\n" +
     "The frontend inventory conservatively covers installed production dependencies, including those Vite may tree-shake.\n" +
-    "Build-only lightningcss and development-only eslint-plugin-sonarjs are not shipped. Node.js is external, not bundled.",
+    "Build-only lightningcss and development-only eslint-plugin-sonarjs are not shipped.",
   section("Frontend production dependencies (npm)", npmComponents(root, false)),
   section("Native runtime dependency graph (Rust)", rustComponents()),
   section("Bundled Pi and its installed dependencies (npm)", npmComponents(pi, true)),
+  section("Bundled Node.js runtime", [bundledNodeComponent()]),
   "Licence and notice texts\n=======================",
   [...noticeTexts].map(([content, id]) => `--- Text ${id} ---\n${content}`).join("\n\n"),
 ].join("\n\n");

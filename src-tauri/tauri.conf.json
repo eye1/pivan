@@ -4,9 +4,9 @@
   "version": "0.5.14",
   "identifier": "com.pivan.app",
   "build": {
-    "beforeDevCommand": "npm run bundled-pi:prepare && npm run dev",
+    "beforeDevCommand": "npm run bundled-node:prepare && npm run bundled-pi:prepare && npm run dev",
     "devUrl": "http://pivan.localhost:1420",
-    "beforeBuildCommand": "npm run bundled-pi:prepare && npm run build && node scripts/generate-third-party-notices.mjs",
+    "beforeBuildCommand": "npm run bundled-node:prepare && npm run bundled-pi:prepare && npm run build && node scripts/generate-third-party-notices.mjs",
     "frontendDist": "../dist"
   },
   "app": {
@@ -40,6 +40,7 @@
     ],
     "resources": {
       "../LICENSE": "LICENSE",
+      "bundled-node": "bundled-node",
       "bundled-pi-cli": "bundled-pi-cli",
       "redistribution": ""
     }

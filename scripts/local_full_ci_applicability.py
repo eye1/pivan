@@ -189,7 +189,7 @@ def is_app_assembly_input(path: str) -> bool:
         return True
     return path in {"index.html", "vite.config.ts", "tsconfig.json",
                     "tsconfig.app.json", "tsconfig.node.json",
-                    "scripts/prepare-bundled-pi-cli.sh"}
+                    "scripts/prepare-bundled-pi-cli.sh", "scripts/prepare-bundled-node.sh"}
 
 
 def is_neutral_path(path: str) -> bool:

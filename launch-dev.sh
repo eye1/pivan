@@ -120,6 +120,7 @@ cat > "$CONFIG_FILE" <<EOF
 }
 EOF
 
+npm run bundled-node:prepare
 npm run bundled-pi:prepare
 
 if [ "${1:-}" = "--foreground" ]; then

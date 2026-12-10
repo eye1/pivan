@@ -78,7 +78,6 @@ export type RuntimeToolPresentation = {
   tool: RuntimeToolDiagnostic;
   group: RuntimeToolGroupId;
   originLabel: string;
-  notBundled: boolean;
 };
 
 export type RuntimeToolGroup = {
@@ -114,30 +113,17 @@ const UNKNOWN_ORIGIN_LABELS: Record<string, string> = {
 function presentRuntimeTool(tool: RuntimeToolDiagnostic): RuntimeToolPresentation {
   const providedLabel = PROVIDED_ORIGIN_LABELS[tool.source];
   if (providedLabel) {
-    return { tool, group: "provided", originLabel: providedLabel, notBundled: false };
+    return { tool, group: "provided", originLabel: providedLabel };
   }
   const originLabel =
     DETECTED_ORIGIN_LABELS[tool.source] ??
     UNKNOWN_ORIGIN_LABELS[tool.source] ??
     `unrecognized origin "${tool.source}"`;
-  return {
-    tool,
-    group: "detected",
-    originLabel,
-    notBundled: tool.id === "node",
-  };
-}
-
-function runtimeToolSortKey(presentation: RuntimeToolPresentation) {
-  if (presentation.group === "provided") return 0;
-  if (presentation.tool.id === "node") return 1;
-  return 2;
+  return { tool, group: "detected", originLabel };
 }
 
 export function groupRuntimeTools(tools: RuntimeToolDiagnostic[]): RuntimeToolGroup[] {
-  const ordered = tools
-    .map(presentRuntimeTool)
-    .sort((a, b) => runtimeToolSortKey(a) - runtimeToolSortKey(b));
+  const ordered = tools.map(presentRuntimeTool);
   return (Object.keys(GROUP_TITLES) as RuntimeToolGroupId[])
     .map((id) => ({
       id,
@@ -157,10 +143,9 @@ function runtimeToolCopyLines(tools: RuntimeToolDiagnostic[]) {
 }
 
 export function formatRuntimeTool(presentation: RuntimeToolPresentation) {
-  const { tool, originLabel, notBundled } = presentation;
+  const { tool, originLabel } = presentation;
   const details = [
     originLabel,
-    notBundled ? "not bundled with Pivan" : null,
     tool.status,
     `version ${valueOrDash(tool.version)}`,
     valueOrDash(tool.path),

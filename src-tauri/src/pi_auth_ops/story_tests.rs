@@ -1,6 +1,7 @@
 use super::*;
 use crate::test_support::{env_guard, EnvVarGuard};
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::sync::mpsc;
 use std::time::Duration;
 use tauri::test::{mock_builder, mock_context, noop_assets};
@@ -31,6 +32,18 @@ fn native_auth_story_preserves_correlation_credentials_and_unrelated_configurati
     fs::write(core.join("credentials.json"), original).unwrap();
     let config = br#"{"ambient":true,"unknown":"preserve-config"}"#;
     fs::write(core.join("models.json"), config).unwrap();
+    let node = root.path().join("bundled-node/bin/node");
+    fs::create_dir_all(node.parent().unwrap()).unwrap();
+    fs::write(
+        &node,
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo v22.24.0; exit 0; fi\nexec '{}' \"$@\"\n",
+            crate::exec_env::resolved_path("node").unwrap()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&node, fs::Permissions::from_mode(0o755)).unwrap();
+    let _node_dir = EnvVarGuard::set("PIVAN_BUNDLED_NODE_DIR", root.path().join("bundled-node"));
     let _bundle = EnvVarGuard::set("PIVAN_BUNDLED_PI_CLI_DIR", root.path());
     let _source = EnvVarGuard::set("PIVAN_PI_RPC_SOURCE", "bundled");
     let _ambient = EnvVarGuard::set("SYNTHETIC_API_KEY", "ambient-fixture-only");

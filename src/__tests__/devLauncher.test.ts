@@ -71,6 +71,10 @@ function fixture(useAlias = false) {
   executable(
     "npm",
     `
+if [ "$1 $2" = "run bundled-node:prepare" ]; then
+  echo node >> "$TEST_ROOT/node-prepared"
+  exit 0
+fi
 if [ "$1 $2" = "run bundled-pi:prepare" ]; then
   exec /bin/bash scripts/prepare-bundled-pi-cli.sh
 fi
@@ -174,6 +178,7 @@ describe.each([false, true])("isolated dev launcher (alias=%s)", (useAlias) => {
       timeout: 5000,
     });
     expect(readFileSync(resolve(root, "installs"), "utf8")).toBe("ci\n");
+    expect(readFileSync(resolve(root, "node-prepared"), "utf8")).toBe("node\n");
     const config = JSON.parse(readFileSync(resolve(root, "pivan-tauri-dev-t0865.json"), "utf8"));
     expect(config.identifier).toBe("com.pivan.app.dev.t0865");
     expect(config.app.windows[0]).not.toHaveProperty("alwaysOnTop");

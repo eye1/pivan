@@ -75,6 +75,9 @@ def verify_payload(expanded: Path, version: str, scripts_root: Path) -> Path:
     for name in ("pivan_prereq_setup.sh", "pivan_managed_layout.sh", "pivan_git_tools_setup.sh",
                  "managed_tools.py", "pivan-python-requirements.txt"):
         resource(payload, f"Library/Pivan/prerequisites/{name}", executable=name == "pivan_prereq_setup.sh")
+    node = resource(app, "Contents/Resources/bundled-node/bin/node", executable=True)
+    require(node.resolve().is_relative_to(app.resolve()), "bundled Node escapes app")
+    resource(app, "Contents/Resources/bundled-node/LICENSE")
     pi = app / "Contents/Resources/bundled-pi-cli"
     require(pi.resolve().is_relative_to(app.resolve()), "bundled Pi root escapes app")
     declared = json.loads(resource(pi, "package.json").read_text())["dependencies"]
