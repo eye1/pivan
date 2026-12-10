@@ -1,4 +1,5 @@
 use pivan_application::task_authority::start;
+use pivan_domain::task::metadata::has_in_progress_heading;
 use pivan_domain::task_authority::{
     valid_request_id as valid_id, StartAttempt as Attempt, StartRequest as Request,
 };
@@ -537,10 +538,7 @@ impl Channel {
         }
         let checklist =
             fs::read_to_string(Path::new(task).join("checklist.md")).map_err(|e| e.to_string())?;
-        if !checklist
-            .lines()
-            .any(|line| line == "## Status: 🟡 In progress")
-        {
+        if !has_in_progress_heading(&checklist) {
             return Err("Task is not currently in progress".into());
         }
         Ok(())
