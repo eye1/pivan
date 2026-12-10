@@ -184,10 +184,36 @@ describe("grouped AI sessions presentation", () => {
   it("puts status on the lower left and distinct type icons on the lower right", () => {
     const f = fixture();
     const cases = [
-      { displayRole: "epic", status: "connected", text: "idle", type: "Epic assistant" },
-      { displayRole: "creator", status: "running", text: "running", type: "Create task" },
-      { displayRole: "task", status: "running", text: "running", type: "Implementation task" },
-      { displayRole: "other", status: "disconnected", text: "disconnected", type: null },
+      {
+        displayRole: "epic",
+        status: "connected",
+        text: "idle",
+        type: "Epic assistant",
+        hidden: true,
+      },
+      {
+        displayRole: "creator",
+        status: "running",
+        text: "running",
+        type: "Create task",
+        hidden: true,
+      },
+      {
+        displayRole: "task",
+        status: "idle",
+        text: "idle",
+        type: "Implementation task",
+        hidden: true,
+      },
+      {
+        displayRole: "other",
+        status: "disconnected",
+        text: "disconnected",
+        type: null,
+        hidden: false,
+      },
+      { displayRole: "other", status: "connecting", text: "connecting", type: null, hidden: false },
+      { displayRole: "other", status: "unknown", text: "unknown", type: null, hidden: false },
     ] as const;
     f.update(
       cases.map(({ displayRole, status }, index) => ({
@@ -200,7 +226,7 @@ describe("grouped AI sessions presentation", () => {
     );
     const paths = new Set<string | null | undefined>();
     screen.getAllByRole("tab").forEach((row, index) => {
-      const { text, type } = cases[index];
+      const { text, type, hidden } = cases[index];
       const title = row.querySelector(".pi-session-tab-label")!;
       expect(title).toHaveTextContent(`Renamed ${index}`);
       expect(title.querySelector("svg, .pi-session-tab-status-dot")).toBeNull();
@@ -208,6 +234,9 @@ describe("grouped AI sessions presentation", () => {
       expect(status.firstElementChild).toHaveClass("pi-session-tab-status-dot");
       expect(status.firstElementChild).toHaveAttribute("aria-hidden", "true");
       expect(status).toHaveTextContent(text);
+      const word = within(status as HTMLElement).getByText(text);
+      expect(word.classList.contains("pi-session-tab-status-screen-reader")).toBe(hidden);
+      expect(row).toHaveAccessibleName(new RegExp(text, "i"));
       const icon = status.querySelector("svg");
       if (type) {
         expect(row).toHaveAccessibleDescription(type);
