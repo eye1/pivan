@@ -16,6 +16,8 @@ CLI = PACKAGE / "cli.py"
 SECRET = "PRIVATE_CHANNEL_AND_AUTH_SENTINEL"
 MODELS = [{"provider": "fixture", "id": "scope/model", "ref": "fixture/scope/model",
            "reasoning": True, "thinkingLevels": ["low", "high"]}]
+MIXED = MODELS + [{"provider": "fixture", "id": "plain", "ref": "fixture/plain",
+                   "reasoning": True, "thinkingLevels": []}]
 
 
 @pytest.fixture
@@ -80,13 +82,16 @@ def test_timeout_is_unknown_and_cleans_the_slot(origin):
     assert not (origin / "models-request.json").exists()
 
 
-@pytest.mark.parametrize("native, expected", [
-    ({"status": "ok", "models": MODELS, "warnings": []}, "ok"),
-    ({"status": "ok", "models": MODELS, "warnings": ["Claude Code choices unavailable"]}, "ok"),
-    ({"status": "unavailable", "message": "Check runtime and provider setup"}, "unavailable"),
-    ({"status": "ok", "models": [{**MODELS[0], "authMethod": SECRET}], "warnings": []}, "unknown"),
+@pytest.mark.parametrize("native, expected, compact", [
+    ({"status": "ok", "models": MODELS, "warnings": []}, "ok",
+     {"status": "ok", "models": ["fixture/scope/model"], "thinkingLevels": {"fixture/scope/model": ["low", "high"]}, "warnings": []}),
+    ({"status": "ok", "models": MIXED, "warnings": ["Claude Code choices unavailable"]}, "ok",
+     {"status": "ok", "models": ["fixture/scope/model", "fixture/plain"], "thinkingLevels": {"fixture/scope/model": ["low", "high"]}, "warnings": ["Claude Code choices unavailable"]}),
+    ({"status": "unavailable", "message": "Check runtime and provider setup"}, "unavailable",
+     {"status": "unavailable", "message": "Check runtime and provider setup"}),
+    ({"status": "ok", "models": [{**MODELS[0], "authMethod": SECRET}], "warnings": []}, "unknown", None),
 ])
-def test_fresh_origin_correlates_then_cleans_response(origin, native, expected):
+def test_fresh_origin_correlates_then_cleans_response(origin, native, expected, compact):
     fresh = origin.with_name("session-fresh")
     fresh.mkdir()
     for name in ("models-context.json", "models-client.lock"):
@@ -112,10 +117,18 @@ def test_fresh_origin_correlates_then_cleans_response(origin, native, expected):
         actual = result(subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr))
         assert actual["status"] == expected
         if expected != "unknown":
-            assert actual == native
+            assert actual == compact
+            assert SECRET not in json.dumps(actual)
         assert not request.exists() and not outcome.exists()
         assert not (origin / request.name).exists()
     finally:
         if process.poll() is None:
             process.kill()
             process.communicate()
+
+
+def test_compact_shape_keeps_thinking_levels_key_when_none_report_levels():
+    helper = runpy.run_path(str(MODULE))
+    plain = {**MODELS[0], "thinkingLevels": []}
+    actual = helper["compact"]({"status": "ok", "models": [plain], "warnings": []})
+    assert actual == {"status": "ok", "models": ["fixture/scope/model"], "thinkingLevels": {}, "warnings": []}
