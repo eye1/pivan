@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
+from kanban_transition import PR_RECORD_FAILURE, PullRequestRecordError, record_task_pull_request
+
 
 NON_ENROLLED_REASON = "workflow identity unavailable and repository is not enrolled"
 
@@ -134,6 +136,9 @@ def main():
         if warning:
             print(warning, file=sys.stderr)
         return
+    if mode == "record":
+        record_task_pull_request(args[0], payload, default_ci="pending")
+        return
     repo, head, base = args[:3]
     if mode == "select":
         item = select_open(payload, repo, head, base)
@@ -145,8 +150,6 @@ def main():
             require(item["state"] == "OPEN" and item["url"] == args[3],
                     "created PR query did not return the expected OPEN PR")
         print(json.dumps(item))
-    elif mode == "state":
-        print(validate_pr(payload, repo, head, base)["state"])
     else:
         raise ValueError("unknown task-pr outcome operation")
 
@@ -154,6 +157,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except PullRequestRecordError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        sys.exit(PR_RECORD_FAILURE)
     except (ValueError, TypeError, KeyError, OSError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         sys.exit(1)

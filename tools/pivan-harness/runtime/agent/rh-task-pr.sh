@@ -30,16 +30,18 @@ Options:
   --title <title>       PR title for a new PR
   --body <text>         Inline PR body for a new PR
   --body-file <path>    PR body file; relative paths use the caller directory
-  --task <path>         Existing Pivan task folder/kanban.json for automatic feature remote-CI registration.
+  --task <path>         Task folder/kanban.json for automatic PR recording and feature CI enrollment.
                         If omitted, a canonical PR body backlink `- Task folder: <path>` is used when present.
   --draft               Create a draft PR
   --view-only           Only query existing PR metadata
-  --dry-run             Print the commands without executing GitHub mutations
+  --dry-run             Print the commands without GitHub calls or task writes
   -h, --help
 
 The helper never passes --json to gh pr create. MERGED history permits a follow-up;
 CLOSED-unmerged, ambiguous metadata and query errors stop before creation.
-View-only can report historical PRs but never registers merged history.
+View-only can report historical PRs but never records PRs or enrolls CI.
+For a created or reused PR, exit 3 means the PR exists but recording failed.
+Inspect the printed PR and manual recovery command; do not repeat creation blindly.
 Recognized non-enrolled CI skips warn successfully unless an enrollment/hosted-CI
 contract requires registration. Other registration failures preserve the PR identity
 and fail: inspect/update that PR rather than blindly creating another.
@@ -240,16 +242,14 @@ RUNTIME_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 OUTCOMES="$RUNTIME_DIR/rh-task-pr-outcomes.py"
 info "Selected repository: $REPO"
 info "Current git status (manual commit boundary check):"
-git -C "$REPO" status --short --branch
+git --no-optional-locks -C "$REPO" status --short --branch
 
-register_feature_remote_ci() {
+record_task_pr_and_register_ci() {
   [ -n "$TASK_PATH" ] || return 0
   json_payload="$1"
   [ -n "$json_payload" ] || return 0
-  if [ ! -f "$TASK_PATH/kanban.json" ]; then
-    printf 'WARNING: task path %s is not eligible for feature remote CI registration: remote CI enrollment is Kanban-only; PR metadata above remains authoritative.\n' "$TASK_PATH" >&2
-    return 0
-  fi
+  printf '%s\n' "$json_payload" | python3 "$OUTCOMES" record "$TASK_PATH"
+  [ -f "$TASK_PATH/kanban.json" ] || return 0
   task_scratch=$(python3 "$RUNTIME_DIR/rh-task-scratch.py" path "$TASK_PATH" --create) || fail "could not resolve root task scratch"
   tmp_json=$(mktemp "$task_scratch/pivan-task-pr.XXXXXX") || fail "could not create temporary PR metadata file"
   printf '%s\n' "$json_payload" >"$tmp_json"
@@ -287,8 +287,6 @@ if [ "$VIEW_ONLY" -eq 1 ]; then
   viewed_json=$(gh pr view "$HEAD" --repo "$REPOSITORY_URL" --json "$PR_JSON_FIELDS") || fail "no existing PR found or query failed for $HEAD"
   existing_json=$(printf '%s\n' "$viewed_json" | python3 "$OUTCOMES" view "$REPOSITORY_URL" "$HEAD" "$BASE") || fail "invalid PR metadata"
   printf '%s\n' "$existing_json"
-  pr_state=$(printf '%s\n' "$existing_json" | python3 "$OUTCOMES" state "$REPOSITORY_URL" "$HEAD" "$BASE")
-  if [ "$pr_state" = OPEN ]; then register_feature_remote_ci "$existing_json"; fi
   checklist_reminder
   exit 0
 fi
@@ -307,7 +305,7 @@ existing_json=$(printf '%s\n' "$history_json" | python3 "$OUTCOMES" select "$REP
 if [ -n "$existing_json" ]; then
   info "Existing PR found for $HEAD"
   printf '%s\n' "$existing_json"
-  register_feature_remote_ci "$existing_json"
+  record_task_pr_and_register_ci "$existing_json"
   info "Update the existing PR body/title with gh pr edit if needed; not creating another PR."
   checklist_reminder
   exit 0
@@ -337,5 +335,5 @@ info "Querying PR metadata by created URL: $created_url"
 created_payload=$(gh pr view "$created_url" --repo "$REPOSITORY_URL" --json "$PR_JSON_FIELDS") || fail "PR exists at $created_url; metadata query failed. Inspect that PR; do not repeat creation."
 created_json=$(printf '%s\n' "$created_payload" | python3 "$OUTCOMES" created "$REPOSITORY_URL" "$HEAD" "$BASE" "$created_url") || fail "PR exists at $created_url; invalid metadata. Inspect that PR; do not repeat creation."
 printf '%s\n' "$created_json"
-register_feature_remote_ci "$created_json"
+record_task_pr_and_register_ci "$created_json"
 checklist_reminder

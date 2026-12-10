@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 
 import required_hosted_checks
 import repo_ci_expectations
+from kanban_transition import PR_RECORD_FAILURE, PullRequestRecordError, record_task_pull_request
 from task_worktree_preflight import classify
 
 FIELDS = "number,url,state,headRefOid,headRefName,baseRefName,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup,mergeCommit,mergedAt"
@@ -276,6 +277,8 @@ def main(argv=None):
                     "      --head <full-sha> --squash\n\n"
                     "Prints JSON. Exit 0 merged and synced (or sync skipped); 1 not merged (inspect the\n"
                     "reason, never blindly retry); 2 merged but primary sync not done.\n"
+                    "Exit 3 means merge confirmed but Kanban PR recording failed; check the independent\n"
+                    "merge and sync results and the manual recovery command on stderr.\n"
                     "If sync.status is awaiting-operational-sync, only the task-state paths listed in\n"
                     "sync.paths are dirty. Let Automatic workspace Git sync persist them if enabled and\n"
                     "able, or persist or resolve them normally. Once clean, rerun for the same PR.")
@@ -290,7 +293,8 @@ def main(argv=None):
                               help=f"merge method: {name}")
     parser.add_argument("--skip-main-sync", action="store_true",
                         help="do not fast-forward the primary checkout after the merge")
-    parser.add_argument("--task", help="Absolute task in the admitted primary workspace (otherwise PIVAN_TASK_PATH)")
+    parser.add_argument("--task", help="Absolute task in the admitted primary workspace for saved CI setup and "
+                                      "automatic merged PR recording (otherwise PIVAN_TASK_PATH)")
     args = parser.parse_args(argv)
     result = {"repository": None, "pr": None, "url": None,
               "merge": {"status": "not-merged", "state": None, "commit": None},
@@ -351,9 +355,24 @@ def main(argv=None):
         result["merge"]["reason"] = str(exc)
         if isinstance(exc, MergeGateRefusal):
             result["merge"]["mergeGate"] = exc.observation
-    print(json.dumps(result, sort_keys=True))
     if result["merge"]["status"] not in {"merged", "already-merged"}:
+        print(json.dumps(result, sort_keys=True))
         return 1
+    task = args.task or os.environ.get("PIVAN_TASK_PATH")
+    record_failed = False
+    if task:
+        evidence = result["merge"].get("hostedChecks")
+        ci = None
+        if evidence is not None:
+            ci = "not expected (hostedCi false)" if evidence.get("hostedNotApplicable") else "success"
+        try:
+            record_task_pull_request(task, pr, ci=ci)
+        except PullRequestRecordError as error:
+            record_failed = True
+            print(f"ERROR: {error}", file=sys.stderr)
+    print(json.dumps(result, sort_keys=True))
+    if record_failed:
+        return PR_RECORD_FAILURE
     return 0 if result["sync"]["status"] in {"updated", "already-current", "skipped-by-option"} else 2
 
 
