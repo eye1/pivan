@@ -487,6 +487,7 @@ class TestFrictionFormatAndRecentEntries(unittest.TestCase):
 - Layer: cli
 - Finding: task-pr --repo . read main; derive the head from the selected worktree.
 - Evidence: PR 1158 needed explicit --head.
+- Cost: Two failed CI rounds.
 - Recurs: epics/E0007-x/T0391-y/friction.md
 """
 
@@ -504,6 +505,7 @@ class TestFrictionFormatAndRecentEntries(unittest.TestCase):
             entry = summary.entries[0]
             self.assertEqual(entry["type"], "tooling-breakdown")
             self.assertEqual(entry["layer"], "cli")
+            self.assertEqual(entry["cost"], "Two failed CI rounds.")
             self.assertIn("T0391", entry["recurs"])
             self.assertEqual(entry["routed_to"], "")
             self.assertEqual(summary.layers, {"cli": 1})
@@ -511,6 +513,9 @@ class TestFrictionFormatAndRecentEntries(unittest.TestCase):
             data = json.loads(mod.render_json(agg))
             self.assertEqual(data["friction_layers"], {"cli": 1})
             self.assertEqual(data["friction_types"], {"tooling-breakdown": 1})
+            self.assertEqual(data["friction_files"][0]["entries"][0]["cost"], "Two failed CI rounds.")
+            self.assertIn("cost: Two failed CI rounds.", mod.render_text(agg))
+            self.assertIn("cost: Two failed CI rounds.", mod.render_markdown(agg))
 
     def test_improvement_entry_parses_next_to_an_old_format_entry(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -530,6 +535,7 @@ class TestFrictionFormatAndRecentEntries(unittest.TestCase):
 - Layer: repo-recipe
 - Finding: One documented smoke command would cover both apps.
 - Evidence: smoke run in session 22.
+- Cost: none (idea)
 - Recurs: none
 """)
             summary = mod.parse_friction_file(f, root)
@@ -538,21 +544,26 @@ class TestFrictionFormatAndRecentEntries(unittest.TestCase):
             self.assertEqual(idea["type"], "improvement")
             self.assertEqual(idea["layer"], "repo-recipe")
             agg = mod.summarize([], Path("/tmp/sessions"), root, friction_files=[summary])
+            agg.recent_friction_entries = mod.recent_friction_entries([f], root, 5)
             data = json.loads(mod.render_json(agg))
             self.assertEqual(data["friction_types"], {"improvement": 1})
+            self.assertEqual(data["recent_friction_entries"][0]["cost"], "none (idea)")
+            self.assertNotIn("cost", data["recent_friction_entries"][1])
             self.assertEqual(agg.friction_entries, 2)
 
     def test_new_format_fields_are_redacted(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             text = self.NEW_FORMAT.replace("cli", "cli ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ1234567890").replace(
-                "epics/E0007-x/T0391-y/friction.md", "admin@example.com")
+                "epics/E0007-x/T0391-y/friction.md", "admin@example.com").replace(
+                "Two failed CI rounds.", "Operator admin@example.com had to intervene.")
             f = self._write(root, "epics/E0005-pivan/T1868-release/friction.md", text)
             entry = mod.parse_friction_file(f, root).entries[0]
-            for key in ("layer", "recurs"):
+            for key in ("layer", "recurs", "cost"):
                 self.assertIn("[redacted]", entry[key])
             self.assertNotIn("ghp_", entry["layer"])
             self.assertNotIn("@example.com", entry["recurs"])
+            self.assertNotIn("@example.com", entry["cost"])
 
     def test_legacy_only_files_keep_the_default_json_shape(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -589,15 +600,18 @@ class TestFrictionFormatAndRecentEntries(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             f = self._write(root, "epics/E0005-pivan/T1868-release/friction.md",
-                            self.NEW_FORMAT.replace("derive the head", "a | b; derive the head"))
+                            self.NEW_FORMAT.replace("Two failed CI rounds.", "Retry of stage a | b."))
             agg = mod.summarize([], Path("/tmp/sessions"), root, friction_files=[mod.parse_friction_file(f, root)])
             agg.recent_friction_entries = mod.recent_friction_entries([f], root, 5)
             md = mod.render_markdown(agg)
             self.assertIn("## Recent friction entries (newest 1)", md)
             self.assertIn("tooling-breakdown / cli", md)
-            self.assertIn("a \\| b", md)
+            self.assertIn("| Finding | Cost | Recurs / routed |", md)
+            self.assertIn("| Retry of stage a \\| b. |", md)
             self.assertNotIn("## Friction files", md)
-            self.assertIn("Recent friction entries (newest 1):", mod.render_text(agg))
+            text = mod.render_text(agg)
+            self.assertIn("Recent friction entries (newest 1):", text)
+            self.assertIn("(cost: Retry of stage a | b.)", text)
 
     def test_cli_session_file_scans_exactly_one_file_and_recent_entries(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -624,6 +638,7 @@ class TestFrictionFormatAndRecentEntries(unittest.TestCase):
             self.assertEqual([s["file"] for s in data["sessions"]], ["selected.jsonl"])
             self.assertEqual(data["sessions"][0]["failures_by_category"], {"read_failure": 1})
             self.assertEqual(data["recent_friction_entries"][0]["layer"], "cli")
+            self.assertEqual(data["recent_friction_entries"][0]["cost"], "Two failed CI rounds.")
 
     def test_cli_rejects_missing_session_file_and_conflicting_sources(self):
         with tempfile.TemporaryDirectory() as tmp:

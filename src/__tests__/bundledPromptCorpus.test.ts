@@ -244,7 +244,16 @@ describe("app-owned prompt corpus", () => {
     expect(definition).toMatch(/\*\*Costly:\*\*[^\n]*operator interruption or correction/);
     expect(definition).toMatch(/\*\*Costly:\*\*[^\n]*correctness, safety, privacy or data risk/);
     expect(definition).toMatch(/tidiness or placement issues where nothing was lost/);
+    expect(definition).toMatch(
+      /single failure or retry resolved quickly in the same session[^\n]*no operator time, wrong result or real risk[^\n]*trace only/,
+    );
+    expect(definition).toMatch(
+      /current task fixes the issue or already owns the fix in its agreed scope[^\n]*trace[^\n]*not in `friction\.md`/,
+    );
+    expect(state).toContain("Every new entry needs a `Cost:` line.");
     expect(state).toMatch(/- Type: [^\n]*\| improvement\n/);
+    expect(state).toMatch(/- Evidence: [^\n]+\n- Cost: <one line: concrete impact or risk[^\n]*>/);
+    expect(state).toContain("`Cost: none (idea)`");
     expect(state).toMatch(
       /`improvement`[^\n]*skips the Avoidable and Costly tests[^\n]*name a Layer/,
     );

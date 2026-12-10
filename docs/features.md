@@ -151,7 +151,7 @@ The **Git** tab shows how the task's branch differs from its base as a whole, fi
 
 ### Friction
 
-When a session meets avoidable process trouble that costs time or effort or poses a real risk, it records it in the task's friction file. Ideas for improvement with no trouble behind them go in the same file as `improvement` entries. Each entry has a **Propose ticket** action that drafts an improvement task. Nothing is created until you approve it.
+Sessions record qualifying process trouble and its cost in the task's friction file. The [friction capture rules](../src-tauri/harness-skills/.agents/skills/task/task-state.md#0-friction--learning-scan-mandatory) explain what belongs in friction or in the trace, and how to record ideas as `improvement` entries. Each entry has a **Propose ticket** action that drafts an improvement task. Nothing is created until you approve it.
 
 ### Tool boundary guard
 

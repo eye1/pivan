@@ -341,6 +341,7 @@ class FrictionEntry:
     type: str = ""
     layer: str = ""
     recurs: str = ""
+    cost: str = ""
 
 
 @dataclass
@@ -360,7 +361,7 @@ class FrictionFileSummary:
 
 FRICTION_HEADING_RE = re.compile(r"^###\s+(.+?)(?:\s+[—-]\s+(.+))?\s*$")
 FRICTION_FIELD_RE = re.compile(
-    r"^-\s*(Scope|Category|Type|Layer|Finding|Evidence|Recurs|Routed to):\s*(.*)\s*$", re.IGNORECASE
+    r"^-\s*(Scope|Category|Type|Layer|Finding|Evidence|Cost|Recurs|Routed to):\s*(.*)\s*$", re.IGNORECASE
 )
 FRICTION_PATH_RE = re.compile(
     r"epics/(?P<epic>E\d{4})-[^/]+/(?P<task>T(?!0000)[0-9]{4})-(?P<slug>[^/]+)/friction\.md$",
@@ -405,6 +406,7 @@ def _blank_friction_fields() -> dict[str, str]:
         "category": "",
         "finding": "",
         "evidence": "",
+        "cost": "",
         "routed_to": "",
         "type": "",
         "layer": "",
@@ -437,6 +439,7 @@ def parse_friction_entries(path: Path, workspace_root: Path,
             category=fields["category"].lower(),
             finding=redact(fields["finding"], snippet_chars),
             evidence=redact(fields["evidence"], snippet_chars),
+            cost=redact(fields["cost"], snippet_chars),
             routed_to=redact(fields["routed_to"], snippet_chars),
             snippet=redact(blob, snippet_chars),
             type=redact(fields["type"], snippet_chars).lower(),
@@ -792,11 +795,11 @@ def _summary_public_dict(summary: AggregateSummary) -> dict[str, Any]:
             if not friction_file.get(optional):
                 friction_file.pop(optional, None)
         for entry in friction_file.get("entries", []):
-            for optional in ("type", "layer", "recurs"):
+            for optional in ("type", "layer", "recurs", "cost"):
                 if not entry.get(optional):
                     entry.pop(optional, None)
     for entry in data.get("recent_friction_entries", []):
-        for optional in ("type", "layer", "recurs"):
+        for optional in ("type", "layer", "recurs", "cost"):
             if not entry.get(optional):
                 entry.pop(optional, None)
     return data
@@ -848,6 +851,7 @@ def render_text(summary: AggregateSummary) -> str:
             lines.append(
                 f"  - {entry['timestamp']} {entry['task_id'] or '?'} [{entry['scope'] or '?'} / "
                 f"{_recent_entry_label(entry)}] {entry['label']}: {entry['finding']}"
+                + (f" (cost: {entry['cost']})" if entry.get("cost") else "")
                 + (f" (recurs: {entry['recurs']})" if entry.get("recurs") else "")
                 + (f" (routed to: {entry['routed_to']})" if entry.get("routed_to") else "")
             )
@@ -869,7 +873,9 @@ def render_text(summary: AggregateSummary) -> str:
             for entry in friction_file.get("entries", [])[:3]:
                 lines.append(
                     f"      - [{entry['scope'] or '?'} / {entry['category'] or '?'}] "
-                    f"{entry['snippet']} (routed to: {entry['routed_to'] or '?'})"
+                    f"{entry['snippet']}"
+                    + (f" (cost: {entry['cost']})" if entry.get("cost") else "")
+                    + f" (routed to: {entry['routed_to'] or '?'})"
                 )
         lines.append("")
     lines.append("Calls by tool:")
@@ -970,8 +976,8 @@ def render_markdown(summary: AggregateSummary) -> str:
         lines.append("")
         lines.append(f"Across {summary.friction_files_scanned} friction files with {summary.friction_entries} entries.")
         lines.append("")
-        lines.append("| When | Task | Scope | Type / layer | Label | Finding | Recurs / routed | File |")
-        lines.append("|---|---|---|---|---|---|---|---|")
+        lines.append("| When | Task | Scope | Type / layer | Label | Finding | Cost | Recurs / routed | File |")
+        lines.append("|---|---|---|---|---|---|---|---|---|")
         for entry in summary.recent_friction_entries:
             cells = [
                 entry["timestamp"],
@@ -980,6 +986,7 @@ def render_markdown(summary: AggregateSummary) -> str:
                 _recent_entry_label(entry),
                 entry["label"],
                 entry["finding"],
+                entry.get("cost") or "—",
                 "; ".join(v for v in (entry.get("recurs"), entry.get("routed_to")) if v) or "—",
                 f"`{entry['file']}`",
             ]
@@ -1002,7 +1009,9 @@ def render_markdown(summary: AggregateSummary) -> str:
             for entry in friction_file.get("entries", [])[:3]:
                 lines.append(
                     f"  - **{entry['scope'] or '?'} / {entry['category'] or '?'}** — "
-                    f"{entry['snippet']} _(routed to: {entry['routed_to'] or '?'})_"
+                    f"{entry['snippet']}"
+                    + (f" _(cost: {entry['cost']})_" if entry.get("cost") else "")
+                    + f" _(routed to: {entry['routed_to'] or '?'})_"
                 )
         lines.append("")
     lines.append("## Calls by tool")
