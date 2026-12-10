@@ -196,6 +196,7 @@ pub fn run() {
             transport::delete_workspace_entry,
             transport::list_all_git_changes,
             transport::observe_git_comparison,
+            transport::observe_change_size,
             transport::read_git_comparison_file,
             transport::read_git_head_file,
             transport::read_git_working_tree_file,

@@ -105,3 +105,7 @@ export async function subscribeWorkspaceGitBackground(
 export function syncWorkspaceHarnessChanges(request: WorkspaceAutoSyncPreference) {
   return invoke<string>("sync_workspace_harness_changes", { request });
 }
+
+export function observeChangeSize(root: string, base: string) {
+  return invoke<unknown>("observe_change_size", { root, base });
+}

@@ -130,7 +130,7 @@ fn sha(root: &Path, reference: &str) -> Result<String, String> {
         ],
     )
 }
-fn root(reader: &NativeDiff<'_>, requested: &str) -> Result<PathBuf, String> {
+pub(super) fn root(reader: &NativeDiff<'_>, requested: &str) -> Result<PathBuf, String> {
     let admitted = reader.admit(requested)?;
     let root = reader
         .root(&admitted)?

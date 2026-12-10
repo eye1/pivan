@@ -51,6 +51,7 @@
   "delete_workspace_entry": ["path"],
   "list_all_git_changes": ["include_clean"],
   "observe_git_comparison": ["root", "base", "refresh_target", "part"],
+  "observe_change_size": ["root", "base"],
   "read_git_comparison_file": ["comparison", "entry"],
   "read_git_head_file": ["path"],
   "read_git_working_tree_file": ["path"],

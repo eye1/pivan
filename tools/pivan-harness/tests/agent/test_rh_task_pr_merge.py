@@ -268,6 +268,39 @@ def test_confirmed_merge_records_exact_head_ci(fixture, existing, hosted):
     assert len(fixture.merges()) == 1
 
 
+def real_git_path(fixture):
+    bin_dir = fixture.root / 'bin-real-git'
+    bin_dir.mkdir()
+    (bin_dir / 'gh').write_text(FAKE_GH)
+    (bin_dir / 'gh').chmod(0o755)
+    (bin_dir / 'git').symlink_to(fixture.real_git)
+    return f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
+
+
+@pytest.mark.parametrize('existing', [True, False])
+def test_confirmed_merge_records_the_change_size_on_the_pr_entry_and_never_fails_the_merge(fixture, existing):
+    path = fixture.kanban(existing=existing)
+    code, result = fixture.invoke('--task', str(fixture.task), '--skip-main-sync', PATH=real_git_path(fixture))
+    assert code == 0, (result, fixture.stderr)
+    assert result['merge']['status'] == 'merged'
+    assert result['changeSize']['record'] == 'recorded'
+    entry = json.loads(path.read_text())['repositories'][0]['pullRequests'][0]
+    assert entry['state'] == 'MERGED' and entry['changeSize']['mergeCommit'] == fixture.head
+    assert entry['changeSize']['baseCommit'] == fixture.before
+    assert entry['changeSize']['totals']['all']['files'] == 1
+    assert any('comment not posted' in line for line in result['changeSize']['warnings'])
+
+
+def test_change_size_failure_leaves_merge_result_and_exit_code_untouched(fixture):
+    path = fixture.kanban(existing=True)
+    code, result = fixture.invoke('--task', str(fixture.task), '--skip-main-sync')
+    assert code == 0, (result, fixture.stderr)
+    assert result['merge']['status'] == 'merged'
+    assert result['changeSize']['record'] == 'failed' and result['changeSize']['warnings']
+    assert 'changeSize' not in json.loads(path.read_text())['repositories'][0]['pullRequests'][0]
+    assert 'WARNING: change-size measurement failed' in fixture.stderr
+
+
 def test_already_merged_without_check_evidence_does_not_invent_ci(fixture):
     path = fixture.kanban()
     code, result = fixture.invoke('--skip-main-sync', MODE='already')

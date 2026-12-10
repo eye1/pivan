@@ -154,6 +154,26 @@ pub(crate) fn observe_git_comparison(
     )
 }
 
+pub(crate) fn observe_change_size(root: String, base: String) -> Result<serde_json::Value, String> {
+    let workspace = current_workspace_root()?;
+    let worktrees = pivan_worktrees_root();
+    let checkout = comparison::root(
+        &inspection::NativeDiff {
+            workspace: &workspace,
+            worktrees: worktrees.as_deref(),
+        },
+        &root,
+    )?;
+    let checkout = checkout.to_str().ok_or("Checkout path is not UTF-8")?;
+    crate::app_operations::call(
+        &workspace,
+        crate::app_operations::Operation::MeasureChangeSize {
+            checkout,
+            base: &base,
+        },
+    )
+}
+
 pub(crate) fn read_git_comparison_file(
     comparison: pivan_domain::git_comparison::GitComparison,
     entry: pivan_domain::git_comparison::ComparisonEntry,

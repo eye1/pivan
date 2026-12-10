@@ -110,6 +110,65 @@ describe("kanban JSON schema v1", () => {
       expect(parseKanbanJsonContent(updated!)?.repositories).toEqual(metadata.repositories);
     },
   );
+  it("round-trips a recorded change-size breakdown and ignores a malformed one", () => {
+    const changeSize = {
+      schemaVersion: 1,
+      baseCommit: "a".repeat(40),
+      mergeCommit: "b".repeat(40),
+      rulesSource: "default",
+      rulesVersion: "default-1",
+      fallback: { used: false, reason: null },
+      truncated: false,
+      totals: {
+        headline: { files: 1, linesAdded: 3, linesRemoved: 1, charsAdded: 20, charsRemoved: 5 },
+        all: { files: 2, linesAdded: 4, linesRemoved: 1, charsAdded: 30, charsRemoved: 5 },
+      },
+      categories: [
+        {
+          id: "production",
+          label: "Production code",
+          headline: true,
+          files: 1,
+          linesAdded: 3,
+          linesRemoved: 1,
+          charsAdded: 20,
+          charsRemoved: 5,
+          languages: [
+            {
+              language: "Rust",
+              files: 1,
+              linesAdded: 3,
+              linesRemoved: 1,
+              charsAdded: 20,
+              charsRemoved: 5,
+            },
+          ],
+        },
+      ],
+      renameCount: 0,
+      binaryFiles: 0,
+      measuredAt: "2026-12-10T12:00:00Z",
+    };
+    const withRecord = (value: unknown) =>
+      makeKanbanMetadata({
+        repositories: [
+          {
+            ...repositories[0],
+            pullRequests: [{ ...repositories[0].pullRequests[0], changeSize: value as never }],
+          },
+        ],
+      });
+    const parsed = parseKanbanJsonContent(validate(withRecord(changeSize)));
+    expect(parsed?.repositories[0].pullRequests[0].changeSize).toEqual(changeSize);
+    const broken = parseKanbanJsonContent(
+      validate(withRecord({ ...changeSize, totals: { headline: null } })),
+    );
+    expect(broken?.repositories[0].pullRequests[0].changeSize).toBeUndefined();
+    const unknownVersion = parseKanbanJsonContent(
+      validate(withRecord({ ...changeSize, schemaVersion: 9 })),
+    );
+    expect(unknownVersion?.repositories[0].pullRequests[0].changeSize).toBeUndefined();
+  });
   it.each([
     {},
     [],

@@ -1,0 +1,112 @@
+export type ChangeSizeCounts = {
+  files: number;
+  linesAdded: number;
+  linesRemoved: number;
+  charsAdded: number;
+  charsRemoved: number;
+};
+
+type ChangeSizeLanguage = ChangeSizeCounts & { language: string };
+
+type ChangeSizeCategory = ChangeSizeCounts & {
+  id: string;
+  label: string;
+  headline: boolean;
+  languages: ChangeSizeLanguage[];
+};
+
+export type ChangeSize = {
+  schemaVersion: 1;
+  baseCommit: string;
+  mergeCommit: string | null;
+  rulesSource: string;
+  rulesVersion: string;
+  fallback: { used: boolean; reason: string | null };
+  truncated: boolean;
+  totals: { headline: ChangeSizeCounts; all: ChangeSizeCounts };
+  categories: ChangeSizeCategory[];
+  renameCount: number;
+  binaryFiles: number;
+};
+
+function object(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("object");
+  return value as Record<string, unknown>;
+}
+
+function text(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) throw new Error("string");
+  return value;
+}
+
+function count(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new Error("number");
+  return value;
+}
+
+function counts(raw: unknown): ChangeSizeCounts {
+  const entry = object(raw);
+  return {
+    files: count(entry.files),
+    linesAdded: count(entry.linesAdded),
+    linesRemoved: count(entry.linesRemoved),
+    charsAdded: count(entry.charsAdded),
+    charsRemoved: count(entry.charsRemoved),
+  };
+}
+
+export function parseChangeSize(value: unknown): ChangeSize | null {
+  try {
+    const item = object(value);
+    if (item.schemaVersion !== 1 || !Array.isArray(item.categories)) return null;
+    const totals = object(item.totals);
+    const fallback = object(item.fallback);
+    const mergeCommit = item.mergeCommit ?? null;
+    if (mergeCommit !== null && typeof mergeCommit !== "string") return null;
+    return {
+      schemaVersion: 1,
+      baseCommit: text(item.baseCommit),
+      mergeCommit,
+      rulesSource: text(item.rulesSource),
+      rulesVersion: text(item.rulesVersion),
+      fallback: {
+        used: fallback.used === true,
+        reason: typeof fallback.reason === "string" ? fallback.reason : null,
+      },
+      truncated: item.truncated === true,
+      totals: { headline: counts(totals.headline), all: counts(totals.all) },
+      categories: item.categories.map((raw) => {
+        const entry = object(raw);
+        if (!Array.isArray(entry.languages)) throw new Error("languages");
+        return {
+          ...counts(entry),
+          id: text(entry.id),
+          label: text(entry.label),
+          headline: entry.headline !== false,
+          languages: entry.languages.map((language) => ({
+            ...counts(language),
+            language: text(object(language).language),
+          })),
+        };
+      }),
+      renameCount: count(item.renameCount ?? 0),
+      binaryFiles: count(item.binaryFiles ?? 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
+const NUMBER = new Intl.NumberFormat("en-US");
+
+export function formatCount(value: number): string {
+  return NUMBER.format(value);
+}
+
+export function formatDelta(added: number, removed: number): string {
+  return `+${NUMBER.format(added)} / −${NUMBER.format(removed)}`;
+}
+
+export function formatDeltaCompact(added: number, removed: number): string {
+  return `+${NUMBER.format(added)}/−${NUMBER.format(removed)}`;
+}

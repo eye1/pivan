@@ -1,3 +1,5 @@
+import type { ChangeSize } from "./changeSize";
+
 export type KanbanGuardrailStatus =
   "not-required" | "not-started" | "running" | "passed" | "failed" | "skipped" | "needs-operator";
 
@@ -29,7 +31,10 @@ type KanbanDeliveryDisposition = {
   reason: string;
 };
 
+export type KanbanChangeSize = ChangeSize & { measuredAt: string };
+
 export type KanbanPullRequest = {
+  changeSize?: KanbanChangeSize;
   deliveryDisposition?: KanbanDeliveryDisposition | null;
   number: number | null;
   url: string | null;

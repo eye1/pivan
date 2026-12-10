@@ -1,3 +1,4 @@
+import type { ChangeSize } from "../../../shared/changeSize";
 import type { GitRepoStatus, MultiRepoGitStatus } from "../../../shared/git";
 import type { KanbanMetadata, KanbanPullRequest, KanbanRepository } from "../../../shared/kanban";
 
@@ -29,6 +30,7 @@ type KanbanBranchPrRecord = {
     ciLabel: string;
     taskLinkLabel: string;
     openRequestKey: string | null;
+    changeSize: ChangeSize | null;
   }>;
 };
 
@@ -124,6 +126,7 @@ function repositoryRecord(
       ciLabel: pr.ci ?? "Not recorded",
       taskLinkLabel: pr.taskLink ?? "—",
       openRequestKey: recordedOpenPullRequest(repo.name, pr, index)?.key ?? null,
+      changeSize: pr.changeSize ?? null,
     })),
   };
 }

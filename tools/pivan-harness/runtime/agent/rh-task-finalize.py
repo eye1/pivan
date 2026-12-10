@@ -320,6 +320,23 @@ def register_base_remote_ci(ctx: FinalizeContext, pr_json: Path | None, result: 
     return True
 
 
+def backstop_change_size(ctx: FinalizeContext, result: FinalizeResult) -> dict | None:
+    if ctx.kanban_path is None:
+        return None
+    try:
+        import pr_change_size_record
+        outcomes = pr_change_size_record.backfill_missing(ctx.task_dir)
+        for outcome in outcomes:
+            for warning in outcome["warnings"]:
+                print(f"WARNING: {warning}", file=sys.stderr)
+            if outcome["record"] == "recorded":
+                result.changed.append("recorded PR change-size breakdown")
+        return json.loads(task_completion.read_regular(ctx.kanban_path))
+    except Exception as exc:  # noqa: BLE001 - never blocks completion
+        print(f"WARNING: change-size backstop failed: {str(exc)[:200]}", file=sys.stderr)
+        return None
+
+
 def dependent_checklists(ctx: FinalizeContext) -> list[Path]:
     epics_dir = ctx.workspace / "epics"
     if not epics_dir.is_dir():
@@ -554,6 +571,7 @@ def finalize(
                     result.changed.append(f"updated {ctx.kanban_path.relative_to(ctx.workspace)}")
                 result.completed_tails.append("kanban")
                 closed = json.loads(task_completion.read_regular(ctx.kanban_path)) if ctx.kanban_path else None
+            closed = backstop_change_size(ctx, result) or closed
             result.pending_tail = "remote-CI enrollment"
             if not register_base_remote_ci(ctx, pr_json, result):
                 if not result.next_action:

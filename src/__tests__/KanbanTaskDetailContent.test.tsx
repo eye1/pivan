@@ -70,6 +70,87 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     },
   );
 
+  it("shows the recorded change-size breakdown per merged PR and nothing for older tasks", () => {
+    const counts = (files: number, added: number, removed: number) => ({
+      files,
+      linesAdded: added,
+      linesRemoved: removed,
+      charsAdded: added * 10,
+      charsRemoved: removed * 10,
+    });
+    const changeSize = {
+      schemaVersion: 1 as const,
+      baseCommit: "a".repeat(40),
+      mergeCommit: "b".repeat(40),
+      rulesSource: "repo@bbbbbbbbbbbb:.pivan/change-size.json",
+      rulesVersion: "1",
+      fallback: { used: true, reason: "rules script: timed out" },
+      truncated: false,
+      totals: { headline: counts(3, 1200, 40), all: counts(4, 3200, 40) },
+      categories: [
+        {
+          ...counts(3, 1200, 40),
+          id: "production",
+          label: "Production code",
+          headline: true,
+          languages: [
+            { ...counts(2, 900, 30), language: "Rust" },
+            { ...counts(1, 300, 10), language: "TypeScript" },
+          ],
+        },
+        {
+          ...counts(1, 2000, 0),
+          id: "generated",
+          label: "Lockfiles / generated",
+          headline: false,
+          languages: [{ ...counts(1, 2000, 0), language: "JSON" }],
+        },
+      ],
+      renameCount: 1,
+      binaryFiles: 0,
+      measuredAt: "2026-12-10T12:00:00Z",
+    };
+    const pr = (number: number, extra = {}) => ({
+      number,
+      url: `https://github.com/o/r/pull/${number}`,
+      state: "MERGED",
+      ci: "success",
+      taskLink: null,
+      ...extra,
+    });
+    const card = detailCard(
+      makeKanbanMetadata({
+        repositories: [
+          {
+            name: "repohub-gui",
+            baseBranch: "main",
+            featureBranch: "e0007-test",
+            deployTarget: null,
+            pullRequests: [pr(7, { changeSize }), pr(8)],
+          },
+        ],
+      }),
+    );
+    const { container } = renderWithProviders(
+      <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+    );
+    const details = container.querySelectorAll(".change-size-details");
+    expect(details).toHaveLength(1);
+    const summary = details[0].querySelector("summary")!;
+    expect(summary).toHaveTextContent(
+      "Change size · 3 files · +1,200 / −40 lines · +12,000 / −400 chars",
+    );
+    expect(details[0]).not.toHaveAttribute("open");
+    fireEvent.click(summary);
+    const table = within(details[0] as HTMLElement).getByRole("table");
+    expect(within(table).getByRole("rowheader", { name: "Rust" })).toBeVisible();
+    expect(within(table).getByRole("rowheader", { name: "Total" })).toBeVisible();
+    expect(within(table).getByText("Not in total")).toBeVisible();
+    expect(
+      within(details[0] as HTMLElement).getByText(/fell back to defaults: rules script: timed out/),
+    ).toBeVisible();
+    expect(within(details[0] as HTMLElement).getByText(/1 renamed, counted once/)).toBeVisible();
+  });
   it.each([0, 1, 2])("boxes each repository context record (%i repositories)", (count) => {
     const repositories = Array.from({ length: count }, (_, index) => ({
       name: `repository-${index}-${"long".repeat(30)}`,

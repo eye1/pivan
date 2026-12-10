@@ -26,9 +26,10 @@ OPERATIONS = {
     "remote-ci.repair-inspect": [],
     "remote-ci.repair-create": ["exact-task-publication"],
     "remote-ci.repair-start": ["repair-start-commitment"],
-    "remote-ci.observe": ["local-ci-evidence"],
+    "remote-ci.observe": ["local-ci-evidence", "pr-change-size-record"],
     "summaries.regenerate": ["generated-summaries"],
     "processes.cleanup-safe": ["safe-stale-process-termination"],
+    "git.change-size": [],
     "storage.disposable-inventory": [],
     "retention.inspect": [],
     "retention.sweep": ["task-local-resource-deletion", "origin-branch-deletion", "system-temp-deletion"],
@@ -43,6 +44,7 @@ PAYLOAD_KEYS = {
     "source-worktree.remove": {"parentPid", "checkout", "expected"},
     "source-worktree.inspect-destructive": {"parentPid", "checkout"},
     "source-worktree.remove-destructive": {"parentPid", "checkout", "expected", "confirmation"},
+    "git.change-size": {"checkout", "base"},
     "task.ready-verify": {"taskPath"},
     "task.ready-inspect": {"taskPath"},
     "task.publication-reconcile": {"requestPath", "origin"},
@@ -123,6 +125,9 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
     workspace = Path(raw).resolve()
     if not ((workspace / "AGENTS.md").is_file() and (workspace / "README.md").is_file() and (workspace / "epics").is_dir()):
         raise ContractError("invalid-request", "Invalid selected workspace (requires AGENTS.md, README.md, epics/)")
+    if operation == "git.change-size":
+        if not Path(payload["checkout"]).is_absolute() or not re.fullmatch(r"[0-9a-f]{40}", payload["base"]):
+            raise ContractError("invalid-request", "An absolute checkout and a full base commit SHA are required")
     if operation == "summaries.regenerate":
         if not re.fullmatch(r"E[0-9]{4}-[A-Za-z0-9_-]+", payload["epic"]) or not re.fullmatch(r"T(?!0000)[0-9]{4}", payload["task"]):
             raise ContractError("invalid-request", "Invalid epic/task identity")
@@ -154,6 +159,8 @@ def validation_pipeline(workspace: Path, repair: bool) -> dict:
 def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) -> dict:
     if operation == "storage.disposable-inventory":
         return load_domain("agent/storage_disposable.py").inventory(workspace)
+    if operation == "git.change-size":
+        return load_domain("agent/pr_change_size.py").measure_worktree(Path(payload["checkout"]), payload["base"])
     if operation.startswith("source-worktree."):
         destructive = operation.endswith("-destructive")
         domain = load_domain("agent/source_worktree_destructive.py" if destructive else "agent/source_worktree_lifecycle.py")

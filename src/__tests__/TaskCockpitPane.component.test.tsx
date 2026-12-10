@@ -114,6 +114,7 @@ vi.mock("../services/git", () => ({
     return { ...value, target: null, branchEntries: [], branchError: "Branch validation pending" };
   },
   readGitComparisonFile: () => gitServiceMocks.readGitComparisonFile(),
+  observeChangeSize: () => new Promise(() => {}),
   listAllGitChanges: () => gitServiceMocks.listAllGitChanges(),
   readGitHeadFile: (path: string) => gitServiceMocks.readGitHeadFile(path),
   readGitWorkingTreeFile: (path: string) => gitServiceMocks.readGitWorkingTreeFile(path),
