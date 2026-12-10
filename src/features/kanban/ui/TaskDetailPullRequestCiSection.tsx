@@ -1,4 +1,6 @@
+import { formatCount, formatDelta, type ChangeSize } from "../../../shared/changeSize";
 import type { KanbanRemoteCi, KanbanRemoteCiRequest } from "../../../shared/kanban";
+import { ChangeSizeTable } from "../../../shared/ui/ChangeSizeTable";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { selectTaskBranchCiResults } from "../../monitoring/state/remoteCiMonitorSelectors";
 import type { KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
@@ -75,6 +77,20 @@ function GitHubPullRequestState({
   return <p>GitHub: {check?.status === "pending" ? "checking…" : "not checked yet"}</p>;
 }
 
+function RecordedChangeSize({ size, label }: { size: ChangeSize; label: string }) {
+  const total = size.totals.headline;
+  return (
+    <details className="change-size-details">
+      <summary>
+        Change size · {formatCount(total.files)} {total.files === 1 ? "file" : "files"} ·{" "}
+        {formatDelta(total.linesAdded, total.linesRemoved)} lines ·{" "}
+        {formatDelta(total.charsAdded, total.charsRemoved)} chars
+      </summary>
+      <ChangeSizeTable size={size} caption={`Change size for ${label}`} />
+    </details>
+  );
+}
+
 function PullRequestEvidenceList({
   repositoryRecords,
   prChecks,
@@ -113,6 +129,12 @@ function PullRequestEvidenceList({
               <GitHubPullRequestState
                 check={prChecks[pr.openRequestKey]}
                 hasReference={Boolean(pr.href?.trim()) || pr.numberLabel !== "—"}
+              />
+            ) : null}
+            {pr.changeSize ? (
+              <RecordedChangeSize
+                size={pr.changeSize}
+                label={`${repo.allocationLabel} ${pr.correlationLabel}`}
               />
             ) : null}
           </li>

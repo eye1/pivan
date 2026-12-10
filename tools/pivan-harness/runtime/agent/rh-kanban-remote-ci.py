@@ -778,7 +778,22 @@ def operation_lock(path: Path, *, name: str = "remote-ci-operation.lock"):
 
 def observe_workspace_result(root: Path, *, refresh_metadata: bool = False) -> dict[str, Any]:
     import branch_health
-    return branch_health.observe(root, refresh_metadata=refresh_metadata)
+    import time
+    started = time.monotonic()
+    result = branch_health.observe(root, refresh_metadata=refresh_metadata)
+    record_merged_change_sizes(root, budget_seconds=min(60.0, 165.0 - (time.monotonic() - started)))
+    return result
+
+
+def record_merged_change_sizes(root: Path, budget_seconds: float = 60.0) -> None:
+    if budget_seconds < 10:
+        return
+    try:
+        import pr_change_size_record
+        for outcome in pr_change_size_record.sweep_merged(root, budget_seconds=budget_seconds):
+            pr_change_size_record.warn(outcome)
+    except Exception as exc:  # noqa: BLE001 - never affects monitoring
+        print(f"WARNING: change-size sweep failed: {str(exc)[:200]}", file=sys.stderr)
 
 
 def observe_workspace(args: argparse.Namespace) -> int:

@@ -101,7 +101,7 @@ def test_monitor_refresh_intent_is_optional_strict_boolean_not_authority(tmp_pat
     assert result['ok'] is (type(value) is bool)
     assert execute.called is (type(value) is bool)
     if result['ok']:
-        assert result['effects'] == ['local-ci-evidence']
+        assert result['effects'] == ['local-ci-evidence', 'pr-change-size-record']
         assert execute.call_args.args[2] == {'refreshMetadata': value}
 
 
@@ -122,6 +122,8 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
         payload = {"runLocator": "exact-protected-run"}
     if operation == "remote-ci.repair-create":
         payload = {"epicPath": str(epic), "selection": "exact-complete-protected-run", "action": "create-only"}
+    if operation == "git.change-size":
+        payload = {"checkout": str(root / "checkout"), "base": "a" * 40}
     if operation == "retention.sweep":
         payload = {"parentPid": str(os.getppid())}
     if operation.startswith("source-worktree."):
@@ -395,7 +397,7 @@ def test_public_observation_is_versioned_preserves_legacy_and_isolates_bad_seed(
     with patch.object(branch_health, 'Provider', side_effect=lambda: Provider(query)):
         for _ in range(2):
             response = app.respond(request(root, 'remote-ci.observe'), 'test')
-            assert response['ok'] and response['effects'] == ['local-ci-evidence']
+            assert response['ok'] and response['effects'] == ['local-ci-evidence', 'pr-change-size-record']
             result = response['result']
             assert result['schemaVersion'] == 2 and result['summary']['enrolledRepositories'] == 1
             assert result['repositories'][0]['eligibility']['state'] == 'active'
@@ -501,3 +503,43 @@ def test_safe_cleanup_preserves_partial_effect_result_without_live_termination(t
     assert result["result"]["errors"] == ["scan unavailable"]
     assert result["result"]["apply"]["errors"] == ["permission denied"]
     apply.assert_called_once_with([], term_timeout=2.0)
+
+
+@pytest.mark.parametrize("payload", [
+    {"checkout": "relative/path", "base": "a" * 40},
+    {"checkout": "/abs/checkout", "base": "main"},
+    {"checkout": "/abs/checkout", "base": "A" * 40},
+    {"checkout": "/abs/checkout"},
+])
+def test_change_size_refuses_unbound_checkouts_and_refs_before_dispatch(tmp_path, payload):
+    root = workspace(tmp_path)
+    with patch.object(app, "execute", side_effect=AssertionError("must not dispatch")):
+        result = app.respond(request(root, "git.change-size", payload), "test")
+    assert result["ok"] is False and result["effects"] == []
+
+
+def test_change_size_measures_the_worktree_read_only(tmp_path):
+    import subprocess
+    root = workspace(tmp_path)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    def git(*args):
+        return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "t@example.invalid")
+    git("config", "user.name", "t")
+    git("config", "commit.gpgsign", "false")
+    (repo / "a.ts").write_text("a\n")
+    git("add", "-A")
+    git("commit", "-qm", "seed")
+    base = git("rev-parse", "HEAD")
+    (repo / "a.ts").write_text("a\nb\n")
+    (repo / "docs").mkdir()
+    (repo / "docs/x.md").write_text("doc\n")
+    before = git("status", "--porcelain")
+    response = app.respond(request(root, "git.change-size", {"checkout": str(repo), "base": base}), "test")
+    assert response["ok"] and response["effects"] == []
+    totals = response["result"]["totals"]["all"]
+    assert (totals["files"], totals["linesAdded"]) == (2, 2)
+    assert response["result"]["mergeCommit"] is None
+    assert git("status", "--porcelain") == before

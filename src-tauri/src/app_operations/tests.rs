@@ -251,6 +251,7 @@ fn rejects_skew_malformed_and_uncorrelated_responses() {
         "workspace.validate",
         "workspace.check-and-repair",
         "summaries.regenerate",
+        "git.change-size",
         "remote-ci.observe",
         "remote-ci.execute-delegation",
         "processes.cleanup-safe",
@@ -508,4 +509,26 @@ fn operations_express_mutation_intent_and_deadlines() {
         json!({"refreshMetadata": true})
     );
     assert_eq!(Operation::Validate.contract().2, Duration::from_secs(10));
+}
+
+#[test]
+fn change_size_is_a_read_only_bounded_operation_with_a_validated_result() {
+    let contract = Operation::MeasureChangeSize {
+        checkout: "/work/repo",
+        base: &"a".repeat(40),
+    }
+    .contract();
+    assert_eq!(contract.0, "git.change-size");
+    assert_eq!(contract.1["checkout"], "/work/repo");
+    assert_eq!(contract.2, Duration::from_secs(60));
+    let valid = json!({"schemaVersion": 1, "totals": {}, "categories": []});
+    assert!(validate_result("git.change-size", &valid).is_ok());
+    for invalid in [
+        json!({}),
+        json!({"schemaVersion": 2, "totals": {}, "categories": []}),
+        json!({"schemaVersion": 1, "totals": [], "categories": []}),
+        json!({"schemaVersion": 1, "totals": {}, "categories": {}}),
+    ] {
+        assert!(validate_result("git.change-size", &invalid).is_err());
+    }
 }

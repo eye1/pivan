@@ -121,7 +121,24 @@
         },
         "state": { "type": ["string", "null"] },
         "ci": { "type": ["string", "null"] },
-        "taskLink": { "type": ["string", "null"] }
+        "taskLink": { "type": ["string", "null"] },
+        "changeSize": { "$ref": "#/$defs/changeSize" }
+      }
+    },
+    "changeSize": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["schemaVersion", "baseCommit", "mergeCommit", "rulesSource", "rulesVersion", "fallback", "totals", "categories", "measuredAt"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "baseCommit": { "type": "string", "minLength": 1 },
+        "mergeCommit": { "type": ["string", "null"] },
+        "rulesSource": { "type": "string", "minLength": 1 },
+        "rulesVersion": { "type": "string", "minLength": 1 },
+        "fallback": { "type": "object" },
+        "totals": { "type": "object" },
+        "categories": { "type": "array", "items": { "type": "object" } },
+        "measuredAt": { "type": "string" }
       }
     },
     "repository": {

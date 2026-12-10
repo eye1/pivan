@@ -2,7 +2,9 @@ import { isCanonicalTaskId } from "../../../lib/taskIdentity";
 import { parseRemoteCiCoverage, parseRemoteCiEnrollmentIdentity } from "./remoteCiIdentityJson";
 import { parseKanbanProvenance } from "./kanbanProvenance";
 import { parseMergeHandoffSession } from "./mergeHandoffSession";
+import { parseChangeSize } from "../../../shared/changeSize";
 import type {
+  KanbanChangeSize,
   KanbanClassification,
   KanbanGuardrail,
   KanbanGuardrailStatus,
@@ -230,6 +232,12 @@ function strings(value: unknown, path: string): string[] {
   return [...value];
 }
 
+function recordedChangeSize(value: unknown): KanbanChangeSize | undefined {
+  const parsed = parseChangeSize(value);
+  const measuredAt = (value as { measuredAt?: unknown } | null)?.measuredAt;
+  return parsed && typeof measuredAt === "string" ? { ...parsed, measuredAt } : undefined;
+}
+
 function pullRequest(value: unknown, path: string): KanbanPullRequest {
   const item = record(value, path);
   requiredKeys(item, PR_KEYS, path);
@@ -253,8 +261,11 @@ function pullRequest(value: unknown, path: string): KanbanPullRequest {
       reason: typedString(disposition.reason, `${dispositionPath}.reason`),
     };
   }
+  const { changeSize: rawChangeSize, ...rest } = item;
+  const changeSize = recordedChangeSize(rawChangeSize);
   return {
-    ...item,
+    ...rest,
+    ...(changeSize ? { changeSize } : {}),
     ...(deliveryDisposition ? { deliveryDisposition } : {}),
     number: number === null ? null : Number(number),
     url,

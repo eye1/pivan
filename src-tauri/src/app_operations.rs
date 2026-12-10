@@ -21,6 +21,10 @@ pub(crate) enum Operation<'a> {
     ObserveRemoteCi {
         refresh_metadata: bool,
     },
+    MeasureChangeSize {
+        checkout: &'a str,
+        base: &'a str,
+    },
     InspectRemoteCiRepair(&'a Value),
     CreateRemoteCiRepair(&'a Value),
     BeginRemoteCiRepair(&'a Value),
@@ -66,6 +70,11 @@ impl Operation<'_> {
                     json!({})
                 },
                 180,
+            ),
+            Self::MeasureChangeSize { checkout, base } => (
+                "git.change-size",
+                json!({"checkout": checkout, "base": base}),
+                60,
             ),
             Self::InspectRemoteCiRepair(selection) => {
                 ("remote-ci.repair-inspect", (*selection).clone(), 180)
@@ -201,6 +210,7 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         | "task.ready-verify"
         | "task.ready-inspect"
         | "retention.inspect"
+        | "git.change-size"
         | "remote-ci.repair-inspect" => &[],
         "remote-ci.repair-create" => &["exact-task-publication"],
         "remote-ci.repair-start" => &["repair-start-commitment"],
@@ -213,7 +223,7 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         "source-worktree.remove" => &["worktree-only-removal"],
         "source-worktree.remove-destructive" => &["destructive-worktree-only-removal"],
         "workspace.check-and-repair" | "summaries.regenerate" => &["generated-summaries"],
-        "remote-ci.observe" => &["local-ci-evidence"],
+        "remote-ci.observe" => &["local-ci-evidence", "pr-change-size-record"],
         "processes.cleanup-safe" => &["safe-stale-process-termination"],
         "task.publication-reconcile" => &["exact-task-publication"],
         _ => return Err("Unknown native app operation".to_string()),
@@ -400,6 +410,11 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                 && value.get("stderr").and_then(Value::as_str).is_some()
         }
         "remote-ci.observe" => pivan_domain::remote_ci::valid_branch_health(value),
+        "git.change-size" => {
+            value.get("schemaVersion").and_then(Value::as_u64) == Some(1)
+                && value.get("totals").is_some_and(Value::is_object)
+                && value.get("categories").is_some_and(Value::is_array)
+        }
         "retention.inspect" | "retention.sweep" => {
             value.get("schemaVersion").and_then(Value::as_u64) == Some(1)
                 && value.get("workspace").and_then(Value::as_str).is_some()

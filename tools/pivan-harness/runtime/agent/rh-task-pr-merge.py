@@ -266,6 +266,19 @@ def sync(repo, repository, base, merge_commit, result):
         result["recovery"] = "Remote merge remains confirmed. Resolve the primary issue, then reinvoke for the same already-merged PR; no blind merge retry."
 
 
+def record_change_size(args, repo, repository, number, commit):
+    try:
+        import pr_change_size_record as record
+        task = args.task or os.environ.get("PIVAN_TASK_PATH")
+        outcome = record.record_merge(task, repository=repository, number=number, merge_commit=commit,
+                                      checkout=repo, strategy=args.strategy)
+        record.warn(outcome)
+        return outcome
+    except Exception as exc:  # noqa: BLE001 - measurement must never fail a confirmed merge
+        print(f"WARNING: change-size measurement failed: {str(exc)[:200]}", file=sys.stderr)
+        return {"record": "failed", "comment": "skipped", "warnings": [str(exc)[:200]]}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="pivan-harness task-pr-merge", allow_abbrev=False,
@@ -342,6 +355,7 @@ def main(argv=None):
             raise Refusal("provider has not confirmed merge; inspect the PR/protection outcome, do not blindly retry")
         commit = pr["mergeCommit"]["oid"]
         result["merge"].update(status="already-merged" if already else "merged", commit=commit)
+        result["changeSize"] = record_change_size(args, repo, repository, number, commit)
         if args.skip_main_sync:
             result["sync"].update(status="skipped-by-option", reason="intentional --skip-main-sync; no sync fetch/update")
         else:

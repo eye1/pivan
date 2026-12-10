@@ -569,6 +569,17 @@ pub(crate) async fn observe_git_comparison(
 }
 
 #[tauri::command]
+pub(crate) async fn observe_change_size(
+    root: String,
+    base: String,
+) -> Result<serde_json::Value, String> {
+    run_git_job("observe_change_size", move || {
+        git_ops::observe_change_size(root, base)
+    })
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn read_git_comparison_file(
     comparison: pivan_domain::git_comparison::GitComparison,
     entry: pivan_domain::git_comparison::ComparisonEntry,

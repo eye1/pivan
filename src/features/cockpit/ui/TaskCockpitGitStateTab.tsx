@@ -19,6 +19,9 @@ import { splitFilePath } from "../../../parsers/path-helpers";
 import { comparisonCategoryPaths, type TaskGitStateView } from "../../git/domain/taskGitState";
 import { sortChangedEntries } from "../../git/domain/changedFileOrder";
 import { useTaskComparisons } from "../../git/hooks/useTaskGitInventory";
+import { useLiveChangeSize, type LiveChangeSize } from "../../git/hooks/useLiveChangeSize";
+import { formatCount, formatDelta } from "../../../shared/changeSize";
+import { ChangeSizeTable } from "../../../shared/ui/ChangeSizeTable";
 import { EmptyState } from "../../../sharedComponents";
 import { fileNavRowProps, navigateFileRowsByArrow } from "./arrowFileNavigation";
 import { TaskCockpitGitDiffPreviewPane } from "./TaskCockpitGitDiffPreviewPane";
@@ -62,6 +65,72 @@ function comparisonReadStatus(context: GitComparisonContext | undefined, view: T
     : (message ??
       (context?.observations.some((o) => o.branchError) ? "Comparison incomplete" : ""));
   return { loading, message, statusMessage, reviewStatus };
+}
+
+function LiveChangeSizePanel({
+  live,
+  repoName,
+}: {
+  live: LiveChangeSize | null;
+  repoName: string;
+}) {
+  if (!live) return null;
+  const size = live.size;
+  const total = size?.totals.headline;
+  return (
+    <details
+      className="change-size-details task-cockpit-change-size"
+      aria-busy={live.status === "loading"}
+    >
+      <summary>
+        Change size
+        {total
+          ? ` · ${formatCount(total.files)} ${total.files === 1 ? "file" : "files"} · ${formatDelta(total.linesAdded, total.linesRemoved)} lines · ${formatDelta(total.charsAdded, total.charsRemoved)} chars`
+          : live.status === "loading"
+            ? " · measuring…"
+            : ""}
+        <span className="change-size-unsaved" title="Measured now from this worktree; not recorded">
+          {" "}
+          · not saved
+        </span>
+        {live.status === "error" ? " · last result" : ""}
+      </summary>
+      {live.status === "error" ? (
+        <p className="change-size-note kanban-error-text" role="status">
+          Could not measure: {live.message}
+        </p>
+      ) : null}
+      {size ? (
+        size.totals.all.files === 0 ? (
+          <p className="change-size-note">No changes against the base.</p>
+        ) : (
+          <ChangeSizeTable size={size} caption={`Live change size for ${repoName}`} />
+        )
+      ) : live.status === "loading" ? (
+        <p className="change-size-note">Measuring…</p>
+      ) : null}
+    </details>
+  );
+}
+
+function RepoChangeSize({
+  observation,
+  repoName,
+  revision,
+  active,
+}: {
+  observation: GitComparison;
+  repoName: string;
+  revision: number;
+  active: boolean;
+}) {
+  const live = useLiveChangeSize(
+    observation.root,
+    observation.target?.mergeBase ?? null,
+    revision,
+    active,
+  );
+  return <LiveChangeSizePanel live={live} repoName={repoName} />;
 }
 
 function groupRows(observation: GitComparison, group: "local" | "branch", visibleCount: number) {
@@ -398,6 +467,12 @@ function TaskCockpitGitStatePanel({
                 </div>
                 {expanded ? (
                   <div className="diff-repo-group-body">
+                    <RepoChangeSize
+                      observation={observation}
+                      repoName={repoName}
+                      revision={context?.revision ?? 0}
+                      active={active}
+                    />
                     {(["local", "branch"] as const).map((group) => {
                       const committed = group === "branch";
                       const { names, available, rows } = groupRows(

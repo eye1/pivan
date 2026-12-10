@@ -599,6 +599,39 @@ reported the state. `merge.reason` still carries the refusal message.
   `awaiting-operational-sync`, `blocked` or `failed` sync. The remote success
   remains real; it was not rolled back.
 
+### PR change-size breakdown
+
+Every confirmed merge gets an informational, AI-free breakdown of what it changed;
+it gates nothing. `pr_change_size.py` measures the base and merge commits with
+plain Git (`-M -w -U0`, an isolated Git directory, no user or repository diff
+config, and an empty attribute source), so the same commit pair always yields the
+same numbers. Whitespace-only edits count nothing, renames are listed once instead
+of as delete plus add, binaries and submodules count as files only, and non-whitespace
+characters sit beside lines. Rows are categories (production, tests, supporting,
+docs, release notes, shipped skills/prompts/scaffold, lockfiles/generated), each
+split by language; lockfiles/generated stay visible but are left out of the headline
+total. A diff over 20 000 files or 64 MiB is marked `truncated`, never silently cut.
+
+A repository may override the built-in rules with `.pivan/change-size.json` in the
+**merged commit**: `schemaVersion: 1`, ordered `rules` (`glob`, `category`, optional
+`language`), `exclude` globs and an optional repo-relative `script` (`.py` or `.sh`).
+The script receives the base and head SHAs, runs in a checkout of the merge tree with
+a minimal environment, a 20 s limit, a 1 MiB output cap and (on macOS) no network, and
+prints `{"schemaVersion": 1, "files": [{"path", "category", "language"}]}` for the
+paths it reclassifies. An invalid rules file or a failing, slow, oversized or
+malformed script falls back to the defaults and the result records
+`fallback: {used: true, reason}`.
+
+`task-pr-merge` (`changeSize` in its JSON), the remote-CI observation (one provider
+lookup per poll, which also covers GitHub auto-merge) and the `task-finalize` backstop
+each call `pr_change_size_record.py`. It stores the result as the optional `changeSize`
+field of the PR entry in `kanban.json` once per base/merge pair, then creates or updates
+the single PR comment carrying `<!-- pivan-change-size:v1 -->`; the PR description is
+never edited. The base is the merge commit's first parent, or `merge~N` for a rebase
+merge that replayed N commits. A missing local checkout, an unfetchable commit or a
+comment failure becomes a warning and leaves the record or comment for the next event;
+it never changes the merge, finalize or monitoring result.
+
 `awaiting-operational-sync` means a check before the local update found only
 classified task-state changes. `sync.paths` lists the repository-relative dirty
 paths. This result is immediate and does not change `HEAD`, the index or the

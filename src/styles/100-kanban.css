@@ -1398,3 +1398,35 @@
 .task-resource-failure {
   color: var(--text-soft);
 }
+
+.change-size-details {
+  margin-top: 4px;
+  font-size: 11px;
+}
+
+.change-size-details > summary {
+  cursor: pointer;
+  color: var(--text-soft);
+  list-style: none;
+}
+
+.change-size-details > summary::before {
+  content: "▸ ";
+}
+
+.change-size-details[open] > summary::before {
+  content: "▾ ";
+}
+
+.change-size-details > summary:focus-visible {
+  outline: 2px solid #8aa8d0;
+  outline-offset: 2px;
+}
+
+.change-size-details:not([open]) > :not(summary) {
+  display: none;
+}
+
+.change-size-details .change-size {
+  margin: 4px 0 0 12px;
+}
