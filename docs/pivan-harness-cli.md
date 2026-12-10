@@ -48,6 +48,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | `task-pr-merge`         | Merge a specific checked PR and safely reconcile the primary checkout.      |
 | `task-ci-wait`          | Observe exact-current-head required CI within a bounded foreground wait.    |
 | `kanban-pr-disposition` | Record descriptive PR delivery intent without executing it.                 |
+| `kanban-pr-record`      | Record or correct one task PR's URL, state and CI without changing task execution state. |
 | `smoke-evidence`        | Record an inspected local smoke screenshot as task evidence (no upload).    |
 
 **Kanban state and diagnostics**
@@ -503,7 +504,7 @@ head branch, then GitHub repository name (including a qualified name), then a so
 row. Missing or ambiguous allocations refuse without inventing a row. The record
 links to the absolute task path and defaults CI to `pending` only if no CI value is
 saved. Exit **3** means the PR exists but recording failed; inspect the printed PR
-and manual `kanban-transition` recovery command rather than repeating creation.
+and run the printed `kanban-pr-record` recovery command after fixing the cause, rather than repeating creation.
 Remote-CI registration follows recording. Non-Kanban tasks retain warning-success.
 For Kanban tasks, only the structured skip
 `workflow identity unavailable and repository is not enrolled` for the intended
@@ -614,7 +615,7 @@ reported the state. `merge.reason` still carries the refusal message.
   remains real; it was not rolled back.
 - Exit **3**: confirmed merge but Kanban PR recording failed. The JSON retains the
   separate `merge` and `sync` outcomes, even if sync also failed. Follow the
-  manual `kanban-transition` recovery command on stderr; do not retry the merge mutation.
+  `kanban-pr-record` recovery command on stderr; do not retry the merge mutation.
 
 `awaiting-operational-sync` means a check before the local update found only
 classified task-state changes. `sync.paths` lists the repository-relative dirty
@@ -780,6 +781,27 @@ records inspected **local-only** evidence; it never stages, commits or uploads i
 Inspect the image before writing `--analysis`, then copy the printed `Local smoke evidence: {...}` record verbatim into task state. It holds task identity, scenario, source revision/dirty state, image reference, capture/inspection outcome, analysis, timestamp, size/hash and a temporary-storage declaration. Images expire with scratch retention; the record stays valid. Malformed input refuses this command only. The session judges smoke adequacy; completion does not certify it. Deprecated `--repo`, `--head` and `--durable-ref` are accepted with a diagnostic but produce no links. `--dry-run` validates without writing.
 
 Both commands ship in the package; the old source scripts are compatibility entry points only.
+
+## PR metadata record
+
+```bash
+pivan-harness kanban-pr-record /absolute/workspace/epics/E0005-pivan/T1280-pr-delivery-soft-feedback \
+  --pr-url https://github.com/eye1/pivan/pull/42 --pr-state MERGED --pr-ci success
+```
+
+Records or corrects one task PR's URL, state and CI in `repositories[*].pullRequests` and
+changes nothing else. `--pr-url` is required and is the identity; `--pr-state` and
+`--pr-ci` are optional patches, so an omitted field keeps its saved value. A new PR
+record needs `--pr-state`. `--repo` (exact repository name) and `--feature-branch`
+select the repository row when matching is ambiguous. Rows are never created.
+
+It works on Done/Complete tasks without reopening them or taking an execution lock.
+Scheduler (including `lastHeartbeat`), lane/substate, transitions, attribution,
+`lastUpdated` and handoff fields stay byte-equal. Ambiguous rows, conflicting PR
+identity, a task outside the selected workspace, a missing `kanban.json`, a
+non-canonical URL and a concurrent or stale write refuse before writing. A failed
+`task-pr` or `task-pr-merge` recording prints this command with the saved repository
+selectors. Run it after the cause is fixed; it never invents a CI value.
 
 ## PR delivery disposition
 
@@ -1819,6 +1841,7 @@ untouched. Keep the task scratch recovery record until the partial is resolved.
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                      | `kanban-json-validate`                                           |
 | Task classification suggestions                | `runtime/agent/rh-kanban-classification-values.py`                              | `kanban-classification-values`                                   |
 | Pivan-native command                           | `runtime/agent/kanban_pr_disposition.py`                                        | `kanban-pr-disposition`                                          |
+| Pivan-native command                           | `runtime/agent/kanban_pr_record.py`                                             | `kanban-pr-record`                                               |
 | Shared advisory, no command of its own         | `runtime/agent/checklist_reminder.py`                                           | used by `kanban-transition`, `trace`, `task-pr`, `task-finalize` |
 | Former source compatibility entry point        | `runtime/agent/kanban_transition.py`                                            | `kanban-transition`                                              |
 | `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                                      | `lock`                                                           |

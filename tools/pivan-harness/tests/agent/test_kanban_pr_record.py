@@ -1,0 +1,166 @@
+from copy import deepcopy
+import json
+import os
+import shlex
+import subprocess
+import sys
+
+import pytest
+from test_attributed_task_completion import completion_task, snapshot
+from test_kanban_v1_extensions import fixture
+from test_rh_task_finalize import HARNESS_ROOT
+import kanban_transition as transition
+import kanban_pr_record as recorder
+
+URL = "https://github.com/eye1/pivan/pull/42"
+
+
+def repository(name="pivan", branch="feature", pull_requests=None):
+    return {"name": name, "baseBranch": "main", "featureBranch": branch, "deployTarget": None,
+            "pullRequests": pull_requests if pull_requests is not None else [
+                {"number": 42, "url": URL, "state": "OPEN", "ci": "failed", "taskLink": None,
+                 "futureField": {"kept": True}}]}
+
+
+def seed(task, repositories=None):
+    """A Done fixture task with rich scheduler and attribution state that must not move."""
+    value = fixture()
+    value["repositories"] = repositories if repositories is not None else [repository(), repository("other", None, [])]
+    value.update(currentLane="Done", substate="Complete")
+    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    (task / ".lock").unlink(missing_ok=True)
+    (task / "kanban.json").write_text(json.dumps(value))
+    return value
+
+
+def invoke(monkeypatch, workspace, *args):
+    monkeypatch.setattr(sys, "argv", ["kanban-pr-record", *args])
+    return recorder.main(str(workspace))
+
+
+def run_cli(package, workspace, *args, env_extra=None):
+    env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_TASK_")}
+    env.update(env_extra or {})
+    return subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(workspace), *args],
+                          env=env, capture_output=True, text=True, timeout=60)
+
+
+def test_state_and_ci_patches_change_only_the_target_pr(completion_task, monkeypatch):
+    workspace, task = completion_task
+    value = seed(task)
+    before = snapshot(task)
+    assert invoke(monkeypatch, workspace, str(task), "--pr-url", URL, "--pr-state", "MERGED",
+                  "--pr-ci", "success") == 0
+    after = json.loads((task / "kanban.json").read_text())
+    expected = deepcopy(value)
+    expected["repositories"][0]["pullRequests"][0].update(
+        state="MERGED", ci="success", taskLink=str(task))
+    assert after == expected
+    assert snapshot(task)["checklist.md"] == before["checklist.md"]
+    assert snapshot(task).get(".lock") == before.get(".lock")
+
+
+def test_ci_only_and_state_only_keep_other_saved_fields(completion_task, monkeypatch):
+    workspace, task = completion_task
+    seed(task)
+    assert invoke(monkeypatch, workspace, str(task), "--pr-url", URL, "--pr-ci", "success") == 0
+    record = json.loads((task / "kanban.json").read_text())["repositories"][0]["pullRequests"][0]
+    assert record == {"number": 42, "url": URL, "state": "OPEN", "ci": "success", "taskLink": str(task),
+                      "futureField": {"kept": True}}
+    assert invoke(monkeypatch, workspace, str(task), "--pr-url", URL, "--pr-state", "MERGED") == 0
+    record = json.loads((task / "kanban.json").read_text())["repositories"][0]["pullRequests"][0]
+    assert (record["state"], record["ci"]) == ("MERGED", "success")
+
+
+def test_identical_patch_is_a_no_op(completion_task, monkeypatch, capsys):
+    workspace, task = completion_task
+    seed(task)
+    assert invoke(monkeypatch, workspace, str(task), "--pr-url", URL, "--pr-state", "OPEN") == 0
+    capsys.readouterr()
+    before = (task / "kanban.json").read_bytes()
+    assert invoke(monkeypatch, workspace, str(task), "--pr-url", URL, "--pr-state", "OPEN") == 0
+    assert (task / "kanban.json").read_bytes() == before
+    assert capsys.readouterr().out.startswith("unchanged ")
+
+
+def test_new_pr_needs_state_and_records_task_link(completion_task, monkeypatch):
+    workspace, task = completion_task
+    value = seed(task)
+    new_url = "https://github.com/eye1/pivan/pull/77"
+    before = (task / "kanban.json").read_bytes()
+    with pytest.raises(SystemExit, match="a new PR record needs a state"):
+        invoke(monkeypatch, workspace, str(task), "--pr-url", new_url)
+    assert (task / "kanban.json").read_bytes() == before
+    assert invoke(monkeypatch, workspace, str(task), "--pr-url", new_url, "--pr-state", "OPEN") == 0
+    expected = deepcopy(value)
+    expected["repositories"][0]["pullRequests"].append(
+        {"number": 77, "url": new_url, "state": "OPEN", "ci": None, "taskLink": str(task)})
+    assert json.loads((task / "kanban.json").read_text()) == expected
+
+
+@pytest.mark.parametrize("failure", ["ambiguous-row", "missing-row", "conflicting-identity",
+                                     "non-canonical-url", "missing-kanban", "foreign-workspace"])
+def test_refusals_leave_bytes_unchanged(completion_task, monkeypatch, failure):
+    workspace, task = completion_task
+    url = URL
+    repositories = None
+    if failure == "ambiguous-row":
+        repositories = [repository(branch=None), repository(branch=None)]
+    if failure == "missing-row":
+        repositories = []
+    if failure == "conflicting-identity":
+        url = "https://github.com/other/pivan/pull/42"
+    if failure == "non-canonical-url":
+        url = "https://github.com/eye1/pivan/pull/42/files"
+    seed(task, repositories)
+    if failure == "missing-kanban":
+        (task / "kanban.json").unlink()
+    before = snapshot(task)
+    target = workspace / "foreign" if failure == "foreign-workspace" else workspace
+    if failure == "foreign-workspace":
+        (workspace / "foreign").mkdir()
+    with pytest.raises(SystemExit):
+        invoke(monkeypatch, target, str(task), "--pr-url", url, "--pr-state", "MERGED")
+    assert snapshot(task) == before
+
+
+def test_stale_write_refuses_and_keeps_competing_bytes(completion_task, monkeypatch):
+    workspace, task = completion_task
+    seed(task)
+    real_write = transition.write_metadata
+
+    def competitor(path, metadata, **kwargs):
+        competing = json.loads(path.read_text())
+        competing["handoffNextAction"] = "written by a competing writer"
+        path.write_text(json.dumps(competing))
+        return real_write(path, metadata, **kwargs)
+
+    monkeypatch.setattr(transition, "write_metadata", competitor)
+    with pytest.raises(SystemExit):
+        invoke(monkeypatch, workspace, str(task), "--pr-url", URL, "--pr-state", "MERGED")
+    competing_bytes = (task / "kanban.json").read_text()
+    assert "written by a competing writer" in competing_bytes
+    assert '"state": "MERGED"' not in competing_bytes
+
+
+def test_recovery_command_names_new_command_and_records_after_fix(completion_task, monkeypatch):
+    workspace, task = completion_task
+    seed(task, [repository(branch=None), repository(branch=None)])
+    with pytest.raises(SystemExit):
+        invoke(monkeypatch, workspace, str(task), "--pr-url", URL, "--pr-state", "MERGED")
+    recovery = transition.pull_request_recovery(task, {"number": 42, "url": URL, "state": "MERGED"}, None, None)
+    assert "kanban-transition" not in recovery
+    command = shlex.split(recovery.split(": ", 1)[1].split("; add", 1)[0])
+    assert command[:2] == ["pivan-harness", "kanban-pr-record"]
+    seed(task)
+    result = run_cli(HARNESS_ROOT, workspace, *command[1:])
+    assert result.returncode == 0, result.stdout + result.stderr
+    saved = json.loads((task / "kanban.json").read_text())["repositories"][0]["pullRequests"][0]
+    assert saved["state"] == "MERGED"
+
+
+def test_cli_dispatches_and_help_names_the_command():
+    result = subprocess.run([sys.executable, str(HARNESS_ROOT / "cli.py"), "help", "kanban-pr-record"],
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert "--pr-url" in result.stdout and "--pr-state" in result.stdout

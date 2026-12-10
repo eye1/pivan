@@ -363,6 +363,8 @@ class TaskPrTest(unittest.TestCase):
                 self.assertIn(f"{REPO_URL}/pull/42", result.stdout)
                 self.assertIn(reason, result.stderr)
                 self.assertIn(f"--pr-url {REPO_URL}/pull/42 --pr-state OPEN", result.stderr)
+                self.assertIn("pivan-harness kanban-pr-record", result.stderr)
+                self.assertNotIn("kanban-transition", result.stderr)
                 self.assertEqual(path.read_bytes(), before)
         self.assertEqual(self.create_count(), 1)
 
