@@ -177,9 +177,13 @@ def retired_task_content(args: list[str], explicit_workspace: str | None) -> int
     return 3
 
 
-def unknown_command(command: str) -> str:
+def suggestions(command: str) -> list[str]:
     known = [name for name in (*COMMANDS, *BUILTINS_WITH_HELP, *BUILTIN_HELP) if name not in NOT_SUGGESTED]
-    matches = difflib.get_close_matches(command, known, n=3, cutoff=0.6)
+    return difflib.get_close_matches(command, known, n=3, cutoff=0.6)
+
+
+def unknown_command(command: str) -> str:
+    matches = suggestions(command)
     lines = [f"{CLI_NAME}: unknown command: {command}"]
     if matches:
         lines.append(f"Did you mean: {', '.join(matches)}?")
