@@ -9,7 +9,7 @@ function hasLocalLink(sentence: string) {
   return [...sentence.matchAll(MARKDOWN_LINK)].some((match) => isLocalTarget(match[3]!));
 }
 
-export function stripMarkdownLinks(text: string) {
+function stripMarkdownLinks(text: string) {
   return text.replace(MARKDOWN_LINK, (_match, _bang: string, label: string) => label);
 }
 

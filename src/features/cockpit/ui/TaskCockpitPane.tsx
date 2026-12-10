@@ -620,7 +620,6 @@ export function TaskCockpitPane() {
         }
         kanbanLaneTitle={cockpitKanbanCard ? getKanbanLaneTitle(cockpitKanbanCard.laneId) : null}
         kanbanMetadata={cockpitKanbanCard?.metadata ?? null}
-        checklistContent={checklistContent}
       />
 
       <TaskCockpitTabs
