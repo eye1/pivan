@@ -26,6 +26,8 @@ Run the real script through a real Git repository and the recording fake `gh` fo
 
 Each test builds its own repository from the shared seed copies; never share a mutable repository between tests. Assert the exit code, the parsed JSON and the effects (refs, files, recorded `gh` argv), not prose.
 
+Test a command's policy in that command's own test file. A dispatcher test such as `test_cli.py` keeps one public dispatch case per command family, not the family's policy.
+
 ## 4. Assert structure; check wording once
 
 Operator-facing text is checked in one `test_operator_wording` table per command, with one row per refusal kind that an operator or agent acts on. No other test matches stderr or message text. When wording changes, one row changes.
