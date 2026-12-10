@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from test_rh_create_task_stub import (
+from harness_kit import (
     HARNESS_ROOT,
     git,
     init_repo_with_remote,

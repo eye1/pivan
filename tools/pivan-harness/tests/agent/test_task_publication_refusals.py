@@ -3,7 +3,7 @@ import tempfile
 
 import pytest
 
-from test_rh_create_task_stub import create_stub, git, init_repo_with_remote, publication_race_environment
+from harness_kit import create_stub, git, init_repo_with_remote, publication_race_environment
 
 
 @pytest.mark.parametrize("mode", [

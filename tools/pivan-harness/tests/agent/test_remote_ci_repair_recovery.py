@@ -8,7 +8,7 @@ from unittest import mock
 
 import pytest
 from remote_ci_repair_fixture import repair as repair, incident as incident, inspect, provider, create, AGENT
-from test_rh_create_task_stub import git
+from harness_kit import git
 from test_remote_ci_protected_no_jobs import no_jobs
 
 

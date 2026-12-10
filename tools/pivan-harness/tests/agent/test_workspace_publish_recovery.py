@@ -153,7 +153,7 @@ def test_redirected_environment_has_no_effect(repository, key):
 
 
 def test_shared_mutation_preserves_admitted_callers_exception_identity(repository, monkeypatch):
-    from test_rh_create_task_stub import load_stub_module
+    from harness_kit import load_stub_module
     stub = load_stub_module()
     root, _ = repository
     monkeypatch.setattr(stub, "WORKSPACE", root)

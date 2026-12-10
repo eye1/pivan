@@ -2,7 +2,7 @@ import importlib.util
 import json
 from pathlib import Path
 
-from test_rh_create_task_stub import HARNESS_ROOT
+from harness_kit import HARNESS_ROOT
 
 
 def test_pending_smoke_waits_for_followup_native_ack(tmp_path, monkeypatch):

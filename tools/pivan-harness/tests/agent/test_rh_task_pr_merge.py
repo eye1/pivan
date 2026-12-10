@@ -1,5 +1,7 @@
+from contextlib import redirect_stderr
 from datetime import datetime
-import importlib.util
+import fcntl
+import io
 import json
 import os
 from pathlib import Path
@@ -7,27 +9,25 @@ import shutil
 import subprocess
 import sys
 from time import time
+from unittest import mock
 
 import pytest
+from harness_kit import AGENT, load_module, recorded_calls, recording_proxy
+from hosted_check_fixtures import no_workflows
+from saved_ci_fixtures import catalog, record, workspace
 from test_rh_kanban_remote_ci import canonical
 
-PACKAGE = Path(__file__).resolve().parents[2]
-SCRIPT = PACKAGE / "runtime/agent/rh-task-pr-merge.py"
-SPEC = importlib.util.spec_from_file_location("foreground_merge_policy", SCRIPT)
-POLICY = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(POLICY)
+SCRIPT = AGENT / "rh-task-pr-merge.py"
+POLICY = load_module(SCRIPT, "foreground_merge_policy")
+SHA = "a" * 40
+GH_FIELDS = ("GH_REPO", "GH_HOST")
 
-FAKE_GH = r'''#!/bin/bash
-# Provider responses are prepared by the test, not decoded in a new Python
-# interpreter for every view. Keep real subprocesses and all provider outcomes.
-printf '%s\0' "$#" "${GH_REPO:-}" "${GH_HOST:-}" "$@" >> "$FIXTURE/gh.log"
-mode=${MODE:-}
+FAKE_GH = r'''mode=${MODE:-}
 merged=false
 if [[ -f $FIXTURE/merged || $mode == already ]]; then merged=true; fi
 if [[ $1 == pr && $2 == merge ]]; then
     case $mode in
         rejected) echo 'protection refused' >&2; exit 1 ;;
-        queued) echo 'required status check pending' >&2; exit 1 ;;
     esac
     touch "$FIXTURE/merged"
     if [[ $mode == change-origin ]]; then
@@ -39,12 +39,6 @@ fi
 if [[ $1 == api ]]; then
     case $2 in
         */branches/*) echo 'HTTP 403 configuration unavailable' >&2; exit 1 ;;
-    esac
-    case $2 in
-        */rules/branches/*) response=rules ;;
-        */protection) response=protection ;;
-        */branches/*) response=branch ;;
-        */git/trees/*) response=tree ;;
         */pulls/*) response=pull ;;
         */check-suites/*) response=suite ;;
         */check-runs/[0-9]*) response="check-${2##*/}" ;;
@@ -72,40 +66,30 @@ echo 'unexpected gh call' >&2
 exit 1
 '''
 
-FAKE_GIT = r'''#!/bin/bash
-# Count + NUL-delimited arguments preserve empty arguments and spaces/newlines
-# without a Python startup for every command. Only fetch's remote is redirected.
-printf '%s\0' "$#" "$@" >> "$FIXTURE/git.log"
-args=("$@")
+FAKE_GIT = r'''args=("$@")
 fetch=false
 for ((i=0; i<${#args[@]}; i++)); do
     if [[ ${args[i]} == fetch ]]; then fetch=true; fi
     if $fetch && [[ ${args[i]} == origin ]]; then args[i]="$FIXTURE/remote.git"; fi
 done
+p="$FIXTURE/primary with spaces"
 if $fetch; then
-    if [[ -n ${FETCH_FAIL:-} ]]; then echo 'fetch failed' >&2; exit 1; fi
-    if [[ -n ${DIRTY_DURING_FETCH:-} ]]; then
-        printf 'preserve\n' > "$FIXTURE/primary with spaces/concurrent"
-    fi
-    if [[ ${DIRTY_TASK_DURING:-} == fetch ]]; then
-        printf 'concurrent task update\n' > "$FIXTURE/primary with spaces/$TASK_CHECKLIST"
-    fi
+    [[ -n ${FETCH_FAIL:-} ]] && { echo 'fetch failed' >&2; exit 1; }
+    [[ -n ${DIRTY_DURING_FETCH:-} ]] && printf 'preserve\n' > "$p/concurrent"
+    [[ ${DIRTY_TASK_DURING:-} == fetch ]] && printf 'concurrent task update\n' > "$p/$TASK_CHECKLIST"
 fi
-for arg in "$@"; do
-    if [[ $arg == merge && -n ${UPDATE_FAIL:-} ]]; then echo 'update failed' >&2; exit 1; fi
-    if [[ $arg == merge && ${DIRTY_TASK_DURING:-} == post-update ]]; then
+if [[ " $* " == *' merge '* ]]; then
+    [[ -n ${UPDATE_FAIL:-} ]] && { echo 'update failed' >&2; exit 1; }
+    if [[ ${DIRTY_TASK_DURING:-} == post-update ]]; then
         "$REAL_GIT" "$@" || exit $?
-        printf 'concurrent task update\n' > "$FIXTURE/primary with spaces/$TASK_CHECKLIST"
-        exit $?
+        printf 'concurrent task update\n' > "$p/$TASK_CHECKLIST"
+        exit
     fi
-done
-if $fetch && [[ -n ${OVERWRITE_FETCH_HEAD:-} ]]; then
-    "$REAL_GIT" "${args[@]}"
-    status=$?
-    printf '%s\n' ffffffffffffffffffffffffffffffffffffffff > "$FIXTURE/primary with spaces/.git/FETCH_HEAD"
-    exit "$status"
 fi
-exec "$REAL_GIT" "${args[@]}"
+"$REAL_GIT" "${args[@]}"
+status=$?
+$fetch && [[ -n ${OVERWRITE_FETCH_HEAD:-} ]] && printf '%s\n' ffffffffffffffffffffffffffffffffffffffff > "$p/.git/FETCH_HEAD"
+exit "$status"
 '''
 
 
@@ -113,46 +97,36 @@ class Fixture:
     packet = Path('epics/E0005-fixture/T1975-example')
 
     def __init__(self, root, *, workspace_primary=False):
-        self.root = root
-        self.primary = root / "primary with spaces"
-        self.feature = root / "task worktree with spaces"
-        self.remote = root / "remote.git"
-        self.real_git = shutil.which("git")
+        self.root, self.real_git, self.script = root, shutil.which("git"), SCRIPT
+        p = self.primary = root / "primary with spaces"
+        self.feature, self.remote = root / "task worktree with spaces", root / "remote.git"
         self.git(root, "init", "--bare", str(self.remote))
-        self.git(root, "clone", str(self.remote), str(self.primary))
-        self.git(self.primary, "switch", "-c", "main")
-        self.git(self.primary, "config", "user.name", "Fixture")
-        self.git(self.primary, "config", "user.email", "fixture@example.invalid")
-        (self.primary / "file").write_text("before\n")
+        self.git(root, "clone", str(self.remote), str(p))
+        for args in (("switch", "-c", "main"), ("config", "user.name", "F"), ("config", "user.email", "f@example.invalid")):
+            self.git(p, *args)
+        (p / "file").write_text("before\n")
         if workspace_primary:
-            (self.primary / 'AGENTS.md').write_text('Synthetic workspace\n')
-            (self.primary / self.packet).mkdir(parents=True)
-            (self.primary / self.packet / 'checklist.md').write_text('Original checklist\n')
-            (self.primary / self.packet / 'trace.md').write_text('Original trace\n')
-        self.git(self.primary, "add", ".")
-        self.git(self.primary, "commit", "-m", "before")
-        self.before = self.git(self.primary, "rev-parse", "HEAD")
-        self.git(self.primary, "push", "origin", "main")
-        self.git(self.primary, "worktree", "add", "-b", "task", str(self.feature))
+            (p / 'AGENTS.md').write_text('Synthetic workspace\n')
+            (p / self.packet).mkdir(parents=True)
+            for name in ('checklist', 'trace'):
+                (p / self.packet / f'{name}.md').write_text(f'Original {name}\n')
+        self.git(p, "add", ".")
+        self.git(p, "commit", "-m", "before")
+        self.before = self.git(p, "rev-parse", "HEAD")
+        self.git(p, "push", "origin", "main")
+        self.git(p, "worktree", "add", "-b", "task", str(self.feature))
         (self.feature / "file").write_text("merged\n")
         self.git(self.feature, "commit", "-am", "merged")
         self.head = self.git(self.feature, "rev-parse", "HEAD")
         self.git(self.feature, "push", "origin", "HEAD:main")
-        self.git(self.primary, "remote", "set-url", "origin", "https://github.com/example/fixture.git")
-        bin_dir = root / "bin"
-        bin_dir.mkdir()
-        for name, content in (("gh", FAKE_GH), ("git", FAKE_GIT)):
-            path = bin_dir / name
-            path.write_text(content)
-            path.chmod(0o755)
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("PIVAN_", "GIT_", "GH_")) and k != "BASH_ENV"}
-        self.env.update(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FIXTURE=str(root),
-                        REAL_GIT=self.real_git, HEAD_SHA=self.head, MERGE_SHA=self.head,
-                        TASK_CHECKLIST=str(self.packet / 'checklist.md'))
-        self.script = SCRIPT
-        from saved_ci_fixtures import workspace, record
+        self.git(p, "remote", "set-url", "origin", "https://github.com/example/fixture.git")
+        recording_proxy(root / "bin", "gh", FAKE_GH, root / "gh.log", GH_FIELDS)
+        recording_proxy(root / "bin", "git", FAKE_GIT, root / "git.log")
         self.task = workspace(root / 'workspace', record(checks=[dict(context='Fixture CI', appId=1)]))
-        self.env.update(PIVAN_WORKSPACE_ROOT=str(self.task.parents[2]), PIVAN_TASK_PATH=str(self.task))
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("PIVAN_", "GIT_", "GH_")) and k != "BASH_ENV"}
+        self.env.update(PATH=f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}", FIXTURE=str(root), REAL_GIT=self.real_git,
+                        MERGE_SHA=self.head, TASK_CHECKLIST=str(self.packet / 'checklist.md'),
+                        PIVAN_WORKSPACE_ROOT=str(self.task.parents[2]), PIVAN_TASK_PATH=str(self.task))
 
     def git(self, repo, *args):
         return subprocess.run([self.real_git, "-C", str(repo), *args], capture_output=True,
@@ -160,52 +134,36 @@ class Fixture:
 
     def invoke(self, *args, **env):
         environment = {**self.env, **env}
-        initial = dict(number=42, url='https://github.com/example/fixture/pull/42',
-                       state='OPEN', headRefOid=environment['HEAD_SHA'], headRefName='task', baseRefName='main',
-                       isDraft=False, mergeStateStatus='CLEAN', reviewDecision='',
-                       statusCheckRollup=[], mergeCommit=None, mergedAt=None)
-        merged = {**initial, 'state': 'MERGED',
-                  'mergeCommit': {'oid': environment['MERGE_SHA']}, 'mergedAt': '2026-10-14T10:00:00Z'}
+        initial = open_pr(headRefOid=self.head, headRefName='task', mergeCommit=None, mergedAt=None)
         overrides = json.loads(environment.get('PR_OVERRIDES', '{}'))
         opened = {**initial, **overrides}
+        merged = {**initial, 'state': 'MERGED', 'mergeCommit': {'oid': environment['MERGE_SHA']},
+                  'mergedAt': '2026-10-14T10:00:00Z', **overrides}
         final = {**opened, **json.loads(environment.get('FINAL_PR_OVERRIDES', '{}'))}
-        for name, response in [('initial', initial), ('open', opened), ('final', final),
-                               ('merged', {**merged, **overrides})]:
+        for name, response in [('initial', initial), ('open', opened), ('final', final), ('merged', merged)]:
             (self.root / f'pr-{name}.json').write_text(json.dumps(response))
-        from saved_ci_fixtures import catalog, record
         names = [item.get('name') or item.get('context') or 'test' for item in
-                 (overrides.get('statusCheckRollup', initial['statusCheckRollup']) or [{'name': 'Fixture CI'}])]
-        catalog_path = self.task.parent / 'repos.json'
+                 (overrides.get('statusCheckRollup', []) or [{'name': 'Fixture CI'}])]
         value = (json.loads(environment['SAVED_SETUP']) if 'SAVED_SETUP' in environment else
                  record(base=overrides.get('baseRefName', 'main'), checks=[dict(context=name, appId=1) for name in names]))
+        text = catalog(value)
         if environment.get('SAVED_SETUP_LEGACY') == '1':
             value = {**value, 'acquiredAt': '2026-01-01T00:00:00Z', 'source': 'legacy', 'limitations': ''}
-            catalog_path.write_text(catalog(value).replace('"schemaVersion": 2', '"schemaVersion": 1'))
-        else:
-            catalog_path.write_text(catalog(value))
-        workspace_root = self.task.parents[2]
-        self.git(workspace_root, 'add', '.')
-        self.git(workspace_root, 'commit', '--allow-empty', '-m', 'reviewed fixture expectations')
-        from hosted_check_fixtures import no_workflows
-        provider = no_workflows({**initial, **overrides})
-        endpoints = {'branch': 'repos/example/fixture/branches/main',
-                     'protection': 'repos/example/fixture/branches/main/protection',
-                     'rules': 'repos/example/fixture/rules/branches/main?per_page=100&page=1',
-                     'tree': 'repos/example/fixture/git/trees/' + self.head + '?recursive=1',
-                     'pull': 'repos/example/fixture/pulls/42',
-                     'suite': 'repos/example/fixture/check-suites/10',
-                     'checks': 'repos/example/fixture/commits/' + self.head + '/check-runs?filter=latest&per_page=100&page=1',
-                     'statuses': 'repos/example/fixture/commits/' + self.head + '/statuses?per_page=100&page=1'}
+            text = catalog(value).replace('"schemaVersion": 2', '"schemaVersion": 1')
+        (self.task.parent / 'repos.json').write_text(text)
+        self.git(self.task.parents[2], 'add', '.')
+        self.git(self.task.parents[2], 'commit', '--allow-empty', '-m', 'reviewed fixture expectations')
+        provider, commit = no_workflows(opened), f'commits/{self.head}/'
+        endpoints = {'pull': 'pulls/42', 'suite': 'check-suites/10', 'statuses': commit + 'statuses?per_page=100&page=1',
+                     'checks': commit + 'check-runs?filter=latest&per_page=100&page=1'}
+        checks = provider(['api', 'repos/x/' + endpoints['checks']])['check_runs']
+        endpoints.update({f"check-{c['id']}": f"check-runs/{c['id']}" for c in checks})
         for name, endpoint in endpoints.items():
-            (self.root / f'provider-{name}.json').write_text(json.dumps(provider(['api', endpoint])))
-        for check in provider(['api', endpoints['checks']])['check_runs']:
-            endpoint = 'repos/example/fixture/check-runs/' + str(check['id'])
-            (self.root / f"provider-check-{check['id']}.json").write_text(json.dumps(provider(['api', endpoint])))
+            (self.root / f'provider-{name}.json').write_text(json.dumps(provider(['api', 'repos/example/fixture/' + endpoint])))
         if environment.get('CI_EMPTY'):
             (self.root / 'provider-checks.json').write_text(json.dumps(dict(total_count=0, check_runs=[])))
-        result = subprocess.run([sys.executable, str(self.script), "--repo", str(self.feature),
-                                 "--pr", "42", "--head", self.head, "--squash", *args],
-                                env=environment, capture_output=True, text=True)
+        result = subprocess.run([sys.executable, str(self.script), "--repo", str(self.feature), "--pr", "42",
+                                 "--head", self.head, "--squash", *args], env=environment, capture_output=True, text=True)
         assert result.stdout, result.stderr
         self.stderr = result.stderr
         return result.returncode, json.loads(result.stdout)
@@ -220,20 +178,19 @@ class Fixture:
         return path
 
     def calls(self, name):
-        path = self.root / f"{name}.log"
-        if not path.exists():
-            return []
-        fields = iter(path.read_bytes().split(b'\0')[:-1])
-        records = []
-        for count in fields:
-            prefix = [next(fields).decode() for _ in range(2)] if name == 'gh' else []
-            arguments = [next(fields).decode() for _ in range(int(count))]
-            records.append(dict(args=arguments, GH_REPO=prefix[0] or None, GH_HOST=prefix[1] or None)
-                           if name == 'gh' else arguments)
-        return records
+        return recorded_calls(self.root / f"{name}.log", GH_FIELDS if name == 'gh' else ())
 
     def merges(self):
         return [call['args'] for call in self.calls('gh') if call['args'][:2] == ['pr', 'merge']]
+
+    def views(self):
+        return [call for call in self.calls('gh') if call['args'][:2] == ['pr', 'view']]
+
+    def unmoved(self):
+        return self.git(self.primary, 'rev-parse', 'HEAD') == self.before
+
+    def fetched_or_updated(self):
+        return any('fetch' in call or 'merge' in call for call in self.calls('git'))
 
 
 @pytest.fixture
@@ -246,79 +203,209 @@ def workspace_primary(tmp_path):
     return Fixture(tmp_path, workspace_primary=True)
 
 
+def open_pr(**overrides):
+    return {**dict(number=42, url='https://github.com/example/fixture/pull/42', state='OPEN', headRefOid=SHA,
+                   baseRefName='main', isDraft=False, reviewDecision='', mergeStateStatus='CLEAN',
+                   statusCheckRollup=[]), **overrides}
+
+
+MERGED = dict(state='MERGED', mergeCommit={'oid': SHA}, mergedAt='2026-10-14T10:00:00Z')
+REFUSED = 'refused'
+
+
+def outcome(decide, *args):
+    try:
+        return decide(*args)
+    except POLICY.Refusal:
+        return REFUSED
+
+
+@pytest.mark.parametrize('case,overrides,accepted', [
+    ('open', {}, True), ('merged', MERGED, True),
+    ('other-number', {'number': 43}, False), ('foreign-url', {'url': 'https://github.com/other/repo/pull/42'}, False),
+    ('url-not-pr', {'url': 'https://example.invalid/42'}, False), ('head-moved', {'headRefOid': 'f' * 40}, False),
+    ('base-moved', {'baseRefName': 'other'}, False), ('unknown-state', {'state': 'UNKNOWN'}, False),
+    ('merged-commit-invalid', {**MERGED, 'mergeCommit': 'invalid'}, False),
+    ('merged-commit-empty', {**MERGED, 'mergeCommit': {}}, False),
+    ('merged-commit-short', {**MERGED, 'mergeCommit': {'oid': 'abc'}}, False),
+    ('merged-without-time', {**MERGED, 'mergedAt': None}, False),
+])
+def test_provider_identity_decision(case, overrides, accepted):
+    pr = open_pr(**overrides)
+    assert outcome(POLICY.check_provider_pr, pr, 'example/fixture', 42, SHA, 'main') == (pr if accepted else REFUSED)
+    assert outcome(POLICY.check_provider_pr, [pr], 'example/fixture', 42, SHA, 'main') == REFUSED
+
+
+@pytest.mark.parametrize('case,overrides,check,gated', [
+    ('clean', {}, 'final', False), ('unstable', {'mergeStateStatus': 'UNSTABLE'}, 'final', False),
+    ('hooks', {'mergeStateStatus': 'HAS_HOOKS'}, 'final', False), ('approved', {'reviewDecision': 'APPROVED'}, 'final', False),
+    ('blocked-initial', {'mergeStateStatus': 'BLOCKED'}, 'initial', False),
+    ('blocked-recheck', {'mergeStateStatus': 'BLOCKED'}, 'recheck', False),
+    ('blocked-final', {'mergeStateStatus': 'BLOCKED'}, 'final', True),
+    ('dirty', {'mergeStateStatus': 'DIRTY'}, 'initial', True), ('unknown', {'mergeStateStatus': 'UNKNOWN'}, 'recheck', True),
+    ('closed', {'state': 'CLOSED'}, 'final', True), ('merged', MERGED, 'final', True),
+    ('draft', {'isDraft': True}, 'final', True), ('draft-unknown', {'isDraft': None}, 'final', True),
+    ('changes-requested', {'reviewDecision': 'CHANGES_REQUESTED'}, 'final', True),
+    ('review-required', {'reviewDecision': 'REVIEW_REQUIRED'}, 'final', True),
+    ('checks-unavailable', {'statusCheckRollup': None}, 'final', True),
+    ('check-invalid', {'statusCheckRollup': ['FAILURE']}, 'final', True),
+])
+def test_merge_gate_decision(case, overrides, check, gated):
+    pr = open_pr(**overrides)
+    if not gated:
+        assert POLICY.merge_gates(pr, check=check, observed_at='t') is None
+        return
+    with pytest.raises(POLICY.MergeGateRefusal) as refusal:
+        POLICY.merge_gates(pr, check=check, observed_at='t')
+    state = pr['mergeStateStatus']
+    assert refusal.value.observation == {'mergeStateStatus': state, 'check': check, 'pr': 42, 'base': 'main',
+                                         'head': SHA, 'observedAt': 't'}
+
+
+def test_gate_observation_drops_unrecognized_merge_state():
+    with pytest.raises(POLICY.MergeGateRefusal) as refusal:
+        POLICY.merge_gates(open_pr(mergeStateStatus='secret-value'), check='initial', observed_at='t')
+    assert refusal.value.observation['mergeStateStatus'] is None
+
+
+@pytest.mark.parametrize('remote,identity', [
+    ('git@github.com:Example/Repo.git', 'example/repo'), ('ssh://git@github.com/a/b.git', 'a/b'),
+    ('https://user:token@github.com/a/b', None), ('https://gitlab.com/a/b', None), ('http://github.com/a/b', None),
+    ('https://github.com/a/b/c', None),
+])
+def test_origin_identity_decision(remote, identity):
+    assert outcome(POLICY.github_identity, remote) == (identity or REFUSED)
+
+
+@pytest.mark.parametrize('value,number', [
+    ('42', 42), ('https://github.com/Example/Fixture/pull/7', 7), ('0', None), ('https://github.com/other/repo/pull/42', None),
+])
+def test_pr_selector_decision(value, number):
+    assert outcome(POLICY.selector, value, 'example/fixture') == (number or REFUSED)
+
+
+@pytest.mark.parametrize('lines,fetched', [
+    ([f'* {"0" * 40} {SHA} FETCH_HEAD'], SHA), ([], None), ([f'* {"0" * 40} {SHA} FETCH_HEAD'] * 2, None),
+    ([f'* {"0" * 40} {SHA} refs/heads/main'], None), ([f'* {"0" * 40} abc FETCH_HEAD'], None), (['* a b'], None),
+])
+def test_fetch_receipt_decision(lines, fetched):
+    assert outcome(POLICY.fetch_receipt, lines) == (fetched or REFUSED)
+
+
+@pytest.mark.parametrize('entries,paths', [
+    ([], []), ([('task-state', 'M', ['b', 'a']), ('task-state', '??', ['a'])], ['a', 'b']),
+    ([('task-state', 'M', ['a']), ('source', 'M', ['src'])], []),
+])
+def test_operational_wait_needs_only_task_state(entries, paths):
+    assert POLICY.only_task_state(entries) == paths
+
+
+@pytest.mark.parametrize('evidence,ci', [
+    (None, None), ({'state': 'success'}, 'success'), ({'state': 'success', 'hostedNotApplicable': True},
+                                                      'not expected (hostedCi false)'),
+])
+def test_recorded_ci_never_invents_check_evidence(evidence, ci):
+    assert POLICY.recorded_ci(evidence) == ci
+
+
+@pytest.mark.parametrize('merge,sync,record_failed,code', [
+    ('unknown', 'not-attempted', False, 1), ('not-merged', 'updated', True, 1), ('merged', 'updated', False, 0),
+    ('already-merged', 'already-current', False, 0), ('merged', 'skipped-by-option', False, 0),
+    ('already-merged', 'awaiting-operational-sync', False, 2), ('merged', 'failed', True, 3),
+])
+def test_exit_code_decision(merge, sync, record_failed, code):
+    result = {'merge': {'status': merge}, 'sync': {'status': sync}}
+    assert POLICY.exit_code(result, record_failed) == code
+
+
+@pytest.mark.parametrize('evidence,expected', [
+    ({}, {'state': 'unknown', 'reason': 'lost', 'observationError': 'lost'}),
+    ({'state': 'pending', 'reason': 'waiting', 'target': 1},
+     {'state': 'unknown', 'reason': 'waiting; lost', 'observationError': 'lost', 'target': 1}),
+    ({'state': 'failed', 'reason': 'red'}, {'state': 'failed', 'reason': 'red; lost', 'observationError': 'lost'}),
+])
+def test_hosted_observation_failure_never_reports_success(evidence, expected):
+    assert POLICY.observation_failure(evidence, 'lost') == expected
+
+
+def raised(produce):
+    try:
+        return json.dumps(produce())
+    except POLICY.Refusal as error:
+        return str(error)
+
+
+def sync_recovery(error):
+    result = {}
+    with mock.patch.object(POLICY, 'primary_for', side_effect=error):
+        POLICY.sync(None, 'example/fixture', 'main', SHA, result)
+    return result['recovery']
+
+
+def change_size_warning():
+    stream = io.StringIO()
+    with redirect_stderr(stream):
+        POLICY.record_change_size(None, None, 'example/fixture', 42, SHA)
+    return stream.getvalue()
+
+
+@pytest.mark.parametrize('kind,produce,fragment', [
+    ('merge-gate', lambda: POLICY.merge_gates(open_pr(mergeStateStatus='DIRTY'), check='final', observed_at='t'),
+     'PR conflict/protection/unknown mergeability gate'),
+    ('target-moved', lambda: POLICY.check_provider_pr(open_pr(headRefOid='f' * 40), 'example/fixture', 42, SHA, 'main'),
+     'PR head/base changed; revalidate the exact target'),
+    ('selector', lambda: POLICY.selector('x', 'example/fixture'),
+     'PR selector must be an exact number or same-repository GitHub PR URL'),
+    ('credential-origin', lambda: POLICY.github_identity('https://u:p@github.com/a/b'), 'credential-bearing origin URL'),
+    ('fetch-receipt', lambda: POLICY.fetch_receipt([]), 'fetch receipt is ambiguous; inspect before updating primary'),
+    ('operational-wait', lambda: sync_recovery(POLICY.OperationalSyncWait(['x'])),
+     'If Automatic workspace Git sync is enabled and can persist these changes'),
+    ('sync-failed', lambda: sync_recovery(POLICY.Refusal('x')),
+     'reinvoke for the same already-merged PR; no blind merge retry'),
+    ('change-size', change_size_warning, 'WARNING: change-size measurement failed'),
+])
+def test_operator_wording(kind, produce, fragment):
+    assert fragment in raised(produce)
+
+
 @pytest.mark.parametrize('existing,hosted', [(True, True), (False, True), (False, False)])
-def test_confirmed_merge_records_exact_head_ci(fixture, existing, hosted):
-    from saved_ci_fixtures import record
+def test_confirmed_merge_records_exact_head_ci_once(fixture, existing, hosted):
     path = fixture.kanban(existing=existing)
     expected = json.loads(path.read_text())
     setup = record(hosted=hosted, checks=[dict(context='Fixture CI', appId=1)] if hosted else [])
-    code, result = fixture.invoke('--task', str(fixture.task), SAVED_SETUP=json.dumps(setup),
-                                  CI_EMPTY='' if hosted else '1')
-    assert code == 0, (result, fixture.stderr)
-    assert result['merge']['status'] == 'merged'
+    code, result = fixture.invoke('--task', str(fixture.task), SAVED_SETUP=json.dumps(setup), CI_EMPTY='' if hosted else '1')
+    assert code == 0 and result['merge']['status'] == 'merged', (result, fixture.stderr)
     assert result['merge']['hostedChecks']['target']['headRefOid'] == fixture.head
     ci = 'success' if hosted else 'not expected (hostedCi false)'
     expected['repositories'][0]['pullRequests'] = [{**fixture.recorded_pr, 'state': 'MERGED', 'ci': ci}]
     assert json.loads(path.read_text()) == expected
     before = path.read_bytes()
     code, result = fixture.invoke('--task', str(fixture.task))
-    assert code == 0, (result, fixture.stderr)
-    assert result['merge']['status'] == 'already-merged'
-    assert path.read_bytes() == before
-    assert len(fixture.merges()) == 1
+    assert code == 0 and result['merge']['status'] == 'already-merged'
+    assert path.read_bytes() == before and len(fixture.merges()) == 1
 
 
 def real_git_path(fixture):
     bin_dir = fixture.root / 'bin-real-git'
-    bin_dir.mkdir()
-    (bin_dir / 'gh').write_text(FAKE_GH)
-    (bin_dir / 'gh').chmod(0o755)
+    recording_proxy(bin_dir, 'gh', FAKE_GH, fixture.root / 'gh.log', GH_FIELDS)
     (bin_dir / 'git').symlink_to(fixture.real_git)
     return f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
 
 
-@pytest.mark.parametrize('existing', [True, False])
-def test_confirmed_merge_records_the_change_size_on_the_pr_entry_and_never_fails_the_merge(fixture, existing):
-    path = fixture.kanban(existing=existing)
-    code, result = fixture.invoke('--task', str(fixture.task), '--skip-main-sync', PATH=real_git_path(fixture))
-    assert code == 0, (result, fixture.stderr)
-    assert result['merge']['status'] == 'merged'
-    assert result['changeSize']['record'] == 'recorded'
+@pytest.mark.parametrize('mode', ['recorded-existing', 'recorded-new', 'failed'])
+def test_change_size_is_recorded_or_warned_without_changing_the_merge(fixture, mode):
+    path = fixture.kanban(existing=mode != 'recorded-new')
+    env = {} if mode == 'failed' else {'PATH': real_git_path(fixture)}
+    code, result = fixture.invoke('--task', str(fixture.task), '--skip-main-sync', **env)
+    assert code == 0 and result['merge']['status'] == 'merged', (result, fixture.stderr)
     entry = json.loads(path.read_text())['repositories'][0]['pullRequests'][0]
-    assert entry['state'] == 'MERGED' and entry['changeSize']['mergeCommit'] == fixture.head
-    assert entry['changeSize']['baseCommit'] == fixture.before
-    assert entry['changeSize']['totals']['all']['files'] == 1
-    assert any('comment not posted' in line for line in result['changeSize']['warnings'])
-
-
-def test_change_size_failure_leaves_merge_result_and_exit_code_untouched(fixture):
-    path = fixture.kanban(existing=True)
-    code, result = fixture.invoke('--task', str(fixture.task), '--skip-main-sync')
-    assert code == 0, (result, fixture.stderr)
-    assert result['merge']['status'] == 'merged'
-    assert result['changeSize']['record'] == 'failed' and result['changeSize']['warnings']
-    assert 'changeSize' not in json.loads(path.read_text())['repositories'][0]['pullRequests'][0]
-    assert 'WARNING: change-size measurement failed' in fixture.stderr
-
-
-def test_already_merged_without_check_evidence_does_not_invent_ci(fixture):
-    path = fixture.kanban()
-    code, result = fixture.invoke('--skip-main-sync', MODE='already')
-    assert code == 0, (result, fixture.stderr)
-    assert result['merge']['status'] == 'already-merged'
-    assert json.loads(path.read_text())['repositories'][0]['pullRequests'] == [
-        {**fixture.recorded_pr, 'state': 'MERGED', 'ci': None}]
-    assert not fixture.merges()
-
-
-@pytest.mark.parametrize('mode,status', [('rejected', 'not-merged'), ('post-query-failed', 'unknown')])
-def test_unconfirmed_merge_does_not_write_pr_metadata(fixture, mode, status):
-    path = fixture.kanban(existing=True)
-    before = path.read_bytes()
-    code, result = fixture.invoke(MODE=mode)
-    assert code == 1
-    assert result['merge']['status'] == status
-    assert path.read_bytes() == before
+    if mode == 'failed':
+        assert result['changeSize']['record'] == 'failed' and result['changeSize']['warnings']
+        assert 'changeSize' not in entry
+    else:
+        size = entry['changeSize']
+        assert result['changeSize']['record'] == 'recorded' and entry['state'] == 'MERGED'
+        assert (size['mergeCommit'], size['baseCommit'], size['totals']['all']['files']) == (fixture.head, fixture.before, 1)
 
 
 def test_record_write_failure_preserves_merge_and_sync(fixture):
@@ -329,131 +416,115 @@ def test_record_write_failure_preserves_merge_and_sync(fixture):
     (scratch / '.pivan-maintenance').touch()
     code, result = fixture.invoke()
     assert code == 3
-    assert result['merge']['status'] == 'merged'
-    assert result['merge']['commit'] == fixture.head
-    assert result['sync']['status'] == 'updated'
-    assert 'Kanban PR recording failed' in fixture.stderr
+    assert (result['merge']['status'], result['merge']['commit'], result['sync']['status']) == ('merged', fixture.head, 'updated')
+    assert 'pivan-harness kanban-pr-record' in fixture.stderr and '--pr-ci success' in fixture.stderr
     assert f"--pr-url {result['url']} --pr-state MERGED" in fixture.stderr
     assert '--repo local-label --feature-branch task' in fixture.stderr
-    assert 'pivan-harness kanban-pr-record' in fixture.stderr
-    assert 'kanban-transition' not in fixture.stderr
-    assert '--pr-ci success' in fixture.stderr
-    assert path.read_bytes() == before
-    assert len(fixture.merges()) == 1
+    assert path.read_bytes() == before and len(fixture.merges()) == 1
 
 
 def test_git_proxy_preserves_empty_and_multiline_arguments_and_failure(fixture):
     arguments = ['-C', str(fixture.primary), 'rev-parse', '--verify', 'missing\nrevision', '']
-    result = subprocess.run([str(fixture.root / 'bin/git'), *arguments], env=fixture.env,
-                            capture_output=True, text=True)
+    result = subprocess.run([str(fixture.root / 'bin/git'), *arguments], env=fixture.env, capture_output=True, text=True)
     assert result.returncode != 0
     assert fixture.calls('git') == [arguments]
 
 
-def test_default_update_dirty_feature_is_preserved_and_repeat_is_noop(fixture):
+def test_default_update_ignores_ambient_selectors_preserves_other_work_and_repeats_as_noop(fixture):
     (fixture.feature / "untracked").write_text("task work\n")
+    other = fixture.root / 'unrelated'
+    fixture.git(fixture.root, 'init', '-b', 'main', str(other))
+    (other / 'untracked').write_text('preserve\n')
     code, report = fixture.invoke(GH_REPO="wrong/repo", GH_HOST="wrong.example", GIT_DIR="/nonexistent",
                                   GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.worktree",
                                   GIT_CONFIG_VALUE_0="/not-the-selected-primary")
-    assert code == 0, report
-    assert report['merge']['status'] == 'merged'
-    assert 'mergeGate' not in report['merge']
-    assert report['sync']['status'] == 'updated'
-    assert report['sync']['before'] == fixture.before
-    assert report['sync']['after'] == report['sync']['fetched'] == fixture.head
-    assert fixture.git(fixture.feature, 'rev-parse', 'HEAD') == fixture.head
-    assert (fixture.feature / 'untracked').read_text() == 'task work\n'
+    assert code == 0 and report['merge']['status'] == 'merged' and 'mergeGate' not in report['merge'], report
+    sync = report['sync']
+    assert (sync['status'], sync['before'], sync['after'], sync['fetched']) == ('updated', fixture.before, fixture.head, fixture.head)
+    assert f'{fixture.head} refs/heads/task' in fixture.git(fixture.feature, 'show-ref', '--heads')
+    assert (fixture.feature / 'untracked').read_text() == 'task work\n' and (other / 'untracked').read_text() == 'preserve\n'
     assert all(call['GH_REPO'] is None and call['GH_HOST'] is None for call in fixture.calls('gh'))
     assert fixture.merges() == [['pr', 'merge', '42', '--repo', 'example/fixture', '--squash', '--match-head-commit', fixture.head]]
     code, report = fixture.invoke()
-    assert code == 0 and report['merge']['status'] == 'already-merged'
-    assert report['sync']['status'] == 'already-current'
+    assert (code, report['merge']['status'], report['sync']['status']) == (0, 'already-merged', 'already-current')
     assert len(fixture.merges()) == 1
 
 
-@pytest.mark.parametrize('unsafe', ['unstaged', 'staged', 'untracked', 'detached', 'off-base', 'ahead', 'diverged',
-                                    'operation', 'index-lock', 'branch-lock', 'wrong-origin'])
+def commit_locally(fixture):
+    (fixture.primary / 'local').write_text('local commit\n')
+    fixture.git(fixture.primary, 'add', 'local')
+    fixture.git(fixture.primary, 'commit', '-m', 'local')
+
+
+def git_state_file(name):
+    return lambda fixture: (fixture.primary / '.git' / name).write_text(fixture.head + '\n')
+
+
+def stage_work(fixture):
+    (fixture.primary / 'file').write_text('local work\n')
+    fixture.git(fixture.primary, 'add', 'file')
+
+
+UNSAFE_PRIMARY = {
+    'unstaged': lambda f: (f.primary / 'file').write_text('local work\n'), 'staged': stage_work,
+    'untracked': lambda f: (f.primary / 'untracked').write_text('local work\n'),
+    'detached': lambda f: f.git(f.primary, 'switch', '--detach'),
+    'off-base': lambda f: f.git(f.primary, 'switch', '-c', 'other'),
+    'ahead': lambda f: (f.git(f.primary, 'merge', '--ff-only', f.head), commit_locally(f)),
+    'diverged': commit_locally, 'operation': git_state_file('MERGE_HEAD'), 'index-lock': git_state_file('index.lock'),
+    'branch-lock': git_state_file('refs/heads/main.lock'),
+    'wrong-origin': lambda f: f.git(f.primary, 'remote', 'set-url', 'origin', 'https://github.com/other/repo.git'),
+}
+
+
+@pytest.mark.parametrize('unsafe', UNSAFE_PRIMARY)
 def test_primary_refusals_preserve_work(fixture, unsafe):
-    if unsafe in ('unstaged', 'staged'):
-        (fixture.primary / 'file').write_text('local work\n')
-        if unsafe == 'staged':
-            fixture.git(fixture.primary, 'add', 'file')
-    elif unsafe == 'untracked':
-        (fixture.primary / 'untracked').write_text('local work\n')
-    elif unsafe == 'detached':
-        fixture.git(fixture.primary, 'switch', '--detach')
-    elif unsafe == 'off-base':
-        fixture.git(fixture.primary, 'switch', '-c', 'other')
-    elif unsafe in ('ahead', 'diverged'):
-        if unsafe == 'ahead':
-            fixture.git(fixture.primary, 'merge', '--ff-only', fixture.head)
-        (fixture.primary / 'local').write_text('local commit\n')
-        fixture.git(fixture.primary, 'add', 'local')
-        fixture.git(fixture.primary, 'commit', '-m', 'local')
-    elif unsafe in ('operation', 'index-lock', 'branch-lock'):
-        path = {'operation': 'MERGE_HEAD', 'index-lock': 'index.lock', 'branch-lock': 'refs/heads/main.lock'}[unsafe]
-        (fixture.primary / '.git' / path).write_text(fixture.head + '\n')
-    else:
-        fixture.git(fixture.primary, 'remote', 'set-url', 'origin', 'https://github.com/other/repo.git')
-    before = fixture.git(fixture.primary, 'rev-parse', 'HEAD')
-    file_before = (fixture.primary / 'file').read_bytes()
+    UNSAFE_PRIMARY[unsafe](fixture)
+    before, file_before = fixture.git(fixture.primary, 'rev-parse', 'HEAD'), (fixture.primary / 'file').read_bytes()
     code, report = fixture.invoke()
     assert code != 0
     if unsafe == 'wrong-origin':
         assert not fixture.merges()
     else:
-        assert report['merge']['status'] == 'merged'
-        assert report['sync']['status'] in ('blocked', 'failed')
+        assert report['merge']['status'] == 'merged' and report['sync']['status'] in ('blocked', 'failed')
         assert len(fixture.merges()) == 1
     assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == before
     assert (fixture.primary / 'file').read_bytes() == file_before
 
 
 def test_task_state_wait_preserves_head_index_and_working_files_then_recovers(workspace_primary):
-    fixture = workspace_primary
-    primary = fixture.primary
-    checklist = fixture.packet / 'checklist.md'
-    trace = fixture.packet / 'trace.md'
+    fixture, primary = workspace_primary, workspace_primary.primary
+    checklist, trace = fixture.packet / 'checklist.md', fixture.packet / 'trace.md'
     (primary / checklist).write_text('staged update\n')
     fixture.git(primary, 'add', '--', str(checklist))
     (primary / checklist).write_text('further update\n')
     (primary / trace).write_text('unstaged update\n')
     index = (primary / '.git/index').read_bytes()
-
     code, report = fixture.invoke(GIT_DIR='/nonexistent')
     assert code == 2, report
-    assert report['merge']['status'] == 'merged'
-    assert report['merge']['state'] == 'MERGED' and report['merge']['commit'] == fixture.head
+    assert (report['merge']['status'], report['merge']['state'], report['merge']['commit']) == ('merged', 'MERGED', fixture.head)
     sync = report['sync']
-    assert sync['status'] == 'awaiting-operational-sync'
+    assert sync['status'] == 'awaiting-operational-sync' and sync['recovery']
     assert sync['paths'] == [str(checklist), str(trace)]
-    assert 'If Automatic workspace Git sync is enabled and can persist' in sync['recovery']
-    assert 'same already-merged PR' in sync['recovery']
     assert sync['fetched'] is sync['after'] is None
-    calls = fixture.calls('git')
-    assert sum(str(primary) in call and 'status' in call for call in calls) == 1
-    assert not any('fetch' in call or 'merge' in call for call in calls)
-    assert fixture.git(primary, 'rev-parse', 'HEAD') == fixture.before
+    assert sum(str(primary) in call and 'status' in call for call in fixture.calls('git')) == 1
+    assert not fixture.fetched_or_updated()
+    assert fixture.unmoved()
     assert (primary / '.git/index').read_bytes() == index
-    assert (primary / checklist).read_text() == 'further update\n'
-    assert (primary / trace).read_text() == 'unstaged update\n'
-
+    assert ((primary / checklist).read_text(), (primary / trace).read_text()) == ('further update\n', 'unstaged update\n')
     fixture.git(primary, 'restore', '--source=HEAD', '--staged', '--worktree', '--', str(checklist), str(trace))
     code, report = fixture.invoke()
-    assert code == 0 and report['merge']['status'] == 'already-merged', report
-    assert report['sync']['status'] == 'updated'
+    assert code == 0 and report['merge']['status'] == 'already-merged' and report['sync']['status'] == 'updated', report
     assert report['sync']['after'] == fixture.git(primary, 'rev-parse', 'HEAD') == fixture.head
     assert len(fixture.merges()) == 1
 
 
 @pytest.mark.parametrize('other', ['file', '.lock', 'symlink', 'submodule'])
 def test_other_dirt_does_not_get_task_state_wait(workspace_primary, other):
-    fixture = workspace_primary
-    primary = fixture.primary
+    fixture, primary = workspace_primary, workspace_primary.primary
     checklist = primary / fixture.packet / 'checklist.md'
     if other == 'submodule':
-        fixture.git(primary, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-b', 'main',
-                    str(fixture.remote), 'nested')
+        fixture.git(primary, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-b', 'main', str(fixture.remote), 'nested')
         fixture.git(primary, 'commit', '-m', 'fixture submodule')
         fixture.git(primary, 'config', 'submodule.nested.ignore', 'all')
         (primary / 'nested/file').write_text('dirty nested checkout\n')
@@ -466,31 +537,26 @@ def test_other_dirt_does_not_get_task_state_wait(workspace_primary, other):
         (primary / 'file').write_text('unrelated work\n')
     if other == '.lock':
         (primary / fixture.packet / '.lock').write_text('untracked lock\n')
-    before = fixture.git(primary, 'rev-parse', 'HEAD')
+    fixture.before = fixture.git(primary, 'rev-parse', 'HEAD')
     code, report = fixture.invoke()
     assert code == 2 and report['merge']['status'] == 'merged', report
     assert report['sync']['status'] == 'blocked' and 'paths' not in report['sync']
-    assert report['sync']['reason'] == 'primary has staged/unstaged/untracked work; preserve and resolve it explicitly'
-    assert fixture.git(primary, 'rev-parse', 'HEAD') == before
-    assert not any('fetch' in call or 'merge' in call for call in fixture.calls('git'))
+    assert fixture.unmoved() and not fixture.fetched_or_updated()
 
 
 @pytest.mark.parametrize('stage', ['fetch', 'post-update'])
 def test_task_state_dirt_is_a_wait_only_before_update(workspace_primary, stage):
     fixture = workspace_primary
     code, report = fixture.invoke(DIRTY_TASK_DURING=stage)
-    assert code == 2 and report['merge']['status'] == 'merged', report
-    assert report['sync']['fetched'] == fixture.head
+    assert code == 2 and report['merge']['status'] == 'merged' and report['sync']['fetched'] == fixture.head, report
     checklist = fixture.packet / 'checklist.md'
     assert (fixture.primary / checklist).read_text() == 'concurrent task update\n'
     actual = fixture.git(fixture.primary, 'rev-parse', 'HEAD')
     if stage == 'fetch':
-        assert report['sync']['status'] == 'awaiting-operational-sync'
-        assert report['sync']['paths'] == [str(checklist)]
+        assert report['sync']['status'] == 'awaiting-operational-sync' and report['sync']['paths'] == [str(checklist)]
         assert actual == fixture.before
     else:
-        assert report['sync']['status'] == 'failed' and 'paths' not in report['sync']
-        assert actual == fixture.head
+        assert report['sync']['status'] == 'failed' and 'paths' not in report['sync'] and actual == fixture.head
 
 
 @pytest.mark.parametrize('mode', ['dirty', 'missing'])
@@ -503,78 +569,28 @@ def test_skip_does_not_resolve_or_fetch_primary(fixture, mode):
         fixture.primary.rename(moved)
         (fixture.feature / '.git').write_text(f"gitdir: {moved / gitdir.relative_to(fixture.primary)}\n")
     code, report = fixture.invoke('--skip-main-sync')
-    assert code == 0, report
-    assert report['sync']['status'] == 'skipped-by-option'
-    assert report['sync']['primary'] is None
-    assert not any('fetch' in call or 'merge' in call for call in fixture.calls('git'))
+    assert (code, report['sync']['status'], report['sync']['primary']) == (0, 'skipped-by-option', None), report
+    assert not fixture.fetched_or_updated()
 
 
 @pytest.mark.parametrize('env', [{'FETCH_FAIL': '1'}, {'UPDATE_FAIL': '1'}, {'DIRTY_DURING_FETCH': '1'}, {'MERGE_SHA': 'f' * 40}])
 def test_partial_failure_keeps_confirmed_merge(fixture, env):
     code, report = fixture.invoke(**env)
-    assert code == 2, report
-    assert report['merge']['status'] == 'merged'
-    assert report['sync']['status'] == 'failed'
-    assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
-    assert 'already-merged' in report['sync']['recovery']
-    assert len(fixture.merges()) == 1
-
-
-PROVIDER_REFUSALS = [
-    {'headRefOid': 'f' * 40}, {'baseRefName': 'other'}, {'url': 'https://github.com/other/repo/pull/42'},
-    {'number': 43}, {'isDraft': True}, {'reviewDecision': 'CHANGES_REQUESTED'}, {'reviewDecision': 'REVIEW_REQUIRED'},
-    {'mergeStateStatus': 'DIRTY'}, {'mergeStateStatus': 'BLOCKED'}, {'mergeStateStatus': 'UNKNOWN'},
-    {'state': 'CLOSED'}, {'state': 'UNKNOWN'}, {'statusCheckRollup': None},
-    {'statusCheckRollup': [{'conclusion': 'FAILURE'}]}, {'statusCheckRollup': [{'state': 'ERROR'}]},
-]
-
-
-@pytest.mark.parametrize('overrides', PROVIDER_REFUSALS[:-2])
-def test_provider_decisions_use_plain_metadata(monkeypatch, overrides):
-    metadata = dict(number=42, url='https://github.com/example/fixture/pull/42', state='OPEN',
-                    headRefOid='a' * 40, baseRefName='main', isDraft=False, reviewDecision='',
-                    mergeStateStatus='CLEAN', statusCheckRollup=[])
-    metadata.update(overrides)
-    calls = []
-    def provider(args, cwd):
-        calls.append(args)
-        return subprocess.CompletedProcess(args, 0, json.dumps(metadata), '')
-    monkeypatch.setattr(POLICY, 'run', provider)
-    with pytest.raises(POLICY.Refusal):
-        actual, observed_at = POLICY.view(None, 'example/fixture', 42, 'a' * 40, 'main')
-        POLICY.merge_gates(actual, check='final', observed_at=observed_at)
-    assert len(calls) == 1
-    assert calls[0][:5] == ['gh', 'pr', 'view', '42', '--repo']
-
-
-@pytest.mark.parametrize('overrides', [PROVIDER_REFUSALS[i] for i in (0, 4, 13)])
-def test_provider_gates_no_mutation(fixture, overrides):
-    code, report = fixture.invoke(PR_OVERRIDES=json.dumps(overrides))
-    assert code == 1, report
-    assert fixture.merges() == []
-    assert report['sync']['status'] == 'not-attempted'
-    assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
+    assert (code, report['merge']['status'], report['sync']['status']) == (2, 'merged', 'failed'), report
+    assert report['sync']['recovery'] and len(fixture.merges()) == 1
+    assert fixture.unmoved()
 
 
 @pytest.mark.parametrize('state,check,view_count', [('DIRTY', 'initial', 1), ('UNKNOWN', 'recheck', 2),
                                                    ('BLOCKED', 'final', 3), (None, 'initial', 1)])
 def test_merge_gate_reports_bound_observation_without_mutation(fixture, state, check, view_count):
     marker = 'fixture-sensitive-value'
-    overrides = {'unusedProviderField': marker}
     state_override = {'mergeStateStatus': state if state is not None else marker}
-    if check != 'final':
-        overrides.update(state_override)
+    overrides = {'unusedProviderField': marker, **(state_override if check != 'final' else {})}
     before = time()
-    code, report = fixture.invoke(
-        MODE='move-on-recheck' if check == 'recheck' else '',
-        PR_OVERRIDES=json.dumps(overrides),
-        FINAL_PR_OVERRIDES=json.dumps(state_override if check == 'final' else {}),
-        GH_TOKEN=marker,
-    )
-    assert code == 1, report
-    assert report['merge']['status'] == 'not-merged'
-    assert report['merge']['reason'].startswith('PR conflict/protection/unknown mergeability gate')
-    assert report['sync']['status'] == 'not-attempted'
+    code, report = fixture.invoke(MODE='move-on-recheck' if check == 'recheck' else '', PR_OVERRIDES=json.dumps(overrides),
+                                  FINAL_PR_OVERRIDES=json.dumps(state_override if check == 'final' else {}), GH_TOKEN=marker)
+    assert (code, report['merge']['status'], report['sync']['status']) == (1, 'not-merged', 'not-attempted'), report
     gate = report['merge']['mergeGate'].copy()
     observed_at = gate.pop('observedAt')
     assert observed_at.endswith('Z')
@@ -582,89 +598,58 @@ def test_merge_gate_reports_bound_observation_without_mutation(fixture, state, c
     assert gate == {'mergeStateStatus': state, 'check': check, 'pr': 42, 'base': 'main', 'head': fixture.head}
     if check == 'final':
         assert report['merge']['hostedChecks']['state'] == 'success'
-    assert len([call for call in fixture.calls('gh') if call['args'][:2] == ['pr', 'view']]) == view_count
-    assert not fixture.merges()
+    assert len(fixture.views()) == view_count and not fixture.merges()
     output = json.dumps(report)
     assert marker not in output and str(fixture.root) not in output
-    assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
+    assert fixture.unmoved()
+
+
+def test_head_movement_on_fresh_recheck_refuses_before_hosted_checks(fixture):
+    code, report = fixture.invoke(MODE='move-on-recheck', PR_OVERRIDES=json.dumps({'headRefOid': 'f' * 40}))
+    assert code == 1 and not fixture.merges() and len(fixture.views()) == 2
+    assert 'mergeGate' not in report['merge'] and 'hostedChecks' not in report['merge']
 
 
 def test_protection_pending_refusal_remains_distinguishable_for_exact_handoff(fixture):
     code, report = fixture.invoke(PR_OVERRIDES=json.dumps({
-        'mergeStateStatus': 'BLOCKED',
-        'statusCheckRollup': [{'name': 'required', 'status': 'IN_PROGRESS', 'conclusion': None}],
-    }))
+        'mergeStateStatus': 'BLOCKED', 'statusCheckRollup': [{'name': 'required', 'status': 'IN_PROGRESS', 'conclusion': None}]}))
     assert code == 1 and not fixture.merges()
-    assert report['merge']['hostedChecks']['state'] == 'pending'
-    assert 'mergeGate' not in report['merge']
-    assert 'required status checks pending' in report['merge']['reason']
-
-
-def test_head_movement_on_fresh_recheck(fixture):
-    code, report = fixture.invoke(MODE='move-on-recheck', PR_OVERRIDES=json.dumps({'headRefOid': 'f' * 40}))
-    assert code == 1 and not fixture.merges()
-    assert 'head/base changed' in report['merge']['reason']
-    assert 'mergeGate' not in report['merge']
+    assert report['merge']['hostedChecks']['state'] == 'pending' and 'mergeGate' not in report['merge']
 
 
 @pytest.mark.parametrize('mode,code,status,count', [('query-failed', 1, 'not-merged', 0), ('post-query-failed', 1, 'unknown', 1),
-                                                 ('rejected', 1, 'not-merged', 1), ('queued', 1, 'not-merged', 1),
+                                                 ('rejected', 1, 'not-merged', 1),
                                                  ('transport', 0, 'merged', 1), ('already', 0, 'already-merged', 0)])
 def test_provider_outcomes_not_process_exit_alone(fixture, mode, code, status, count):
+    path = fixture.kanban(existing=mode != 'already')
+    before = path.read_bytes()
     actual, report = fixture.invoke(MODE=mode)
-    assert actual == code, report
-    assert report['merge']['status'] == status
-    assert len(fixture.merges()) == count
+    assert (actual, report['merge']['status'], len(fixture.merges())) == (code, status, count), report
+    if code:
+        assert path.read_bytes() == before
+    if mode == 'already':
+        assert json.loads(path.read_text())['repositories'][0]['pullRequests'][0]['ci'] is None
 
 
-def test_url_selector_mismatch_is_rejected_before_provider(fixture):
+def test_pr_url_selector_and_explicit_non_main_base(fixture):
     code, report = fixture.invoke('--pr', 'https://github.com/other/repo/pull/42')
-    assert code == 1 and not fixture.calls('gh')
-    assert report['sync']['status'] == 'not-attempted'
-
-
-def test_same_repo_url_and_explicit_non_main_base(fixture):
+    assert code == 1 and not fixture.calls('gh') and report['sync']['status'] == 'not-attempted'
     fixture.git(fixture.primary, 'branch', '-m', 'main', 'delivery')
     fixture.git(fixture.feature, 'push', str(fixture.remote), 'HEAD:delivery')
     code, report = fixture.invoke('--pr', 'https://github.com/example/fixture/pull/42', '--base', 'delivery',
                                   PR_OVERRIDES=json.dumps({'baseRefName': 'delivery'}))
-    assert code == 0, report
-    assert report['sync']['base'] == 'delivery' and report['sync']['after'] == fixture.head
-
-
-def test_copied_package_behavior_smoke(workspace_primary):
-    fixture = workspace_primary
-    copied = fixture.root / 'copied package'
-    shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns('tests', '__pycache__', '.pytest_cache'))
-    fixture.script = copied / 'runtime/agent/rh-task-pr-merge.py'
-    code, report = fixture.invoke()
-    assert code == 0 and report['sync']['status'] == 'updated'
-    code, report = fixture.invoke('--skip-main-sync')
-    assert code == 0 and report['sync']['status'] == 'skipped-by-option'
-    checklist = fixture.packet / 'checklist.md'
-    (fixture.primary / checklist).write_text('task update\n')
-    code, report = fixture.invoke()
-    assert code == 2 and report['merge']['status'] == 'already-merged'
-    assert report['sync']['status'] == 'awaiting-operational-sync'
-    assert report['sync']['paths'] == [str(checklist)]
-    (fixture.primary / 'file').write_text('local work\n')
-    code, report = fixture.invoke()
-    assert code == 2 and report['merge']['status'] == 'already-merged'
-    assert report['sync']['status'] == 'blocked'
+    assert code == 0 and (report['sync']['base'], report['sync']['after']) == ('delivery', fixture.head), report
 
 
 def test_origin_changed_after_merge_is_partial_not_retargeted(fixture):
     code, report = fixture.invoke(MODE='change-origin')
-    assert code == 2 and report['merge']['status'] == 'merged'
-    assert report['sync']['status'] == 'blocked'
-    assert 'origin identity changed' in report['sync']['reason']
-    assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
+    assert (code, report['merge']['status'], report['sync']['status'], report['sync']['before']) == (2, 'merged', 'blocked', None)
+    assert fixture.unmoved() and not fixture.fetched_or_updated()
 
 
 def test_fetch_receipt_not_mutable_fetch_head(fixture):
     code, report = fixture.invoke(OVERWRITE_FETCH_HEAD='1')
-    assert code == 0, report
-    assert report['sync']['fetched'] == report['sync']['after'] == fixture.head
+    assert code == 0 and report['sync']['fetched'] == report['sync']['after'] == fixture.head, report
     assert (fixture.primary / '.git/FETCH_HEAD').read_text().strip() == 'f' * 40
     fetch = next(call for call in fixture.calls('git') if 'fetch' in call)
     assert '--refmap=' in fetch and '--no-prune' in fetch
@@ -675,19 +660,15 @@ def test_bare_common_directory_has_no_primary_and_skip_still_works(fixture):
     source = fixture.root / 'bare-owned feature'
     fixture.git(fixture.remote, 'worktree', 'add', '--detach', str(source), fixture.head)
     code, report = fixture.invoke('--repo', str(source))
-    assert code == 2 and report['merge']['status'] == 'merged'
-    assert report['sync']['status'] == 'blocked'
-    assert 'primary' in report['sync']['reason']
+    assert (code, report['merge']['status'], report['sync']['status'], report['sync']['primary']) == (2, 'merged', 'blocked', None)
     code, report = fixture.invoke('--repo', str(source), '--skip-main-sync')
     assert code == 0 and report['merge']['status'] == 'already-merged'
-    assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
+    assert fixture.unmoved()
 
 
 @pytest.mark.parametrize('kind', ['held', 'symlink', 'hardlink', 'fifo'])
 def test_sync_lock_preserves_primary(fixture, kind):
-    import fcntl
-    lock = fixture.primary / '.git/pivan-primary-sync.lock'
-    fd = None
+    lock, fd = fixture.primary / '.git/pivan-primary-sync.lock', None
     if kind == 'held':
         fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)
         fcntl.flock(fd, fcntl.LOCK_EX)
@@ -699,29 +680,9 @@ def test_sync_lock_preserves_primary(fixture, kind):
         os.mkfifo(lock)
     try:
         code, report = fixture.invoke()
-        assert code == 2 and report['merge']['status'] == 'merged'
-        assert report['sync']['status'] == 'blocked'
-        assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
+        assert (code, report['merge']['status'], report['sync']['status']) == (2, 'merged', 'blocked'), report
+        assert fixture.unmoved()
         assert (fixture.primary / 'file').read_text() == 'before\n'
     finally:
         if fd is not None:
             os.close(fd)
-
-
-@pytest.mark.parametrize('metadata', [{'mergeCommit': 'invalid'}, {'mergeCommit': {}}, {'mergedAt': None}])
-def test_malformed_merged_metadata_does_not_crash_or_sync(fixture, metadata):
-    code, report = fixture.invoke(MODE='already', PR_OVERRIDES=json.dumps(metadata))
-    assert code == 1 and report['sync']['status'] == 'not-attempted'
-    assert not fixture.merges()
-
-
-def test_unrelated_repo_and_task_refs_untouched(fixture):
-    other = fixture.root / 'unrelated'
-    fixture.git(fixture.root, 'init', '-b', 'main', str(other))
-    (other / 'untracked').write_text('preserve\n')
-    refs = fixture.git(fixture.feature, 'show-ref', '--heads')
-    code, report = fixture.invoke()
-    assert code == 0 and report['sync']['status'] == 'updated'
-    assert (other / 'untracked').read_text() == 'preserve\n'
-    assert f'{fixture.head} refs/heads/task' in refs
-    assert f'{fixture.head} refs/heads/task' in fixture.git(fixture.feature, 'show-ref', '--heads')

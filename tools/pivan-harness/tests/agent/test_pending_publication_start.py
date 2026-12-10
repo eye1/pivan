@@ -1,7 +1,7 @@
 import json
 import sys
 
-from test_rh_create_task_stub import HARNESS_ROOT, git, init_repo_with_remote, publication_race_environment, run
+from harness_kit import HARNESS_ROOT, git, init_repo_with_remote, publication_race_environment, run
 
 
 def test_supported_start_refuses_pending_then_uses_one_reconciled_publication(tmp_path):

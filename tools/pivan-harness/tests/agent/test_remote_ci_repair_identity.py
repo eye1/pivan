@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from remote_ci_repair_fixture import repair as repair, incident as incident, inspect, provider, locator, create, saved_catalog
-from test_rh_create_task_stub import git
+from harness_kit import git
 
 
 @pytest.mark.parametrize("field,value", [("repositoryId", 10), ("headSha", "b" * 40), ("branch", "other"),

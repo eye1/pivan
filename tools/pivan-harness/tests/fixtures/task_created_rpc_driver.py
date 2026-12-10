@@ -16,7 +16,7 @@ def prepare(root):
     for key in ("PIVAN_WORKSPACE_ROOT", "PIVAN_HARNESS_RUNTIME_ROOT", "PIVAN_HARNESS_PYTHON"):
         os.environ.pop(key, None)
     sys.path.insert(0, str(REPO / "tools/pivan-harness/tests/agent"))
-    from test_rh_create_task_stub import init_repo_with_remote
+    from harness_kit import init_repo_with_remote
     (root / "scenario").mkdir()
     workspace, _remote = init_repo_with_remote(root / "scenario")
     (workspace / "AGENTS.md").write_text("# Disposable task-created smoke workspace\n")
