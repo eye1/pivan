@@ -6,8 +6,12 @@ export function canChooseMarkdownSource(tab: Pick<OpenTab, "kind" | "isReadOnly"
   return !tab.isReadOnly || tab.kind === "built-in";
 }
 
-export function showsMarkdownRefresh(tab: Pick<OpenTab, "kind" | "isMarkdown"> | null): boolean {
-  return Boolean(tab?.isMarkdown && tab.kind !== "live-cockpit" && tab.kind !== "built-in");
+export function showsContentRefresh(
+  tab: Pick<OpenTab, "kind" | "isMarkdown" | "isImage"> | null,
+): boolean {
+  return Boolean(
+    (tab?.isMarkdown || tab?.isImage) && tab.kind !== "live-cockpit" && tab.kind !== "built-in",
+  );
 }
 
 export function resolveTabMarkdownMode(

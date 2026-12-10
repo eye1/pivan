@@ -119,11 +119,13 @@ routing expresses intent only; native canonical containment remains the read aut
 Explicit Sources editing and project `.log` routing retain their existing contracts. If an explicitly opened local regular file is outside the applicable native preview roots, the shared opener can delegate it to the OS default app without creating a tab or recording an internal visit. Native classification rechecks the selected workspace and path; invalid Sources requests, other read errors and stale or cancelled requests do not gain this fallback. Save and passive refresh never trigger it.
 
 Catalog-known project paths acquire an explicit source checkout; ordinary watcher/Pi
-refresh never reads Sources. Existing source tabs refresh only on explicit revisit or
-source refresh. Read-only artifacts/images reject save. App-owned [bundled skill Markdown](bundled-harness-skills.md) previews also reject save; the native preview grant is limited to regular known helper/skill files under the exact app-owned generation root, not package files, symlinks or mutations. Unknown/binary files use the
-system app. Errors remain workspace notices, and best-effort bulk refresh ignores failed
-reads without activating a tab. Generations reject an older refresh; current existence,
-path, saved content and dirty state are rechecked before publication.
+refresh never reads Sources. Re-opening a clean text or image document reads the file again,
+including artifacts and Sources, and reuses the same tab. A failed revisit leaves the current
+view and cached document unchanged. Re-opening a dirty document selects its existing buffer
+without reading disk. Read-only artifacts/images reject save. App-owned [bundled skill Markdown](bundled-harness-skills.md) previews also reject save; the native preview grant is limited to regular known helper/skill files under the exact app-owned generation root, not package files, symlinks or mutations. Unknown/binary files use the
+system app. Best-effort bulk refresh ignores failed reads without activating a tab. Generations
+reject an older refresh; current existence, path, saved content and dirty state are rechecked
+before publication.
 
 Keystrokes remain in Monaco. The first edit in a burst marks Redux dirty, without copying
 text per key. Starting autosave re-arms that notification so the first edit during IO
@@ -136,9 +138,12 @@ and external-writer coordination are not redesigned or certified by this correct
 
 Explicit destructive worktree removal pauses new saves for the path while its confirmation modal is open. Native source IO serializes already admitted writes with removal and revalidates subsequent writes. Success retains matching tabs read-only and dirty (their disk copy is gone), advances their edit revisions against late save acknowledgements, and preserves Monaco text for copying elsewhere. Dirty buffers are never eligible for disk refresh, including read-only recovery buffers. This does not mirror editor text in Redux or terminate external writers. See [manual removal](sources-browser.md#confirmed-worktree-removal).
 
-The existing explicit active-Markdown refresh path and open-request timing are preserved;
-they are not claimed to acquire the bulk-refresh generation contract. No broad concurrency
-or native atomicity claim follows from this extraction.
+The **Refresh content** (↺) button reloads the active image from disk, leaving the
+last preview visible if the read fails. It uses the same guarded read as a revisit
+and does not change automatic watcher coverage. Markdown keeps its explicit refresh
+behavior, including workspace read errors as notices; that workspace Markdown path
+is separate from guarded bulk refresh. These checks do not make reads atomic with
+external writes.
 
 <a id="read-only-tool-log-previews-t1185"></a>
 

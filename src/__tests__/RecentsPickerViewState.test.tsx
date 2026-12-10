@@ -23,7 +23,7 @@ import {
 import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
 import type { OpenTab } from "../shared/editorTabs";
 
-const writeWorkspaceFileMock = vi.hoisted(() => vi.fn());
+const disk = vi.hoisted(() => new Map<string, string>());
 const mountedEditors = vi.hoisted(
   () =>
     [] as Array<{
@@ -40,8 +40,14 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 }));
 
 vi.mock("../services/workspace", () => ({
-  writeWorkspaceFile: writeWorkspaceFileMock,
-  readWorkspaceFile: vi.fn(async (path: string) => `disk:${path}`),
+  writeWorkspaceFile: vi.fn(async (path: string, content: string) => {
+    disk.set(path, content);
+  }),
+  readWorkspaceFile: vi.fn(async (path: string) => {
+    const content = disk.get(path);
+    if (content === undefined) throw new Error(`Missing fixture file: ${path}`);
+    return content;
+  }),
   readWorkspaceAssetDataUrl: vi.fn(),
   openWorkspacePathInDefaultApp: vi.fn(),
   getMemorySnapshot: vi.fn(async () => null),
@@ -129,13 +135,15 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mountedEditors.length = 0;
-    writeWorkspaceFileMock.mockResolvedValue(undefined);
+    disk.clear();
     installScrollIntoViewMock();
   });
 
   it("snapshots cursor/scroll on recents switch and restores them when switching back", async () => {
     const tabA = makeTab("/tmp/t0118-cmd-e-a.ts", "t0118-cmd-e-a.ts", "content A\n");
     const tabB = makeTab("/tmp/t0118-cmd-e-b.ts", "t0118-cmd-e-b.ts", "content B\n");
+    disk.set(tabA.path, tabA.content);
+    disk.set(tabB.path, tabB.content);
     const store = createTestStore();
     store.dispatch(tabOpened(tabA));
     store.dispatch(tabOpened(tabB));
@@ -178,6 +186,7 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
       monacoViewState: { cursorState: [{ position: { lineNumber: 17, column: 9 } }] },
     });
     expect(store.getState().tabs.byId[tabA.id]?.content).toBe("content A dirty via cmd-e");
+    expect(disk.get(tabA.path)).toBe("content A dirty via cmd-e");
 
     act(() => {
       store.dispatch(userRecentsPickerShown());
@@ -209,6 +218,8 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
   it("preserves the selected markdown source/preview mode across recents switches", async () => {
     const tabA = makeTab("/tmp/t0118-cmd-e-a.md", "t0118-cmd-e-a.md", "# Markdown A\n", true);
     const tabB = makeTab("/tmp/t0118-cmd-e-b.ts", "t0118-cmd-e-b.ts", "content B\n");
+    disk.set(tabA.path, tabA.content);
+    disk.set(tabB.path, tabB.content);
     const store = createTestStore();
     store.dispatch(tabOpened(tabA));
     store.dispatch(tabOpened(tabB));
@@ -234,6 +245,7 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
     await screen.findByText("t0118-cmd-e-b.ts");
     fireEvent.click(screen.getByText("t0118-cmd-e-b.ts"));
     await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(tabB.id));
+    disk.set(tabA.path, "# Markdown A updated on disk\n");
 
     act(() => {
       store.dispatch(userRecentsPickerShown());
@@ -243,7 +255,7 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
     await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(tabA.id));
 
     expect(store.getState().tabs.markdownModeByTabId[tabA.id]).toBe("preview");
-    expect(screen.getByText("Markdown A")).toBeDefined();
+    expect(screen.getByText("Markdown A updated on disk")).toBeDefined();
     expect(screen.queryByTestId("mock-monaco-editor")).toBeNull();
   });
 });

@@ -20,7 +20,7 @@ export interface DocumentIO {
 export interface DocumentState {
   tabs(): Record<string, OpenTab>;
   catalog(): readonly { path: string }[];
-  fallbackContext(): { workspace: string; current(): boolean } | null;
+  openContext(): { workspace: string | null; current(): boolean };
   editRevision(tabId: string): number;
   activate(tabId: string): void;
   opened(tab: OpenTab): void;
@@ -49,8 +49,7 @@ export function createDocumentOperations(io: DocumentIO) {
     }
   }
 
-  async function refresh(request: RefreshRequest, state: DocumentState) {
-    const tabs = refreshableDocuments(Object.values(state.tabs()), request);
+  async function refreshTabs(tabs: OpenTab[], state: DocumentState) {
     const requests = tabs.map((tab) => {
       const generation = (generations.get(tab.id) ?? 0) + 1;
       generations.set(tab.id, generation);
@@ -70,27 +69,38 @@ export function createDocumentOperations(io: DocumentIO) {
                     ? { ...tab, content, savedContent: content, isDirty: false }
                     : null,
                 );
-          if (
-            generations.get(tab.id) !== generation ||
-            !acceptsDocumentRefresh(tab, state.tabs()[tab.id])
-          )
-            return null;
-          return update;
+          return { tab, generation, update };
         } catch {
           return null;
         }
       }),
     );
-    const changed = refreshed.filter((tab): tab is OpenTab => tab !== null);
+    const accepted = refreshed
+      .filter((result) => result !== null)
+      .filter(
+        ({ tab, generation }) =>
+          generations.get(tab.id) === generation &&
+          acceptsDocumentRefresh(tab, state.tabs()[tab.id]),
+      );
+    const changed = accepted.flatMap(({ update }) => (update ? [update] : []));
     if (changed.length) state.refreshed(changed);
+    return accepted.length > 0;
+  }
+
+  async function refresh(request: RefreshRequest, state: DocumentState) {
+    await refreshTabs(refreshableDocuments(Object.values(state.tabs()), request), state);
+  }
+
+  function refreshTab(tab: OpenTab, state: DocumentState) {
+    return refreshTabs(refreshableDocuments([tab], { sourcePath: tab.path }), state);
   }
 
   async function open(request: OpenDocumentRequest, state: DocumentState) {
     if (request.path.startsWith("pivan-bundled:")) return;
     const route = documentRoute(request, state.catalog());
-    const context = state.fallbackContext();
+    const context = state.openContext();
     async function reportOrFallback(error: unknown) {
-      if (!route.sourceCheckout && context?.current()) {
+      if (!route.sourceCheckout && context.workspace && context.current()) {
         try {
           if (await io.openOutside(context.workspace, route.path)) {
             if (context.current()) state.clearError();
@@ -101,12 +111,13 @@ export function createDocumentOperations(io: DocumentIO) {
           return;
         }
       }
-      if (!context || context.current()) state.reportError(error, `open file ${request.path}`);
+      if (!context.workspace || context.current())
+        state.reportError(error, `open file ${request.path}`);
     }
     if (route.external) {
       try {
         await io.openExternal(route.path, route.sourceCheckout);
-        if (!context || context.current()) state.clearError();
+        if (!context.workspace || context.current()) state.clearError();
       } catch (error) {
         await reportOrFallback(error);
       }
@@ -114,8 +125,8 @@ export function createDocumentOperations(io: DocumentIO) {
     }
     const existing = state.tabs()[route.tabId];
     if (existing) {
+      if (!existing.isDirty && (!(await refreshTab(existing, state)) || !context.current())) return;
       state.activate(route.tabId);
-      if (existing.sourceCheckout) await refresh({ sourcePath: request.path }, state);
       if (request.source !== "task-cockpit") state.recent(request.path, request.source);
       state.clearError();
       return;
@@ -157,6 +168,10 @@ export function createDocumentOperations(io: DocumentIO) {
       tab.kind === "git-diff"
     )
       return;
+    if (tab.isImage) {
+      await refreshTab(tab, state);
+      return;
+    }
     if (tab.sourceCheckout) {
       await refresh({ sourcePath: tab.path }, state);
       return;

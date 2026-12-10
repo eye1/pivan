@@ -27,7 +27,7 @@ import { EmptyState } from "../sharedComponents";
 import {
   resolveTabMarkdownMode,
   canChooseMarkdownSource,
-  showsMarkdownRefresh,
+  showsContentRefresh,
 } from "../features/editor/domain/tabView";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
@@ -112,9 +112,8 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
   }, [dispatch, activeGitDiffPath]);
 
   const handleRefreshTab = useCallback(() => {
-    if (!activeTab?.isMarkdown || activeTab.kind === "live-cockpit") return;
     dispatch(refreshActiveTab());
-  }, [dispatch, activeTab]);
+  }, [dispatch]);
 
   const markdownMode: MarkdownMode = useMemo(() => {
     if (showKanbanBoard) return "preview";
@@ -217,7 +216,7 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
   }, [handleCockpitOpen, handleEditorOpen, handleNewPiSession, openKanbanBoard]);
 
-  const showRefreshButton = !showKanbanBoard && showsMarkdownRefresh(activeTab);
+  const showRefreshButton = !showKanbanBoard && showsContentRefresh(activeTab);
 
   return (
     <section className="panel editor-panel">
@@ -281,7 +280,12 @@ export function EditorArea({ kanban }: { kanban: ReturnType<typeof useEditorKanb
           )}
           {showRefreshButton ? (
             <div className="editor-toolbar-group">
-              <button className="tab" onClick={handleRefreshTab} title="Refresh content">
+              <button
+                className="tab"
+                onClick={handleRefreshTab}
+                title="Refresh content"
+                aria-label="Refresh content"
+              >
                 ↺
               </button>
             </div>
