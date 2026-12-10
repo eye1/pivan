@@ -834,6 +834,44 @@ describe("startGuidedCreateTaskSession", () => {
     expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
+  it("preserves later navigation while registering and warning about a guided launch", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    store.dispatch(userLiveSessionChanged(7));
+    store.dispatch(sidebarViewChanged("project"));
+    store.dispatch(cockpitRailPanelSet("trace"));
+    const file = "project-file:/workspace/README.md";
+    piRpcStartSessionMock.mockImplementationOnce(async () => {
+      store.dispatch(userTabActivated(file));
+      return 42;
+    });
+    vi.mocked(configureTaskAutostart).mockRejectedValueOnce(new Error("unsupported"));
+
+    const result = await store
+      .dispatch(
+        startGuidedCreateTaskSession({
+          intake: { ...intake, autostartImplementation: true },
+        }),
+      )
+      .unwrap();
+
+    const state = store.getState();
+    expect(state.harness.liveCockpitSessionId).toBe(7);
+    expect(state.harness.piRpcSessionIdByCockpitId[42]).toBe(result.rpcSessionId);
+    expect(state.tabs.activeTabId).toBe(file);
+    expect(state.uiPrefs).toMatchObject({
+      sidebarView: "project",
+      activeCockpitRailPanel: "trace",
+      cockpitVisible: false,
+      workspaceError: expect.stringContaining("manual Kanban Start"),
+    });
+    expect(state.piRpc.sessions[result.rpcSessionId].status).toBe("running");
+    expect(state.piRpc.sessions[result.rpcSessionId].activityLog).toContainEqual(
+      expect.objectContaining({ type: "initial-prompt", cockpitSessionId: 42 }),
+    );
+    expect(piRpcSendInputMock).toHaveBeenCalledWith(result.rpcSessionId, result.prompt);
+  });
+
   it("retains connected landing and prompt facts when prompt transport rejects", async () => {
     piRpcSendInputMock.mockRejectedValueOnce(new Error("prompt rejected"));
     const store = createTestStore();

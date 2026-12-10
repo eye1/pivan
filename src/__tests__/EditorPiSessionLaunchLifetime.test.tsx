@@ -5,6 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useEditorPiSessionLaunchActions } from "../features/session-launch/hooks/useEditorPiSessionLaunchActions";
 import { useOpenPiSession } from "../features/session-launch/hooks/usePiSessionShellActions";
 import { summaryRefreshed } from "../features/workspace/state/workspaceSlice";
+import { userTabActivated } from "../features/editor/state/tabsSlice";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
+import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
+import { makeEpicSummary } from "./factories/index";
+import { piRpcStartSession } from "../services/piRpc";
 import { useAppSelector } from "../store/hooks";
 import type { WorkspaceSummary } from "../types";
 import { capturedBindings } from "./callbackCapture";
@@ -20,6 +25,14 @@ type Fiber = {
 };
 const disposals: (() => void)[] = [];
 const noop = () => undefined;
+vi.mock("../features/session-launch/prompts/epicAssistantPrompt", () => ({
+  buildWorkspaceEpicAssistantPrompt: vi.fn(),
+}));
+vi.mock("../services/piRpc", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/piRpc")>()),
+  piRpcStartSession: vi.fn(() => new Promise<number>(() => undefined)),
+}));
+
 const dialogNames = [
   "newSessionDialog",
   "harnessSyncRepairDialog",
@@ -45,7 +58,6 @@ function mountActions() {
       defaultPiModel: null,
       defaultPiThinkingLevel: null,
       setPiTabs,
-      setActivePiSessionId: noop,
       setPiFocusCounter: noop,
       responseReadinessBySessionIdRef: readiness,
     });
@@ -87,6 +99,7 @@ function mountActions() {
     container.remove();
   });
   return {
+    store,
     refresh,
     setPiTabs,
     hideKanbanBoard,
@@ -144,6 +157,38 @@ describe("editor launch callback lifetime", () => {
         expect(bindings).not.toContain("startOrdinaryPiSession");
         expect(bindings).not.toContain("allReposGitStatus");
       }
+    },
+  );
+
+  it.each([false, true])(
+    "captures Epic assistant focus before preparing its prompt (navigation=%s)",
+    async (navigate) => {
+      const { store, read, hideKanbanBoard } = mountActions();
+      let resolvePrompt!: (prompt: string) => void;
+      vi.mocked(buildWorkspaceEpicAssistantPrompt).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePrompt = resolve;
+          }),
+      );
+      let launch!: Promise<void>;
+      act(() => {
+        launch = read().actions.newSessionDialog.start({
+          mode: "epic-assistant",
+          epic: makeEpicSummary(),
+        });
+      });
+      const chosenFile = "project-file:/editor-lifetime-fixture/README.md";
+      if (navigate) act(() => store.dispatch(userTabActivated(chosenFile)));
+      await act(async () => {
+        resolvePrompt("Start this epic assistant.");
+        await launch;
+      });
+
+      expect(piRpcStartSession).toHaveBeenCalled();
+      expect(store.getState().tabs.activeTabId).toBe(navigate ? chosenFile : LIVE_COCKPIT_TAB_ID);
+      expect(hideKanbanBoard).toHaveBeenCalledTimes(navigate ? 0 : 1);
+      expect(Boolean(store.getState().harness.pendingPiRpcSessionId)).toBe(!navigate);
     },
   );
 

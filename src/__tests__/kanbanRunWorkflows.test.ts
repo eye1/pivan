@@ -163,6 +163,7 @@ function fixture(failure?: string) {
       },
       registerSession: () => {
         step("registered");
+        return true;
       },
       activateTask: async () => {
         step("activate");

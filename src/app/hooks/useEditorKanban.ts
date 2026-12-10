@@ -3,6 +3,7 @@ import { reportRecoverySurface, noteRecoverySurfaceIntent } from "../frontendRec
 import { LIVE_COCKPIT_TAB_ID } from "../../shared/editorTabs";
 import { useAppDispatch, useAppSelector } from "../../store/hooks";
 import { startDialogClosed } from "../../features/kanban/state/kanbanStartDialogSlice";
+import { userNavigated } from "../../features/editor/state/tabsSlice";
 import {
   selectActiveTabId,
   selectTabActivationRequestId,
@@ -36,6 +37,7 @@ export function useEditorKanban(enabled = true) {
   }, [enabled, visible, activeTabId]);
 
   const open = useCallback(() => {
+    dispatch(userNavigated());
     noteRecoverySurfaceIntent();
     dispatch(startDialogClosed());
     setVelocityOpen(false);

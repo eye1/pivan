@@ -26,6 +26,7 @@ type PiRpcSessionContextInput = Omit<PiRpcSessionContext, "cockpitSessionId" | "
 interface HarnessState {
   sessionStatuses: Record<number, AgentStatus>;
   liveCockpitSessionId: number | null;
+  pendingPiRpcSessionId: string | null;
   piRpcSessionIds: number[];
   piRpcSessionIdByCockpitId: Record<number, string>;
   piRpcSessionLabelByCockpitId: Record<number, string>;
@@ -36,6 +37,7 @@ interface HarnessState {
 const initialState: HarnessState = {
   sessionStatuses: {},
   liveCockpitSessionId: null,
+  pendingPiRpcSessionId: null,
   piRpcSessionIds: [],
   piRpcSessionIdByCockpitId: {},
   piRpcSessionLabelByCockpitId: {},
@@ -61,6 +63,11 @@ export const harnessSlice = createSlice({
 
     liveSessionChanged(state, action: PayloadAction<number | null>) {
       state.liveCockpitSessionId = action.payload;
+      state.pendingPiRpcSessionId = null;
+    },
+    userPendingPiSessionSelected(state, action: PayloadAction<string>) {
+      state.pendingPiRpcSessionId = action.payload;
+      state.liveCockpitSessionId = null;
     },
 
     piRpcSessionRegistered(
@@ -88,6 +95,10 @@ export const harnessSlice = createSlice({
           delete state.piRpcSessionLaunchIdentityByCockpitId?.[cockpitSessionId];
         }
         state.piRpcSessionIdByCockpitId[cockpitSessionId] = action.payload.rpcSessionId;
+        if (state.pendingPiRpcSessionId === action.payload.rpcSessionId) {
+          state.liveCockpitSessionId = cockpitSessionId;
+          state.pendingPiRpcSessionId = null;
+        }
         const label = action.payload.label?.trim();
         if (label) {
           state.piRpcSessionLabelByCockpitId[cockpitSessionId] = label;
@@ -142,6 +153,7 @@ export const {
   agentIdle,
   harnessSessionEnded,
   liveSessionChanged: userLiveSessionChanged,
+  userPendingPiSessionSelected,
   piRpcSessionRegistered,
   piRpcSessionLabelChanged,
   piRpcSessionUnregistered,

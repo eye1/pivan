@@ -122,6 +122,7 @@ describe.each(["kanban", "cockpit"] as const)("%s Details recorded-session Resum
     await waitFor(() => expect(shell.openPiSession).toHaveBeenCalledTimes(1));
     expect(shell.openPiSession).toHaveBeenCalledWith({
       showCockpit: true,
+      canLand: expect.any(Function),
       resumeSession: expect.objectContaining({ path: PATH, label: "Recorded name" }),
     });
     expect(screen.getByText("kanban-task-workflow-1 cockpit:15")).toBeInTheDocument();

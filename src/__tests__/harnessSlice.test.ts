@@ -14,6 +14,7 @@ type HarnessState = ReturnType<typeof harnessSlice.reducer>;
 const emptyState: HarnessState = {
   sessionStatuses: {},
   liveCockpitSessionId: null,
+  pendingPiRpcSessionId: null,
   piRpcSessionIds: [],
   piRpcSessionIdByCockpitId: {},
   piRpcSessionLabelByCockpitId: {},

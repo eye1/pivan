@@ -478,7 +478,13 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         return { executionModel, overrideWarnings };
       }
       const { executionModel, overrideWarnings } = await applyStartSettings();
-      facts.registerSession({ rpcSessionId, cockpitSessionId, label: sessionLabel, task, runId });
+      const landed = facts.registerSession({
+        rpcSessionId,
+        cockpitSessionId,
+        label: sessionLabel,
+        task,
+        runId,
+      });
       await facts.activateTask(cockpitSessionId, task.path);
       const beforeInput = await currentRun(
         task,
@@ -560,7 +566,9 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
               ? `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId}; ${overrideWarnings.join(" ")}`
               : navigation?.stayInKanban
                 ? `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId}; the operator stayed in Kanban.`
-                : `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId} and was selected as the live cockpit session.`,
+                : landed
+                  ? `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId} and was selected as the live cockpit session.`
+                  : `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId} without changing the active view.`,
           traceSummary: `One-click Kanban task run ${runId} started Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
         },
       });

@@ -90,7 +90,6 @@ describe("widget source-isolated launch", () => {
             defaultPiModel: null,
             defaultPiThinkingLevel: null,
             setPiTabs: vi.fn(),
-            setActivePiSessionId: vi.fn(),
             setPiFocusCounter: vi.fn(),
             responseReadinessBySessionIdRef: { current: new Map() },
           });
