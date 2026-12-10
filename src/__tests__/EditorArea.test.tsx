@@ -1644,7 +1644,11 @@ describe("EditorArea component", () => {
     fireEvent.click(within(reopenedDialog).getByLabelText(/Plain session/));
     fireEvent.click(within(reopenedDialog).getByText("Start plain session"));
     await waitFor(() =>
-      expect(mockOpenPiSession).toHaveBeenCalledWith({ showCockpit: true, overrides: undefined }),
+      expect(mockOpenPiSession).toHaveBeenCalledWith({
+        showCockpit: true,
+        canLand: expect.any(Function),
+        overrides: undefined,
+      }),
     );
     expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
@@ -1956,6 +1960,7 @@ describe("EditorArea component", () => {
       expect(mockOpenPiSession).toHaveBeenCalledWith({
         showCockpit: true,
         overrides: undefined,
+        canLand: expect.any(Function),
         resumeSession: {
           id: "resume-1",
           path: "/tmp/resume-1.jsonl",
@@ -2049,6 +2054,7 @@ describe("EditorArea component", () => {
       expect(mockOpenPiSession).toHaveBeenCalledWith({
         showCockpit: true,
         overrides: undefined,
+        canLand: expect.any(Function),
         resumeSession: older,
       }),
     );
@@ -2106,6 +2112,7 @@ describe("EditorArea component", () => {
         expect(mockOpenPiSession).toHaveBeenCalledWith({
           showCockpit: true,
           overrides: undefined,
+          canLand: expect.any(Function),
           resumeSession: matches[1],
         }),
       );

@@ -82,7 +82,7 @@ User gestures own UI intent:
 
 - sidebar/task selection: `selectionSlice` user actions;
 - active/open tabs and markdown mode: `tabsSlice` user actions;
-- live session: `harnessSlice.liveCockpitSessionId` via `userLiveSessionChanged`;
+- live session: `harnessSlice` owns pending RPC and registered Cockpit selection. Registration resolves an already selected pending identity; it cannot choose another session.
 - cockpit visibility, rail panel and the nonpersisted App Settings subsection route: `uiPrefsSlice` user actions. The toolbar and `/settings` share this route; only user gestures open/close it.
 - AI Trace inspection: `uiPrefsSlice` owns one nonpersisted session/item pin (null means Latest). Session tool-badge and Assistant/Thinking control activation atomically opens AI Trace, enables only the target category, and pins its canonical ID. Message identity is assigned at frontend activity ingestion and preserved through finalization/compaction; replacing history invalidates old pins. The Session dock stays mounted while hidden across cockpit tab switches so navigation does not remount native/lazy disclosure state. The browser hook derives live content from that pin without shadow state or navigation effects; missing/foreign-session pins show unavailable rather than selecting another record. Browse/filter/Latest gestures update the same owner.
 

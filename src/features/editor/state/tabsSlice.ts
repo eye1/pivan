@@ -1,4 +1,5 @@
-import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { createSlice, type Dispatch, type PayloadAction } from "@reduxjs/toolkit";
+import type { RootState } from "../../../store/store";
 import type { LogTailSnapshot, LogPreviewView } from "../../../shared/logTail";
 import type {
   MarkdownMode,
@@ -17,6 +18,7 @@ interface TabsState {
   activeTabId: string | null;
   previousActiveTabId: string | null;
   activationRequestId: number;
+  focusIntentGeneration: number;
   documentViewHistory: string[];
   documentWorkspaceRoot: string | null;
   markdownModeByTabId: Record<string, MarkdownMode>;
@@ -32,6 +34,7 @@ const initialState: TabsState = {
   activeTabId: null,
   previousActiveTabId: null,
   activationRequestId: 0,
+  focusIntentGeneration: 0,
   documentViewHistory: [],
   documentWorkspaceRoot: null,
   markdownModeByTabId: {},
@@ -59,6 +62,17 @@ function recordDocumentView(state: TabsState, tabId: string | null) {
   ];
 }
 
+function supersedeLaunchFocus(state: TabsState) {
+  state.focusIntentGeneration = (state.focusIntentGeneration ?? 0) + 1;
+}
+
+function activateTab(state: TabsState, tabId: string | null) {
+  state.activationRequestId = (state.activationRequestId ?? 0) + 1;
+  if (state.activeTabId !== tabId) state.previousActiveTabId = state.activeTabId;
+  state.activeTabId = tabId;
+  recordDocumentView(state, tabId);
+}
+
 function scopeDocumentHistory(state: TabsState, action: PayloadAction<WorkspaceSummary>) {
   if (state.documentWorkspaceRoot === action.payload.root) return;
   state.documentWorkspaceRoot = action.payload.root;
@@ -70,6 +84,7 @@ export const tabsSlice = createSlice({
   initialState,
   reducers: {
     tabOpened(state, action: PayloadAction<OpenTab>) {
+      supersedeLaunchFocus(state);
       const tab = action.payload;
       if (!state.byId[tab.id]) {
         state.order.push(tab.id);
@@ -82,6 +97,7 @@ export const tabsSlice = createSlice({
     },
 
     editorOpened(state) {
+      supersedeLaunchFocus(state);
       const tabId =
         (state.documentViewHistory ?? []).find((id) => {
           return isRecallEligible(state, state.byId[id]);
@@ -96,6 +112,7 @@ export const tabsSlice = createSlice({
       state,
       action: PayloadAction<{ workspace: string; lifetime: string; snapshot: LogTailSnapshot }>,
     ) {
+      supersedeLaunchFocus(state);
       const { workspace, snapshot, lifetime } = action.payload;
       const id = `log-preview:${JSON.stringify([workspace, snapshot.path])}`;
       if (!state.byId[id]) {
@@ -202,6 +219,7 @@ export const tabsSlice = createSlice({
       state.order = state.order.filter((id) => id !== tabId);
       state.documentViewHistory = (state.documentViewHistory ?? []).filter((id) => id !== tabId);
       if (state.activeTabId === tabId) {
+        supersedeLaunchFocus(state);
         const previous = state.previousActiveTabId;
         state.activeTabId =
           previous &&
@@ -220,12 +238,13 @@ export const tabsSlice = createSlice({
     },
 
     tabActivated(state, action: PayloadAction<string | null>) {
-      state.activationRequestId = (state.activationRequestId ?? 0) + 1;
-      if (state.activeTabId !== action.payload) {
-        state.previousActiveTabId = state.activeTabId;
-      }
-      state.activeTabId = action.payload;
-      recordDocumentView(state, action.payload);
+      supersedeLaunchFocus(state);
+      activateTab(state, action.payload);
+    },
+    userNavigated: supersedeLaunchFocus,
+    sessionLaunchFocusRequested: supersedeLaunchFocus,
+    userSessionCockpitActivated(state) {
+      activateTab(state, LIVE_COCKPIT_TAB_ID);
     },
 
     tabContentDirtied(state, action: PayloadAction<{ tabId: string }>) {
@@ -293,6 +312,7 @@ export const tabsSlice = createSlice({
     },
 
     gitDiffTabOpened(state, action: PayloadAction<{ path: string }>) {
+      supersedeLaunchFocus(state);
       const { path } = action.payload;
       const tabId = buildTabId(path, "git-diff");
       if (state.byId[tabId]) {
@@ -361,6 +381,8 @@ export const {
   logViewCaptured,
   tabClosed: userTabClosed,
   tabActivated: userTabActivated,
+  userNavigated,
+  userSessionCockpitActivated,
   tabContentDirtied,
   tabContentLoaded,
   tabContentSaved,
@@ -370,3 +392,19 @@ export const {
   tabsRefreshedFromDisk,
   worktreeBuffersRetained,
 } = tabsSlice.actions;
+
+export function captureSessionLaunchFocus(
+  dispatch: Dispatch,
+  getState: () => Pick<RootState, "tabs" | "workspace">,
+): () => boolean {
+  dispatch(tabsSlice.actions.sessionLaunchFocusRequested());
+  const { tabs, workspace } = getState();
+  const generation = tabs.focusIntentGeneration;
+  const root = workspace.summary?.root;
+  return () => {
+    const current = getState();
+    return (
+      current.tabs.focusIntentGeneration === generation && current.workspace.summary?.root === root
+    );
+  };
+}

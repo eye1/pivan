@@ -40,7 +40,8 @@ import {
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { selectActivePiRpcCockpitSessionIds } from "../store/selectors/harnessSelectors";
 import { deriveKanbanSessionTraceability } from "../features/kanban/model/kanbanScheduler";
-import { userTabActivated } from "../features/editor/state/tabsSlice";
+import { userNavigated, userTabActivated } from "../features/editor/state/tabsSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import {
   sessionConnecting,
   sessionConnected,
@@ -375,6 +376,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       harness: {
         sessionStatuses: {},
         liveCockpitSessionId: 7,
+        pendingPiRpcSessionId: null,
         piRpcSessionIds: [7],
         piRpcSessionIdByCockpitId: { 7: "kanban-task-workflow-1" },
         piRpcSessionLabelByCockpitId: {},
@@ -422,6 +424,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       harness: {
         sessionStatuses: {},
         liveCockpitSessionId: 8,
+        pendingPiRpcSessionId: null,
         piRpcSessionIds: [8],
         piRpcSessionIdByCockpitId: { 8: "guided-create-task-20260813-150000Z" },
         piRpcSessionLabelByCockpitId: { 8: "Create task · feature · E0007" },
@@ -465,6 +468,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       harness: {
         sessionStatuses: {},
         liveCockpitSessionId: 8,
+        pendingPiRpcSessionId: null,
         piRpcSessionIds: [8],
         piRpcSessionIdByCockpitId: { 8: "guided-create-task-20260813-150000Z" },
         piRpcSessionLabelByCockpitId: { 8: "Create task · feature · E0007" },
@@ -504,6 +508,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         harness: {
           sessionStatuses: {},
           liveCockpitSessionId: 8,
+          pendingPiRpcSessionId: null,
           piRpcSessionIds: [8],
           piRpcSessionIdByCockpitId: { 8: rpcSessionId },
           piRpcSessionLabelByCockpitId: { 8: label },
@@ -638,6 +643,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
   it("lands explicit Start task launch in Sidebar Pi Sessions and Cockpit Session over an existing Pi tab", async () => {
     const store = createTestStore();
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
     store.dispatch(
       piRpcSessionRegistered({
         cockpitSessionId: 9,
@@ -662,6 +668,48 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(state.uiPrefs.cockpitVisible).toBe(true);
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
     expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  it("keeps later Kanban navigation without dropping Start registration, activation or input", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
+    store.dispatch(userLiveSessionChanged(9));
+    store.dispatch(sidebarViewChanged("project"));
+    store.dispatch(cockpitRailPanelSet("trace"));
+    const file = "project-file:/ws/README.md";
+    store.dispatch(userTabActivated(file));
+    const activation = store.getState().tabs.activationRequestId;
+    vi.mocked(piRpcStartSession).mockImplementationOnce(async () => {
+      store.dispatch(userNavigated());
+      return 12;
+    });
+
+    await store
+      .dispatch(
+        startKanbanSchedulerDispatcher({
+          task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+          navigation: { stayInKanban: false },
+        }),
+      )
+      .unwrap();
+
+    const state = store.getState();
+    expect(state.harness.liveCockpitSessionId).toBe(9);
+    expect(state.harness.piRpcSessionContextByCockpitId[12]?.taskPath).toBe(task().path);
+    expect(state.tabs).toMatchObject({ activeTabId: file, activationRequestId: activation });
+    expect(state.uiPrefs).toMatchObject({
+      sidebarView: "project",
+      activeCockpitRailPanel: "trace",
+      cockpitVisible: false,
+    });
+    const rpcId = state.harness.piRpcSessionIdByCockpitId[12];
+    expect(state.piRpc.sessions[rpcId].status).toBe("running");
+    expect(mockProcessTaskActivatedForLivePiRpcSession).toHaveBeenCalledWith({
+      sessionId: 12,
+      taskPath: task().path,
+    });
+    expect(piRpcSendInput).toHaveBeenCalledWith(rpcId, expect.stringContaining(task().id));
+    expect(latestKanbanMetadata().handoffEvidence).toContain("without changing the active view");
   });
 
   it.each([null, 9])(

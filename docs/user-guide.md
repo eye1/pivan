@@ -115,9 +115,9 @@ What the dialog offers:
 
 - **Optional AI session overrides.** A different model for this run. Thinking level can be set once a model is chosen. Left unset, the run uses your App Settings defaults.
 - **Approval options.** To choose where a run stops and waits for you, turn on **Show approval options at task start** in App Settings → Kanban. The choices start unchecked on tasks without saved approvals. When the setting is off, the dialog lists any saved approvals without letting you edit them; they still apply.
-- **Stay in Kanban.** Keeps you on the board; untick it to jump to the Cockpit when the session starts.
+- **Stay in Kanban.** Keeps you on the board. Untick it to open the Cockpit when the session starts, unless you switch tabs or views first.
 
-The session appears in **AI Sessions**, and the **Cockpit** opens unless you chose to stay on the board. If the launch fails, a dialog shows the reason wherever you are in Pivan. Choose **Close**, or **Open Start again** if the task can still start. Reopening won't launch anything until you confirm again.
+The session appears in **AI Sessions** either way. If the launch fails, a dialog shows the reason wherever you are in Pivan. Choose **Close**, or **Open Start again** if the task can still start. Reopening won't launch anything until you confirm again.
 
 Once the session starts, the agent works on its own: it creates a worktree, writes the code and runs the checks. With GitHub it then opens a pull request, waits for CI and merges. The card moves across the board as it goes: **Implementation**, **Validation**, **Delivery**, **Done**.
 

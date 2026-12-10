@@ -35,6 +35,17 @@ Session/Indicators captures (including activity Model wait), and record source a
 receipt identity plus limits. No live app data, provider calls or installed-app
 effects; real Haiku evidence is collected separately through the real producer path.
 
+## Plain session launch focus
+
+With the `pi-measurement` fixture above, create `hold-session-name` beside the
+fixture workspace before starting a plain session. Wait for its `set_session_name`
+request in `requests.jsonl`, select another AI Sessions tab, then move the hold
+file aside. The fixture refuses the name after eight seconds if not released.
+Use the Redux registration log to verify that the live session did not change,
+and assert both the selected tab and the Cockpit title in the app. Repeat without
+switching tabs to verify normal landing. A synthetic Enter keydown followed by
+`click-selector` exercises the Sidebar row's normal selection guard.
+
 ## Wake and connectivity recovery
 
 Use the same exact-marker `--source-harness --rpc-fixture pi-measurement` disposable

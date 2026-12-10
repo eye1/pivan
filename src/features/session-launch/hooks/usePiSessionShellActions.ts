@@ -25,14 +25,18 @@ import {
 import {
   piRpcSessionRegistered,
   piRpcSessionLabelChanged,
-  userLiveSessionChanged,
+  userPendingPiSessionSelected,
 } from "../../../store/slices/harnessSlice";
 import {
   cockpitRailPanelSet,
   userCockpitShown,
   workspaceErrorSet,
 } from "../../../store/slices/uiPrefsSlice";
-import { userTabActivated } from "../../editor/state/tabsSlice";
+import {
+  captureSessionLaunchFocus,
+  userSessionCockpitActivated,
+} from "../../editor/state/tabsSlice";
+import { useAppStore } from "../../../store/hooks";
 import {
   piRpcStartSession,
   piRpcLoadSessionActivity,
@@ -41,7 +45,6 @@ import {
   piRpcSendRawAndWaitForResponse,
 } from "../../../services/piRpc";
 import { loadSelectedResumeSessionState } from "../../../store/thunks/piResumeSessionThunks";
-import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
 import { formatError } from "../../../lib/format";
 import {
   epicAssistantLaunchIdentity,
@@ -107,7 +110,6 @@ interface OpenSessionBindings {
   defaultPiModel: RootState["uiPrefs"]["defaultPiModel"];
   defaultPiThinkingLevel: RootState["uiPrefs"]["defaultPiThinkingLevel"];
   setPiTabs: Dispatch<SetStateAction<PiSessionTabInfo[]>>;
-  setActivePiSessionId: Dispatch<SetStateAction<string | null>>;
   setPiFocusCounter: Dispatch<SetStateAction<number>>;
   responseReadinessBySessionIdRef: RefObject<Map<string, LaunchLifetime>>;
 }
@@ -118,21 +120,24 @@ export function useOpenPiSession({
   defaultPiModel,
   defaultPiThinkingLevel,
   setPiTabs,
-  setActivePiSessionId,
   setPiFocusCounter,
   responseReadinessBySessionIdRef,
 }: OpenSessionBindings) {
   const workspaceRoot = workspaceSummary?.root ?? null;
+  const { getState } = useAppStore();
   return useCallback<PiSessionShellContextValue["openPiSession"]>(
     (options) => {
       if (!workspaceRoot) return null;
-      if (options?.showCockpit) {
-        dispatch(cockpitRailPanelSet("session"));
-        dispatch(userCockpitShown());
-        dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-      }
       const restore = options?.resumeSession ? options.restore : undefined;
       const background = Boolean(restore);
+      const canLand = background
+        ? undefined
+        : (options?.canLand ?? captureSessionLaunchFocus(dispatch, getState));
+      if (options?.showCockpit && !options.canLand && canLand?.()) {
+        dispatch(cockpitRailPanelSet("session"));
+        dispatch(userCockpitShown());
+        dispatch(userSessionCockpitActivated());
+      }
       const generatedLabel = generateDefaultSessionName();
       const sid = `pi-session-${crypto.randomUUID()}`;
       const label = options?.label?.trim() || options?.sessionName?.trim() || generatedLabel;
@@ -168,7 +173,7 @@ export function useOpenPiSession({
           ...(resumeSession ? { resumeSessionPath: resumeSession.path } : {}),
         },
       ]);
-      if (!background) setActivePiSessionId(sid);
+      if (canLand?.()) dispatch(userPendingPiSessionSelected(sid));
 
       const selectedResumeSessionStartOptions = {
         sessionContext: shellContext,
@@ -254,9 +259,10 @@ export function useOpenPiSession({
             dispatch(
               piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid, label: sessionName }),
             );
-            if (!background) {
-              dispatch(userLiveSessionChanged(cockpitSessionId));
+            if (!background || warnings.length > 0) {
               dispatch(workspaceErrorSet(warnings.length > 0 ? warnings.join(" ") : null));
+            }
+            if (canLand?.() && getState().harness.liveCockpitSessionId === cockpitSessionId) {
               setPiFocusCounter((c) => c + 1);
             }
           },
@@ -309,10 +315,10 @@ export function useOpenPiSession({
       defaultPiModel,
       defaultPiThinkingLevel,
       dispatch,
+      getState,
       workspaceRoot,
       workspaceSummary,
       setPiTabs,
-      setActivePiSessionId,
       setPiFocusCounter,
       responseReadinessBySessionIdRef,
     ],

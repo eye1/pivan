@@ -5,7 +5,6 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import { kanbanStartClaim, taskReadyOperation } from "../../../services/taskReady";
 import { taskSuccessorOperation } from "../../../services/taskSuccessor";
 import { taskStartOperation } from "../../../services/taskStart";
-import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
 import { type TaskSummary } from "../../../types";
 import {
   createWorkspaceFile,
@@ -41,7 +40,10 @@ import {
   turnRunning,
   userInputSent,
 } from "../../session-interaction/state/piRpcSlice";
-import { userTabActivated } from "../../editor/state/tabsSlice";
+import {
+  captureSessionLaunchFocus,
+  userSessionCockpitActivated,
+} from "../../editor/state/tabsSlice";
 import {
   cockpitRailPanelSet,
   sidebarViewChanged,
@@ -82,7 +84,7 @@ import { createKanbanRunWorkflows } from "../application/runWorkflows";
 function createRunCapabilities(
   dispatch: AppDispatch,
   getState: () => RootState,
-  stayInKanban: boolean,
+  canLand: () => boolean,
 ): KanbanRunCapabilities {
   return {
     files: {
@@ -132,13 +134,13 @@ function createRunCapabilities(
             context: kanbanPiSessionContext(task, runId),
           }),
         );
-        if (!stayInKanban) {
-          dispatch(userLiveSessionChanged(cockpitSessionId));
-          dispatch(sidebarViewChanged("pi-sessions"));
-          dispatch(cockpitRailPanelSet("session"));
-          dispatch(userCockpitShown());
-          dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-        }
+        if (!canLand()) return false;
+        dispatch(userLiveSessionChanged(cockpitSessionId));
+        dispatch(sidebarViewChanged("pi-sessions"));
+        dispatch(cockpitRailPanelSet("session"));
+        dispatch(userCockpitShown());
+        dispatch(userSessionCockpitActivated());
+        return true;
       },
       activateTask: (sessionId, taskPath) =>
         dispatch(processTaskActivatedForLivePiRpcSession({ sessionId, taskPath })).unwrap(),
@@ -175,9 +177,11 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, KanbanStart
     const stay = Boolean(
       input.taskStartClaim || input.successorRequestId || input.navigation?.stayInKanban,
     );
+    const state = () => getState() as RootState;
+    const canLand = stay ? () => false : captureSessionLaunchFocus(dispatch, state);
     try {
       await createKanbanRunWorkflows(
-        createRunCapabilities(dispatch as AppDispatch, () => getState() as RootState, stay),
+        createRunCapabilities(dispatch as AppDispatch, state, canLand),
       ).start(input);
     } catch (error) {
       if (typeof error === "string") return rejectWithValue(error);
@@ -217,7 +221,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<
     const capabilities = createRunCapabilities(
       dispatch as AppDispatch,
       () => getState() as RootState,
-      Boolean(input.restore),
+      () => !input.restore,
     );
     const start = capabilities.sessions.start;
     capabilities.sessions.start = (...args) => {

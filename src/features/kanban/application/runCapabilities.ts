@@ -158,7 +158,7 @@ export type KanbanRunCapabilities = {
       label: string;
       task: KanbanTask;
       runId: string;
-    }): void;
+    }): boolean;
     activateTask(cockpitSessionId: number, taskPath: string): Promise<unknown>;
     initialPrompt(input: {
       sessionId: string;

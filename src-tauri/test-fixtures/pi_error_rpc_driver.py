@@ -334,6 +334,13 @@ def rpc():
             answered.set()
         data = {}
         if kind == "set_session_name":
+            hold_name = root / "hold-session-name"
+            deadline = time.monotonic() + 8
+            while hold_name.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if hold_name.exists():
+                emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Fixture session name hold timed out"})
+                continue
             state["name"] = request["name"]
             persist({"type": "session_info", "name": state["name"]})
         elif kind in ("new_session", "switch_session"):

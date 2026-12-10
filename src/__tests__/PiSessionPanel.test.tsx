@@ -9,10 +9,16 @@ import {
   PiSessionsSidebarPane,
 } from "../surfaces/PiSessionPanel";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
-import { tabsSlice } from "../features/editor/state/tabsSlice";
+import { tabsSlice, userTabActivated } from "../features/editor/state/tabsSlice";
+import { selectCockpitTaskPath } from "../features/cockpit/state/cockpitSelectors";
+import type { RootState } from "../store/store";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
-import { harnessSlice } from "../store/slices/harnessSlice";
-import { sessionsSlice } from "../store/slices/sessionsSlice";
+import {
+  harnessSlice,
+  piRpcSessionRegistered,
+  userLiveSessionChanged,
+} from "../store/slices/harnessSlice";
+import { sessionsSlice, taskRemembered } from "../store/slices/sessionsSlice";
 import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
@@ -327,6 +333,14 @@ async function waitForActivePiTextarea(): Promise<HTMLTextAreaElement> {
   return getActivePiTextarea();
 }
 
+function deferredStartup() {
+  let resolve!: (cockpitSessionId: number) => void;
+  const promise = new Promise<number>((finish) => {
+    resolve = finish;
+  });
+  return { promise, resolve };
+}
+
 describe("PiSessionPanel", () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -390,6 +404,82 @@ describe("PiSessionPanel", () => {
     const state = store.getState();
     expect(state.harness.piRpcSessionIds).toEqual([7]);
     expect(state.harness.liveCockpitSessionId).toBe(7);
+  });
+
+  it.each(["New Pi Harness Session", "New Pi Session with Selected Resume"])(
+    "keeps the selected task's tab and Cockpit in sync when %s connects in the background",
+    async (launchButton) => {
+      const startup = deferredStartup();
+      mockPiRpcStartSession.mockReturnValueOnce(startup.promise);
+      const store = createStore();
+      store.dispatch(
+        piRpcSessionRegistered({
+          cockpitSessionId: 3,
+          rpcSessionId: "chosen",
+          label: "Chosen task",
+        }),
+      );
+      store.dispatch(taskRemembered({ sessionId: 3, taskPath: "/ws/epics/E0001/T0001-chosen" }));
+      store.dispatch(userLiveSessionChanged(3));
+      renderPiSessionPanel(store);
+      fireEvent.click(screen.getByTitle(launchButton));
+      const chosen = screen.getByRole("tab", { name: /Chosen task/ });
+      const pending = screen.getAllByRole("tab").find((tab) => tab !== chosen)!;
+      expect(pending).toHaveAttribute("aria-selected", "true");
+      fireEvent.click(chosen);
+      expect(chosen).toHaveAttribute("aria-selected", "true");
+
+      await act(async () => startup.resolve(7));
+      await waitFor(() => expect(store.getState().harness.piRpcSessionIds).toContain(7));
+      expect(chosen).toHaveAttribute("aria-selected", "true");
+      expect(selectCockpitTaskPath(store.getState() as RootState)).toBe(
+        "/ws/epics/E0001/T0001-chosen",
+      );
+      expect(pending).toHaveAttribute("aria-selected", "false");
+
+      fireEvent.click(pending);
+      expect(pending).toHaveAttribute("aria-selected", "true");
+      expect(store.getState().harness.liveCockpitSessionId).toBe(7);
+    },
+  );
+
+  it("keeps editor navigation while the already-selected pending tab connects", async () => {
+    const startup = deferredStartup();
+    mockPiRpcStartSession.mockReturnValueOnce(startup.promise);
+    const { store } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    const file = "project-file:/ws/README.md";
+    act(() => store.dispatch(userTabActivated(file)));
+    const activation = store.getState().tabs.activationRequestId;
+
+    await act(async () => startup.resolve(7));
+
+    expect(store.getState().tabs).toMatchObject({
+      activeTabId: file,
+      activationRequestId: activation,
+    });
+    expect(store.getState().harness.liveCockpitSessionId).toBe(7);
+    expect(screen.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("lands the newest launch when the older one connects last, even after clicking the pending tab", async () => {
+    const first = deferredStartup();
+    const second = deferredStartup();
+    mockPiRpcStartSession.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { store } = renderPiSessionPanel();
+    const start = screen.getByTitle("New Pi Harness Session");
+    fireEvent.click(start);
+    fireEvent.click(start);
+    const selected = screen.getByRole("tab", { selected: true });
+    fireEvent.click(selected);
+
+    await act(async () => second.resolve(8));
+    expect(store.getState().harness.liveCockpitSessionId).toBe(8);
+    await act(async () => first.resolve(7));
+
+    expect(store.getState().harness.piRpcSessionIds).toEqual([8, 7]);
+    expect(store.getState().harness.liveCockpitSessionId).toBe(8);
+    expect(screen.getByRole("tab", { selected: true })).toBe(selected);
   });
 
   it.each([
@@ -1654,7 +1744,6 @@ describe("PiSessionPanel", () => {
   it.each([
     {
       kind: "guided Create task",
-      focus: true,
       registration: {
         cockpitSessionId: 13,
         rpcSessionId: "guided-create-task-20260615-161900Z",
@@ -1662,11 +1751,10 @@ describe("PiSessionPanel", () => {
       },
     },
     ...[
-      { kind: "Kanban Start task", suffix: "", focus: true },
-      { kind: "Kanban Resume task", suffix: "-resume-2", focus: true },
-    ].map(({ kind, suffix, focus }) => ({
+      { kind: "Kanban Start task", suffix: "" },
+      { kind: "Kanban Resume task", suffix: "-resume-2" },
+    ].map(({ kind, suffix }) => ({
       kind,
-      focus,
       registration: {
         cockpitSessionId: 12,
         rpcSessionId: `kanban-task-workflow-20260616-090605${suffix}`,
@@ -1682,7 +1770,6 @@ describe("PiSessionPanel", () => {
     })),
     {
       kind: "generic non-guided Pi",
-      focus: false,
       registration: {
         cockpitSessionId: 12,
         rpcSessionId: "kanban-task-workflow-20260607-120005",
@@ -1690,8 +1777,8 @@ describe("PiSessionPanel", () => {
       },
     },
   ])(
-    "registers $kind with auto-focus=$focus over an operator-selected tab",
-    async ({ registration, focus }) => {
+    "keeps $kind in the background on registration alone and follows explicit live selection",
+    async ({ registration }) => {
       const { store } = renderPiSessionPanel();
       store.dispatch(
         harnessSlice.actions.piRpcSessionRegistered({
@@ -1707,13 +1794,16 @@ describe("PiSessionPanel", () => {
       fireEvent.click(existingTab);
       expect(existingTab.getAttribute("aria-selected")).toBe("true");
 
-      store.dispatch(harnessSlice.actions.piRpcSessionRegistered(structuredClone(registration)));
-      store.dispatch(harnessSlice.actions.liveSessionChanged(registration.cockpitSessionId));
+      act(() => store.dispatch(piRpcSessionRegistered(structuredClone(registration))));
       const newTab = await screen.findByRole("tab", {
         name: (name) => name.includes(registration.label),
       });
-      await waitFor(() => expect(newTab.getAttribute("aria-selected")).toBe(String(focus)));
-      expect(existingTab.getAttribute("aria-selected")).toBe(String(!focus));
+      expect(existingTab).toHaveAttribute("aria-selected", "true");
+      expect(newTab).toHaveAttribute("aria-selected", "false");
+
+      act(() => store.dispatch(userLiveSessionChanged(registration.cockpitSessionId)));
+      expect(newTab).toHaveAttribute("aria-selected", "true");
+      expect(existingTab).toHaveAttribute("aria-selected", "false");
     },
   );
 

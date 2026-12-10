@@ -1,12 +1,14 @@
 import { useCallback } from "react";
-import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
-import { useAppDispatch } from "../../../store/hooks";
+import { useAppStore } from "../../../store/hooks";
 import {
   cockpitRailPanelSet,
   sidebarViewChanged,
   userCockpitShown,
 } from "../../../store/slices/uiPrefsSlice";
-import { userTabActivated } from "../../editor/state/tabsSlice";
+import {
+  captureSessionLaunchFocus,
+  userSessionCockpitActivated,
+} from "../../editor/state/tabsSlice";
 import type { PiSessionShellContextValue } from "./usePiSessionShell";
 
 export type OpenPiSession = PiSessionShellContextValue["openPiSession"];
@@ -16,16 +18,19 @@ export function useStartOrdinaryPiSession(
   openPiSession: OpenPiSession,
   hideKanbanBoard?: () => void,
 ) {
-  const dispatch = useAppDispatch();
+  const { dispatch, getState } = useAppStore();
   return useCallback(
     (options: OrdinaryPiSessionOptions = {}) => {
-      hideKanbanBoard?.();
-      dispatch(sidebarViewChanged("pi-sessions"));
-      dispatch(cockpitRailPanelSet("session"));
-      dispatch(userCockpitShown());
-      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-      return openPiSession({ showCockpit: true, ...options });
+      const canLand = options.canLand ?? captureSessionLaunchFocus(dispatch, getState);
+      if (canLand()) {
+        hideKanbanBoard?.();
+        dispatch(sidebarViewChanged("pi-sessions"));
+        dispatch(cockpitRailPanelSet("session"));
+        dispatch(userCockpitShown());
+        dispatch(userSessionCockpitActivated());
+      }
+      return openPiSession({ showCockpit: true, ...options, canLand });
     },
-    [dispatch, hideKanbanBoard, openPiSession],
+    [dispatch, getState, hideKanbanBoard, openPiSession],
   );
 }

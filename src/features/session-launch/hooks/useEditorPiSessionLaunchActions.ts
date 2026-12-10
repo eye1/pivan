@@ -19,6 +19,7 @@ import { useAppDispatch } from "../../../store/hooks";
 import { startGuidedCreateTaskSession } from "../state/guidedTaskCreationThunks";
 import { openResumeSessionPaths } from "../domain/resumeAvailability";
 import { useStartOrdinaryPiSession, type OpenPiSession } from "./useStartOrdinaryPiSession";
+import { captureSessionLaunchFocus } from "../../editor/state/tabsSlice";
 
 export type EditorPiSessionLaunchActionsInput = {
   workspaceRoot: string;
@@ -136,7 +137,6 @@ export function useEditorPiSessionLaunchActions({
           }),
         ).unwrap();
         setShowManualPiSession(false);
-        hideKanbanBoard();
         return;
       }
 
@@ -154,6 +154,7 @@ export function useEditorPiSessionLaunchActions({
         return;
       }
 
+      const canLand = captureSessionLaunchFocus(dispatch, store.getState);
       const initialPrompt =
         mode === "epic-assistant" && epic
           ? await buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot })
@@ -163,6 +164,7 @@ export function useEditorPiSessionLaunchActions({
       if (mode === "epic-assistant" && epic && initialPrompt) {
         startOrdinaryPiSession({
           overrides,
+          canLand,
           label: buildEpicAssistantPiSessionLabel(),
           sessionName: buildEpicAssistantPiSessionName(),
           initialPrompt,
@@ -171,9 +173,9 @@ export function useEditorPiSessionLaunchActions({
         });
         return;
       }
-      startOrdinaryPiSession({ overrides });
+      startOrdinaryPiSession({ overrides, canLand });
     },
-    [dispatch, hideKanbanBoard, startOrdinaryPiSession, store, workspaceRoot],
+    [dispatch, startOrdinaryPiSession, store, workspaceRoot],
   );
 
   const startHarnessSyncRepairPiSession = useCallback(

@@ -20,7 +20,6 @@ import {
   piRpcStartSession,
 } from "../../../services/piRpc";
 import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
-import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../../../store/slices/harnessSlice";
 import {
   initialPromptSent,
@@ -28,7 +27,10 @@ import {
   sessionConnecting,
   turnRunning,
 } from "../../session-interaction/state/piRpcSlice";
-import { userTabActivated } from "../../editor/state/tabsSlice";
+import {
+  captureSessionLaunchFocus,
+  userSessionCockpitActivated,
+} from "../../editor/state/tabsSlice";
 import {
   cockpitRailPanelSet,
   sidebarViewChanged,
@@ -71,6 +73,9 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
 
       if (delegation && workspace.root !== delegation.workspaceRoot)
         throw new Error("Creator workspace changed before launch.");
+      const canLand = delegation
+        ? undefined
+        : captureSessionLaunchFocus(dispatch, () => getState() as RootState);
       const rpcSessionId = delegation?.rpcSessionId ?? createGuidedTaskSessionId();
       const preparedPrompt = intake.images?.length
         ? await prepareGuidedCreateTaskLaunchPrompt({ intake, workspace })
@@ -165,12 +170,12 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
             );
           },
           land: (cockpitSessionId) => {
-            if (delegation) return;
+            if (!canLand?.()) return;
             dispatch(userLiveSessionChanged(cockpitSessionId));
             dispatch(sidebarViewChanged("pi-sessions"));
             dispatch(cockpitRailPanelSet("session"));
             dispatch(userCockpitShown());
-            dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+            dispatch(userSessionCockpitActivated());
           },
           running: () => dispatch(turnRunning(rpcSessionId)),
           sendPrompt: (text) => {

@@ -3,7 +3,7 @@
 The session-launch feature owns frontend ordinary launch/close/resume coordination and guided Create
 launch, not native admission/process ownership, Kanban execution, or transcript/auth.
 
-Background creator delegation: [public input, lifetime and authority](task-create-session.md). `useCreatorRequests` reconciles native facts through the existing guided thunk without landing navigation or a success readiness notification; the user selects the registered creator in Sidebar AI Sessions. Manual Create remains foreground. Request defaults ignore the remembered autostart Boolean.
+Background creator delegation: [public input, lifetime and authority](task-create-session.md). `useCreatorRequests` reconciles native facts through the existing guided thunk without landing navigation or a success readiness notification; the user selects the registered creator in Sidebar AI Sessions. Manual Create requests foreground landing. Request defaults ignore the remembered autostart Boolean.
 
 ## Public contracts and single owners
 
@@ -24,8 +24,8 @@ all affected readers rather than treating a matrix row as the full contract.
   type imports. Capabilities express session outcomes, not stores or React setters.
 - `features/session-launch/hooks/usePiSessionShell.ts` retains the public React
   context. `openPiSession` still returns the new ID synchronously (or null without
-  a workspace). The provider owns pending tabs, draft identity, selection/focus and
-  portal placement; it does not recreate the portal or introduce persisted state.
+  a workspace). The provider owns pending tab details, drafts, composer focus and
+  portal placement. The tab highlight follows the harness selection, pending or registered.
 - `features/session-launch/hooks/useEditorPiSessionLaunchActions.ts` and `ui/`
   own intake/mode gestures, cancellation, local Check/harness-sync repair and epic
   launch adapters. Cancelling intake starts nothing. Remote CI Repair no longer
@@ -129,13 +129,10 @@ updates can link old render environments through cached callbacks, retaining who
 workspace summaries even in a callback that never reads them.
 
 Rename captures only dispatch, registered tabs and the local-tab setter. Open retains
-its intended render-captured workspace/preferences, readiness ref and stable React
-setters, not provider-created sibling callbacks. Its Cockpit gesture dispatches stay
-inside the action; the existing process-wide default-name counter is module-owned.
-There is no latest-state ref, new cache, GC trigger or changed launch sampling point.
-Context signatures, memoization behavior, portal/drafts, native ownership and recovery
-remain unchanged. Other provider callbacks are not certified retention-free by this
-bounded repair.
+its render-captured workspace/preferences, readiness ref and stable setters, not
+provider-created sibling callbacks. It reads current launch focus through the store,
+not a latest-state ref. The process-wide default-name counter is module-owned.
+Portal/draft and native lifetimes remain independent of UI focus.
 
 The editor launch hook likewise creates its six stable dialog request/cancel callbacks
 in setter-only hook invocations. Its mounted-ref effect and cleanup have their own
@@ -157,10 +154,18 @@ whole-heap dominance or overnight termination-prevention proof.
 
 ## Behavior matrix
 
+New AI Session (Plain, Resume and Epic assistant), guided Create and foreground
+Kanban Start honor the newest focus request only while the operator stays where
+they started it. Selecting a different AI session or closing the selected one,
+opening Kanban, or navigating in the editor supersedes the request; launch-owned
+activation does not. A pending tab and the Cockpit share one selection: registration
+resolves that identity without selecting a different tab. Superseded launches still
+publish session, prompt and warning facts without taking focus.
+
 | Flow                              | Preserved sequencing and outcome                                                                                                                                                                                                                                                                                                       |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ordinary                          | Pending tab/selection synchronously; native start → name acknowledgment → model → thinking → initial-prompt fact → registration/live selection/warnings/focus → prompt transport.                                                                                                                                                      |
-| Guided                            | Prepare prompt → connecting/start → opt-in native consent → name acknowledgment → best-effort provenance → preferences → initial-prompt fact → registration/landing/running → prompt transport → warnings.                                                                                                                             |
+| Ordinary                          | Pending tab/selection synchronously; native start → name acknowledgment → model → thinking → initial-prompt fact → registration/warnings/eligible focus → prompt transport.                                                                                                                                                            |
+| Guided                            | Prepare prompt → connecting/start → opt-in native consent → name acknowledgment → best-effort provenance → preferences → initial-prompt fact → registration/eligible landing/running → prompt transport → warnings.                                                                                                                    |
 | Resume picker                     | Skip fresh preferences; wait for response-listener readiness before listing. Await exact-file switch, saved-setting restoration and history before enabling input.                                                                                                                                                                     |
 | Selected resume                   | Capture read-only saved settings before exact-file startup; restore missing/unusable preferences silently, await listener, hydrate history, then refresh state/messages. After restoration completes, refresh state/stats so guarded startup counts are recovered. No switch-origin command or initial prompt; existing name retained. |
 | Close                             | Clear tab/drafts and session/cockpit/diff facts; choose remaining active session; cancel pending frontend lifetime; await native close. Native rejection still propagates.                                                                                                                                                             |
