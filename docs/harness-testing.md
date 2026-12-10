@@ -1,32 +1,38 @@
 # Harness testing
 
-How tests for `tools/pivan-harness/` are written. The goal is protection per byte: each behavior is proven once, at the cheapest level that can prove it, so the suite stays small enough to read and fast enough to run on every change. [Validation](development-testing.md#validation) owns which suites to run; this guide owns how harness tests are shaped.
+How tests for `tools/pivan-harness/` are written. The goal is protection per byte: each behavior is proven once, at the cheapest level that can prove it, so the suite stays small enough to read and fast enough to run on every change. [Validation](development-testing.md#validation) owns which suites to run; [harness architecture](harness-architecture.md) owns the layers and where code goes; this guide owns how each layer is tested.
 
-## 1. Separate decisions from effects
+## One test level per layer
 
-A harness command gathers facts (Git, `gh`, files), decides, then applies effects. Keep the decision in a plain function that takes plain data and returns a plain result or raises a typed refusal. The command shell gathers the facts, calls the decision and applies the effects in the existing order.
+| Layer       | Test level                                                                                                                 | Must prove                                                                                                                                                             | Must not use                                                                               |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Domain      | In process, `pytest.mark.parametrize` tables                                                                               | Every accepted and refused case of the rule, with the returned value or refusal type and its structured fields                                                         | Processes, repositories, temp files, real clocks, environment reads                        |
+| Application | In process, with fake ports or patched adapter calls that return prepared facts                                            | The order of effects, the choice after each scripted outcome (success, refusal, partial failure, uncertain result) and what is reported                                | Real Git or `gh`, sleeps, a fake that implements a race or lock it cannot actually exhibit |
+| Adapter     | Small focused tests against the real mechanism: a real Git repository, real files and descriptors, the recording fake `gh` | Parsing of real output, refusal of malformed or unsafe input, and the mechanism's own safety (no-follow, atomic replace, lock exclusion)                               | Task-state rules; those are domain cases                                                   |
+| CLI shell   | A few end-to-end runs of the real script through a real repository                                                         | Argument wiring, one success path per command, exit codes and JSON shape, and every race, lock, partial-effect or recovery behavior that only real processes can prove | Re-proving domain or application cases through the process                                 |
 
-- Extract a decision only when doing so leaves the order of Git, `gh` and file effects unchanged. A race window is part of the behavior.
-- If a decision cannot be separated without reordering effects, leave it in the shell and keep an end-to-end test for it.
+A behavior that a lower level proves is not proven again above it. When a module still mixes layers, test each part at its own level: its rules in tables, its sequencing with prepared facts, and only the rest end to end.
 
-`rh-task-pr-merge.py` (`check_provider_pr`, `merge_gates`, `fetch_receipt`, `exit_code`) and `rh-create-task-stub.py` (`classify_stub_worktree`, `after_unlanded_push`, `pending_request_issue`) show the shape.
+## Domain: tables
 
-## 2. Test decisions in process, in tables
+Give each row a readable case name and cover the accepted rows as well as the refusals. A table row costs a line and runs in microseconds; prefer adding a row to adding a test. `rh-task-pr-merge.py` (`check_provider_pr`, `merge_gates`, `fetch_receipt`, `exit_code`) and `rh-create-task-stub.py` (`classify_stub_worktree`, `after_unlanded_push`, `pending_request_issue`) show the shape.
 
-Test each decision with `pytest.mark.parametrize` rows on plain dicts or tuples. Give each row a readable case name, cover the accepted rows as well as the refusals, and assert the returned value or refusal type and its structured fields. A table row costs a line and runs in microseconds; prefer adding a row to adding a test.
+## Application: prepared facts
 
-Inject clocks and sleeps (`FakeClock`) rather than waiting. Patch the module's own `run` only to supply a command result; never mock `subprocess` or Git in place of a real race, lock or recovery test.
+Pass the facts the step would gather as plain values, or patch the module's own adapter call (for example its `run` or `git` helper) to return a prepared result. Script partial failures by returning a refusal or raising the adapter's error at a chosen step, then assert which effects were requested, in what order, and what the step reported. Inject clocks and sleeps (`FakeClock`) rather than waiting.
 
-## 3. Keep a few real end-to-end tests per command
+A prepared fact replaces a command result, never a race. Never mock `subprocess` or Git in place of a real race, lock or recovery test; those stay at the CLI level. A decision that stays between dependent effects ([effect sequencing](harness-architecture.md#effect-sequencing)) keeps an end-to-end test rather than a table.
 
-Run the real script through a real Git repository and the recording fake `gh` for:
-
-- argument wiring and one success path;
-- every safety, race, lock, partial-effect and recovery behavior that an in-process test cannot reproduce, such as concurrent publishers, an uncertain push, pending reconciliation, a held index lock, a merged-but-unsynced exit 2 or a changed origin.
+## Adapter and CLI: real processes
 
 Each test builds its own repository from the shared seed copies; never share a mutable repository between tests. Assert the exit code, the parsed JSON and the effects (refs, files, recorded `gh` argv), not prose.
 
-## 4. Assert structure; check wording once
+Keep end to end, per command:
+
+- argument wiring and one success path;
+- each safety, race, lock, partial-effect and recovery behavior that an in-process test cannot reproduce, such as concurrent publishers, an uncertain push, pending reconciliation, a held index lock, a merged-but-unsynced exit 2 or a changed origin.
+
+## Assert structure; check wording once
 
 Operator-facing text is checked in one `test_operator_wording` table per command, with one row per refusal kind that an operator or agent acts on. No other test matches stderr or message text. When wording changes, one row changes.
 
@@ -36,4 +42,4 @@ Operator-facing text is checked in one `test_operator_wording` table per command
 
 ## Retirement rule
 
-When a module is rewritten or removed, its tests are rewritten or removed in the same PR. A regression test for an incident becomes a row in the relevant decision table, or a case in the existing end-to-end test, rather than a new standalone test. Removing a duplicate is fine when another test still owns the protection; say which one in the PR.
+When a module is rewritten or removed, its tests are rewritten or removed in the same PR. When code moves to an inner layer, its process tests are replaced by tests at the new level in the same PR, keeping only the cases the CLI level still owns. A regression test for an incident becomes a row in the relevant decision table, or a case in the existing end-to-end test, rather than a new standalone test. Removing a duplicate is fine when another test still owns the protection; say which one in the PR.
