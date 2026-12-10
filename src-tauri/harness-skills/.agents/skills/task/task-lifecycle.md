@@ -113,6 +113,23 @@ An epic assistant or a Cockpit friction session often already knows what a chang
 4. Update `plan.md` before touching code, then extend `checklist.md` with the new phases, repos or deliverables. Never create version folders.
 5. Run `pivan-harness sync-progress <epic-slug> <task-id>`.
 
+## Reopen a Done task
+
+When the operator decides that follow-up still serves the same goal, reopen the
+Done task. Use a new task for materially different scope; use the normal iteration
+flow above for an unfinished task. Do not edit closure fields or reopen a Cancelled task.
+
+```bash
+pivan-harness task-reopen <task-path> --reason "Why it needs follow-up" --item "What remains"
+```
+
+Repeat `--item` for more work. The command records the follow-up in the checklist
+and returns an existing Kanban card to Implementation. If an effect is partial,
+inspect it and resolve the named failure before rerunning with the same reason and
+items. See the [CLI contract](https://github.com/eye1/pivan/blob/main/docs/pivan-harness-cli.md#reopen-a-done-task)
+for eligibility, `--dry-run` and recovery. Then use normal Start or Resume when
+separately authorized; reopening never starts a worker or approves a successor.
+
 ## Release a task lock
 
 The lock must exist and be owned by `git config user.name`, unless the operator explicitly asks for a force release.

@@ -38,6 +38,7 @@ COMMANDS = {
     "sync-progress": "agent/rh-sync-progress.py",
     "workspace-publish": "agent/rh-workspace-publish.py",
     "task-finalize": "agent/rh-task-finalize.py",
+    "task-reopen": "agent/rh-task-reopen.py",
     "task-pr": "agent/rh-task-pr.sh",
     "task-pr-merge": "agent/rh-task-pr-merge.py",
     "task-ci-wait": "agent/rh-task-ci-wait.py",
@@ -63,6 +64,7 @@ HELP_GROUPS = (
         ("task-create-name", "Set the temporary slug for the current guided Create tab."),
         ("models", "List the live GUI model catalog as JSON (read-only)."),
         ("task-finalize", "Persist attributed task completion and reconcile its close tail."),
+        ("task-reopen", "Reopen a Done task with follow-up work without starting a worker."),
     )),
     ("Task state and validation", (
         ("checklist", "Inspect, verify or complete selected task checkboxes."),

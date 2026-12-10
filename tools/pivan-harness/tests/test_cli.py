@@ -804,6 +804,11 @@ def test_copied_package_discovers_validation_only_kanban_command(tmp_path: Path)
     assert help_result.returncode == 0, help_result.stderr
     assert "kanban-json-validate" in help_result.stdout
     assert "task-source-setup" in help_result.stdout
+    assert "task-reopen" in help_result.stdout
+    reopen_help = subprocess.run([sys.executable, str(copied / "cli.py"), "help", "task-reopen"],
+                                 text=True, capture_output=True, check=True)
+    for flag in ("--reason", "--item", "--dry-run", "--json"):
+        assert flag in reopen_help.stdout
     assert "kanban-json-migrate" not in help_result.stdout
     assert "migrate-task-ids" not in help_result.stdout
     assert not (copied / "runtime/agent/rh-migrate-task-ids.py").exists()

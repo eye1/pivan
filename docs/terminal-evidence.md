@@ -27,8 +27,9 @@ foreground merge do not assess terminal reports; head/check/protection gates rem
 
 Finalization records one actual closure instant and identity in checklist metadata
 (`Closed at` / `Closure ID`) alongside status, including non-Kanban completion.
-Repeated close/tail recovery preserves this fact; genuine reopen/reclose replaces it.
-Kanban projects the same instant, so asynchronous persistence cannot create a second
+Repeated close or tail recovery preserves this fact. [Reopen a Done task](pivan-harness-cli.md#reopen-a-done-task)
+removes it so the next close records a new one. Kanban projects the same instant,
+so asynchronous persistence cannot create a second
 closure clock. Legacy already-terminal completion never stamps a fabricated current
 date; [explicit evidence-backed resolution](task-scratch.md#scratch-closure-diagnostics-and-explicit-legacy-resolution)
 is separate and inspection remains read-only.

@@ -26,8 +26,8 @@ Resolve helpers relative to this advertised skill, never legacy workspace copies
 Read only the section for the action you are taking:
 
 - [Task state](task-state.md): mandatory sweep, friction, trace and progress sync.
-- [Lifecycle](task-lifecycle.md): list, create, iterate, release lock and prepared
-  change; closing reads both close judgment and close ceremony.
+- [Lifecycle](task-lifecycle.md): list, create, iterate, [reopen a Done task](task-lifecycle.md#reopen-a-done-task),
+  release lock and prepared change; closing reads both close judgment and close ceremony.
 - [Execution details](task-execution.md): action-specific procedures routed below.
 - [Kanban stages](kanban-stages.md): stage selection before planning or moving a card.
 - [Checklist schema](checklist-schema.md): task-file format and structural verification.
