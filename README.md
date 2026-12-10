@@ -167,36 +167,4 @@ Pivan is built with Tauri 2, React 19, TypeScript, Redux Toolkit, Vite and Rust.
 
 [Published release notes](RELEASE_NOTES.md) describe shipped changes. Maintainers follow the [release runbook](docs/release-notes.md#releaseversion-cut-runbook).
 
-## More documentation
-
-### Using Pivan
-
-| Need                                                               | Guide                                              |
-| ------------------------------------------------------------------ | -------------------------------------------------- |
-| What Pivan is, what it solves and where its limits are             | [Product overview](docs/product-overview.md)       |
-| The pitch, as slides                                               | [Pitch deck](docs/pitch/pivan-pitch.pdf)           |
-| From first launch to your first finished task, then day-to-day use | [User guide](docs/user-guide.md)                   |
-| What each screen does                                              | [Features](docs/features.md)                       |
-| How the parts fit together and what leaves your Mac                | [Components overview](docs/components-overview.md) |
-| Install and first launch                                           | [SETUP](SETUP.md)                                  |
-| Installer internals, signing, readiness and repair                 | [Installer reference](docs/installer.md)           |
-| What changed in each release                                       | [Release notes](RELEASE_NOTES.md)                  |
-
-### Working on Pivan
-
-These are written for agent sessions and contributors: exact and dense, not introductory.
-
-| Need                                                      | Guide                                                          |
-| --------------------------------------------------------- | -------------------------------------------------------------- |
-| Source and behavior entry point                           | [Source guide](docs/pivan-overview.md)                         |
-| Code ownership and runtime map                            | [Codebase guide](docs/agent-codebase-guide.md)                 |
-| Preparation, validation and contribution PRs              | [Development/testing](docs/development-testing.md)             |
-| CI internals and local-CI diagnostics                     | [CI infrastructure](docs/ci-infrastructure.md)                 |
-| Guidance for changing the interface and its wording       | [UI design and copy](docs/ui-design-and-copy.md)               |
-| Redux/state boundaries, backpressure, opt-in perf tracing | [State architecture](docs/state-architecture.md)               |
-| Pi RPC, watcher, and native-git event contracts           | [Integration event sources](docs/integration-event-sources.md) |
-| Bridge, screenshots, performance/memory diagnostics       | [Dev bridge](docs/dev-bridge.md)                               |
-| Blank windows, HMR storms, cursor jumps, stale ports      | [Gotchas](docs/gotchas.md)                                     |
-| Release-note fragments and release cuts                   | [Release-note workflow](docs/release-notes.md)                 |
-
-Checklist and Kanban file formats ship with the bundled `task` skill: [checklist schema](src-tauri/harness-skills/.agents/skills/task/checklist-schema.md), [Kanban JSON schema](src-tauri/harness-skills/.agents/skills/task/kanban-json-schema.md).
+For users, see the [Product overview](docs/product-overview.md); contributors can start with the [Source guide](docs/pivan-overview.md).
