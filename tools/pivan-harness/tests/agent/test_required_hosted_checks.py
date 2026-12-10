@@ -1,5 +1,6 @@
 import copy
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -476,12 +477,15 @@ def test_actual_foreground_subprocess_imports_without_packaged_classifier(tmp_pa
     import shutil
     fixture = Fixture(tmp_path)
     package = tmp_path / "observer-only-package"
-    package.mkdir()
-    for name in ("rh-task-pr-merge.py", "task_worktree_preflight.py", "required_hosted_checks.py",
-                 "repo_ci_expectations.py", "repo_catalog.py", "git_probe.py"):
-        shutil.copyfile(gate.__file__.replace("required_hosted_checks.py", name), package / name)
-    fixture.script = package / "rh-task-pr-merge.py"
+    harness = Path(gate.__file__).resolve().parents[2]
+    shutil.copytree(harness / "runtime", package / "runtime")
+    shutil.copy2(harness / "managed_tools.py", package)
+    fixture.script = package / "runtime" / "agent" / "rh-task-pr-merge.py"
+    kanban = fixture.kanban()
     code, report = fixture.invoke("--skip-main-sync")
     assert code == 0 and report["merge"]["status"] == "merged", report
+    assert json.loads(kanban.read_text())["repositories"][0]["pullRequests"] == [
+        {**fixture.recorded_pr, "state": "MERGED", "ci": "success"}
+    ]
     assert len(fixture.merges()) == 1
     assert not any("/git/" in " ".join(call["args"]) for call in fixture.calls("gh"))

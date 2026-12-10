@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from contextlib import nullcontext
@@ -35,6 +36,11 @@ REMINDER_EVENTS = {phase: "delivery" for phase in ("qa", "validation", "review-p
 OPERATIONAL_PHASES = {"needs-operator", "runner-merge-pending", "ci-failed", "validation-failed", "blocked", "done"}
 TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
 PR_URL_RE = re.compile(r"^https://github\.com/[^/\s?#]+/[^/\s?#]+/pull/([0-9]+)$")
+PR_RECORD_FAILURE = 3
+
+
+class PullRequestRecordError(RuntimeError):
+    pass
 
 
 @dataclass(frozen=True)
@@ -366,6 +372,80 @@ def upsert_pull_request(repository: dict[str, Any], pull_request: dict[str, Any]
     complete = {**dict.fromkeys(("number", "url", "state", "ci", "taskLink")), **pull_request}
     repository["pullRequests"].append(complete)
     return complete
+
+
+def repository_for_pull_request(metadata, pr):
+    rows = metadata["repositories"]
+    branch = pr.get("headRefName")
+    name = pr["url"].rsplit("/", 3)[1].lower()
+    matches = ([row for row in rows if branch and row["featureBranch"] == branch]
+               or [row for row in rows if row["name"].rsplit("/", 1)[-1].lower() == name]
+               or rows)
+    if len(matches) != 1:
+        raise ValueError("no recorded repository allocation" if not matches else
+                         "ambiguous repository allocation; reconcile repository names and feature branches")
+    row = matches[0]
+    return ensure_repository(metadata, row["name"], row["featureBranch"])
+
+
+def pull_request_recovery(task, pr, row, ci):
+    args = ["pivan-harness", "kanban-transition", str(task), "--repo",
+            row["name"] if row is not None else "<matched repository row>"]
+    if row and row["featureBranch"]:
+        args.extend(["--feature-branch", row["featureBranch"]])
+    args.extend(["--pr-url", pr["url"], "--pr-state", pr["state"], "--pr-task-link", str(task)])
+    if ci is not None:
+        args.extend(["--pr-ci", ci])
+    args.extend(["--lane", "<current lane>", "--substate", "<current substate>",
+                 "--run-state", "<current run state>", "--next-action", "<current next action>",
+                 "--evidence", "Record the provider-confirmed PR"])
+    return "Manual recovery (resolve the refusal and replace placeholders using current task state): " + shlex.join(args)
+
+
+def record_task_pull_request(task, pr, *, ci=None, default_ci=None):
+    from task_completion import kanban_writer, read_regular
+    from task_resource_fence import invalidate
+    from task_scratch import task_workspace
+
+    task = Path(task).absolute()
+    path = task / "kanban.json"
+    row = None
+    recovery_ci = ci
+    try:
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            print(f"WARNING: task path {task} is not eligible: PR recording and remote CI enrollment "
+                  "are Kanban-only; the provider PR result remains authoritative.", file=sys.stderr)
+            return
+        workspace = find_harness_workspace(task)
+        selected = os.environ.get("PIVAN_WORKSPACE_ROOT")
+        if selected and Path(selected).resolve() != workspace:
+            raise ValueError("task is outside the selected workspace")
+        task_workspace(task, workspace)
+        with kanban_writer(task):
+            expected = read_regular(path)
+            if expected is None:
+                raise ValueError("Kanban record disappeared; inspect the task before retrying")
+            metadata = normalize_metadata(json.loads(expected), profile=schema_validator().lifecycle_profile(path),
+                                          bookkeeping=True)
+            row = repository_for_pull_request(metadata, pr)
+            before = list(row["pullRequests"])
+            patch = {key: pr[key] for key in ("number", "url", "state")}
+            patch["taskLink"] = str(task)
+            if ci is not None:
+                patch["ci"] = ci
+            record = upsert_pull_request(row, patch)
+            if record["ci"] is None and default_ci is not None:
+                record["ci"] = recovery_ci = default_ci
+            if row["pullRequests"] != before:
+                invalidate(workspace, task)
+                write_metadata(path, metadata, bookkeeping=True, expected=expected)
+    except (OSError, RuntimeError, SystemExit, ValueError) as error:
+        raise PullRequestRecordError(
+            f"PR {pr['url']} is {pr['state']}; Kanban PR recording failed: {error}. "
+            f"The provider result remains authoritative.\n{pull_request_recovery(task, pr, row, recovery_ci)}"
+        ) from error
 
 
 def mark_runner_merge_pending_requests(metadata: dict[str, Any]) -> None:
