@@ -1224,12 +1224,62 @@ fn normalize_label(value: &str) -> String {
     value.trim().to_lowercase()
 }
 
+const NOT_STARTED: &str = "🟡 Not started";
+const IN_PROGRESS: &str = "🟡 In progress";
+const BLOCKED: &str = "🔴 Blocked";
+const STATUS_HEADING: &str = "## Status: ";
+
+pub fn has_not_started_heading(content: &str) -> bool {
+    has_exact_status_heading(content, NOT_STARTED)
+}
+
+pub fn has_in_progress_heading(content: &str) -> bool {
+    has_exact_status_heading(content, IN_PROGRESS)
+}
+
+fn has_exact_status_heading(content: &str, status: &str) -> bool {
+    content
+        .lines()
+        .any(|line| line.strip_prefix(STATUS_HEADING) == Some(status))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChecklistLifecycle {
+    Unknown,
+    Active,
+    Closed(i64),
+}
+
+pub fn checklist_lifecycle(content: &str) -> ChecklistLifecycle {
+    let (status, _, _) = parse_task_status(content);
+    if is_terminal_task_status(status.as_deref()) {
+        let mut dates = content
+            .lines()
+            .filter_map(|line| line.strip_prefix("**Closed at:** "));
+        if let Some(value) = dates.next() {
+            if dates.next().is_none() && value.len() <= 128 {
+                if let Ok(at) = DateTime::parse_from_rfc3339(value) {
+                    return ChecklistLifecycle::Closed(at.timestamp_millis());
+                }
+            }
+        }
+        ChecklistLifecycle::Unknown
+    } else if matches!(status.as_deref(), Some(NOT_STARTED | IN_PROGRESS | BLOCKED)) {
+        ChecklistLifecycle::Active
+    } else {
+        ChecklistLifecycle::Unknown
+    }
+}
+
+#[cfg(test)]
+mod checklist_lifecycle_tests;
+
 pub fn parse_task_status(content: &str) -> (Option<String>, Option<String>, Option<u8>) {
     let status_text = super::progress::visible_lines(content)
         .into_iter()
         .find_map(|line| {
             line.strip_prefix("**Status:** ")
-                .or_else(|| line.strip_prefix("## Status: "))
+                .or_else(|| line.strip_prefix(STATUS_HEADING))
                 .map(|value| value.trim().to_string())
         });
 

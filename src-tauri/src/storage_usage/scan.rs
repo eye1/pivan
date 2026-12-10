@@ -6,6 +6,7 @@ pub(super) use incremental::{
     roots::{Provenance, RootSession as Session},
     Cycle,
 };
+use pivan_domain::task::identity::is_disposable_scratch_path;
 use std::ffi::{CStr, CString, OsString};
 use std::fs::{File, OpenOptions};
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
@@ -28,21 +29,7 @@ const MAX_BYTES: u64 = (1 << 53) - 1;
 const MAX_DEPTH: usize = 128;
 
 fn physical_disposable(tmp: &Path, path: &Path) -> bool {
-    let Ok(relative) = path.strip_prefix(tmp) else {
-        return false;
-    };
-    let mut parts = relative.components();
-    let id = |part: Option<Component<'_>>, prefix: u8| {
-        let Some(Component::Normal(name)) = part else {
-            return false;
-        };
-        let bytes = name.as_bytes();
-        bytes.len() == 5 && bytes[0] == prefix && bytes[1..].iter().all(u8::is_ascii_digit)
-    };
-    id(parts.next(), b'E')
-        && id(parts.next(), b'T')
-        && parts.next() == Some(Component::Normal(std::ffi::OsStr::new("disposable")))
-        && parts.next().is_none()
+    path.strip_prefix(tmp).is_ok_and(is_disposable_scratch_path)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

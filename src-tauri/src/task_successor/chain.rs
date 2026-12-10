@@ -3,6 +3,7 @@ use super::{
     Binding, Edge, Run,
 };
 use pivan_application::task_authority::successor::{self, ChainRead};
+use pivan_domain::task::metadata::{has_in_progress_heading, has_not_started_heading};
 use pivan_domain::task_authority::ChainNode;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -56,17 +57,11 @@ impl ChainRead for NativeChain<'_> {
 fn approvable(path: &Path) -> Result<(), String> {
     let checklist =
         String::from_utf8(bytes(&path.join("checklist.md"))?).map_err(|_| "Invalid checklist")?;
-    if checklist
-        .lines()
-        .any(|line| line == "## Status: 🟡 Not started")
-        && !path.join(".lock").exists()
-    {
+    if has_not_started_heading(&checklist) && !path.join(".lock").exists() {
         return Ok(());
     }
     let metadata: Value = read(&path.join("kanban.json"))?;
-    if checklist
-        .lines()
-        .any(|line| line == "## Status: 🟡 In progress")
+    if has_in_progress_heading(&checklist)
         && metadata["scheduler"]["runState"] == "running"
         && metadata["scheduler"]["pauseRequested"].is_null()
         && metadata["scheduler"]["stopRequested"].is_null()
