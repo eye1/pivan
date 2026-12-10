@@ -25,6 +25,7 @@ Every command, grouped as `pivan-harness --help` shows them. For the options of 
 | `task-create-name`    | Set the temporary slug for the current guided Create tab.        |
 | `models`              | List the live GUI model catalog as JSON (read-only).             |
 | `task-finalize`       | Persist attributed task completion and reconcile its close tail. |
+| `task-reopen`         | Reopen a Done task with follow-up work without starting a worker. |
 
 **Task state and validation**
 
@@ -1681,8 +1682,9 @@ After the `RESULT:` block, an In-progress Kanban task gets the advisory [checkli
 read before lifecycle is written; it never gates completion or changes the exit code.
 
 The checklist owner co-persists `Closed at` / `Closure ID` with a new actual closure,
-including non-Kanban tasks. Repeated close/tail recovery preserves the fact; genuine
-reopen/reclose replaces it. Kanban projects the same instant. Legacy already-terminal
+including non-Kanban tasks. Repeated close or tail recovery preserves it;
+[reopening](#reopen-a-done-task) removes it so the next close records a new fact.
+Kanban projects the same instant. Legacy already-terminal
 close never fabricates a current timestamp. Explicit
 `task-finalize <task> --close-authorized --resolve-closure` records only a provable
 committed historical owner instant, preserving original attribution, status, board,
@@ -1750,6 +1752,35 @@ independent successor consent, checked-merge controls and resource fences remain
 See [participant compatibility, retirement and rollback](terminal-evidence.md#attributed-completion-t1229).
 Optional reporting APIs above retain their wire behavior, never lifecycle authority.
 
+## Reopen a Done task
+
+```bash
+pivan-harness task-reopen <task> --reason "Review found more work" --item "Check the original result"
+```
+
+Pass a canonical task directory or its `checklist.md` in the selected workspace.
+The reason and each repeatable `--item` are non-empty single lines. Supply item text
+without a checkbox. The command requires a workspace `git config user.name` and a
+Done task without a lock, an owner or an active scheduler. If an existing Kanban
+record is not Done/Complete, reconcile
+with the authorized [finalizer](#attributed-task-completion) first. Cancelled and
+other non-Done tasks cannot be reopened.
+
+Reopen removes the current closure fact, sets the checklist to In progress and
+adds a phase of unchecked follow-up items. An existing Kanban card returns to
+Implementation with an idle scheduler. The trace records the reason, items,
+previous closure and workspace Git author name; generated progress is refreshed.
+No Kanban file is created for a non-Kanban task. No worker starts, retained
+resources are not restored, and PR history, saved controls and successor approval
+are unchanged. Start or Resume is a separate action.
+
+`--dry-run` reports the effects without writing them. `--json` returns the result
+and each effect as an object. Successful `reopened` and `already-reopened` results
+exit 0; `refused` exits 1 without changing task state. `partial` exits 2 and identifies
+what remains; it does not roll back persisted effects. Inspect and resolve the
+failure, then rerun with the same reason and items while the follow-up phase is
+untouched. Keep the task scratch recovery record until the partial is resolved.
+
 ## Operational file manifest
 
 `cli.py::COMMANDS` is the dispatch truth; this table maps each named command to its runtime path and any former workspace script.
@@ -1777,6 +1808,7 @@ Optional reporting APIs above retain their wire behavior, never lifecycle author
 | Pivan-native command                           | `runtime/agent/rh-task-create-name.py`                                          | `task-create-name`                                               |
 | Live GUI catalog                               | `runtime/agent/rh-models.py`                                                    | `models`                                                         |
 | `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                                             | `task-finalize`                                                  |
+| —                                             | `runtime/agent/rh-task-reopen.py`                                               | `task-reopen`                                                    |
 | Pivan-native command                           | `runtime/agent/rh-task-pr-merge.py`                                             | `task-pr-merge`                                                  |
 | `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                                   | `task-pr`                                                        |
 | Pivan-native command                           | `runtime/agent/rh-task-retention.py`                                            | `task-retention`                                                 |

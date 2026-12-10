@@ -221,8 +221,9 @@ def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None =
             if latest_close is None or (at is None and index > close_index) or (at is not None and at > latest_close):
                 already_recorded = False
     if closed_at is not None:
-        already_recorded = any(isinstance(item, dict) and item.get("reason") == transition_reason and item.get("at") == closed_at
-                               and item.get("toLane") == "Done" for item in transitions)
+        already_recorded = metadata.get("currentLane") == "Done" and any(
+            isinstance(item, dict) and item.get("reason") == transition_reason and item.get("at") == closed_at
+            and item.get("toLane") == "Done" for item in transitions)
     if record_close and not already_recorded:
         now = closed_at or (
             datetime.now(timezone.utc)

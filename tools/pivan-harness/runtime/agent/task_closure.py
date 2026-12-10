@@ -31,10 +31,15 @@ def fact(text):
     return at, identity
 
 
-def record(text, closure=None):
-    at, identity = closure or (iso(datetime.now(timezone.utc).replace(microsecond=0)), uuid4().hex)
+def remove(text):
     for label in FIELDS:
         text = re.sub(r"^\*\*" + label + r":\*\*[^\n]*\n?", "", text, flags=re.M)
+    return text
+
+
+def record(text, closure=None):
+    at, identity = closure or (iso(datetime.now(timezone.utc).replace(microsecond=0)), uuid4().hex)
+    text = remove(text)
     match = re.search(STATUS, text, re.M)
     if match is None:
         raise ValueError("missing canonical checklist status")

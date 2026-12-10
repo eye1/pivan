@@ -44,4 +44,4 @@ Read the current checklist, spec, latest trace and saved controls (ownership, St
 - **`--bookkeeping`** only updates next action and evidence; it cannot move a stage or add PR data.
 - **Custom** `--lane <wire-token> --substate <state> --run-state <state>` is available for an authorized explicit transition.
 
-Only a real fresh Start moves a card into Implementation; Resume, heartbeats and outcomes keep the saved stage. No stage grants Start, another worker, merge, deployment, release, completion, successor or cleanup authority, and review/readiness is not delivery: apply [delivery before agent completion](SKILL.md#delivery-before-agent-completion).
+A fresh Start moves the card into Implementation; [reopening a Done task](task-lifecycle.md#reopen-a-done-task) also returns it there, without launching a worker. Resume, heartbeats and outcomes keep the saved stage. No stage grants Start, another worker, merge, deployment, release, completion, successor or cleanup authority, and review/readiness is not delivery: apply [delivery before agent completion](SKILL.md#delivery-before-agent-completion).
