@@ -359,7 +359,6 @@ def main(argv=None):
             raise Refusal("provider has not confirmed merge; inspect the PR/protection outcome, do not blindly retry")
         commit = pr["mergeCommit"]["oid"]
         result["merge"].update(status="already-merged" if already else "merged", commit=commit)
-        result["changeSize"] = record_change_size(args, repo, repository, number, commit)
         if args.skip_main_sync:
             result["sync"].update(status="skipped-by-option", reason="intentional --skip-main-sync; no sync fetch/update")
         else:
@@ -384,6 +383,7 @@ def main(argv=None):
         except PullRequestRecordError as error:
             record_failed = True
             print(f"ERROR: {error}", file=sys.stderr)
+    result["changeSize"] = record_change_size(args, repo, repository, result["pr"], result["merge"]["commit"])
     print(json.dumps(result, sort_keys=True))
     if record_failed:
         return PR_RECORD_FAILURE

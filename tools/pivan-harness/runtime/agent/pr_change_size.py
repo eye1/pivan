@@ -9,6 +9,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from atomic_write import write_atomic
+
 RESULT_VERSION = 1
 DEFAULT_RULES_VERSION = "default-1"
 RULES_PATH = ".pivan/change-size.json"
@@ -415,7 +417,7 @@ def isolated_git_dir(root: str, *object_dirs: Path) -> str:
                    env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": root,
                         "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}, timeout=GIT_TIMEOUT_SECONDS)
     (git_dir / "objects" / "info").mkdir(parents=True, exist_ok=True)
-    (git_dir / "objects" / "info" / "alternates").write_text("".join(f"{path}\n" for path in object_dirs))
+    write_atomic(git_dir / "objects" / "info" / "alternates", "".join(f"{path}\n" for path in object_dirs))
     return str(git_dir)
 
 
