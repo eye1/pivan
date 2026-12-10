@@ -11,7 +11,6 @@ import { deriveTaskBriefSelection } from "../../kanban/model/kanbanBoard";
 import type { KanbanMetadata } from "../../../shared/kanban";
 import type { CreateSessionIntake } from "../../../store/slices/harnessSlice";
 import { TaskCockpitBrief } from "./TaskCockpitBrief";
-import { deriveTaskNowLine } from "../domain/taskNowLine";
 
 export function TaskCockpitHeader({
   epic,
@@ -21,7 +20,6 @@ export function TaskCockpitHeader({
   kanbanMetadata = null,
   createRequest,
   sessionControl,
-  checklistContent = null,
 }: {
   epic: EpicSummary | null;
   task: TaskSummary | null;
@@ -30,11 +28,8 @@ export function TaskCockpitHeader({
   kanbanMetadata?: KanbanMetadata | null;
   createRequest?: { sessionId: number; intake: CreateSessionIntake } | null;
   sessionControl?: ReactNode;
-  checklistContent?: string | null;
 }) {
   const brief = task ? deriveTaskBriefSelection(task, kanbanMetadata) : null;
-  const briefText = brief && brief.source !== "task slug" ? brief.text : null;
-  const nowLine = task ? deriveTaskNowLine(checklistContent) : null;
   const planningChip = isPlanning ? (
     <span className="task-cockpit-planning-chip" aria-label="Guided task planning session">
       Planning
@@ -44,7 +39,7 @@ export function TaskCockpitHeader({
     <section className="task-cockpit-header">
       <div className="task-cockpit-title-block">
         <div className="task-cockpit-title-row">
-          {briefText || nowLine ? <TaskCockpitBrief text={briefText} nowLine={nowLine} /> : null}
+          {brief && brief.source !== "task slug" ? <TaskCockpitBrief text={brief.text} /> : null}
           {epic ? <span className="task-cockpit-epic-chip">{epic.id}</span> : null}
           <div className="task-cockpit-title">
             {task ? `${task.id} — ${task.slug}` : "No live task"}

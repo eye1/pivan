@@ -1,14 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-export function TaskCockpitBrief({
-  text,
-  nowLine = null,
-  label = "Task brief",
-}: {
-  text: string | null;
-  nowLine?: string | null;
-  label?: string;
-}) {
+export function TaskCockpitBrief({ text, label = "Task brief" }: { text: string; label?: string }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -57,8 +49,7 @@ export function TaskCockpitBrief({
           aria-label={label}
           className="task-cockpit-brief-popover"
         >
-          {text ? <span className="task-cockpit-brief-text">{text}</span> : null}
-          {nowLine ? <span className="task-cockpit-brief-now">{nowLine}</span> : null}
+          {text}
         </span>
       ) : null}
     </span>
