@@ -1,5 +1,6 @@
 mod worktree_receipt_compat;
 use super::{open_small, Node, MAX_ROOTS};
+use pivan_domain::task::metadata::{checklist_lifecycle, ChecklistLifecycle};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -84,36 +85,15 @@ pub(super) fn task_life_cached(
         return Some(Life::Unknown);
     }
     *bytes -= text.len();
-    let life = parse_life(&text);
+    let life = match checklist_lifecycle(&text) {
+        ChecklistLifecycle::Unknown => Life::Unknown,
+        ChecklistLifecycle::Active => Life::Active,
+        ChecklistLifecycle::Closed(millis) => Life::Closed(millis.to_string()),
+    };
     if cache.contains_key(path) || cache.len() < MAX_ROOTS {
         cache.insert(path.to_owned(), (node, life.clone()));
     }
     Some(life)
-}
-fn parse_life(text: &str) -> Life {
-    let (status, _, _) = pivan_domain::task::metadata::parse_task_status(text);
-    let Some(status) = status else {
-        return Life::Unknown;
-    };
-    if pivan_domain::task::metadata::is_terminal_task_status(Some(&status)) {
-        let dates: Vec<_> = text
-            .lines()
-            .filter_map(|l| l.strip_prefix("**Closed at:** "))
-            .collect();
-        if dates.len() == 1 && dates[0].len() <= 128 {
-            if let Ok(at) = chrono::DateTime::parse_from_rfc3339(dates[0]) {
-                return Life::Closed(at.timestamp_millis().to_string());
-            }
-        }
-        Life::Unknown
-    } else if matches!(
-        status.as_str(),
-        "🟡 Not started" | "🟡 In progress" | "🔴 Blocked"
-    ) {
-        Life::Active
-    } else {
-        Life::Unknown
-    }
 }
 
 #[cfg(test)]

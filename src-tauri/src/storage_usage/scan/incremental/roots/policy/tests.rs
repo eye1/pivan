@@ -14,18 +14,6 @@ fn final_episode_expires_persists_and_reopen_rearms() {
     p.hint(Life::Unknown, 31);
     p.hint(Life::Closed("one".into()), 32);
     assert_eq!(p.final_until, None);
-    assert!(matches!(
-        parse_life("## Status: gibberish\n"),
-        Life::Unknown
-    ));
-    assert_eq!(
-        parse_life("## Status: ✅ Done\n**Closed at:** 2026-01-01T01:00:00+01:00\n"),
-        Life::Closed("1767225600000".into())
-    );
-    assert_eq!(
-        parse_life("## Status: ✅ Done\n**Closed at:** 2026-01-01T00:00:00Z\n"),
-        Life::Closed("1767225600000".into())
-    );
     p.hint(Life::Active, 40);
     p.hint(Life::Closed("two".into()), 50);
     assert_eq!(p.final_until, Some(50 + FINAL_WINDOW));

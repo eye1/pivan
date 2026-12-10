@@ -2,6 +2,7 @@ use super::{
     io_reason, open_at, pin, Directory, Membership, Node, Sample, SharedMap, SharedRecognition,
     MAX_BYTES, MAX_IDENTITIES, MAX_PATH, MAX_ROOTS,
 };
+use pivan_domain::task::identity::catalog_folder_selector;
 use pivan_domain::workspace::WORKSPACE_SCRATCH_DIR;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -62,20 +63,8 @@ pub(super) struct DiscoveryStep {
     pub task: Option<((String, String), PathBuf)>,
     pub gone: Option<PathBuf>,
 }
-fn selector(name: &std::ffi::OsStr, prefix: u8, slug: bool) -> Option<String> {
-    let bytes = name.as_bytes();
-    if bytes.len() < 5
-        || bytes[0] != prefix
-        || !bytes[1..5].iter().all(u8::is_ascii_digit)
-        || if slug {
-            bytes.len() > 5 && bytes[5] != b'-'
-        } else {
-            bytes.len() != 5
-        }
-    {
-        return None;
-    }
-    Some(std::str::from_utf8(&bytes[..5]).ok()?.to_owned())
+fn selector(name: &std::ffi::OsStr, prefix: u8, allow_slug_suffix: bool) -> Option<String> {
+    catalog_folder_selector(name.as_bytes(), prefix, allow_slug_suffix).map(str::to_owned)
 }
 impl Catalog {
     pub(super) fn new(
