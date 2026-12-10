@@ -33,12 +33,15 @@ It permits explained low-value test removal while preserving justified regressio
 confidence and actual delivery gates. The selected scope is saved in ordinary task
 state; selecting the type adds no execution consent or remembered type preference.
 
-Remove dormant code runs the repository's existing dead-code gates, then looks for
-larger dormant units (features, tools, scripts, docs and CI jobs). It proves dormancy
-from current consumers and real usage history, presents ranked candidates with their
-maintenance and CI cost, and asks the operator for scope before creating one revertible
-removal ticket. Finding nothing worth removing is a valid no-task outcome; analysis
-deletes nothing and selecting the type grants no Start.
+Remove dormant code applies discovery paths that fit the repository: the existing
+dead-code gates and their known-dead allowlists; larger dormant units (features, tools,
+scripts, docs and CI jobs); and retired-feature leftovers, meaning members, fields,
+settings, UI branches or compatibility paths that survived a replaced or removed feature
+and have no production consumer. It proves dormancy from current consumers and real
+usage history, reports which paths ran and which were skipped, with a reason for each,
+presents ranked candidates with their maintenance and CI cost, and asks the operator for
+scope before creating one revertible removal ticket. Finding nothing worth removing is a
+valid no-task outcome; analysis deletes nothing and selecting the type grants no Start.
 
 ## Author a preset
 
