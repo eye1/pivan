@@ -40,7 +40,9 @@ PR_RECORD_FAILURE = 3
 
 
 class PullRequestRecordError(RuntimeError):
-    pass
+    def __init__(self, message, reason=None):
+        super().__init__(message)
+        self.reason = reason or message
 
 
 @dataclass(frozen=True)
@@ -350,7 +352,7 @@ def pull_request_identity(pull_request: dict[str, Any]) -> tuple[int, str | None
     return number if number is not None else url_number, url
 
 
-def upsert_pull_request(repository: dict[str, Any], pull_request: dict[str, Any]) -> dict[str, Any]:
+def matching_pull_request_indexes(repository: dict[str, Any], pull_request: dict[str, Any]) -> list[int]:
     number, url = pull_request_identity(pull_request)
     matches = []
     for index, existing in enumerate(repository["pullRequests"]):
@@ -364,6 +366,11 @@ def upsert_pull_request(repository: dict[str, Any], pull_request: dict[str, Any]
             matches.append(index)
     if len(matches) > 1:
         raise SystemExit("ambiguous pull-request identity: multiple matching PR records in the selected repository")
+    return matches
+
+
+def upsert_pull_request(repository: dict[str, Any], pull_request: dict[str, Any]) -> dict[str, Any]:
+    matches = matching_pull_request_indexes(repository, pull_request)
     if matches:
         index = matches[0]
         merged = {**repository["pullRequests"][index], **pull_request}
@@ -374,13 +381,17 @@ def upsert_pull_request(repository: dict[str, Any], pull_request: dict[str, Any]
     return complete
 
 
-def repository_for_pull_request(metadata, pr):
+def repository_for_pull_request(metadata, pr, *, repo=None, branch=None):
     rows = metadata["repositories"]
-    branch = pr.get("headRefName")
-    name = pr["url"].rsplit("/", 3)[1].lower()
-    matches = ([row for row in rows if branch and row["featureBranch"] == branch]
-               or [row for row in rows if row["name"].rsplit("/", 1)[-1].lower() == name]
-               or rows)
+    if repo is not None or branch is not None:
+        matches = [row for row in rows
+                   if (repo is None or row["name"] == repo) and (branch is None or row["featureBranch"] == branch)]
+    else:
+        head = pr.get("headRefName")
+        name = pr["url"].rsplit("/", 3)[1].lower()
+        matches = ([row for row in rows if head and row["featureBranch"] == head]
+                   or [row for row in rows if row["name"].rsplit("/", 1)[-1].lower() == name]
+                   or rows)
     if len(matches) != 1:
         raise ValueError("no recorded repository allocation" if not matches else
                          "ambiguous repository allocation; reconcile repository names and feature branches")
@@ -389,20 +400,22 @@ def repository_for_pull_request(metadata, pr):
 
 
 def pull_request_recovery(task, pr, row, ci):
-    args = ["pivan-harness", "kanban-transition", str(task), "--repo",
-            row["name"] if row is not None else "<matched repository row>"]
-    if row and row["featureBranch"]:
-        args.extend(["--feature-branch", row["featureBranch"]])
-    args.extend(["--pr-url", pr["url"], "--pr-state", pr["state"], "--pr-task-link", str(task)])
+    args = ["pivan-harness", "kanban-pr-record", str(task), "--pr-url", pr["url"]]
+    if pr.get("state") is not None:
+        args.extend(["--pr-state", pr["state"]])
     if ci is not None:
         args.extend(["--pr-ci", ci])
-    args.extend(["--lane", "<current lane>", "--substate", "<current substate>",
-                 "--run-state", "<current run state>", "--next-action", "<current next action>",
-                 "--evidence", "Record the provider-confirmed PR"])
-    return "Manual recovery (resolve the refusal and replace placeholders using current task state): " + shlex.join(args)
+    if row is None:
+        return ("Recovery after the cause is fixed (records only this PR's metadata): " + shlex.join(args)
+                + "; add --repo <exact repository name> (and --feature-branch <branch>) when the repository row is ambiguous or unknown.")
+    args.extend(["--repo", row["name"]])
+    if row["featureBranch"]:
+        args.extend(["--feature-branch", row["featureBranch"]])
+    return "Recovery after the cause is fixed (records only this PR's metadata): " + shlex.join(args)
 
 
-def record_task_pull_request(task, pr, *, ci=None, default_ci=None):
+def record_task_pull_request(task, pr, *, ci=None, default_ci=None, repo=None, branch=None,
+                             require_kanban=False):
     from task_completion import kanban_writer, read_regular
     from task_resource_fence import invalidate
     from task_scratch import task_workspace
@@ -415,9 +428,11 @@ def record_task_pull_request(task, pr, *, ci=None, default_ci=None):
         try:
             path.lstat()
         except FileNotFoundError:
+            if require_kanban:
+                raise ValueError("task has no kanban.json; PR recording applies to Kanban tasks only")
             print(f"WARNING: task path {task} is not eligible: PR recording and remote CI enrollment "
                   "are Kanban-only; the provider PR result remains authoritative.", file=sys.stderr)
-            return
+            return False
         workspace = find_harness_workspace(task)
         selected = os.environ.get("PIVAN_WORKSPACE_ROOT")
         if selected and Path(selected).resolve() != workspace:
@@ -429,22 +444,30 @@ def record_task_pull_request(task, pr, *, ci=None, default_ci=None):
                 raise ValueError("Kanban record disappeared; inspect the task before retrying")
             metadata = normalize_metadata(json.loads(expected), profile=schema_validator().lifecycle_profile(path),
                                           bookkeeping=True)
-            row = repository_for_pull_request(metadata, pr)
+            row = repository_for_pull_request(metadata, pr, repo=repo, branch=branch)
             before = list(row["pullRequests"])
-            patch = {key: pr[key] for key in ("number", "url", "state")}
-            patch["taskLink"] = str(task)
+            patch = {"number": pr["number"], "url": pr["url"], "taskLink": str(task)}
+            if pr.get("state") is not None:
+                patch["state"] = pr["state"]
+            elif not matching_pull_request_indexes(row, patch):
+                raise ValueError("a new PR record needs a state (--pr-state)")
             if ci is not None:
                 patch["ci"] = ci
             record = upsert_pull_request(row, patch)
             if record["ci"] is None and default_ci is not None:
                 record["ci"] = recovery_ci = default_ci
-            if row["pullRequests"] != before:
-                invalidate(workspace, task)
-                write_metadata(path, metadata, bookkeeping=True, expected=expected)
+            if row["pullRequests"] == before:
+                return False
+            invalidate(workspace, task)
+            write_metadata(path, metadata, bookkeeping=True, expected=expected)
+            return True
     except (OSError, RuntimeError, SystemExit, ValueError) as error:
+        state = f" is {pr['state']}" if pr.get("state") else ""
+        reason = str(error)
         raise PullRequestRecordError(
-            f"PR {pr['url']} is {pr['state']}; Kanban PR recording failed: {error}. "
-            f"The provider result remains authoritative.\n{pull_request_recovery(task, pr, row, recovery_ci)}"
+            f"PR {pr['url']}{state}; Kanban PR recording failed: {reason}. "
+            f"The provider result remains authoritative.\n{pull_request_recovery(task, pr, row, recovery_ci)}",
+            reason=reason,
         ) from error
 
 

@@ -302,6 +302,8 @@ def test_record_write_failure_preserves_merge_and_sync(fixture):
     assert 'Kanban PR recording failed' in fixture.stderr
     assert f"--pr-url {result['url']} --pr-state MERGED" in fixture.stderr
     assert '--repo local-label --feature-branch task' in fixture.stderr
+    assert 'pivan-harness kanban-pr-record' in fixture.stderr
+    assert 'kanban-transition' not in fixture.stderr
     assert '--pr-ci success' in fixture.stderr
     assert path.read_bytes() == before
     assert len(fixture.merges()) == 1

@@ -31,6 +31,7 @@ COMMANDS = {
     "kanban-classification-values": "agent/rh-kanban-classification-values.py",
     "kanban-transition": "agent/kanban_transition.py",
     "kanban-pr-disposition": "agent/kanban_pr_disposition.py",
+    "kanban-pr-record": "agent/kanban_pr_record.py",
     "smoke-evidence": "agent/rh-pr-smoke-assets.py",
     "lock": "agent/rh-lock.py",
     "pi-session-friction-scan": "agent/rh-pi-session-friction-scan.py",
@@ -81,6 +82,7 @@ HELP_GROUPS = (
         ("task-pr-merge", "Merge a specific checked PR and safely reconcile the primary checkout."),
         ("task-ci-wait", "Observe exact-current-head required CI within a bounded foreground wait."),
         ("kanban-pr-disposition", "Record descriptive PR delivery intent without executing it."),
+        ("kanban-pr-record", "Record or correct one task PR's URL, state and CI without changing task execution state."),
         ("smoke-evidence", "Record an inspected local smoke screenshot as task evidence (no upload)."),
     )),
     ("Kanban state and diagnostics", (
