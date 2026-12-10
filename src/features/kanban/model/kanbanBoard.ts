@@ -11,6 +11,7 @@ import {
   isTaskVisibleInKanbanCards,
   proposedTaskReviewNextAction,
 } from "../../../shared/taskCreation";
+import { cleanBriefText } from "../../../shared/documents/task-brief-text";
 import { readTaskTerminalTimestamp } from "./taskTerminalTimestamp";
 
 export { recentClosedFrictionFiles } from "./frictionBadge";
@@ -260,7 +261,7 @@ function firstUsefulText(
     if (excluded && normalizeCardText(text) === excluded) continue;
     return {
       text,
-      fullText: candidate.fullText ?? candidate.text ?? "",
+      fullText: candidate.fullText || candidate.text || "",
       source: candidate.source,
     };
   }
@@ -278,7 +279,11 @@ function deriveCardSummary(task: TaskSummary, metadata: KanbanMetadata | null) {
       source: "plan Approach",
     },
     { text: metadata?.handoffNextAction, source: "Kanban next action" },
-  ];
+  ].map((candidate) => ({
+    ...candidate,
+    text: candidate.text == null ? candidate.text : cleanBriefText(candidate.text),
+    fullText: candidate.fullText == null ? candidate.fullText : cleanBriefText(candidate.fullText),
+  }));
   return (
     firstUsefulText(candidates) ?? {
       text: humanizeTaskSlug(task.slug),

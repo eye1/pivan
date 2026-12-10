@@ -306,7 +306,7 @@ then retain independent relevant copies only in the returned evidence directory'
 `input-images/`. Never construct a root or fall back to artifacts/content/OS temp
 when the resolver or category is unavailable. Do not reuse
 another ticket's inherited scratch context. Use exclusive safe filenames, byte/size/
-SHA-256 readback, valid task-relative checklist/spec links and actual retained-image
+SHA-256 readback, valid task-relative links in checklist Notes and the spec and actual retained-image
 inspection before each ticket's finalization or an opted-in handoff. Reject foreign,
 symlinked or escaping paths; preserve existing files on collisions or failure.
 Missing sources, failed retention, broken links or a destination that is not ignored
