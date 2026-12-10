@@ -166,6 +166,41 @@ def test_normal_observation_budget_cannot_consume_reserved_final_read(monkeypatc
     assert result["elapsedSeconds"] == 285 and result["incompleteObservation"]
 
 
+@pytest.mark.parametrize("final_state,observation_error,outcome", [
+    ("success", None, "pending-timeout"),
+    ("failed", None, "failed"),
+    ("unknown", "provider refused", "provider-error"),
+])
+def test_final_identity_budget_does_not_hide_failure_or_promote_incomplete_success(
+        monkeypatch, final_state, observation_error, outcome):
+    clock = Clock()
+    pending = dict(state="pending", reason="pending", identityBinding=[20, 2], sources=[{"id": 50}])
+    final = dict(state=final_state, reason=final_state)
+    if observation_error:
+        final["observationError"] = observation_error
+    observations = iter([pending, final])
+
+    class Fake:
+        def __init__(self, deadline, _):
+            self.deadline, self.calls, self.error = deadline, 0, None
+
+        def query(self, _):
+            self.calls += 1
+            if self.deadline == 5 and self.calls == 2:
+                clock.now = self.deadline
+                raise waiter.BudgetExpired("final PR identity timed out")
+            return dict(PR)
+
+    monkeypatch.setattr(waiter.required_hosted_checks, "evaluate", lambda *_: next(observations))
+    result = waiter.wait("example/fixture", 42, HEAD, "main", max_seconds=5,
+                         clock=clock, pause=clock.pause, provider_factory=Fake)
+    assert result["outcome"] == outcome and result["observations"] == 1, result
+    assert not result["finalObservation"]
+    assert result["elapsedSeconds"] == result["maxSeconds"] == clock.now == 5
+    assert result["checks"] == (pending if outcome == "pending-timeout" else final)
+    assert result["incompleteObservation"]
+
+
 @pytest.mark.parametrize("state,outcome", [("failed", "failed"), ("unknown", "unknown-scope")])
 def test_failure_or_unknown_returns_immediately(monkeypatch, state, outcome):
     result, clock, _ = run_wait(monkeypatch, [state])
@@ -311,9 +346,10 @@ def test_actual_public_cli_ready_zero_effect_and_argument_routing(cli):
     assert not any("/git/" in call for call in calls)
 
 
-@pytest.mark.parametrize("shape", ["detail", "job"])
-@pytest.mark.parametrize("case", ["recover", "identity", "failure", "persistent"])
-def test_public_cli_actions_transition_recovers_without_mutation(cli, shape, case):
+@pytest.mark.parametrize("shape,case", [
+    (shape, case) for shape in ("detail", "job") for case in ("recover", "identity", "failure", "persistent")
+] + [("detail", "budget"), ("detail", "refusal")])
+def test_public_cli_actions_observation_without_mutation(cli, shape, case):
     command, _, env, root = cli
     provider = Provider(workflow=True)
     provider.set_required("in_progress", None)
@@ -328,13 +364,17 @@ def test_public_cli_actions_transition_recovers_without_mutation(cli, shape, cas
                  "run": "actions/runs/20", "workflow": "actions/workflows/30",
                  "runs": f"actions/workflows/30/runs?head_sha={HEAD}&branch=feature&event=push&per_page=100&page=1",
                  "jobs": "actions/runs/20/attempts/2/jobs?per_page=100&page=1"}
+    final_read_error = case in {"budget", "refusal"}
+    pending = json.loads(json.dumps(provider.observe()))
+
     def snapshot(suffix):
         for name, endpoint in endpoints.items():
             value = provider.query(["api", "repos/example/fixture/" + endpoint])
-            if suffix == "first" and name == "detail" and shape == "detail":
-                value.update(status="completed", conclusion="success")
-            if suffix == "first" and name == "jobs" and shape == "job":
-                value["jobs"][0].update(status="completed", conclusion="success")
+            if not final_read_error and suffix == "first":
+                if name == "detail" and shape == "detail":
+                    value.update(status="completed", conclusion="success")
+                if name == "jobs" and shape == "job":
+                    value["jobs"][0].update(status="completed", conclusion="success")
             if name == "detail" and case == "identity":
                 value["check_suite"]["id"] = 41
             if name == "jobs" and case == "failure":
@@ -362,16 +402,39 @@ esac
 count=0
 if [ -f "$ACTIONS_COUNT" ]; then read -r count < "$ACTIONS_COUNT"; fi
 if [ "$response" = checks ]; then count=$((count + 1)); printf '%s\\n' "$count" > "$ACTIONS_COUNT"; fi
+if [ "$count" -ge 3 ] && [ "$response" = workflow ]; then
+  case "$CASE" in
+    budget) sleep 20 ;;
+    refusal) echo 'fixture workflow metadata unavailable' >&2; exit 1 ;;
+  esac
+fi
 suffix=first
 if [ "$count" -ge 3 ] && [ "$CASE" != persistent ]; then suffix=ready; fi
 exec /bin/cat "$ACTIONS_FIXTURES/$response-$suffix.json"
 ''')
     gh.chmod(0o755)
-    result = subprocess.run([*command, "--max-seconds", "8" if case == "persistent" else "15", "--interval-seconds", "1"],
-                            env={**env, "ACTIONS_FIXTURES": str(fixtures), "ACTIONS_COUNT": str(root / "count"), "CASE": case},
+    budget = 8 if final_read_error or case == "persistent" else 15
+    interval = budget if final_read_error else 1
+    invocation = [*command, "--max-seconds", str(budget), "--interval-seconds", str(interval)]
+    actions_env = {**env, "ACTIONS_FIXTURES": str(fixtures), "ACTIONS_COUNT": str(root / "count")}
+    result = subprocess.run(invocation, env={**actions_env, "CASE": case},
                             capture_output=True, text=True, timeout=20)
     report = json.loads(result.stdout)
-    if case == "recover":
+    if case == "budget":
+        assert (result.returncode, report["outcome"]) == (2, "pending-timeout"), report
+        assert report["observations"] == 1 and not report["finalObservation"], report
+        assert report["checks"] == pending and pending["state"] == "pending", report
+        assert pending["identityBinding"] and pending["sources"], report
+        assert "actions/workflows/30" in report["incompleteObservation"], report
+        assert budget <= report["elapsedSeconds"] <= budget + 0.2, report
+        ready = subprocess.run(invocation, env={**actions_env, "CASE": "recover"},
+                               capture_output=True, text=True, timeout=5)
+        assert ready.returncode == 0 and json.loads(ready.stdout)["outcome"] == "ready", ready
+    elif case == "refusal":
+        assert (result.returncode, report["outcome"]) == (5, "provider-error"), report
+        assert report["observations"] == 2 and report["finalObservation"], report
+        assert "fixture workflow metadata unavailable" in report["reason"], report
+    elif case == "recover":
         assert result.returncode == 0 and report["outcome"] == "ready", report
         assert report["observations"] == 2 and report["resultTransitionHistory"], report
     elif case == "persistent":
