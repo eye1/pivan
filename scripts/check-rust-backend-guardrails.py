@@ -786,6 +786,29 @@ def check_app_support_literal(paths: list[Path]) -> list[str]:
     return violations
 
 
+TASK_FILE_LITERALS = (
+    '## Status:', '**Status:**', '**Closed at:**',
+    '🟡 Not started', '🟡 In progress', '🔴 Blocked', '✅ Done', '❌ Cancelled',
+)
+TASK_FILE_LITERAL_ALLOWLIST: dict[str, str] = {}
+
+
+def check_task_file_literals(paths: list[Path], test_modules: set[Path]) -> list[str]:
+    violations = []
+    for path in paths:
+        if not path.is_relative_to(TAURI_SRC) or path in test_modules:
+            continue
+        rel = path.relative_to(ROOT).as_posix()
+        if TASK_FILE_LITERAL_ALLOWLIST.get(rel, '').strip():
+            continue
+        for number, line in production_lines(path):
+            literal = next((value for value in TASK_FILE_LITERALS if value in line), None)
+            if literal is not None:
+                violations.append(f'{rel}:{number}: task-file literal {literal!r} — '
+                                  'move the rule to pivan-domain::task')
+    return violations
+
+
 def check_ops_boundaries(inventory: dict | None = None) -> list[str]:
     edges = (inventory or {}).get("nativeOpsEdges", {})
     violations = []
@@ -1322,6 +1345,7 @@ def main() -> int:
     except (OSError, ValueError, TypeError, KeyError) as error:
         violations.append(f"cannot verify backend ownership: {error}")
     violations.extend(check_app_support_literal(sorted(TAURI_SRC.rglob("*.rs"))))
+    violations.extend(check_task_file_literals(rust_paths, test_modules))
     violations.extend(check_composition())
     violations.extend(check_core_sources())
     violations.extend(check_workspace_policy_copies(sorted(TAURI_SRC.rglob("*.rs"))))
