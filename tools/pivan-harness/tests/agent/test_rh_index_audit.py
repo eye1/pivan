@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
@@ -316,6 +317,25 @@ class TestRhIndexAudit(unittest.TestCase):
             self.assertEqual(mod.audit(root, scope=[str(task1)]), [])
             self.assertTrue(any("T0002" in issue.format() for issue in mod.audit(root, scope=[str(task2)])))
 
+    def test_sync_progress_output_round_trips_through_audit_and_repair(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(sync, "WORKSPACE", Path(tmp)), mock.patch.object(sync, "README", Path(tmp) / "R.md"):
+            root, epic = Path(tmp), Path(tmp) / "epics/E0005-demo"
+            (root / "R.md").write_text("## Initiatives\n\n| Epic | Progress | Status | Tasks |\n|---|---|---|---|\n")
+            write_checklist(epic / "T1206-x", "v1", "🟡 Not started", 0)
+            with (epic / "T1206-x/checklist.md").open("a") as checklist:
+                checklist.write("Blocked by: E0005/T1204 — a\nBlocked by: E0005/T1205 — b\nBlocked by: E0005/T1204 — a\n")
+            write_index(epic, [])
+            sync._sync_progress(epic.name, "T1206")
+            stable = {path: path.read_bytes() for path in root.rglob("*.md")}
+            self.assertIn(" | □□□□□□□□□□   0% | 🟡 Not started — ⛔ E0005/T1204, E0005/T1205 |", (epic / "INDEX.md").read_text())
+            self.assertEqual(mod.audit(root), [])
+            for suffix in (b"", " — ⛔ E0005/T0999".encode()):
+                (epic / "INDEX.md").write_bytes(stable[epic / "INDEX.md"].replace(" — ⛔ E0005/T1204, E0005/T1205".encode(), suffix))
+                self.assertEqual([issue.kind for issue in mod.audit(root, scope=[str(epic / "T1206-x")])], ["STATUS_MISMATCH"])
+                self.assertEqual(mod.main(["--root", str(root), "--repair", "--scope", str(epic)]), 0)
+                sync._sync_progress(epic.name, "T1206")
+                self.assertEqual({path: path.read_bytes() for path in root.rglob("*.md")}, stable)
 
 if __name__ == "__main__":
     unittest.main()
