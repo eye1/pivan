@@ -79,8 +79,8 @@ class Provider:
         started = self.clock()
         remaining = self.deadline - started
         if remaining <= 0:
-            self.error = "observation budget exhausted"
-            raise BudgetExpired(self.error)
+            self.error = BudgetExpired("observation budget exhausted")
+            raise self.error
         env = {key: value for key, value in os.environ.items()
                if not key.startswith("GIT_") and key not in {"GH_REPO", "GH_HOST"}}
         env["GIT_TERMINAL_PROMPT"] = "0"
@@ -99,10 +99,12 @@ class Provider:
                     raise ProviderError("provider/auth/network refusal: " + err.read(1500).decode(errors="replace").strip())
                 return json.load(out)
         except (OSError, ValueError, subprocess.TimeoutExpired, ProviderError) as exc:
-            self.error = str(exc)[:1600]
-            if isinstance(exc, BudgetExpired) or (isinstance(exc, subprocess.TimeoutExpired) and remaining <= 30):
-                raise BudgetExpired("observation budget exhausted: " + self.error) from exc
-            raise ProviderError(self.error) from exc
+            detail = str(exc)[:1600]
+            if isinstance(exc, subprocess.TimeoutExpired) and remaining <= 30:
+                self.error = BudgetExpired("observation budget exhausted: " + detail)
+            else:
+                self.error = ProviderError(detail)
+            raise self.error from exc
         finally:
             if process is not None and process.poll() is None:
                 try:
@@ -141,6 +143,7 @@ def wait(repository, number, head, base, *, max_seconds=300, interval=30,
         while True:
             final = clock() >= final_at
             provider = provider_factory(deadline if final else final_at, clock)
+            observed = evaluation_error = None
             try:
                 pr = identity(provider.query, repository, number, head, base)
                 if setup is not None:
@@ -148,12 +151,25 @@ def wait(repository, number, head, base, *, max_seconds=300, interval=30,
                 observed = required_hosted_checks.evaluate(provider.query, repository, pr,
                                                            setup.record if setup is not None else None)
                 evidence = observed
+                evaluation_error = provider.error
                 identity(provider.query, repository, number, head, base)
                 if setup is not None:
                     setup.recheck()
             except BudgetExpired as exc:
-                if final or (evidence and evidence["state"] == "failed"):
+                if evidence and evidence["state"] == "failed":
                     raise
+                if final:
+                    last_complete = result.get("checks")
+                    budget_only = (isinstance(evaluation_error, BudgetExpired) or (
+                        evaluation_error is None and (observed is None or "observationError" not in observed)
+                    ))
+                    if not (budget_only and last_complete and last_complete["state"] == "pending"):
+                        raise
+                    evidence = last_complete
+                    result.update(outcome="pending-timeout",
+                                  reason="The final observation ran out of time after pending CI. Run the same wait again if jobs are progressing; diagnose stalls.",
+                                  incompleteObservation=str(evaluation_error or exc))
+                    break
                 result["incompleteObservation"] = str(exc)
                 pause(max(0, final_at - clock()))
                 continue
@@ -162,7 +178,7 @@ def wait(repository, number, head, base, *, max_seconds=300, interval=30,
             result["checks"] = observed
             state = observed["state"]
             if provider.error and state != "failed":
-                result.update(outcome="provider-error", reason=provider.error)
+                result.update(outcome="provider-error", reason=str(provider.error))
                 break
             rebindable = state in {"pending", "success"} or observed.get("reobserveEligible")
             if binding is not None and rebindable and observed.get("identityBinding") != binding:

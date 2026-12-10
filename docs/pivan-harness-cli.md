@@ -229,7 +229,13 @@ observation count/final flag, applicable checks, pending/failures, job/run/attem
 identities/URLs and incomplete-observation diagnostics. Flushed stderr progress is
 compact. Exit codes: `ready` 0, terminal failed/cancelled CI 1, `pending-timeout`
 or `reobserve-eligible` 2 (call again with the same arguments), `changed-target` 3,
-`unknown-scope` 4, provider/auth/network/budget error 5, user cancellation 130.
+`unknown-scope` 4, provider/auth/network error or other budget exhaustion 5,
+user cancellation 130. If the final read is incomplete only because its budget
+ran out and the last complete observation was pending, the command returns
+`pending-timeout`. The report retains that pending snapshot in `checks`, records
+the timeout in `incompleteObservation`, and does not count the incomplete read as
+a final observation. The budget limits provider observation; process cleanup and
+reporting can add a small amount to the measured elapsed time.
 A bound provider-required failure remains primary if later discovery fails.
 Other workflow-job failures stay raw diagnostics; a pending repository verdict
 cannot be replaced by the installed app's guess about upstream applicability.
