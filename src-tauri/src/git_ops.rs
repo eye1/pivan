@@ -10,6 +10,7 @@ use std::sync::{Mutex, OnceLock};
 use pivan_application::git_sync::execution::GeneratedConflictPlan;
 use pivan_application::git_sync::manual;
 use pivan_domain::git_sync::{
+    conflict_text_changes_are_status_only, diff_text_changes_are_status_only,
     epic_index_conflict_slug, epic_status_path_slug, RepositoryFacts as WorkspaceSyncState,
 };
 
@@ -591,27 +592,6 @@ fn epic_status_dirty_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<
     Ok(diff_text_changes_are_status_only(&combined))
 }
 
-fn diff_text_changes_are_status_only(diff_text: &str) -> bool {
-    let mut saw_change = false;
-    for line in diff_text.lines() {
-        if line.starts_with("+++")
-            || line.starts_with("---")
-            || line.starts_with("@@")
-            || line.starts_with("diff ")
-            || line.starts_with("index ")
-        {
-            continue;
-        }
-        if let Some(changed_line) = line.strip_prefix('+').or_else(|| line.strip_prefix('-')) {
-            saw_change = true;
-            if !changed_line.trim().is_empty() && !changed_line.starts_with("**Status:**") {
-                return false;
-            }
-        }
-    }
-    saw_change
-}
-
 fn checkout_head(repo_root: &Path, paths: &[String]) -> Result<(), String> {
     let mut args = vec!["checkout".to_string(), "--".to_string()];
     args.extend(paths.iter().cloned());
@@ -896,37 +876,7 @@ fn epic_conflict_is_status_only(path: &Path) -> Result<bool, String> {
             path.display()
         )
     })?;
-    let mut in_conflict = false;
-    let mut saw_separator = false;
-    let mut saw_conflict = false;
-
-    for line in text.lines() {
-        if line.starts_with("<<<<<<< ") {
-            if in_conflict {
-                return Ok(false);
-            }
-            in_conflict = true;
-            saw_separator = false;
-            saw_conflict = true;
-            continue;
-        }
-        if in_conflict && line.starts_with("=======") {
-            saw_separator = true;
-            continue;
-        }
-        if in_conflict && line.starts_with(">>>>>>> ") {
-            if !saw_separator {
-                return Ok(false);
-            }
-            in_conflict = false;
-            continue;
-        }
-        if in_conflict && !line.trim().is_empty() && !line.starts_with("**Status:**") {
-            return Ok(false);
-        }
-    }
-
-    Ok(saw_conflict && !in_conflict)
+    Ok(conflict_text_changes_are_status_only(&text))
 }
 
 fn epics_with_tasks(repo_root: &Path) -> Result<Vec<String>, String> {

@@ -14,6 +14,7 @@ use pivan_application::git_sync::execution::{
 };
 use pivan_application::git_sync::manual;
 use pivan_domain::git_sync::RepositoryFacts as WorkspaceSyncState;
+use pivan_domain::task::identity::canonical_task_owner;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -259,41 +260,6 @@ impl GitMutation for NativeSync {
     }
 }
 
-fn canonical_task_owner(path: &str) -> Option<String> {
-    let parts = path.split('/').collect::<Vec<_>>();
-    fn canonical_directory(value: &str, prefix: char) -> Option<&str> {
-        let (id, slug) = value.split_once('-')?;
-        let bytes = id.as_bytes();
-        (bytes.len() == 5
-            && bytes[0] == prefix as u8
-            && bytes[1..].iter().all(u8::is_ascii_digit)
-            && &id[1..] != "0000"
-            && !slug.is_empty()
-            && !slug.starts_with('-')
-            && !slug.ends_with('-')
-            && !slug.contains("--")
-            && slug
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
-        .then_some(id)
-    }
-    if parts.len() < 4
-        || parts[0] != "epics"
-        || canonical_directory(parts[1], 'E').is_none()
-        || canonical_directory(parts[2], 'T').is_none()
-        || parts
-            .iter()
-            .any(|part| part.is_empty() || *part == "." || *part == "..")
-    {
-        return None;
-    }
-    Some(format!(
-        "{}/{}",
-        parts[1].split('-').next()?,
-        parts[2].split('-').next()?
-    ))
-}
-
 impl SummaryWorkspace for NativeSync {
     fn epics_with_tasks(&self, root: &Path) -> Result<Vec<String>, String> {
         epics_with_tasks(root)
@@ -321,6 +287,3 @@ impl SummaryWorkspace for NativeSync {
         ensure_generated_summary_paths_marker_free(root, paths)
     }
 }
-
-#[cfg(test)]
-mod owner_tests;

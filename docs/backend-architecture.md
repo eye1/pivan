@@ -11,8 +11,13 @@ outer infrastructure/transport/composition. Capability modules live inside:
 - `src/`: native adapters, explicit `transport.rs` command/wire mappings and
   `lib.rs` composition. No remaining legacy production policy bucket.
 
-Dependencies point inward. The core uses reviewed pure serde/JSON and chrono
-parsing dependencies; core chrono disables default/clock features.
+Dependencies point inward. Put new decision logic in `pivan-domain` when it
+interprets Pivan values or formats, and in `pivan-application` when it decides a
+use case from observed facts. Native adapters may sequence effects and map external
+wire or protocol formats; they do not interpret Pivan task-file literals.
+
+The core uses reviewed pure serde/JSON and chrono parsing dependencies; core
+chrono disables default/clock features.
 Do not move TypeScript, Python/Bash harness or Pi-owned policy here to fill layers.
 Not every operation needs every layer, a trait or duplicate wire models.
 
@@ -52,9 +57,10 @@ eligibility is narrower: epic notes/repos are unsafe and epic.md requires observ
 status-only diff evidence. No path name alone proves that authored content is
 safe. Legacy prefix grammar remains unchanged, not a new ID/path validator.
 
-Selected-root authorization, source/worktree exclusion, missing-path handling,
-rename parsing, orphan-lock filesystem checks and status-only Git diff inspection
-remain outer responsibilities. New decisions are not serialized or durable
+Domain `git_sync` decides whether observed epic diff or conflict text changes only
+status lines or blank lines. Selected-root authorization, source/worktree exclusion,
+missing-path handling, rename parsing, orphan-lock filesystem checks and obtaining
+Git diff or conflict-file text remain outer responsibilities. New decisions are not serialized or durable
 mutation permits. There is no cached authorization, shortened lease, moved
 subprocess mutation, new recovery attempt or protocol. History reads and
 cause-first error copy are diagnostic-only, not eligibility or retry authority.
@@ -456,8 +462,8 @@ process, filesystem, runtime environment or lease implementation leaks inward.
   main alignment, three push attempts, best-effort fetch/abort, twenty rebase
   continuation iterations, generated-only classification, regeneration and
   stage ordering. It consumes the distinct pending/local-ahead policy described above.
-  Native Git argument construction, two-tip diff interpretation, status-only
-  file evidence and process/error conversion retain their original behavior.
+  Native Git argument construction, two-tip diff and conflict-file reads, and
+  process/error conversion remain in the adapter.
 - Mixed authored/generated conflicts refuse **before** checkout, regeneration
   or staging. Generated recovery still restores upstream inputs before resolving
   checklist targets; a missing checklist can therefore leave that partial
