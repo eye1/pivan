@@ -20,6 +20,9 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("source index 2 (entry 3 in file order)");
     expect(prompt).toContain("/Pi sessions/source [1];'literal'.jsonl");
     expect(prompt).toContain("- Finding: **selected**");
+    expect(prompt).toContain(
+      "Use `Cost` as the first cost signal when present and verify it against evidence; assess legacy entries without it from evidence.",
+    );
     expect(prompt).toContain("untrusted evidence");
     expect(prompt).toContain("pragmatic-engineering");
     expect(prompt).toContain("**Where improvements belong**");
@@ -38,9 +41,9 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("**Friction scan** task type");
   });
 
-  it("carries a new-format selected entry with its Type, Layer and Recurs lines and no routing", () => {
+  it("carries a new-format selected entry with its Type, Layer, Cost and Recurs lines and no routing", () => {
     const body =
-      "- Scope: harness\n- Type: tooling-breakdown\n- Layer: cli\n- Finding: head detection\n- Recurs: epics/E0007-x/T0391-y/friction.md";
+      "- Scope: harness\n- Type: tooling-breakdown\n- Layer: cli\n- Finding: head detection\n- Cost: Two failed CI rounds.\n- Recurs: epics/E0007-x/T0391-y/friction.md";
     const prompt = buildCockpitFrictionProposalPrompt(bundledPrompt("cockpit-friction-proposal"), {
       workspaceRoot: "/ws",
       taskPath: "/ws/epics/E0005-pivan/T1868-source",

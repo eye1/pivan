@@ -21,13 +21,15 @@ Scan counts and snippets are signals, not findings: a search that matched nothin
 A finding passes all four tests; otherwise keep consequential failures and decisions in ordinary task state.
 
 1. **Avoidable:** a better tool, instruction or recipe would have prevented it. The work's own difficulty does not count.
-2. **Costly:** it caused an operator interruption or correction, a failed or retried step, a wrong result, or noticeable rework or waiting; or it poses a real correctness, safety, privacy or data risk.
+2. **Costly:** it caused an operator interruption or correction, a wrong result, repeated failures or retries, or noticeable rework or waiting; or it poses a real correctness, safety, privacy or data risk. A single failure or retry resolved quickly in the same session by a rerun or local workaround, with no operator time, wrong result or real risk, belongs in the trace only.
 3. **Reusable:** it would recur for another session or task, not only this one.
 4. **Layer named:** you can say where the remedy lives (`Layer` below). If you cannot, it is not yet a finding.
 
 For repeated shell failures, record the unsafe construction and the safer form (see `bash-cli`).
 
 ### Non-examples
+
+If the current task fixes the issue or already owns the fix in its agreed scope, keep it in task state (trace, and plan if work remains), not in `friction.md`.
 
 Requests and preferences, deliberate scope changes, normal clarification, ordinary coding or debugging uncertainty, bounded validation, one-off typos and transient external failures are not findings by themselves. Neither are tidiness or placement issues where nothing was lost, such as a file landing in a slightly wrong folder with no failure, risk or operator time spent. A simple failure to apply guidance already loaded in the session belongs in ordinary trace, not friction. An operator preference about this task's content belongs in its plan or trace; it qualifies only as a behavior rule every session should follow, with Layer `skill` or `prompt`. A finding may still qualify when it exposes a concrete gap, contradiction, or usability problem in guidance or tooling; describe that problem rather than restating existing guidance. Repetition or a correction alone proves no reusable defect.
 
@@ -39,7 +41,7 @@ Name an existing owner in `Routed to` only when one exists. If that owner is alr
 
 ### Entry format
 
-Append findings only to the task's `friction.md`, creating it on the first finding. With none, leave any existing file unchanged; do not create one. Never relabel old entries.
+Append findings only to the task's `friction.md`, creating it on the first finding. With none, leave any existing file unchanged; do not create one. Never relabel old entries. Every new entry needs a `Cost:` line.
 
 ```markdown
 ← [checklist](checklist.md)
@@ -53,6 +55,7 @@ Append findings only to the task's `friction.md`, creating it on the first findi
 - Layer: cli | skill | prompt | app | repo-recipe | domain-docs
 - Finding: <one or two sentences: the avoidable drag, then the remedy in that layer>
 - Evidence: <one line: command, error, file or session reference; no secrets>
+- Cost: <one line: concrete impact or risk, e.g. operator correction, two failed CI rounds, minutes of rework or risk of data loss>
 - Recurs: none | <links to earlier matching entries>
 - Routed to: <existing owner; omit the line when there is none>
 ```
@@ -65,9 +68,9 @@ Append findings only to the task's `friction.md`, creating it on the first findi
 - `repo-recipe`: a source repository's setup, validation or smoke recipe.
 - `domain-docs`: product or domain knowledge for the epic's repository docs or epic content.
 
-`improvement` records an idea with no drag behind it, such as a better recipe noticed while work went well. It skips the Avoidable and Costly tests but must still be concrete and reusable, and name a Layer. Write it briefly and carry on: do not stop, implement it inline or create a ticket.
+`improvement` records an idea with no drag behind it, such as a better recipe noticed while work went well. It skips the Avoidable and Costly tests but must still be concrete and reusable, and name a Layer. Use `Cost: none (idea)`. Write it briefly and carry on: do not stop, implement it inline or create a ticket.
 
-Keep an entry to about seven short lines. State evidence once, and leave out what you did not do (no guard disabled, no path rewritten) unless that is itself the evidence.
+Keep an entry to about eight short field lines. State evidence once, and leave out what you did not do (no guard disabled, no path rewritten) unless that is itself the evidence.
 
 Sessions without an active task (epic assistant, operational or analysis sessions) have no friction file and must not create one; a friction scan reads their transcripts instead.
 

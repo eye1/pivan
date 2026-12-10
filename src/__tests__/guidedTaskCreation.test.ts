@@ -1183,6 +1183,7 @@ describe("guided task creation prompt", () => {
           "evidenced avoidable harness/process drag that cost something and a plausible reusable harness/workflow improvement",
           "not a completed fix",
           "Do not infer friction merely from operator input, corrective keywords or retries",
+          "Use `Cost` as the first cost signal when present and verify it against evidence; assess legacy entries without it from evidence.",
           "Only qualified findings enter the ranked list and substantive-finding dispositions",
           "Rejected noise needs no permanent row per message",
           "actual failures/recovery evidence in normal task state",
