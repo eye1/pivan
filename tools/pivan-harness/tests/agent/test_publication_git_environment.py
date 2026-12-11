@@ -1,6 +1,7 @@
 from pathlib import Path
 
-from harness_kit import load_module
+from epic_creation import EpicPublication
+from epic_creation_rules import EpicError
 from task_stub_publication import TaskStubPublication
 from task_stub_rules import StubError
 
@@ -15,8 +16,7 @@ def test_redirected_git_is_refused_before_publication_observation(monkeypatch, c
     if command == "task":
         publisher, error = TaskStubPublication(Path("/fixture"), AGENT.parent), StubError
     else:
-        publisher = load_module(AGENT / "rh-create-epic.py", "publication_environment_fixture")
-        error = publisher.EpicError
+        publisher, error = EpicPublication(Path("/fixture")), EpicError
     monkeypatch.setenv(key, "/not-selected")
 
     def unexpected_git(*args, **kwargs):

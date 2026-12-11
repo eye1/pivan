@@ -75,7 +75,11 @@
         "creator_slug",
         "merge_delegation",
         "local_smoke_evidence",
-        "task_stub_rules"
+        "task_stub_rules",
+        "trace_entry_rules",
+        "task_reopen_rules",
+        "epic_creation_rules",
+        "harness_validation_rules"
       ]
     },
     {
@@ -145,7 +149,10 @@
         "runtime_context",
         "git_probe",
         "task_stub_git",
-        "workspace_publish_git"
+        "workspace_publish_git",
+        "epic_creation_io",
+        "task_reopen_io",
+        "harness_validation_io"
       ]
     },
     {
@@ -165,7 +172,8 @@
         "checklist_items",
         "terminal_gate_facts",
         "task_stub_files",
-        "workspace_publish_files"
+        "workspace_publish_files",
+        "trace_files"
       ]
     },
     {
@@ -285,7 +293,13 @@
       "name": "completion-use-case",
       "layer": "application",
       "role": "Sequence task completion under its existing writer scopes, then reconcile independent close tails.",
-      "modules": ["task_finalize"]
+      "modules": ["task_finalize", "task_reopen", "trace_append"]
+    },
+    {
+      "name": "workspace-use-cases",
+      "layer": "application",
+      "role": "Epic publication and workspace consistency validation.",
+      "modules": ["epic_creation", "harness_validation"]
     },
     {
       "name": "start-record-use-cases",
@@ -389,12 +403,6 @@
       "from": "task_retention_policy",
       "to": "task_cleanup_configuration",
       "reason": "Uses the existing cleanup Policy type supplied by the configuration reader."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-task-reopen",
-      "to": "rh-trace",
-      "reason": "Resolves workspace context and writes the canonical reopen trace entry."
     }
   ],
   "targets": [
@@ -462,7 +470,7 @@
     {"module": "repo_ci_expectations", "bytes": 7679, "reason": "Size when the ratchet was introduced."},
     {"module": "resolve_scope", "bytes": 1775, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-checklist", "bytes": 4967, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-create-epic", "bytes": 18322, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-create-epic", "bytes": 2722, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-create-task-stub", "bytes": 4088, "reason": "Argument handling and output for task-stub publication and reconciliation."},
     {"module": "rh-dev-process-audit", "bytes": 1514, "reason": "Dev-process audit shell parses arguments and emits the chosen report."},
     {"module": "rh-index-audit", "bytes": 2881, "reason": "Task index audit and repair moved into application and domain."},
@@ -488,14 +496,14 @@
     {"module": "rh-task-pr-merge", "bytes": 20593, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-pr-outcomes", "bytes": 7517, "reason": "Enrollment receipt checks import the domain and application owners directly."},
     {"module": "rh-task-ready", "bytes": 1376, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-task-reopen", "bytes": 17885, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-task-reopen", "bytes": 2032, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-retention", "bytes": 1413, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-scratch", "bytes": 6523, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-source-setup", "bytes": 20016, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-start", "bytes": 4074, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-task-successor", "bytes": 812, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-trace", "bytes": 8656, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-validate-harness", "bytes": 16088, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-trace", "bytes": 3139, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-validate-harness", "bytes": 1066, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-workspace-publish", "bytes": 2924, "reason": "Argument handling and output after extracting workspace publication."},
     {"module": "rh-worktree-audit", "bytes": 1562, "reason": "Worktree audit shell parses arguments and emits the chosen report."},
     {"module": "storage_classify", "bytes": 15984, "reason": "Size after storage rule extraction."},

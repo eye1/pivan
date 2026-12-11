@@ -5,6 +5,9 @@ import sys
 
 import pytest
 import task_finalize as finalize
+import task_reopen as use_case
+import task_reopen_rules as rules
+import trace_append
 
 from checklist_progress import derived_progress_percent
 from fixtures.task_completion_workspace import HARNESS_ROOT, make_workspace
@@ -58,10 +61,21 @@ def update_board(task, **fields):
     return data
 
 
-@pytest.mark.parametrize("status", ["❌ Cancelled", "🟡 In progress", "🟡 Not started", "🔴 Blocked", "🔵 Proposed"])
-def test_refuses_non_done_without_writing(task, capsys, status):
+@pytest.mark.parametrize("status, admitted", [
+    ("✅ Done", True), ("🟡 In progress", True), ("❌ Cancelled", False),
+    ("🟡 Not started", False), ("🔴 Blocked", False), ("🔵 Proposed", False),
+])
+def test_reopen_status_admission(status, admitted):
+    if admitted:
+        rules.admit_status(status)
+    else:
+        with pytest.raises(ValueError, match="Only Done tasks may be reopened"):
+            rules.admit_status(status)
+
+
+def test_refuses_cancelled_before_writing(task, capsys):
     path = task / "checklist.md"
-    path.write_text(path.read_text().replace("✅ Done", status))
+    path.write_text(path.read_text().replace("✅ Done", "❌ Cancelled"))
     before = snapshot(task)
     assert invoke(task, capsys, *ARGS)[0] == 1
     assert snapshot(task) == before
@@ -111,13 +125,14 @@ def test_refuses_unsafe_targets_without_writing(task, capsys, case):
     assert snapshot(task) == before
 
 
-@pytest.mark.parametrize("state", ACTIVE_DISPATCHER_STATES)
-def test_refuses_live_scheduler(task, capsys, state):
-    board = json.loads((task / "kanban.json").read_bytes())
-    update_board(task, scheduler={**board["scheduler"], "runState": state})
-    before = snapshot(task)
-    assert invoke(task, capsys, *ARGS)[0] == 1
-    assert snapshot(task) == before
+@pytest.mark.parametrize("state", ["idle", *sorted(ACTIVE_DISPATCHER_STATES)])
+def test_reopen_scheduler_admission(state):
+    board = {"ownerSession": None, "scheduler": {"runState": state}, "currentLane": "Done", "substate": "Complete"}
+    if state == "idle":
+        rules.admit_board(board, rules.DONE, ACTIVE_DISPATCHER_STATES, "/task")
+    else:
+        with pytest.raises(ValueError, match="active scheduler"):
+            rules.admit_board(board, rules.DONE, ACTIVE_DISPATCHER_STATES, "/task")
 
 
 @pytest.mark.parametrize("args", [("--item", "work"), ("--reason", "why"), ("--reason", " ", "--item", "work"),
@@ -131,7 +146,7 @@ def test_refuses_invalid_arguments(task, capsys, args):
 
 def test_refuses_concurrent_task_writer(task, capsys):
     before = snapshot(task)
-    with reopen.writer.task_writer(task, task.parents[2]):
+    with use_case.writer.task_writer(task, task.parents[2]):
         code, result = invoke(task, capsys, *ARGS)
     assert code == 1 and "writer is busy" in result["detail"]
     assert snapshot(task) == before
@@ -139,7 +154,7 @@ def test_refuses_concurrent_task_writer(task, capsys):
 
 def test_refuses_retention_admission_conflict(task, capsys):
     before = snapshot(task)
-    with reopen.writer.admission(task.parents[2], exclusive=True):
+    with use_case.writer.admission(task.parents[2], exclusive=True):
         code, result = invoke(task, capsys, *ARGS)
     assert code == 1 and "admission busy" in result["detail"]
     assert snapshot(task) == before
@@ -185,7 +200,7 @@ def test_reopen_preserves_history_and_reclose_creates_new_fact(task, capsys):
     assert (data["currentLane"], data["substate"]) == ("Coding", "Reopened")
     assert data["scheduler"] == {**scheduler, "runState": "idle"}
     assert data["ownerSession"] is None
-    assert data["handoffNextAction"] == reopen.NEXT
+    assert data["handoffNextAction"] == rules.NEXT
     assert data["handoffEvidence"] == "New review finding"
     for key in ("successor", "repositories", "hitlGates", "allowedActions", "implementationStartedAt", "firstImplementationPivanVersion"):
         assert data[key] == board[key]
@@ -241,8 +256,8 @@ def test_partial_replay_repairs_only_missing_effects(task, capsys, monkeypatch, 
     def fail(*args, **kwargs):
         raise OSError(f"injected {failure} failure")
 
-    module, symbol = {"kanban": (reopen.kanban, "write_metadata"), "trace": (owner("rh-trace"), "append_trace"),
-                      "progress": (reopen, "sync_progress")}[failure]
+    module, symbol = {"kanban": (use_case.kanban, "write_metadata"), "trace": (trace_append, "append_trace"),
+                      "progress": (use_case, "sync_progress")}[failure]
     with monkeypatch.context() as patch:
         patch.setattr(module, symbol, fail)
         code, result = invoke(task, capsys, *ARGS)
@@ -267,9 +282,9 @@ def test_partial_replay_never_overwrites_concurrent_board_edit(task, capsys, mon
         update_board(task, handoffEvidence="Concurrent evidence")
         actual_write(path, metadata, **kwargs)
 
-    actual_write = reopen.kanban.write_metadata
+    actual_write = use_case.kanban.write_metadata
     with monkeypatch.context() as patch:
-        patch.setattr(reopen.kanban, "write_metadata", concurrent)
+        patch.setattr(use_case.kanban, "write_metadata", concurrent)
         code, result = invoke(task, capsys, *ARGS)
     assert code == 2 and "Concurrent task write" in result["detail"]
     before = snapshot(task)

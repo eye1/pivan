@@ -9,12 +9,33 @@ import textwrap
 import unittest
 from pathlib import Path
 
+import pytest
+from epic_creation_rules import EpicError, validate_request
+
+
+@pytest.mark.parametrize("slug,title,retries,diagnostic", [
+    ("Bad Slug", "New Epic", 3, "slug must be lowercase"),
+    ("e0001-prefix", "New Epic", 3, "must not include the E-number"),
+    ("ok", " ", 3, "--title must not be empty"),
+    ("ok", "New Epic", 0, "--max-retries must be at least 1"),
+    (" ok ", " New Epic ", 1, None),
+])
+def test_epic_request_rules(slug, title, retries, diagnostic):
+    if diagnostic is None:
+        assert validate_request(slug, title, retries) == ("ok", "New Epic")
+    else:
+        with pytest.raises(EpicError, match=diagnostic):
+            validate_request(slug, title, retries)
+
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT_NAMES = [
     "atomic_write.py",
     "rh-create-epic.py",
+    "epic_creation.py",
+    "epic_creation_io.py",
+    "epic_creation_rules.py",
     "repo_catalog.py",
     "repo_ci_expectations.py",
     "git_probe.py",
@@ -296,16 +317,6 @@ class TestCreateEpic(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("git config user.name", result.stderr)
             self.assertFalse((ws / "epics" / "E0001-new-epic").exists())
-
-    def test_fails_on_malformed_slug(self):
-        with tempfile.TemporaryDirectory() as tmp_name:
-            tmp = Path(tmp_name)
-            ws, _remote = init_repo_with_remote(tmp)
-            result = run(create_epic_cmd(body_files(tmp), slug="Bad Slug"), cwd=ws)
-
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("slug must be lowercase", result.stderr)
-            self.assertFalse((ws / "epics" / "E0001-Bad Slug").exists())
 
     def test_fails_on_existing_target_path_without_deleting_it(self):
         with tempfile.TemporaryDirectory() as tmp_name:
