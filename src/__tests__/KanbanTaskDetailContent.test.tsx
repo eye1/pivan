@@ -143,6 +143,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     expect(details[0]).not.toHaveAttribute("open");
     fireEvent.click(summary);
     const table = within(details[0] as HTMLElement).getByRole("table");
+    expect(within(table).getByRole("columnheader", { name: "Lines" })).toBeVisible();
     expect(within(table).getByRole("columnheader", { name: "Characters" })).toBeVisible();
     expect(within(table).getByRole("row", { name: /Rust/ })).toHaveTextContent(
       "+9.0k / −300 · 75%",
