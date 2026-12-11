@@ -119,15 +119,6 @@ function formatCharacters(count: number): string {
   return count < 1_000 ? formatCount(count) : `${THOUSANDS.format(count / 1_000)}k`;
 }
 
-export function formatCharacterDelta(
-  { charsAdded, charsRemoved }: ChangeSizeCounts,
-  total?: ChangeSizeCounts,
-): string {
-  const delta = `+${formatCharacters(charsAdded)} / −${formatCharacters(charsRemoved)}`;
-  if (!total) return delta;
-  const totalCharacters = total.charsAdded + total.charsRemoved;
-  if (!totalCharacters) return `${delta} · —`;
-  const characters = charsAdded + charsRemoved;
-  const share = Math.round((100 * characters) / totalCharacters);
-  return `${delta} · ${characters > 0 && share === 0 ? "<1%" : `${share}%`}`;
+export function formatCharacterDelta({ charsAdded, charsRemoved }: ChangeSizeCounts): string {
+  return `+${formatCharacters(charsAdded)} / −${formatCharacters(charsRemoved)}`;
 }

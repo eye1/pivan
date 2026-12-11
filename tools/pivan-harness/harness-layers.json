@@ -430,7 +430,7 @@
     {"module": "kanban_pr_disposition", "bytes": 3567, "reason": "Size when the ratchet was introduced."},
     {"module": "kanban_pr_record", "bytes": 2725, "reason": "Size when the ratchet was introduced."},
     {"module": "kanban_transition", "bytes": 29678, "reason": "Size when the ratchet was introduced."},
-    {"module": "pr_change_size", "bytes": 23717, "reason": "Size when the ratchet was introduced."},
+    {"module": "pr_change_size", "bytes": 23183, "reason": "Lowered after removing percentage formatting."},
     {"module": "remote_ci_observation", "bytes": 31065, "reason": "Size when the ratchet was introduced."},
     {"module": "repo_catalog", "bytes": 4744, "reason": "Size when the ratchet was introduced."},
     {"module": "repo_ci_expectations", "bytes": 7679, "reason": "Size when the ratchet was introduced."},

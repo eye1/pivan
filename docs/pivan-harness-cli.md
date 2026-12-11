@@ -634,13 +634,9 @@ docs, release notes, shipped skills/prompts/scaffold, lockfiles/generated), each
 split by language; lockfiles/generated stay visible but are left out of the headline
 total. A diff over 20 000 files or 64 MiB is marked `truncated`, never silently cut.
 
-The PR comment and app show character counts under 1,000 as integers and larger
-counts in thousands to one decimal, for example `+7.5k / −1.1k`. In a table the
-Characters column also shows the row's share of the headline total, using added
-plus removed characters before rounding. Shares round to the nearest whole
-percent (halves round up); a positive share below 0.5% shows `<1%`. Total is
-`100%` when there are headline characters; a zero headline total shows `—` instead
-of a percentage. Excluded rows have no share. Saved counts stay exact.
+In the PR comment and app, the Characters column shows only added and removed
+counts, for example `+7.5k / −1.1k`. Counts below 1,000 are shown as integers;
+larger counts are shown in thousands to one decimal. Saved counts stay exact.
 
 A repository may override the built-in rules with `.pivan/change-size.json` in the
 **merged commit**: `schemaVersion: 1`, ordered `rules` (`glob`, `category`, optional
