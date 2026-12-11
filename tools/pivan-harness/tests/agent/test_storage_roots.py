@@ -10,6 +10,7 @@ SOURCE = Path(__file__).resolve().parents[4] / "src-tauri/src/storage_usage"
 CATALOG = SOURCE / "scan/incremental/roots/catalog.rs"
 SCAN = SOURCE / "scan.rs"
 DOMAIN = SOURCE.parents[1] / "crates/pivan-domain/src/workspace/mod.rs"
+IDENTITY = SOURCE.parents[1] / "crates/pivan-domain/src/task/identity.rs"
 
 
 def squash(text):
@@ -96,6 +97,8 @@ def test_native_catalog_rules_this_mapping_mirrors_are_unchanged():
             "5 => frame.level == 0 && selector(&name, b'E', false).is_some(), _ => false, };") in catalog
     assert 'if category == 0 { 1 } else { 2 }' in catalog
     assert 'Node::at(child.as_raw_fd(), c".git") .is_ok_and(|git| git.directory || git.regular)' in catalog
-    scan = squash(SCAN.read_text())
-    assert ('id(parts.next(), b\'E\') && id(parts.next(), b\'T\') && parts.next() == '
-            'Some(Component::Normal(std::ffi::OsStr::new("disposable"))) && parts.next().is_none()') in scan
+    assert "path.strip_prefix(tmp).is_ok_and(is_disposable_scratch_path)" in squash(SCAN.read_text())
+    identity = squash(IDENTITY.read_text())
+    assert "bytes.len() == 5 && bytes[0] == prefix && bytes[1..].iter().all(u8::is_ascii_digit)" in identity
+    assert ("component_is_id(parts.next(), b'E') && component_is_id(parts.next(), b'T') && parts.next() == "
+            'Some(Component::Normal("disposable".as_ref())) && parts.next().is_none()') in identity

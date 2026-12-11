@@ -88,6 +88,13 @@ def recorded_calls(log, fields=()):
     return calls
 
 
+def minimal_workspace(root, *files):
+    for name in ("AGENTS.md", "README.md", "epics/.keep", *files):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text("# fixture\n")
+    return root
+
+
 def write_workspace_skeleton(ws, epic_slug=EPIC):
     (ws / ".gitignore").write_text(".pivan-state-log/\n")
     scripts = ws / "scripts/agent"

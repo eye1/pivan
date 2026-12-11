@@ -27,6 +27,8 @@ A prepared fact replaces a command result, never a race. Never mock `subprocess`
 
 Each test builds its own repository from the shared seed copies; never share a mutable repository between tests. Assert the exit code, the parsed JSON and the effects (refs, files, recorded `gh` argv), not prose.
 
+Test a command's policy in that command's own test file. A dispatcher test such as `test_cli.py` keeps one public dispatch case per command family, not the family's policy.
+
 Keep end to end, per command:
 
 - argument wiring and one success path;

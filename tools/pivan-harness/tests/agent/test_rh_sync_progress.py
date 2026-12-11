@@ -2,6 +2,7 @@ import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -179,6 +180,13 @@ class TestDuplicateTaskIdGuards(unittest.TestCase):
             self.assertIn("T0123-one", message)
             self.assertIn("T0123-two", message)
             self.assertIn("INDEX.md rows: T0124: INDEX.md lines 3, 4", message)
+
+    def test_resolve_epic_slug_accepts_unique_short_id_only(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(mod, "WORKSPACE", Path(tmp)):
+            (Path(tmp) / "epics/E0007-demo").mkdir(parents=True)
+            self.assertEqual([mod.resolve_epic_slug(v) for v in ("E0007", "E0007-x")], ["E0007-demo", "E0007-x"])
+            (Path(tmp) / "epics/E0007-other").mkdir()
+            self.assertRaises(SystemExit, mod.resolve_epic_slug, "E0007")
 
     def test_find_task_dir_refuses_multiple_matches_for_requested_id(self):
         with tempfile.TemporaryDirectory() as tmp:
