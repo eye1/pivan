@@ -19,7 +19,7 @@ Merge admission does not read workflow bytes or classifiers: it uses the [saved 
 
 ## Routine push topology and caches
 
-**Topology.** One Node member (version, formatting, ESLint, production knip, TypeScript, Vite build), three Vitest shards (`npm test -- --shard=N/3`), two Linux harness batches plus a status-only `Harness tooling (Linux)` gate, one Rust format/guardrails/Clippy member and two parallel, strict-warning Rust test members (each links the normal binary and runs its tests serially). Before classification, `Change scope / Repository checks` runs the [ADR code location and index check](adr/README.md) and its fixture tests on every push. The local fast and final profiles also run the checker for nonempty deltas, including docs-only changes. Classification runs scaffold and release-fragment checks under their own flags. Fewer runners does not imply faster CI.
+**Topology.** One Node member (version, formatting, ESLint, production knip, TypeScript, Vite build), three Vitest shards (`npm test -- --shard=N/3`), two Linux harness batches plus a status-only `Harness tooling (Linux)` gate, one Rust format/guardrails/Clippy member and two parallel, strict-warning Rust test members (each links the normal binary and runs its tests serially). Before classification, `Change scope / Repository checks` runs the [ADR code location and index check](adr/README.md), the [harness layer check](harness-architecture.md#enforcement) and their fixture tests on every push. The local fast and final profiles run both checks and the harness layer fixtures for nonempty deltas, including docs-only changes. Classification runs scaffold and release-fragment checks under their own flags. Fewer runners does not imply faster CI.
 
 **Supersession.** Each branch, `main` included, is one concurrency group with `cancel-in-progress: true`: a newer push cancels that branch's older pending or running CI. A cancelled run is never a pass. Its `always()` jobs (`Harness tooling (Linux)`, `Required CI`) can still conclude `failure`; protected-branch monitoring reads the run conclusion, shows it as Unavailable rather than Failed, offers no Repair and lets the newer run replace it ([latest-run verdict](monitoring-workflows.md#current-revision-and-retained-failure)).
 
@@ -33,7 +33,7 @@ Merge admission does not read workflow bytes or classifiers: it uses the [saved 
 
 ## Exact-path domain exceptions
 
-`scripts/check-rust-backend-guardrails.py`, `scripts/tests/test_rust_backend_guardrails.py` and `docs/adr/0005-unsafe-ffi-invariants.md` (which that check reads) are Rust-domain. These are exact paths, not prefixes. Cross-domain local changes select full; hosted recognized changes select the job union (`full_ci=true` means source-impacting, not all jobs). Unknown scripts, classifier/runner changes and discovery failures stay conservative.
+`scripts/check-rust-backend-guardrails.py`, `scripts/tests/test_rust_backend_guardrails.py` and `docs/adr/0005-unsafe-ffi-invariants.md` (which that check reads) are Rust-domain. `scripts/check_harness_layers.py` and `scripts/tests/test_check_harness_layers.py` are harness-domain. These are exact paths, not prefixes. Cross-domain local changes select full; hosted recognized changes select the job union (`full_ci=true` means source-impacting, not all jobs). Unknown scripts, classifier/runner changes and discovery failures stay conservative.
 
 ## Local validation environment
 

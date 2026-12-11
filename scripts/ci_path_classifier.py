@@ -62,6 +62,12 @@ RUST_EXACT_PATHS = frozenset((
 ))
 
 
+HARNESS_EXACT_PATHS = frozenset((
+    "scripts/check_harness_layers.py",
+    "scripts/tests/test_check_harness_layers.py",
+))
+
+
 def is_docs_or_release_asset(path: str) -> bool:
     return path not in RUST_EXACT_PATHS and (
         path.endswith(".md")
@@ -92,7 +98,7 @@ def is_rust_path(path: str) -> bool:
 
 
 def is_harness_path(path: str) -> bool:
-    return path.startswith("tools/pivan-harness/")
+    return path.startswith("tools/pivan-harness/") or path in HARNESS_EXACT_PATHS
 
 
 def classify_paths(paths: Iterable[str]) -> CiClassification:
