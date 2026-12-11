@@ -111,11 +111,8 @@ def test_conflicting_registration_does_not_overwrite(fixture):
 
 def test_saved_publication_task_identity_ignores_device_but_not_inode():
     import sys
-    spec = importlib.util.spec_from_file_location("stub_identity", AGENT / "rh-create-task-stub.py")
-    stub = importlib.util.module_from_spec(spec)
-    sys.modules["stub_identity"] = stub
-    spec.loader.exec_module(stub)
-    assert stub.same_task_identity([1, 7], (2, 7))
-    assert not stub.same_task_identity([1, 7], (1, 8))
+    from task_stub_rules import same_task_identity
+    assert same_task_identity([1, 7], (2, 7))
+    assert not same_task_identity([1, 7], (1, 8))
     for bad in ([7], [True, 7], "1:7", None, [1, 7, 9]):
-        assert not stub.same_task_identity(bad, (1, 7))
+        assert not same_task_identity(bad, (1, 7))

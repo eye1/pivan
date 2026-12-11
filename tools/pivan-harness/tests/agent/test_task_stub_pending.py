@@ -10,6 +10,9 @@ from harness_kit import (EPIC, KINDS, StubWorkspace, create_stub, executable, gi
 
 ORIGIN = "publication-race"
 
+from task_stub_git import CommandResult, CommitSafetyError
+from task_stub_rules import StubError
+
 
 class Pending(StubWorkspace):
     def __init__(self, root):
@@ -111,7 +114,7 @@ def test_single_publication_effect_outcomes(pending, mode):
         outcome = pending.real_run(args, **kwargs)
         if mode == "lost-response":
             assert outcome.returncode == 0
-            return pending.stub.CommandResult(args, 1, "", "native response lost after accepted push")
+            return CommandResult(args, 1, "", "native response lost after accepted push")
         return outcome
     if mode == "unknown":
         with pytest.raises(OSError, match="unknown process"):
@@ -144,7 +147,7 @@ def test_lost_commit_or_snapshot_is_uncertain_not_pending(pending, lost):
     if lost == "commit":
         patches["run"] = mock.Mock(side_effect=lost_commit)
     else:
-        patches["verify_publication_snapshot"] = mock.Mock(side_effect=pending.stub.CommitSafetyError("snapshot changed"))
+        patches["verify_publication_snapshot"] = mock.Mock(side_effect=CommitSafetyError("snapshot changed"))
     with mock.patch.multiple(pending.stub, **patches) as patched:
         result = pending.stub.publish_with_retries(pending.ws / f"epics/{EPIC}", "new-task", "New Task", 1,
                                                    classification=KINDS, allow_pending=True)
@@ -159,7 +162,7 @@ def test_unlanded_noncollision_movement_retains_pending_without_reset(pending):
     assert result["publication"]["state"] == "pending" and len(result["attempts"]) == 1
     assert result["commit"] == head(pending.ws) == pending.attempted()
     before = head(pending.remote, "main")
-    with pytest.raises(pending.stub.StubError, match="diverged"):
+    with pytest.raises(StubError, match="diverged"):
         pending.publish(Path(result["publication"]["requestPath"]))
     assert head(pending.remote, "main") == before
     assert not list(pending.channel.glob("pending-claim-*.json")) and receipts(pending.channel) == []
@@ -177,7 +180,7 @@ def test_pending_refusals_never_push_or_renumber(pending, reason):
     elif reason == "remote-collision":
         pending.push_from_clone({f"epics/{EPIC}/T0001-other/checklist.md": "other identity\n"})
     before = head(pending.remote, "main")
-    with pytest.raises(pending.stub.StubError):
+    with pytest.raises(StubError):
         pending.publish(path, origin="other" if reason == "foreign-origin" else ORIGIN)
     assert head(pending.remote, "main") == before and receipts(pending.channel) == []
     assert list(task.parent.glob("T0002-*")) == []

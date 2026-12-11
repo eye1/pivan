@@ -6,7 +6,9 @@ from unittest import mock
 
 import pytest
 
-from harness_kit import create_stub, git, init_repo_with_remote, load_stub_module, run
+from harness_kit import AGENT, create_stub, git, init_repo_with_remote, run
+from task_stub_git import CommandResult
+from task_stub_publication import PushFailed, TaskStubPublication
 
 
 def history(ws, model="actual/model", *, extra=()):
@@ -32,9 +34,9 @@ def guided_context(root, ws):
     return channel, session, owner
 
 
-def snapshot(stub, ws, channel):
-    with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.dict(os.environ, {"PIVAN_TASK_CREATED_CHANNEL": str(channel)}):
-        return stub.publication_planner_model()
+def snapshot(ws, channel):
+    with mock.patch.dict(os.environ, {"PIVAN_TASK_CREATED_CHANNEL": str(channel)}):
+        return TaskStubPublication(ws, AGENT.parent).publication_planner_model()
 
 
 @pytest.mark.parametrize("model", ["default/actual", "override/applied", "fallback/actual", "p/model.v2+(preview)/variant:latest"])
@@ -42,7 +44,7 @@ def test_actual_assistant_beats_requested_or_settings(tmp_path, model):
     channel, session, owner = guided_context(tmp_path, tmp_path)
     session.write_text("".join(json.dumps(entry) + "\n" for entry in history(tmp_path, model)))
     with mock.patch.dict(os.environ, {"PI_MODEL": "false/requested", "PIVAN_MODEL": "false/default"}):
-        assert snapshot(load_stub_module(), tmp_path, channel) == model
+        assert snapshot(tmp_path, channel) == model
 
 
 def test_current_branch_model_switch_not_foreign_branch(tmp_path):
@@ -53,7 +55,7 @@ def test_current_branch_model_switch_not_foreign_branch(tmp_path):
         {"type": "session_info", "id": "leaf", "parentId": "switch", "name": "ordinary name"},
     ])
     session.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
-    assert snapshot(load_stub_module(), tmp_path, channel) == "p/switched"
+    assert snapshot(tmp_path, channel) == "p/switched"
 
 
 @pytest.mark.parametrize("damage", ["workspace", "origin", "session", "header", "symlink", "parent-symlink", "context-symlink", "partial", "missing-parent", "cycle", "duplicate", "requested-only", "invalid-model", "malformed", "inactive", "unbound", "invalidated"])
@@ -100,23 +102,23 @@ def test_unavailable_foreign_or_incomplete_evidence_is_unknown(tmp_path, damage)
         (channel / "planner-history.json").unlink()
     if damage in {"header", "missing-parent", "cycle", "duplicate", "requested-only", "invalid-model"}:
         session.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
-    assert snapshot(load_stub_module(), tmp_path, channel) is None
+    assert snapshot(tmp_path, channel) is None
 
 
 def test_standalone_has_no_ambient_provenance():
     with mock.patch.dict(os.environ, {}, clear=True):
-        assert load_stub_module().publication_planner_model() is None
+        assert TaskStubPublication(Path.cwd(), AGENT.parent).publication_planner_model() is None
 
 
 def test_retries_reuse_exact_snapshot_before_later_model_switch():
-    stub = load_stub_module()
-    recovery = stub.PushFailed(base_sha="old", reservation={"task_id": "T0001"}, commit_sha="original", push=stub.CommandResult([], 1, "", "moved"))
+    stub = TaskStubPublication(Path.cwd(), AGENT.parent)
+    recovery = PushFailed(base_sha="old", reservation={"task_id": "T0001"}, commit_sha="original", push=CommandResult([], 1, "", "moved"))
     with mock.patch.object(stub, "ensure_on_main"), \
          mock.patch.object(stub, "creator_name_from_git_config", return_value="Test"), \
          mock.patch.object(stub, "publication_planner_model", side_effect=["p/original", "p/later"]) as capture, \
          mock.patch.object(stub, "publish_once", side_effect=[recovery, {"task_id": "T0002", "commit": "published"}]) as publish, \
          mock.patch.object(stub, "fresh_remote_publication", return_value=("new", False)), \
-         mock.patch.object(stub, "run", return_value=stub.CommandResult([], 0, "new", "")), \
+         mock.patch.object(stub, "run", return_value=CommandResult([], 0, "new", "")), \
          mock.patch.object(stub, "reset_unpublished"), mock.patch.object(stub, "notify_task_created"):
         stub.publish_with_retries(Path("epic"), "slug", "Title", 2, classification={"workType": "test", "area": "kanban"})
         assert capture.call_count == 1
@@ -131,8 +133,8 @@ def test_publication_delayed_delivery_replay_and_independent_tickets(tmp_path):
     assert first.returncode == 0, first.stderr
     first = json.loads(first.stdout)
     session.write_text("".join(json.dumps(entry) + "\n" for entry in history(ws, "p/later")))
-    stub = load_stub_module()
-    with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.dict(os.environ, env):
+    stub = TaskStubPublication(ws, AGENT.parent)
+    with mock.patch.dict(os.environ, env):
         stub.notify_task_created(first)
     second = run([os.sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", "second-task", "--work-type", "  Fixture change  ", "--area", "Kanban & CI", "--title", "Second", "--json"], cwd=ws, env=env)
     assert second.returncode == 0, second.stderr
@@ -156,8 +158,8 @@ def test_pending_original_object_survives_new_session_model_and_reconciliation(t
     assert not list(channel.glob("receipt-*.json"))
     session.write_text("".join(json.dumps(entry) + "\n" for entry in history(ws, "p/later")))
     hook.unlink()
-    stub = load_stub_module()
-    with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"), mock.patch.dict(os.environ, env), mock.patch.object(stub, "publication_planner_model", side_effect=AssertionError("must not resample")):
+    stub = TaskStubPublication(ws, AGENT.parent)
+    with mock.patch.dict(os.environ, env), mock.patch.object(stub, "publication_planner_model", side_effect=AssertionError("must not resample")):
         for _ in range(2):
             replay = stub.reconcile_pending(Path(result["publication"]["requestPath"]), publish=True, native_origin=channel.name)
             assert replay["commit"] == result["commit"]

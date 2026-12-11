@@ -152,14 +152,14 @@ def test_redirected_environment_has_no_effect(repository, key):
     assert not data["operationIds"] and git(root, "rev-parse", "HEAD") == before
 
 
-def test_shared_mutation_preserves_admitted_callers_exception_identity(repository, monkeypatch):
-    from harness_kit import load_stub_module
-    stub = load_stub_module()
+def test_shared_mutation_preserves_admitted_callers_exception_identity(repository):
+    from functools import partial
+    from task_stub_git import managed_creation_mutation, run_command
+
     root, _ = repository
-    monkeypatch.setattr(stub, "WORKSPACE", root)
     original = ValueError("caller-owned safety refusal")
     with pytest.raises(ValueError) as caught:
-        with stub.managed_creation_mutation():
+        with managed_creation_mutation(root, partial(run_command, root)):
             raise original
     assert caught.value is original
 

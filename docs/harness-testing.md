@@ -15,7 +15,7 @@ A behavior that a lower level proves is not proven again above it. When a module
 
 ## Domain: tables
 
-Give each row a readable case name and cover the accepted rows as well as the refusals. A table row costs a line and runs in microseconds; prefer adding a row to adding a test. `rh-task-pr-merge.py` (`check_provider_pr`, `merge_gates`, `fetch_receipt`, `exit_code`) and `rh-create-task-stub.py` (`classify_stub_worktree`, `after_unlanded_push`, `pending_request_issue`) show the shape.
+Give each row a readable case name and cover the accepted rows as well as the refusals. A table row costs a line and runs in microseconds; prefer adding a row to adding a test. `rh-task-pr-merge.py` (`check_provider_pr`, `merge_gates`, `fetch_receipt`, `exit_code`) and `task_stub_rules.py` (`classify_stub_worktree`, `after_unlanded_push`, `pending_request_issue`) show the shape.
 
 ## Application: prepared facts
 

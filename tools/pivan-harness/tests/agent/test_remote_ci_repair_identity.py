@@ -136,7 +136,8 @@ def test_expansion_preserves_canonical_creator_metadata_and_has_no_guided_origin
     monkeypatch.setenv("PIVAN_TASK_CREATED_CHANNEL", str(origin))
     creator = "Fixture <team> & [review]"; git(ws, "config", "user.name", creator)
     result = create(repair, ws, task, inspect(repair, ws, task)["selection"])
-    expected = "**Created by:** " + repair.module("rh-create-task-stub").escape_md(creator)
+    from task_stub_rules import escape_md
+    expected = "**Created by:** " + escape_md(creator)
     assert expected in (Path(result["taskPath"]) / "checklist.md").read_text().splitlines()
     assert not origin.exists()
     metadata = json.loads((Path(result["taskPath"]) / "kanban.json").read_text())

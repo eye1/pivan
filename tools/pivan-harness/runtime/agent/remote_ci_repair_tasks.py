@@ -15,6 +15,8 @@ import remote_ci_observation as observation
 from remote_ci_repair_packet import RepairPacket
 import remote_ci_protected_repair as protected
 from task_ready import verify as verify_target
+from task_stub_files import runtime_root
+from task_stub_publication import TaskStubPublication
 
 HERE = Path(__file__).resolve().parent
 
@@ -165,7 +167,7 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
     if chosen.get("scope") != protected.SCOPE:
         raise ValueError("legacy task-bound/feature repair creation is retired")
     key = durable_key(chosen)
-    publisher = module("rh-create-task-stub")
+    publisher = TaskStubPublication(workspace, runtime_root())
     with publisher.managed_creation_mutation():
         if chosen.get("workspace") != str(workspace) or chosen.get("workspaceIdentity") is None \
                 or chosen["workspaceIdentity"][1:] != protected.identity(workspace)[1:]:
@@ -181,7 +183,7 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
                 raise ValueError("same repair identity has changed immutable failure inventory; retain existing owner")
             if record.get("attemptPath") and record.get("result", {}).get("publication", {}).get("state") != "published":
                 try:
-                    record["result"] = publisher._reconcile_creation_attempt(Path(record["attemptPath"]))
+                    record["result"] = publisher.reconcile_creation_attempt_under_lock(Path(record["attemptPath"]))
                 except (OSError, ValueError, RuntimeError) as exc:
                     record["reconciliationError"] = str(exc)[:1200]
                 store(path, record)
@@ -240,7 +242,7 @@ def create_protected(workspace, epic_path, selection, action, *, query=None):
 def begin_start(workspace, key, task_path, rpc_session_id, session_path, *, query=None):
     if not re.fullmatch(r"[0-9a-f]{64}", key):
         raise ValueError("invalid repair Start identity")
-    publisher = module("rh-create-task-stub")
+    publisher = TaskStubPublication(workspace, runtime_root())
     with publisher.managed_creation_mutation():
         path = record_directory(publisher) / (key + ".json")
         record = read_json(path)

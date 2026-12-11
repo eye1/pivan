@@ -74,7 +74,8 @@
         "task_completion_policy",
         "creator_slug",
         "merge_delegation",
-        "local_smoke_evidence"
+        "local_smoke_evidence",
+        "task_stub_rules"
       ]
     },
     {
@@ -121,7 +122,8 @@
         "git_index_lock",
         "ci_wait_cancellation",
         "runtime_context",
-        "git_probe"
+        "git_probe",
+        "task_stub_git"
       ]
     },
     {
@@ -139,7 +141,8 @@
         "task_cleanup_configuration",
         "task_completion",
         "checklist_items",
-        "terminal_gate_facts"
+        "terminal_gate_facts",
+        "task_stub_files"
       ]
     },
     {
@@ -212,6 +215,12 @@
       "layer": "adapter",
       "role": "Write task summary notices to the legacy command output streams.",
       "modules": ["task_index_output"]
+    },
+    {
+      "name": "task-stub-use-cases",
+      "layer": "application",
+      "role": "Task ID reservation, stub publication and exact-attempt reconciliation.",
+      "modules": ["task_stub_publication", "task_stub_reservation"]
     },
     {
       "name": "task-index-use-cases",
@@ -318,12 +327,6 @@
     },
     {
       "rule": "direction",
-      "from": "remote_ci_repair_tasks",
-      "to": "rh-create-task-stub",
-      "reason": "Uses existing task creation functions to prepare the repair packet."
-    },
-    {
-      "rule": "direction",
       "from": "repo_catalog",
       "to": "repo_ci_expectations",
       "reason": "Validates saved CI expectations while reading and validating the repository catalog."
@@ -349,20 +352,8 @@
     {
       "rule": "shell-to-shell",
       "from": "app_interface",
-      "to": "rh-create-task-stub",
-      "reason": "Reconciles pending guided task publication through the command’s existing function."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "app_interface",
       "to": "rh-dev-process-audit",
       "reason": "Returns the audit and applies safe-only dev-process cleanup through command functions."
-    },
-    {
-      "rule": "shell-to-shell",
-      "from": "rh-create-task-stub",
-      "to": "rh-reserve-task-id",
-      "reason": "Reuses reservation and release functions during task creation."
     },
     {
       "rule": "shell-to-shell",
@@ -422,7 +413,7 @@
     }
   ],
   "sizes": [
-    {"module": "app_interface", "bytes": 17062, "reason": "Summary regeneration and remote CI observation call their application use cases."},
+    {"module": "app_interface", "bytes": 17043, "reason": "Summary regeneration, remote CI observation and pending task publication call application use cases."},
     {"module": "branch_health", "bytes": 13690, "reason": "Size when the ratchet was introduced."},
     {"module": "branch_health_monitor", "bytes": 4255, "reason": "Size when the ratchet was introduced."},
     {"module": "branch_health_store", "bytes": 19142, "reason": "Size when the ratchet was introduced."},
@@ -437,7 +428,7 @@
     {"module": "resolve_scope", "bytes": 1775, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-checklist", "bytes": 4967, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-create-epic", "bytes": 18322, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-create-task-stub", "bytes": 87023, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-create-task-stub", "bytes": 4088, "reason": "Argument handling and output for task-stub publication and reconciliation."},
     {"module": "rh-dev-process-audit", "bytes": 23867, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-index-audit", "bytes": 2881, "reason": "Task index audit and repair moved into application and domain."},
     {"module": "rh-kanban-classification-values", "bytes": 4286, "reason": "Size when the ratchet was introduced."},
@@ -450,7 +441,7 @@
     {"module": "rh-plan-checklist-lint", "bytes": 4520, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-pr-smoke-assets", "bytes": 6932, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-repo-catalog", "bytes": 833, "reason": "Size when the ratchet was introduced."},
-    {"module": "rh-reserve-task-id", "bytes": 6961, "reason": "Size when the ratchet was introduced."},
+    {"module": "rh-reserve-task-id", "bytes": 1428, "reason": "Argument handling and output for task-ID reservation."},
     {"module": "rh-storage-remove", "bytes": 2345, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-storage-report", "bytes": 2182, "reason": "Size when the ratchet was introduced."},
     {"module": "rh-sync-progress", "bytes": 1548, "reason": "Summary regeneration moved into application and domain."},

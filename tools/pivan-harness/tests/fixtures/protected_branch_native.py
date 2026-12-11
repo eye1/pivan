@@ -39,7 +39,8 @@ def setup(root, task_scoped=False, correction=False, current_report=False, incre
     path = task / "kanban.json"
     if not path.exists():
         incident = json.loads((HERE / "protected-branch-incident.json").read_text())
-        publisher = app_interface.load_domain("agent/rh-create-task-stub.py")
+        from task_stub_publication import TaskStubPublication
+        publisher = TaskStubPublication(root, HARNESS / "runtime")
         publisher.write_stub_files(task.parent, {"task_id": "T0280", "task_dir": str(task), "version_dir": str(task)},
                                    "Protected branch incident fixture", "incident", "Fixture", NOW, classification={"workType": "test", "area": "kanban"})
         config = json.loads(path.read_text())
