@@ -27,15 +27,7 @@
   min-height: 0;
 }
 
-.pi-sessions-sidebar-surface .files-subtab {
-  border-color: color-mix(in srgb, var(--text-muted) 68%, var(--bg-surface));
-}
-
-.pi-sessions-sidebar-surface .files-subtab[aria-selected="true"] {
-  border-color: var(--accent-strong);
-}
-
-.pi-sessions-sidebar-surface :is(.files-subtab, .pi-session-pin-button):focus-visible {
+.pi-sessions-sidebar-surface .pi-session-pin-button:focus-visible {
   outline-color: var(--accent-strong);
 }
 
