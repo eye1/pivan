@@ -634,6 +634,14 @@ docs, release notes, shipped skills/prompts/scaffold, lockfiles/generated), each
 split by language; lockfiles/generated stay visible but are left out of the headline
 total. A diff over 20 000 files or 64 MiB is marked `truncated`, never silently cut.
 
+The PR comment and app show character counts under 1,000 as integers and larger
+counts in thousands to one decimal, for example `+7.5k / −1.1k`. In a table the
+Characters column also shows the row's share of the headline total, using added
+plus removed characters before rounding. Shares round to the nearest whole
+percent (halves round up); a positive share below 0.5% shows `<1%`. Total is
+`100%` when there are headline characters; a zero headline total shows `—` instead
+of a percentage. Excluded rows have no share. Saved counts stay exact.
+
 A repository may override the built-in rules with `.pivan/change-size.json` in the
 **merged commit**: `schemaVersion: 1`, ordered `rules` (`glob`, `category`, optional
 `language`), `exclude` globs and an optional repo-relative `script` (`.py` or `.sh`).
@@ -644,9 +652,10 @@ paths it reclassifies. An invalid rules file or a failing, slow, oversized or
 malformed script falls back to the defaults and the result records
 `fallback: {used: true, reason}`.
 
-`task-pr-merge` (`changeSize` in its JSON), the remote-CI observation (one provider
-lookup per poll, which also covers GitHub auto-merge) and the `task-finalize` backstop
-each call `pr_change_size_record.py`. It stores the result as the optional `changeSize`
+`task-pr-merge` (recording outcome in its JSON `changeSize` field), the remote-CI
+observation (one provider lookup per poll, which also covers GitHub auto-merge)
+and the `task-finalize` backstop each call `pr_change_size_record.py`. It stores
+the result as the optional `changeSize`
 field of the PR entry in `kanban.json` once per base/merge pair, then creates or updates
 the single PR comment carrying `<!-- pivan-change-size:v1 -->`; the PR description is
 never edited. The base is the merge commit's first parent, or `merge~N` for a rebase

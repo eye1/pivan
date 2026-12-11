@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { PiTextBody } from "../features/session-interaction/ui/PiMarkdown";
@@ -6,6 +6,22 @@ import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 function handoff(state?: string) {
   return `Choose the next step before work resumes.\n\n## Task handoff${state ? ` <!-- pivan-task-handoff: ${state} -->` : ""}\nStatus: ${state ?? "unknown"}.\n[Checklist](/fixture/checklist.md)`;
+}
+
+const counts = { files: 1, linesAdded: 12, linesRemoved: 3, charsAdded: 7479, charsRemoved: 1133 };
+const changeSize = {
+  schemaVersion: 1,
+  baseCommit: "a".repeat(40),
+  mergeCommit: "b".repeat(40),
+  rulesSource: "default",
+  rulesVersion: "1",
+  fallback: { used: false, reason: null },
+  totals: { headline: counts, all: counts },
+  categories: [{ ...counts, id: "production", label: "Production code", languages: [] }],
+};
+
+function changeSizeBlock(json: string) {
+  return `\n\n\`\`\`pivan-change-size\n${json}\n\`\`\``;
 }
 
 function feed(text: string, isRunning = false) {
@@ -64,6 +80,51 @@ describe("Task handoff presentation", () => {
       expect(container.textContent).not.toContain("<!--");
     },
   );
+
+  it("keeps Done expanded and its recorded PR tables behind one collapsed disclosure", () => {
+    const block = changeSizeBlock(
+      JSON.stringify([
+        { number: 7, changeSize },
+        { number: 8, changeSize },
+      ]),
+    );
+    const text = handoff("done") + block;
+    const { container, rerender } = render(feed(text));
+    expect(container.querySelector(".pi-task-handoff")).toHaveAttribute("open");
+    expect(screen.getByText("Status: done.")).toBeVisible();
+    const summary = screen.getByText("Change size", { selector: "summary" });
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(summary);
+    expect(screen.getByRole("heading", { name: "PR #7" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "PR #8" })).toBeVisible();
+    const table = screen.getByRole("table", { name: "Change size for PR #8" });
+    const total = within(table).getByRole("row", { name: /^Total/ });
+    expect(within(total).getByRole("cell", { name: "+7.5k / −1.1k · 100%" })).toBeVisible();
+    expect(container.querySelector("pre")).toBeNull();
+    rerender(feed(text));
+    expect(summary.closest("details")).toHaveAttribute("open");
+  });
+
+  it.each([
+    ["no record", handoff("done")],
+    ["empty record list", handoff("done") + changeSizeBlock("[]")],
+    ["invalid record", handoff("done") + changeSizeBlock('[{"number":7}]')],
+    [
+      "Cancelled",
+      handoff("cancelled") + changeSizeBlock(JSON.stringify([{ number: 7, changeSize }])),
+    ],
+    ["ordinary reply", "Example" + changeSizeBlock(JSON.stringify([{ number: 7, changeSize }]))],
+    [
+      "nested code example",
+      handoff("done") +
+        "\n````md" +
+        changeSizeBlock(JSON.stringify([{ number: 7, changeSize }])) +
+        "\n````",
+    ],
+  ])("does not render a change-size disclosure for %s", (_, text) => {
+    render(feed(text));
+    expect(screen.queryByText("Change size", { selector: "summary" })).toBeNull();
+  });
 
   it("keeps manual opening across rerenders and routes links inside and outside details", () => {
     const onOpenMarkdownLink = vi.fn();
