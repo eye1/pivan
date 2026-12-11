@@ -17,14 +17,15 @@ Default behavior:
   - verifies Python, primary-root input, Node/npm and Rust tooling
   - runs npm ci only when local node_modules or required npm binaries are missing/stale
   - checks dev-smoke helper scripts and prints the standard smoke command sequence
+  - enables the pre-push hook if core.hooksPath is unset
 
 Options:
-  --check   preflight only; do not run npm ci when dependencies are missing
+  --check   preflight only; do not install dependencies or configure the hook
   -h, --help
 
-Run this from the Pivan checkout that will run validation or dev smoke. The script only mutates
-this checkout's ignored node_modules directory; it does not create, register, move, or remove
-Git worktrees.
+Run this from the Pivan checkout that will run validation or dev smoke. Hook configuration
+is shared by the clone and its linked worktrees. The script does not create, register, move,
+or remove Git worktrees.
 
 Python: PIVAN_HARNESS_PYTHON selects an absolute executable path to managed Python 3.12.x.
 Without it, python3 in PATH must be Python 3.9 or newer (source contributor mode).
@@ -166,6 +167,22 @@ fi
 
 if [ -z "${PIVAN_WORKSPACE_ROOT:-}" ]; then
   warn "PIVAN_WORKSPACE_ROOT is not set; set it to your local Pivan workspace checkout before dev smoke if workspace discovery is ambiguous"
+fi
+
+need_command git
+if hooks_path=$(git config --get core.hooksPath); then
+  if [ "$hooks_path" = .githooks ]; then
+    info "Pre-push hook configured (core.hooksPath=.githooks)"
+  else
+    warn "core.hooksPath is set to '$hooks_path'; leaving it unchanged (Pivan's hook requires .githooks)"
+  fi
+elif [ "$?" -ne 1 ]; then
+  fail "could not read core.hooksPath"
+elif [ "$CHECK_ONLY" -eq 1 ]; then
+  info "Pre-push hook not configured (core.hooksPath is unset)"
+else
+  git config --local core.hooksPath .githooks
+  info "Pre-push hook enabled (core.hooksPath=.githooks)"
 fi
 
 cat <<'READY'

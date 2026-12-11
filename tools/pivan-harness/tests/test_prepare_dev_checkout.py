@@ -30,6 +30,7 @@ def checkout(tmp_path):
         shutil.copy2(ROOT / "tools/pivan-harness/runtime" / name, runtime / name)
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("PIVAN_", "GIT_")) and k != "BASH_ENV"}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
     (repo / "package.json").write_text("{}")
     (repo / "package-lock.json").write_text("{}")
@@ -186,6 +187,42 @@ def test_missing_contributor_python_is_actionable(checkout):
     executable(bin_dir / "python3", "exit 127\n")
     result = run_prepare(checkout, selected=False, check=False)
     assert_preflight_failure(result, log, "Python 3.9 or newer")
+
+
+def hook_config(checkout, *args, check=True):
+    repo, env, _, _, _ = checkout
+    return subprocess.run(["git", "-C", str(repo), "config", "--local", *args], env=env,
+                          check=check, capture_output=True, text=True, timeout=15)
+
+
+def test_prepare_enables_hook_once(checkout):
+    repo, _, _, _, _ = checkout
+    result = run_prepare(checkout, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert hook_config(checkout, "--get-all", "core.hooksPath").stdout == ".githooks\n"
+
+    config = repo / ".git/config"
+    before = config.stat()
+    result = run_prepare(checkout, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert hook_config(checkout, "--get-all", "core.hooksPath").stdout == ".githooks\n"
+    after = config.stat()
+    assert (after.st_ino, after.st_mtime_ns) == (before.st_ino, before.st_mtime_ns)
+
+
+def test_custom_hook_path_is_preserved_and_warned_about(checkout):
+    hook_config(checkout, "core.hooksPath", "custom hooks")
+    result = run_prepare(checkout, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert hook_config(checkout, "--get-all", "core.hooksPath").stdout == "custom hooks\n"
+    assert "WARN: core.hooksPath is set to 'custom hooks'; leaving it unchanged" in result.stderr
+
+
+def test_check_only_reports_unset_hook_without_enabling_it(checkout):
+    result = run_prepare(checkout)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Pre-push hook not configured" in result.stdout
+    assert hook_config(checkout, "--get", "core.hooksPath", check=False).returncode == 1
 
 
 def test_check_only_never_installs_missing_dependencies(checkout):
