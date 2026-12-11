@@ -1,12 +1,19 @@
 import type { PiSessionTabInfo } from "./shellModel";
 
+export function resumePathForTab(
+  tab: Pick<PiSessionTabInfo, "resumeSessionPath">,
+  activeSessionPath: string | null | undefined,
+): string | undefined {
+  return activeSessionPath || tab.resumeSessionPath;
+}
+
 export function openResumeSessionPaths(
   tabs: readonly Pick<PiSessionTabInfo, "sessionId" | "resumeSessionPath">[],
   sessions: Readonly<Record<string, { activeSessionPath?: string | null }>>,
 ): ReadonlySet<string> {
   const paths = new Set<string>();
   for (const tab of tabs) {
-    const path = sessions[tab.sessionId]?.activeSessionPath || tab.resumeSessionPath;
+    const path = resumePathForTab(tab, sessions[tab.sessionId]?.activeSessionPath);
     if (path) paths.add(path);
   }
   return paths;

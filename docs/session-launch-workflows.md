@@ -13,7 +13,7 @@ Add [durable display identity](#durable-session-display-identity) for grouping/R
 [composition and repair adapters](#launch-composition-and-repair-adapters) for those
 consumers, [launch preferences](#launch-preference-precedence) and
 [sampling compatibility](#preference-sampling-compatibility) for model/thinking,
-and [Resume](#resume-restoration-and-picker) for history restoration/discovery.
+and [Resume](#resume-restoration-and-picker) or [Pinned AI sessions](#pinned-ai-sessions) for history restoration/discovery.
 Lifetime changes also require [callback capture](#callback-capture-lifetime-t1239);
 shared launch changes union
 all affected readers rather than treating a matrix row as the full contract.
@@ -209,6 +209,14 @@ Resume has no model/thinking override controls and rejects old override effects 
 **Already open.** Histories open in a Sidebar/Cockpit tab (current `activeSessionPath`, or a selected-resume tab's launch target until RPC identity is known) are disabled rows with a visible, accessible **Already open** reason. Closing the last tab restores eligibility without refetch. Selection/Start and the post-resolver handoff both recheck current membership. This is frontend duplicate prevention, not a cross-window or native file lock.
 
 **Recorded-session shortcut.** Task Details can resume its recorded history directly; `useRecordedSessionResume` reuses this exact-file availability and open-membership recheck and the same `openPiSession` selected-history launch, so the dialog and shortcut share one behavior. Behavior and reasons: [Kanban workflows](kanban-workflows.md).
+
+## Pinned AI sessions
+
+The Sidebar's **Open** view shows live tabs; **Pinned** shows explicit bookmarks in pin order, with epic headings. Start and ⌘1 select Open. Only epic assistants and plain sessions with a known history file can be pinned. Rename refreshes the label while the file is open; closing a tab does not change its pin.
+
+`pivan.pinned-ai-sessions.<encoded workspace root>` holds a versioned per-workspace list of exact history paths, labels, display kinds and optional epic IDs. It holds no transcript or draft content. A full record (64 pins) refuses the next pin without evicting any; unknown record versions are left untouched.
+
+Pinned entries select an existing tab by path. Closed entries use the normal exact-file resolver and recheck current workspace and open tabs before launching selected Resume. The pin supplies the label and display role, plus the epic if it is still in the workspace catalog; it does not supply task or shell context. An unavailable file stays pinned until removed. Pin persistence is independent of [reopening on launch](#reopening-open-sessions-on-launch) and never sends Continue.
 
 <a id="reopening-open-sessions-on-launch"></a>
 

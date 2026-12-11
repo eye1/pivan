@@ -135,6 +135,7 @@ export function useAppLifecycle() {
   const dispatch = useAppDispatch();
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
+  const aiSessionsSubtab = useAppSelector((s: RootState) => s.uiPrefs.aiSessionsSubtab);
   const sidebarHidden = useAppSelector((s: RootState) => s.uiPrefs.sidebarHidden);
 
   useEffect(bindPresentationActivityToRoot, []);
@@ -182,12 +183,14 @@ export function useAppLifecycle() {
       if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && sidebarViewShortcut) {
         e.preventDefault();
         e.stopPropagation();
+        const resetAiSessions =
+          sidebarViewShortcut === "pi-sessions" && aiSessionsSubtab === "pinned";
         if (sidebarHidden) {
-          if (sidebarView !== sidebarViewShortcut) {
+          if (sidebarView !== sidebarViewShortcut || resetAiSessions) {
             dispatch(sidebarViewChanged(sidebarViewShortcut));
           }
           dispatch(sidebarHiddenSet(false));
-        } else if (sidebarView === sidebarViewShortcut) {
+        } else if (sidebarView === sidebarViewShortcut && !resetAiSessions) {
           dispatch(sidebarHiddenSet(true));
         } else {
           dispatch(sidebarViewChanged(sidebarViewShortcut));
@@ -204,5 +207,5 @@ export function useAppLifecycle() {
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [dispatch, sidebarHidden, sidebarView]);
+  }, [aiSessionsSubtab, dispatch, sidebarHidden, sidebarView]);
 }

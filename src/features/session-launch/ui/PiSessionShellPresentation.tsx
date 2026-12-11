@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -11,6 +12,8 @@ import {
 } from "react";
 import type { PiSessionDisplayType } from "../../../shared/piSessionIdentity";
 import { EmptyState } from "../../../sharedComponents";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { userAiSessionsSubtabChanged } from "../../../store/slices/uiPrefsSlice";
 import {
   ActivePiSessionContext,
   usePiSessionShell,
@@ -18,6 +21,10 @@ import {
   type PiSessionTabView,
 } from "../hooks/usePiSessionShell";
 import { piSessionStatusClass } from "../domain/shellModel";
+import { pinnableSession, type PinnedSession } from "../domain/pinnedSessions";
+import { usePinnedSessions, useSessionPathsByTab } from "../hooks/usePinnedSessions";
+import { SessionPinButton } from "./SessionPinButton";
+import { usePinnedSessionResume } from "../hooks/usePinnedSessionResume";
 import { PiHarnessPanel } from "../../session-interaction/ui/PiHarnessPanel";
 import type {
   QuestionnaireDraft,
@@ -176,6 +183,7 @@ function useSessionListInteraction(
   tabs: PiSessionTabView[],
   setInteraction: (held: boolean, safeRelease?: boolean) => void,
   list: RefObject<HTMLDivElement | null>,
+  visible: boolean,
 ) {
   const interaction = useRef({ pointer: false, focus: false, action: false, closing: false });
   const actionTarget = useRef<string | null>(null);
@@ -220,6 +228,12 @@ function useSessionListInteraction(
   }, [tabs]);
 
   useEffect(() => {
+    if (!visible) {
+      interaction.current = { pointer: false, focus: false, action: false, closing: false };
+      actionTarget.current = null;
+      setInteraction(false, true);
+      return () => setInteraction(true);
+    }
     const outside = (event: Event) => {
       if (event.target instanceof Node && list.current?.contains(event.target)) return;
       const focus = !!list.current?.contains(document.activeElement);
@@ -244,7 +258,7 @@ function useSessionListInteraction(
       window.removeEventListener("blur", windowBlur);
       setInteraction(true);
     };
-  }, [setInteraction, list]);
+  }, [setInteraction, list, visible]);
 
   return {
     begin,
@@ -348,86 +362,168 @@ const SidebarSessionRow = memo(function SidebarSessionRow({
   commit,
   selectPiSession,
   closePiSession,
+  pin,
+  isPinned,
+  togglePin,
 }: Pick<PiSessionShellContextValue, "selectPiSession" | "closePiSession"> & {
   tab: PiSessionTabView;
   isActive: boolean;
+  pin: PinnedSession | null;
+  isPinned: boolean;
+  togglePin: (pin: PinnedSession) => void;
   begin: (identity: string) => void;
   commit: (identity: string, closing: boolean) => boolean;
 }) {
   const identity = `${tab.sessionId}:${tab.cockpitSessionId}`;
   return (
-    <button
-      type="button"
-      data-pi-session-id={tab.sessionId}
-      draggable={false}
-      className={`tree-button pi-session-tab-button ${piSessionStatusClass(tab.status)}${isActive ? " active" : ""}`}
-      onPointerDown={() => begin(identity)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") begin(identity);
-      }}
-      onClick={() => {
-        if (commit(identity, false)) selectPiSession(tab.sessionId);
-      }}
-      role="tab"
-      aria-selected={isActive}
-      aria-description={sidebarTabDescription(tab)}
-      title={`Pi Harness · ${tab.label}`}
-    >
-      {tab.taskProgressPercent != null ? (
+    <div className={`pi-session-sidebar-row${pin ? " has-pin" : ""}`}>
+      <button
+        type="button"
+        data-pi-session-id={tab.sessionId}
+        draggable={false}
+        className={`tree-button pi-session-tab-button ${piSessionStatusClass(tab.status)}${isActive ? " active" : ""}`}
+        onPointerDown={() => begin(identity)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") begin(identity);
+        }}
+        onClick={() => {
+          if (commit(identity, false)) selectPiSession(tab.sessionId);
+        }}
+        role="tab"
+        aria-selected={isActive}
+        aria-description={sidebarTabDescription(tab)}
+        title={`Pi Harness · ${tab.label}`}
+      >
+        {tab.taskProgressPercent != null ? (
+          <span
+            className="pi-session-tab-progress-fill"
+            style={{ width: `${tab.taskProgressPercent}%` }}
+            aria-hidden="true"
+          />
+        ) : null}
+        <span className="pi-session-tab-main">
+          <span className="pi-session-tab-label">
+            <span>{tab.label}</span>
+          </span>
+          <span className="pi-session-tab-subtitle">
+            <span className="pi-session-tab-status-dot" aria-hidden="true" />
+            <span
+              className={
+                tab.status === "connected" || tab.status === "idle" || tab.status === "running"
+                  ? "pi-session-tab-status-screen-reader"
+                  : undefined
+              }
+            >
+              {tab.status === "connected" ? "idle" : tab.status}
+            </span>
+            <SidebarSessionTypeIcon role={tab.displayRole} />
+          </span>
+        </span>
         <span
-          className="pi-session-tab-progress-fill"
-          style={{ width: `${tab.taskProgressPercent}%` }}
-          aria-hidden="true"
+          className="pi-session-close-button"
+          role="button"
+          tabIndex={0}
+          aria-label={`Close ${tab.label}`}
+          title={`Close ${tab.label}`}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            event.stopPropagation();
+            begin(identity);
+          }}
+          onKeyUp={(event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (commit(identity, true)) void closePiSession(tab.sessionId);
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (commit(identity, true)) void closePiSession(tab.sessionId);
+          }}
+        >
+          ×
+        </span>
+      </button>
+      {pin ? (
+        <SessionPinButton
+          label={tab.label}
+          pinned={isPinned}
+          onPointerDown={() => begin(identity)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") begin(identity);
+          }}
+          onClick={() => {
+            if (commit(identity, false)) togglePin(pin);
+          }}
         />
       ) : null}
-      <span className="pi-session-tab-main">
-        <span className="pi-session-tab-label">
-          <span>{tab.label}</span>
-        </span>
-        <span className="pi-session-tab-subtitle">
-          <span className="pi-session-tab-status-dot" aria-hidden="true" />
-          <span
-            className={
-              tab.status === "connected" || tab.status === "idle" || tab.status === "running"
-                ? "pi-session-tab-status-screen-reader"
-                : undefined
-            }
-          >
-            {tab.status === "connected" ? "idle" : tab.status}
-          </span>
-          <SidebarSessionTypeIcon role={tab.displayRole} />
-        </span>
-      </span>
-      <span
-        className="pi-session-close-button"
-        role="button"
-        tabIndex={0}
-        aria-label={`Close ${tab.label}`}
-        title={`Close ${tab.label}`}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" && event.key !== " ") return;
-          event.preventDefault();
-          event.stopPropagation();
-          begin(identity);
-        }}
-        onKeyUp={(event) => {
-          if (event.key !== "Enter" && event.key !== " ") return;
-          event.preventDefault();
-          event.stopPropagation();
-          if (commit(identity, true)) void closePiSession(tab.sessionId);
-        }}
-        onClick={(event) => {
-          event.stopPropagation();
-          if (commit(identity, true)) void closePiSession(tab.sessionId);
-        }}
-      >
-        ×
-      </span>
-    </button>
+    </div>
   );
 });
 
+const sessionSubtabs = ["open", "pinned"] as const;
+
 export function PiSessionsSidebarPane() {
+  const subtab = useAppSelector((state) => state.uiPrefs.aiSessionsSubtab) ?? "open";
+  const dispatch = useAppDispatch();
+  return (
+    <section className="task-surface pi-sessions-sidebar-surface" aria-label="AI Sessions">
+      <div className="section-title-row">
+        <div className="section-title no-margin">AI Sessions</div>
+      </div>
+      <div className="files-subtabs" role="tablist" aria-label="AI Sessions views">
+        {sessionSubtabs.map((name) => (
+          <button
+            key={name}
+            type="button"
+            id={`ai-sessions-${name}-tab`}
+            role="tab"
+            aria-selected={subtab === name}
+            aria-controls={`ai-sessions-${name}-pane`}
+            tabIndex={subtab === name ? 0 : -1}
+            className="files-subtab"
+            onClick={() => dispatch(userAiSessionsSubtabChanged(name))}
+            onKeyDown={(event) => {
+              let next: typeof name;
+              if (event.key === "Home") next = "open";
+              else if (event.key === "End") next = "pinned";
+              else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                next = name === "open" ? "pinned" : "open";
+              } else return;
+              event.preventDefault();
+              dispatch(userAiSessionsSubtabChanged(next));
+              document.getElementById(`ai-sessions-${next}-tab`)?.focus();
+            }}
+          >
+            {name === "open" ? "Open" : "Pinned"}
+          </button>
+        ))}
+      </div>
+      <div
+        id="ai-sessions-open-pane"
+        className="pi-sessions-subpane"
+        role="tabpanel"
+        aria-labelledby="ai-sessions-open-tab"
+        hidden={subtab !== "open"}
+        inert={subtab !== "open"}
+      >
+        <OpenSessionsList visible={subtab === "open"} />
+      </div>
+      <div
+        id="ai-sessions-pinned-pane"
+        className="pi-sessions-subpane"
+        role="tabpanel"
+        aria-labelledby="ai-sessions-pinned-tab"
+        hidden={subtab !== "pinned"}
+      >
+        {subtab === "pinned" ? <PinnedSessionsList /> : null}
+      </div>
+    </section>
+  );
+}
+
+function OpenSessionsList({ visible }: { visible: boolean }) {
   const {
     tabs,
     epicSlugsById,
@@ -437,14 +533,14 @@ export function PiSessionsSidebarPane() {
     setSessionListInteraction,
   } = usePiSessionShell();
   const activeSessionId = useContext(ActivePiSessionContext);
+  const { workspaceRoot, read, toggle } = usePinnedSessions();
+  const paths = useSessionPathsByTab(tabs);
+  const pinnedPaths = new Set(read.state === "ready" ? read.entries.map((pin) => pin.path) : []);
   const listRef = useRef<HTMLDivElement>(null);
-  const interaction = useSessionListInteraction(tabs, setSessionListInteraction, listRef);
+  const interaction = useSessionListInteraction(tabs, setSessionListInteraction, listRef, visible);
 
   return (
-    <section className="task-surface pi-sessions-sidebar-surface" aria-label="AI Sessions">
-      <div className="section-title-row">
-        <div className="section-title no-margin">AI Sessions</div>
-      </div>
+    <>
       {tabs.length === 0 ? (
         <EmptyState
           title="No AI sessions"
@@ -465,13 +561,7 @@ export function PiSessionsSidebarPane() {
           {tabs.map((tab, index) => (
             <Fragment key={tab.sessionId}>
               {index === 0 || tabs[index - 1].groupId !== tab.groupId ? (
-                <div className="pi-session-group-heading" role="heading" aria-level={3}>
-                  {tab.groupId
-                    ? epicSlugsById?.get(tab.groupId)?.trim()
-                      ? `${tab.groupId} · ${epicSlugsById.get(tab.groupId)}`
-                      : tab.groupId
-                    : "Other"}
-                </div>
+                <SessionGroupHeading epicId={tab.groupId} epicSlugsById={epicSlugsById} />
               ) : null}
               <SidebarSessionRow
                 tab={tab}
@@ -480,12 +570,135 @@ export function PiSessionsSidebarPane() {
                 commit={interaction.commit}
                 selectPiSession={selectPiSession}
                 closePiSession={closePiSession}
+                pin={
+                  workspaceRoot && read.state === "ready"
+                    ? pinnableSession(
+                        tab.displayRole ?? "other",
+                        paths.get(tab.sessionId),
+                        tab.label,
+                        tab.groupId,
+                      )
+                    : null
+                }
+                isPinned={pinnedPaths.has(paths.get(tab.sessionId) ?? "")}
+                togglePin={toggle}
               />
             </Fragment>
           ))}
         </div>
       )}
-    </section>
+    </>
+  );
+}
+
+function SessionGroupHeading({
+  epicId,
+  epicSlugsById,
+}: {
+  epicId?: string | null;
+  epicSlugsById?: ReadonlyMap<string, string>;
+}) {
+  const slug = epicId ? epicSlugsById?.get(epicId)?.trim() : undefined;
+  return (
+    <div className="pi-session-group-heading" role="heading" aria-level={3}>
+      {epicId ? (slug ? `${epicId} · ${slug}` : epicId) : "Other"}
+    </div>
+  );
+}
+
+function PinnedSessionsList() {
+  const shell = usePiSessionShell();
+  const { workspaceRoot, read, toggle } = usePinnedSessions();
+  const paths = useSessionPathsByTab(shell.tabs);
+  const openByPath = new Map(shell.tabs.map((tab) => [paths.get(tab.sessionId), tab]));
+  if (read.state === "unsupported")
+    return (
+      <EmptyState
+        title="Pinned sessions unavailable"
+        body="This app could not read your saved pins."
+      />
+    );
+  if (!workspaceRoot || read.entries.length === 0)
+    return (
+      <EmptyState
+        title="No pinned sessions"
+        body="Pin a session from Open to find it here later."
+      />
+    );
+  return (
+    <div className="pi-session-tab-list pi-session-sidebar-list">
+      {read.entries.map((pin, index, entries) => (
+        <Fragment key={JSON.stringify([workspaceRoot, pin.path])}>
+          {index === 0 || entries[index - 1].epicId !== pin.epicId ? (
+            <SessionGroupHeading epicId={pin.epicId} epicSlugsById={shell.epicSlugsById} />
+          ) : null}
+          <PinnedSessionRow
+            pin={pin}
+            workspaceRoot={workspaceRoot}
+            openTab={openByPath.get(pin.path)}
+            shell={shell}
+            toggle={toggle}
+          />
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+function PinnedSessionRow({
+  pin,
+  workspaceRoot,
+  openTab,
+  shell,
+  toggle,
+}: {
+  pin: PinnedSession;
+  workspaceRoot: string;
+  openTab: PiSessionTabView | undefined;
+  shell: PiSessionShellContextValue;
+  toggle: (pin: PinnedSession) => void;
+}) {
+  const active = useContext(ActivePiSessionContext);
+  const statusId = useId();
+  const { status, disabled, error, activate } = usePinnedSessionResume(
+    pin,
+    workspaceRoot,
+    openTab,
+    shell,
+  );
+  const selected = openTab !== undefined && openTab.sessionId === active;
+  const label = openTab?.label ?? pin.label;
+  return (
+    <div className="pi-session-pinned-item">
+      <div className="pi-session-sidebar-row pi-session-pinned-row has-pin">
+        <button
+          type="button"
+          className={`tree-button pi-session-tab-button${selected ? " active" : ""}`}
+          aria-current={selected || undefined}
+          aria-label={label}
+          aria-describedby={statusId}
+          onClick={() => void activate()}
+          disabled={disabled}
+          title={label}
+        >
+          <span className="pi-session-tab-main">
+            <span className="pi-session-tab-label">
+              <span>{label}</span>
+            </span>
+            <span className="pi-session-tab-subtitle pi-session-pinned-status">
+              <span id={statusId}>{status}</span>
+              <SidebarSessionTypeIcon role={pin.kind === "epic" ? "epic" : "other"} />
+            </span>
+          </span>
+        </button>
+        <SessionPinButton label={label} pinned onClick={() => toggle(pin)} />
+      </div>
+      {error ? (
+        <div className="pi-session-pin-error" role="alert">
+          {error}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

@@ -129,6 +129,7 @@ interface UiPrefsState {
   memoryIndicatorVisible: boolean;
   sidebarView: SidebarView;
   filesSubtab: "workspace" | "sources" | "built-ins";
+  aiSessionsSubtab: "open" | "pinned";
   fileBrowserIntentGeneration: number;
   fileBrowserRevealRevision: number;
   gitRepositoryReveal: {
@@ -206,6 +207,7 @@ const initialState: UiPrefsState = {
   restoreOpenSessions: true,
   sidebarView: "pi-sessions" as SidebarView,
   filesSubtab: "workspace",
+  aiSessionsSubtab: "open",
   sidebarWidth: loadPref<number>("sidebar-width", 310),
   hideDone: loadPref<boolean>("hide-done", false),
   activeCockpitRailPanel: "session",
@@ -367,6 +369,10 @@ export const uiPrefsSlice = createSlice({
       state.gitRepositoryReveal = null;
       state.fileBrowserIntentGeneration += 1;
       state.sidebarView = action.payload;
+      if (action.payload === "pi-sessions") state.aiSessionsSubtab = "open";
+    },
+    userAiSessionsSubtabChanged(state, action: PayloadAction<UiPrefsState["aiSessionsSubtab"]>) {
+      state.aiSessionsSubtab = action.payload;
     },
     filesSubtabChanged(state, action: PayloadAction<UiPrefsState["filesSubtab"]>) {
       state.gitRepositoryReveal = null;
@@ -587,6 +593,7 @@ export const {
   newSessionEpicChosen,
   guidedCreateAutostartChosen,
   sidebarViewChanged,
+  userAiSessionsSubtabChanged,
   gitRepositoryRevealed,
   gitRepositoryRevealDismissed,
   filesSubtabChanged,

@@ -20,11 +20,11 @@ export function useStartOrdinaryPiSession(
 ) {
   const { dispatch, getState } = useAppStore();
   return useCallback(
-    (options: OrdinaryPiSessionOptions = {}) => {
+    (options: OrdinaryPiSessionOptions = {}, { keepSidebarView = false } = {}) => {
       const canLand = options.canLand ?? captureSessionLaunchFocus(dispatch, getState);
       if (canLand()) {
         hideKanbanBoard?.();
-        dispatch(sidebarViewChanged("pi-sessions"));
+        if (!keepSidebarView) dispatch(sidebarViewChanged("pi-sessions"));
         dispatch(cockpitRailPanelSet("session"));
         dispatch(userCockpitShown());
         dispatch(userSessionCockpitActivated());

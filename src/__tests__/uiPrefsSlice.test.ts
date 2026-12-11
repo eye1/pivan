@@ -16,6 +16,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     memoryIndicatorVisible: true,
     sidebarView: "tasks",
     filesSubtab: "workspace",
+    aiSessionsSubtab: "open",
     fileBrowserIntentGeneration: 0,
     fileBrowserRevealRevision: 0,
     gitRepositoryReveal: null,

@@ -159,12 +159,12 @@ A checkbox at the right of the Cockpit header, set per session and on when a ses
 
 ## Sidebar
 
-- **AI Sessions** (⌘1). Every open session, grouped by epic, with its state and its task's progress. Click one to open it in the Cockpit; the cross closes it.
+- **AI Sessions** (⌘1). **Open** lists live tabs by epic, with their state and task progress. Select a tab to show it in the Cockpit; the cross closes it. **Pinned** keeps shortcuts to [epic assistants and plain sessions](user-guide.md#keep-sessions-handy-with-pins), even after you close them.
 - **Files** (⌘2). The workspace, source repositories, task worktrees, retained artifacts and the files bundled with Pivan. Search by filename. Right-click for new files and folders, copying a path, opening in another app or on GitHub, and removing a worktree. A footer estimates storage use.
 - **Diff** (⌘3). Uncommitted changes in every repository, file by file.
 - **Epics** (⌘4). Epics grouped as Ongoing, Initiatives and Completed initiatives, each with its tasks.
 
-A fresh start selects AI Sessions and retains the saved sidebar visibility.
+A fresh start selects **AI Sessions → Open** and retains the saved sidebar visibility.
 
 ## Editor
 
