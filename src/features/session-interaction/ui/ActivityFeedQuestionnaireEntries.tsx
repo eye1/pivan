@@ -19,7 +19,7 @@ import {
 } from "../domain/questionnaire";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { PiTextBody, type PiMarkdownLinkHandler } from "./PiMarkdown";
-import { QuestionnaireToolWidget } from "./QuestionnaireToolWidget";
+import { QuestionnaireToolWidget, type QuestionnaireLinkProps } from "./QuestionnaireToolWidget";
 
 export interface ActivityQuestionnaireProps {
   isRunning: boolean;
@@ -49,12 +49,15 @@ function QuestionnaireProtocolDetails({
   questionnaireDrafts,
   onQuestionnaireDraftChange,
   onClearQuestionnaireDraft,
+  onOpenMarkdownLink,
+  resolveFileReference,
 }: {
   instanceKey: string;
   payload: QuestionnairePayload;
   summaryControl?: ReactNode;
   defaultOpen: boolean;
-} & ActivityQuestionnaireProps) {
+} & ActivityQuestionnaireProps &
+  QuestionnaireLinkProps) {
   const { label, meta } = questionnaireProtocolSummary(payload);
   const draft = questionnaireDrafts?.[instanceKey] ?? createEmptyQuestionnaireDraft();
   const clearedClosedDraftRef = useRef(false);
@@ -93,6 +96,8 @@ function QuestionnaireProtocolDetails({
           disabled={isRunning}
           showHeader={false}
           onSubmitAnswers={onSubmitQuestionnaireAnswers}
+          onOpenMarkdownLink={onOpenMarkdownLink}
+          resolveFileReference={resolveFileReference}
           draft={onQuestionnaireDraftChange ? draft : undefined}
           onDraftChange={
             onQuestionnaireDraftChange
@@ -116,13 +121,16 @@ export function QuestionnaireToolPairEntry({
   questionnaireDrafts,
   onQuestionnaireDraftChange,
   onClearQuestionnaireDraft,
+  onOpenMarkdownLink,
+  resolveFileReference,
 }: {
   tu: Extract<PiRpcActivityEntry, { type: "tool-use" }>;
   tr: Extract<PiRpcActivityEntry, { type: "tool-result" }>;
   collapseQuestionnaire: boolean;
   instanceKey: string;
   onInspectTool?: (toolId: string) => void;
-} & ActivityQuestionnaireProps) {
+} & ActivityQuestionnaireProps &
+  QuestionnaireLinkProps) {
   const toolDisplay = getToolDisplayInfo(tu.name, tu.input);
   const resultMeta = tr.resultMeta ?? formatToolResultMeta(tr.content);
   const questionnairePayload = parseQuestionnairePayload(tu.input);
@@ -158,6 +166,8 @@ export function QuestionnaireToolPairEntry({
           disabled={isRunning}
           showHeader={false}
           onSubmitAnswers={onSubmitQuestionnaireAnswers}
+          onOpenMarkdownLink={onOpenMarkdownLink}
+          resolveFileReference={resolveFileReference}
           draft={
             onQuestionnaireDraftChange
               ? (questionnaireDrafts?.[instanceKey] ?? createEmptyQuestionnaireDraft())
@@ -218,6 +228,8 @@ export function QuestionnaireProtocolEntry({
         questionnaireDrafts={questionnaireDrafts}
         onQuestionnaireDraftChange={onQuestionnaireDraftChange}
         onClearQuestionnaireDraft={onClearQuestionnaireDraft}
+        onOpenMarkdownLink={onOpenMarkdownLink}
+        resolveFileReference={resolveFileReference}
       />
     );
   }
@@ -265,6 +277,8 @@ export function QuestionnaireProtocolEntry({
             questionnaireDrafts={questionnaireDrafts}
             onQuestionnaireDraftChange={onQuestionnaireDraftChange}
             onClearQuestionnaireDraft={onClearQuestionnaireDraft}
+            onOpenMarkdownLink={onOpenMarkdownLink}
+            resolveFileReference={resolveFileReference}
           />
         );
       })}
