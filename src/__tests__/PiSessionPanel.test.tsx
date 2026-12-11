@@ -467,8 +467,58 @@ describe("PiSessionPanel", () => {
     expect(openSessions().getAllByRole("tab")).toHaveLength(sessions.length);
   });
 
-  it("keeps a pin's current label after close and restores its epic group when reopened", async () => {
-    savePinnedSessions("/ws", [epicPin]);
+  it("renders a single heading for each interleaved epic and Other in Pinned", async () => {
+    const entries = [
+      "E0005",
+      "E0005",
+      "E0007",
+      undefined,
+      "E0005",
+      "E0009",
+      "E0005",
+      undefined,
+    ].map((epicId, index) => ({
+      ...epicPin,
+      path: `/tmp/pin-${index}.jsonl`,
+      label: `Pin ${index}`,
+      epicId,
+    }));
+    savePinnedSessions("/ws", entries);
+    mockPiRpcResolveSessionPath.mockImplementation(async (path) => path ?? null);
+    const store = createStore();
+    const workspace = pinnedWorkspace();
+    store.dispatch(
+      workspaceSlice.actions.workspaceLoaded({
+        ...workspace,
+        epics: [...workspace.epics, makeEpicSummary({ id: "E0007", slug: "second" })],
+      }),
+    );
+    renderPiSessionPanel(store);
+
+    const pinned = showPinnedSessions();
+    expect(pinned.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "E0005 · smoke",
+      "E0007 · second",
+      "E0009",
+      "Other",
+    ]);
+    await waitFor(() => {
+      const rows = pinned.getAllByRole("button", { name: /^Pin \d+$/, description: "Closed" });
+      expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+        "Pin 0",
+        "Pin 1",
+        "Pin 4",
+        "Pin 6",
+        "Pin 2",
+        "Pin 5",
+        "Pin 3",
+        "Pin 7",
+      ]);
+    });
+  });
+
+  it("keeps a pin's refreshed label and epic after close and restores the group when reopened", async () => {
+    savePinnedSessions("/ws", [{ ...epicPin, epicId: "E0007" }]);
     mockPiRpcResolveSessionPath.mockResolvedValue(epicPin.path);
     const store = createStore();
     store.dispatch(workspaceSlice.actions.workspaceLoaded(pinnedWorkspace()));
@@ -504,6 +554,9 @@ describe("PiSessionPanel", () => {
       description: "Closed",
     });
     expect(closed).toBeVisible();
+    expect(pinned.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "E0005 · smoke",
+    ]);
     fireEvent.click(closed);
     await pinned.findByRole("button", { name: "Renamed assistant", description: "Open" });
     fireEvent.click(screen.getByRole("tab", { name: "Open" }));
