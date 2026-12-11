@@ -373,17 +373,19 @@ export function CockpitAiTracePane({
                 ? "Live preview from the current Pi response."
                 : selectedIsTool
                   ? `Browsing ${selectedAiMessage.name} tool-call activity from the live AI session.`
-                  : selectedAiMessage.category === "operator"
-                    ? selectedAiMessage.isCompacted
-                      ? "Retained compact summary of a captured operator message."
+                  : selectedAiMessage.diagnostic
+                    ? "Connection diagnostic"
+                    : selectedAiMessage.category === "operator"
+                      ? selectedAiMessage.isCompacted
+                        ? "Retained compact summary of a captured operator message."
+                        : isShowingLatestAiMessage
+                          ? "Newest captured operator message from the live AI session."
+                          : "Browsing a prior captured operator message from the live AI session."
                       : isShowingLatestAiMessage
-                        ? "Newest captured operator message from the live AI session."
-                        : "Browsing a prior captured operator message from the live AI session."
-                    : isShowingLatestAiMessage
-                      ? selectedAiMessage.category === "assistant"
-                        ? "Newest completed assistant output from the live AI session."
-                        : "Newest completed thinking output from the live AI session."
-                      : `Browsing prior ${selectedAiMessage.label.toLowerCase()} output from the live AI session.`
+                        ? selectedAiMessage.category === "assistant"
+                          ? "Newest completed assistant output from the live AI session."
+                          : "Newest completed thinking output from the live AI session."
+                        : `Browsing prior ${selectedAiMessage.label.toLowerCase()} output from the live AI session.`
               : "Assistant, thinking, tool-call, or operator activity appears here when enabled and captured."}
           </p>
         </div>
@@ -400,7 +402,7 @@ export function CockpitAiTracePane({
           <div className="task-cockpit-ai-message-body">
             {selectedIsMessage ? (
               <div className="task-cockpit-ai-message-markdown task-cockpit-ai-message-markdown-full">
-                {selectedAiMessageIsStreaming ? (
+                {selectedAiMessageIsStreaming || selectedAiMessage.diagnostic ? (
                   <pre className="task-cockpit-ai-message-plain pi-entry-pre">
                     {selectedAiMessage.body}
                   </pre>
@@ -434,8 +436,8 @@ export function CockpitAiTracePane({
               <span>{isAiPinnedToLatest ? "Pinned to latest" : "Browsing history"}</span>
               {renderRecordedTime(selectedAiMessage.ts)}
               <span>
-                {selectedIsTool ? "Activity" : "Message"} {selectedAiMessagePosition} of{" "}
-                {browsableAiMessages.length}
+                {selectedIsTool || selectedAiMessage.diagnostic ? "Activity" : "Message"}{" "}
+                {selectedAiMessagePosition} of {browsableAiMessages.length}
               </span>
               {selectedAiMessageIsStreaming ||
               selectedIsTool ||

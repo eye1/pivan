@@ -3,7 +3,9 @@ use crate::pi_protocol::{
     text_mentions_provider_rate_limit_error, tool_call_block_input, tool_failure_detail,
     unknown_event_error_message_from_value,
 };
-use pivan_domain::pi_live::{PiRpcEvent, PiRpcSkippedReason};
+use pivan_domain::pi_live::{
+    connection_recovery::transient_connection_error, PiRpcEvent, PiRpcSkippedReason,
+};
 pub(super) fn text_mentions_context_overflow(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.contains("context_length_exceeded")
@@ -83,6 +85,7 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
         "thinking_level_changed" => PiRpcEvent::Progress {
             event_type: "thinking_level_changed".into(),
             message: "Pi effective thinking changed".into(),
+            transient_connection: false,
             attempt: None,
             max_attempts: None,
             delay_ms: None,
@@ -97,6 +100,7 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
                 return PiRpcEvent::Progress {
                     event_type: "diagnostic".to_string(),
                     message: sanitize_diagnostic(&message),
+                    transient_connection: false,
                     attempt: None,
                     max_attempts: None,
                     delay_ms: None,
@@ -106,6 +110,7 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
             PiRpcEvent::Progress {
                 event_type: val["type"].as_str().unwrap_or("unknown").to_string(),
                 message: "Unknown Pi RPC event ignored".to_string(),
+                transient_connection: false,
                 attempt: None,
                 max_attempts: None,
                 delay_ms: None,
@@ -164,6 +169,7 @@ pub(super) fn map_message_update_event(val: &serde_json::Value) -> PiRpcEvent {
         "text_start" | "thinking_start" => PiRpcEvent::Progress {
             event_type: "model_output_start".to_string(),
             message: "Model output started".to_string(),
+            transient_connection: false,
             attempt: None,
             max_attempts: None,
             delay_ms: None,
@@ -172,6 +178,7 @@ pub(super) fn map_message_update_event(val: &serde_json::Value) -> PiRpcEvent {
         "text_end" => PiRpcEvent::Progress {
             event_type: "model_output_end".into(),
             message: "Model output ended".into(),
+            transient_connection: false,
             attempt: None,
             max_attempts: None,
             delay_ms: None,
@@ -418,9 +425,14 @@ pub(super) fn map_progress_event(val: &serde_json::Value) -> PiRpcEvent {
         })
         .unwrap_or(event_type.as_str())
         .to_string();
+    let transient_connection = matches!(
+        val["type"].as_str(),
+        Some("auto_retry_start" | "auto_retry_end")
+    ) && transient_connection_error(&message);
     PiRpcEvent::Progress {
         event_type,
         message: sanitize_diagnostic(&message),
+        transient_connection,
         attempt: val
             .get("attempt")
             .and_then(|v| v.as_u64())

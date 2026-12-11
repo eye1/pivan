@@ -127,9 +127,9 @@ function shouldRenderStatusActivity(status: string): boolean {
 }
 
 function shouldRenderActivityEntry(entry: PiRpcActivityEntry): boolean {
-  if (entry.type === "status") return shouldRenderStatusActivity(entry.status);
+  if (entry.type === "status") return !entry.debugOnly && shouldRenderStatusActivity(entry.status);
   if (entry.type === "compact" && entry.originalType === "status") {
-    return shouldRenderStatusActivity(entry.detail ?? entry.title);
+    return !entry.debugOnly && shouldRenderStatusActivity(entry.detail ?? entry.title);
   }
   return true;
 }

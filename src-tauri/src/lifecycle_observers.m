@@ -1,6 +1,10 @@
 #import <Cocoa/Cocoa.h>
 #import <Network/Network.h>
+#include <dns_sd.h>
+#include <poll.h>
+#include <stdbool.h>
 #include <stdint.h>
+#include <time.h>
 
 typedef void (*LifecycleCallback)(uint32_t);
 
@@ -68,6 +72,37 @@ void pivan_connection_observe(LifecycleCallback callback) {
         nw_path_monitor_set_queue(monitor, dispatch_queue_create("com.pivan.connection-hints", DISPATCH_QUEUE_SERIAL));
         nw_path_monitor_start(monitor);
     }
+}
+
+static void connection_resolved(__unused DNSServiceRef service, DNSServiceFlags flags,
+                                __unused uint32_t interface, DNSServiceErrorType error,
+                                __unused const char *host, const struct sockaddr *address,
+                                __unused uint32_t ttl, void *result) {
+    if (error == kDNSServiceErr_NoError && (flags & kDNSServiceFlagsAdd) && address) {
+        *(bool *)result = true;
+    }
+}
+
+bool pivan_connection_resolve(const char *host) {
+    DNSServiceRef query;
+    bool resolved = false;
+    if (DNSServiceGetAddrInfo(&query, kDNSServiceFlagsTimeout, 0, 0, host,
+                              connection_resolved, &resolved) != kDNSServiceErr_NoError) {
+        return false;
+    }
+    struct pollfd ready = { .fd = DNSServiceRefSockFD(query), .events = POLLIN };
+    const uint64_t deadline = clock_gettime_nsec_np(CLOCK_MONOTONIC) + 2000000000ULL;
+    while (!resolved) {
+        uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+        if (now >= deadline) break;
+        int remaining = (int)((deadline - now + 999999) / 1000000);
+        if (poll(&ready, 1, remaining) <= 0 || !(ready.revents & POLLIN) ||
+            DNSServiceProcessResult(query) != kDNSServiceErr_NoError) {
+            break;
+        }
+    }
+    DNSServiceRefDeallocate(query);
+    return resolved;
 }
 
 void pivan_connection_fixture_wake(void) {

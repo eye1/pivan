@@ -143,7 +143,7 @@ live settlement, git sync or marking an old recovered error as currently failed.
 
 | Error ingress                                                               | Disposition                                                                                                                                                                                          |
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Assistant failure; retry start/exhaustion                                   | Visible immediately; await authoritative settlement/recovery. Retry reasons and attempt counts survive.                                                                                              |
+| Assistant failure; retry start/exhaustion                                   | Await authoritative settlement/recovery. The first connection error stays visible; later connection errors and retry details go to Debug. Other failures stay visible.                               |
 | Failed prompt before a run starts                                           | Visible terminal rejection; acceptance is never mistaken for completion.                                                                                                                             |
 | Failed prompt while a run is active; metadata/other command failures        | Visible command diagnostic; do not terminate unrelated accepted work, regardless of provider wording. Failed stats/tree responses retain failure and correlation metadata.                           |
 | Explicit runtime error; malformed transport; unexpected process/stream exit | Visible terminal failure (context overflow retains the established compaction-recovery path). Malformed records never echo raw input.                                                                |
@@ -193,37 +193,40 @@ availability does not count as restoration. Network.framework is weak-linked and
 availability-guarded; systems without NWPathMonitor retain system-wake reconciliation
 without connectivity-restored hints.
 
-An already-authorized run must have a confirmed transient assistant/provider
-connection failure and authoritative `agent_settled`, followed by a correlated
-complete inactive `get_state`. Reset, unreachable/socket/fetch and SSE-header-timeout
-classes qualify only in assistant error envelopes with unambiguous current-input
-timestamps. Stderr, tool/command timeouts, auth/quota/configuration/policy errors,
-healthy/idle/completed work and Pi retry-in-progress do not qualify. Missing identity,
-questions/questionnaire markers, tools, compaction or queued input fail closed.
+An already-authorized run waits after an unambiguous current assistant transport
+failure and authoritative `agent_settled`. DNS, socket, connection, fetch, premature
+stream and SSE header failures qualify across providers; relay retry-count wording
+is not permission denial. HTTP errors, auth/quota/configuration/policy failures,
+stderr, tool/command timeouts, completed work and Pi retry-in-progress do not qualify.
 
-Each interruption has a 120-second hint window, at most three five-second admission
-reads, one automatic continuation write and one bounded post-write acknowledgment
-reconciliation read. Coalesced sweeps recheck at
-0/5/15/30/60/120 seconds; offline sessions wait for availability rather than making
-provider requests. Duplicate hints cannot extend a run's deadline or replenish its
-budget. A genuinely new window during a sweep can schedule one finite follow-up.
-Exhaustion becomes dormant until new explicit input; there is no perpetual retry.
+Waiting has no time or attempt limit. Wake, path restoration or a successful
+provider-host lookup can admit a check while the path is available. A transient
+continuation failure returns to waiting: a fresh signal and a 15-second to
+five-minute exponential backoff gate the next try. A real offline-to-online transition
+can reset the backoff. Duplicate signals coalesce into one in-flight check or prompt
+per session. Model progress ends an outage; a later outage can recover independently.
 
-At the effect boundary the same native handle, retained exclusive leases, generation,
-history and model must still match. Task sessions additionally require their original
-native task channel, same saved Running run, In progress checklist, current Stop/Pause
-clear and no selected human gates. Unknown/changed authority uses manual recovery.
-Manual input, Stop, identity/configuration changes, questions, closure, progress and
-completion invalidate stale recovery. Recovery reads never displace frontend attachment.
+While sessions wait, the app uses the system resolver off the main thread with a
+short timeout, one scheduled lookup per host. The interval grows from 15 seconds to
+five minutes and resets on wake/path events. The host comes from the bound model's
+`baseUrl`, or `api.anthropic.com` when Claude Code reports no network URL (including
+its `process://claude-code` identifier). Local addresses
+and models without a host rely on events. Lookups send no HTTP, TLS, credentials or
+feed events. A cached DNS answer is a hint, not proof the provider can be reached.
 
-The existing prompt writer sends a uniquely correlated **Automatic connection
-recovery** instruction in the same process/history/model, not the original prompt
-or tools. It grants no new consent and never enters the native operator-message
-recorder or task Start path. Writes and acknowledgments are not completion; partial
-writes, missing replies and refusal consume the one-write budget and are reconciled
-without resending. Dead processes are not replaced. Existing Session status activity
-shows waiting/recovering/accepted or a usable manual fallback, without inventing an
-error, Running state, focus change or worker outcome; original errors remain inspectable.
+Before every write, a correlated complete inactive `get_state` and the same native
+handle, exclusive leases, generation, history and model must still match. Task
+sessions also need the original native channel, same Running run, In progress
+checklist, clear Stop/Pause and no selected human gates. Manual input, Stop, closure,
+identity/configuration changes, questions, queued input and non-transient failures
+invalidate pending recovery. Recovery reads never displace frontend attachment.
+
+The uniquely correlated **Automatic connection recovery** prompt uses the same
+process, history and model; it does not replay the original prompt or tools, record
+operator consent or start a task. An uncertain or refused write is reconciled with
+a bounded read, never blindly resent. Lost ownership, dead transport or unresolved
+acknowledgment uses manual fallback, not a replacement process. See the [Session event
+projection](session-event-workflows.md#streams-and-quiet-settlement) for status and Debug.
 
 Provider-free app assertions use the [wake/network fixture](dev-bridge/session-fixtures.md#wake-and-connectivity-recovery).
 Native notification tests compile with `-framework Cocoa -framework Network`; they

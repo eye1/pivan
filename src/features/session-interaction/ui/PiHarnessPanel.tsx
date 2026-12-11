@@ -306,7 +306,7 @@ export function PiHarnessPanel({
     () => derivePromptHistoryEntriesFromActivityLog(activityLog),
     [activityLog],
   );
-  const error = sessionState?.error ?? null;
+  const error = sessionState?.connectionErrorSeen ? null : (sessionState?.error ?? null);
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const workspaceRoot = workspaceSummary?.root ?? null;
   const cockpitTaskArtifacts = useAppSelector((s: RootState) =>
@@ -597,6 +597,7 @@ export function PiHarnessPanel({
     setInputText,
     inputRef,
     isRunning,
+    isRecoveringConnection: Boolean(sessionStatusSnapshot.connectionRecovery),
     session: sessionState,
     canSend: !isRestoringSession,
     isCompacting,
@@ -733,6 +734,7 @@ export function PiHarnessPanel({
       <PiHarnessStatusBar
         status={status}
         waitingForModel={isActive && sessionStatusSnapshot.waitingForModel}
+        connectionRecovery={sessionStatusSnapshot.connectionRecovery}
         isCompacting={isCompacting}
         compactionLabel={compactionLabel}
         currentModel={currentModel}

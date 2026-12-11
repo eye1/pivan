@@ -15,17 +15,19 @@ fn settled(live: &mut SessionRecovery) {
 }
 
 #[test]
-fn raw_provider_failure_settlement_to_single_automatic_continuation() {
+fn raw_provider_failure_settlement_and_fresh_signal_admit_one_automatic_continuation() {
     let mut live = SessionRecovery::default();
     input(&mut live);
-    live.policy.hint(0);
+    live.policy.signal(false);
     failure(&mut live);
-    assert!(live.policy.reserve_read(1).is_none());
+    assert!(live.policy.reserve_read(1, true).is_none());
     live.observe(&json!({"type":"auto_retry_end", "success":false, "finalError":"ECONNRESET"}));
-    assert!(live.policy.reserve_read(1).is_none());
+    assert!(live.policy.reserve_read(1, true).is_none());
     settled(&mut live);
-    let generation = live.policy.reserve_read(1).unwrap();
-    assert!(live.policy.consume(generation, 2));
+    assert!(live.policy.reserve_read(1, true).is_none());
+    live.policy.signal(false);
+    let generation = live.policy.reserve_read(1, true).unwrap();
+    assert!(live.policy.consume(generation, true));
     live.pending = Some("owned-auto-id".into());
     live.command(&json!({"type":"prompt", "id":"owned-auto-id", "message":AUTOMATIC_MESSAGE}));
     live.observe(&json!({"type":"response", "command":"prompt", "id":"foreign", "success":true}));
@@ -34,8 +36,8 @@ fn raw_provider_failure_settlement_to_single_automatic_continuation() {
         &json!({"type":"response", "command":"prompt", "id":"owned-auto-id", "success":true}),
     );
     assert_eq!(live.acknowledgment, Some(true));
-    live.policy.hint(3);
-    assert!(live.policy.reserve_read(3).is_none());
+    live.policy.signal(false);
+    assert!(live.policy.reserve_read(3, true).is_none());
 }
 
 #[test]
@@ -48,10 +50,10 @@ fn tool_stderr_and_generic_timeouts_never_authorize_recovery() {
     ] {
         let mut live = SessionRecovery::default();
         input(&mut live);
-        live.policy.hint(0);
+        live.policy.signal(false);
         live.observe(&event);
         settled(&mut live);
-        assert!(live.policy.reserve_read(1).is_none(), "{event}");
+        assert!(live.policy.reserve_read(1, true).is_none(), "{event}");
     }
 }
 
@@ -71,18 +73,18 @@ fn question_stop_identity_model_and_manual_input_races_reject_old_effect() {
         input(&mut live);
         failure(&mut live);
         settled(&mut live);
-        live.policy.hint(0);
-        let generation = live.policy.reserve_read(0).unwrap();
+        live.policy.signal(false);
+        let generation = live.policy.reserve_read(0, true).unwrap();
         live.command(&json!({"type":command}));
-        assert!(!live.policy.consume(generation, 1), "{command}");
+        assert!(!live.policy.consume(generation, true), "{command}");
     }
     let mut live = SessionRecovery::default();
     input(&mut live);
     failure(&mut live);
     live.observe(&json!({"type":"extension_ui_request","method":"confirm", "id":"q"}));
     settled(&mut live);
-    live.policy.hint(0);
-    assert!(live.policy.reserve_read(1).is_none());
+    live.policy.signal(false);
+    assert!(live.policy.reserve_read(1, true).is_none());
 }
 
 #[test]
@@ -96,8 +98,8 @@ fn stale_failure_missing_identity_questionnaire_and_queued_activity_never_send()
         input(&mut live);
         live.observe(&event);
         settled(&mut live);
-        live.policy.hint(0);
-        assert!(live.policy.reserve_read(1).is_none());
+        live.policy.signal(false);
+        assert!(live.policy.reserve_read(1, true).is_none());
     }
     for event in [
         json!({"type":"agent_start"}),
@@ -107,10 +109,10 @@ fn stale_failure_missing_identity_questionnaire_and_queued_activity_never_send()
         input(&mut live);
         failure(&mut live);
         settled(&mut live);
-        live.policy.hint(0);
-        let generation = live.policy.reserve_read(0).unwrap();
+        live.policy.signal(false);
+        let generation = live.policy.reserve_read(0, true).unwrap();
         live.observe(&event);
-        assert!(!live.policy.consume(generation, 1));
+        assert!(!live.policy.consume(generation, true));
     }
 }
 
@@ -118,13 +120,13 @@ fn stale_failure_missing_identity_questionnaire_and_queued_activity_never_send()
 fn retry_success_idle_and_completion_never_replay() {
     let mut live = SessionRecovery::default();
     input(&mut live);
-    live.policy.hint(0);
+    live.policy.signal(false);
     failure(&mut live);
     live.observe(&json!({"type":"auto_retry_start"}));
     settled(&mut live);
-    assert!(live.policy.reserve_read(1).is_none());
+    assert!(live.policy.reserve_read(1, true).is_none());
     failure(&mut live);
     settled(&mut live);
-    live.policy.hint(2);
-    assert!(live.policy.reserve_read(2).is_none());
+    live.policy.signal(false);
+    assert!(live.policy.reserve_read(2, true).is_none());
 }

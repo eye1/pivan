@@ -31,9 +31,17 @@ export function normalizeSessionUserMessageCount(value: unknown): number | null 
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
+export type PiConnectionRecoveryPhase = "waiting" | "resuming";
+
+export const CONNECTION_RECOVERY_LABELS: Record<PiConnectionRecoveryPhase, string> = {
+  waiting: "Connection lost · waiting for network",
+  resuming: "Resuming…",
+};
+
 export interface PiSessionStatusSnapshot {
   status: PiSessionRuntimeStatus;
   waitingForModel?: boolean;
+  connectionRecovery?: PiConnectionRecoveryPhase;
   currentModel: string | null;
   contextWindow?: number | null;
   currentThinkingLevel: string | null;
