@@ -37,6 +37,7 @@ import { makeWorkspaceSummary } from "./factories/workspace";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { recentsSlice } from "../features/editor/state/recentsSlice";
 import { ciMonitorSlice } from "../features/monitoring/state/ciMonitorSlice";
+import { backgroundTaskJobsSlice } from "../features/kanban/state/backgroundTaskJobsSlice";
 import {
   remoteCiMonitorSlice,
   remoteCiMonitorSnapshotReceived,
@@ -96,6 +97,7 @@ const editorReducer = combineReducers({
   recents: recentsSlice.reducer,
   ciMonitor: ciMonitorSlice.reducer,
   remoteCiMonitor: remoteCiMonitorSlice.reducer,
+  backgroundTaskJobs: backgroundTaskJobsSlice.reducer,
   piRpc: piRpcSlice.reducer,
 });
 type EditorState = ReturnType<typeof editorReducer>;

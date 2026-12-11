@@ -17,6 +17,8 @@ INDICATOR = ".workspace-ci-indicator--remote"
 ACTION = '.remote-ci-run-entry button[aria-label="Repair Nightly macOS Validation"]'
 CLOSE = DIALOG + ' [data-repair-action="cancel"]'
 CREATE = DIALOG + ' [data-repair-action="create-and-start"]'
+STARTS = '.background-task-starts'
+FAILURE = '.error-details-dialog[role="dialog"]'
 MODEL = DIALOG + ' button[aria-label="Choose model override"]'
 THINKING = DIALOG + ' button[aria-label="Choose thinking override"]'
 PICKER = DIALOG + ' .pi-select-picker[role="dialog"]'
@@ -204,12 +206,20 @@ def main():
         assert narrow["viewportWidth"] < default["viewportWidth"], (default, narrow)
         capture_layout("modal-overrides-narrow", narrow["viewportWidth"])
         bridge("click-selector", CREATE)
-        bridge("wait-for-selector", "body:not(:has(" + DIALOG + "))", "30000")
-        assert_focused(INDICATOR); assert_report_closed(); capture("confirmed-closed")
+        bridge("assert-selector", "body:not(:has(" + DIALOG + "))")
+        assert_focused(INDICATOR); assert_report_closed()
+        bridge("wait-for-selector", "body:not(:has(" + STARTS + "))", "30000")
+        bridge("assert-selector", "body:not(:has(" + FAILURE + "))")
+        capture("confirmed-closed")
         inspect(); bridge("set-input-value", DIALOG + " select", str(original_epic))
         bridge("click-selector", CREATE)
-        bridge("wait-for-text", "uncertain", "15000", DIALOG); capture("duplicate-retained")
-        close_repair()
+        bridge("assert-selector", "body:not(:has(" + DIALOG + "))")
+        bridge("wait-for-text", "Could not start CI repair", "15000", FAILURE + " h2")
+        bridge("assert-text", "uncertain", FAILURE)
+        bridge("wait-for-selector", "body:not(:has(.remote-ci-details))", "5000")
+        capture("duplicate-retained")
+        bridge("click-selector", FAILURE + " header button")
+        bridge("assert-selector", "body:not(:has(" + FAILURE + "))")
         provider = root / "provider.json"; original_provider = provider.read_bytes()
         try:
             changed = json.loads(original_provider); changed.update(attempt=3, status="in_progress", conclusion=None); provider.write_text(json.dumps(changed))

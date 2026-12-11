@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import type {
   RemoteCiRepairHandler,
   RemoteCiRepairInspection,
-  RemoteCiRepairResult,
 } from "../../../services/remoteCiRepair";
 import type { ProtectedRepairRun } from "../../../shared/monitoring";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
@@ -56,17 +55,16 @@ export function RemoteCiRepairDialog({
   const [pickerOpen, setPickerOpen] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const titleId = useId();
-  const [busy, setBusy] = useState<"inspect" | "create" | null>("inspect");
+  const [inspecting, setInspecting] = useState(true);
   const [inspection, setInspection] = useState<RemoteCiRepairInspection | null>(null);
   const [epic, setEpic] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<RemoteCiRepairResult | null>(null);
   const cancel = () => {
     if (submitting.current) return;
     generation.current += 1;
     onClose();
   };
-  useModalEscapeClose(cancel, !pickerOpen && busy !== "create");
+  useModalEscapeClose(cancel, !pickerOpen);
   useLayoutEffect(() => {
     const current = ++generation.current;
     const inspect = async () => {
@@ -113,7 +111,7 @@ export function RemoteCiRepairDialog({
       } catch (cause) {
         if (current === generation.current) setError(String(cause));
       } finally {
-        if (current === generation.current) setBusy(null);
+        if (current === generation.current) setInspecting(false);
       }
     };
     void inspect();
@@ -130,9 +128,9 @@ export function RemoteCiRepairDialog({
     return () => document.removeEventListener("focusin", containFocus);
   }, []);
   useLayoutEffect(() => {
-    if (!pickerOpen && (busy || result || !panel.current?.contains(document.activeElement)))
+    if (!pickerOpen && (inspecting || !panel.current?.contains(document.activeElement)))
       panel.current?.focus({ preventScroll: true });
-  }, [busy, result, pickerOpen]);
+  }, [inspecting, pickerOpen]);
   const keepTabInside = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Tab") return;
     const card = event.currentTarget;
@@ -148,38 +146,17 @@ export function RemoteCiRepairDialog({
       (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
     }
   };
-  const create = async () => {
+  const create = () => {
     if (
       !inspection ||
       !inspection.epics.some((item) => item.path === epic) ||
-      busy ||
-      result ||
+      inspecting ||
       submitting.current
     )
       return;
     submitting.current = true;
-    const current = ++generation.current;
-    const overrides = overridesRef.current?.buildOverrides();
-    setBusy("create");
-    setError(null);
-    try {
-      const created = await onRepair(
-        epic,
-        inspection.selection,
-        "create-and-start",
-        () => current === generation.current,
-        overrides,
-      );
-      if (current === generation.current) {
-        if (created.start.state === "confirmed") onClose();
-        else setResult(created);
-      }
-    } catch (cause) {
-      if (current === generation.current) setError(String(cause));
-    } finally {
-      submitting.current = false;
-      if (current === generation.current) setBusy(null);
-    }
+    void onRepair(epic, run, inspection.selection, overridesRef.current?.buildOverrides());
+    onClose();
   };
   return createPortal(
     <div className="modal-backdrop" role="presentation">
@@ -201,8 +178,8 @@ export function RemoteCiRepairDialog({
           </p>
         </header>
         <div className="remote-ci-repair-body">
-          {busy === "inspect" && <span role="status">Checking failed run…</span>}
-          {inspection && !result && (
+          {inspecting && <span role="status">Checking failed run…</span>}
+          {inspection && (
             <>
               {inspection.runFailure && (
                 <span role="status" aria-label="Failed run diagnosis">
@@ -220,7 +197,6 @@ export function RemoteCiRepairDialog({
                   className="modal-input"
                   aria-label={`Epic for ${run.workflowName}`}
                   value={epic}
-                  disabled={busy === "create"}
                   onChange={(event) => setEpic(event.target.value)}
                 >
                   <option value="">Choose an epic</option>
@@ -236,7 +212,6 @@ export function RemoteCiRepairDialog({
               )}
               <PiSessionOverridesFieldset
                 ref={overridesRef}
-                disabled={busy === "create"}
                 legend="Repair worker"
                 modelPickerTitle="Choose repair model"
                 thinkingPickerTitle="Choose repair thinking"
@@ -245,32 +220,25 @@ export function RemoteCiRepairDialog({
             </>
           )}
           {error && <span role="alert">{error}</span>}
-          {result && (
-            <span role="status" aria-label="Repair outcome">
-              {result.taskId ?? `Request ${result.key}`} · {result.publication.state} ·{" "}
-              {result.start.state}: {result.start.message ?? result.nextAction}
-            </span>
-          )}
         </div>
         <div className="modal-actions">
           <button
             type="button"
             className="secondary-button"
             data-repair-action="cancel"
-            disabled={busy === "create"}
             onClick={cancel}
           >
-            {result ? "Close" : "Cancel"}
+            Cancel
           </button>
-          {inspection && !result && (
+          {inspection && (
             <button
               type="button"
               className="primary-button"
               data-repair-action="create-and-start"
-              disabled={!inspection.epics.some((item) => item.path === epic) || busy !== null}
-              onClick={() => void create()}
+              disabled={!inspection.epics.some((item) => item.path === epic) || inspecting}
+              onClick={create}
             >
-              {busy === "create" ? "Creating repair…" : "Create and start repair"}
+              Create and start repair
             </button>
           )}
         </div>

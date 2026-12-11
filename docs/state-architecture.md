@@ -303,6 +303,10 @@ The `kanbanStartDialog` slice owns the transient Start target, pending handoff a
 failure shared between the board and app shell. It owns neither launch admission
 nor the persisted Stay in Kanban preference.
 
+The `backgroundTaskJobs` slice owns workspace-scoped, session-only launch progress
+for the editor toolbar and the repair failure shown by the app shell. It records
+pending work, not permission to launch or whether a task is running.
+
 The `pullRequestStates` slice owns session-only GitHub observations for
 [recently closed cards](kanban-workflows.md#recorded-pr-delivery-feedback), separate
 from both CI monitors and persisted PR state.
