@@ -612,7 +612,11 @@ Only an actual Done or Cancelled judgment ends with the level-two heading
 making that message's handoff expanded by default. The [dispatcher](../src-tauri/harness-prompts/kanban-dispatcher.md#5-stopping-and-reporting)
 puts the outcome first, then a linked grid of all PRs and their states (or a reason
 there is no PR), what changed, **Needs you**, and **Worth knowing** only for
-consequential exceptions. Failures, unknowns and open obligations stay visible.
+consequential exceptions. A Done handoff with recorded merged-PR measurements ends
+with a collapsed **Change size** section, one [compact breakdown](pivan-harness-cli.md#pr-change-size-breakdown)
+per recorded PR, titled by number. Pivan formats the exact copied records; the worker
+does not calculate the numbers. The section is absent without records and on Cancelled
+handoffs. Failures, unknowns and open obligations stay visible.
 Read the cockpit's Git, Checklist, Trace and Smoke tabs for technical evidence;
 non-blocking warnings stay in the trace. Cancellation implies neither Done nor
 successful delivery. The token describes presentation, not canonical lifecycle or

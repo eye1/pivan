@@ -98,6 +98,10 @@ export function parseChangeSize(value: unknown): ChangeSize | null {
 }
 
 const NUMBER = new Intl.NumberFormat("en-US");
+const THOUSANDS = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
 
 export function formatCount(value: number): string {
   return NUMBER.format(value);
@@ -109,4 +113,21 @@ export function formatDelta(added: number, removed: number): string {
 
 export function formatDeltaCompact(added: number, removed: number): string {
   return `+${NUMBER.format(added)}/−${NUMBER.format(removed)}`;
+}
+
+function formatCharacters(count: number): string {
+  return count < 1_000 ? formatCount(count) : `${THOUSANDS.format(count / 1_000)}k`;
+}
+
+export function formatCharacterDelta(
+  { charsAdded, charsRemoved }: ChangeSizeCounts,
+  total?: ChangeSizeCounts,
+): string {
+  const delta = `+${formatCharacters(charsAdded)} / −${formatCharacters(charsRemoved)}`;
+  if (!total) return delta;
+  const totalCharacters = total.charsAdded + total.charsRemoved;
+  if (!totalCharacters) return `${delta} · —`;
+  const characters = charsAdded + charsRemoved;
+  const share = Math.round((100 * characters) / totalCharacters);
+  return `${delta} · ${characters > 0 && share === 0 ? "<1%" : `${share}%`}`;
 }

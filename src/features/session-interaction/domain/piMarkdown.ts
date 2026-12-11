@@ -1,3 +1,5 @@
+import { parseChangeSize, type ChangeSize } from "../../../shared/changeSize";
+
 export type PiMarkdownFileReferenceResolver = (token: string) => string | null | undefined;
 
 export function createPiMarkdownFileReferenceResolver(
@@ -90,6 +92,23 @@ export function parsePiMarkdownTable(lines: readonly string[], start: number) {
   return { headers, alignments, rows, nextLine };
 }
 
+function parseHandoffChangeSizes(text: string): { number: number; size: ChangeSize }[] | null {
+  try {
+    const rows: unknown = JSON.parse(text);
+    if (!Array.isArray(rows)) return null;
+    const result = [];
+    for (const row of rows) {
+      if (!Number.isSafeInteger(row?.number) || row.number < 1) return null;
+      const size = parseChangeSize(row.changeSize);
+      if (!size) return null;
+      result.push({ number: row.number, size });
+    }
+    return result;
+  } catch {
+    return null;
+  }
+}
+
 export function parsePiTaskHandoff(lines: readonly string[], start: number) {
   const heading = /^## Task handoff(?: <!-- pivan-task-handoff: ([a-z-]+) -->)?$/.exec(
     lines[start],
@@ -97,6 +116,8 @@ export function parsePiTaskHandoff(lines: readonly string[], start: number) {
   if (!heading) return null;
   let nextLine = start + 1;
   let codeFence = "";
+  let changeSizeStart = -1;
+  let changeSizeEnd = -1;
   for (; nextLine < lines.length; nextLine += 1) {
     const line = lines[nextLine];
     const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
@@ -107,15 +128,23 @@ export function parsePiTaskHandoff(lines: readonly string[], start: number) {
         line.trim() === fence
       ) {
         codeFence = "";
+        if (changeSizeStart > changeSizeEnd) changeSizeEnd = nextLine;
       }
     } else if (fence) {
       codeFence = fence;
+      if (heading[1] === "done" && line === "```pivan-change-size") changeSizeStart = nextLine;
     } else if (/^#{1,2}\s/.test(line)) {
       break;
     }
   }
+  const changeSizes =
+    changeSizeEnd > changeSizeStart &&
+    lines.slice(changeSizeEnd + 1, nextLine).every((line) => !line.trim())
+      ? parseHandoffChangeSizes(lines.slice(changeSizeStart + 1, changeSizeEnd).join("\n"))
+      : null;
   return {
-    text: lines.slice(start + 1, nextLine).join("\n"),
+    text: lines.slice(start + 1, changeSizes ? changeSizeStart : nextLine).join("\n"),
+    changeSizes: changeSizes ?? [],
     defaultOpen: heading[1] === "done" || heading[1] === "cancelled",
     nextLine,
   };
