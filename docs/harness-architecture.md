@@ -4,6 +4,8 @@ Where code in `tools/pivan-harness/` belongs. The harness is organized as layers
 
 Place new task-state rules in domain and new use cases in application, even when extending an existing command. Keep argument handling in the shell and new external mechanisms in adapters. Pure formatting of plain data may live in domain; the shell chooses the format and writes the output. You do not need to restructure unrelated legacy code first; move it in deliberate [migration slices](#migration-plan).
 
+Keep task-state and workflow logic in `tools/pivan-harness/` under these layer rules. Use `scripts/` only for repository tooling, such as CI guardrails and routing, smoke drivers, and release and build helpers.
+
 ## Layers
 
 | Layer           | Holds                                                                                                                                                                                                                                                                                                | Must not use                                                                                                                                              |

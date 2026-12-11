@@ -7,11 +7,12 @@ import sys
 
 import pytest
 
+import ci_wait
 import repo_ci_expectations as setup
 import required_hosted_checks as gate
 from saved_ci_fixtures import record, catalog, workspace
 from test_required_hosted_checks import Provider, PR, HEAD
-from test_task_ci_wait import cli, waiter
+from test_task_ci_wait import cli
 from test_rh_task_pr_merge import Fixture, POLICY
 
 
@@ -273,7 +274,8 @@ def test_wait_ready_is_not_merge_approval_and_final_setup_recheck(tmp_path, monk
     class Snapshot:
         record = p.setup()
         def recheck(self): snapshots.append('rechecked')
-    result = waiter.wait(p.repository, 42, fixture.head, 'main', setup=Snapshot(),
+    result = ci_wait.wait(p.repository, 42, fixture.head, 'main', setup=Snapshot(),
+                         clock=lambda: 0, pause=lambda _: pytest.fail('ready must not pause'),
                          provider_factory=lambda *_: type('P', (), {'error': None,
                              'query': lambda self, args: p.query(args) if args[0] == 'api' else p.pr})())
     assert result['outcome'] == 'ready'
