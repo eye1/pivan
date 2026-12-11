@@ -99,6 +99,8 @@ export interface PiRpcProgressPayload {
   measurement?: import("../shared/piResponseMeasurement").PiResponseMeasurement;
   eventType?: string;
   message?: string;
+  reason?: string;
+  transientConnection?: boolean;
   steeringCount?: number;
   followUpCount?: number;
   attempt?: number;

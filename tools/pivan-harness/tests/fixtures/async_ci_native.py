@@ -1,3 +1,5 @@
+from remote_ci_receipt_compat import history_from_observation
+from remote_ci_receipt_compat import deterministic_request_id
 import json
 import os
 import shlex
@@ -22,15 +24,14 @@ def setup(root, *, matrix=False):
         task, metadata, pr = fixture(root, failed_scheduler=True)
     if matrix:
         from incremental_ci_jobs import CHECKS, FRONTEND, RUST, CONDITIONAL, job
-        from test_rh_kanban_remote_ci import mod
         original = [job(name, "failure" if name in RUST[:3] else "success") for name in CHECKS]
         repair = [job(name) for name in CHECKS if name not in {*FRONTEND, *CONDITIONAL}]
         repair += [job(name, "skipped") for name in CONDITIONAL]
         feature = metadata["remoteCi"]["activeRequests"][0]
         feature["requiredChecks"] = sorted(CHECKS)
-        feature["requestId"] = mod.deterministic_request_id(feature)
+        feature["requestId"] = deterministic_request_id(feature)
         feature["lastObservation"]["checks"] = original
-        metadata["remoteCi"]["runHistory"] = [mod.history_from_observation(feature, feature["lastObservation"])]
+        metadata["remoteCi"]["runHistory"] = [history_from_observation(feature, feature["lastObservation"])]
         pr["statusCheckRollup"] = [{**check, "status": "COMPLETED", "conclusion": check["conclusion"].upper(),
             "workflowName": "CI", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/100/job/1"}
             for check in original]

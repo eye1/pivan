@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import copy
-from datetime import datetime
 from functools import wraps
 import json
 import os
@@ -10,11 +9,13 @@ from typing import Any
 
 import remote_ci_attempts as attempts
 from remote_ci_details import ObservationBudgetExceeded, identity as detail_identity
-from remote_ci_receipt_compat import deterministic_request_id, repository_equal, workflow_equal
+from remote_ci_receipt_compat import (
+    FAILURE_CONCLUSIONS, PENDING_STATUSES, first_nonempty, history_from_observation as record_history, pending_replacement_candidate,
+    provider_creation_precedes, provider_success_is_newer, replacement_run_identity_matches, request_target_branch,
+    required_check_failed, run_branch, run_created_before, run_head_sha, run_id, run_pending, run_sort_key,
+    run_terminal_failure, run_terminal_success, run_url, uncorroborated_adverse, workflow_selector,
+)
 
-SUCCESS_CONCLUSIONS = {"success", "skipped", "neutral"}
-FAILURE_CONCLUSIONS = {"failure", "failed", "timed_out", "cancelled", "action_required", "error"}
-PENDING_STATUSES = {"queued", "requested", "waiting", "pending", "in_progress", "in progress"}
 _PROVIDER_CACHE = None
 _OBSERVATION_BUDGET = None
 
@@ -37,20 +38,6 @@ def now_iso() -> str:
     completed = subprocess.run(["date", "-u", "+%Y-%m-%dT%H:%M:%SZ"], text=True, stdout=subprocess.PIPE, check=False)
     value = completed.stdout.strip()
     return value or "1970-01-01T00:00:00Z"
-
-
-def first_nonempty(*values: Any) -> str | None:
-    for value in values:
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return None
-
-
-def is_delegated_request(request: dict[str, Any]) -> bool:
-    if request.get("kind") == "feature" and request.get("mergeDelegation"):
-        return True
-    observation = request.get("lastObservation") or {}
-    return request.get("state") == "merge-pending" or str(observation.get("status") or "").startswith("merge-")
 
 
 def gh_json(args: list[str]) -> Any:
@@ -107,50 +94,6 @@ def _run_gh_json(args: list[str], timeout: float) -> Any:
         raise RuntimeError(f"failed to parse gh JSON: {exc}") from exc
 
 
-def workflow_selector(workflow: dict[str, Any]) -> str | None:
-    return first_nonempty(workflow.get("path"), workflow.get("name"), workflow.get("id"))
-
-
-def run_head_sha(run: dict[str, Any]) -> str | None:
-    return first_nonempty(run.get("headSha"), run.get("head_sha"))
-
-
-def run_id(run: dict[str, Any]) -> int | None:
-    value = run.get("databaseId") or run.get("runNumber") or run.get("number")
-    return value if isinstance(value, int) else None
-
-
-def run_url(run: dict[str, Any]) -> str | None:
-    return first_nonempty(run.get("url"), run.get("htmlUrl"))
-
-
-def run_branch(run: dict[str, Any]) -> str | None:
-    return first_nonempty(run.get("headBranch"), run.get("branch"))
-
-
-def run_sort_key(run: dict[str, Any]) -> tuple[str, str, int]:
-    updated_at = first_nonempty(run.get("updatedAt"), run.get("updated_at")) or ""
-    created_at = first_nonempty(run.get("createdAt"), run.get("created_at")) or ""
-    return (str(created_at), str(updated_at), run_id(run) or -1)
-
-
-def run_terminal_success(run: dict[str, Any]) -> bool:
-    status = str(run.get("status") or "").lower()
-    conclusion = str(run.get("conclusion") or "").lower()
-    return status == "completed" and conclusion in SUCCESS_CONCLUSIONS
-
-
-def run_terminal_failure(run: dict[str, Any]) -> bool:
-    status = str(run.get("status") or "").lower()
-    conclusion = str(run.get("conclusion") or "").lower()
-    return status == "completed" and conclusion in FAILURE_CONCLUSIONS
-
-
-def run_pending(run: dict[str, Any]) -> bool:
-    status = str(run.get("status") or "").lower()
-    return status in PENDING_STATUSES
-
-
 def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_checks: list[str]) -> list[dict[str, Any]]:
     rid = run_id(run)
     if rid is None:
@@ -203,7 +146,7 @@ def alarm_outcome_passed(request: dict[str, Any], success: dict[str, Any], check
             for failure in empty_failures:
                 original = attempts.single_workflow_run(gh_json, request["repository"], failure, request["workflow"])
                 if (attempts.jobs(gh_json, request["repository"], original)
-                    or not provider_success_is_newer(attempts.manifest(original), attempts.manifest(raw))):
+                    or not provider_success_is_newer(attempts.manifest(original), attempts.manifest(raw), same_run_precedes=attempts.precedes)):
                     return False, "CI alarm proof unavailable: original zero-job identity/order not proven"
         except (RuntimeError, KeyError, TypeError, ValueError) as exc:
             return False, str(exc)
@@ -219,16 +162,6 @@ def base_sha_covered(repository: dict[str, Any], required_sha: str, head_sha: st
     ])
     status = str(data.get("status") or "").lower() if isinstance(data, dict) else ""
     return status in {"ahead", "identical"}
-
-
-def request_target_branch(request: dict[str, Any]) -> str | None:
-    target_branch = first_nonempty(request.get("targetBranch"))
-    if target_branch:
-        return target_branch
-    target_ref = first_nonempty(request.get("targetRef"))
-    if target_ref:
-        return target_ref.removeprefix("refs/heads/")
-    return None
 
 
 def feature_run_covers_required(request: dict[str, Any], run: dict[str, Any], head_sha: str | None) -> bool:
@@ -259,36 +192,8 @@ def observation_from_run(request: dict[str, Any], run: dict[str, Any], checks: l
 
 
 def history_from_observation(request: dict[str, Any], observation: dict[str, Any], *, run: dict[str, Any] | None = None) -> dict[str, Any]:
-    coverage = None
-    created = first_nonempty((run or {}).get("createdAt"), (run or {}).get("created_at"))
-    if created and run_id(run) == observation.get("runId"):
-        try:
-            dated = datetime.fromisoformat(created.replace("Z", "+00:00"))
-            if dated.tzinfo is not None:
-                coverage = {"version": 1, "requiredSha": request["requiredSha"],
-                            "requiredChecks": list(request.get("requiredChecks") or []), "createdAt": created}
-        except ValueError:
-            pass
-    return {
-        **({"coverage": coverage} if coverage is not None else {}),
-        **({"enrollmentIdentity": copy.deepcopy(request["enrollmentIdentity"])} if request.get("enrollmentIdentity") else {}),
-        **({"mergeDelegation": copy.deepcopy(request["mergeDelegation"])} if request.get("mergeDelegation") else {}),
-        **({"mergeError": observation["error"]} if is_delegated_request(request) and observation.get("error") else {}),
-        "runId": observation["runId"],
-        "attempt": attempts.attempt(run or {}),
-        "runUrl": observation["runUrl"],
-        "repository": request["repository"],
-        "workflow": request["workflow"],
-        "branch": observation["branch"],
-        "headSha": observation["headSha"],
-        "status": observation["status"],
-        "conclusion": observation["conclusion"],
-        "observedAt": observation["observedAt"],
-        "requestIds": [request["requestId"]],
-        "epicId": request["epicId"],
-        "taskId": request["taskId"],
-        "checks": observation["checks"],
-    }
+    return record_history(request, observation, run=run, run_attempt=attempts.attempt(run or {}))
+
 
 def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
     workflow = workflow_selector(request["workflow"])
@@ -362,18 +267,7 @@ def retained_provider_run(request: dict[str, Any], receipt: dict[str, Any], runs
 
 
 def replacement_run_matches_request(request: dict[str, Any], run: dict[str, Any]) -> bool:
-    repository = request["repository"]
-    expected_url = f"https://github.com/{repository['owner']}/{repository['name']}/actions/runs/"
-    return bool(
-        request.get("requestId") == deterministic_request_id(request)
-        and run_id(run) is not None
-        and run.get("event") not in {"pull_request_target"}
-        and run_url(run) == expected_url + str(run_id(run))
-        and run_branch(run) == request_target_branch(request)
-        and (not request["workflow"].get("id") or run.get("workflowDatabaseId") is None
-             or str(run["workflowDatabaseId"]) == str(request["workflow"]["id"]))
-        and workflow_run_name_matches(request, run)
-    )
+    return replacement_run_identity_matches(request, run) and workflow_run_name_matches(request, run)
 
 
 def workflow_run_name_matches(request: dict[str, Any], run: dict[str, Any]) -> bool:
@@ -390,52 +284,13 @@ def workflow_run_name_matches(request: dict[str, Any], run: dict[str, Any]) -> b
         return False
 
 
-def receipt_is_adverse(receipt: dict[str, Any]) -> bool:
-    return receipt.get("conclusion") in FAILURE_CONCLUSIONS or required_check_failed(receipt.get("checks") or [])
-
-
-def uncorroborated_adverse(receipts: list[dict[str, Any]], witnesses: list[dict[str, Any]] = (),
-                           context: dict[str, Any] | None = None, runs: list[dict[str, Any]] = ()) -> list[dict[str, Any]]:
-    return [receipt for receipt in receipts if not (
-        receipt.get("status") in PENDING_STATUSES
-        and not any(run_id(run) == receipt.get("runId") and (attempts.attempt(run) or 1) > 1 for run in runs)
-        and any(
-            other.get("runId") == receipt.get("runId") and other.get("headSha") == receipt.get("headSha")
-            and other.get("branch") == receipt.get("branch") and other.get("status") == "completed"
-            and other.get("conclusion") in FAILURE_CONCLUSIONS
-            and (receipt.get("attempt") is None or attempts.attempt(receipt) == attempts.attempt(other) is not None)
-            and repository_equal(other.get("repository"), receipt.get("repository") or (context or {}).get("repository"))
-            and workflow_equal(other.get("workflow"), receipt.get("workflow") or (context or {}).get("workflow"))
-            and attempts.partial_jobs_match(receipt, other.get("checks") or [])
-            for other in [*receipts, *witnesses]))]
-
-
-def required_check_failed(checks: list[dict[str, Any]]) -> bool:
-    return any(str(check.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS for check in checks)
-
-
 def pending_replaces_cancelled(
     request: dict[str, Any], cancelled: dict[str, Any], pending: dict[str, Any],
     pending_checks: list[dict[str, Any]], cancelled_checks: list[dict[str, Any]],
 ) -> bool:
-    from datetime import datetime
-
-    if not (run_terminal_failure(cancelled) and str(cancelled.get("conclusion") or "").lower() == "cancelled"):
-        return False
-    if not run_pending(pending) or required_check_failed(pending_checks):
-        return False
-    if any(str(check.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS - {"cancelled"} for check in cancelled_checks):
-        return False
-    if run_id(cancelled) == run_id(pending):
-        return False
-    if not all(replacement_run_matches_request(request, run) for run in (cancelled, pending)):
-        return False
-    try:
-        older = datetime.fromisoformat(str(cancelled.get("createdAt") or "").replace("Z", "+00:00"))
-        newer = datetime.fromisoformat(str(pending.get("createdAt") or "").replace("Z", "+00:00"))
-        return older.utcoffset() is not None and newer.utcoffset() is not None and newer > older
-    except (ValueError, TypeError):
-        return False
+    return (pending_replacement_candidate(cancelled, pending, pending_checks, cancelled_checks)
+            and all(replacement_run_matches_request(request, run) for run in (cancelled, pending))
+            and run_created_before(cancelled, pending))
 
 
 def proven_empty_adverse(request: dict[str, Any], run: dict[str, Any], checks: list[dict[str, Any]]) -> bool:
@@ -450,27 +305,7 @@ def proven_empty_adverse(request: dict[str, Any], run: dict[str, Any], checks: l
 
 def successful_replaces_failure(request: dict[str, Any], failed: dict[str, Any], success: dict[str, Any]) -> bool:
     return bool(all(replacement_run_matches_request(request, run) for run in (failed, success))
-                and provider_success_is_newer(failed, success))
-
-
-def provider_success_is_newer(failed: dict[str, Any], success: dict[str, Any]) -> bool:
-    return bool(run_terminal_failure(failed) and run_terminal_success(success)
-                and provider_creation_precedes(failed, success))
-
-
-def provider_creation_precedes(older_run: dict[str, Any], newer_run: dict[str, Any]) -> bool:
-    from datetime import datetime
-
-    if run_id(older_run) is None or run_id(newer_run) is None:
-        return False
-    if run_id(older_run) == run_id(newer_run):
-        return attempts.precedes(older_run, newer_run)
-    try:
-        older = datetime.fromisoformat(str(older_run.get("createdAt") or "").replace("Z", "+00:00"))
-        newer = datetime.fromisoformat(str(newer_run.get("createdAt") or "").replace("Z", "+00:00"))
-        return older.utcoffset() is not None and newer.utcoffset() is not None and newer > older
-    except (ValueError, TypeError):
-        return False
+                and provider_success_is_newer(failed, success, same_run_precedes=attempts.precedes))
 
 
 @provider_cached
@@ -525,7 +360,8 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
                and (entry.get("conclusion") in FAILURE_CONCLUSIONS or required_check_failed(entry.get("checks") or []))]
     if previous_failed:
         adverse.append(previous)
-    adverse = uncorroborated_adverse(adverse, list(history), request, runs)
+    adverse = uncorroborated_adverse(adverse, list(history), request, runs,
+                                    attempt=attempts.attempt, partial_jobs_match=attempts.partial_jobs_match)
     unbound_adverse = False
     for receipt in adverse:
         matching = [run for run in runs if run_id(run) == receipt.get("runId")]
@@ -550,7 +386,7 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
             continue
         scoped_failures = [(failed, jobs) for failed, jobs in failed_runs
                            if not (request.get("kind") == "base" and run_terminal_failure(failed) and run_head_sha(failed) != request["requiredSha"]
-                                   and provider_creation_precedes(success, failed))]
+                                   and provider_creation_precedes(success, failed, same_run_precedes=attempts.precedes))]
         if any((not jobs and not proven_empty_adverse(request, failed, jobs))
                or not successful_replaces_failure(request, failed, success) for failed, jobs in scoped_failures):
             coverage_errors.append("startup CI proof unavailable: complete adverse jobs or distinct newer provider order not proven")

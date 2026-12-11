@@ -82,7 +82,7 @@ def run_finalizer(fixture, package, task, entrypoint, *args):
                           env=env, text=True, capture_output=True, check=False, timeout=30)
 
 
-def assert_identity(fixture):
+def assert_identity(fixture, *, registrar_path=None):
     _, selected, env = fixture
     assert not Path(env["PYTHON_POISON_LOG"]).exists()
     entries = [json.loads(line) for line in Path(env["PYTHON_IDENTITY_LOG"]).read_text().splitlines()]
@@ -93,7 +93,10 @@ def assert_identity(fixture):
             adapter, remaining = entry["path"].split(os.pathsep, 1)
             assert Path(adapter).name.startswith("pivan-git-tools-")
             assert remaining == env["PATH"], "unrelated PATH ordering must remain intact"
-    return [Path(entry["argv"][0]).name for entry in entries]
+    scripts = [Path(entry["argv"][0]) for entry in entries]
+    if registrar_path is not None:
+        assert [path.resolve() for path in scripts if path.name == registrar_path.name] == [registrar_path.resolve()]
+    return [path.name for path in scripts]
 
 @pytest.mark.parametrize("layout,entrypoint,kanban", [
     ("source", "direct", False), ("package", "cli", True),
@@ -126,7 +129,8 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
         "statusCheckRollup": [{"name": "Tests", "workflowName": "CI",
                                "status": "COMPLETED", "conclusion": "SUCCESS"}],
     }))
-    result = run_finalizer(dispatch_fixture, package_root(tmp_path, layout), task, entrypoint,
+    package = package_root(tmp_path, layout)
+    result = run_finalizer(dispatch_fixture, package, task, entrypoint,
                            "--close-authorized", "--pr-json", str(pr))
     assert result.returncode == 0, result.stdout + result.stderr
     assert "RESULT: finalized" in result.stdout
@@ -137,7 +141,8 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
     assert "✅ Done" in (task.parent / "INDEX.md").read_text()
     assert "Blocked by:" not in (dependent / "checklist.md").read_text()
     assert "🟡 Not started" in (dependent.parent / "INDEX.md").read_text()
-    helpers = assert_identity(dispatch_fixture)
+    registrar = package / "runtime/agent/rh-kanban-remote-ci.py" if kanban else None
+    helpers = assert_identity(dispatch_fixture, registrar_path=registrar)
     assert helpers.count("rh-checklist.py") == 2
     assert helpers.count("rh-sync-progress.py") == 2
     assert "rh-kanban-terminal-state.py" not in helpers

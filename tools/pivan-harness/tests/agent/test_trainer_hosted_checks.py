@@ -4,7 +4,9 @@ import pytest
 
 import repo_ci_expectations as setup
 from test_required_hosted_checks import HEAD, Provider, exercise_merge_entrypoints
-from test_exact_merge_delegation import queued, stored, observe_inert_records, mod, seed
+from remote_ci_receipt_compat import build_request
+import remote_ci_registration as registration
+from test_exact_merge_delegation import queued, stored, observe_inert_records, seed
 
 REPOSITORY = "codexa-bh/ai-garmin-trainer"
 
@@ -51,7 +53,7 @@ def test_trainer_foreground_and_inert_legacy_paths(tmp_path, monkeypatch, capsys
 def test_legacy_trainer_handoff_stays_inert_during_observation(queued):
     path, request, _ = queued
     provider = TrainerProvider()
-    request.update(mod.build_request(kanban_path=path, owner="codexa-bh", name="ai-garmin-trainer",
+    request.update(build_request(kanban_path=path, owner="codexa-bh", name="ai-garmin-trainer",
         repo_label="ai-garmin-trainer", kind="feature", workflow={"name": "CI", "path": None, "id": None},
         required_checks=[], target_branch="feature", target_ref="refs/heads/feature", required_sha=HEAD,
         pull_request={"number": 42, "url": provider.pr["url"]},
@@ -61,7 +63,7 @@ def test_legacy_trainer_handoff_stays_inert_during_observation(queued):
     path.write_text(json.dumps(data))
     saved = seed(queued, 2)
     assert saved["version"] == 2 and saved["history"][0]["action"] == "handoff"
-    assert not hasattr(mod, "gh_command")
+    assert not hasattr(registration, "gh_command")
     before = path.read_bytes()
     report = observe_inert_records(path.parents[3], REPOSITORY)
     assert "delegations" not in report and report["schemaVersion"] == 2

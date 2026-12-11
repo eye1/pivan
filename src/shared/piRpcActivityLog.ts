@@ -278,9 +278,11 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
     case "status":
       return {
         type: "compact",
-        id: `status:${entry.ts}`,
+        id: `status:${entry.traceId ?? entry.ts}`,
         title: "Status",
         detail: entry.status,
+        ...(entry.traceId ? { traceId: entry.traceId } : {}),
+        ...(entry.debugOnly ? { debugOnly: true } : {}),
         originalType: entry.type,
         ts: entry.ts,
       };

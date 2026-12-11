@@ -1,11 +1,10 @@
+import remote_ci_registration as registration
 import json
 from unittest.mock import patch
 
-import test_rh_kanban_remote_ci as remote
 from fixtures import incremental_repair_cohort as cohort, real_ci_incidents
 import remote_ci_observation as observation
 
-mod = remote.mod
 
 
 def test_four_legacy_contracts_retain_unbound_attempts_without_packet_writes(tmp_path):
@@ -17,8 +16,8 @@ def test_four_legacy_contracts_retain_unbound_attempts_without_packet_writes(tmp
             before = path.read_bytes()
             metadata = json.loads(before)
             for request in metadata["remoteCi"]["activeRequests"]:
-                action, updated, _ = mod.observe_request(request, history=metadata["remoteCi"]["runHistory"])
+                action, updated, _ = observation.observe_request(request, history=metadata["remoteCi"]["runHistory"])
                 assert action != "success-cleared" and updated["state"] == "failed"
                 assert "attempt" in updated["lastObservation"]["error"]
-                assert not mod.upsert_request(path, request)["changed"]
+                assert not registration.upsert_request(path, request)["changed"]
             assert path.read_bytes() == before

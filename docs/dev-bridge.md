@@ -155,6 +155,7 @@ If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrap
 
 Normal task screenshots use `capture-self` with its unchanged `self-dom` default.
 It reconstructs the live app DOM, including in production capture-only mode.
+Closed native disclosures show only their summary; open disclosures retain their content.
 `capture-self <out> [css-selector] native` opts into [native WebKit stills](dev-bridge/live-rendering.md#native-webkit-stills)
 in macOS development builds only; pass `""` to omit the selector. Native results say
 `captureMethod: "native-webkit"` and include pixel `width` and `height`. Neither method

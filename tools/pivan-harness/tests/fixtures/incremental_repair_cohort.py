@@ -15,7 +15,9 @@ def load():
 
 
 def setup(root):
-    from agent.test_rh_kanban_remote_ci import mod
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runtime/agent"))
+    from remote_ci_receipt_compat import build_request
+
     dataset = load()
     args = ["run", "list", "--repo", "eye1/pivan", "--workflow", ".github/workflows/ci.yaml",
             "--branch", "unavailable-sentinel", "--limit", "20", "--json",
@@ -24,7 +26,7 @@ def setup(root):
     tasks = current_ci_cohort.setup(root, dataset=dataset)
     sentinel = root / "epics/E9999-fixture/T0999-fixture/kanban.json"
     metadata = json.loads(sentinel.read_text())
-    request = mod.build_request(kanban_path=sentinel, owner="eye1", name="pivan", repo_label="pivan", kind="base",
+    request = build_request(kanban_path=sentinel, owner="eye1", name="pivan", repo_label="pivan", kind="base",
                                 workflow={"name": "CI", "path": ".github/workflows/ci.yaml", "id": None}, required_checks=[],
                                 target_branch="unavailable-sentinel", target_ref="refs/heads/unavailable-sentinel",
                                 required_sha="sentinel", pull_request=None, registered_at="2026-10-10T00:00:00Z", state="unavailable")

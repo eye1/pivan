@@ -267,6 +267,14 @@ pub(crate) fn assistant_failure(message: &JsonValue) -> Option<String> {
         .then(|| error_message_from_value(message))
 }
 
+pub(crate) fn assistant_connection_failure(message: &JsonValue) -> bool {
+    message["role"] == "assistant"
+        && message["stopReason"] == "error"
+        && message["errorMessage"]
+            .as_str()
+            .is_some_and(pivan_domain::pi_live::connection_recovery::transient_connection_error)
+}
+
 pub(crate) fn project_assistant_message(message: &JsonValue) -> JsonValue {
     if message["role"] != "assistant" {
         return message.clone();
@@ -278,6 +286,9 @@ pub(crate) fn project_assistant_message(message: &JsonValue) -> JsonValue {
     });
     if let Some(error) = assistant_failure(message) {
         projected["errorMessage"] = error.into();
+        if assistant_connection_failure(message) {
+            projected["transientConnection"] = true.into();
+        }
     }
     projected
 }

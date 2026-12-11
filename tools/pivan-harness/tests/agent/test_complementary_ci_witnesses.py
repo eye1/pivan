@@ -7,13 +7,14 @@ import test_incremental_remote_ci as incremental
 from incremental_ci_jobs import CHECKS, FRONTEND, RUST, job
 import remote_ci_observation as observation
 
-mod = incremental.mod
+from remote_ci_receipt_compat import deterministic_request_id
+from remote_ci_registration import upsert_request
 
 
 def scenario(tmp_path):
     _, request, runs, _, _ = incremental.fixture(tmp_path)
     request["requiredSha"] = "abc123"
-    request["requestId"] = mod.deterministic_request_id(request)
+    request["requestId"] = deterministic_request_id(request)
     original = {**runs[0], "headSha": "abc123", "conclusion": "failure"}
     middle = {**runs[1], "databaseId": 200, "headSha": "def456", "conclusion": "success",
               "url": "https://github.com/example-org/repohub-gui/actions/runs/200", "createdAt": "2026-07-22T12:05:00Z"}
@@ -44,7 +45,7 @@ def observe(request, runs, jobs, responses):
     with patch.object(observation, "candidate_runs", return_value=runs), patch.object(
         observation, "relevant_checks", side_effect=lambda repo, run, names: jobs[run["databaseId"]]
     ), patch.object(observation, "gh_json", side_effect=lambda args: copy.deepcopy(responses[args[1]])):
-        return mod.observe_request(request)
+        return observation.observe_request(request)
 
 
 def test_replacement_workflow_receipt_preserves_observed_job_results(tmp_path):
@@ -65,11 +66,11 @@ def test_replacement_receipt_prevents_duplicate_enrollment_without_rewriting_his
     with patch.object(observation, "candidate_runs", return_value=runs), patch.object(
         observation, "relevant_checks", side_effect=lambda repo, run, names: jobs[run["databaseId"]]
     ), patch.object(observation, "gh_json", side_effect=lambda args: copy.deepcopy(responses[args[1]])):
-        action, _, proof = mod.observe_request(request)
+        action, _, proof = observation.observe_request(request)
         assert action == "success-cleared"
         metadata["remoteCi"] = {"activeRequests": [], "runHistory": proof}
         path.write_text(json.dumps(metadata))
         settled = path.read_bytes()
-        assert retained_contract_passed(mod, metadata, request)
-        assert not mod.upsert_request(path, request)["changed"]
+        assert retained_contract_passed(metadata, request)
+        assert not upsert_request(path, request)["changed"]
         assert path.read_bytes() == settled

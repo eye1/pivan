@@ -50,6 +50,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
   - AppKit calls run on the main thread: from Tauri's setup hook, from `run_on_main_thread` or inside `with_webview`.
   - Callbacks are `extern "C"` function items with static lifetime. Registration happens once (`Once`, `OnceLock`), and the C side keeps its observer tokens in statics. A panic in a callback aborts rather than unwinding into C.
   - The dock icon bytes are `include_bytes!` data, so the `NSData` that borrows them without copying never outlives them.
+- **Provider host lookup** (`pivan_connection_resolve`): Rust holds a NUL-terminated `CString` for the whole call. The native resolver runs off the main thread; only synchronous result processing uses the stack-owned `bool` callback context, and the query is deallocated before returning.
 - **WebKit snapshot** (`pivan_webkit_snapshot`, `into_raw`, `from_raw`, `*context`, `from_raw_parts`, `from_ptr`):
   - `webview.inner()` is the live `WKWebView` for the duration of the `with_webview` closure, and the C side checks its class. The crop rectangle is read before the call returns.
   - The boxed reply sender is handed to C once. C calls `complete` at most once, always before `dispose`, and calls `dispose` exactly once when its reply object is released. `complete` only borrows the sender; `dispose` reclaims the box.
@@ -83,6 +84,7 @@ Every production `unsafe` block relies on the invariant stated here for its call
 - `src-tauri/src/memory_footprint.rs` — `fcntl`, `proc_pid_rusage`, `extern "C"`
 - `src-tauri/src/pi_attachments/temp_storage.rs` — `from_raw_fd`, `geteuid`, `mkdirat`, `openat`, `unlinkat`
 - `src-tauri/src/pi_live/connection_recovery.rs` — `pivan_connection_fixture_wake`, `pivan_connection_observe`
+- `src-tauri/src/pi_live/connection_recovery/connectivity.rs` — `pivan_connection_resolve`
 - `src-tauri/src/pi_live/ownership.rs` — `fcntl`, `flock`, `last_os_error`
 - `src-tauri/src/pi_rpc_ops.rs` — `kill`
 - `src-tauri/src/pi_session_grouping.rs` — `flock`

@@ -1,3 +1,5 @@
+import remote_ci_receipt_compat as rules
+import remote_ci_receipt_compat as records
 from datetime import timedelta
 import json
 
@@ -7,21 +9,20 @@ from retention_workspace import NOW, git, retention
 import task_retention_policy as policy
 import task_retention_worktrees as worktrees
 import task_worktree_owner as ownership
-from test_rh_kanban_remote_ci import mod as remote
 
 
 def positive_ci(task, path, metadata):
     pr = {"number": 1, "url": "https://github.com/example/demo/pull/1", "state": "MERGED",
           "ci": "passed", "taskLink": str(task / "checklist.md")}
     metadata["repositories"][0]["pullRequests"] = [pr]
-    request = remote.build_request(kanban_path=task / "kanban.json", owner="example", name="demo", repo_label="demo",
+    request = records.build_request(kanban_path=task / "kanban.json", owner="example", name="demo", repo_label="demo",
         kind="feature", workflow={"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
         required_checks=[], target_branch="t0001-feature", target_ref="refs/heads/t0001-feature",
         required_sha=git(path, "rev-parse", "HEAD"), pull_request={"number": 1, "url": pr["url"]}, registered_at=policy.iso(NOW))
     observation = {"runId": 1, "runUrl": "https://github.com/example/demo/actions/runs/1", "branch": "t0001-feature",
         "headSha": request["requiredSha"], "status": "completed", "conclusion": "success", "observedAt": policy.iso(NOW),
         "checks": [{"name": "Build", "status": "completed", "conclusion": "success", "detailsUrl": None}]}
-    metadata["remoteCi"] = {"activeRequests": [], "runHistory": [remote.history_from_observation(request, observation)]}
+    metadata["remoteCi"] = {"activeRequests": [], "runHistory": [rules.history_from_observation(request, observation)]}
     return request
 
 

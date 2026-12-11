@@ -8,7 +8,7 @@ from retention_workspace import NOW, git, retention
 
 
 def make_branch_fixture(workspace, tmp_path, monkeypatch, name="demo"):
-    from test_rh_kanban_remote_ci import canonical
+    from remote_ci_fixture import canonical
 
     branches = importlib.import_module("task_retention_branches")
     root, task, scratch = workspace

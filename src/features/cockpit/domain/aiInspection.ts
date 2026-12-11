@@ -35,6 +35,7 @@ export function projectAiInspection(input: {
   const latestStreaming = Boolean(
     isRunning &&
     latest?.kind === "message" &&
+    !latest.diagnostic &&
     (latest.category === "assistant" || latest.category === "thinking") &&
     lastEntry &&
     lastEntry.ts === latest.ts &&

@@ -208,7 +208,7 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
                 return repair.inspect_protected(workspace, payload["runLocator"])
             return repair.create_protected(workspace, payload["epicPath"], payload["selection"], payload["action"])
     if operation == "remote-ci.observe":
-        remote = load_domain("agent/rh-kanban-remote-ci.py")
+        import remote_ci_registration as remote
         return remote.observe_workspace_result(workspace, refresh_metadata=payload.get("refreshMetadata", False))
     if operation == "summaries.regenerate":
         import task_index_sync as sync

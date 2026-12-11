@@ -1,3 +1,4 @@
+import remote_ci_receipt_compat as records
 import copy
 import json
 from pathlib import Path
@@ -7,8 +8,9 @@ import pytest
 
 import required_hosted_checks as gate
 from test_rh_task_pr_merge import POLICY, Fixture
-from test_rh_kanban_remote_ci import mod, canonical
+from remote_ci_fixture import canonical
 import remote_ci_observation as observation
+import remote_ci_registration as registration
 
 HEAD = "a" * 40
 PR = dict(number=42, url="https://github.com/example/fixture/pull/42", state="OPEN", isDraft=False,
@@ -160,17 +162,17 @@ def exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, state):
     path = tmp_path / "epics/E0005-fixture/T1230-fixture/kanban.json"
     path.parent.mkdir(parents=True)
     owner, name = repository.split("/")
-    request = mod.build_request(kanban_path=path, owner=owner, name=name, repo_label=name, kind="feature",
+    request = records.build_request(kanban_path=path, owner=owner, name=name, repo_label=name, kind="feature",
         workflow={"name": "CI", "path": None, "id": None}, required_checks=[], target_branch="feature",
         target_ref="refs/heads/feature", required_sha=fixture.head, pull_request={"number": 42, "url": current["url"]},
         registered_at="2026-11-04T00:00:00Z", state="merge-pending")
     request["mergeDelegation"] = {"state": "granted", "headSha": fixture.head, "baseBranch": "main", "version": 1}
     data = canonical()
     path.write_text(json.dumps(data))
-    assert not hasattr(mod, "gh_command")
+    assert not hasattr(registration, "gh_command")
     monkeypatch.setattr(observation, "_gh_json", provider.query)
     before = path.read_bytes()
-    assert not hasattr(mod, "process_merge_pending_request")
+    assert not hasattr(registration, "process_merge_pending_request")
     assert path.read_bytes() == before
 
 
@@ -467,8 +469,8 @@ def test_paginated_evidence_requires_complete_counts_and_unique_ids():
 def test_merge_evaluation_never_uses_observer_cached_dtos(tmp_path, monkeypatch, capsys):
     provider = Provider("pending")
     monkeypatch.setattr(observation, "gh_json", lambda _: pytest.fail("merge admission reused observer cache"))
-    monkeypatch.setattr(mod, "observe_workspace_result", lambda *_: pytest.fail("branch health used as merge approval"))
-    assert not hasattr(mod, "merge_check_summary")
+    monkeypatch.setattr(registration, "observe_workspace_result", lambda *_: pytest.fail("branch health used as merge approval"))
+    assert not hasattr(registration, "merge_check_summary")
     exercise_merge_entrypoints(tmp_path, monkeypatch, capsys, provider, "pending")
     assert provider.calls
 

@@ -1,4 +1,9 @@
-import { MODEL_WAIT_LABEL, type PiSessionElapsed } from "../../../shared/piSessionStatus";
+import {
+  CONNECTION_RECOVERY_LABELS,
+  MODEL_WAIT_LABEL,
+  type PiConnectionRecoveryPhase,
+  type PiSessionElapsed,
+} from "../../../shared/piSessionStatus";
 import type { PiToolExecution } from "../../../shared/piActivity";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import { SessionIndicatorSet } from "./SessionIndicatorSet";
@@ -7,6 +12,7 @@ import { ResponseMeasurementIndicators } from "./ResponseMeasurementIndicators";
 export function PiHarnessStatusBar({
   status,
   waitingForModel = false,
+  connectionRecovery,
   isCompacting,
   compactionLabel,
   currentModel,
@@ -23,6 +29,7 @@ export function PiHarnessStatusBar({
 }: {
   status: string;
   waitingForModel?: boolean;
+  connectionRecovery?: PiConnectionRecoveryPhase;
   isCompacting: boolean;
   compactionLabel: string | null;
   currentModel: string | null;
@@ -37,23 +44,28 @@ export function PiHarnessStatusBar({
   onOpenModelPicker: () => void;
   onOpenThinkingPicker: () => void;
 }) {
+  const dot =
+    isCompacting || connectionRecovery === "resuming"
+      ? "running"
+      : connectionRecovery === "waiting"
+        ? "disconnected"
+        : status;
   return (
     <div className="pi-status-bar">
       <div className="pi-status-primary">
         <span className="pi-status-label">
-          <span
-            className={`pi-status-dot ${isCompacting ? "running" : status}`}
-            aria-hidden="true"
-          />
+          <span className={`pi-status-dot ${dot}`} aria-hidden="true" />
           <span
             className="pi-status-text"
-            style={{ textTransform: waitingForModel ? "none" : undefined }}
+            style={{ textTransform: waitingForModel || connectionRecovery ? "none" : undefined }}
           >
             {isCompacting
               ? (compactionLabel ?? "Auto-compacting...")
-              : waitingForModel
-                ? MODEL_WAIT_LABEL
-                : status}
+              : connectionRecovery
+                ? CONNECTION_RECOVERY_LABELS[connectionRecovery]
+                : waitingForModel
+                  ? MODEL_WAIT_LABEL
+                  : status}
           </span>
         </span>
         {measurement || execution ? (

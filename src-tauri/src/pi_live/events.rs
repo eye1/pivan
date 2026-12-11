@@ -85,6 +85,8 @@ pub(crate) struct PiRpcEventPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) delay_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) transient_connection: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) file_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) diff_payload: Option<PiRpcDiffPayload>,
@@ -297,10 +299,6 @@ impl<R: Runtime> EventLoopEmitter<R> {
             PiRpcEvent::TurnEnd => self.handle_progress(
                 "turn_end".to_string(),
                 "Turn ended; awaiting Pi settlement".to_string(),
-                None,
-                None,
-                None,
-                None,
             ),
             PiRpcEvent::QueueUpdate {
                 steering_count,
@@ -319,13 +317,20 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 max_attempts,
                 delay_ms,
                 will_retry,
-            } => self.handle_progress(
-                event_type,
-                message,
-                attempt,
-                max_attempts,
-                delay_ms,
-                will_retry,
+                transient_connection,
+            } => self.emit(
+                "pi-rpc:progress",
+                PiRpcEventPayload {
+                    session_id: self.sid.clone(),
+                    event_type: Some(event_type),
+                    message: Some(message),
+                    attempt,
+                    max_attempts,
+                    delay_ms,
+                    will_retry,
+                    transient_connection: transient_connection.then_some(true),
+                    ..Default::default()
+                },
             ),
             PiRpcEvent::Response {
                 id,
@@ -387,14 +392,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
                     tool_call_acc,
                     pending_file_edits,
                 );
-                self.handle_progress(
-                    "model_output_end".into(),
-                    "Model output ended".into(),
-                    None,
-                    None,
-                    None,
-                    None,
-                );
+                self.handle_progress("model_output_end".into(), "Model output ended".into());
             }
             PiRpcEvent::Error {
                 message,
@@ -584,25 +582,13 @@ impl<R: Runtime> EventLoopEmitter<R> {
         );
     }
 
-    pub(super) fn handle_progress(
-        &self,
-        event_type: String,
-        message: String,
-        attempt: Option<usize>,
-        max_attempts: Option<usize>,
-        delay_ms: Option<u64>,
-        will_retry: Option<bool>,
-    ) {
+    pub(super) fn handle_progress(&self, event_type: String, message: String) {
         self.emit(
             "pi-rpc:progress",
             PiRpcEventPayload {
                 session_id: self.sid.clone(),
                 event_type: Some(event_type),
                 message: Some(message),
-                attempt,
-                max_attempts,
-                delay_ms,
-                will_retry,
                 ..Default::default()
             },
         );

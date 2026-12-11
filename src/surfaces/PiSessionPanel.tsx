@@ -28,7 +28,7 @@ import {
   harnessSessionEnded,
 } from "../store/slices/harnessSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
-import { selectPiStatuses } from "../features/session-interaction/state/piRpcSelectors";
+import { selectPiDisplayStatuses } from "../features/session-interaction/state/piRpcSelectors";
 import { selectLivePiRpcSessionId } from "../store/selectors/harnessSelectors";
 import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
 import { cockpitRailPanelSet, userCockpitShown } from "../store/slices/uiPrefsSlice";
@@ -165,7 +165,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const defaultPiThinkingLevel = useAppSelector(
     (s: RootState) => s.uiPrefs.defaultPiThinkingLevel ?? null,
   );
-  const piStatuses = useAppSelector(selectPiStatuses);
+  const piStatuses = useAppSelector(selectPiDisplayStatuses);
   const rpcSessionPaths = useAppSelector(selectSessionPaths);
   const registeredCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
   const rpcSessionIdByCockpitId = useAppSelector(

@@ -127,7 +127,8 @@ compact and streaming halves never split. Only Assistant is enabled by default; 
 choices are session-local and explicit filter changes reset the single pin to Latest.
 At least one filter of any kind stays enabled, even with no matching records. Each
 checkbox shows its captured count; counts are independent of filters and describe
-captured activity, not the saved-transcript Indicators total. The header carries only
+captured activity, not the saved-transcript Indicators total. Connection retry diagnostics are plain text under Assistant, with their own
+label and no streaming or history disclosure. The header carries only
 Previous, Next and Latest, which browse the enabled filtered list. Left and Right do
 the same as Previous and Next (Left older, Right newer) while Debug is active, without
 wrapping and with the same disabled boundaries; they yield to focused text, select,

@@ -20,7 +20,7 @@ pub(crate) struct LiveRecovery {
     pub(crate) sequence: u64,
     identity_epoch: u64,
     session_path: Option<String>,
-    connection_model: Option<(String, String)>,
+    connection_model: Option<(String, String, Option<String>)>,
     connection_path: Option<String>,
     timing_closed: bool,
     grouping: crate::pi_session_grouping::LiveGrouping,
@@ -108,7 +108,7 @@ impl LiveRecovery {
 
     pub(crate) fn invalidate_timing(&mut self) {
         self.identity_epoch = self.identity_epoch.saturating_add(1);
-        self.connection.policy.invalidate();
+        self.connection.invalidate();
         self.connection_model = None;
         self.connection_path = None;
         self.session_path = None;
@@ -118,7 +118,7 @@ impl LiveRecovery {
 
     pub(crate) fn update_grouping_context(&mut self, context: Option<PiRpcShellContextInput>) {
         if self.context != context {
-            self.connection.policy.invalidate();
+            self.connection.invalidate();
         }
         self.grouping.context(
             context.as_ref().and_then(|c| c.epic_id.clone()),
@@ -185,6 +185,13 @@ impl LiveRecovery {
         self.session_path.clone()
     }
 
+    pub(super) fn connection_lookup_host(&self) -> Option<String> {
+        if self.connection_path != self.session_path || self.timing_closed {
+            return None;
+        }
+        self.connection_model.as_ref()?.2.clone()
+    }
+
     pub(crate) fn command(&mut self, value: &Value) {
         if !self.auto_continue.command(value) {
             self.connection.command(value);
@@ -238,18 +245,20 @@ impl LiveRecovery {
                 .as_str()
                 .filter(|path| path.starts_with('/') && path.len() <= 4096)
                 .map(str::to_owned);
-            let model = value["data"]["model"]["provider"]
-                .as_str()
-                .zip(value["data"]["model"]["id"].as_str())
-                .map(|(provider, id)| (provider.to_owned(), id.to_owned()));
+            let model = connection_model(&value["data"]["model"]);
             if epoch == Some(self.identity_epoch) && path.is_some() && model.is_some() {
+                let binding_changed =
+                    self.connection_path != path || self.connection_model != model;
                 if (self.connection_path.is_some() && self.connection_path != path)
                     || (self.connection_model.is_some() && self.connection_model != model)
                 {
-                    self.connection.policy.invalidate();
+                    self.connection.invalidate();
                 }
                 self.connection_path = path.clone();
                 self.connection_model = model;
+                if binding_changed {
+                    self.connection.binding_observed();
+                }
             }
             self.session_path = path;
             if epoch == Some(self.identity_epoch) {
@@ -513,6 +522,14 @@ fn read_cut(
     Ok((recovery, cut))
 }
 
+fn connection_model(model: &Value) -> Option<(String, String, Option<String>)> {
+    Some((
+        model["provider"].as_str()?.into(),
+        model["id"].as_str()?.into(),
+        super::connection_recovery::model_host(model),
+    ))
+}
+
 pub(super) fn connection_inactive(
     state: &RpcGlobalState,
     session_id: &str,
@@ -522,10 +539,7 @@ pub(super) fn connection_inactive(
 ) -> Result<bool, String> {
     let (owner, cut) = read_cut(state, session_id, root, "get_state", false, &|| Ok(()))?;
     let live = identity.lock().map_err(|e| e.to_string())?;
-    let model = cut.data["model"]["provider"]
-        .as_str()
-        .zip(cut.data["model"]["id"].as_str())
-        .map(|(provider, id)| (provider.to_owned(), id.to_owned()));
+    let model = connection_model(&cut.data["model"]);
     if model.is_none() || model != live.connection_model {
         return Err("Connection recovery model is unconfirmed".into());
     }

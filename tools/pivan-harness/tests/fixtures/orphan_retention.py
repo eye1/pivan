@@ -23,7 +23,7 @@ def git(path, *args, date=None):
 
 
 def prepare(root):
-    from test_rh_kanban_remote_ci import canonical
+    from remote_ci_fixture import canonical
     from task_scratch import path_identity
     from task_worktree_owner import claim_new, registration, NAME
     root = root.resolve()

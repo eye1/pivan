@@ -68,7 +68,9 @@ Five columns, in order:
 
 ![Task details for a finished task: status, cost, execution time, task files and the pull request](images/task-details.webp)
 
-**Velocity** opens a chart of completed tasks by day or week, split by epic, with the median execution time.
+**Velocity** opens the Kanban analytics dashboard. Choose **Daily**, **Weekly** or **Monthly**, and use the period buttons to move through history. All three charts use the same period: Velocity shows completions by epic and median execution time, **Completed by type** covers the workspace, and **Completed by area** shows one epic at a time.
+
+The type and area charts show their eight most frequent categories and group the rest under **Other**. Open **Other** to see its members and totals, or **Bucket details** for counts by date. Tasks without a classification count as **Unclassified**.
 
 ![Completed tasks per week and median execution time](images/kanban-analytics.webp)
 

@@ -1,14 +1,14 @@
+import remote_ci_receipt_compat as compat
+import remote_ci_registration as registration
 from fixtures.retained_ci_contract import retained_contract_passed
 import copy
 import json
 from unittest.mock import patch
 
 import pytest
-import test_rh_kanban_remote_ci as remote
 from fixtures import real_ci_incidents, workflow_startup
 import remote_ci_observation as observation
 
-mod = remote.mod
 FAILED = 39450892732
 REPAIR = 39453555508
 
@@ -20,7 +20,7 @@ def query_for(data):
 def proof_fixture(path):
     before = json.loads(path.read_text())
     request = before['remoteCi']['activeRequests'][0]
-    action, updated, proof = mod.observe_request(request, history=before['remoteCi']['runHistory'])
+    action, updated, proof = observation.observe_request(request, history=before['remoteCi']['runHistory'])
     after = copy.deepcopy(before)
     if action == 'success-cleared':
         after['remoteCi']['activeRequests'] = []
@@ -45,11 +45,11 @@ def test_startup_repair_preserves_id_raw_failure_controls_and_registration(tmp_p
         success = next(h for h in after['remoteCi']['runHistory'] if h['conclusion'] == 'success')
         assert success['runId'] == REPAIR and success['requestIds'] == [request['requestId']]
         assert [j['name'] for j in success['checks']] == ['unit']
-        assert retained_contract_passed(mod, after, request)
+        assert retained_contract_passed(after, request)
         assert query.call_count < 50
         path.write_text(json.dumps(after))
         settled = path.read_bytes()
-        assert not mod.upsert_request(path, request)['changed']
+        assert not registration.upsert_request(path, request)['changed']
         assert path.read_bytes() == settled
 
 
@@ -95,7 +95,7 @@ def test_startup_unproven_repair_stays_failed(tmp_path, fault):
     if fault in ('unknown-required','observed-failure'):
         if fault == 'unknown-required':
             request['requiredChecks']=['unproven']
-            old=request['requestId']; request['requestId']=mod.deterministic_request_id(request)
+            old=request['requestId']; request['requestId']=compat.deterministic_request_id(request)
             for h in data['contracts']['T1378']['remoteCi']['runHistory']:
                 h['requestIds']=[request['requestId'] if rid==old else rid for rid in h['requestIds']]
         else:
@@ -118,20 +118,20 @@ def test_fallback_binding_is_generic_and_conflicting_enrollment_refuses(fault):
     if fault == 'name': request['workflow']['name']='Foreign'
     if fault == 'path': request['workflow']['path']='.github/workflows/foreign.yml'
     if fault == 'unbound': request['workflow']['path']=None
-    request['requestId']=mod.deterministic_request_id(request)
+    request['requestId']=compat.deterministic_request_id(request)
     run=next(response['data'][-1] for key,response in data['responses'].items() if json.loads(key)[:2]==['run','list'] and '--branch' in json.loads(key) and json.loads(key)[json.loads(key).index('--branch')+1]=='main')
     if fault == 'manifest-zero': run['workflowDatabaseId']=0
     if fault == 'manifest-bool': run['workflowDatabaseId']=True
     if fault == 'unrelated-name': run['workflowName']='Other'
     with patch.object(observation,'_gh_json',side_effect=query_for(data)):
-        assert mod.replacement_run_matches_request(request,run) == (fault is None)
+        assert observation.replacement_run_matches_request(request,run) == (fault is None)
 
 
 def test_renamed_workflow_is_not_an_incident_allowlist(tmp_path):
     data=json.loads(json.dumps(workflow_startup.load()).replace('Validate','Build pipeline').replace('validate.yml','build-pipeline.yaml'))
     remote_ci=data['contracts']['T1378']['remoteCi']
     request=remote_ci['activeRequests'][0]
-    old=request['requestId']; request['requestId']=mod.deterministic_request_id(request)
+    old=request['requestId']; request['requestId']=compat.deterministic_request_id(request)
     for receipt in remote_ci['runHistory']:
         receipt['requestIds']=[request['requestId'] if rid==old else rid for rid in receipt['requestIds']]
     task=workflow_startup.setup(tmp_path,dataset=data)['T1378']
@@ -146,12 +146,12 @@ def test_retained_startup_coverage_rebinds_complete_provider_proof(tmp_path):
     with patch.object(observation,'_gh_json',side_effect=query_for(data)):
         action, _, after = proof_fixture(task/'kanban.json')
         assert action == 'success-cleared'
-        assert retained_contract_passed(mod, after,request)
+        assert retained_contract_passed(after,request)
     for key,response in data['responses'].items():
         if 'jobs?' in json.loads(key)[-1] and str(FAILED) in json.loads(key)[-1]:
             response['data']['total_count']=1
     with patch.object(observation,'_gh_json',side_effect=query_for(data)):
-        assert not retained_contract_passed(mod, after,request)
+        assert not retained_contract_passed(after,request)
 
 
 def test_later_original_revision_failure_cannot_borrow_earlier_repair(tmp_path):
@@ -196,5 +196,5 @@ def test_startup_pure_proof_cannot_overwrite_concurrent_control_write(tmp_path):
         return query_for(data)(args)
     request = json.loads(path.read_text())['remoteCi']['activeRequests'][0]
     with patch.object(observation,'gh_json',side_effect=query):
-        assert mod.observe_request(request)[0] == 'success-cleared'
+        assert observation.observe_request(request)[0] == 'success-cleared'
     assert json.loads(path.read_text())['handoffEvidence']=='concurrent control'

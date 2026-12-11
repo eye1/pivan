@@ -1,12 +1,11 @@
+import remote_ci_receipt_compat as compat
 import copy
 import json
 
 import pytest
-import test_rh_kanban_remote_ci as remote
 from fixtures.stranded_ci_workspace import stranded
 import remote_ci_attempts as attempts
 
-mod = remote.mod
 
 
 def sequence(tmp_path, *, covered=False):
@@ -20,7 +19,7 @@ def sequence(tmp_path, *, covered=False):
     original_job = {"name": heavy, "status": "completed", "conclusion": "cancelled",
                     "detailsUrl": old["url"] + "/job/1000"}
     request.update(requiredChecks=[], state="failed")
-    request["requestId"] = mod.deterministic_request_id(request)
+    request["requestId"] = compat.deterministic_request_id(request)
     request["lastObservation"].update(conclusion="cancelled", checks=[original_job])
     original = metadata["remoteCi"]["runHistory"][0]
     original.update(attempt=1, conclusion="cancelled", checks=[original_job], requestIds=[request["requestId"]])

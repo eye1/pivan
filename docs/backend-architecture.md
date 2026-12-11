@@ -640,12 +640,10 @@ filesystem, thread or lock type enters the application contracts.
   nonfatal and bounded stderr/UI diagnostics retain the last complete record; a later
   successful rename updates it. There are no timers, retry queue, on-resume comparison
   or freshness guarantees. This producer neither renames Pi nor restores task authority.
-- **Connection recovery:** the native registry owns finite all-open-session
-  [wake/network continuation](integration-event-sources.md#wake-and-connectivity-recovery).
-  Correlated inactive reads preserve frontend attachment priority; the effect boundary
-  retains the existing process/leases and checks generation, history/model and fresh
-  task authority before one explicitly automatic prompt. It never records operator
-  consent or launches a replacement process.
+- **Connection recovery:** the domain owns classification and admission/backoff; the
+  native registry owns the open-session [wake/path/host lookup effects](integration-event-sources.md#wake-and-connectivity-recovery).
+  Correlated reads preserve frontend attachment priority; the existing same-session
+  prompt boundary retains process/lease, history/model and fresh task authority checks.
 - **Resources:** idle still retains admission. Explicit close removes the handle,
   invalidates channels/signals the child and removes numeric cockpit registration;
   Drop removes shell context, managed-Python shim and session-owned image copies.

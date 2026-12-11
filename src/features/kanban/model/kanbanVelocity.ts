@@ -132,26 +132,14 @@ export function deriveKanbanVelocity(
     epicColors.set(epic.id, VELOCITY_COLORS[epicIndex % VELOCITY_COLORS.length]);
 
     for (const task of epic.tasks) {
-      if (!isVelocityEligibleTask(task)) {
-        continue;
-      }
-
-      const completedAt = parseCompletionDate(task.completedAt);
-      if (!completedAt) {
+      const completedAt = readKanbanCompletion(task, safeNow);
+      if (completedAt === null) continue;
+      if (completedAt === "undated") {
         unbucketedDoneCount += 1;
         continue;
       }
 
-      if (completedAt.getTime() > safeNow.getTime()) {
-        continue;
-      }
-
-      const key =
-        mode === "monthly"
-          ? dateKey(addMonths(completedAt, 0))
-          : mode === "weekly"
-            ? dateKey(startOfWeek(completedAt))
-            : dateKey(completedAt);
+      const key = kanbanCompletionBucketKey(completedAt, mode);
       if (mode === "daily" && key >= rollingLookbackStartKey && key <= last.key) {
         rollingSamples.push({
           key,
@@ -252,10 +240,9 @@ export function deriveTaskExecutionTimeDurationMs(
   task: TaskSummary,
   now: Date = new Date(),
 ): number | null {
-  if (!isVelocityEligibleTask(task) || !Number.isFinite(now.getTime())) return null;
-  const completedAt = parseCompletionDate(task.completedAt);
-  if (!completedAt || completedAt.getTime() > now.getTime()) return null;
-  return deriveExecutionTimeDurationMs(task, completedAt);
+  if (!Number.isFinite(now.getTime())) return null;
+  const completedAt = readKanbanCompletion(task, now);
+  return completedAt instanceof Date ? deriveExecutionTimeDurationMs(task, completedAt) : null;
 }
 
 export function formatTaskDetailsExecutionTime(durationMs: number | null): string | null {
@@ -350,14 +337,19 @@ function median(values: number[]): number | null {
   return (lower + upper) / 2;
 }
 
-function isVelocityEligibleTask(task: TaskSummary): boolean {
-  return Boolean(task.statusText?.trimStart().startsWith("✅"));
+export function readKanbanCompletion(task: TaskSummary, now: Date): Date | "undated" | null {
+  if (!task.statusText?.trimStart().startsWith("✅")) return null;
+  const value = task.completedAt?.trim();
+  if (!value) return "undated";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "undated";
+  return date <= now ? date : null;
 }
 
-function parseCompletionDate(value: string | null | undefined): Date | null {
-  if (!value?.trim()) return null;
-  const parsed = new Date(value.trim());
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+export function kanbanCompletionBucketKey(date: Date, mode: KanbanVelocityMode): string {
+  if (mode === "monthly") return dateKey(addMonths(date, 0));
+  if (mode === "weekly") return dateKey(startOfWeek(date));
+  return dateKey(date);
 }
 
 function deriveExecutionTimeDurationMs(task: TaskSummary, completedAt: Date): number | null {
@@ -375,9 +367,8 @@ function historyMaxOffset(
   let oldest: Date | null = null;
   for (const epic of workspace?.epics ?? []) {
     for (const task of epic.tasks) {
-      if (!isVelocityEligibleTask(task)) continue;
-      const date = parseCompletionDate(task.completedAt);
-      if (date && date <= now && (!oldest || date < oldest)) oldest = date;
+      const date = readKanbanCompletion(task, now);
+      if (date instanceof Date && (!oldest || date < oldest)) oldest = date;
     }
   }
   if (!oldest) return 0;
