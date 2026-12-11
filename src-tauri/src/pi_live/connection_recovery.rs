@@ -450,6 +450,8 @@ pub(super) fn fixture_hint<R: Runtime>(
             })
             .map_err(|error| error.to_string());
     }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
     hint(code);
     Ok(())
 }
