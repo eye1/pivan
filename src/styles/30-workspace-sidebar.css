@@ -707,34 +707,6 @@
   opacity: 0.55;
 }
 
-.cockpit-launch-btn {
-  padding: 4px 10px;
-  font-size: 11px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 20px;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: 140ms ease;
-  flex-shrink: 0;
-}
-
-.cockpit-launch-btn:hover {
-  background: var(--bg-surface-2);
-  border-color: var(--border-strong);
-  color: var(--text-main);
-}
-
-.cockpit-launch-btn.open {
-  background: var(--bg-surface-2);
-  border-color: var(--border-strong);
-  color: var(--text-soft);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-
 .sidebar-show-toggle {
   flex-shrink: 0;
   width: 12px;

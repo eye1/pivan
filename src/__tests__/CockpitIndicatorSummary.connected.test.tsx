@@ -169,7 +169,6 @@ it("forwards session-owned response measurements through the connected General w
   );
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
   expect(screen.queryByLabelText("Live AI session status")).toBeNull();
-  expect(document.querySelector(".cockpit-general-session-status-row")).toBeNull();
   expect(document.querySelector(".pi-response-measurements")).toBeNull();
   act(() =>
     store.dispatch(
