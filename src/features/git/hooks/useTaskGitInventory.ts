@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 import { createComparisonContextSelector } from "../state/gitSelectors";
-import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/hooks";
+import { observeComparisonAcquisition } from "../state/comparisonAcquisition";
 import {
   gitDetailsOpened,
   gitDetailsClosed,
@@ -9,7 +10,6 @@ import {
 import {
   loadAllGitStatus,
   readDetailsGitInventory,
-  readTaskComparisons,
   readTaskComparisonContent,
 } from "../state/gitThunks";
 import {
@@ -30,6 +30,7 @@ export function useTaskComparisons(
   contentActive = active,
 ) {
   const dispatch = useAppDispatch();
+  const store = useAppStore();
   const generation = useAppSelector((state) => state.git.workspaceGeneration);
   const workspaceRoot = useAppSelector((state) => state.git.workspaceRoot);
   const association = JSON.stringify(
@@ -40,15 +41,15 @@ export function useTaskComparisons(
   const contextId = JSON.stringify([generation, workspaceRoot, taskPath, association]);
   const selectContext = useMemo(() => createComparisonContextSelector(), []);
   const context = useAppSelector((state) => selectContext(state, contextId));
-  const requestedEpoch = useRef<{ contextId: string; epoch: number } | null>(null);
-  const queuedAt = useRef<{ contextId: string; at: number } | null>(null);
   useEffect(() => {
     if (!taskPath) return;
     dispatch(comparisonOpened({ contextId, taskPath }));
+    const stop = observeComparisonAcquisition(store, contextId, JSON.parse(association));
     return () => {
       dispatch(comparisonClosed(contextId));
+      stop();
     };
-  }, [dispatch, contextId, taskPath]);
+  }, [dispatch, store, contextId, taskPath, association]);
   useEffect(() => {
     if (taskPath) dispatch(comparisonVisibilityChanged({ contextId, active }));
   }, [dispatch, contextId, active, taskPath]);
@@ -60,33 +61,6 @@ export function useTaskComparisons(
     }
     previousContentVisibility.current = { contextId, contentActive };
   }, [dispatch, contextId, taskPath, contentActive]);
-  useEffect(() => {
-    if (
-      !active ||
-      !context ||
-      context.requestId ||
-      context.targetRequestId ||
-      context.contentRequestId
-    )
-      return;
-    const epoch = context.invalidationRevision;
-    const previous = requestedEpoch.current;
-    if (previous?.contextId === contextId && previous.epoch === epoch) return;
-    if (queuedAt.current?.contextId !== contextId) queuedAt.current = { contextId, at: Date.now() };
-    const delay = Math.max(0, Math.min(50, 250 - (Date.now() - queuedAt.current.at)));
-    const timer = window.setTimeout(() => {
-      queuedAt.current = null;
-      requestedEpoch.current = { contextId, epoch };
-      void dispatch(
-        readTaskComparisons({
-          contextId,
-          roots: JSON.parse(association),
-          refreshTarget: context.refreshTarget,
-        }),
-      );
-    }, delay);
-    return () => window.clearTimeout(timer);
-  }, [dispatch, contextId, association, context, active]);
   const refresh = useCallback(() => {
     dispatch(comparisonRefreshRequested(contextId));
   }, [dispatch, contextId]);

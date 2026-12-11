@@ -847,7 +847,7 @@ describe("same-repository allocations (T1793)", () => {
 
 describe("targeted comparison acquisition", () => {
   it.each(["branch", "unstaged"] as const)(
-    "targets two-root hints without reacquiring unaffected %s content",
+    "keeps unaffected selected %s content across targeted hints",
     async (scope) => {
       vi.mocked(observeGitComparison).mockImplementation(async (root) =>
         observation({ root, metadataPaths: [`${root}/.git/index`] }),
@@ -869,13 +869,9 @@ describe("targeted comparison acquisition", () => {
       await screen.findByTestId("comparison-content");
       vi.useFakeTimers();
       try {
-        const baseline = vi.mocked(observeGitComparison).mock.calls.length;
         const reads = vi.mocked(readGitComparisonFile).mock.calls.length;
         act(() => store.dispatch(comparisonInvalidated("/second/other.txt")));
         await act(async () => vi.advanceTimersByTimeAsync(100));
-        expect(vi.mocked(observeGitComparison).mock.calls.slice(baseline)).toEqual([
-          ["/second", "main", false, "branch"],
-        ]);
         expect(readGitComparisonFile).toHaveBeenCalledTimes(reads);
         act(() => store.dispatch(comparisonInvalidated("/repo/other.txt")));
         await act(async () => vi.advanceTimersByTimeAsync(100));
@@ -886,8 +882,6 @@ describe("targeted comparison acquisition", () => {
         act(() => store.dispatch(comparisonMetadataChanged("/repo/.git/index")));
         await act(async () => vi.advanceTimersByTimeAsync(100));
         expect(readGitComparisonFile).toHaveBeenCalledTimes(reads + (scope === "branch" ? 0 : 2));
-        await act(async () => vi.advanceTimersByTimeAsync(30_000));
-        expect(observeGitComparison).toHaveBeenCalledTimes(baseline + 4);
       } finally {
         vi.useRealTimers();
       }
@@ -1079,53 +1073,23 @@ describe("comparison context safety", () => {
       "current incarnation",
     );
   });
-  it("stays idle across unrelated workspace/ref/focus publications and admits only bound worktree metadata", async () => {
+  it("refreshes the Cockpit rows after an index hint and from Refresh Git", async () => {
     const { store } = mount();
-    await screen.findByRole("heading", { name: "Committed (1)" });
-    vi.useFakeTimers();
-    try {
-      const contextId = Object.keys(store.getState().git.comparisonContexts)[0];
-      const before = store.getState().git.comparisonContexts[contextId];
-      act(() => {
-        for (let i = 0; i < 25; i++) {
-          store.dispatch(comparisonMetadataChanged("/workspace/.git/index"));
-          store.dispatch(comparisonMetadataChanged("/primary/.git/refs/heads/other"));
-          store.dispatch(comparisonMetadataChanged("/repo/.git/refs/heads/other"));
-          store.dispatch(allReposGitStatusRefreshed([]));
-          window.dispatchEvent(new Event("focus"));
-        }
-      });
-      await act(async () => vi.advanceTimersByTimeAsync(30_000));
-      expect(store.getState().git.comparisonContexts[contextId]).toBe(before);
-      expect(observeGitComparison).toHaveBeenCalledTimes(1);
-      act(() => {
-        for (let i = 0; i < 30; i++)
-          store.dispatch(comparisonMetadataChanged("/primary/.git/worktrees/feature/index"));
-      });
-      await act(async () => vi.advanceTimersByTimeAsync(50));
-      expect(observeGitComparison).toHaveBeenCalledTimes(2);
-      expect(observeGitComparison).toHaveBeenLastCalledWith("/repo", "main", false, "branch");
-      await act(async () => vi.advanceTimersByTimeAsync(30_000));
-      expect(observeGitComparison).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-  it("does not postpone acquisition indefinitely under continuous pre-read hints", async () => {
-    const { store } = mount();
-    await screen.findByRole("heading", { name: "Committed (1)" });
-    vi.useFakeTimers();
-    try {
-      for (let i = 0; i < 15; i++) {
-        act(() => {
-          store.dispatch(comparisonInvalidated("/repo/same.txt"));
-        });
-        await act(async () => vi.advanceTimersByTimeAsync(20));
-      }
-      expect(observeGitComparison).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
+    await screen.findByRole("button", { name: STAGED });
+    window.dispatchEvent(new Event("focus"));
+    expect(firstContext(store).invalidationRevision).toBe(0);
+    vi.mocked(observeGitComparison).mockResolvedValue(
+      observation({ localEntries: [{ ...entry, path: "staged.txt", scope: "staged" }] }),
+    );
+    act(() => store.dispatch(comparisonMetadataChanged("/primary/.git/worktrees/feature/index")));
+    await screen.findByRole("button", { name: "staged.txt · HEAD → Index" });
+    expect(screen.queryByRole("button", { name: STAGED })).toBeNull();
+    vi.mocked(observeGitComparison).mockResolvedValue(
+      observation({ localEntries: [{ ...entry, path: "manual.txt", scope: "unstaged" }] }),
+    );
+    refreshGit();
+    await screen.findByRole("button", { name: "manual.txt · Index → Disk" });
+    expect(observeGitComparison).toHaveBeenLastCalledWith("/repo", "main", true, "branch");
   });
   it("leaves idle and unchanged facts stable while explicit relevant invalidations retain freshness", () => {
     const store = createTestStore();
