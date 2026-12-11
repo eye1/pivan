@@ -426,14 +426,6 @@
   grid-column: 1 / -1;
 }
 
-.kanban-detail-field-medium {
-  grid-column: span 2;
-}
-
-.kanban-detail-content-kanban .kanban-detail-field-medium {
-  grid-column: 1 / -1;
-}
-
 .kanban-detail-grid dt {
   color: var(--text-dim, var(--text-soft));
   font-size: 9.5px;
@@ -1280,12 +1272,6 @@
 
   .kanban-detail-scroll {
     max-height: 240px;
-  }
-}
-
-@media (max-width: 760px) {
-  .kanban-detail-field-medium {
-    grid-column: 1 / -1;
   }
 }
 

@@ -158,6 +158,8 @@ Review guidance meaning separately from machine-observable path/schema/navigatio
 
 **Docs-only changes** use formatting or targeted Prettier, `git diff --check`, Markdown link/anchor/stale-reference checks, and release-note validation when a fragment is added. Record skipped source, local-full-profile and nightly-only jobs as not applicable, not as passed.
 
+For frontend test placement, fixtures and assertions, follow [Frontend testing](frontend-testing.md).
+
 Useful targeted commands from the repo root:
 
 ```bash
