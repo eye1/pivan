@@ -1,17 +1,20 @@
-import importlib.util
 from pathlib import Path
 import sys
 
 AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
+if str(AGENT) not in sys.path:
+    sys.path.insert(0, str(AGENT))
+
+from task_index_checklist import read_checklist_state
+from task_index_rules import (
+    TASK_TABLE_HEADER, TASK_TABLE_SEPARATOR, format_task_index_row, insert_task_row, make_progress_bar,
+)
 
 
-def load_sync():
-    if str(AGENT) not in sys.path:
-        sys.path.insert(0, str(AGENT))
-    spec = importlib.util.spec_from_file_location("ready_fixture_sync", AGENT / "rh-sync-progress.py")
-    sync = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(sync)
-    return sync
+def checklist_index_row(task):
+    _, status, pct = read_checklist_state(task / "checklist.md")
+    task_id = task.name.split("-", 1)[0]
+    return format_task_index_row(task.name, task_id, make_progress_bar(pct), status)
 
 
 def finalize(task):
@@ -35,13 +38,12 @@ Exercise verified background handoff without a provider or operator workspace mu
 """)
     (task / "plan.md").write_text("← [checklist](checklist.md)\n\n# Plan\n\nProduce isolated evidence; no source or production changes.\n")
     (task / "trace.md").write_text("← [checklist](checklist.md)\n\n# Trace\n\nCreation complete; all creator writes end before handoff.\n")
-    sync = load_sync()
-    row = sync.format_task_index_row(task, task_id, sync.make_progress_bar(0), "🟡 Not started")
+    row = checklist_index_row(task)
     index = task.parent / "INDEX.md"
     lines = index.read_text().splitlines() if index.exists() else [
-        "# Index", "", sync.TASK_TABLE_HEADER, sync.TASK_TABLE_SEPARATOR,
+        "# Index", "", TASK_TABLE_HEADER, TASK_TABLE_SEPARATOR,
     ]
-    lines, inserted = sync.insert_task_row(lines, task_id, row)
+    lines, inserted = insert_task_row(lines, task_id, row)
     if inserted:
         index.write_text("\n".join(lines) + "\n")
     return task
