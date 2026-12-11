@@ -54,7 +54,6 @@ const EMPTY_ACTIVITY_LOG: PiRpcActivityEntry[] = [];
 
 type PiStatusMap = Record<string, string>;
 
-let lastPiStatuses: PiStatusMap | null = null;
 const lastPiSessionStatusSnapshotsBySessionId = new Map<string, PiSessionStatusSnapshot>();
 
 function samePiStatusMap(a: PiStatusMap, b: PiStatusMap): boolean {
@@ -75,6 +74,7 @@ function samePiSessionStatusSnapshot(
   return (
     a.status === b.status &&
     a.waitingForModel === b.waitingForModel &&
+    a.connectionRecovery === b.connectionRecovery &&
     a.currentModel === b.currentModel &&
     a.contextWindow === b.contextWindow &&
     a.currentThinkingLevel === b.currentThinkingLevel &&
@@ -89,20 +89,23 @@ function samePiSessionStatusSnapshot(
   );
 }
 
-export const selectPiStatuses = createSelector(
-  [selectPiRpcSessions],
-  (sessions): Record<string, string> => {
-    const map: PiStatusMap = {};
-    for (const [sid, session] of Object.entries(sessions)) {
-      map[sid] = session.status;
-    }
-    if (lastPiStatuses && samePiStatusMap(lastPiStatuses, map)) {
-      return lastPiStatuses;
-    }
-    lastPiStatuses = map;
-    return map;
-  },
-);
+function createPiStatusSelector(display = false) {
+  return createSelector(
+    [selectPiRpcSessions],
+    (sessions): PiStatusMap => {
+      const map: PiStatusMap = {};
+      for (const [sid, session] of Object.entries(sessions)) {
+        const recovery = display ? session.connectionRecovery : undefined;
+        map[sid] = recovery === "waiting" ? "waiting for network" : (recovery ?? session.status);
+      }
+      return map;
+    },
+    { memoizeOptions: { resultEqualityCheck: samePiStatusMap } },
+  );
+}
+
+export const selectPiStatuses = createPiStatusSelector();
+export const selectPiDisplayStatuses = createPiStatusSelector(true);
 
 function activityLogForSession(state: RootState, sessionId: string | null): PiRpcActivityEntry[] {
   if (!sessionId) return EMPTY_ACTIVITY_LOG;
@@ -130,6 +133,7 @@ export function selectPiSessionStatusSnapshotForSession(
   if (!session) return EMPTY_PI_SESSION_STATUS_SNAPSHOT;
   const snapshot: PiSessionStatusSnapshot = {
     status: session.status ?? "disconnected",
+    ...(session.connectionRecovery ? { connectionRecovery: session.connectionRecovery } : {}),
     waitingForModel: Boolean(
       session.isConnected &&
       session.isRunning &&

@@ -17,6 +17,7 @@ export interface SessionFacts {
     messageId?: string;
     failure?: string | null;
     outcomeKey?: string;
+    transientConnection?: boolean;
   }): void;
   questionReceived(payload: {
     sessionId: string;
@@ -33,11 +34,18 @@ export interface SessionFacts {
     sessionId: string;
     message: string;
     affectsOutcome?: boolean;
+    debugOnly?: boolean;
   }): void;
   textReceived(payload: { sessionId: string; delta: string }): void;
   thinkingEnded(payload: string): void;
   thinkingReceived(payload: { sessionId: string; delta: string }): void;
-  statusReceived(payload: { sessionId: string; status: string; running?: boolean }): void;
+  statusReceived(payload: {
+    sessionId: string;
+    status: string;
+    running?: boolean;
+    debugOnly?: boolean;
+    connectionRecovery?: "waiting" | "resuming" | "cleared" | "fallback";
+  }): void;
   toolCallUpdate(payload: { sessionId: string; id: string; name: string; input: string }): void;
   toolOutputUpdated(payload: {
     sessionId: string;

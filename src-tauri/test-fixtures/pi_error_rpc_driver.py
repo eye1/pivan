@@ -12,6 +12,13 @@ from datetime import datetime, timezone
 
 QUOTA = "You have hit your ChatGPT usage limit (plus plan). Try again in ~2624 min."
 AUTH = "Provided authentication token is expired."
+CONNECTION_FAILURES = {
+    "claude-code": (
+        "connection lost before a response (getaddrinfo ENOTFOUND api.anthropic.com)",
+        "stream ended before message_stop (relay failure: read ECONNRESET, capture incomplete, native retries denied 2)",
+    ),
+    "openai": ("OpenAI request failed: fetch failed", "OpenAI stream closed: read ECONNRESET"),
+}
 
 
 def prepare(root):
@@ -61,6 +68,13 @@ def rpc():
     queue = {"steering": [], "followUp": []}
     model = {"id": "smoke", "provider": "fixture", "name": "Protocol fixture (no provider)", "contextWindow": 200000, "maxTokens": 4096, "reasoning": True, "input": ["text"], "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}
 
+    provider_path = root / "connection-provider"
+    lookup_provider = provider_path.read_text().strip() if provider_path.is_file() else None
+    if lookup_provider in CONNECTION_FAILURES:
+        (root / "connection-lookup-fixture").touch()
+        base_url = "process://claude-code" if lookup_provider == "claude-code" else "https://openai.t2087.invalid/v1"
+        model.update(provider=lookup_provider, baseUrl=base_url)
+
     if context_usage:
         model["contextWindow"] = 500000
 
@@ -103,7 +117,7 @@ def rpc():
     def assistant(error=None):
         if context_usage and not error:
             state["contextPct"] = 17
-        message = {"role": "assistant", "content": [] if error else [{"type": "text", "text": "Recovery succeeded; session is idle."}], "api": "openai-responses", "provider": "fixture", "model": "smoke", "stopReason": "error" if error else "stop", "timestamp": time.time_ns() // 1000000, "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}}
+        message = {"role": "assistant", "content": [] if error else [{"type": "text", "text": "Recovery succeeded; session is idle."}], "api": "openai-responses", "provider": model["provider"], "model": model["id"], "stopReason": "error" if error else "stop", "timestamp": time.time_ns() // 1000000, "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}}
         if error:
             message["errorMessage"] = error
         emit({"type": "message_end", "message": message})
@@ -181,8 +195,26 @@ def rpc():
         emit({"type": "agent_start"})
         emit({"type": "turn_start"})
         if message.startswith("Automatic connection recovery:"):
-            time.sleep(0.02)
+            if lookup_provider in CONNECTION_FAILURES:
+                deadline = time.monotonic() + 90
+                while not (root / f"connection-release-{lookup_provider}").is_file() and time.monotonic() < deadline:
+                    if cancelled.wait(0.05):
+                        break
+            else:
+                time.sleep(0.02)
             attempt = assistant("terminated: read ECONNRESET" if (root / "connection-auto-fail").exists() else None)
+            emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
+            state["active"] = False
+            emit({"type": "agent_settled"})
+            return
+        if message == "connection-lookup" and lookup_provider in CONNECTION_FAILURES:
+            first, final = CONNECTION_FAILURES[lookup_provider]
+            time.sleep(0.02)
+            assistant(first)
+            emit({"type": "auto_retry_start", "errorMessage": first, "attempt": 1, "maxAttempts": 3, "delayMs": 2000})
+            time.sleep(0.02)
+            attempt = assistant(final)
+            emit({"type": "auto_retry_end", "success": False, "finalError": final})
             emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
             state["active"] = False
             emit({"type": "agent_settled"})

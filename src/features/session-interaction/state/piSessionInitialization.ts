@@ -7,6 +7,7 @@ import {
 } from "../../../shared/piSessionStatus";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 import { applyPiRpcStatusSnapshot } from "./piRpcStatusSnapshot";
+import { clearConnectionRecovery } from "./piSessionPresentationState";
 import { freezeSessionTiming, observeTiming } from "./piSessionTimingState";
 import { resetActivityIdentity } from "./piSessionActivityRangeState";
 import { resetQueuedInput } from "./piOperatorInputState";
@@ -38,6 +39,7 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
   const session = state.sessions[sid];
   state.connectionSequence = (state.connectionSequence ?? 0) + 1;
   session.connectionGeneration = state.connectionSequence;
+  clearConnectionRecovery(session);
   resetActivityIdentity(session);
   session.activityRuntimeSessionId = undefined;
   session.pendingInputId = undefined;
@@ -58,6 +60,7 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
 }
 
 export function disconnectSession(session: PiRpcSessionState) {
+  clearConnectionRecovery(session);
   session.activityHistoryRequest = undefined;
   session.pendingInputId = undefined;
   resetQueuedInput(session);
@@ -141,6 +144,7 @@ export function replaceSessionPath(
   preserveActivityRange = false,
 ) {
   if (session.activeSessionPath !== sessionPath) {
+    clearConnectionRecovery(session);
     if (session.activityHistoryRequest?.sessionPath !== sessionPath)
       session.activityHistoryRequest = undefined;
     session.contextGeneration = (session.contextGeneration ?? 0) + 1;

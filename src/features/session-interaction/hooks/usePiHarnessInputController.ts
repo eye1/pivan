@@ -56,6 +56,7 @@ interface UsePiHarnessInputControllerArgs {
   inputRef: MutableRefObject<HTMLTextAreaElement | null>;
   compactionRequests?: CompactionRequestTracker;
   isRunning: boolean;
+  isRecoveringConnection?: boolean;
   session?: Parameters<typeof useQueuedInput>[0]["session"];
   canSend?: boolean;
   isCompacting: boolean;
@@ -77,6 +78,7 @@ export function usePiHarnessInputController({
   inputRef,
   compactionRequests,
   isRunning,
+  isRecoveringConnection = false,
   session,
   canSend = true,
   isCompacting,
@@ -489,7 +491,7 @@ export function usePiHarnessInputController({
         const hasWindowSelection = Boolean(window.getSelection()?.toString());
         if (hasInputSelection || hasWindowSelection) return;
         event.preventDefault();
-        if (isRunning || isCompacting) {
+        if (isRunning || isCompacting || isRecoveringConnection) {
           void piRpcSendAbort(sessionId);
           dispatch(turnAborted(sessionId));
           return;
@@ -504,7 +506,7 @@ export function usePiHarnessInputController({
       if (event.key === "Escape") {
         event.preventDefault();
         if (cancelQueued()) return;
-        if (isRunning) {
+        if (isRunning || isRecoveringConnection) {
           void piRpcSendAbort(sessionId);
           dispatch(turnAborted(sessionId));
         }
@@ -528,6 +530,7 @@ export function usePiHarnessInputController({
       handleSend,
       inputText,
       isCompacting,
+      isRecoveringConnection,
       isRunning,
       pendingImageAttachments,
       sessionId,

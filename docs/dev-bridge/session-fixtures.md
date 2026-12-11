@@ -106,17 +106,27 @@ and completes. Inspect Session status and retained original error, and count
 `workspace.parent/requests.jsonl`; history path and fixture PID must stay unchanged.
 
 `connection-offline` adds unavailable-at-wake then a delayed restoration hint. Assert
-Waiting, then actual continuation, including while another session tab is active.
-Creating `workspace.parent/connection-auto-fail` makes the one automatic attempt
-fail transiently too; assert manual fallback and no second continuation, then remove
-only that fixture-owned marker when switching scenarios.
-`connection-healthy`, `connection-stopped` and `connection-question` exercise adjacent
-successful, aborted and question-wait exclusions: no automatic prompt. Task authority,
-Stop/Pause/gates, uncertain transport and races additionally use connected native
-regressions through the same admission/write owner. Keep simulated availability and
-provider facts distinct from native notification wiring, actual OS wake and real
-provider behavior. Capture and inspect the changed/adjacent Session rendering using
-the common evidence recipe.
+waiting and then one continuation, including while another session tab is active.
+`connection-auto-fail` beside the workspace makes a continuation fail transiently;
+it returns to waiting and cannot continue again without a fresh signal and backoff.
+`connection-healthy`, `connection-stopped`, `connection-question` and `auth` check
+successful, aborted, question-wait and non-connection cases: no automatic prompt.
+
+For lookup-only recovery, set `workspace.parent/connection-provider` to `claude-code`
+or `openai` before opening each new session and send `connection-lookup`. The model
+reports `process://claude-code` (selecting `api.anthropic.com`) or a base URL with
+host `openai.t2087.invalid`. The debug-only resolver fixture intercepts both lookups,
+initially fails and does not send a wake or path hint. Leave both hosts
+unrestored for over 120 seconds and confirm no automatic prompts. To restore one,
+create `workspace.parent/lookup-restored-<host>` and wait for its next scheduled
+lookup. Inspect `Resuming…` before creating `workspace.parent/connection-release-<provider>`
+to allow normal completion. Each continuation must match the original fixture PID
+and history; the other session waits until its own host is restored. Inspect one
+original error in Session, retry details under Debug, and the visible `auth` control.
+
+Task authority, uncertain transport and races also use the connected native tests.
+Keep simulated lookup/path/provider facts distinct from actual DNS, OS wake and
+live providers. Capture and inspect using the common evidence recipe.
 
 ## Kanban auto-continue
 

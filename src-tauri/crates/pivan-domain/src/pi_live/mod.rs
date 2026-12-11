@@ -86,6 +86,7 @@ pub enum PiRpcEvent {
         max_attempts: Option<usize>,
         delay_ms: Option<u64>,
         will_retry: Option<bool>,
+        transient_connection: bool,
     },
     Response {
         id: Option<serde_json::Value>,

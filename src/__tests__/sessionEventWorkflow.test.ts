@@ -1,6 +1,8 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSessionFacts } from "../features/session-events/events/factsAdapter";
+import { deriveAiActivityBrowser } from "../features/cockpit/domain/aiActivityBrowser";
+import { buildActivityFeedRenderPlan } from "../features/session-interaction/domain/piRpcActivityFeedPlan";
 import {
   piRpcSlice,
   sessionConnecting,
@@ -220,31 +222,88 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
 afterEach(() => vi.restoreAllMocks());
 
 describe("native connection recovery notices", () => {
-  it("renders status without inventing an error or a running turn", async () => {
+  it("keeps one live status and the first error in Session; moves attempts to Debug", async () => {
     const f = fixture();
     const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
     store.dispatch(sessionConnecting("s1"));
     f.context.facts = createSessionFacts(store.dispatch as AppDispatch);
     const workflow = f.start();
     await workflow.ready;
-    for (const message of [
-      "Waiting for connection",
-      "Recovering connection…",
-      "Automatic connection recovery accepted by Pi",
-    ]) {
-      f.handlers.handleProgress?.({ sessionId: "s1", eventType: "connection_recovery", message });
-    }
-    const session = store.getState().piRpc.sessions.s1;
-    expect(session.isRunning).toBe(false);
-    expect(session.activityLog.filter((entry) => entry.type === "status")).toHaveLength(3);
+    const session = () => store.getState().piRpc.sessions.s1;
+    const failure = (errorMessage: string, timestamp: number, transientConnection = true) =>
+      f.handlers.handleMessageEnd?.({
+        sessionId: "s1",
+        data: {
+          role: "assistant",
+          content: [],
+          stopReason: "error",
+          errorMessage,
+          timestamp,
+          transientConnection,
+        },
+      });
+    const notice = (reason: string, message = "") =>
+      f.handlers.handleProgress?.({
+        sessionId: "s1",
+        eventType: "connection_recovery",
+        reason,
+        message,
+      });
+    const visible = () => {
+      const log = session().activityLog;
+      const plan = buildActivityFeedRenderPlan(log);
+      return log.flatMap((entry, index) =>
+        entry.type === "status" && !plan.hiddenStatusIndexes.has(index) ? [entry.status] : [],
+      );
+    };
+    f.handlers.handleStatus?.({ sessionId: "s1", status: "connected" });
+    f.handlers.handleAgentStart?.({ sessionId: "s1" });
+    failure("getaddrinfo ENOTFOUND", 1);
+    f.handlers.handleProgress?.({
+      sessionId: "s1",
+      eventType: "auto_retry_start",
+      transientConnection: true,
+      message: "getaddrinfo ENOTFOUND",
+      attempt: 1,
+      maxAttempts: 3,
+      delayMs: 2000,
+    });
+    failure("stream ended before message_stop", 2);
+    f.handlers.handleProgress?.({
+      sessionId: "s1",
+      eventType: "auto_retry_failed",
+      transientConnection: true,
+      message: "stream ended before message_stop",
+    });
+    notice("waiting", "Connection lost · waiting for network");
+    f.handlers.handleDone?.({ sessionId: "s1" });
+    expect(session().connectionRecovery).toBe("waiting");
+    expect(session().isRunning).toBe(false);
+    expect(visible()).toEqual(["error: getaddrinfo ENOTFOUND"]);
     expect(
-      session.activityLog.some(
-        (entry) => entry.type === "status" && entry.status.startsWith("error:"),
+      deriveAiActivityBrowser(session().activityLog).items.map((item) =>
+        item.kind === "message" ? item.body : null,
       ),
-    ).toBe(false);
-    expect(session.error).toBeNull();
-    await f.clock.advance(60_000);
+    ).toEqual(
+      expect.arrayContaining([
+        "getaddrinfo ENOTFOUND · attempt 1/3 · delay 2000ms",
+        "error: stream ended before message_stop",
+        "stream ended before message_stop",
+      ]),
+    );
+    await f.clock.advance(130_000);
     expect(f.effects.probeState).not.toHaveBeenCalled();
+    notice("resuming", "Resuming…");
+    expect(session().connectionRecovery).toBe("resuming");
+    expect(session().isRunning).toBe(false);
+    f.handlers.handleAgentStart?.({ sessionId: "s1" });
+    failure("invalid API key", 3, false);
+    f.handlers.handleDone?.({ sessionId: "s1" });
+    expect(session().connectionRecovery).toBeUndefined();
+    expect(session().status).toBe("error");
+    expect(visible()).toEqual(["error: getaddrinfo ENOTFOUND", "error: invalid API key"]);
+    notice("fallback", "Could not resume automatically.");
+    expect(visible()).toContain("Could not resume automatically.");
     workflow.dispose();
   });
 
@@ -257,7 +316,8 @@ describe("native connection recovery notices", () => {
     f.handlers.handleProgress?.({
       sessionId: "s1",
       eventType: "connection_recovery",
-      message: "Recovering connection…",
+      reason: "resuming",
+      message: "Resuming…",
     });
     await f.clock.advance(9_000);
     expect(f.effects.probeState).toHaveBeenCalledOnce();

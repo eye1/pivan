@@ -326,7 +326,8 @@ export function planPiSessionClose(
 }
 
 export function piSessionStatusClass(status: string): string {
-  if (status === "running" || status === "connecting") return "pi-session-tab-status-busy";
+  if (status === "running" || status === "resuming" || status === "connecting")
+    return "pi-session-tab-status-busy";
   if (status === "connected" || status === "idle") return "pi-session-tab-status-idle";
   return "pi-session-tab-status-unknown";
 }

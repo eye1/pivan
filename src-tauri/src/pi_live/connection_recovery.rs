@@ -1,19 +1,42 @@
 use super::{recovery, RpcGlobalState};
-use pivan_domain::pi_live::connection_recovery::{transient_connection_error, Recovery};
+use crate::pi_protocol::assistant_connection_failure;
+use pivan_domain::pi_live::connection_recovery::{Phase, Recovery};
 use serde_json::{json, Value};
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc, OnceLock,
+    atomic::{AtomicBool, AtomicU64, Ordering},
+    Arc, Mutex, OnceLock,
 };
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
+
+#[path = "connection_recovery/connectivity.rs"]
+mod connectivity;
+pub(super) use connectivity::model_host;
 
 const AUTOMATIC_MESSAGE: &str = "Automatic connection recovery: The previous run was interrupted by a transient provider connection failure. Continue the already-authorized unfinished work in this same session, using its current history and model. Do not repeat completed tool actions or resend the original request. This automatic message is not operator input, new consent, a task Start, or approval of any gate. Respect current Stop/Pause, questions and task controls; if no authorized work remains, do not start new work.";
 static CLOCK: OnceLock<Instant> = OnceLock::new();
 static HANDLER: OnceLock<Box<dyn Fn(u32) + Send + Sync>> = OnceLock::new();
 static ONLINE: AtomicBool = AtomicBool::new(true);
-static SWEEPING: AtomicBool = AtomicBool::new(false);
-static NEW_WINDOW: AtomicBool = AtomicBool::new(false);
+static EVENTS: Mutex<ConnectivityEvents> = Mutex::new(ConnectivityEvents {
+    current: 0,
+    restored: 0,
+    offline: 0,
+});
+
+#[derive(Clone, Copy)]
+struct ConnectivityEvents {
+    current: u64,
+    restored: u64,
+    offline: u64,
+}
+
+fn connectivity_events() -> (ConnectivityEvents, bool) {
+    let events = EVENTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    (*events, ONLINE.load(Ordering::Acquire))
+}
+static NEXT_PROMPT: AtomicU64 = AtomicU64::new(1);
 fn now() -> u64 {
     CLOCK.get_or_init(Instant::now).elapsed().as_millis() as u64
 }
@@ -26,12 +49,35 @@ pub(super) struct SessionRecovery {
     notice: Option<&'static str>,
     input_at: Option<u64>,
     last_failure_at: u64,
+    signal_seen: u64,
+    failure_event: Option<u64>,
+    manual_fallback: bool,
 }
 impl SessionRecovery {
     pub(super) fn blocks_auto_continue(&self) -> bool {
-        !ONLINE.load(Ordering::Acquire)
-            || self.policy.exhausted(now())
-            || self.pending.is_some() && self.acknowledgment != Some(true)
+        !ONLINE.load(Ordering::Acquire) || self.interrupted() || self.manual_fallback
+    }
+
+    pub(super) fn interrupted(&self) -> bool {
+        self.policy.phase() != Phase::Active || self.pending.is_some()
+    }
+
+    pub(super) fn invalidate(&mut self) {
+        self.policy.invalidate();
+        self.pending = None;
+        self.failure_event = None;
+        self.manual_fallback = false;
+        connectivity::changed();
+    }
+
+    fn exclude(&mut self) {
+        self.invalidate();
+    }
+
+    pub(super) fn binding_observed(&self) {
+        if self.policy.phase() == Phase::Waiting {
+            connectivity::changed();
+        }
     }
 
     pub(super) fn command(&mut self, value: &Value) {
@@ -47,23 +93,25 @@ impl SessionRecovery {
                     .and_then(|duration| u64::try_from(duration.as_millis()).ok());
                 self.pending = None;
                 self.acknowledgment = None;
-                self.notice = None;
+                self.failure_event = None;
+                self.manual_fallback = false;
+                connectivity::changed();
             }
             kind if kind.starts_with("get_")
                 || matches!(kind, "session_info" | "list_sessions") => {}
-            _ => {
-                self.policy.invalidate();
-                self.pending = None;
-            }
+            _ => self.invalidate(),
         }
     }
     pub(super) fn observe(&mut self, value: &Value) {
+        let before = self.policy.phase();
         match value["type"].as_str().unwrap_or("") {
             "response"
                 if value["command"] == "prompt"
                     && self.pending.as_deref().is_some_and(|id| value["id"] == id) =>
             {
-                self.acknowledgment = value["success"].as_bool();
+                self.acknowledgment = value["success"]
+                    .as_bool()
+                    .map(|success| success && value["data"]["disposition"] != "handled");
             }
             "message_end" | "turn_end" if value["message"]["role"] == "assistant" => {
                 self.assistant(&value["message"])
@@ -79,16 +127,16 @@ impl SessionRecovery {
                     }
                 }
             }
-            "agent_settled" => self.policy.settle(value["aborted"] == true),
+            "agent_settled" => self.policy.settle(value["aborted"] == true, now()),
             "extension_ui_request"
                 if matches!(
                     value["method"].as_str(),
                     Some("select" | "confirm" | "input" | "editor")
                 ) =>
             {
-                self.policy.exclude()
+                self.exclude()
             }
-            "ui_prompt_start" | "error" => self.policy.exclude(),
+            "ui_prompt_start" | "error" => self.exclude(),
             "queue_update"
                 if [
                     "steering",
@@ -106,17 +154,34 @@ impl SessionRecovery {
                     .iter()
                     .any(|key| value[*key].as_u64().is_some_and(|count| count > 0)) =>
             {
-                self.policy.progress()
+                self.exclude()
             }
+            "message_update"
+                if matches!(
+                    value["assistantMessageEvent"]["type"].as_str(),
+                    Some("text_delta" | "thinking_delta" | "toolcall_start" | "toolcall_delta")
+                ) =>
+            {
+                self.progress()
+            }
+            "tool_execution_start" => self.progress(),
             "agent_start"
             | "turn_start"
             | "message_start"
-            | "message_update"
-            | "tool_execution_start"
             | "auto_retry_start"
             | "compaction_start"
-            | "summarization_retry_scheduled" => self.policy.progress(),
+            | "summarization_retry_scheduled" => self.policy.activity(),
             _ => {}
+        }
+        let after = self.policy.phase();
+        if before != after {
+            if after == Phase::Waiting {
+                self.signal_seen = self
+                    .failure_event
+                    .take()
+                    .unwrap_or_else(|| connectivity_events().0.current);
+            }
+            connectivity::changed();
         }
     }
     fn assistant(&mut self, message: &Value) {
@@ -128,25 +193,33 @@ impl SessionRecovery {
                         .is_some_and(|text| text.contains("pivan-questionnaire"))
                 })
             }) {
-                self.policy.exclude();
+                self.exclude();
                 return;
             }
             let Some(at) = message["timestamp"].as_u64() else {
-                self.policy.invalidate();
+                self.invalidate();
                 return;
             };
             if !self.input_at.is_some_and(|input| at > input) || at <= self.last_failure_at {
                 return;
             }
             self.last_failure_at = at;
-            self.policy.failure(
-                message["errorMessage"]
-                    .as_str()
-                    .is_some_and(transient_connection_error),
-            );
+            let transient = assistant_connection_failure(message);
+            if transient {
+                self.failure_event
+                    .get_or_insert_with(|| connectivity_events().0.current);
+            } else {
+                self.failure_event = None;
+            }
+            self.policy.failure(transient);
         } else {
-            self.policy.progress();
+            self.progress();
         }
+    }
+
+    fn progress(&mut self) {
+        self.failure_event = None;
+        self.policy.progress();
     }
 }
 
@@ -154,79 +227,121 @@ fn notice<R: Runtime>(
     app: &AppHandle<R>,
     sid: &str,
     live: &mut SessionRecovery,
-    message: &'static str,
+    state: &'static str,
+    message: Option<&'static str>,
 ) {
-    if live.notice == Some(message) {
+    if live.notice == Some(state) || (live.notice.is_none() && state == "cleared") {
         return;
     }
-    live.notice = Some(message);
+    live.notice = Some(state);
     let _ = app.emit(
         "pi-rpc:progress",
-        json!({"sessionId":sid, "eventType":"connection_recovery", "message":message}),
+        json!({"sessionId":sid, "eventType":"connection_recovery", "reason":state, "message":message}),
     );
 }
-const FALLBACK: &str = "Could not resume automatically. Use the session's normal message or Resume action when ready; no work was replayed.";
+pub(super) const FALLBACK: &str =
+    "Could not resume automatically. Check the session before sending a message or using Resume.";
 
-fn sweep_session<R: Runtime>(app: &AppHandle<R>, sid: &str) {
-    let state = app.state::<RpcGlobalState>();
-    let reserved = (|| {
-        let handles = state.0.lock().ok()?;
-        let handle = handles.get(sid)?;
-        let mut live = handle.recovery.lock().ok()?;
-        let stamp = now();
-        if live.connection.policy.exhausted(stamp) {
-            notice(app, sid, &mut live.connection, FALLBACK);
-            return None;
+pub(super) fn publish_state<R: Runtime>(
+    app: &AppHandle<R>,
+    sid: &str,
+    connection: &mut SessionRecovery,
+) {
+    let (state, message) = if connection.manual_fallback {
+        ("fallback", Some(FALLBACK))
+    } else {
+        match connection.policy.phase() {
+            Phase::Active => ("cleared", None),
+            Phase::Resuming if ONLINE.load(Ordering::Acquire) => ("resuming", None),
+            _ => ("waiting", None),
         }
-        if !live.connection.policy.eligible(stamp) {
-            return None;
-        }
-        if !ONLINE.load(Ordering::Acquire) {
-            notice(app, sid, &mut live.connection, "Waiting for connection");
-            return None;
-        }
-        let Some(history) = live.connection_history() else {
-            notice(app, sid, &mut live.connection, FALLBACK);
-            live.connection.policy.invalidate();
-            return None;
-        };
-        let workspace = live.workspace.clone()?;
-        let generation = live.connection.policy.reserve_read(stamp)?;
-        notice(app, sid, &mut live.connection, "Recovering connection…");
-        Some((handle.recovery.clone(), generation, history, workspace))
-    })();
-    let Some((identity, generation, history, workspace)) = reserved else {
-        return;
     };
-    let inactive = recovery::connection_inactive(&state, sid, &workspace, &identity, &history);
-    match inactive {
+    notice(app, sid, connection, state, message);
+}
+
+fn fallback(connection: &mut SessionRecovery) {
+    connection.invalidate();
+    connection.manual_fallback = true;
+}
+
+struct Check {
+    session: String,
+    identity: recovery::Shared,
+    generation: u64,
+    history: String,
+    workspace: String,
+}
+
+fn ready_check<R: Runtime>(
+    app: &AppHandle<R>,
+    sid: &str,
+    identity: &recovery::Shared,
+    stamp: u64,
+) -> Option<Check> {
+    let mut live = identity.lock().ok()?;
+    let online = ONLINE.load(Ordering::Acquire);
+    if !online {
+        live.connection.policy.offline();
+    }
+    publish_state(app, sid, &mut live.connection);
+    if live.connection.pending.is_some() {
+        return None;
+    }
+    let generation = live.connection.policy.reserve_read(stamp, online)?;
+    match (live.connection_history(), live.workspace.clone()) {
+        (Some(history), Some(workspace)) => Some(Check {
+            session: sid.into(),
+            identity: identity.clone(),
+            generation,
+            history,
+            workspace,
+        }),
+        _ => {
+            fallback(&mut live.connection);
+            publish_state(app, sid, &mut live.connection);
+            None
+        }
+    }
+}
+
+fn sweep_session<R: Runtime>(app: &AppHandle<R>, check: Check) {
+    let Check {
+        session: sid,
+        identity,
+        generation,
+        history,
+        workspace,
+    } = check;
+    let state = app.state::<RpcGlobalState>();
+    let read = || recovery::connection_inactive(&state, &sid, &workspace, &identity, &history);
+    match read() {
         Ok(true) => {}
         result => {
             if let Ok(mut live) = identity.lock() {
-                if !live.connection.policy.is_current(generation) {
-                    return;
-                }
-                if result.is_ok() {
-                    live.connection.policy.progress();
-                } else if live.connection.policy.exhausted(now()) {
-                    notice(app, sid, &mut live.connection, FALLBACK);
-                    live.connection.policy.invalidate();
-                } else {
-                    notice(
-                        app,
-                        sid,
-                        &mut live.connection,
-                        "Could not confirm the connection; checking again briefly",
-                    );
+                let connection = &mut live.connection;
+                if connection.policy.checking(generation) {
+                    match result.as_ref().map_err(String::as_str) {
+                        Ok(false) => connection.invalidate(),
+                        Err(
+                            "Live attachment already has a correlated read in flight"
+                            | "Live attachment was superseded",
+                        ) => connection.policy.defer(now()),
+                        _ => fallback(connection),
+                    }
+                    publish_state(app, &sid, connection);
                 }
             }
+            connectivity::changed();
             return;
         }
     }
-    let id = format!("pivan-connection-{}-{generation}", now());
+    let id = format!(
+        "pivan-connection-{}",
+        NEXT_PROMPT.fetch_add(1, Ordering::Relaxed)
+    );
     let sent = (|| -> Result<(), String> {
         let mut handles = state.0.lock().map_err(|e| e.to_string())?;
-        let handle = handles.get_mut(sid).ok_or("Session closed")?;
+        let handle = handles.get_mut(&sid).ok_or("Session closed")?;
         if !Arc::ptr_eq(&identity, &handle.recovery) || handle.ownership.is_none() {
             return Err("Live ownership unavailable".into());
         }
@@ -237,18 +352,22 @@ fn sweep_session<R: Runtime>(app: &AppHandle<R>, sid: &str) {
                 .ok_or("Task authority unavailable")?
                 .lock()
                 .map_err(|e| e.to_string())?
-                .check_connection_recovery(task, sid)?;
+                .check_connection_recovery(task, &sid)?;
         }
         {
             let mut live = identity.lock().map_err(|e| e.to_string())?;
+            let online = ONLINE.load(Ordering::Acquire);
+            if !online {
+                live.connection.policy.offline();
+            }
             if live.connection_history().as_deref() != Some(&history)
-                || !ONLINE.load(Ordering::Acquire)
-                || !live.connection.policy.consume(generation, now())
+                || !live.connection.policy.consume(generation, online)
             {
                 return Err("Recovery superseded".into());
             }
             live.connection.pending = Some(id.clone());
             live.connection.acknowledgment = None;
+            publish_state(app, &sid, &mut live.connection);
         }
         handle.send_prompt_with_id(AUTOMATIC_MESSAGE, &[], Some(&id), None)
     })();
@@ -257,82 +376,55 @@ fn sweep_session<R: Runtime>(app: &AppHandle<R>, sid: &str) {
         .ok()
         .is_some_and(|live| live.connection.pending.as_deref() == Some(&id));
     if attempted {
-        let reconciled =
-            recovery::connection_inactive(&state, sid, &workspace, &identity, &history);
+        let _ = read();
         if let Ok(mut live) = identity.lock() {
-            if live.connection.pending.as_deref() != Some(&id) {
-                return;
+            let connection = &mut live.connection;
+            if connection.pending.as_deref() == Some(&id) {
+                connection.pending = None;
+                if connection.acknowledgment != Some(true)
+                    && connection.policy.phase() != Phase::Active
+                {
+                    fallback(connection);
+                }
+                publish_state(app, &sid, connection);
             }
-            let message = match live.connection.acknowledgment {
-                    Some(true) if live.connection.policy.exhausted(now()) => FALLBACK,
-                    Some(true) => "Automatic connection recovery accepted by Pi",
-                    Some(false) => "Pi refused automatic recovery. Send a message when ready; no automatic resend will occur.",
-                    None => if reconciled.is_ok() {
-                        "Automatic recovery acceptance is uncertain. Check the session before sending input; no automatic resend will occur."
-                    } else {
-                        "Automatic recovery could not be confirmed. Check the session before sending input; no automatic resend will occur."
-                    },
-                };
-            notice(app, sid, &mut live.connection, message);
         }
     } else if sent.is_err() {
         if let Ok(mut live) = identity.lock() {
-            if live.connection.policy.is_current(generation) {
-                notice(app, sid, &mut live.connection, FALLBACK);
-                live.connection.policy.invalidate();
+            if live.connection.policy.checking(generation) {
+                fallback(&mut live.connection);
+                publish_state(app, &sid, &mut live.connection);
             }
         }
     }
+    connectivity::changed();
 }
 
-fn hint<R: Runtime>(app: &AppHandle<R>, code: u32) {
-    if code == 2 {
-        ONLINE.store(false, Ordering::Release);
+fn hint(code: u32) {
+    let Ok(mut events) = EVENTS.lock() else {
         return;
-    }
-    if code == 1 {
-        ONLINE.store(true, Ordering::Release);
-    }
-    if code > 2 {
-        return;
-    }
-    if let Ok(handles) = app.state::<RpcGlobalState>().0.lock() {
-        for handle in handles.values() {
-            if let Ok(mut live) = handle.recovery.lock() {
-                if live.connection.policy.hint(now()) {
-                    NEW_WINDOW.store(true, Ordering::Release);
-                }
-            }
+    };
+    let next = events.current + 1;
+    match code {
+        0 => {}
+        1 if !ONLINE.swap(true, Ordering::AcqRel) => events.restored = next,
+        1 => {}
+        2 => {
+            ONLINE.store(false, Ordering::Release);
+            events.offline = next;
         }
+        _ => return,
     }
-    start_sweep(app);
+    events.current = next;
+    connectivity::changed();
 }
 
-fn start_sweep<R: Runtime>(app: &AppHandle<R>) {
-    if SWEEPING.swap(true, Ordering::AcqRel) {
-        return;
-    }
-    NEW_WINDOW.store(false, Ordering::Release);
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let started = Instant::now();
-        for seconds in [0, 5, 15, 30, 60, 120] {
-            std::thread::sleep(Duration::from_secs(seconds).saturating_sub(started.elapsed()));
-            let sessions = app
-                .state::<RpcGlobalState>()
-                .0
-                .lock()
-                .map(|handles| handles.keys().cloned().collect::<Vec<_>>())
-                .unwrap_or_default();
-            for sid in sessions {
-                sweep_session(&app, &sid);
-            }
-        }
-        SWEEPING.store(false, Ordering::Release);
-        if NEW_WINDOW.swap(false, Ordering::AcqRel) {
-            start_sweep(&app);
-        }
-    });
+#[cfg(debug_assertions)]
+fn fixture_workspace_is_marked(workspace: &std::path::Path) -> bool {
+    std::fs::read_to_string(workspace.join("AGENTS.md"))
+        .ok()
+        .as_deref()
+        == Some("# Disposable Pi error smoke workspace\n")
 }
 
 #[cfg(debug_assertions)]
@@ -343,10 +435,7 @@ pub(super) fn fixture_hint<R: Runtime>(
 ) -> Result<(), String> {
     if code > 2
         || std::env::var("PIVAN_PI_RPC_SOURCE").as_deref() != Ok("system")
-        || std::fs::read_to_string(workspace.join("AGENTS.md"))
-            .ok()
-            .as_deref()
-            != Some("# Disposable Pi error smoke workspace\n")
+        || !fixture_workspace_is_marked(workspace)
     {
         return Err("Connection hints require the disposable raw-protocol fixture".into());
     }
@@ -361,12 +450,15 @@ pub(super) fn fixture_hint<R: Runtime>(
             })
             .map_err(|error| error.to_string());
     }
-    hint(app, code);
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+    hint(code);
     Ok(())
 }
 
 pub(crate) fn start<R: Runtime>(app: AppHandle<R>) {
-    if HANDLER.set(Box::new(move |code| hint(&app, code))).is_ok() {
+    if HANDLER.set(Box::new(hint)).is_ok() {
+        connectivity::start(app);
         observe_platform();
     }
 }

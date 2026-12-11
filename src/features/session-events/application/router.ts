@@ -234,6 +234,10 @@ export function createPiRpcEventRouter(
           ...finalParts,
           ...outcome,
           appendIfMissing: true,
+          ...((payload.data as { transientConnection?: unknown } | null)?.transientConnection ===
+          true
+            ? { transientConnection: true }
+            : {}),
         });
       }
       effects.refreshStats(sessionId);
@@ -296,15 +300,29 @@ export function createPiRpcEventRouter(
 
     handleProgress(payload: PiRpcProgressPayload, receivedAt = clock.now()) {
       if (!shouldHandle(payload.sessionId)) return;
-      if (["connection_recovery", "kanban_auto_continue"].includes(payload.eventType ?? "")) {
+      if (payload.eventType === "connection_recovery") {
+        const reason = payload.reason;
+        if (
+          reason === "waiting" ||
+          reason === "resuming" ||
+          reason === "cleared" ||
+          reason === "fallback"
+        ) {
+          facts.statusReceived({
+            sessionId: payload.sessionId,
+            status:
+              reason === "cleared"
+                ? ""
+                : sanitizePiDiagnostic(payload.message ?? "Connection recovery"),
+            connectionRecovery: reason,
+          });
+        }
+        return;
+      }
+      if (payload.eventType === "kanban_auto_continue") {
         facts.statusReceived({
           sessionId: payload.sessionId,
-          status: sanitizePiDiagnostic(
-            payload.message ??
-              (payload.eventType === "connection_recovery"
-                ? "Connection recovery"
-                : "Automatic continuation"),
-          ),
+          status: sanitizePiDiagnostic(payload.message ?? "Automatic continuation"),
         });
         return;
       }
@@ -354,18 +372,22 @@ export function createPiRpcEventRouter(
         );
       }
       if (typeof payload.delayMs === "number") parts.push(`delay ${payload.delayMs}ms`);
+      const debugOnly =
+        payload.transientConnection === true || payload.eventType === "auto_retry_end";
       if (diagnosticOnly || payload.eventType === "auto_retry_failed") {
         facts.sessionDiagnostic({
           sessionId: payload.sessionId,
           message: parts.join(" · "),
           affectsOutcome:
             payload.eventType === "auto_retry_failed" || payload.eventType === "stderr_error",
+          ...(debugOnly ? { debugOnly } : {}),
         });
       } else {
         facts.statusReceived({
           sessionId: payload.sessionId,
           status: parts.join(" · "),
           running: true,
+          ...(debugOnly ? { debugOnly } : {}),
         });
       }
     },

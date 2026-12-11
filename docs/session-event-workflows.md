@@ -72,8 +72,11 @@ abort, reconnect, replay prompts or request a model. Git flush retry stays 150ms
 
 The separate native [wake/network continuation](integration-event-sources.md#wake-and-connectivity-recovery)
 owner covers open sessions independently of this subscription lifetime. Its
-`connection_recovery` progress notices project to existing status activity only:
-no error prefix, invented Running/settlement, quiet-time reset or UI intent.
+`connection_recovery` notices replace one live Session status (waiting or resuming),
+without inventing Running/settlement, resetting quiet time or changing UI intent.
+The first transient assistant error remains in the Session feed. Later connection
+errors and provider retry details are retained in [Debug](cockpit-projections.md#debug-activity-browsing),
+not duplicated in Session; non-transient errors and manual fallback stay visible.
 
 ## Compaction reconciliation
 

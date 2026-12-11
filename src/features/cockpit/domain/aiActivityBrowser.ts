@@ -19,6 +19,7 @@ interface AiActivityMessageItem {
   preview: string;
   ts: number;
   isCompacted: boolean;
+  diagnostic?: boolean;
   compactId?: string;
   hydrateRef?: PiRpcActivityHydrateRef;
   originalType?: string;
@@ -143,6 +144,23 @@ function resultPreview(result?: ToolResultEntry, compact?: CompactEntry): string
 }
 
 function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiActivityMessageItem | null {
+  if (
+    (entry.type === "status" || (entry.type === "compact" && entry.originalType === "status")) &&
+    entry.debugOnly
+  ) {
+    const body = entry.type === "status" ? entry.status : (entry.detail ?? entry.title);
+    return {
+      kind: "message",
+      category: "assistant",
+      id: `connection-diagnostic:${entry.traceId ?? `${entry.ts}:${index}`}`,
+      label: "Connection diagnostic",
+      body,
+      preview: previewText(body),
+      ts: entry.ts,
+      diagnostic: true,
+      isCompacted: false,
+    };
+  }
   if (
     entry.type === "user-input" ||
     entry.type === "initial-prompt" ||

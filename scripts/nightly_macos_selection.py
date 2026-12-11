@@ -56,6 +56,8 @@ RUST_CFG_OWNERS = {
     "src-tauri/src/lifecycle_diagnostics/tests.rs": "lifecycle_diagnostics::",
     "src-tauri/src/memory_ops/tests.rs": "memory_ops::",
     "src-tauri/src/pi_live/connection_recovery.rs": "native wake/connectivity bridge smoke is outside this evidence",
+    "src-tauri/src/pi_live/connection_recovery/connectivity.rs": "platform resolver bridge smoke is outside this evidence",
+    "src-tauri/src/quit_confirmation.rs": "native quit confirmation bridge smoke is outside this evidence",
     "src-tauri/src/screenshot_ops.rs": "live WebKit bridge smoke is outside this evidence",
     "src-tauri/src/screenshot_ops/native.rs": "live WebKit bridge smoke is outside this evidence",
     "src-tauri/src/single_instance.rs": "single_instance::",

@@ -59,6 +59,7 @@ for line in sys.stdin:
     if kind=='get_state':
         data={'sessionFile':str(root/('other.jsonl' if mode=='history-change' else 'history.jsonl')),'isStreaming':mode=='active','isCompacting':False,'pendingMessageCount':0,'model':{'provider':'fixture','id':'other' if mode=='model-change' else 'smoke'}}
         if mode=='incomplete': data.pop('pendingMessageCount')
+        if mode=='lookup': data['model']['baseUrl']='https://fixture.example.com/v1'
     else: data={}
     if kind=='prompt' and mode=='dead':
         dead_after_prompt=True
@@ -115,11 +116,17 @@ for line in sys.stdin:
             let mut live = handle.recovery.lock().unwrap();
             live.workspace = Some(workspace.to_str().unwrap().into());
             live.command(&json!({"type":"get_state","id":"initial"}));
-            live.observe_with_measurement(json!({"type":"response","command":"get_state","id":"initial","success":true,"data":{"sessionFile":history,"isStreaming":false,"isCompacting":false,"pendingMessageCount":0,"model":{"provider":"fixture","id":"smoke"}}}), 100, None);
+            let mut model = json!({"provider":"fixture","id":"smoke"});
+            if mode == "lookup" {
+                model["baseUrl"] = json!("https://fixture.example.com/v1");
+            }
+            live.observe_with_measurement(json!({"type":"response","command":"get_state","id":"initial","success":true,"data":{"sessionFile":history,"isStreaming":false,"isCompacting":false,"pendingMessageCount":0,"model":model}}), 100, None);
             super::input(&mut live.connection);
             super::failure(&mut live.connection);
             super::settled(&mut live.connection);
-            live.connection.policy.hint(now());
+            if mode != "lookup" {
+                live.connection.policy.signal(false);
+            }
             handle.recovery.clone()
         };
         let stdout = child.stdout.take().unwrap();
@@ -162,7 +169,12 @@ for line in sys.stdin:
         }
     }
     fn sweep(&self) {
-        sweep_session(self.app.handle(), "rpc-1");
+        self.sweep_at(now());
+    }
+    fn sweep_at(&self, stamp: u64) {
+        if let Some(check) = ready_check(self.app.handle(), "rpc-1", &self.identity, stamp) {
+            sweep_session(self.app.handle(), check);
+        }
     }
     fn requests(&self) -> Vec<Value> {
         std::fs::read_to_string(self.workspace.join("requests.jsonl"))
@@ -216,7 +228,7 @@ fn ordinary_and_task_events_reconcile_then_write_exactly_one_same_session_contin
             .unwrap()
             .connection
             .policy
-            .hint(now());
+            .signal(false);
         fixture.sweep();
         let prompts = fixture.prompts();
         assert_eq!(prompts.len(), 1);
@@ -268,7 +280,7 @@ fn current_stop_pause_gates_completion_and_superseding_run_prevent_writes() {
 }
 
 #[test]
-fn offline_wake_defers_all_reads_until_restoration_without_replenishing_the_budget() {
+fn offline_wake_defers_all_reads_until_restoration() {
     let _environment = crate::test_support::env_guard();
     let fixture = Fixture::new(false, "inactive");
     ONLINE.store(false, Ordering::Release);
@@ -281,10 +293,56 @@ fn offline_wake_defers_all_reads_until_restoration_without_replenishing_the_budg
         .unwrap()
         .connection
         .policy
-        .hint(now());
+        .signal(false);
     fixture.sweep();
     fixture.sweep();
     assert_eq!(fixture.prompts().len(), 1);
+}
+
+#[test]
+fn only_a_successful_lookup_after_a_long_outage_writes_the_correlated_prompt() {
+    let _environment = crate::test_support::env_guard();
+    let fixture = Fixture::new(false, "lookup");
+    let host = fixture
+        .identity
+        .lock()
+        .unwrap()
+        .connection_lookup_host()
+        .unwrap();
+    let mut probes = connectivity::Probes::default();
+    probes.update(0, 0, [host.as_str()]);
+    for stamp in [15_000, 45_000, 105_000, 140_000] {
+        probes.run_due(
+            stamp,
+            |_| false,
+            |_| panic!("a failed lookup must not signal"),
+        );
+        fixture.sweep_at(stamp);
+        assert!(fixture.requests().is_empty());
+    }
+    probes.run_due(
+        225_000,
+        |name| name == host,
+        |_| {
+            assert!(fixture
+                .identity
+                .lock()
+                .unwrap()
+                .connection
+                .policy
+                .lookup_succeeded(225_000));
+        },
+    );
+    fixture.sweep_at(225_000);
+    fixture.sweep_at(226_000);
+    let prompts = fixture.prompts();
+    assert_eq!(prompts.len(), 1);
+    assert_eq!(prompts[0]["message"], AUTOMATIC_MESSAGE);
+    assert_eq!(fixture.requests().first().unwrap()["type"], "get_state");
+    assert_eq!(
+        fixture.identity.lock().unwrap().connection.acknowledgment,
+        Some(true)
+    );
 }
 
 #[test]
@@ -299,7 +357,7 @@ fn uncertain_refused_and_dead_transport_attempts_are_never_resent() {
             .unwrap()
             .connection
             .policy
-            .hint(now());
+            .signal(false);
         fixture.sweep();
         assert_eq!(fixture.prompts().len(), 1, "{mode}");
         let live = fixture.identity.lock().unwrap();
@@ -317,11 +375,7 @@ fn uncertain_refused_and_dead_transport_attempts_are_never_resent() {
                 ["get_state", "prompt", "get_state"]
             );
             assert_ne!(requests[0]["id"], requests[2]["id"]);
-            assert!(live
-                .connection
-                .notice
-                .unwrap()
-                .contains("could not be confirmed"));
+            assert_eq!(live.connection.notice, Some("fallback"));
         }
     }
 }

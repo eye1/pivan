@@ -1519,7 +1519,7 @@ fn run_stderr_event_loop<R: Runtime>(stderr: impl BufRead, emitter: EventLoopEmi
             Ok(0) => break,
             Ok(_) => {
                 if let Some(message) = terminal_error_message_from_stderr_line(&line) {
-                    emitter.handle_progress("stderr_error".into(), message, None, None, None, None);
+                    emitter.handle_progress("stderr_error".into(), message);
                 }
             }
             Err(_) => break,
@@ -1657,7 +1657,14 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
                             }
                             handle.notification.observe(&value);
                             if let Ok(mut recovery) = handle.recovery.lock() {
-                                if recovery.observe_with_measurement(value, self.line.len(), None) {
+                                let skip =
+                                    recovery.observe_with_measurement(value, self.line.len(), None);
+                                connection_recovery::publish_state(
+                                    &self.emitter.app,
+                                    &self.emitter.sid,
+                                    &mut recovery.connection,
+                                );
+                                if skip {
                                     return Ok(StreamItem::Skip);
                                 }
                             }
@@ -1684,22 +1691,28 @@ impl<R: Runtime, B: Read, C: FnMut() -> u64> LiveStream for NativeLiveStream<'_,
     }
 
     fn eof_failure(&mut self) -> Option<String> {
-        let registered = self
+        let identity = self
             .state
             .lock()
-            .map(|sessions| sessions.contains_key(&self.emitter.sid))
-            .unwrap_or(false);
-        if !registered {
-            return None;
-        }
+            .ok()?
+            .get(&self.emitter.sid)?
+            .recovery
+            .clone();
+        let interrupted = identity
+            .lock()
+            .is_ok_and(|live| live.connection.interrupted());
         let exit = self.child.try_wait().ok().flatten();
-        if exit.is_some_and(|status| status.success()) {
+        if !interrupted && exit.is_some_and(|status| status.success()) {
             return None;
         }
-        Some(
-            exit.map(|status| format!("Pi RPC process exited: {status}"))
-                .unwrap_or_else(|| "Pi RPC output closed unexpectedly".to_string()),
-        )
+        let reason = exit
+            .map(|status| format!("Pi RPC process exited: {status}"))
+            .unwrap_or_else(|| "Pi RPC output closed unexpectedly".to_string());
+        Some(if interrupted {
+            format!("{reason}. {}", connection_recovery::FALLBACK)
+        } else {
+            reason
+        })
     }
 
     fn settle_start(&mut self, cancelled: bool) -> Result<(), String> {
