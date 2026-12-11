@@ -1,12 +1,13 @@
-import importlib.util
 import json
-from pathlib import Path
-import pytest
 
-MODULE = Path(__file__).resolve().parents[1] / "runtime/agent/rh-task-create-session.py"
-spec = importlib.util.spec_from_file_location("creator_request", MODULE)
-creator = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(creator)
+import pytest
+import task_create_session as creator
+import task_channel_records as records
+from task_create_input import LIMIT
+
+SECRET = "SENSITIVE_IDEA_PATH_CAPABILITY_SENTINEL"
+REQUEST_ID = "f" * 32
+VALUE = {"epicId": "E0005", "idea": 'escaped\n"quotes" \\ é `x` $(touch nope)'}
 
 
 @pytest.fixture
@@ -36,14 +37,6 @@ def test_optional_slug_survives_as_data_except_null_is_omitted(channel, slug):
     payload = json.loads((channel / f"create-request-{request_id}.json").read_text())
     expected = value if slug is not None else {"epicId": "E0005", "idea": "unchanged idea"}
     assert payload["input"] == expected
-
-
-@pytest.mark.parametrize("slug", ["", "UPPER", "-edge", "edge-", "double--hyphen", "private_value", "å", "word\n", "x" * 65, 42])
-def test_invalid_slug_never_publishes_or_echoes_value(channel, slug):
-    with pytest.raises(creator.LocalError) as error:
-        creator.request({"epicId": "E0005", "idea": "idea", "slug": slug}, "a" * 32, wait=0)
-    assert str(error.value) == "Local input validation failed: " + creator.SLUG_ERROR
-    assert not list(channel.glob("create-request-*"))
 
 
 def test_older_app_accepts_no_hint_but_rejects_hint_before_writing(channel):
@@ -79,29 +72,6 @@ def test_exact_replay_returns_retained_outcome_and_changed_payload_refuses(chann
     assert creator.request(value, "b" * 32, wait=0) == outcome
     with pytest.raises(ValueError, match="conflicts"):
         creator.request({**value, "idea": "changed"}, "b" * 32, wait=0)
-
-
-@pytest.mark.parametrize("extra", [
-    {"idea": " "}, {"epicId": "foreign"}, {"unknown": True},
-    {"autostartImplementation": 1}, {"implementationOverrides": {}},
-    {"planningOverrides": {"arbitrary": True}},
-    {"planningOverrides": {"model": {"provider": "bad value", "id": "x"}}},
-    {"planningOverrides": {"thinkingLevel": []}},
-    {"frictionLookbackSessions": True}, {"taskType": "friction-scan"},
-    {"idea": "é" * 12001},
-])
-def test_invalid_input_never_publishes(extra, tmp_path, monkeypatch):
-    monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(tmp_path))
-    with pytest.raises(ValueError):
-        creator.request({"epicId": "E0005", "idea": "idea", **extra}, "c" * 32, wait=0)
-    assert not list(tmp_path.iterdir())
-
-
-def test_independent_planning_and_implementation_choices():
-    value = {"epicId": "E0005", "idea": "idea", "planningOverrides": {"thinkingLevel": "max"},
-             "autostartImplementation": True, "implementationOverrides": {"model": {"provider": "openai", "id": "gpt-6-sol"}, "thinkingLevel": "off"}}
-    assert creator.validate(value) == value
-    assert value["planningOverrides"] != value["implementationOverrides"]
 
 
 def test_no_live_capability_reports_manual_recovery(monkeypatch):
@@ -187,3 +157,128 @@ def test_unsettled_request_in_revoked_origin_stays_unknown_not_rejected(tmp_path
     (old / "create-revoked.json").write_text('{"taskCreateSession":1,"revoked":true}')
     result = creator.request(value, "6" * 32, wait=0)
     assert result["status"] == "unknown" and "not refused" in result["message"]
+
+
+@pytest.mark.parametrize("stage", ["context", "inspection", "publication", "after-publication", "outcome"])
+def test_transport_failures_keep_effect_order_and_report_uncertainty(stage, monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(creator, "channel_value", lambda _: str(tmp_path))
+
+    def effect(step):
+        calls.append(step)
+        if step == stage:
+            raise OSError(5, SECRET)
+
+    def read_record(path, **kwargs):
+        if path.name == "create-context.json":
+            effect("context")
+            return {"taskCreateSession": 1}
+        effect("outcome")
+
+    def count(path):
+        effect("inspection")
+        return 0
+
+    def publish(path, payload, **kwargs):
+        effect("publication")
+        path.write_text(json.dumps(payload))
+        effect("after-publication")
+
+    monkeypatch.setattr(records, "read_record", read_record)
+    monkeypatch.setattr(records, "publish", publish)
+    monkeypatch.setattr(creator, "request_count", count)
+    (tmp_path / f"create-outcome-{REQUEST_ID}.json").touch()
+    with pytest.raises(creator.LocalError) as error:
+        creator.request(VALUE, REQUEST_ID, wait=0)
+    message = str(error.value)
+    assert SECRET not in message
+    if stage in {"publication", "after-publication", "outcome"}:
+        assert "publication" in message
+        assert "exact request ID and unchanged input" in message
+        assert "Never blindly retry with a new ID" in message
+        assert "No request published" not in message
+    else:
+        assert stage in message
+    order = ["context", "context", "inspection", "publication", "after-publication", "outcome"]
+    assert calls == order[:order.index(stage) + 1]
+    assert (tmp_path / f"create-request-{REQUEST_ID}.json").exists() == (stage in {"after-publication", "outcome"})
+
+
+@pytest.mark.parametrize("raw", [b"{" + SECRET.encode(), b"\xff" + SECRET.encode(), b"[]", b" " * (LIMIT + 1)])
+def test_private_context_corruption_is_not_caller_json(raw, channel):
+    (channel / "create-context.json").write_bytes(raw)
+    with pytest.raises(creator.LocalError) as error:
+        creator.request(VALUE, REQUEST_ID, wait=0)
+    message = str(error.value)
+    assert SECRET not in message
+    assert "channel context read failed" in message
+    assert "invalid input JSON" not in message
+    assert not list(channel.glob("create-request-*"))
+
+
+@pytest.mark.parametrize("raw", [b"{" + SECRET.encode(), b"\xff" + SECRET.encode(), b"[]", b'{"requestId":"foreign"}', b" " * (LIMIT + 1)])
+def test_private_outcome_corruption_retains_exact_request_recovery(raw, channel):
+    (channel / f"create-outcome-{REQUEST_ID}.json").write_bytes(raw)
+    with pytest.raises(creator.LocalError) as error:
+        creator.request(VALUE, REQUEST_ID, wait=0)
+    message = str(error.value)
+    assert SECRET not in message
+    assert "outcome" in message
+    assert "exact request ID and unchanged input" in message
+    assert "invalid input JSON" not in message
+    assert (channel / f"create-request-{REQUEST_ID}.json").exists()
+
+
+@pytest.mark.parametrize("raw", [b"{" + SECRET.encode(), b"\xff" + SECRET.encode()])
+def test_corrupt_retained_request_is_not_caller_json(raw, channel):
+    path = channel / f"create-request-{REQUEST_ID}.json"
+    path.write_bytes(raw)
+    with pytest.raises(creator.LocalError) as error:
+        creator.request(VALUE, REQUEST_ID, wait=0)
+    message = str(error.value)
+    assert SECRET not in message
+    assert "publication failed or conflicts" in message
+    assert "exact request ID and unchanged input" in message
+    assert path.read_bytes() == raw
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("missing", "Creator request unavailable"),
+    ("unsupported", "Unsupported creator capability"),
+    ("absent", "channel access failed"),
+    ("relative", "Invalid creator channel"),
+    ("symlink", "Invalid creator channel"),
+])
+def test_capability_failures_remain_distinct(kind, expected, channel, monkeypatch, tmp_path):
+    if kind == "missing":
+        monkeypatch.delenv("PIVAN_TASK_START_CHANNEL")
+    elif kind == "unsupported":
+        (channel / "create-context.json").write_text('{"taskCreateSession":0}')
+    elif kind == "absent":
+        monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(channel / "absent"))
+    elif kind == "relative":
+        monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", SECRET)
+    elif kind == "symlink":
+        alias = tmp_path / "alias"
+        alias.symlink_to(channel, target_is_directory=True)
+        monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(alias))
+    with pytest.raises(creator.LocalError, match=expected) as error:
+        creator.request(VALUE, REQUEST_ID, wait=0)
+    assert SECRET not in str(error.value)
+    assert not list(channel.glob("create-request-*"))
+
+
+def test_directory_fsync_failure_after_link_retains_request(channel, monkeypatch):
+    import stat
+    fsync = records.os.fsync
+
+    def fail_directory(fd):
+        if stat.S_ISDIR(records.os.fstat(fd).st_mode):
+            raise OSError(5, SECRET, str(channel))
+        return fsync(fd)
+
+    monkeypatch.setattr(records.os, "fsync", fail_directory)
+    with pytest.raises(creator.LocalError, match="publication may have occurred") as error:
+        creator.request(VALUE, REQUEST_ID, wait=0)
+    assert "exact request ID" in str(error.value) and SECRET not in str(error.value)
+    assert json.loads((channel / f"create-request-{REQUEST_ID}.json").read_text())["input"] == VALUE

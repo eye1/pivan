@@ -1,24 +1,19 @@
-import importlib.util
 import json
 import os
-from pathlib import Path
+import shutil
 import subprocess
 import sys
 
 import pytest
+from fixtures.task_ready_fixture import finalize
 from harness_kit import HARNESS_ROOT, git, init_repo_with_remote, run
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fixtures"))
-from task_ready_fixture import finalize
+from task_ready import verify
 
 AGENT = HARNESS_ROOT / "runtime/agent"
-spec = importlib.util.spec_from_file_location("summary_ready", AGENT / "rh-task-ready.py")
-ready = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ready)
 
 
 @pytest.mark.parametrize("mode", ["normal", "invalid"])
-def test_actual_summary_handoff_preserves_one_publication(tmp_path, monkeypatch, mode):
+def test_actual_summary_handoff_preserves_one_publication(tmp_path, mode):
     ws, remote = init_repo_with_remote(tmp_path)
     (ws / "AGENTS.md").write_text("# Disposable summary smoke\n")
     git(ws, "add", "AGENTS.md")
@@ -40,42 +35,45 @@ def test_actual_summary_handoff_preserves_one_publication(tmp_path, monkeypatch,
     receipt = receipts[0].read_bytes()
     (channel / "ready-capability.json").write_text('{"taskReady":1,"enabled":true}')
     (channel / f"outcome-{event}.json").write_text('{"status":"started","message":"fixture acknowledgment, not native proof"}')
-    monkeypatch.setenv("PIVAN_TASK_CREATED_CHANNEL", str(channel))
     if mode == "invalid":
         with (task.parent / "INDEX.md").open("a") as stream:
             stream.write("| T0001 | duplicate | 0% | 🟡 Not started |\n")
     before = {str(p.relative_to(ws)): p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()}
     head = git(ws, "rev-parse", "HEAD").stdout
     remote_head = git(remote, "rev-parse", "main").stdout
-    real_run = subprocess.run
-    calls = []
-
-    def observed_run(argv, **kwargs):
-        assert "rh-sync-progress.py" in argv[1]
-        calls.append(argv)
-        result = real_run(argv, **kwargs)
-        (tmp_path / "sync.log").write_bytes(result.stdout + result.stderr)
-        return result
-
-    monkeypatch.setattr(ready.subprocess, "run", observed_run)
+    agent = tmp_path / "runtime/agent"
+    shutil.copytree(AGENT, agent, ignore=shutil.ignore_patterns("__pycache__"))
+    sync_call_log = tmp_path / "sync-calls"
+    sync = agent / "rh-sync-progress.py"
+    sync.rename(agent / "actual-sync.py")
+    sync.write_text(
+        "from pathlib import Path\nfrom runpy import run_path\n"
+        f"with Path({str(sync_call_log)!r}).open('a') as log:\n    log.write('sync\\n')\n"
+        "run_path(str(Path(__file__).with_name('actual-sync.py')), run_name='__main__')\n"
+    )
+    command = [sys.executable, str(agent / "rh-task-start.py"), str(task)]
     if mode == "normal":
-        assert ready.handoff(task)["status"] == "started"
+        with subprocess.Popen(command, cwd=ws, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as first:
+            with subprocess.Popen(command, cwd=ws, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as second:
+                for process in (first, second):
+                    stdout, stderr = process.communicate(timeout=10)
+                    assert process.returncode == 0 and not stderr
+                    assert json.loads(stdout)["status"] == "started"
     else:
-        with pytest.raises(ready.Refusal) as caught:
-            ready.handoff(task)
-        assert caught.value.reason == "sync-failed"
-    monkeypatch.setattr(ready.subprocess, "run", real_run)
-    assert len(calls) == 1
+        failed = run(command, cwd=ws, env=env)
+        assert failed.returncode == 1 and not failed.stderr
+        assert json.loads(failed.stdout)["reason"] == "sync-failed"
+    assert sync_call_log.read_text().splitlines() == ["sync"]
     requests = [p for p in channel.glob("ready-*.json") if p.name != "ready-capability.json"]
     assert len(requests) == (1 if mode == "normal" else 0)
     if mode == "normal":
         identity = requests[0].stat().st_ino, requests[0].read_bytes()
+        assert json.loads(identity[1])["digest"] == verify(task, ws)
         (task / ".lock").touch()
-        def forbidden(*args, **kwargs):
-            pytest.fail("replay must not sync")
-        monkeypatch.setattr(ready.subprocess, "run", forbidden)
-        assert ready.handoff(task)["status"] == "started"
-        monkeypatch.setattr(ready.subprocess, "run", real_run)
+        replay = run(command, cwd=ws, env=env)
+        assert replay.returncode == 0 and not replay.stderr
+        assert json.loads(replay.stdout)["status"] == "started"
+        assert sync_call_log.read_text().splitlines() == ["sync"]
         assert identity == (requests[0].stat().st_ino, requests[0].read_bytes())
     else:
         assert {str(p.relative_to(ws)): p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()} == before

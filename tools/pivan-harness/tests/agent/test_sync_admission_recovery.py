@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 
 import pytest
+from task_ready import verify
 
 AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
 spec = importlib.util.spec_from_file_location("sync_handoff", AGENT / "rh-sync-progress.py")
@@ -17,10 +18,7 @@ def scenario(tmp_path, monkeypatch):
     monkeypatch.setattr(sync, "WORKSPACE", tmp_path)
     calls = []
     monkeypatch.setattr(sync, "_sync_progress", lambda *args: calls.append(args))
-    ready_spec = importlib.util.spec_from_file_location("summary_ready", AGENT / "rh-task-ready.py")
-    ready = importlib.util.module_from_spec(ready_spec)
-    ready_spec.loader.exec_module(ready)
-    return task, calls, ready.verify(task, tmp_path)
+    return task, calls, verify(task, tmp_path)
 
 
 def test_single_body_entry_without_overlap_admission(scenario):

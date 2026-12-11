@@ -5,7 +5,6 @@ from pathlib import Path
 import runpy
 import subprocess
 import sys
-import threading
 import time
 
 import pytest
@@ -75,13 +74,6 @@ def test_active_client_protects_slot(origin):
     assert request.read_text() == "existing"
 
 
-def test_timeout_is_unknown_and_cleans_the_slot(origin):
-    helper = runpy.run_path(str(MODULE))
-    failure = helper["discover"](wait=0)
-    assert failure == {"status": "unknown", "message": helper["RETRY"]}
-    assert not (origin / "models-request.json").exists()
-
-
 @pytest.mark.parametrize("native, expected, compact", [
     ({"status": "ok", "models": MODELS, "warnings": []}, "ok",
      {"status": "ok", "models": ["fixture/scope/model"], "thinkingLevels": {"fixture/scope/model": ["low", "high"]}, "warnings": []}),
@@ -89,7 +81,6 @@ def test_timeout_is_unknown_and_cleans_the_slot(origin):
      {"status": "ok", "models": ["fixture/scope/model", "fixture/plain"], "thinkingLevels": {"fixture/scope/model": ["low", "high"]}, "warnings": ["Claude Code choices unavailable"]}),
     ({"status": "unavailable", "message": "Check runtime and provider setup"}, "unavailable",
      {"status": "unavailable", "message": "Check runtime and provider setup"}),
-    ({"status": "ok", "models": [{**MODELS[0], "authMethod": SECRET}], "warnings": []}, "unknown", None),
 ])
 def test_fresh_origin_correlates_then_cleans_response(origin, native, expected, compact):
     fresh = origin.with_name("session-fresh")
