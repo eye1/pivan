@@ -1,30 +1,14 @@
-import sys
-from pathlib import Path
-import tempfile
 import subprocess
-import importlib.util
+import sys
+from pathlib import Path, PurePath
 
 import pytest
+from checklist_progress import derived_progress_percent, summarize_phase_leaves, visible_lines
+from checklist_rules import verify
+from harness_kit import load_module
 
-ROOT = Path(__file__).resolve().parents[4]
-HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
-VERIFY_SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-checklist.py"
-
-
-def _verify(content: str) -> tuple[int, str, str]:
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        path = Path(tmp_dir) / "checklist.md"
-        path.write_text(content, encoding="utf-8")
-        original = path.read_bytes()
-        result = subprocess.run(
-            [sys.executable, str(VERIFY_SCRIPT), "verify", str(path)],
-            capture_output=True, text=True,
-        )
-        assert path.read_bytes() == original
-        assert list(path.parent.iterdir()) == [path]
-        if result.returncode:
-            assert result.stdout == ""
-        return result.returncode, result.stdout, result.stderr
+VERIFY_SCRIPT = Path(__file__).resolve().parents[2] / "runtime/agent/rh-checklist.py"
+ROOT_CHECKLIST = PurePath("task/checklist.md")
 
 
 VALID = """# Task T0001 — Test Task
@@ -56,42 +40,88 @@ Test the verify script.
 """
 
 
-@pytest.mark.parametrize("has_kanban,declared", [(False, False), (True, False), (True, True)])
-def test_operational_declarations_are_not_required_and_history_is_preserved(tmp_path, has_kanban, declared):
-    path = tmp_path / "checklist.md"
-    text = VALID + ("\n## Notes\nLane/state: QA / Working. Next action: Inspect smoke.\n" if declared else "")
-    path.write_text(text)
-    if has_kanban:
-        (tmp_path / "kanban.json").write_text('{"schemaVersion":3,"retained":"untouched"}\n')
-    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
-    result = subprocess.run([sys.executable, str(VERIFY_SCRIPT), "verify", str(path)], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
-    assert result.stderr == ""
-    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+def with_phases(body: str) -> str:
+    return VALID.split("## Phases")[0].replace("- [x] Phase 1", "- [ ] Phase 1") + "## Phases\n" + body
+
+
+def rules(text, path=ROOT_CHECKLIST):
+    return verify(visible_lines(text), path)
+
+
+def replace(old, new=""):
+    assert old in VALID
+    return VALID.replace(old, new)
+
+
+STATUS = "## Status: 🟡 In progress"
+PROGRESS = "**Progress:** ██████░░░░  60%"
+SUMMARY = "## 👉 What's left\n- [x] Phase 1 — Setup\n- [ ] Phase 2 — Build\n\n"
+BLOCKER = "Blocked by: E0012/T0001 — waiting for source archive access"
+CREATING = "\n**Task creation state:** creating"
+AUTHOR = "\n**Created by:** Test User"
+DATE = "\n**Created at:** 2026-07-16T13:45:00Z"
+
+
+@pytest.mark.parametrize("text,codes", [
+    pytest.param(replace("# Task T0001", "# Wrong"), ("R1",), id="h1"),
+    pytest.param(replace(STATUS), ("R2", "R4"), id="missing-status"),
+    *(pytest.param(replace(STATUS, f"## Status: {status}"), ("R3",), id=status)
+      for status in ("Not started", "⚪ Not started", "🟡", "📋 Proposed")),
+    *(pytest.param(replace(STATUS, f"## Status: {status}"), (), id=status)
+      for status in ("🟡 Not started", "🔵 Proposed")),
+    pytest.param(replace("**Epic:** E0007-repohub-gui\n"), ("R4",), id="epic"),
+    pytest.param(replace("## Goal", "## Skipped"), ("R7",), id="active-goal"),
+    pytest.param(replace("Phase 1 — Setup", "Phase 1 Setup"), ("R9",), id="phase-heading"),
+    pytest.param(replace("- [x] Create project", "Plain text in phase"), ("R10",), id="phase-body"),
+    pytest.param(replace(STATUS, f"## Status: 🔴 Blocked\n{BLOCKER}"), (), id="task-dependency"),
+    pytest.param(replace("- [ ] Write code", f"{BLOCKER}\n- [ ] Write code"), (), id="phase-dependency"),
+    pytest.param(replace("- [ ] Write code", f"- [ ] Write code\n{BLOCKER}"), ("R10",), id="late-dependency"),
+    pytest.param(replace(STATUS, "Orphan text here\n\n" + STATUS), ("R12",), id="orphan"),
+    pytest.param(replace(PROGRESS, PROGRESS + CREATING + DATE), ("R14: Missing '**Created by:**' metadata line for checklist in task creation state 'creating'",), id="missing-author"),
+    pytest.param(replace(PROGRESS, PROGRESS + CREATING + AUTHOR), ("R15: Missing '**Created at:**' metadata line for checklist in task creation state 'creating'",), id="missing-date"),
+    pytest.param(replace(PROGRESS, PROGRESS + CREATING + AUTHOR + DATE), (), id="creating"),
+    pytest.param(replace(PROGRESS, PROGRESS + "\n**Created by:**   "), ("R14",), id="blank-author"),
+    pytest.param(replace(PROGRESS, PROGRESS + "\n**Created at:**   "), ("R15",), id="blank-date"),
+    pytest.param(replace(PROGRESS, PROGRESS + DATE.replace("07-16", "99-99")), ("R15",), id="impossible-date"),
+    pytest.param(replace(PROGRESS, PROGRESS + DATE.replace("Z", "+00:00")), ("R15",), id="offset-date"),
+    pytest.param(replace(PROGRESS, PROGRESS + "\n**Task creation state:** finalized"), (), id="legacy-finalized"),
+    pytest.param(replace(PROGRESS, PROGRESS + "\n**Task creation state:** finalized" + DATE), (), id="dated-finalized"),
+    pytest.param(VALID.split("## Goal")[0].replace(STATUS, "## Status: ✅ Done"), (), id="terminal-goal-and-phases-optional"),
+    pytest.param(VALID + "\n## Notes\nLane/state: QA / Working. Next action: Inspect smoke.\n", (), id="legacy-notes"),
+    pytest.param(VALID + "\n## Notes\n## Not last\n", ("R11",), id="notes-position"),
+    pytest.param(VALID, (), id="valid-body"),
+])
+def test_structure_and_metadata(text, codes):
+    actual = rules(text)
+    assert len(actual) == len(codes)
+    for error, expected in zip(actual, codes, strict=True):
+        assert (error if ":" in expected else error.split(":", 1)[0]) == expected
+
+
+@pytest.mark.parametrize("old,new,expected", [
+    pytest.param("- [x] Create project", "Plain text in phase", "R10: Non-checkbox line in phase body: 'Plain text in phase'", id="body"),
+    pytest.param(PROGRESS, PROGRESS + "\n**Created by:**   ", "R14: '**Created by:**' metadata line must not be blank", id="author"),
+    pytest.param(PROGRESS, PROGRESS + "\n**Created at:**   ", "R15: '**Created at:**' metadata line must not be blank", id="date"),
+    pytest.param(PROGRESS, PROGRESS + DATE.replace("07-16", "99-99"), "R15: '**Created at:**' metadata line must be an RFC3339 UTC timestamp like 2026-07-16T13:45:00Z", id="timestamp"),
+])
+def test_operator_wording(old, new, expected):
+    assert rules(replace(old, new)) == [expected]
+
+
+@pytest.mark.parametrize("separator", [" ", "/"], ids=["space", "slash"])
+def test_root_nav_labels(separator):
+    content = VALID.replace("[plan]", f"[v1{separator}plan]").replace("[trace]", f"[v1{separator}trace]")
+    expected = "R16: Stale versioned root nav label on line 3 (use 'plan'/'trace', not 'vN plan'/'vN/plan' labels)"
+    assert rules(content) == [expected]
+    assert rules(content, PurePath("task/v1/checklist.md")) == []
 
 
 @pytest.mark.parametrize("summary", ["", "- [x] Phase 9 — Missing", "- [x] Phase 2 — Build", "Historical prose"])
-def test_legacy_summary_is_optional_inert_and_read_only(summary):
-    prefix, rest = VALID.split("## 👉 What's left", 1)
-    content = prefix + ("## 👉 What's left\n" + summary + "\n\n" if summary else "") + "## Goal" + rest.split("## Goal", 1)[1]
-    code, stdout, stderr = _verify(content)
-    assert code == 0, stderr
-    assert "2/4 (derived 50%;" in stdout
-
-
-def test_valid_checklist_passes():
-    exit_code, stdout, stderr = _verify(VALID)
-    assert exit_code == 0, f"stderr: {stderr}"
-    assert stdout.splitlines() == [
-        "✅ valid",
-        "Checklist completion: 2/4 (derived 50%; eligible phase-leaf checkboxes)",
-        "Progress is derived from status and phase leaves; it does not authorize Done.",
-    ]
-    assert stderr == ""
-
-
-def with_phases(body: str) -> str:
-    return VALID.split("## Phases")[0].replace("- [x] Phase 1", "- [ ] Phase 1") + "## Phases\n" + body
+def test_legacy_summary_is_optional_and_inert(summary):
+    content = replace(SUMMARY, f"## 👉 What's left\n{summary}\n\n" if summary else "")
+    assert rules(content) == []
+    assert summarize_phase_leaves(content) == (2, 4)
+    assert derived_progress_percent(content) == 50
 
 
 @pytest.mark.parametrize("checked,total,percent", [
@@ -100,19 +130,54 @@ def with_phases(body: str) -> str:
 ])
 def test_completion_fraction_and_nearest_percent(checked, total, percent):
     items = "\n".join(f"- [{'x' if i < checked else ' '}] Item {i}" for i in range(total))
-    code, stdout, stderr = _verify(with_phases("### Phase 1 — Work\n" + items))
-    assert code == 0, stderr
-    assert f"Checklist completion: {checked}/{total} (derived {percent}%;" in stdout
-    assert "does not authorize Done" in stdout
+    content = with_phases("### Phase 1 — Work\n" + items)
+    assert rules(content) == []
+    assert summarize_phase_leaves(content) == (checked, total)
+    assert derived_progress_percent(content) == percent
 
 
 @pytest.mark.parametrize("phases", ["## Phases\n", ""])
 def test_empty_and_historical_missing_phases_keep_raw_counts(phases):
-    content = "# Checklist history\n## Status: ✅ Done\n**Epic:** E0005-pivan\n**Progress:** ██████████ 100%\n" + phases
-    code, stdout, stderr = _verify(content)
-    assert code == 0, stderr
-    assert "Checklist completion: 0/0 (derived 100%; eligible phase-leaf checkboxes)" in stdout
-    assert "does not authorize Done" in stdout
+    content = "# Checklist history\n## Status: ✅ Done\n**Epic:** E0005-pivan\n" + phases
+    assert rules(content) == []
+    assert summarize_phase_leaves(content) == (0, 0)
+    assert derived_progress_percent(content) == 100
+
+
+@pytest.mark.parametrize("content,counts,percent", [
+    (VALID.replace("- [ ] Phase 2 — Build", "- [x] Phase 2 — Build").replace("- [ ] Write code", "- [x] Write code"), (3, 4), 75),
+    (replace(PROGRESS, "**Progress:** malformed 60%"), (2, 4), 50),
+    (replace(STATUS, "## Status: ✅ Done"), (2, 4), 100),
+    (replace(STATUS, "## Status: ✅ Done").replace(PROGRESS, "**Progress:** ██████████ 100%").replace("- [ ] Phase 2 — Build", "- [x] Phase 2 — Build"), (2, 4), 100),
+])
+def test_legacy_progress_is_not_an_authority(content, counts, percent):
+    assert rules(content) == []
+    assert summarize_phase_leaves(content) == counts
+    assert derived_progress_percent(content) == percent
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_cli_verify_is_read_only(tmp_path, valid):
+    path = tmp_path / "checklist.md"
+    path.write_text(VALID if valid else replace("# Task T0001", "# Wrong"))
+    kanban = tmp_path / "kanban.json"
+    kanban.write_text('{"schemaVersion":3,"retained":"untouched"}\n')
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    result = subprocess.run([sys.executable, str(VERIFY_SCRIPT), "verify", str(path)], capture_output=True, text=True)
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+    if valid:
+        assert (result.returncode, result.stderr) == (0, "")
+        assert result.stdout.splitlines() == [
+            "✅ valid",
+            "Checklist completion: 2/4 (derived 50%; eligible phase-leaf checkboxes)",
+            "Progress is derived from status and phase leaves; it does not authorize Done.",
+        ]
+    else:
+        assert (result.returncode, result.stdout, result.stderr.split(":", 1)[0]) == (1, "", "R1")
+
+
+def load_verifier():
+    return load_module(VERIFY_SCRIPT, "rh_checklist_verify_cli")
 
 
 def test_nested_leaves_reset_at_phases_and_exclude_other_sections():
@@ -133,9 +198,9 @@ Blocked by: E0005/T0002 — waiting
 ## Notes
 - [x] Example only
 """)
-    code, stdout, stderr = _verify(content)
-    assert code == 0, stderr
-    assert "Checklist completion: 3/5 (derived 60%;" in stdout
+    assert rules(content) == []
+    assert summarize_phase_leaves(content) == (3, 5)
+    assert derived_progress_percent(content) == 60
 
 
 def test_summary_matches_cockpit_bullet_groups_and_subheadings():
@@ -154,7 +219,7 @@ def test_summary_matches_cockpit_bullet_groups_and_subheadings():
 ## Notes
 - [x] Excluded
 """
-    assert load_verifier().summarize_phase_leaves(content) == (3, 5)
+    assert summarize_phase_leaves(content) == (3, 5)
 
 
 def test_imported_verifier_keeps_violation_list_contract(tmp_path, capsys):
@@ -188,294 +253,6 @@ def test_cli_validates_and_summarizes_one_read(tmp_path, monkeypatch, capsys):
     assert "Checklist completion: 2/4" in capsys.readouterr().out
 
 
-def test_rejects_versioned_root_nav_labels():
-    content = VALID.replace("[plan](plan.md)", "[v1 plan](plan.md)").replace("[trace](trace.md)", "[v1 trace](trace.md)")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R16" in stderr
-    assert "Stale versioned root nav label" in stderr
-
-
-def test_rejects_slash_form_versioned_root_nav_labels():
-    content = VALID.replace("[plan](plan.md)", "[v1/plan](plan.md)").replace("[trace](trace.md)", "[v1/trace](trace.md)")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R16" in stderr
-    assert "Stale versioned root nav label" in stderr
-
-
-def test_accepts_stale_completed_legacy_summary_with_unchecked_phase_items():
-    content = VALID.replace("- [ ] Add tests", "- [x] Add tests")
-    content = content.replace("- [ ] Phase 2 — Build", "- [x] Phase 2 — Build")
-    content = content.replace("- [ ] Write code", "- [x] Write code")
-    content = content.replace("- [x] Add tests", "- [ ] Add tests", 1)
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, stderr
-    assert "3/4 (derived 75%;" in stdout
-
-
-def test_accepts_legacy_summary_without_matching_heading():
-    content = VALID.replace("- [ ] Phase 2 — Build", "- [x] Phase 9 — Missing")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, stderr
-
-
-def test_done_task_ignores_phase_completion_drift_for_history():
-    content = VALID.replace("## Status: 🟡 In progress", "## Status: ✅ Done")
-    content = content.replace("**Progress:** ██████░░░░  60%", "**Progress:** ██████████ 100%")
-    content = content.replace("- [ ] Phase 2 — Build", "- [x] Phase 2 — Build")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, f"stderr: {stderr}"
-
-
-def test_done_task_ignores_non_100_metadata():
-    content = VALID.replace("## Status: 🟡 In progress", "## Status: ✅ Done")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, stderr
-    assert "2/4 (derived 100%;" in stdout
-
-
-def test_done_task_accepts_100_progress():
-    content = VALID.replace("## Status: 🟡 In progress", "## Status: ✅ Done")
-    content = content.replace("**Progress:** ██████░░░░  60%", "**Progress:** ██████████ 100%")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, f"stderr: {stderr}"
-
-
-def test_missing_h1():
-    content = VALID.replace("# Task T0001 — Test Task", "# Wrong Title")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R1" in stderr
-
-
-def test_invalid_status_emoji():
-    content = VALID.replace("## Status: 🟡 In progress", "## Status: Not started")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R3" in stderr
-
-
-def test_rejects_noncanonical_not_started_emoji():
-    content = VALID.replace("## Status: 🟡 In progress", "## Status: ⚪ Not started")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R3" in stderr
-
-
-def test_rejects_bare_status_emoji():
-    content = VALID.replace("## Status: 🟡 In progress", "## Status: 🟡")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R3" in stderr
-
-
-def test_accepts_canonical_not_started():
-    content = VALID.replace("## Status: 🟡 In progress", "## Status: 🟡 Not started")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, f"stderr: {stderr}"
-
-
-def test_accepts_canonical_e0006_proposed():
-    content = VALID.replace("## Status: 🟡 In progress", "## Status: 🔵 Proposed")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, f"stderr: {stderr}"
-
-
-def test_rejects_creating_task_without_created_by():
-    content = VALID.replace(
-        "**Progress:** ██████░░░░  60%",
-        "**Progress:** ██████░░░░  60%\n**Task creation state:** creating",
-    )
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R14" in stderr
-    assert "Created by" in stderr
-
-
-def test_rejects_creating_task_without_created_at():
-    content = VALID.replace(
-        "**Epic:** E0007-repohub-gui\n**Progress:** ██████░░░░  60%",
-        "**Epic:** E0007-repohub-gui\n**Created by:** Test User\n**Progress:** ██████░░░░  60%\n**Task creation state:** creating",
-    )
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R15" in stderr
-    assert "Created at" in stderr
-
-
-def test_accepts_creating_task_with_created_by_and_created_at():
-    content = VALID.replace(
-        "**Epic:** E0007-repohub-gui\n**Progress:** ██████░░░░  60%",
-        "**Epic:** E0007-repohub-gui\n**Created by:** Test User\n**Created at:** 2026-07-16T13:45:00Z\n**Progress:** ██████░░░░  60%\n**Task creation state:** creating",
-    )
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, f"stderr: {stderr}"
-
-
-def test_rejects_blank_created_by_when_present():
-    content = VALID.replace(
-        "**Epic:** E0007-repohub-gui\n**Progress:** ██████░░░░  60%",
-        "**Epic:** E0007-repohub-gui\n**Created by:**   \n**Progress:** ██████░░░░  60%",
-    )
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R14" in stderr
-    assert "must not be blank" in stderr
-
-
-def test_rejects_blank_created_at_when_present():
-    content = VALID.replace(
-        "**Epic:** E0007-repohub-gui\n**Progress:** ██████░░░░  60%",
-        "**Epic:** E0007-repohub-gui\n**Created at:**   \n**Progress:** ██████░░░░  60%",
-    )
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R15" in stderr
-    assert "must not be blank" in stderr
-
-
-def test_rejects_invalid_created_at_when_present():
-    content = VALID.replace(
-        "**Epic:** E0007-repohub-gui\n**Progress:** ██████░░░░  60%",
-        "**Epic:** E0007-repohub-gui\n**Created at:** 2026-99-99T99:99:99Z\n**Progress:** ██████░░░░  60%",
-    )
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R15" in stderr
-    assert "RFC3339 UTC" in stderr
-
-
-def test_rejects_non_utc_created_at_when_present():
-    content = VALID.replace(
-        "**Epic:** E0007-repohub-gui\n**Progress:** ██████░░░░  60%",
-        "**Epic:** E0007-repohub-gui\n**Created at:** 2026-07-16T13:45:00+00:00\n**Progress:** ██████░░░░  60%",
-    )
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R15" in stderr
-
-
-def test_accepts_historical_finalized_task_without_created_by_or_created_at():
-    content = VALID.replace(
-        "**Progress:** ██████░░░░  60%",
-        "**Progress:** ██████░░░░  60%\n**Task creation state:** finalized",
-    )
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, f"stderr: {stderr}"
-
-
-def test_accepts_finalized_task_with_valid_created_at():
-    content = VALID.replace(
-        "**Progress:** ██████░░░░  60%",
-        "**Created at:** 2026-07-16T13:45:00Z\n**Progress:** ██████░░░░  60%\n**Task creation state:** finalized",
-    )
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, f"stderr: {stderr}"
-
-
-def test_rejects_noncanonical_proposed_symbol():
-    content = VALID.replace("## Status: 🟡 In progress", "## Status: 📋 Proposed")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R3" in stderr
-
-
-def test_missing_epic_meta():
-    content = VALID.replace("**Epic:** E0007-repohub-gui\n", "")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R4" in stderr
-
-
-def test_legacy_progress_bar_is_ignored():
-    content = VALID.replace("**Progress:** ██████░░░░  60%", "**Progress:** malformed 60%")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, stderr
-    assert "derived 50%" in stdout
-
-
-def test_missing_legacy_summary_is_valid():
-    content = VALID.replace("## 👉 What's left\n- [x] Phase 1 — Setup\n- [ ] Phase 2 — Build\n", "")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, stderr
-    assert "2/4 (derived 50%;" in stdout
-
-
-def test_missing_goal():
-    content = VALID.replace("## Goal", "## Skipped")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R7" in stderr
-
-
-def test_done_task_skips_r6_r7_r8():
-    content = VALID.replace("## Status: 🟡 In progress", "## Status: ✅ Done")
-    content = content.replace("**Progress:** ██████░░░░  60%", "**Progress:** ██████████ 100%")
-    content = content.replace("## 👉 What's left\n\n- [x] Phase 1 — Setup\n- [ ] Phase 2 — Build\n", "")
-    content = content.replace("## Goal\n\nTest the verify script.\n", "")
-    content = content.replace("## Phases\n\n### Phase 1 — Setup\n- [x] Create project\n- [x] Install deps\n\n### Phase 2 — Build\n- [ ] Write code\n- [ ] Add tests\n", "")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, f"stderr: {stderr}"
-
-
-def test_invalid_phase_heading_format():
-    content = VALID.replace("### Phase 1 — Setup", "### Phase 1 Setup")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R9" in stderr
-
-
-def test_non_checkbox_in_phase():
-    content = VALID.replace("- [x] Create project", "Plain text in phase")
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R10" in stderr
-
-
-def test_accepts_task_level_blocked_by_line_under_status():
-    content = VALID.replace(
-        "## Status: 🟡 In progress\n",
-        "## Status: 🔴 Blocked\nBlocked by: E0012/T0001 — waiting for source archive access\n",
-    )
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, f"stderr: {stderr}"
-
-
-def test_accepts_phase_level_blocked_by_line_before_checkboxes():
-    content = VALID.replace(
-        "### Phase 2 — Build\n- [ ] Write code",
-        "### Phase 2 — Build\nBlocked by: E0012/T0001 — waiting for source archive access\n- [ ] Write code",
-    )
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 0, f"stderr: {stderr}"
-
-
-def test_rejects_phase_level_blocked_by_line_after_checkboxes():
-    content = VALID.replace(
-        "- [ ] Write code\n- [ ] Add tests",
-        "- [ ] Write code\nBlocked by: E0012/T0001 — waiting for source archive access\n- [ ] Add tests",
-    )
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R10" in stderr
-
-
-def test_orphaned_text_before_first_section():
-    content = VALID.replace(
-        "## Status: 🟡 In progress",
-        "Orphan text here\n\n## Status: 🟡 In progress",
-    )
-    exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R12" in stderr
-
-
-def test_valid_body_text_not_orphaned():
-    exit_code, stdout, stderr = _verify(VALID)
-    assert exit_code == 0, f"stderr: {stderr}"
-
-
 @pytest.mark.parametrize("kind", ["directory", "missing", "invalid-utf8"])
 def test_cli_file_errors_are_actionable_and_read_only(tmp_path, kind):
     path = tmp_path / "task with spaces" / "checklist.md"
@@ -503,13 +280,6 @@ def test_cli_file_errors_are_actionable_and_read_only(tmp_path, kind):
         assert "UTF-8" in result.stderr
     assert path.read_bytes() == original
     assert list(path.parent.iterdir()) == [path]
-
-
-def load_verifier():
-    spec = importlib.util.spec_from_file_location("rh_checklist", VERIFY_SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def test_cli_unreadable_file_diagnostic_is_deterministic(tmp_path, monkeypatch, capsys):

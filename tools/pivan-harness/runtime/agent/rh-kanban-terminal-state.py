@@ -16,6 +16,8 @@ import re
 import sys
 from typing import Any
 
+from checklist_progress import visible_lines
+from checklist_rules import verify as verify_checklist
 from terminal_gate_facts import owner
 
 SUCCESSFUL_CHECK_CONCLUSIONS = {"success", "skipped", "neutral"}
@@ -133,7 +135,8 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
                 raise ValueError(f"Redirected lifecycle input: {path.name}")
         raw = json.loads(kanban_path.read_text())
         owner("rh-kanban-json-validate").validate(raw, profile="active")
-        errors = owner("rh-checklist").verify(checklist_path)
+        content = checklist_path.read_text(encoding="utf-8")
+        errors = verify_checklist(visible_lines(content), checklist_path)
         if errors:
             raise ValueError("; ".join(errors))
     except (OSError, ValueError, TypeError, KeyError) as error:

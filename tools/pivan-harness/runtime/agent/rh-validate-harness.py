@@ -9,6 +9,8 @@ import re
 import sys
 from pathlib import Path, PurePosixPath
 
+import checklist_rules
+from checklist_progress import visible_lines
 from task_ids import validate_workspace_ids
 from repo_catalog import verify_file as verify_repo_catalog
 
@@ -31,18 +33,22 @@ SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
 FRONTMATTER_NAME_PATTERN = re.compile(r"^name:\s*([a-z0-9][a-z0-9-]{0,62})\s*$", re.MULTILINE)
 
 
-def _load_checklist_module():
-    runtime_root = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1]))
-    path = runtime_root / "agent" / "rh-checklist.py"
-    spec = importlib.util.spec_from_file_location("rh_checklist", path)
+def _checklist_rules():
+    own_root = Path(__file__).resolve().parents[1]
+    runtime_root = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", own_root))
+    if runtime_root.resolve() == own_root:
+        return checklist_rules
+    path = runtime_root / "agent" / "checklist_rules.py"
+    spec = importlib.util.spec_from_file_location("selected_checklist_rules", path)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Could not load {path}")
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
 
-rh_checklist = _load_checklist_module()
+rules = _checklist_rules()
 
 
 def read_status(path: Path) -> str | None:
@@ -121,7 +127,7 @@ def validate_latest_task_created_at(task_dir: Path, latest: Path | None = None) 
         ]
 
     created_at = created_at_match.group(1).strip()
-    if not rh_checklist.is_valid_created_at(created_at):
+    if not rules.is_valid_created_at(created_at):
         return [
             f"{latest}: **Created at:** metadata must be an RFC3339 UTC timestamp like "
             "2026-07-16T13:45:00Z"
@@ -332,7 +338,8 @@ def validate() -> list[str]:
                 continue
             categories.append(status_category(read_task_status(checklist)))
             violations.extend(validate_latest_task_created_at(task_dir, checklist))
-            for violation in rh_checklist.verify(checklist):
+            content = checklist.read_text(encoding="utf-8")
+            for violation in rules.verify(visible_lines(content), checklist):
                 violations.append(f"{checklist}: {violation}")
             violations.extend(validate_terminal_kanban_done_consistency(task_dir, checklist))
 
