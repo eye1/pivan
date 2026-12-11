@@ -2,6 +2,8 @@ import { createSelector } from "@reduxjs/toolkit";
 import { projectTaskArtifacts } from "../domain/artifactProjection";
 import type { RootState } from "../../../store/store";
 import { isGuidedCreateTaskSessionReference } from "../../session-launch/adapters/taskAssociation";
+import { deriveKanbanCard, retainTaskBriefs } from "../../kanban/model/kanbanBoard";
+import { findTaskForPath } from "../../workspace/model/project-tree";
 
 const EMPTY_EXPLICIT_SESSION_CONTEXT_BY_ID = {};
 
@@ -15,6 +17,16 @@ export const selectCockpitTaskPath = createSelector(
   (liveSid, explicitContextById, byId) => {
     if (liveSid === null) return null;
     return byId[liveSid]?.taskPath ?? explicitContextById[liveSid]?.taskPath ?? null;
+  },
+);
+
+export const selectCockpitKanbanCard = createSelector(
+  [selectCockpitTaskPath, (s: RootState) => s.workspace.summary],
+  (taskPath, summary) => {
+    if (!taskPath || !summary) return null;
+    retainTaskBriefs(summary.epics);
+    const entry = findTaskForPath(summary, taskPath);
+    return entry ? deriveKanbanCard(entry.epic, entry.task) : null;
   },
 );
 
